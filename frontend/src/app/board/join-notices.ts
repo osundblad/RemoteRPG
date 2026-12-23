@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { Participant, Token } from '../core/models';
 import { Icon } from '../ui/icon';
+import { AdminMark } from './admin-mark';
 import { valueOf } from '../ui/dom-events';
 
 /** A PC given to a player who just joined. */
@@ -12,17 +13,25 @@ export interface PcGiven {
 /**
  * GM: a notice at the top of the board for each player who joined the campaign for the first time, with a choice to
  * give them a PC right away: one of the shown map's PCs that nobody controls yet, or a new PC for them (the add form,
- * with them picked under Controlled by). Giving a PC, or its close button, puts the notice away.
+ * with them picked under Controlled by). Giving a PC, or its close button, puts the notice away. A player who is an admin
+ * of the server has the shield by their name, and the notice says so.
  */
 @Component({
   selector: 'app-join-notices',
-  imports: [Icon],
+  imports: [Icon, AdminMark],
   template: `
     @for (p of players(); track p.id) {
       <div class="board-notice floating" role="status">
         <span
-          ><strong>{{ p.displayName }}</strong> joined.</span
-        >
+          ><strong>{{ p.displayName }}</strong>
+          @if (p.admin) {
+            <app-admin-mark />
+          }
+          joined.
+          @if (p.admin) {
+            They are an admin of this server.
+          }
+        </span>
         <select [attr.aria-label]="'Give ' + p.displayName + ' a PC'" (change)="pick(p, $event)">
           <option value="" selected disabled>Give a PC...</option>
           @for (t of freePcs(); track t.id) {

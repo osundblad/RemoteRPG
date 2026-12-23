@@ -86,6 +86,11 @@ export interface Roll {
   note?: string | null;
   /** The note's change was taken back, so the line is struck through (missing: not). */
   undone?: boolean;
+  /**
+   * The person the line is named after was an admin of the server when it was written: kept with the line, so it
+   * keeps its shield after they leave. Never on a roll from a sheet, which is named after its token.
+   */
+  admin?: boolean;
 }
 
 /** What on a sheet is rolled: a test of a skill or a stat, or a weapon's damage. */

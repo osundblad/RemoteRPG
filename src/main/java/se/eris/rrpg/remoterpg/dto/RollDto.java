@@ -21,16 +21,27 @@ import java.util.UUID;
  * {@code at} is to the microsecond, as the database keeps it, so a roll read back from it is the same.
  * {@code note} makes it a line that is no roll, such as "Vasana · Bennies 2 → 3" or "Long rest: Brom, Vasana" (null
  * for a roll), with nothing in {@code notation} and {@code results}; {@code undone} strikes such a line through, once
- * what it says was taken back.
+ * what it says was taken back. {@code admin} says the person named is an admin of the server: set when the line is
+ * written, from their account, and kept with it, so a line keeps its shield after they leave (false on a sheet roll,
+ * which is named after its token).
  */
 public record RollDto(UUID id, UUID participantId, String name, String notation,
                       List<DiceNotation.RolledRoll> results, boolean hidden, Instant at, List<PcRoll> pcs,
                       boolean preview, String label, @JsonInclude(JsonInclude.Include.NON_NULL) UUID tokenId,
                       @JsonInclude(JsonInclude.Include.NON_NULL) String note,
-                      @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean undone) {
+                      @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean undone,
+                      @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean admin) {
 
     public RollDto {
         at = at == null ? null : at.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** A line by somebody who is not an admin of the server, or not yet stamped as one ({@link #stamped}). */
+    public RollDto(UUID id, UUID participantId, String name, String notation, List<DiceNotation.RolledRoll> results,
+                   boolean hidden, Instant at, List<PcRoll> pcs, boolean preview, String label, UUID tokenId,
+                   String note, boolean undone) {
+        this(id, participantId, name, notation, results, hidden, at, pcs, preview, label, tokenId, note, undone,
+                false);
     }
 
     /** A roll, made from a sheet when it has a {@code tokenId}. */
@@ -43,6 +54,25 @@ public record RollDto(UUID id, UUID participantId, String name, String notation,
     public RollDto(UUID id, UUID participantId, String name, String notation, List<DiceNotation.RolledRoll> results,
                    boolean hidden, Instant at, List<PcRoll> pcs, boolean preview, String label) {
         this(id, participantId, name, notation, results, hidden, at, pcs, preview, label, null, null, false);
+    }
+
+    /**
+     * The line with the name, the notation, the results, the PCs' rolls, the label and {@code admin} it is kept with,
+     * as the server gives them.
+     */
+    public RollDto stamped(String name, String notation, List<DiceNotation.RolledRoll> results, List<PcRoll> pcs,
+                           String label, boolean admin) {
+        return new RollDto(id, participantId, name, notation, results, hidden, at, pcs, preview, label, tokenId, note,
+                undone, admin);
+    }
+
+    /**
+     * Whether the line is named after the person who made it, rather than a PC/NPC: every line but a roll from a
+     * sheet, which is named after its token.
+     */
+    @JsonIgnore
+    public boolean namedAfterItsMaker() {
+        return note != null || tokenId == null;
     }
 
     /**

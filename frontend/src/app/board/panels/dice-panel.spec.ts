@@ -110,6 +110,26 @@ describe('DicePanel', () => {
     expect(el.querySelector('.result, .pc-grid, .notation')).toBeNull();
   });
 
+  it('shows the shield by the name of an admin of the server, on a roll and on a line that is no roll', () => {
+    const { el } = setup([
+      roll({ id: 'r1', name: 'Keeper', admin: true }),
+      roll({ id: 'n1', notation: '', results: [], name: 'Keeper', note: 'Rest', admin: true }),
+      roll({ id: 'r2', name: 'Bob' }),
+    ]);
+    const lines = [...el.querySelectorAll('.roll')];
+
+    expect(lines.map((line) => !!line.querySelector('app-admin-mark'))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(lines[0].querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      'Admin of this server',
+    );
+    // No keyboard stop on each line of the log
+    expect(lines[0].querySelector('[role="img"]')?.hasAttribute('tabindex')).toBe(false);
+  });
+
   it('lets the GM show a hidden roll to the players', () => {
     const { el } = setup([roll({ hidden: true })], true);
     const actions = providedBoardActions();

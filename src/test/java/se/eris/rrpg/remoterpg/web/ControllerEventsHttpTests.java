@@ -37,6 +37,7 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
@@ -66,6 +67,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -502,6 +504,51 @@ class ControllerEventsHttpTests {
     void aUsersNewNameIsSentToEveryCampaignTheyAreIn() throws Exception {
         String tag = tag();
         SignedIn user = signIn("Wanderer " + tag, false);
+        Map<UUID, UUID> participants = campaignsOf(user, tag);
+
+        assertRenamedEverywhere(participants, "Strider " + tag, json(MockMvcRequestBuilders.put(
+                "/api/me/display-name"), Map.of("displayName", "Strider " + tag)).with(authentication(user.token())));
+        assertRenamedEverywhere(participants, "Elessar " + tag, json(MockMvcRequestBuilders.patch(
+                "/api/admin/users/" + user.user().getId()), Map.of("displayName", "Elessar " + tag))
+                .with(authentication(admin.token())));
+    }
+
+    /**
+     * A user a superadmin makes an admin shows as one at once in every campaign they are in, by the shield the board
+     * draws by their name, and no longer once they are unmade one.
+     */
+    @Test
+    void someoneMadeAnAdminShowsAsOneInEveryCampaignAtOnce() throws Exception {
+        String tag = tag();
+        SignedIn superadmin = signIn("Chief superadmin", false);
+        SignedIn helper = signIn("Helper " + tag, false);
+        Map<UUID, UUID> participants = campaignsOf(helper, tag);
+        UUID userId = helper.user().getId();
+
+        for (boolean admin : new boolean[] {true, false}) {
+            assertSentEverywhere(participants, json(MockMvcRequestBuilders.patch("/api/admin/users/" + userId),
+                    Map.of("admin", admin)).with(authentication(superadmin.token())),
+                    participant -> assertThat(participant.admin()).as("admin").isEqualTo(admin));
+        }
+    }
+
+    @Test
+    void anAdminBlockedLosesTheShieldInEveryCampaignAtOnce() throws Exception {
+        String tag = tag();
+        SignedIn superadmin = signIn("Chief superadmin", false);
+        SignedIn helper = signIn("Blocked helper " + tag, false);
+        Map<UUID, UUID> participants = campaignsOf(helper, tag);
+        UUID userId = helper.user().getId();
+        ok(json(MockMvcRequestBuilders.patch("/api/admin/users/" + userId), Map.of("admin", true))
+                .with(authentication(superadmin.token())));
+
+        assertSentEverywhere(participants, json(MockMvcRequestBuilders.patch("/api/admin/users/" + userId),
+                Map.of("status", "BLOCKED")).with(authentication(superadmin.token())),
+                participant -> assertThat(participant.admin()).as("admin").isFalse());
+    }
+
+    /** A campaign the user (approved here) runs and one they play in: each campaign's id with their participant's. */
+    private Map<UUID, UUID> campaignsOf(SignedIn user, String tag) throws Exception {
         user.user().setStatus(UserStatus.APPROVED);
         appUsers.save(user.user());
         JsonNode theirs = body(ok(json(MockMvcRequestBuilders.post("/api/sessions"),
@@ -511,26 +558,26 @@ class ControllerEventsHttpTests {
         JsonNode joined = body(ok(json(MockMvcRequestBuilders.post("/api/sessions/join"),
                 Map.of("joinCode", other.get("joinCode").asString(), "displayName", "ignored"))
                 .with(authentication(user.token()))));
-        Map<UUID, UUID> participants = Map.of(
-                UUID.fromString(theirs.get("sessionId").asString()),
+        return Map.of(UUID.fromString(theirs.get("sessionId").asString()),
                 UUID.fromString(theirs.get("participantId").asString()),
                 UUID.fromString(joined.get("sessionId").asString()),
                 UUID.fromString(joined.get("participantId").asString()));
-
-        assertRenamedEverywhere(participants, "Strider " + tag, json(MockMvcRequestBuilders.put(
-                "/api/me/display-name"), Map.of("displayName", "Strider " + tag)).with(authentication(user.token())));
-        assertRenamedEverywhere(participants, "Elessar " + tag, json(MockMvcRequestBuilders.patch(
-                "/api/admin/users/" + user.user().getId()), Map.of("displayName", "Elessar " + tag))
-                .with(authentication(admin.token())));
     }
 
     /** Sends the rename and expects each campaign's GM to get the participant's new name. */
     private void assertRenamedEverywhere(Map<UUID, UUID> participants, String name,
                                          AbstractMockHttpServletRequestBuilder<?> rename) throws Exception {
+        assertSentEverywhere(participants, rename,
+                participant -> assertThat(participant.displayName()).isEqualTo(name));
+    }
+
+    /** Makes the request and expects each campaign's GM to get the participant, once, as the check says. */
+    private void assertSentEverywhere(Map<UUID, UUID> participants, AbstractMockHttpServletRequestBuilder<?> request,
+                                      Consumer<ParticipantDto> check) throws Exception {
         Map<UUID, BrokerMessageRecorder.Watch> watches = participants.keySet().stream().collect(Collectors.toMap(
                 Function.identity(), sessionId -> broker.watch(BoardEventPublisher.gmTopic(sessionId))));
         try {
-            assertThat(body(ok(rename)).get("displayName").asString()).isEqualTo(name);
+            ok(request);
         } finally {
             watches.values().forEach(BrokerMessageRecorder.Watch::close);
         }
@@ -538,7 +585,7 @@ class ControllerEventsHttpTests {
                 .filteredOn(event -> event.type() == EventType.PARTICIPANT_UPDATED)
                 .singleElement().satisfies(event -> {
                     assertThat(event.participant().id()).isEqualTo(participants.get(sessionId));
-                    assertThat(event.participant().displayName()).isEqualTo(name);
+                    check.accept(event.participant());
                 }));
     }
 

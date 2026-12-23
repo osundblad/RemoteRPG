@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.util.function.IntPredicate;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -26,7 +27,9 @@ import java.util.regex.Pattern;
  * admin's is only for admins and superadmins, so nobody else can pass for one: it holds admin (so also administrator,
  * superadmin) or moderator anywhere, or staff, root or system as a word, also when disguised with accents, lookalike
  * digits, signs or letters of other scripts that look like Latin ones (Unicode's confusables, see
- * {@value #LOOKALIKES_FILE}), invisible characters, or spaces between the letters.
+ * {@value #LOOKALIKES_FILE}), invisible characters, or spaces between the letters. A name holds no emoji, an admin's
+ * neither ({@link #holdsEmoji}): the board marks a real admin with a shield the app draws, which an emoji such as a
+ * shield or a check mark typed after a name would pass for.
  */
 public final class DisplayNames {
 
@@ -51,25 +54,58 @@ public final class DisplayNames {
     /** Characters that look like a plain letter or digit, each with the one it reads as, from the table. */
     private static final Map<Integer, Integer> LOOKALIKES = lookalikes(LOOKALIKES_FILE);
     /**
-     * Characters that look like letters the table cannot hold, read as those first: Unicode's confusables give
-     * several letters for them ("oo" for the infinity sign, "rn", which looks like m, for the Armenian small turned
-     * ayb, which looks like an m, as do the turned ui and the mill sign), the table reads them as another letter than
-     * they show (the small l with a stroke, or with a middle dot), or it has none for them: the permanent paper sign
-     * and other infinities, white circles, and the spacing marks drawn as a small circle (the anusvara of Telugu,
-     * Kannada, Malayalam, Sinhala and Grantha, a Batak vowel sign), which would go with the accents.
+     * Alphabets of "fancy text", as the generators that turn plain letters into them give them, each from a to z; only
+     * the letters of the admin words are given ("-" for the rest), and only where they are no plain letter. None that
+     * spells an admin word in a script's everyday letters alone: names in that script would read as one.
      */
-    private static final Map<Integer, String> SPELLED = Map.ofEntries(Map.entry(0x221E, "oo"), Map.entry(0xA74E, "oo"),
-            Map.entry(0xA74F, "oo"), Map.entry(0xA698, "oo"), Map.entry(0xA699, "oo"), Map.entry(0x3180, "oo"),
-            Map.entry(0x1147, "oo"), Map.entry(0x11EE, "oo"), Map.entry(0x267E, "oo"), Map.entry(0x29DC, "oo"),
-            Map.entry(0x29DD, "oo"), Map.entry(0x29DE, "oo"), Map.entry(0x25CB, "o"), Map.entry(0x25EF, "o"),
-            Map.entry(0x0C02, "o"), Map.entry(0x0C82, "o"), Map.entry(0x0D02, "o"), Map.entry(0x0D82, "o"),
-            Map.entry(0x11302, "o"), Map.entry(0x1BEA, "o"), Map.entry(0x0560, "m"), Map.entry(0x11700, "m"),
-            Map.entry(0x118E3, "m"), Map.entry(0xAB51, "m"), Map.entry(0x20A5, "m"), Map.entry(0x0142, "i"),
-            Map.entry(0x0140, "i"));
+    private static final List<String> FANCY_ALPHABETS = List.of(
+            // Canadian syllabics
+            "\u15E9--\u15EA-\u15B4------\u15F0\u144E---\u1587\u1515-------",
+            // Thai
+            "\u0E04--\u0E54\u0454\u0166--\u0E40---\u0E53\u0E20\u0E4F--\u0433\u0E23\u0547----\u05E5-",
+            // CJK and bopomofo
+            "\u5342--\u15EA\u4E47\u5343--\u4E28---\u722A\u51E0\u3116--\u5C3A\u4E02\u3112----\u311A-",
+            // Greek-like
+            "\u039B---\u03A3--------\u041F\u04E8--\u042F\u01A7\u01AC------",
+            // Cyrillic-like
+            "\u0414---\u039E--------\u0418\u0424--\u042F-\u0393----\u0423-",
+            // currency
+            "\u20B3--\u0110\u0246\u20A3--\u0142---\u20A5\u20A6\u00D8--\u2C64\u20B4\u20AE----\u024E-",
+            // squiggle
+            "\u01DF--\u0256\u025B\u0284--\u0268---\u028D\u057C\u0585--\u0280\u0586\u0236----\u028F-",
+            // small capitals
+            "\u1D00--\u1D05\u1D07\uA730--\u026A---\u1D0D\u0274\u1D0F--\u0280\uA731\u1D1B----\u028F-",
+            // struck
+            "\u023A--\u0111\u0247---\u0268-----\u00F8--\u024D-\u0167----\u024F-",
+            // mixed
+            "\u0105--\u0256\u025B\u0284--\u0131---\u0271\u014B\u01A1--\u0F5E\u0282\u026C----\u10E7-",
+            // Tai Viet
+            "\uAA96--\u1994\uAAC0\u183B--\uA838---\uAA91\uAA80\uAAAE--\u1945\uD835\uDE34\uD835\uDCFD-"
+                    + "---\uAA97-");
     /**
-     * The long s, plain, with a dot above and with a stroke: it looks like an f, and is an s, so it is read as either.
+     * Characters that look like letters the table cannot hold, read as those first: Unicode's confusables give
+     * several letters for them (as "oo" or "rn", which looks like m), the table reads them as another letter than they
+     * show, or it has none for them: circles, rings and dotted circles drawn as an o, signs and spacing marks drawn as
+     * a small circle (which would go with the accents), zeros of other scripts, the letters of "fancy text" taken from
+     * other scripts and from currency, mathematical and other signs (whole alphabets of them,
+     * {@link #FANCY_ALPHABETS}), bars drawn as an i, and the negative circled and squared capitals; each with its other
+     * case, outside Greek. Each is also looked up by its plain form (NFKD), so a halfwidth form reads as its full form.
      */
-    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C);
+    private static final Map<Integer, String> SPELLED = spelled();
+    /**
+     * The long s in its forms, and the esh and the integral signs, drawn like it: they look like an f, and the long s
+     * is an s, so each is read as either.
+     */
+    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C, 0x1E9D, 0x0283, 0x222B, 0x222E, 0x2231,
+            0x2232, 0x2233);
+    /**
+     * Check marks and shields drawn as text, not as emoji, which pass for the shield the app draws by an admin's name
+     * (its icon is a shield with a check mark): the check marks, the squares with one and the letter drawn as one, the
+     * roots, the shields, shogi pieces, pentagons and octagons.
+     */
+    private static final Set<Integer> SHIELDS = Set.of(0x2713, 0x2714, 0x1F5F8, 0x1F5F9, 0x1FBB1, 0x10102, 0x237B,
+            0x2C71, 0x221A, 0x221B, 0x221C, 0x26C9, 0x26CA, 0x26E8, 0x101DB, 0x2616, 0x2617, 0x2B1F, 0x2B20, 0x2BC2,
+            0x2BC3, 0x2BC4, 0x2B53, 0x2B54, 0x23B7, 0x0606, 0x0607, 0x27E4, 0x27E5);
     /** The tag that ends the tags of a flag of a region. */
     private static final int CANCEL_TAG = 0xE007F;
     /**
@@ -85,6 +121,93 @@ public final class DisplayNames {
             Character.UnicodeScript.OLD_UYGHUR);
 
     private DisplayNames() {
+    }
+
+    /** The characters of {@link #SPELLED}, each with the letters it reads as. */
+    private static Map<Integer, String> spelled() {
+        Map<Integer, String> spelled = new HashMap<>();
+        for (int cp : new int[] {0x221E, 0xA74E, 0xA74F, 0xA698, 0xA699, 0x3180, 0x1147, 0x11EE, 0x267E, 0x29DC,
+                0x29DD, 0x29DE, 0xA66A, 0xA66B, 0xA66C, 0xA66D}) {
+            spelled.put(cp, "oo");
+        }
+        for (int cp : new int[] {0x25CB, 0x25EF, 0x25E6, 0x2218, 0x26AC, 0x02DA, 0x2E30, 0x0970, 0x09FD, 0x0AF0,
+                0x26AA, 0x2B55, 0x2B58, 0x25CC, 0x274D, 0x1F785, 0x1F786, 0x1F787, 0x0298, 0xA668, 0xA669, 0xA66E,
+                0xA69A, 0xA69B, 0x0C02, 0x0C82, 0x0D02, 0x0D82, 0x0B02, 0x11302, 0x1BEA, 0x1F788, 0x1F789, 0x00B0,
+                0x2299, 0x2D59, 0x25CE, 0x25C9, 0x233E, 0x29C7, 0x29BE, 0x29BF, 0x2B56, 0x2B57, 0x2B2F, 0x25CF,
+                0x2A00, 0x2298, 0x1D13, 0x2609, 0x104C3, 0x2295, 0x2A01, 0x229A, 0x25CD, 0x2686, 0x2B24, 0x1424,
+                0x18DE, 0xA836, 0x110BB, 0x1123D, 0x1144F, 0x114C6, 0x11643, 0x1183B, 0x1C50, 0xA8D0, 0x1810,
+                0xA9F0, 0xA900, 0x19D0, 0xA9D0, 0xAA50, 0xABF0, 0x1B50, 0x1BB0, 0x1C40, 0x1946, 0x0F20, 0x0E4F,
+                0x25D0, 0x25D1, 0x29BB, 0x2A37, 0x2A38, 0x2B59, 0x2687, 0x2688, 0x2689, 0x229B}) {
+            spelled.put(cp, "o");
+        }
+        for (int cp : new int[] {0x0560, 0x11700, 0x118E3, 0xAB51, 0x20A5, 0x028D, 0xA7FD, 0xA7FF, 0x0E53,
+                0x722A}) {
+            spelled.put(cp, "m");
+        }
+        for (int cp : new int[] {0x0142, 0x0140, 0x01C3, 0x2D51, 0x2758, 0x00A6, 0x258F, 0x23B8, 0x0E40,
+                0x4E28, 0x2759, 0x275A, 0x23B9, 0x2595, 0x258E, 0x258D, 0x23D0, 0x23AA, 0x23A2, 0x23A5, 0x239C,
+                0x239F, 0x3021, 0x2016, 0x2551, 0x01C1, 0x3163}) {
+            spelled.put(cp, "i");
+        }
+        for (int cp : new int[] {0x039B, 0x15E9, 0x0245, 0x028C, 0x1431, 0xA4E5, 0xA7DA, 0x104B0, 0x2D37, 0x2227,
+                0x22C0, 0x1D27, 0x0394, 0x20B3, 0x0414, 0x0E04, 0x5342, 0x2206, 0x25B3, 0x1403}) {
+            spelled.put(cp, "a");
+        }
+        for (int cp : new int[] {0x1F1A5, 0x0503, 0x2202, 0x0E54}) {
+            spelled.put(cp, "d");
+        }
+        for (int cp : new int[] {0x0418, 0x0438, 0x20A6, 0x041F, 0x03A0, 0x03C0, 0x0E20, 0x51E0,
+                0x220F, 0x2293, 0x1D28, 0x2CA0}) {
+            spelled.put(cp, "n");
+        }
+        for (int cp : new int[] {0x03A3, 0x2211, 0x20AC, 0x0454, 0x2208, 0x220A, 0x01DD, 0x0259, 0x0258, 0x0510,
+                0x01A9}) {
+            spelled.put(cp, "e");
+        }
+        for (int cp : new int[] {0x1515, 0x0586, 0x01A7, 0xA644, 0x00A7, 0x0E23, 0x1F10F}) {
+            spelled.put(cp, "s");
+        }
+        for (int cp : new int[] {0x20A3, 0x0492, 0x0493}) {
+            spelled.put(cp, "f");
+        }
+        spelled.put(0x042F, "r");
+        spelled.put(0x044F, "r");
+        spelled.put(0x05E5, "y");
+        spelled.put(0x2020, "t");
+        spelled.put(0x2021, "t");
+        spelled.put(0x2E38, "t");
+        spelled.put(0x20B8, "t");
+        spelled.put(0x252C, "t");
+        for (int letter = 0; letter < 26; letter++) {
+            spelled.put(0x1F150 + letter, Character.toString('a' + letter)); // negative circled capitals
+            spelled.put(0x1F170 + letter, Character.toString('a' + letter)); // negative squared capitals
+        }
+        spelled.put(0x019A, "t");
+        spelled.put(0xA728, "te");
+        spelled.put(0xA729, "te");
+        for (String alphabet : FANCY_ALPHABETS) {
+            int[] letters = alphabet.codePoints().toArray();
+            for (int letter = 0; letter < letters.length; letter++) {
+                if (letters[letter] != '-') {
+                    spelled.putIfAbsent(letters[letter], Character.toString('a' + letter));
+                }
+            }
+        }
+        // The other case of each, which looks the same but for its size outside Greek (a capital sigma looks like an
+        // E, its small letter like an o); a plain letter stays as it is (the dotless i's capital is the I), and so
+        // does one the table reads as a letter (the Cyrillic capital ghe, whose small letter looks like an r, as a Y)
+        for (Map.Entry<Integer, String> entry : Map.copyOf(spelled).entrySet()) {
+            int cp = entry.getKey();
+            if (Character.UnicodeScript.of(cp) != Character.UnicodeScript.GREEK) {
+                for (int other : new int[] {Character.toLowerCase(cp), Character.toUpperCase(cp)}) {
+                    Integer listed = LOOKALIKES.get(other);
+                    if (other >= 0x80 && (listed == null || listed < 'a' || listed > 'z')) {
+                        spelled.putIfAbsent(other, entry.getValue());
+                    }
+                }
+            }
+        }
+        return Map.copyOf(spelled);
     }
 
     /**
@@ -235,6 +358,11 @@ public final class DisplayNames {
         if (itself.letter() >= 0) {
             readings.add(List.of(itself));
         }
+        if (cp >= 0xAC00 && cp <= 0xD7A3) {
+            // A Korean syllable shows as one sign, whatever its parts: its silent first sound, read as an o once it is
+            // taken apart, would join it to the word before ("Root" and the syllable "a" after it)
+            readings.add(List.of(new Unit(-1, true)));
+        }
         return readings;
     }
 
@@ -264,10 +392,11 @@ public final class DisplayNames {
                     ? LOOKALIKES.get(cp) : LOOKALIKES.get(plain.codePointAt(0));
             boolean cased = Character.isUpperCase(cp) || Character.isTitleCase(cp) || Character.isLowerCase(cp);
             boolean compatibility = !plain.equals(Character.toString(cp));
-            if (LONG_S.contains(cp)) {
+            int single = plain.codePointCount(0, plain.length()) == 1 ? plain.codePointAt(0) : cp;
+            if (LONG_S.contains(cp) || LONG_S.contains(single)) {
                 read.append(longSAsF ? 'f' : 's');
-            } else if (SPELLED.containsKey(cp)) {
-                read.append(SPELLED.get(cp));
+            } else if (SPELLED.containsKey(cp) || SPELLED.containsKey(single)) {
+                read.append(SPELLED.getOrDefault(cp, SPELLED.get(single)));
             } else if (plain.equals("l")) {
                 read.append('i');
             } else if (compatibility && plain.length() > 1 && plain.indexOf('l') >= 0
@@ -350,15 +479,51 @@ public final class DisplayNames {
     }
 
     /**
-     * The name cleaned, refused (400) when it looks like an admin's and the person it is for is not an admin: for a
-     * guest's name, and a user's display name.
+     * The name cleaned, refused (400) when it holds an emoji ({@link #holdsEmoji}), for anyone, or when it looks like
+     * an admin's and the person it is for is not an admin: for a guest's name, and a user's display name.
      */
     public static String checked(String name, boolean forAnAdmin) {
         String cleaned = clean(name);
+        if (holdsEmoji(cleaned)) {
+            throw Errors.badRequest("Names can't have emoji");
+        }
         if (!forAnAdmin && looksLikeAdmin(cleaned)) {
             throw Errors.badRequest("Names that look like an admin's are only for admins");
         }
         return cleaned;
+    }
+
+    /**
+     * Whether the name holds an emoji, or a part of one: a pictograph (Unicode's Extended_Pictographic, which takes in
+     * the shield, the crown, the check mark button and signs such as the copyright sign), a character shown as an
+     * emoji by default, a skin tone, a regional indicator (half a flag), the keycap that makes a digit an emoji and the
+     * other enclosing marks (a circle, a square, a diamond or a screen round the character before), the selector that
+     * asks for the emoji look, or a check mark or a shield drawn as text ({@link #SHIELDS}).
+     */
+    public static boolean holdsEmoji(@Nullable String name) {
+        return name != null && name.codePoints().anyMatch(DisplayNames::isEmoji);
+    }
+
+    /**
+     * The name {@linkplain #tidied tidied} without its emoji ({@link #holdsEmoji}): what is left of a name a sign-in
+     * provider gave, or one stored before names could not hold them. The joiners, selectors and tags that went with
+     * them go too, as {@link #tidied} keeps them only with an emoji. Empty when nothing else is left.
+     */
+    public static @NonNull String withoutEmoji(@Nullable String name) {
+        return withoutEmoji(name, _ -> false);
+    }
+
+    /** The text {@linkplain #withoutEmoji(String) without its emoji}, but for the signs {@code kept} keeps. */
+    public static @NonNull String withoutEmoji(@Nullable String text, IntPredicate kept) {
+        StringBuilder left = new StringBuilder();
+        tidied(text).codePoints().filter(cp -> kept.test(cp) || !isEmoji(cp)).forEach(left::appendCodePoint);
+        return tidied(left.toString());
+    }
+
+    private static boolean isEmoji(int cp) {
+        return Character.isExtendedPictographic(cp) || Character.isEmojiPresentation(cp)
+                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF
+                || Character.getType(cp) == Character.ENCLOSING_MARK || cp == 0xFE0F || SHIELDS.contains(cp);
     }
 
     /**

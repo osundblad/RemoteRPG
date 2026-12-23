@@ -42,12 +42,18 @@ public class DiceRolls {
     static final int MAX_LOG = 200;
     /** The longest label a roll may have. */
     static final int MAX_LABEL = 80;
+    /** What a roll from a sheet is named after when its token's name is nothing but emoji. */
+    static final String UNNAMED_TOKEN = "Token";
+
+    /** What a line that is no roll says when it said nothing but emoji, so that it does not show as a roll. */
+    static final String UNNAMED_NOTE = "(no name)";
     /** How soon a participant's next change of the same thing goes on the line of the last (see {@link #note}). */
     static final Duration NOTE_JOIN = Duration.ofSeconds(10);
 
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
     private final DiceRollLogRepository kept;
+    private final Users users;
     private final IntUnaryOperator random;
     private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
     /** By campaign, the line of its log that another change can go on (see {@link #note}). */
@@ -56,8 +62,9 @@ public class DiceRolls {
     private final TokenCache tokenCache;
 
     public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenCache tokenCache,
-                     DiceRollLogRepository kept) {
+                     DiceRollLogRepository kept, Users users) {
         this.tokenCache = tokenCache;
+        this.users = users;
         this.participants = participants;
         this.maps = maps;
         this.kept = kept;
@@ -75,6 +82,10 @@ public class DiceRolls {
      */
     public RollDto roll(ParticipantPrincipal actor, UUID sessionId, RollCommand cmd) {
         Authorization.requireMember(actor, sessionId);
+        if (DisplayNames.holdsEmoji(cmd.notation())) {
+            // A part named in quotes shows under the roller's name, beside the shield an admin's has
+            throw Errors.badRequest("What you roll can't have emoji");
+        }
         DiceNotation dice;
         try {
             dice = DiceNotation.parse(cmd.notation());
@@ -102,8 +113,8 @@ public class DiceRolls {
         }
         // A roll in the player view tries out the players' dice: only game masters see it.
         boolean preview = cmd.inPreview() && actor.isGm();
-        RollDto roll = new RollDto(cmd.id() == null ? UUID.randomUUID() : cmd.id(), actor.participantId(), name,
-                cmd.notation().strip(), results, cmd.hidden() || preview, Instant.now(), pcs, preview, label);
+        RollDto roll = stamped(new RollDto(cmd.id() == null ? UUID.randomUUID() : cmd.id(), actor.participantId(),
+                name, cmd.notation().strip(), results, cmd.hidden() || preview, Instant.now(), pcs, preview, label));
         Deque<RollDto> log = logOf(sessionId);
         synchronized (log) {
             if (cmd.id() != null && log.stream().anyMatch(r -> r.id().equals(cmd.id()))) {
@@ -117,14 +128,67 @@ public class DiceRolls {
 
     /**
      * Adds a roll the server made to the campaign's log, such as the initiative a fight rolled: once the command that
-     * rolled it is saved, so the log never has a roll of a change that did not happen.
+     * rolled it is saved, so the log never has a roll of a change that did not happen. Gives the roll as the log has
+     * it, {@linkplain #stamped stamped} with whether its maker is an admin, to send to the players.
      */
-    public void log(UUID sessionId, RollDto roll) {
+    public @NonNull RollDto log(UUID sessionId, RollDto roll) {
+        RollDto logged = stamped(roll);
         Deque<RollDto> log = logOf(sessionId);
         synchronized (log) {
-            add(log, roll);
+            add(log, logged);
         }
-        kept.insert(sessionId, roll);
+        kept.insert(sessionId, logged);
+        return logged;
+    }
+
+    /**
+     * The line with whether the person it is named after is an admin of the server now (see {@link RollDto#admin}),
+     * kept with it from then on: false for a roll from a sheet, named after its token. What shows beside the shield
+     * there holds no emoji, as a name does not ({@link DisplayNames#withoutEmoji}): the roll's label, what was rolled
+     * (whose parts can be named in quotes, as anything), what came of it (the parts' names, a formula's text, the
+     * level of a test), the PCs' rolls, and the token's name on a roll from a sheet, so that none passes for it.
+     */
+    private RollDto stamped(RollDto line) {
+        String label = line.label() == null ? "" : DisplayNames.withoutEmoji(line.label());
+        String name = line.namedAfterItsMaker() ? line.name() : DisplayNames.withoutEmoji(line.name());
+        String notation = line.notation() == null ? null : DisplayNames.withoutEmoji(line.notation());
+        List<RollDto.PcRoll> pcs = line.pcs() == null ? null : line.pcs().stream()
+                .map(pc -> new RollDto.PcRoll(pc.tokenId(), pc.name(), withoutEmoji(pc.results()))).toList();
+        return line.stamped(name.isEmpty() ? UNNAMED_TOKEN : name, notation, withoutEmoji(line.results()), pcs,
+                label.isEmpty() ? null : label, line.namedAfterItsMaker() && isAdmin(line.participantId()));
+    }
+
+    /**
+     * What came of the rolls, without emoji in what it says; a formula's text or a test's level of nothing but emoji is
+     * none, so that the total shows in its place.
+     */
+    private static @Nullable List<DiceNotation.RolledRoll> withoutEmoji(
+            @Nullable List<DiceNotation.RolledRoll> rolls) {
+        return rolls == null ? null : rolls.stream().map(roll -> new DiceNotation.RolledRoll(roll.parts().stream()
+                .map(part -> new DiceNotation.RolledPart(withoutEmoji(part.label()), part.terms(), part.total(),
+                        part.compared(), part.formula()))
+                .toList(), roll.total(), roll.success(), orNone(withoutEmoji(roll.text())),
+                orNone(withoutEmoji(roll.level()))))
+                .toList();
+    }
+
+    private static @Nullable String orNone(@Nullable String text) {
+        return text == null || text.isEmpty() ? null : text;
+    }
+
+    private static @Nullable String withoutEmoji(@Nullable String text) {
+        return text == null ? null : DisplayNames.withoutEmoji(text, DiceRolls::suit);
+    }
+
+    /** A playing card's suit, which a card drawn for the initiative shows ("K\u2660"): no emoji there. */
+    private static boolean suit(int cp) {
+        return cp == 0x2660 || cp == 0x2663 || cp == 0x2665 || cp == 0x2666;
+    }
+
+    /** Whether the participant's user (none: a guest, or the participant is gone) is an admin of the server now. */
+    private boolean isAdmin(@Nullable UUID participantId) {
+        return participantId != null
+                && users.isAdmin(participants.findById(participantId).map(Participant::getUserId).orElse(null));
     }
 
     /**
@@ -148,7 +212,7 @@ public class DiceRolls {
                 if (roll.id().equals(id) && roll.hidden() && !roll.preview()) {
                     shown = new RollDto(roll.id(), roll.participantId(), roll.name(), roll.notation(),
                             roll.results(), false, roll.at(), roll.pcs(), false, roll.label(), roll.tokenId(),
-                            roll.note(), roll.undone());
+                            roll.note(), roll.undone(), roll.admin());
                     rolls.set(i, shown);
                     log.clear();
                     log.addAll(rolls);
@@ -168,13 +232,19 @@ public class DiceRolls {
      * it tells of is saved; the line as it is now. When the log's last line is one with the same {@code key} (not
      * null) that the same participant added less than {@link #NOTE_JOIN} ago, and that is not undone, the change goes
      * on that line instead: {@code text} is given how much there was before the first of them, rather than before this
-     * one ({@code from}), and the line keeps its id.
+     * one ({@code from}), and the line keeps its id. What the line says holds no emoji (the names of tokens and clocks
+     * in it), as nothing beside the shield of an admin's line does ({@link #stamped}).
      *
-     * @param text what the line says, from how much there was before to how much there is after
+     * @param said what the line says, from how much there was before to how much there is after
      */
     public @NonNull NoteLine note(UUID sessionId, Noted noted, @Nullable String key, int from, int to,
-                                  BiFunction<Integer, Integer, String> text) {
+                                  BiFunction<Integer, Integer, String> said) {
+        BiFunction<Integer, Integer, String> text = (before, after) -> {
+            String shown = DisplayNames.withoutEmoji(said.apply(before, after));
+            return shown.isEmpty() ? UNNAMED_NOTE : shown;
+        };
         String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
+        boolean admin = isAdmin(noted.participantId()); // read before the log is held: it may ask the database
         Deque<RollDto> log = logOf(sessionId);
         RollDto line;
         int start = from;
@@ -196,7 +266,7 @@ public class DiceRolls {
             } else {
                 line = new RollDto(noted.id() == null ? UUID.randomUUID() : noted.id(), noted.participantId(), name,
                         "", List.of(), noted.hidden(), now, noted.pcs(), false, null, noted.tokenId(),
-                        text.apply(from, to), false);
+                        text.apply(from, to), false, admin);
                 add(log, line);
                 if (key == null) {
                     joinable.remove(sessionId);
@@ -263,7 +333,8 @@ public class DiceRolls {
 
     private static @NonNull RollDto withNote(RollDto line, String note, boolean undone) {
         return new RollDto(line.id(), line.participantId(), line.name(), line.notation(), line.results(),
-                line.hidden(), line.at(), line.pcs(), line.preview(), line.label(), line.tokenId(), note, undone);
+                line.hidden(), line.at(), line.pcs(), line.preview(), line.label(), line.tokenId(), note, undone,
+                line.admin());
     }
 
     /** The log's last line, while another change can go on it (see {@link #note}): how much there was before it. */

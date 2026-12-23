@@ -42,6 +42,7 @@ import se.eris.rrpg.remoterpg.dto.PastSessionLogDto;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -1654,6 +1655,18 @@ class CombatTests {
             endRound();
             combats.newRound(gm, sessionId, mapId);
             assertThat(combat().cardsLeft()).isEqualTo(48);
+        }
+
+        @Test
+        void aCardDrawnShowsItsSuitInTheDiceLog() {
+            rules(CARDS.withDeck(Deck.PLAYING_CARDS).withOrder(Order.HIGHEST_FIRST).withSwap(false)
+                    .withKeepCard(false).withNpcValuesGmOnly(false));
+            board.startCombat(sessionId, mapId, new CombatEntriesCommand(List.of(of(hero), of(orc1), of(orc2))), gm);
+
+            assertThat(board(snapshots, gm, sessionId).rolls()).flatExtracting(RollDto::pcs)
+                    .flatExtracting(RollDto.PcRoll::results).flatExtracting(DiceNotation.RolledRoll::parts)
+                    .extracting(DiceNotation.RolledPart::label).hasSize(3)
+                    .allMatch(label -> label.matches("(10|[2-9JQKA])[\u2660\u2663\u2665\u2666]|Joker"));
         }
 
         @Test

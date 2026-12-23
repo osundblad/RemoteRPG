@@ -415,6 +415,148 @@ class DisplayNamesTests {
         assertThat(DisplayNames.checked(name, false)).isEqualTo(name);
     }
 
+    /**
+     * A name holds no emoji, an admin's neither: the board marks a real admin with a shield it draws, which a shield,
+     * a crown or a check mark typed after a name would pass for. Signs that are pictographs (the copyright sign) and
+     * the negative squared letters, emoji themselves, go with them.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Bob \uD83D\uDEE1\uFE0F", "Bob \u2705", "Bob \u2714", "Bob \u2713", "\uD83D\uDC51 King",
+            "Anna \uD83C\uDDF8\uD83C\uDDEA", "Number 1\uFE0F\u20E3", "Thumbs \uD83D\uDC4D\uD83C\uDFFD",
+            "Coder \uD83D\uDC69\u200D\uD83D\uDCBB", "Heart \u2764\uFE0F", "Smith \u00A9",
+            "\uD83C\uDD70\uD83C\uDD73\uD83C\uDD7C\uD83C\uDD78\uD83C\uDD7D",
+            "Olle \u26E8", "Olle \u26C9", "Shield \uD800\uDDDB", "Bob \uD83D\uDDF8", "Bob \uD83D\uDDF9",
+            "Bob \uD83E\uDFB1", "Bob \uD800\uDD02", "Bob \u221A", "Olle \u2B1F", "Bob \u221A\u20DE", "Bob A\u20DD",
+            "Olle \u2616", "Olle \u2B20", "Olle \u2B53", "Bob \u23B7", "Bob \u221B", "Bob \u2C71", "Bob \u27E4",
+            "Bob A\u0489", "Bob A\uA670"})
+    void refusesEmojiInAnyonesName(String name) {
+        refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "Names can't have emoji");
+        refused(() -> DisplayNames.checked(name, true), HttpStatus.BAD_REQUEST, "Names can't have emoji");
+    }
+
+    /** A name a sign-in provider gave, or one stored before, loses its emoji and what went with them. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "\uD83D\uDEE1\uFE0F Bob \uD83D\uDC4D\uD83C\uDFFD|Bob",
+            "\uD83D\uDC69\u200D\uD83D\uDCBB|",
+            "Flag \uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F|Flag",
+            "Number 1\uFE0F\u20E3|Number 1",
+            "Bob\u2713|Bob",
+            "Olle|Olle"})
+    void takesTheEmojiOutOfAName(String name, String kept) {
+        assertThat(DisplayNames.withoutEmoji(name)).isEqualTo(kept == null ? "" : kept);
+        assertThat(DisplayNames.holdsEmoji(DisplayNames.withoutEmoji(name))).isFalse();
+    }
+
+    /** Letters with accents, other scripts, digits and plain signs are no emoji. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Zo\u00EB", "\u00C5sa-Lena", "R2-D2", "Mr. Smith", "\uAE40\uBBFC\uC900", "\u039B\u0395\u03A9\u039D",
+            "\u0391\u03BB\u03AD\u03BE\u03B1\u03BD\u03B4\u03C1\u03BF\u03C2", "\u0141ukasz",
+            "\u0646\u0631\u06AF\u0633", "Ostern"})
+    void letsNamesWithoutEmojiBe(String name) {
+        assertThat(DisplayNames.holdsEmoji(name)).as(name).isFalse();
+        assertThat(DisplayNames.checked(name, false)).isEqualTo(name);
+    }
+
+    /**
+     * Look-alikes the table does not read as the letters they show ({@code DisplayNames.SPELLED}): compatibility forms
+     * of the signs read as letters (the halfwidth white circle), circles, rings and signs drawn as a small circle,
+     * zeros of other scripts, the forms of the long s, the negative circled and squared capitals, letters of "fancy
+     * text" from other scripts and from currency and mathematical signs, bars drawn as an i; and a Korean syllable
+     * keeps the word before it apart, as any other sign does.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "R\uFFEE\uFFEET", "M\uFFEEderator", "R\u25E6\u25E6T", "M\u2218DERATOR", "R\u26AC\u26ACt", "R\u2B58\u2B58T",
+            "M\u2B58DERAT\u2B58R", "R\u0298\u0298t", "R\uA669\uA669t", "\u1E9Dtaff", "Sy\u1E9Dtem", "\u0283taff",
+            "Sy\u0283tem", "R\u0B02\u0B02t", "M\u0B02derator",
+            "\uD83C\uDD50\uD83C\uDD53\uD83C\uDD5C\uD83C\uDD58\uD83C\uDD5D", "Ad\uD83C\uDD7Cin", "\u15E9DMIN",
+            "\u15F0O\u15EAE\u1587\u15E9TO\u1587", "A\u0503min", "Mo\u0503erator", "\u1515Y\u1515TEM", "\u039BDMIN",
+            "\u028Doderator", "Adm\u01C3n", "SuperAdm\u01C3n", "Adm\u2D51n", "\u0586ystem", "\u0586taff", "SYS\uA728M",
+            "Roo\u019A", "S\u019Aaff", "Root\uC544", "Staff\uC774", "System\uC624", "R\u2299\u2299T", "R\u2D59\u2D59T",
+            "R\u25CE\u25CET", "\u1431DMIN", "\u22C0DMIN", "\u0245DMIN", "\u028Cdmin", "\u2227DMIN", "\uA4E5DMIN",
+            "\u1D27dmin", "\uD801\uDCB0DMIN", "\u2D37DMIN", "R\uD83D\uDF88\uD83D\uDF88T", "R\u00B0\u00B0T",
+            "M\u00B0DERATOR", "R\u25C9\u25C9T", "R\u233E\u233ET", "R\u29C7\u29C7T", "R\u29BE\u29BET", "R\u2B57\u2B57T",
+            "R\u25CF\u25CFT", "R\u2A00\u2A00T", "R\u2298\u2298T", "R\u1D13\u1D13T", "R\u2609\u2609t", "R\u2295\u2295T",
+            "R\u229A\u229AT", "R\u25CD\u25CDT", "R\u2686\u2686T", "R\u2B24\u2B24T", "R\u1424\u1424T", "R\uA836\uA836T",
+            "R\uD804\uDCBB\uD804\uDCBBT", "R\u1C50\u1C50T", "R\uA8D0\uA8D0T", "R\u1810\u1810T", "\u0414DMI\u0418",
+            "ADMI\u0418", "admi\u0438", "\u042FOOT", "\u044Foot", "ADMI\u041F", "ADMI\u03A0", "SYST\u03A3M",
+            "SYST\u20ACM", "M0D\u20ACRAT0R", "SYST\u2211M", "\u0394DMIN", "\u20B3DMIN", "ADMI\u20A6", "mo\u2202erator",
+            "a\u2202min", "sta\u0493\u0493", "STA\u0492\u0492", "STA\u20A3\u20A3", "\u00A7YSTEM", "\u01A7Y\u01A7TEM",
+            "\uA644Y\uA644TEM", "\u222BTAFF", "SY\u222BTEM", "Roo\u2020", "S\u2020aff", "Adm\u2758n", "Adm\u00A6n",
+            "Adm\u258Fn", "Adm\u23B8n", "\uA7FDODERATOR", "\uA7FFODERATOR", "\u0E04\u0E54\u0E53\u0E40\u0E20",
+            "\u0E23\u05E5\u0E23t\u0454\u043C", "\u5342\u15EA\u722A\u4E28\u51E0", "\uA645y\uA645tem", "\u01A8y\u01A8tem",
+            "admi\u043F", "admi\u03C0", "\uD801\uDCD8dmin", "R\uD801\uDCEB\uD801\uDCEBT", "\u2206DMIN", "ADMI\u220F",
+            "ADMI\u2293", "ADMI\u1D28", "ADMI\u2CA0", "\u25B3DMIN", "\u1403DMIN", "SYST\u2208M", "SYST\u220AM",
+            "SYST\u01A9M", "Roo\u20B8", "Roo\u252C", "S\u2021aff", "Adm\u2759n", "Adm\u275An", "Adm\u2595n",
+            "Adm\u23B9n", "Adm\u3163n", "R\u2687\u2687T", "R\u229B\u229BT", "R\u25D0\u25D0T", "R\uA9F0\uA9F0T",
+            "R\u19D0\u19D0T", "R\u0F20\u0F20T", "R\u0E4F\u0E4FT", "\u222ETAFF"})
+    void readsLookalikesOutsideTheTableAsTheyLook(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * A letter the table reads keeps its reading when the other case of a letter of fancy text is read too: the
+     * Cyrillic capital ghe, and the ghe with an accent through it, still read as a Y.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"S\u0403STEM", "S\u0413STEM"})
+    void keepsTheTablesReadingOfTheOtherCase(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /** Names in a script whose everyday letters a generator uses for fancy text are no admin's for that. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u121A\u12AB\u12A4\u120D \u12D5\u12F5\u121C \u1320\u1293 \u130E\u1239 \u12AD\u1295\u1348",
+            "\u120D\u12D1\u120D \u12D5\u1241\u1263\u12ED \u1320\u1293 \u130E\u1260\u12DC \u12AD\u134D\u120C",
+            "\u13AA\u13A0\u13B7\u13A5\u13C1", "\u13D5\u13A2\u13AA\u13A6\u13A6",
+            "\u13E3\u13B3\u13A9 \u13A6\u13EC\u13C2\u13AF\u13CD\u13D7"})
+    void readsNamesInEveryScriptAsThemselves(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
+    }
+
+    /** Alphabets of "fancy text" generators, each from a to z. */
+    static Stream<String> fancyAlphabets() {
+        return Stream.of(
+                "\u15E9\u15F7\u1455\u15EAE\u15B4G\u157CI\u148DK\u14AA\u15F0"
+                        + "\u144EO\u146D\u146B\u1587\u1515T\u144C\u142F\u15EF\u166DY\u1614",
+                "\u0E04\u0E52\u03C2\u0E54\u0454\u0166\uFEEE\u0452\u0E40\u05DF\u043A\u026D\u0E53"
+                        + "\u0E20\u0E4F\u05E7\u1EE3\u0433\u0E23\u0547\u0E22\u05E9\u0E2C\u05D0\u05E5\u0579",
+                "\u5342\u4E43\u531A\u15EA\u4E47\u5343\u13B6\u5344\u4E28\uFF8C\u049C\u3125\u722A"
+                        + "\u51E0\u3116\u5369\u024A\u5C3A\u4E02\u3112\u3129\u142F\u5C71\u4E42\u311A\u4E59",
+                "\u039BB\u1103D\u03A3FG\u0389IJK\u1102M"
+                        + "\u041F\u04E8PQ\u042F\u01A7\u01AC\u0426V\u0429XYZ",
+                "\u0414\u0411CD\u039EFGHIJ\u049CLM"
+                        + "\u0418\u0424P\u01EA\u042FS\u0393\u0426V\u0429\u0416\u0423Z",
+                "\u20B3\u0E3F\u20B5\u0110\u0246\u20A3\u20B2\u2C67\u0142J\u20AD\u2C60\u20A5"
+                        + "\u20A6\u00D8\u20B1Q\u2C64\u20B4\u20AE\u0244V\u20A9\u04FE\u024E\u2C6B",
+                "\u01DF\u026E\u0188\u0256\u025B\u0284\u0262\u0266\u0268\u029D\u04C4\u029F\u028D"
+                        + "\u057C\u0585\u0584\u0566\u0280\u0586\u0236\u028A\u028B\u0561\u04FC\u028F\u0290",
+                "\u1D00\u0299\u1D04\u1D05\u1D07\uA730\u0262\u029C\u026A\u1D0A\u1D0B\u029F\u1D0D"
+                        + "\u0274\u1D0F\u1D18\u01EB\u0280\uA731\u1D1B\u1D1C\u1D20\u1D21x\u028F\u1D22",
+                "\u023A\u0180\u023C\u0111\u0247f\u01E5\u0127\u0268\u0249\uA741\u0142m"
+                        + "n\u00F8\u1D7D\uA757\u024Ds\u0167\u1D7Evwx\u024F\u01B6",
+                "\u0105\u10EA\u0188\u0256\u025B\u0284\u0260\u0267\u0131\u029D\u0199\u0196\u0271"
+                        + "\u014B\u01A1\u2118\u0566\u0F5E\u0282\u026C\u0173\u06F7\u1FF3\u04B3\u10E7\u0291",
+                "\uAA96\u1947\u1974\u1994\uAAC0\u183B\u19C1\uAADD\uA838\uA839\u16D5\uAAB6\uAA91"
+                        + "\uAA80\uAAAE\u03C1\uAA87\u1945\uD835\uDE34\uD835\uDCFD\uAA8A\uAA9C\u1B59\u194A\uAA97\u0240");
+    }
+
+    /** Each admin word written in each alphabet of the generators reads as the word. */
+    @ParameterizedTest
+    @MethodSource("fancyAlphabets")
+    void readsTheAdminWordsInEachFancyAlphabet(String alphabet) {
+        int[] letters = alphabet.codePoints().toArray();
+        assertThat(letters).hasSize(26);
+        for (String word : List.of("admin", "moderator", "root", "staff", "system")) {
+            StringBuilder written = new StringBuilder();
+            word.chars().forEach(c -> written.appendCodePoint(letters[c - 'a']));
+            assertThat(DisplayNames.looksLikeAdmin(written.toString())).as(written.toString()).isTrue();
+        }
+    }
+
     @Nested
     class LookalikeTable {
 
