@@ -55,8 +55,7 @@ public final class DisplayNames {
     /**
      * Alphabets of "fancy text", as the generators that turn plain letters into them give them, each from a to z; only
      * the letters of the admin words are given ("-" for the rest), and only where they are no plain letter. None that
-     * spells an admin word in a script's everyday letters alone, such as the generators' Ethiopic and Yi: names in that
-     * script would read as one.
+     * spells an admin word in a script's everyday letters alone: names in that script would read as one.
      */
     private static final List<String> FANCY_ALPHABETS = List.of(
             // Canadian syllabics
@@ -65,8 +64,6 @@ public final class DisplayNames {
             "\u0E04--\u0E54\u0454\u0166--\u0E40---\u0E53\u0E20\u0E4F--\u0433\u0E23\u0547----\u05E5-",
             // CJK and bopomofo
             "\u5342--\u15EA\u4E47\u5343--\u4E28---\u722A\u51E0\u3116--\u5C3A\u4E02\u3112----\u311A-",
-            // Cherokee
-            "\u13D7--\u13B4\u13CB\u13A6--\u13A5---\u13B7\u13C1\u13A7--\u13D2\u13D5\u13D6----\u13A9-",
             // Greek-like
             "\u039B---\u03A3--------\u041F\u04E8--\u042F\u01A7\u01AC------",
             // Cyrillic-like
@@ -152,13 +149,13 @@ public final class DisplayNames {
             spelled.put(cp, "i");
         }
         for (int cp : new int[] {0x039B, 0x15E9, 0x0245, 0x028C, 0x1431, 0xA4E5, 0xA7DA, 0x104B0, 0x2D37, 0x2227,
-                0x22C0, 0x1D27, 0x0394, 0x20B3, 0x0414, 0x0E04, 0x13D7, 0x5342, 0x2206, 0x25B3, 0x1403}) {
+                0x22C0, 0x1D27, 0x0394, 0x20B3, 0x0414, 0x0E04, 0x5342, 0x2206, 0x25B3, 0x1403}) {
             spelled.put(cp, "a");
         }
-        for (int cp : new int[] {0x1F1A5, 0x0503, 0x2202, 0x0E54, 0x13B4}) {
+        for (int cp : new int[] {0x1F1A5, 0x0503, 0x2202, 0x0E54}) {
             spelled.put(cp, "d");
         }
-        for (int cp : new int[] {0x0418, 0x0438, 0x20A6, 0x041F, 0x03A0, 0x03C0, 0x0E20, 0x13C1, 0x51E0,
+        for (int cp : new int[] {0x0418, 0x0438, 0x20A6, 0x041F, 0x03A0, 0x03C0, 0x0E20, 0x51E0,
                 0x220F, 0x2293, 0x1D28, 0x2CA0}) {
             spelled.put(cp, "n");
         }

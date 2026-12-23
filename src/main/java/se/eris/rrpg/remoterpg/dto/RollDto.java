@@ -56,8 +56,12 @@ public record RollDto(UUID id, UUID participantId, String name, String notation,
         this(id, participantId, name, notation, results, hidden, at, pcs, preview, label, null, null, false);
     }
 
-    /** The line with the name, the notation, the label and {@code admin} it is kept with, as the server gives them. */
-    public RollDto stamped(String name, String notation, String label, boolean admin) {
+    /**
+     * The line with the name, the notation, the results, the PCs' rolls, the label and {@code admin} it is kept with,
+     * as the server gives them.
+     */
+    public RollDto stamped(String name, String notation, List<DiceNotation.RolledRoll> results, List<PcRoll> pcs,
+                           String label, boolean admin) {
         return new RollDto(id, participantId, name, notation, results, hidden, at, pcs, preview, label, tokenId, note,
                 undone, admin);
     }

@@ -487,13 +487,12 @@ class DisplayNamesTests {
             "a\u2202min", "sta\u0493\u0493", "STA\u0492\u0492", "STA\u20A3\u20A3", "\u00A7YSTEM", "\u01A7Y\u01A7TEM",
             "\uA644Y\uA644TEM", "\u222BTAFF", "SY\u222BTEM", "Roo\u2020", "S\u2020aff", "Adm\u2758n", "Adm\u00A6n",
             "Adm\u258Fn", "Adm\u23B8n", "\uA7FDODERATOR", "\uA7FFODERATOR", "\u0E04\u0E54\u0E53\u0E40\u0E20",
-            "\u0E23\u05E5\u0E23t\u0454\u043C", "\u13D7\u13B4\u13B7\u13A5\u13C1", "\u5342\u15EA\u722A\u4E28\u51E0",
-            "\uA645y\uA645tem", "\u01A8y\u01A8tem", "admi\u043F", "admi\u03C0", "\uABA7\uAB84\uAB87\uAB75\uAB91",
-            "\uD801\uDCD8dmin", "R\uD801\uDCEB\uD801\uDCEBT", "\u2206DMIN", "ADMI\u220F", "ADMI\u2293", "ADMI\u1D28",
-            "ADMI\u2CA0", "\u25B3DMIN", "\u1403DMIN", "SYST\u2208M", "SYST\u220AM", "SYST\u01A9M", "Roo\u20B8",
-            "Roo\u252C", "S\u2021aff", "Adm\u2759n", "Adm\u275An", "Adm\u2595n", "Adm\u23B9n", "Adm\u3163n",
-            "R\u2687\u2687T", "R\u229B\u229BT", "R\u25D0\u25D0T", "R\uA9F0\uA9F0T", "R\u19D0\u19D0T", "R\u0F20\u0F20T",
-            "R\u0E4F\u0E4FT", "\u222ETAFF"})
+            "\u0E23\u05E5\u0E23t\u0454\u043C", "\u5342\u15EA\u722A\u4E28\u51E0", "\uA645y\uA645tem", "\u01A8y\u01A8tem",
+            "admi\u043F", "admi\u03C0", "\uD801\uDCD8dmin", "R\uD801\uDCEB\uD801\uDCEBT", "\u2206DMIN", "ADMI\u220F",
+            "ADMI\u2293", "ADMI\u1D28", "ADMI\u2CA0", "\u25B3DMIN", "\u1403DMIN", "SYST\u2208M", "SYST\u220AM",
+            "SYST\u01A9M", "Roo\u20B8", "Roo\u252C", "S\u2021aff", "Adm\u2759n", "Adm\u275An", "Adm\u2595n",
+            "Adm\u23B9n", "Adm\u3163n", "R\u2687\u2687T", "R\u229B\u229BT", "R\u25D0\u25D0T", "R\uA9F0\uA9F0T",
+            "R\u19D0\u19D0T", "R\u0F20\u0F20T", "R\u0E4F\u0E4FT", "\u222ETAFF"})
     void readsLookalikesOutsideTheTableAsTheyLook(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
     }
@@ -511,8 +510,10 @@ class DisplayNamesTests {
     /** Names in a script whose everyday letters a generator uses for fancy text are no admin's for that. */
     @ParameterizedTest
     @ValueSource(strings = {"\u121A\u12AB\u12A4\u120D \u12D5\u12F5\u121C \u1320\u1293 \u130E\u1239 \u12AD\u1295\u1348",
-            "\u120D\u12D1\u120D \u12D5\u1241\u1263\u12ED \u1320\u1293 \u130E\u1260\u12DC \u12AD\u134D\u120C"})
-    void readsNamesInEthiopicAsThemselves(String name) {
+            "\u120D\u12D1\u120D \u12D5\u1241\u1263\u12ED \u1320\u1293 \u130E\u1260\u12DC \u12AD\u134D\u120C",
+            "\u13AA\u13A0\u13B7\u13A5\u13C1", "\u13D5\u13A2\u13AA\u13A6\u13A6",
+            "\u13E3\u13B3\u13A9 \u13A6\u13EC\u13C2\u13AF\u13CD\u13D7"})
+    void readsNamesInEveryScriptAsThemselves(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
     }
 
@@ -525,8 +526,6 @@ class DisplayNamesTests {
                         + "\u0E20\u0E4F\u05E7\u1EE3\u0433\u0E23\u0547\u0E22\u05E9\u0E2C\u05D0\u05E5\u0579",
                 "\u5342\u4E43\u531A\u15EA\u4E47\u5343\u13B6\u5344\u4E28\uFF8C\u049C\u3125\u722A"
                         + "\u51E0\u3116\u5369\u024A\u5C3A\u4E02\u3112\u3129\u142F\u5C71\u4E42\u311A\u4E59",
-                "\u13D7\u13F0\u1348\u13B4\u13CB\u13A6\u13B6\u13C2\u13A5\u13E0\u13E6\u13DD\u13B7"
-                        + "\u13C1\u13A7\u13AE\u13A4\u13D2\u13D5\u13D6\u13EC\u13C9\u13C7\u1300\u13A9\u131A",
                 "\u039BB\u1103D\u03A3FG\u0389IJK\u1102M"
                         + "\u041F\u04E8PQ\u042F\u01A7\u01AC\u0426V\u0429XYZ",
                 "\u0414\u0411CD\u039EFGHIJ\u049CLM"

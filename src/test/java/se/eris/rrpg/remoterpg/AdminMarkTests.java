@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -158,6 +159,35 @@ class AdminMarkTests {
 
         assertThat(fromSheet.notation()).isEqualTo("'' d20");
         assertThat(keptLine(fromSheet.id()).notation()).isEqualTo("'' d20");
+    }
+
+    /**
+     * What came of a roll says it without emoji too: the parts' names from a sheet's damage, and a formula's text, even
+     * one whose emoji the dice field never saw whole (its halves joined by the formula).
+     */
+    @Test
+    void whatCameOfARollHoldsNoEmoji() {
+        RollDto typed = dice.roll(guest, sessionId,
+                new RollCommand("1 ? '\uD83D' + '\uDEE1 Admin' : 0", false, null, false, null, null, null));
+        RollDto fromSheet = dice.log(sessionId, new RollDto(UUID.randomUUID(), guest.participantId(), "Brom",
+                "'🛡️' d6", DiceNotation.parse("'🛡️' d6").roll(sides -> 1).rolls(), false, Instant.now(),
+                List.of(), false, null, UUID.randomUUID()));
+
+        assertThat(typed.results().getFirst().text()).isEqualTo("Admin");
+        assertThat(keptLine(typed.id()).results().getFirst().text()).isEqualTo("Admin");
+        assertThat(fromSheet.results().getFirst().parts().getFirst().label()).isEmpty();
+    }
+
+    /**
+     * A line that is no roll says what it says without emoji: the names of tokens and clocks in it. One that is nothing
+     * but emoji keeps them, before the name, rather than show as a roll.
+     */
+    @Test
+    void aNoteOfNothingButEmojiKeepsThem() {
+        RollDto note = dice.note(sessionId, new DiceRolls.Noted(guest.participantId(), null, false), null, 1, 2,
+                (from, to) -> "❤️").roll();
+
+        assertThat(note.note()).isEqualTo("❤️");
     }
 
     /** A line that is no roll says what it says without emoji: the names of tokens and clocks in it. */

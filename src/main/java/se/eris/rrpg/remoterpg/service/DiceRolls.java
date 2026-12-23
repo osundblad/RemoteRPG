@@ -142,15 +142,31 @@ public class DiceRolls {
      * The line with whether the person it is named after is an admin of the server now (see {@link RollDto#admin}),
      * kept with it from then on: false for a roll from a sheet, named after its token. What shows beside the shield
      * there holds no emoji, as a name does not ({@link DisplayNames#withoutEmoji}): the roll's label, what was rolled
-     * (whose parts can be named in quotes, as anything), and the token's name on a roll from a sheet, so that none
-     * passes for it.
+     * (whose parts can be named in quotes, as anything), what came of it (the parts' names, a formula's text, the
+     * level of a test), the PCs' rolls, and the token's name on a roll from a sheet, so that none passes for it.
      */
     private RollDto stamped(RollDto line) {
         String label = line.label() == null ? "" : DisplayNames.withoutEmoji(line.label());
         String name = line.namedAfterItsMaker() ? line.name() : DisplayNames.withoutEmoji(line.name());
         String notation = line.notation() == null ? null : DisplayNames.withoutEmoji(line.notation());
-        return line.stamped(name.isEmpty() ? UNNAMED_TOKEN : name, notation, label.isEmpty() ? null : label,
-                line.namedAfterItsMaker() && isAdmin(line.participantId()));
+        List<RollDto.PcRoll> pcs = line.pcs() == null ? null : line.pcs().stream()
+                .map(pc -> new RollDto.PcRoll(pc.tokenId(), pc.name(), withoutEmoji(pc.results()))).toList();
+        return line.stamped(name.isEmpty() ? UNNAMED_TOKEN : name, notation, withoutEmoji(line.results()), pcs,
+                label.isEmpty() ? null : label, line.namedAfterItsMaker() && isAdmin(line.participantId()));
+    }
+
+    /** What came of the rolls, without emoji in what it says. */
+    private static @Nullable List<DiceNotation.RolledRoll> withoutEmoji(
+            @Nullable List<DiceNotation.RolledRoll> rolls) {
+        return rolls == null ? null : rolls.stream().map(roll -> new DiceNotation.RolledRoll(roll.parts().stream()
+                .map(part -> new DiceNotation.RolledPart(withoutEmoji(part.label()), part.terms(), part.total(),
+                        part.compared(), part.formula()))
+                .toList(), roll.total(), roll.success(), withoutEmoji(roll.text()), withoutEmoji(roll.level())))
+                .toList();
+    }
+
+    private static @Nullable String withoutEmoji(@Nullable String text) {
+        return text == null ? null : DisplayNames.withoutEmoji(text);
     }
 
     /** Whether the participant's user (none: a guest, or the participant is gone) is an admin of the server now. */
@@ -207,8 +223,12 @@ public class DiceRolls {
      */
     public @NonNull NoteLine note(UUID sessionId, Noted noted, @Nullable String key, int from, int to,
                                   BiFunction<Integer, Integer, String> said) {
-        BiFunction<Integer, Integer, String> text = (before, after) -> DisplayNames.withoutEmoji(
-                said.apply(before, after));
+        BiFunction<Integer, Integer, String> text = (before, after) -> {
+            String told = said.apply(before, after);
+            String shown = DisplayNames.withoutEmoji(told);
+            // Nothing but emoji: as it was, before the name, rather than a line that would show as a roll
+            return shown.isEmpty() ? told : shown;
+        };
         String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
         boolean admin = isAdmin(noted.participantId()); // read before the log is held: it may ask the database
         Deque<RollDto> log = logOf(sessionId);
