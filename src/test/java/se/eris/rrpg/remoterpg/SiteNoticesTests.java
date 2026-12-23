@@ -22,6 +22,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * The notices at the top of the home page: put up, changed, taken down and put back (by admins: see
@@ -192,6 +195,32 @@ class SiteNoticesTests {
             assertRefused(HttpStatus.NOT_FOUND, "taken down meanwhile",
                     () -> notices.change(notice.id(), Level.INFO, "Newer", null));
         }
+    }
+
+    /** Every open page asks each minute, from the server's first moment: none of them waits for the database. */
+    @Test
+    void areReadAsTheServerStarts_notWhenFirstAskedFor() {
+        Notice notice = putUp(Level.INFO, "News");
+        JdbcTemplate database = spy(jdbc);
+        SiteNotices started = new SiteNotices(database, transactions, clock);
+        started.afterSingletonsInstantiated();
+        clearInvocations(database);
+
+        assertThat(started.up()).containsExactly(notice);
+
+        verifyNoInteractions(database);
+    }
+
+    @Test
+    void takingDownTellsWhetherItWasUp_notOnceItsTimeHasPassed() {
+        Notice timed = notices.putUp(Level.INFO, "Tonight", START.plus(Duration.ofHours(1)));
+        Notice other = putUp(Level.INFO, "News");
+        clock.pass(Duration.ofHours(1));
+
+        assertThat(notices.takeDown(timed.id())).isFalse();
+        assertThat(notices.takeDown(other.id())).isTrue();
+        assertThat(notices.takeDown(other.id())).isFalse();
+        assertThat(notices.up()).isEmpty();
     }
 
     @Nested

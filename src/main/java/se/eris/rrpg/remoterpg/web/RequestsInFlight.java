@@ -39,12 +39,16 @@ import java.util.stream.Collectors;
  * ({@code rrpg.join.shared-addresses}, such as Docker Desktop's gateway, see {@link JoinThrottle}) is not counted on
  * its own, or one person could hold up everybody who has no session yet. Only the API, the WebSocket's handshake and
  * signing in are counted, after Spring Security has let them through: the app's files are quick to send, and finding
- * their session would read it from the database.
+ * their session would read it from the database. Reading the notices ({@value #NOTICES}) is not counted either: every
+ * open page asks for them each minute without its cookies, so by address, and slow requests of somebody else at that
+ * address must not hold them back; they are answered from memory, and quickly.
  */
 @Component
 @Order(SecurityFilterProperties.DEFAULT_FILTER_ORDER + 1)
 public class RequestsInFlight extends OncePerRequestFilter {
 
+    /** Where everybody reads the notices (see {@link SiteNoticesController#shown}). */
+    private static final String NOTICES = "/api/notices";
     /** The request attribute that tells that the request waited for one of its caller's others to end. */
     private static final String WAITED = RequestsInFlight.class.getName() + ".waited";
 
@@ -74,6 +78,9 @@ public class RequestsInFlight extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (path.equals(NOTICES) && request.getMethod().equals("GET")) {
+            return true;
+        }
         return !(path.startsWith("/api/") || path.equals("/ws") || path.startsWith("/ws/")
                 || SignInPaths.contains(path));
     }
