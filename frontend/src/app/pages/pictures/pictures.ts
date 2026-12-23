@@ -1,5 +1,6 @@
 import { CampaignPicture, ImageInfo, ImageType, PictureUse } from '../../core/models';
 import { listed } from '../../core/words';
+import { NUMBERED_ORDER } from '../../core/name-order';
 
 /** The kinds of pictures, each a tab of the Pictures page, in the order of the tabs. */
 export const PICTURE_TYPES: readonly {
@@ -53,7 +54,7 @@ export function sortPictures(
   sort: PictureSort,
 ): CampaignPicture[] {
   const byName = (a: CampaignPicture, b: CampaignPicture) =>
-    a.name.localeCompare(b.name, undefined, { numeric: true }) || a.id.localeCompare(b.id);
+    NUMBERED_ORDER.compare(a.name, b.name) || a.id.localeCompare(b.id);
   const compare =
     sort === 'newest'
       ? (a: CampaignPicture, b: CampaignPicture) =>
