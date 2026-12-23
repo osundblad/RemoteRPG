@@ -2,6 +2,9 @@ package se.eris.rrpg.remoterpg.web;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.HttpTestClient;
@@ -11,6 +14,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 
@@ -25,6 +29,7 @@ import static org.assertj.core.api.Assertions.fail;
  * either: it would read up to 2 MB of it before answering a browser.
  */
 @ApplicationTest
+@ExtendWith(OutputCaptureExtension.class)
 class MultipartRefusalHttpTests {
 
     private static final String BOUNDARY = "b0undary";
@@ -78,6 +83,40 @@ class MultipartRefusalHttpTests {
         String xsrf = browser.xsrf();
 
         assertThat(statusOf("/api/library/images", browser.cookieHeader(), xsrf)).isEqualTo(401);
+    }
+
+    /** An upload to a route that takes one, but with no boundary between its parts: told so, with nothing in the log. */
+    @Test
+    void anUploadThatCannotBeReadAsParts_isRefused_withoutALineInTheLog(CapturedOutput output) throws Exception {
+        String images = "/api/sessions/" + newCampaign() + "/images";
+
+        HttpResponse<String> refused = browser.send(browser.request(images)
+                        .header("Content-Type", "multipart/form-data")
+                        .header("X-XSRF-TOKEN", browser.xsrf())
+                        .POST(HttpRequest.BodyPublishers.ofString("no parts")).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(refused.statusCode()).isEqualTo(400);
+        assertThat(HttpTestClient.json(refused).get("message").asString()).isEqualTo("The upload could not be read");
+        assertThat(output.getAll()).doesNotContain("MultipartException").doesNotContain("FileUploadException");
+    }
+
+    /** Parts within a part, whose boundary has another length than the outer one: Tomcat reads no such upload. */
+    @Test
+    void anUploadWithAnInnerBoundaryOfAnotherLength_isRefused_withoutALineInTheLog(CapturedOutput output)
+            throws Exception {
+        String images = "/api/sessions/" + newCampaign() + "/images";
+        String body = "--outer\r\nContent-Disposition: form-data; name=\"file\"\r\n"
+                + "Content-Type: multipart/mixed; boundary=another-length\r\n\r\n--another-length--\r\n--outer--\r\n";
+
+        HttpResponse<String> refused = browser.send(browser.request(images)
+                        .header("Content-Type", "multipart/form-data; boundary=outer")
+                        .header("X-XSRF-TOKEN", browser.xsrf())
+                        .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(refused.statusCode()).isEqualTo(400);
+        assertThat(output.getAll()).doesNotContain("IllegalBoundaryException").doesNotContain("Servlet.service()");
     }
 
     /** Creates a campaign, logged in as its game master, and returns its id (and keeps its join code). */
