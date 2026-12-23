@@ -20,6 +20,12 @@ export interface PastSession {
   fights: number;
   /** The recap of it the viewer may read; null for none. */
   recapId: string | null;
+  /**
+   * What the players have of when it was, which what is made of it for them is dated by (a recap's title): the planned
+   * start, or else the first thing all players saw of it (ISO time); null when they saw nothing of it. For a player,
+   * {@link start}.
+   */
+  playersStart: string | null;
 }
 
 /** A line of a fight's log in a past session; {@link gmOnly} lines come to the GM only. */

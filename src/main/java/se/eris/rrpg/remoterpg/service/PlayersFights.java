@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 
@@ -27,10 +28,12 @@ import java.util.stream.Stream;
 public class PlayersFights {
 
     private final CombatTracker combats;
+    private final ApplicationEventPublisher events;
     private final Map<UUID, Sent> sent = new ConcurrentHashMap<>();
 
-    public PlayersFights(CombatTracker combats) {
+    public PlayersFights(CombatTracker combats, ApplicationEventPublisher events) {
         this.combats = combats;
+        this.events = events;
     }
 
     /**
@@ -62,18 +65,25 @@ public class PlayersFights {
     }
 
     /**
-     * A player got the fight on the map with the board they loaded. What all players were sent stands. When they were
-     * sent none yet (after a restart, say), it is what they have, or the older of what two of them loaded: then the
-     * change between the two is sent. Nothing is kept for a map without a fight.
+     * A player got the fight on the map in the campaign with the board they loaded. What all players were sent stands.
+     * When they were sent none yet (after a restart, say), it is what they have, or the older of what two of them
+     * loaded. A fight older than the one committed now asks for that one to be sent ({@link PlayersFightBehind}), when
+     * it is not what they have then: the change that made it may have been sent already, while another player's load
+     * of it was what they had, and the next change may be long in coming. Nothing is kept for a map without a fight.
      */
-    public void loaded(UUID mapId, CombatDto fight) {
+    public void loaded(UUID sessionId, UUID mapId, CombatDto fight) {
+        boolean[] behind = {false};
         inTurn(mapId, has -> {
             CombatDto now = combats.playersFight(mapId).orElse(null);
             if (now != null && (has.fight == null || !has.sent && !fight.equals(now))) {
                 has.fight = fight;
                 has.sent = false;
             }
+            behind[0] = now != null && !fight.equals(now);
         });
+        if (behind[0]) {
+            events.publishEvent(new PlayersFightBehind(sessionId, mapId));
+        }
     }
 
     private Set<UUID> change(UUID mapId, Supplier<@Nullable CombatDto> now, boolean starts,

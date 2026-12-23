@@ -27,6 +27,7 @@ function session(changed: Partial<PastSession> = {}): PastSession {
     rolls: 84,
     fights: 2,
     recapId: null,
+    playersStart: '2026-12-20T18:02:00Z',
     ...changed,
   };
 }
@@ -86,10 +87,19 @@ describe('past session export', () => {
     ).toBe('Sun 20 Dec, 19:00 · no rolls');
   });
 
-  it('calls a recap after its session’s day', () => {
-    expect(recapTitle(session({ start: '2026-12-20T18:00:00Z' }), NOW, ZONE)).toBe(
+  it('calls a recap after the day the players had its session, and names none when they saw nothing of it', () => {
+    expect(recapTitle(session({ playersStart: '2026-12-20T18:00:00Z' }), NOW, ZONE)).toBe(
       'Recap of Sun 20 Dec',
     );
+    // The GM's hidden rolls began the evening before the players' first roll, after midnight.
+    expect(
+      recapTitle(
+        session({ start: '2026-12-19T22:30:00Z', playersStart: '2026-12-19T23:30:00Z' }),
+        NOW,
+        ZONE,
+      ),
+    ).toBe('Recap of Sun 20 Dec');
+    expect(recapTitle(session({ playersStart: null }), NOW, ZONE)).toBe('Recap');
   });
 
   it('heads a fight with its map only where the view may name it, and its rounds', () => {
@@ -222,18 +232,41 @@ describe('past session export', () => {
         '',
       ].join('\n'),
     );
-    expect(logMarkdown('', session(), [], NOW, ZONE)).toBe(
-      '## Sun 20 Dec\n\nNothing was rolled.\n',
+    // Nothing in it for the readers: the GM's day of it is left out.
+    expect(logMarkdown('Kryptan', session(), [], NOW, ZONE)).toBe(
+      '## Kryptan\n\nNothing was rolled.\n',
     );
+    expect(logMarkdown('', session(), [], NOW, ZONE)).toBe('## Log\n\nNothing was rolled.\n');
     const plan = session({ planned: true, start: '2026-12-20T18:00:00Z' });
     expect(logMarkdown('', plan, [], NOW, ZONE)).toBe(
       '## Sun 20 Dec, 19:00\n\nNothing was rolled.\n',
     );
   });
 
-  it('names the downloaded file after the campaign and the day', () => {
-    expect(logFileName('The Haunted Keep', session(), ZONE)).toBe('The Haunted Keep 2026-12-20.md');
-    expect(logFileName('a/b: c?', session(), ZONE)).toBe('a_b_ c_ 2026-12-20.md');
-    expect(logFileName('', session(), ZONE)).toBe('Campaign 2026-12-20.md');
+  it('names the downloaded file after the campaign and the day of what it holds', () => {
+    const entries = logEntries(
+      { rolls: [roll('a', '2026-12-20T18:02:00Z')], fights: [] },
+      PLAYERS_VIEW,
+    );
+    expect(logFileName('The Haunted Keep', session(), entries, ZONE)).toBe(
+      'The Haunted Keep 2026-12-20.md',
+    );
+    expect(logFileName('a/b: c?', session(), entries, ZONE)).toBe('a_b_ c_ 2026-12-20.md');
+    expect(logFileName('', session(), entries, ZONE)).toBe('Campaign 2026-12-20.md');
+    // The GM's hidden roll the evening before is not in the players' copy.
+    const gms = {
+      rolls: [
+        roll('g', '2026-12-19T22:30:00Z', { hidden: true }),
+        roll('a', '2026-12-19T23:30:00Z'),
+      ],
+      fights: [],
+    };
+    const early = session({ start: '2026-12-19T22:30:00Z', firstAt: '2026-12-19T22:30:00Z' });
+    expect(logFileName('Kryptan', early, logEntries(gms, PLAYERS_VIEW), ZONE)).toBe(
+      'Kryptan 2026-12-20.md',
+    );
+    expect(logFileName('Kryptan', early, [], ZONE)).toBe('Kryptan.md');
+    const plan = session({ planned: true, start: '2026-12-20T18:00:00Z' });
+    expect(logFileName('Kryptan', plan, [], ZONE)).toBe('Kryptan 2026-12-20.md');
   });
 });

@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.PlayersFightBehind;
 import se.eris.rrpg.remoterpg.service.PlayersFights;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
 import se.eris.rrpg.remoterpg.service.ShownDrags;
@@ -230,6 +231,15 @@ public class BoardEventPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onCombatChanged(CombatChanged changed) {
         changed.events().forEach(to(changed.sessionId()));
+    }
+
+    /**
+     * A player loaded the board with an older fight than the one now: the players are sent the fight as it is now,
+     * when it is not what they have, once the load is over.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onPlayersFightBehind(PlayersFightBehind behind) {
+        fightIfChanged(behind.sessionId(), behind.mapId());
     }
 
     /** Fog changes come with a ready-made event per audience. Sent after the change has been committed. */

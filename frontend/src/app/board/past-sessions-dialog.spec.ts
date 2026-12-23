@@ -24,6 +24,7 @@ function session(changed: Partial<PastSession> = {}): PastSession {
     rolls: 2,
     fights: 1,
     recapId: null,
+    playersStart: '2026-12-20T18:00:00Z',
     ...changed,
   };
 }
@@ -308,6 +309,17 @@ describe('PastSessionsDialog', () => {
     expect(page.button('Write a recap…')).toBeUndefined();
     page.button('Read the recap')!.click();
     expect(page.opened).toEqual(['h7']);
+  });
+
+  it('asks for a recap named by no day of a session the players saw nothing of', async () => {
+    const page = create([session({ planned: false, playersStart: null })]);
+    await page.settle();
+    page.root.querySelector<HTMLButtonElement>('.row')!.click();
+    await page.settle();
+
+    page.button('Write a recap…')!.click();
+
+    expect(page.recaps).toEqual([{ recapOf: session().start, title: 'Recap' }]);
   });
 
   it('says when the sessions or a log could not be loaded', async () => {

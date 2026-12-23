@@ -1639,9 +1639,10 @@ those players are not in the new campaign.
 #### Recaps
 
 A recap tells what happened in a session, for the players who missed it or forgot. **Write a recap…** on a session in
-[Past sessions](#past-sessions) makes a handout called **Recap of Sun 20 Dec**, hidden from the players, and opens its
-window: write the text (and add a picture if you like), then reveal it as any handout. Recaps are listed first in
-Handouts under **Recaps**, the latest session first: the latest three, and the rest after **All recaps**.
+[Past sessions](#past-sessions) makes a handout called **Recap of Sun 20 Dec**, after the day the players had the
+session (only **Recap** when they saw nothing of it), hidden from the players, and opens its window: write the text
+(and add a picture if you like), then reveal it as any handout. Recaps are listed first in Handouts under **Recaps**,
+the latest session first: the latest three, and the rest after **All recaps**.
 
 With a [Discord](#discord-gm) channel connected, the recap's window has **Post in Discord when revealed**, ticked when
 the campaign posts handouts: the first time the recap is shown to all the players, its title and text are posted in
@@ -1693,7 +1694,8 @@ in a row share one notice, and Undo takes them all back. The time also moves by 
   that brings nothing back, and its notice and Dice log line say what time it is after it.
 
 Rounds and turns on a map hidden from the players wait while the players see the time: the clock stands still, for the
-GM too, and catches up when the map is shown (the lights that should have gone out meanwhile go out then).
+GM too, and catches up when the map is shown (the lights that should have gone out meanwhile go out then). Unticking
+**Keep in-game time** drops what waits: the time stands still while it is not kept, and what had not passed never does.
 
 **Players** see the time and get a notice when it jumps an hour or more (_8 hours pass. It is now Day 4 · 06:00._).
 Untick **Players see the time** to keep it to the GMs; the GM's time then shows a slashed eye.
@@ -1982,8 +1984,9 @@ the GM knew of a fight: for them it starts and ends with what they saw of it. Th
 gray.
 
 - **Copy** puts the session's log on the clipboard as text (Markdown), to paste in Discord or your notes, and
-  **Download (.md)** saves it as a file named after the campaign and the day. Both hold what the players saw. The GM
-  can tick **Include hidden rolls** to have theirs too.
+  **Download (.md)** saves it as a file named after the campaign and the day. Both hold what the players saw, and are
+  dated by it: with nothing in them, by the planned start, or by no day at all. The GM can tick **Include hidden
+  rolls** to have theirs too.
 - **Write a recap…** (GM) makes a recap of the session, see [Recaps](#recaps); with one written, **Read the recap**
   opens it.
 - The trash can (GM) deletes the session's log, its rolls and fights, at once (a recap stays); the notice's **Undo**

@@ -85,12 +85,15 @@ public class SessionSchedule {
     private final CalendarFeeds feeds;
     private final ApplicationEventPublisher events;
     private final HomeRecapRepository recaps;
+    /** What a recap is dated by for the players. */
+    private final PastSessions pastSessions;
     private final Clock clock = Clock.systemUTC();
 
     public SessionSchedule(PlannedSessionRepository planned, ParticipantRepository participants,
                            GameSessionRepository sessions, CampaignDiscord discord, CalendarFeeds feeds,
-                           ApplicationEventPublisher events, HomeRecapRepository recaps) {
+                           ApplicationEventPublisher events, HomeRecapRepository recaps, PastSessions pastSessions) {
         this.recaps = recaps;
+        this.pastSessions = pastSessions;
         this.planned = planned;
         this.participants = participants;
         this.sessions = sessions;
@@ -309,9 +312,20 @@ public class SessionSchedule {
                         now.minus(RECAP_SHOWN_FOR))
                 .filter(r -> held.stream().noneMatch(session -> session.getStartsAt().isAfter(r.shownAt())
                         && !session.endsAt().isAfter(now)))
+                .map(r -> member.gm() ? r : forPlayers(member.sessionId(), r))
                 .orElse(null);
         return new ScheduleDto(zone, dtos, previous, member.gm(), channel, feeds.stateOf(member),
                 member.userId() != null, recap);
+    }
+
+    /**
+     * The recap as a player gets it: dated by what the players saw of its session, or else by when it was shown to them
+     * (see {@code HandoutCommands}).
+     */
+    private HomeRecapDto forPlayers(UUID sessionId, HomeRecapDto recap) {
+        Instant seen = pastSessions.recapDates(sessionId).seen(recap.recapOf());
+        return new HomeRecapDto(recap.id(), recap.title(), recap.text(), seen != null ? seen : recap.shownAt(),
+                recap.shownAt(), recap.picture());
     }
 
     // ---- changes ----

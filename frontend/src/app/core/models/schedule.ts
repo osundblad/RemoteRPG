@@ -66,7 +66,10 @@ export interface HomeRecap {
   id: string;
   title: string;
   text: string;
-  /** When the session it tells of started (ISO time). */
+  /**
+   * When the session it tells of started (ISO time), for a player when the players first saw something of it, or else
+   * when the recap was shown to them.
+   */
   recapOf: string;
   /** When it was shown to the players (ISO time). */
   shownAt: string;
