@@ -13,7 +13,7 @@ class HomeNoticesMigrationTests {
 
     @Test
     void theNoticeStaysUpAsAWarning() throws Exception {
-        db.migrate("127");
+        db.migrate("128");
         db.execute("UPDATE site_notice SET text = E'Down tonight.\\nBack at ten.',"
                 + " updated_at = '2026-12-20 14:05:00+00'");
 

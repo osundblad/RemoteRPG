@@ -542,7 +542,7 @@ describe('CampaignPicturesPage', () => {
     ]);
   });
 
-  it('leads back to the Campaign page when opened from it, else to Game sessions', async () => {
+  it('leads back to the Campaign page when opened from it, else to All campaigns', async () => {
     const fromCampaign = await render({ from: 'campaign' });
     expect(fromCampaign.root.querySelector('a.back')?.getAttribute('href')).toBe('/campaign');
     TestBed.resetTestingModule();

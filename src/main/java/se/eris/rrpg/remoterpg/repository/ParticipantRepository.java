@@ -1,16 +1,22 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.Rows;
+import se.eris.rrpg.remoterpg.store.Stored;
 
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -20,10 +26,25 @@ import java.util.stream.Collectors;
 @Repository
 public class ParticipantRepository extends PlayRepository<Participant> {
 
+    /** SQL on a participant {@code t}: that their campaign is in the trash. */
+    private static final String TRASHED =
+            "exists (select 1 from game_session g where g.id = t.session_id and g.trashed_at is not null)";
     private static final Comparator<Participant> JOINED = made(Participant::getCreatedAt, Participant::getId);
 
     public ParticipantRepository(PlayState state) {
         super(state, Kinds.PARTICIPANT);
+    }
+
+    /** The participant with this id; none when their campaign is in the trash, so that no login of it works. */
+    @Override
+    public Optional<Participant> findById(@Nullable UUID id) {
+        return super.findById(id).filter(participant -> !inTrash(participant.getSessionId()));
+    }
+
+    private boolean inTrash(UUID sessionId) {
+        CampaignRows rows = state.current(sessionId, Set.of(Kinds.GAME_SESSION));
+        Stored campaign = rows == null ? null : rows.get(Kinds.GAME_SESSION, sessionId);
+        return campaign != null && ((Rows.GameSessionRow) campaign.row()).trashedAt() != null;
     }
 
     public long countBySessionId(UUID sessionId) {
@@ -55,9 +76,24 @@ public class ParticipantRepository extends PlayRepository<Participant> {
         return state.fromDatabase(Kinds.PARTICIPANT, "true order by t.created_at, t.id");
     }
 
-    /** The user's places in campaigns, the newest first, as committed. */
+    /** The user's places in campaigns but those in the trash, the newest first, as committed. */
     public List<Participant> findByUserIdOrderByCreatedAtDesc(UUID userId) {
-        return state.fromDatabase(Kinds.PARTICIPANT, "t.user_id = ? order by t.created_at desc, t.id", userId);
+        return placesOf(userId, " and not " + TRASHED);
+    }
+
+    /** The user's places in campaigns in the trash, as {@link #findByUserIdOrderByCreatedAtDesc} gives the others. */
+    public List<Participant> findInTrashByUserId(UUID userId) {
+        return placesOf(userId, " and " + TRASHED);
+    }
+
+    /** The user's places in every campaign, in the trash or not: for what holds for all, such as their name. */
+    public List<Participant> findAlsoInTrashByUserId(UUID userId) {
+        return placesOf(userId, "");
+    }
+
+    private List<Participant> placesOf(UUID userId, String which) {
+        return state.fromDatabase(Kinds.PARTICIPANT, "t.user_id = ?" + which + " order by t.created_at desc, t.id",
+                userId);
     }
 
     /**
@@ -68,13 +104,42 @@ public class ParticipantRepository extends PlayRepository<Participant> {
         if (sessionIds.isEmpty()) {
             return List.of();
         }
-        String marks = sessionIds.stream().map(_ -> "?").collect(Collectors.joining(", "));
-        return state.fromDatabase(Kinds.PARTICIPANT, "t.session_id in (" + marks + ") and t.role = 'GM'"
+        return state.fromDatabase(Kinds.PARTICIPANT, "t.session_id in (" + marks(sessionIds) + ") and t.role = 'GM'"
                 + " order by t.created_at, t.id", sessionIds.toArray());
     }
 
-    /** The participants with these ids, as committed, by id: without reading their campaigns into memory. */
+    /**
+     * The participants with these ids but those of campaigns in the trash, as committed, by id: without reading their
+     * campaigns into memory.
+     */
     public Map<UUID, Participant> findCommitted(Collection<UUID> ids) {
-        return committedById(ids);
+        return byId(ids, " and not " + TRASHED);
+    }
+
+    /** The participants with these ids whose campaigns are in the trash, as {@link #findCommitted} gives the others. */
+    public Map<UUID, Participant> findCommittedInTrash(Collection<UUID> ids) {
+        return byId(ids, " and " + TRASHED);
+    }
+
+    private Map<UUID, Participant> byId(Collection<UUID> ids, String which) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return state.fromDatabase(Kinds.PARTICIPANT, "t.id in (" + marks(ids) + ")" + which, ids.toArray()).stream()
+                .collect(Collectors.toMap(Participant::getId, Function.identity()));
+    }
+
+    /** Everybody in these campaigns, the first to join first, as committed, by campaign. */
+    public Map<UUID, List<Participant>> findCommittedIn(Collection<UUID> sessionIds) {
+        if (sessionIds.isEmpty()) {
+            return Map.of();
+        }
+        return state.fromDatabase(Kinds.PARTICIPANT, "t.session_id in (" + marks(sessionIds)
+                + ") order by t.created_at, t.id", sessionIds.toArray()).stream()
+                .collect(Collectors.groupingBy(Participant::getSessionId));
+    }
+
+    private static String marks(Collection<UUID> ids) {
+        return ids.stream().map(_ -> "?").collect(Collectors.joining(", "));
     }
 }

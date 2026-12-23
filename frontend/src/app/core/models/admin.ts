@@ -16,6 +16,21 @@ export interface AdminSession {
   canOpen: boolean;
 }
 
+/** A deleted campaign in the trash, on the admins' page. */
+export interface AdminTrashedCampaign {
+  id: string;
+  name: string;
+  gameMaster: string;
+  /** The email (or name) of the user who owns it, or null when nobody does. */
+  owner: string | null;
+  participants: number;
+  /** When it was deleted, and when it goes for good (ISO times). */
+  trashedAt: string;
+  goneAt: string;
+  /** Whether an admin deleted it, rather than its owner. */
+  byAdmin: boolean;
+}
+
 /** A user on the users page (see AccessControl.md). */
 export interface AdminUser {
   id: string;

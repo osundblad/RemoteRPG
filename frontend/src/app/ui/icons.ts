@@ -553,6 +553,10 @@ export const ICONS = {
       'M14 11v6',
     ],
   },
+  /** A box with a lid: what is put away, out of the way but kept. */
+  archive: {
+    paths: ['M3 4h18v5H3Z', 'M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9', 'M10 13h4'],
+  },
   /** A small trash can and a person: clear my drawings. */
   'clear-mine': {
     paths: [...SMALL_TRASH, 'M14.5 23a4.5 4.5 0 0 1 9 0'],
@@ -1202,6 +1206,14 @@ export const ICONS = {
   /** Four large squares: pictures shown as large icons. */
   'view-large': {
     paths: ['M4 4h7v7H4Z', 'M13 4h7v7h-7Z', 'M4 13h7v7H4Z', 'M13 13h7v7h-7Z'],
+  },
+  /** Three dots in a row: more that can be done with the thing beside it, in a menu. */
+  more: {
+    circles: [
+      { cx: 5, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 12, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 19, cy: 12, r: 1.5, fill: 'currentColor' },
+    ],
   },
   /** Nine small squares: pictures shown as small icons, more at once. */
   'view-small': {

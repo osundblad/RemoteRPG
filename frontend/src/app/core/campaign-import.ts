@@ -93,14 +93,10 @@ export class CampaignImport {
     this.imported.set(null);
   }
 
-  /**
-   * A campaign was deleted: when it is the one just imported, its notice goes, and the key that would have opened it
-   * as its game master.
-   */
+  /** A campaign was deleted: when it is the one just imported, its notice goes. */
   deleted(sessionId: string): void {
     if (this.imported()?.sessionId === sessionId) {
       this.imported.set(null);
-      this.rejoinKeys.forgetSession(sessionId);
     }
   }
 }

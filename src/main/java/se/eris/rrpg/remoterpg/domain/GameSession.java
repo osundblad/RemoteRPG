@@ -41,6 +41,12 @@ public class GameSession {
     /** The user who owns the campaign (see AccessControl.md); null for a campaign nobody signed in created. */
     private @Nullable UUID ownerUserId;
 
+    /** When it was deleted, while it waits in the trash (see CampaignTrash); null while it is not there. */
+    private @Nullable Instant trashedAt;
+
+    /** Whether an admin of the server deleted it, rather than its owner: then only an admin restores it. */
+    private boolean trashedByAdmin;
+
     public GameSession(String name, String joinCode) {
         this.id = UUID.randomUUID();
         this.name = name;

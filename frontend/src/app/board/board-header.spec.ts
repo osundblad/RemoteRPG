@@ -19,11 +19,12 @@ const people: Participant[] = [
 // The bar asks the page's actions to raise hands, play the safety card and change the box's people.
 beforeEach(() => provideBoardActions());
 
-function render(isGm: boolean) {
+function render(isGm: boolean, serverAdmin = false) {
   const fixture = TestBed.createComponent(BoardHeader);
   fixture.componentRef.setInput('sessionName', 'Campaign');
   fixture.componentRef.setInput('displayName', 'Alice');
   fixture.componentRef.setInput('isGm', isGm);
+  fixture.componentRef.setInput('serverAdmin', serverAdmin);
   fixture.componentRef.setInput('connection', 'connected');
   fixture.detectChanges();
   return { fixture, root: fixture.nativeElement as HTMLElement };
@@ -121,21 +122,24 @@ describe('BoardHeader role', () => {
 });
 
 describe('BoardHeader admin access', () => {
-  it('offers a GM Game sessions in the menu under their name, named as its page', () => {
-    const { fixture, root } = render(true);
+  it('offers a GM who is an admin All campaigns in the menu under their name, named as its page', () => {
+    const { fixture, root } = render(true, true);
     const opened: boolean[] = [];
     fixture.componentInstance.openAdmin.subscribe(() => opened.push(true));
 
-    openMenu(fixture, root).item('Game sessions')!.click();
+    openMenu(fixture, root).item('All campaigns')!.click();
     fixture.detectChanges();
 
     expect(opened).toEqual([true]);
     expect(root.querySelector('[role=menu]')).toBeNull(); // a choice closes the menu
   });
 
-  it('does not offer a player Game sessions', () => {
-    const { fixture, root } = render(false);
-    expect(openMenu(fixture, root).item('Game sessions')).toBeUndefined();
+  it.each([
+    [true, false],
+    [false, true],
+  ])('does not offer it otherwise (GM: %s, admin: %s)', (isGm, admin) => {
+    const { fixture, root } = render(isGm, admin);
+    expect(openMenu(fixture, root).item('All campaigns')).toBeUndefined();
   });
 
   it('opens the random tables for a GM only', () => {
@@ -548,12 +552,13 @@ describe('BoardHeader page buttons', () => {
 
 describe('BoardHeader menu', () => {
   it.each([
-    [true, ['Away for a moment', 'Game sessions', 'Settings', 'About', 'Leave campaign']],
-    [false, ['Away for a moment', 'Settings', 'About', 'Leave campaign']],
+    [true, true, ['Away for a moment', 'All campaigns', 'Settings', 'About', 'Back to home']],
+    [true, false, ['Away for a moment', 'Settings', 'About', 'Back to home']],
+    [false, false, ['Away for a moment', 'Settings', 'About', 'Back to home']],
   ])(
-    'puts who you are last on the bar, with a menu of what play seldom needs (GM: %s)',
-    (isGm, words) => {
-      const { fixture, root } = render(isGm);
+    'puts who you are last on the bar, with a menu of what play seldom needs (GM: %s, admin: %s)',
+    (isGm, admin, words) => {
+      const { fixture, root } = render(isGm, admin);
       const who = root.querySelector<HTMLButtonElement>('button.who')!;
       expect(root.lastElementChild?.contains(who)).toBe(true);
       expect(who.textContent).toContain('Alice');
@@ -563,17 +568,26 @@ describe('BoardHeader menu', () => {
       const { items } = openMenu(fixture, root);
       expect(who.getAttribute('aria-expanded')).toBe('true');
       expect(items.map((i) => i.textContent?.trim())).toEqual(words);
-      // Leave campaign, which ends the session in this tab, is apart from the rest.
+      // Back to home, which takes this tab off the board, is apart from the rest.
       expect(items.at(-1)!.previousElementSibling?.getAttribute('role')).toBe('separator');
     },
   );
 
-  it('leaves the game from the menu', () => {
+  it('goes back to the home page from the menu', () => {
     const { fixture, root } = render(false);
     let left = 0;
-    fixture.componentInstance.leave.subscribe(() => left++);
-    openMenu(fixture, root).item('Leave campaign')!.click();
+    fixture.componentInstance.goHome.subscribe(() => left++);
+    openMenu(fixture, root).item('Back to home')!.click();
     expect(left).toBe(1);
+  });
+
+  it('lets a guest, whom only this browser knows, be forgotten on it', () => {
+    const { fixture, root } = render(false);
+    fixture.componentRef.setInput('guest', true);
+    let forgotten = 0;
+    fixture.componentInstance.forgetMe.subscribe(() => forgotten++);
+    openMenu(fixture, root).item('Forget me on this computer...')!.click();
+    expect(forgotten).toBe(1);
   });
 
   it('opens Settings', () => {
@@ -818,7 +832,7 @@ describe('BoardHeader at the table', () => {
   it('says the viewer is away, and back, from the menu under their name', () => {
     const { fixture, root, actions } = atTable(false);
     expect(root.querySelector<HTMLButtonElement>('button.who')!.title).toBe(
-      'Alice, Player: Away, Settings, About and Leave campaign',
+      'Alice, Player: Away, Settings, About and Back to home',
     );
     openMenu(fixture, root).item('Away for a moment')!.click();
     expect(actions.setAway).toHaveBeenCalledWith(true);

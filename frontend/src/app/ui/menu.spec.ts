@@ -95,7 +95,7 @@ describe('Menu', () => {
     expect(items().every((i) => i.tabIndex === -1 && i.type === 'button')).toBe(true);
   });
 
-  it('opens at the first item, and closes when an item is chosen', async () => {
+  it('opens at the first item, and closes when an item is chosen, back on the button', async () => {
     const { trigger, panel, items, render, host } = await create();
     trigger.click();
     render();
@@ -107,6 +107,8 @@ describe('Menu', () => {
     render();
     expect(host.chosen).toEqual(['two']);
     expect(panel.hidden).toBe(true);
+    // So that a dialog the item opens gives the focus back there, not to an item no longer shown
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('closes when pressed again, or on a click outside it', async () => {

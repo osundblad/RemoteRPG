@@ -50,7 +50,13 @@ async function render(
     of({ ...users.find((u) => u.id === id)!, ...change }),
   );
   const userDeletion = vi.fn((id: string) =>
-    of({ displayName: id, ownedCampaigns: ['Their game'], otherCampaigns: [], tableProjects: [] }),
+    of({
+      displayName: id,
+      ownedCampaigns: ['Their game'],
+      trashedCampaigns: [],
+      otherCampaigns: [],
+      tableProjects: [],
+    }),
   );
   const deleteUser = vi.fn((_: string): Observable<void> => of(undefined));
   TestBed.configureTestingModule({

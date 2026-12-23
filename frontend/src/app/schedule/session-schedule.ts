@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, inject, input, output, signal } from '
 import { firstValueFrom } from 'rxjs';
 import { errorText } from '../core/api-error';
 import { calendarLinks, downloadedVersion, noteDownload } from '../core/calendar-links';
+import { downloadUrl } from '../core/download';
 import { PlannedSession, Schedule } from '../core/models';
 import { ScheduleApiService, sessionCalendarUrl } from '../core/schedule-api.service';
 import { clockTime, dayName, happenedWhen, sessionWhen, VIEWER_CLOCK } from '../core/session-times';
@@ -64,7 +65,7 @@ const LAG_SHOWN_MS = 48 * 60 * 60_000;
             <button
               type="button"
               class="small"
-              title="Tells the GM, and the game's Discord channel"
+              title="Tells the GM, and the campaign's Discord channel"
               [disabled]="busy()"
               (click)="setAbsent(n, true)"
             >
@@ -231,8 +232,8 @@ export class SessionSchedule {
   });
   protected readonly feedWords = computed(() =>
     this.schedule().account
-      ? "All your games' sessions, kept up to date"
-      : "This game's sessions, kept up to date",
+      ? "All your campaigns' sessions, kept up to date"
+      : "This campaign's sessions, kept up to date",
   );
   protected readonly checkedTitle = computed(() => {
     const feed = this.schedule().feed;
@@ -350,10 +351,7 @@ export class SessionSchedule {
 
   /** Downloads the one session as a calendar file, noting which version, to say later when it moved. */
   protected download(session: PlannedSession): void {
-    const link = document.createElement('a');
-    link.href = sessionCalendarUrl(this.participantId(), session.id);
-    link.download = '';
-    link.click();
+    downloadUrl(sessionCalendarUrl(this.participantId(), session.id));
     noteDownload(session.id, session.sequence);
     this.downloads.update((n) => n + 1);
   }

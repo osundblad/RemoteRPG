@@ -5,7 +5,13 @@ import { delay, Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
-import { BoardSocketService, ConnectionState, SocketHandlers } from './board-socket.service';
+import {
+  BoardSocketService,
+  CAMPAIGN_DELETED_REASON,
+  LEFT_REASON,
+  ConnectionState,
+  SocketHandlers,
+} from './board-socket.service';
 import { BoardStore, OTHERS_DRAG_MS } from './board.store';
 import { NoticeService } from '../ui/notices';
 import { NOTICE_ERROR_MS, NOTICE_SHOWN_MS } from './notice-time';
@@ -31,7 +37,7 @@ import {
   Token,
 } from './models';
 import { RejoinKeysService } from './rejoin-keys.service';
-import { setTabParticipant } from './tab-login';
+import { setTabParticipant, tabParticipant } from './tab-login';
 
 const gm: SessionInfo = {
   sessionId: 's1',
@@ -219,7 +225,7 @@ describe('BoardStore', () => {
     store.updateBoard(change);
     expect(store.board()?.joinCode).toBe('NEW');
 
-    await store.leave();
+    store.goHome();
     store.updateBoard(change);
     expect(store.board()).toBeNull();
     expect(changes).toBe(1);
@@ -609,9 +615,65 @@ describe('BoardStore', () => {
         sessionId: 's1',
       });
 
-      await store.leave();
+      await store.forgetMe();
 
       expect(keys.get('CODE1234')).toBeNull();
+    });
+
+    it('goes home without ending anything: neither the login nor the key that brings them back', async () => {
+      const logout = vi.fn(() => of(void 0));
+      const { api, store, connected } = setup(withBo);
+      Object.assign(api, { logout });
+      await connected();
+      const keys = TestBed.inject(RejoinKeysService);
+      const key = { rejoinKey: 'key', displayName: 'GM', role: 'GM', sessionId: 's1' } as const;
+      keys.remember('CODE1234', key);
+
+      store.goHome();
+
+      expect(store.me()).toBeNull();
+      expect(store.board()).toBeNull();
+      expect(tabParticipant()).toBeNull();
+      expect(logout).not.toHaveBeenCalled();
+      expect(keys.get('CODE1234')).toEqual(key);
+
+      store.enter(gm);
+      await store.forgetMe();
+      expect(logout).toHaveBeenCalledOnce();
+      expect(keys.get('CODE1234')).toBeNull();
+    });
+
+    it('says so when the server could not forget the viewer', async () => {
+      const { api, store, connected } = setup(withBo);
+      Object.assign(api, { logout: vi.fn(() => throwError(() => new Error('offline'))) });
+      await connected();
+
+      await store.forgetMe();
+
+      expect(
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => [n.kind, n.text]),
+      ).toEqual([
+        [
+          'error',
+          'This computer may still remember you here. Enter the campaign and choose Forget me again.',
+        ],
+      ]);
+      expect(tabParticipant()).toBeNull();
+    });
+
+    it('tells the GM who left the campaign, and whose the characters are now', async () => {
+      const { connected, event } = setup(withBo);
+      await connected();
+
+      event({ type: 'PARTICIPANT_LEFT', participant: pia });
+
+      expect(
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => n.text),
+      ).toEqual([`${pia.displayName} left the campaign. Their characters are yours now.`]);
     });
 
     it('keeps the new key of its own rejoin link, as the one before no longer works', async () => {
@@ -640,7 +702,7 @@ describe('BoardStore', () => {
       await connected();
       event({ type: 'PARTICIPANT_JOINED', participant: pia });
 
-      await store.leave();
+      store.goHome();
       expect(store.newPlayers()).toEqual([]);
     });
 
@@ -869,6 +931,28 @@ describe('BoardStore', () => {
       expect(store.stayingError()).toContain('no longer in this campaign');
     });
 
+    it('tells the viewer that the campaign was deleted, rather than to join it again', async () => {
+      const { store, api, connected, refused } = setup(() => of(snapshot('m1')));
+      api.me.mockReturnValue(throwError(() => new Error('not logged in')));
+      await connected();
+
+      await refused(CAMPAIGN_DELETED_REASON);
+
+      expect(store.stayingError()).toBe(
+        'This campaign has been deleted. If the Game Master restores it, reload this page to come back.',
+      );
+    });
+
+    it('tells a tab whose viewer left the campaign from their home page', async () => {
+      const { store, api, connected, refused } = setup(() => of(snapshot('m1')));
+      api.me.mockReturnValue(throwError(() => new Error('not logged in')));
+      await connected();
+
+      await refused(LEFT_REASON);
+
+      expect(store.stayingError()).toBe('You have left this campaign.');
+    });
+
     it('tells a refusal as an ordinary error while the viewer is still in the campaign', async () => {
       const { store, connected, refused } = setup(() => of(snapshot('m1')));
       await connected();
@@ -1011,7 +1095,7 @@ describe('BoardStore', () => {
         'map/m1/note/remove',
       ]);
 
-      await store.leave();
+      store.goHome();
       expect(sent().slice(6)).toEqual(['map/m1/note/update n2 Br']);
       await vi.advanceTimersByTimeAsync(5000);
       expect(sent()).toHaveLength(7);
@@ -1358,7 +1442,7 @@ describe('BoardStore', () => {
         settled: false,
       });
 
-      await store.leave();
+      store.goHome();
 
       expect(store.othersDrags().size).toBe(0);
     });
@@ -1420,7 +1504,7 @@ describe('BoardStore', () => {
     it('says nothing of the board shown or hidden once the campaign is left', async () => {
       const { store, socket, connected } = setup(withPlayers);
       await connected();
-      await store.leave();
+      store.goHome();
       const sent = socket.sent.length;
       document.dispatchEvent(new Event('visibilitychange'));
       expect(socket.sent.length).toBe(sent);
@@ -1454,7 +1538,7 @@ describe('BoardStore', () => {
       event({ type: 'SAFETY_CARD', safetyCard: skip }); // played again: once, last
       expect(store.openSafetyCards()).toEqual([card, skip]);
 
-      await store.leave();
+      store.goHome();
       expect(changes.at(-1)).toEqual({ type: 'reset' });
       expect(store.openSafetyCards()).toEqual([]);
     });

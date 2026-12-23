@@ -391,9 +391,14 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.PARTICIPANT_UPDATED, null).participant(participant).build();
     }
 
-    /** The game master removed a participant from the game for good. */
+    /** The game master removed a participant from the game for good, or they left it. */
     public static @NonNull BoardEvent participantRemoved(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_REMOVED, null).participant(participant).build();
+    }
+
+    /** The participant, removed by the event before, left the campaign themselves; for the GMs. */
+    public static @NonNull BoardEvent participantLeft(ParticipantDto participant) {
+        return of(EventType.PARTICIPANT_LEFT, null).participant(participant).build();
     }
 
     /** Who said they are away, and whose hands are up, now. */

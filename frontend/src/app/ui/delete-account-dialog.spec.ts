@@ -7,6 +7,7 @@ import { DeleteAccountDialog } from './delete-account-dialog';
 const EVERYTHING: AccountDeletionPreview = {
   displayName: 'Olle',
   ownedCampaigns: ['Keep on the Borderlands', 'Ravenloft'],
+  trashedCampaigns: ['Old one'],
   otherCampaigns: ['Tomb'],
   tableProjects: ['Names'],
 };
@@ -45,6 +46,7 @@ describe('DeleteAccountDialog', () => {
     expect(el.querySelector('h2')?.textContent).toContain('Delete your account?');
     expect(el.querySelector('.owned')?.textContent).toContain('Keep on the Borderlands, Ravenloft');
     expect(el.querySelector('.owned')?.textContent).toContain('Make owner');
+    expect(el.querySelector('.trashed')?.textContent).toContain('Old one');
     expect(el.querySelector('.others')?.textContent).toContain('Your place in Tomb');
     expect(el.querySelector('.projects')?.textContent).toContain('Names');
     expect(el.querySelector('a[href="#/terms"]')).not.toBeNull();
@@ -54,11 +56,12 @@ describe('DeleteAccountDialog', () => {
     const { el } = render({
       displayName: 'Olle',
       ownedCampaigns: [],
+      trashedCampaigns: [],
       otherCampaigns: [],
       tableProjects: [],
     });
 
-    expect(el.querySelector('.owned, .others, .projects')).toBeNull();
+    expect(el.querySelector('.owned, .trashed, .others, .projects')).toBeNull();
     expect(el.querySelectorAll('li')).toHaveLength(1);
   });
 

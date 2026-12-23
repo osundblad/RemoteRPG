@@ -38,6 +38,26 @@ describe('AdminApiService', () => {
     expect(http.expectOne('/api/admin/users/u1').request.method).toBe('DELETE');
   });
 
+  it('asks what deleting a campaign takes with it, and deletes it', () => {
+    const { api, http } = setup();
+
+    api.sessionDeletion('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/deletion').request.method).toBe('GET');
+    api.deleteAdminSession('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1').request.method).toBe('DELETE');
+  });
+
+  it('lists the trash, restores a campaign from it, and deletes one for good', () => {
+    const { api, http } = setup();
+
+    api.trashedSessions().subscribe();
+    expect(http.expectOne('/api/admin/sessions/trash').request.method).toBe('GET');
+    api.restoreSession('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/restore').request.method).toBe('POST');
+    api.deleteSessionForGood('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/for-good').request.method).toBe('DELETE');
+  });
+
   it('name the tab login in download and image URLs, which a plain link or <img> cannot send as a header', () => {
     const { api } = setup();
     expect(api.exportSessionUrl('s1')).toBe('/api/admin/sessions/s1/export');

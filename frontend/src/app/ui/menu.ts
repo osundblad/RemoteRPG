@@ -32,7 +32,8 @@ type PopoverElement = HTMLElement & { showPopover?: () => void; hidePopover?: ()
  *
  * The items are the page's own buttons, marked {@link MenuItem}; plain elements with the class {@code menu-heading}
  * name a group of them, and {@code <div role="separator"></div>} draws a line between groups. Choosing an item closes
- * the menu, as do Escape (which gives the focus back to the button), Tab and a click outside it. Down on the button
+ * the menu and gives the focus back to the button (so a dialog the item opens gives it back there in turn), as does
+ * Escape; Tab and a click outside it only close it. Down on the button
  * opens it at the first item; Up and Down go round the items, Home and End to the first and the last.
  *
  * The open list lies above everything (a popover, in the browser's top layer), so a panel that scrolls, as the board's
@@ -304,7 +305,7 @@ export class Menu {
  */
 @Directive({
   selector: 'button[appMenuItem]',
-  host: { role: 'menuitem', type: 'button', tabindex: '-1', '(click)': 'menu.close()' },
+  host: { role: 'menuitem', type: 'button', tabindex: '-1', '(click)': 'menu.close(true)' },
 })
 export class MenuItem {
   protected readonly menu = inject(Menu);

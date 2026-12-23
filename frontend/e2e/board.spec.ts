@@ -221,7 +221,7 @@ async function createGame(page: Page, name: string) {
   await expect(startTools.locator('summary')).toContainText('Draw, Walls, Floors');
   await form.getByLabel('Campaign name').fill(name);
   await form.getByLabel('Your name').fill('Gwen');
-  await form.getByRole('button', { name: /Create game/ }).click();
+  await form.getByRole('button', { name: /Create campaign/ }).click();
 }
 
 /** Joins the game of the code in the join card (filled in by an invite link) as a player of that name. */
@@ -252,7 +252,7 @@ test('a new campaign starts with Draw alone, and the GM turns on more tools with
   );
   await form.getByLabel('Campaign name').fill('Few tools');
   await form.getByLabel('Your name').fill('Gwen');
-  await form.getByRole('button', { name: /Create game/ }).click();
+  await form.getByRole('button', { name: /Create campaign/ }).click();
   await expectConnected(page);
 
   const left = page.getByRole('toolbar', { name: 'Tool sections' });
@@ -267,9 +267,9 @@ test('a new campaign starts with Draw alone, and the GM turns on more tools with
   await page.keyboard.press('Escape');
   await expect(left.getByRole('button', { name: 'Walls section' })).toBeVisible();
 
-  // The browser keeps Walls for this guest's next campaign. (Left first: the home page takes a tab in a game back.)
+  // The browser keeps Walls for this guest's next campaign. (Off the board first: the home page takes a tab in a game back.)
   await page.locator('app-board-header button.who').click();
-  await page.getByRole('menuitem', { name: 'Leave campaign' }).click();
+  await page.getByRole('menuitem', { name: 'Back to home' }).click();
   await expect(page.getByRole('heading', { name: 'Join a game' })).toBeVisible();
   await expect(page.locator('form.create app-new-campaign-tools summary')).toContainText(
     'Tools on the board: Draw and Walls',
@@ -935,10 +935,11 @@ test('a player gets their own characters back after leaving, and on a new device
   expect((await meOf(again)).participantId).toBe(alice.participantId);
   expect((await boardOf(again)).tokens[0].ownerParticipantId).toBe(alice.participantId);
 
-  // Leaving forgets her in this browser, so the next person at a shared computer cannot come back as her; and a
+  // She has this browser forget her, so the next person at a shared computer cannot come back as her; and a
   // different code is a different game anyway: nothing is offered.
   await again.locator('app-board-header button.who').click();
-  await again.getByRole('menuitem', { name: 'Leave campaign' }).click();
+  await again.getByRole('menuitem', { name: 'Forget me on this computer...' }).click();
+  await again.getByRole('button', { name: 'Forget me', exact: true }).click();
   await expect(again.getByRole('heading', { name: 'Join a game' })).toBeVisible();
   await again.getByLabel('Invitation code').fill('NOSUCHGM');
   await expect(again.getByText('Welcome back!')).toHaveCount(0);

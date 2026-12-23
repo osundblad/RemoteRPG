@@ -14,6 +14,8 @@ import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.CampaignDeletion;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
@@ -76,7 +78,8 @@ class ArchiveStillMayTests {
         AdminSessionController controller = new AdminSessionController(sessions, mock(CampaignMembers.class),
                 mock(ImageService.class), mock(CampaignPictures.class), archives, mock(VttCampaigns.class),
                 mock(ImageResponses.class), authorization, users, mock(Users.class), mock(SessionLogin.class),
-                mock(BoardEventPublisher.class), mock(ParticipantSockets.class), downloads());
+                mock(BoardEventPublisher.class), mock(ParticipantSockets.class), downloads(),
+                mock(CampaignDeletion.class), mock(CampaignTrash.class));
 
         assertThatThrownBy(() -> controller.export(id, principal, Optional.empty(), request, response))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

@@ -87,17 +87,17 @@ public class ScheduleReminders {
             if (!due.any()) {
                 continue;
             }
+            GameSession campaign = sessions.findCommitted(Set.of(session.getSessionId())).get(session.getSessionId());
+            if (campaign == null) {
+                continue; // in the trash: its reminders stay due, should it be restored in time
+            }
             boolean postDay = due.markDay()
                     && planned.markDayReminded(session.getId(), session.getStartsAt(), now) > 0 && due.postDay();
             boolean postHours = due.markHours()
                     && planned.markHoursReminded(session.getId(), session.getStartsAt(), now) > 0 && due.postHours();
             if (postDay || postHours) {
-                GameSession campaign = sessions.findCommitted(Set.of(session.getSessionId()))
-                        .get(session.getSessionId());
-                if (campaign != null) {
-                    discord.postScheduleLater(session.getSessionId(),
-                            DiscordTexts.reminder(campaign.getName(), session.getStartsAt(), discord.publicUrl()));
-                }
+                discord.postScheduleLater(session.getSessionId(),
+                        DiscordTexts.reminder(campaign.getName(), session.getStartsAt(), discord.publicUrl()));
             }
         }
     }

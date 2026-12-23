@@ -11,7 +11,7 @@ import { BACK_TO_BOARD, BackLink, PageHeader } from './page-header';
 @Component({
   imports: [PageHeader],
   template: `
-    <app-page-header heading="Game sessions" subtitle="All campaigns." [back]="back()">
+    <app-page-header heading="All campaigns" subtitle="All campaigns." [back]="back()">
       <span pageHeaderTitle class="beside">Public</span>
       <button type="button" class="own">Import</button>
     </app-page-header>
@@ -57,7 +57,7 @@ describe('PageHeader', () => {
   it('shows the title, what goes beside it, the line under it and the page buttons', () => {
     const { root } = render(true);
 
-    expect(root.querySelector('h1')?.textContent).toBe('Game sessions');
+    expect(root.querySelector('h1')?.textContent).toBe('All campaigns');
     expect(root.querySelector('.title .beside')?.textContent).toBe('Public');
     expect(root.querySelector('p')?.textContent).toBe('All campaigns.');
     expect(root.querySelector('.actions .own')).not.toBeNull();

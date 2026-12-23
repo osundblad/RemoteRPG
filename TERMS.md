@@ -1,6 +1,6 @@
 # Terms of use
 
-_Last updated: 13 December 2026_
+_Last updated: 23 December 2026_
 
 RemoteRPG at **eris.se** ("the service") is a free virtual tabletop for roleplaying games: maps, tokens, character
 sheets, dice, fog of war, random tables and the generators. It is run by Olle Sundblad, a private person in Sweden, as
@@ -82,7 +82,9 @@ RemoteRPG is open source. Anyone may run a server of their own; these terms are 
   what belongs to it at once: the campaigns you own, your place in other campaigns (your characters there stay, with
   their game masters, and so do your rolls in their logs, under the name you played as, until they are a year old),
   and your table projects. You can also ask for it at the contact address below. A campaign's
-  owner can delete the campaign at any time.
+  owner can delete the campaign at any time. It then waits in the trash for 30 days, where the owner can restore it or
+  delete it for good at once, and where the admins see it too; after that it is deleted for good. Anybody else can leave
+  a campaign from the home page.
 - **The admins** may remove content, or block or delete an account, that breaks these terms or puts the service or
   its users at risk.
 - **If the service closes for good,** we will try to tell its users well beforehand, so that they can download their
@@ -109,7 +111,8 @@ The service keeps as little about you as it can, only to run it, and never sells
 The legal basis is that the data is needed to give you the service you asked for (and, for the access log, the
 legitimate interest of keeping the server safe). Under the GDPR you may ask what is stored about you, have it
 corrected, have it deleted (also with **Delete account...** on the home page), or get a copy: write to the contact
-address below. Deleted data stays in the backups until they run out, about two months later. If you think your data is
+address below. Deleted data (a campaign once it is deleted for good) stays in the backups until they run out, about two
+months later. If you think your data is
 handled wrongly, you may complain to the Swedish Authority for Privacy Protection (IMY, [imy.se](https://www.imy.se)).
 
 ## 8. Liability

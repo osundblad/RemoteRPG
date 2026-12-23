@@ -24,7 +24,7 @@ public record PictureUse(Kind kind, UUID id, String name, UUID mapId, String map
         HANDOUT,
         /** A creature of the campaign's creature library. */
         CREATURE,
-        /** The campaign's own picture, shown with it under Your games. */
+        /** The campaign's own picture, shown with it under Your campaigns. */
         CAMPAIGN
     }
 }

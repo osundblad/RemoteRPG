@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideBoardStore } from '../../testing/board-store';
 import { ApplicationRef } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,13 @@ import { provideApi } from '../../testing/api';
 import { plannedSession, schedule } from '../../testing/schedule';
 
 import { AuthService } from '../core/auth.service';
-import { AuthStatus, SessionInfo, SignInProvider, SiteNotice } from '../core/models';
+import {
+  AuthStatus,
+  SessionInfo,
+  SignInProvider,
+  SiteNotice,
+  TrashedCampaign,
+} from '../core/models';
 import { SiteNotices } from '../core/site-notices';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
@@ -20,6 +26,9 @@ import { BROWSER_TOOLS_KEY } from '../core/tool-defaults';
 
 /** The browser's remembered rejoin keys, as the page uses them. */
 const rejoinKeys = { get: vi.fn((_: string) => null), remember: vi.fn(), forgetSession: vi.fn() };
+
+/** The page last rendered. */
+let page: ComponentFixture<HomePage>;
 
 async function render(
   status: AuthStatus,
@@ -52,7 +61,7 @@ async function render(
     ],
   });
   vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
-  const fixture = TestBed.createComponent(HomePage);
+  const fixture = (page = TestBed.createComponent(HomePage));
   if (code) {
     fixture.componentRef.setInput('code', code);
   }
@@ -227,7 +236,9 @@ describe('HomePage links', () => {
       'Sign in with Discord',
       'Sign in with Telegram',
     ]);
-    expect(menu.querySelector('.hint')?.textContent).toContain('see your games on every device');
+    expect(menu.querySelector('.hint')?.textContent).toContain(
+      'see your campaigns on every device',
+    );
     expect(menu.querySelector('a[href="#/terms"]')).not.toBeNull();
     expect(menu.querySelector('.sign-out')).toBeNull();
   });
@@ -367,7 +378,7 @@ describe('HomePage links', () => {
       { myFeed: () => of({ path: '/api/calendar.ics?key=k1', kind: 'ACCOUNT' }) },
     );
     const item = menuItem(el, 'Your calendar address...');
-    expect(item.title).toBe("Puts all your games' sessions in your calendar, kept up to date");
+    expect(item.title).toBe("Puts all your campaigns' sessions in your calendar, kept up to date");
 
     item.click();
     await new Promise((resolve) => setTimeout(resolve));
@@ -792,6 +803,7 @@ describe('HomePage hosting gate', () => {
     const preview = {
       displayName: 'Olle',
       ownedCampaigns: ['Mine'],
+      trashedCampaigns: [],
       otherCampaigns: [],
       tableProjects: [],
     };
@@ -902,7 +914,7 @@ describe('HomePage hosting gate', () => {
       displayName: 'Boss',
     });
     expect(admin.querySelector('a[href="#/admin/users"]')?.textContent).toContain('Manage users');
-    expect(admin.querySelector('a[href="#/admin"]')?.textContent).toContain('Game sessions');
+    expect(admin.querySelector('a[href="#/admin"]')?.textContent).toContain('All campaigns');
     TestBed.resetTestingModule();
 
     const user = await render({
@@ -1284,6 +1296,7 @@ describe('HomePage games of this browser', () => {
       participantId,
       displayName: 'Olle',
       role,
+      mayArchive: true,
     }) as SessionInfo;
   const open = { loginRequired: false, canHost: true, email: null };
 
@@ -1312,6 +1325,263 @@ describe('HomePage games of this browser', () => {
     expect(rows[0].querySelector('.you-absent')?.textContent).toBe("You can't make it");
   });
 
+  describe('deleting a campaign', () => {
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.inject(ApplicationRef).tick();
+    };
+    const button = (el: HTMLElement, words: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === words,
+      );
+    const names = (el: HTMLElement) =>
+      [...el.querySelectorAll('li.game .name')].map((n) => n.textContent);
+    const mine = { ...login('Mine', 'p2', 'GM'), sessionId: 's2', mayDelete: true };
+    const preview = { name: 'Mine', others: [], nextSession: null };
+
+    it('asks first, then takes its row away and offers Undo, with the focus on the list', async () => {
+      const deleteCampaign = vi.fn(() => of(void 0));
+      const campaignDeletion = vi.fn(() => of(preview));
+      const el = await render(
+        open,
+        [login('Kryptan', 'p1', 'PLAYER'), mine],
+        undefined,
+        undefined,
+        {
+          campaignDeletion,
+          deleteCampaign,
+        },
+      );
+      document.body.append(el);
+
+      button(el, 'Delete campaign...')!.click();
+      await settle();
+      expect(campaignDeletion).toHaveBeenCalledWith('p2');
+      expect(el.querySelector('[role="dialog"] h2')?.textContent).toBe('Delete Mine?');
+      expect(deleteCampaign).not.toHaveBeenCalled();
+
+      button(el, 'Delete campaign')!.click();
+      await settle();
+      await settle();
+      expect(deleteCampaign).toHaveBeenCalledWith('p2');
+      expect(el.querySelector('[role="dialog"]')).toBeNull();
+      expect(names(el)).toEqual(['Kryptan']);
+      expect(told()).toEqual(['info: Moved Mine to the trash.']);
+      expect(rejoinKeys.forgetSession).not.toHaveBeenCalled(); // it still brings a guest back once restored
+      expect(document.activeElement?.id).toBe('your-games-heading');
+      el.remove();
+    });
+
+    const DAY = 24 * 60 * 60 * 1000;
+    const trashed: TrashedCampaign = {
+      participantId: 'p2',
+      name: 'Mine',
+      trashedAt: new Date().toISOString(),
+      goneAt: new Date(Date.now() + 30 * DAY).toISOString(),
+      byAdmin: false,
+      others: false,
+    };
+    /** Presses the button of the newest notice. */
+    const pressNotice = async () => {
+      const notices = TestBed.inject(NoticeService);
+      notices.act(notices.notices().at(-1)!.id);
+      await settle();
+      await settle();
+    };
+
+    it('restores it with Undo, and from the trash', async () => {
+      let logins = [mine];
+      let trash: TrashedCampaign[] = [];
+      const restoreCampaign = vi.fn(() => {
+        logins = [mine];
+        trash = [];
+        return of(void 0);
+      });
+      const el = await render(open, [], undefined, undefined, {
+        logins: () => of(logins),
+        trash: () => of(trash),
+        campaignDeletion: () => of(preview),
+        deleteCampaign: () => {
+          logins = [];
+          trash = [trashed];
+          return of(void 0);
+        },
+        restoreCampaign,
+      });
+      const remove = async () => {
+        button(el, 'Delete campaign...')!.click();
+        await settle();
+        button(el, 'Delete campaign')!.click();
+        await settle();
+        await settle();
+      };
+
+      await remove();
+      expect(el.querySelector('details.trash summary')?.textContent?.trim()).toBe('Trash (1)');
+      await pressNotice();
+      expect(restoreCampaign).toHaveBeenCalledWith('p2');
+      expect(told().at(-1)).toBe('success: Restored Mine.');
+      expect(names(el)).toEqual(['Mine']);
+      expect(el.querySelector('details.trash')).toBeNull();
+
+      await remove();
+      button(el, 'Restore')!.click();
+      await settle();
+      await settle();
+      expect(restoreCampaign).toHaveBeenCalledTimes(2);
+      expect(names(el)).toEqual(['Mine']);
+    });
+
+    it('says why a campaign could not be restored', async () => {
+      const el = await render(open, [], undefined, undefined, {
+        trash: () => of([trashed]),
+        restoreCampaign: () => throwError(() => new Error('down')),
+      });
+      button(el, 'Restore')!.click();
+      await settle();
+
+      expect(told()).toEqual(['error: Could not restore Mine. Try again.']);
+      expect(el.querySelector('details.trash')).not.toBeNull();
+    });
+
+    it('deletes it for good from the trash, once asked, with a last copy to download', async () => {
+      const deleteCampaignForGood = vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => new Error('down')))
+        .mockReturnValue(of(void 0));
+      const el = await render(open, [], undefined, undefined, {
+        trash: () => of([trashed]),
+        deleteCampaignForGood,
+      });
+      button(el, 'Delete for good...')!.click();
+      await settle();
+      const dialog = () => el.querySelector('[role="dialog"]');
+      expect(dialog()?.querySelector('h2')?.textContent).toBe('Delete Mine for good?');
+      expect(dialog()?.querySelector('a[download]')?.getAttribute('href')).toBe(
+        '/api/me/logins/p2/campaign/trash-export',
+      );
+
+      button(el, 'Delete for good')!.click();
+      await settle();
+      expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(
+        'Could not delete the campaign',
+      );
+      button(el, 'Delete for good')!.click();
+      await settle();
+      expect(deleteCampaignForGood).toHaveBeenCalledWith('p2');
+      expect(dialog()).toBeNull();
+      expect(el.querySelector('details.trash')).toBeNull();
+      expect(told()).toEqual(['success: Deleted Mine for good.']);
+    });
+
+    it('archives a campaign without asking, and moves it back with Undo', async () => {
+      const archiveCampaign = vi.fn(() => of(void 0));
+      const el = await render(open, [mine], undefined, undefined, { archiveCampaign });
+      const inArchive = () => !!el.querySelector('details.archived li.game');
+
+      button(el, 'Archive campaign')!.click();
+      await settle();
+      expect(archiveCampaign).toHaveBeenCalledWith('p2', true);
+      expect(inArchive()).toBe(true);
+      expect(told()).toEqual(['info: Archived Mine, on your list only.']);
+
+      await pressNotice();
+      expect(archiveCampaign).toHaveBeenLastCalledWith('p2', false);
+      expect(inArchive()).toBe(false);
+      expect(told()).toEqual(['success: Moved Mine back to your campaigns.']);
+    });
+
+    it('still takes Undo when the user has gone on to another page', async () => {
+      const restoreCampaign = vi.fn(() => of(void 0));
+      const el = await render(open, [mine], undefined, undefined, {
+        campaignDeletion: () => of(preview),
+        deleteCampaign: () => of(void 0),
+        restoreCampaign,
+      });
+      button(el, 'Delete campaign...')!.click();
+      await settle();
+      button(el, 'Delete campaign')!.click();
+      await settle();
+      const notices = TestBed.inject(NoticeService);
+      const ofDeletion = notices.notices()[0].id;
+      page.destroy();
+
+      notices.act(ofDeletion);
+      await settle();
+      expect(restoreCampaign).toHaveBeenCalledWith('p2');
+      expect(told()).toEqual(['success: Restored Mine.']);
+    });
+
+    it('leaves the row where it is, and says so, when it could not be archived', async () => {
+      const el = await render(open, [mine], undefined, undefined, {
+        archiveCampaign: () => throwError(() => new Error('down')),
+      });
+      button(el, 'Archive campaign')!.click();
+      await settle();
+
+      expect(el.querySelector('details.archived')).toBeNull();
+      expect(told()).toEqual(['error: Could not archive Mine. Try again.']);
+    });
+
+    it('leaves a campaign once asked, and forgets the key that no longer works', async () => {
+      const theirs = { ...login('Theirs', 'p3', 'PLAYER'), sessionId: 's3', mayLeave: true };
+      const leaveCampaign = vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => new Error('down')))
+        .mockReturnValue(of(void 0));
+      const el = await render(open, [theirs], undefined, undefined, { leaveCampaign });
+
+      button(el, 'Leave campaign...')!.click();
+      await settle();
+      expect(el.querySelector('[role="dialog"] h2')?.textContent).toBe('Leave Theirs?');
+      button(el, 'Leave campaign')!.click();
+      await settle();
+      expect(el.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain(
+        'Could not leave the campaign',
+      );
+
+      button(el, 'Leave campaign')!.click();
+      await settle();
+      expect(leaveCampaign).toHaveBeenCalledWith('p3');
+      expect(names(el)).toEqual([]);
+      expect(rejoinKeys.forgetSession).toHaveBeenCalledWith('s3');
+      expect(told()).toEqual(['success: You left Theirs.']);
+    });
+
+    it('keeps the campaign and says why when it could not be deleted', async () => {
+      const el = await render(open, [mine], undefined, undefined, {
+        campaignDeletion: () => of(preview),
+        deleteCampaign: () => throwError(() => new Error('down')),
+      });
+      button(el, 'Delete campaign...')!.click();
+      await settle();
+      button(el, 'Delete campaign')!.click();
+      await settle();
+
+      expect(el.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain(
+        'Could not delete the campaign',
+      );
+      expect(button(el, 'Delete campaign')!.disabled).toBe(false);
+      button(el, 'Cancel')!.click();
+      await settle();
+      expect(names(el)).toEqual(['Mine']);
+    });
+
+    it('leaves an answer that comes after the dialog was closed', async () => {
+      const answer = new Subject<typeof preview>();
+      const el = await render(open, [mine], undefined, undefined, {
+        campaignDeletion: () => answer,
+      });
+      button(el, 'Delete campaign...')!.click();
+      await settle();
+      button(el, 'Close')!.click();
+      answer.next(preview);
+      await settle();
+
+      expect(el.querySelector('[role="dialog"]')).toBeNull();
+    });
+  });
+
   it('shows the games without sessions when those could not be had', async () => {
     const el = await render(open, [login('Kryptan', 'p1', 'PLAYER')], undefined, undefined, {
       schedules: () => throwError(() => new Error('down')),
@@ -1337,8 +1607,8 @@ describe('HomePage games of this browser', () => {
       li.textContent?.replace(/\s+/g, ' ').trim(),
     );
     expect(rows).toEqual([
-      'SasserineYou are the Game Master Enter game Enter as a player',
-      'C1You play as Olle Enter game',
+      'SasserineYou are the Game Master Archive campaign Enter Enter as a player',
+      'C1You play as Olle Archive campaign Enter',
     ]);
     (el.querySelector('[aria-label="Enter C1 as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
@@ -1371,7 +1641,7 @@ describe('HomePage games of this browser', () => {
       { enterLogin },
     );
 
-    expect(el.querySelector('#your-games-heading')?.textContent?.trim()).toBe('Your games');
+    expect(el.querySelector('#your-games-heading')?.textContent?.trim()).toBe('Your campaigns');
     (el.querySelector('[aria-label="Enter Elsewhere as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
 
@@ -1390,12 +1660,12 @@ describe('HomePage games of this browser', () => {
       { enterLogin },
     );
 
-    // Enter game and the quieter Enter as a player sit together, apart from the campaign's name.
+    // Enter and the quieter Enter as a player sit together, apart from the campaign's name.
     expect(
-      [...el.querySelectorAll('app-your-games li.game .actions button')].map((b) =>
-        b.textContent?.trim(),
+      [...el.querySelectorAll('app-your-games li.game .actions button:not(app-menu button)')].map(
+        (b) => b.textContent?.trim(),
       ),
-    ).toEqual(['Enter game', 'Enter as a player']);
+    ).toEqual(['Enter', 'Enter as a player']);
     (el.querySelector('[aria-label="Enter Sasserine as a player"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
 
@@ -1525,7 +1795,7 @@ describe('HomePage invitation', () => {
 
     expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
       'Join a game',
-      'Your games',
+      'Your campaigns',
       'Game Master tools',
     ]);
     const card = joinCard(el);
@@ -1662,9 +1932,9 @@ describe('HomePage Game Master tools before the server has said who the visitor 
       const el = await render(anyone, [], undefined, undefined, { logins });
       const games = el.querySelector('app-your-games') as HTMLElement;
       expect(games.querySelector('.failed')?.textContent).toContain(
-        'Your games could not be loaded.',
+        'Your campaigns could not be loaded.',
       );
-      expect(games.textContent).not.toContain('You have not joined any games yet');
+      expect(games.textContent).not.toContain('You are not in any campaigns yet');
 
       reachable = true;
       (games.querySelector('.failed button') as HTMLButtonElement).click();

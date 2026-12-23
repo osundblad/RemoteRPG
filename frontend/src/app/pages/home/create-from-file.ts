@@ -4,7 +4,7 @@ import { FileButton } from '../../ui/file-button';
 import { Icon } from '../../ui/icon';
 
 /**
- * The Game Master tools' other way to start a game, under Create game: a new campaign from a file, either a campaign
+ * The Game Master tools' other way to start a game, under Create campaign: a new campaign from a file, either a campaign
  * file (what Download campaign makes) or a Universal VTT map, which becomes its first map. The server tells the two
  * apart, as a ZIP archive may be either. The campaign opens as soon as it is made, as a created one does; why it
  * could not be made or opened is told in a notice.

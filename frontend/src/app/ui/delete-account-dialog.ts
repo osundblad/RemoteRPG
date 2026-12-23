@@ -31,6 +31,12 @@ import { valueOf } from './dom-events';
               (<strong>Make owner</strong> under <strong>People</strong>).
             </li>
           }
+          @if (p.trashedCampaigns.length) {
+            <li class="trashed">
+              {{ own() ? 'Your campaigns' : 'Their campaigns' }} in the trash, which can't be
+              restored after this: {{ p.trashedCampaigns.join(', ') }}.
+            </li>
+          }
           @if (p.otherCampaigns.length) {
             <li class="others">
               {{ own() ? 'Your place in' : 'Their place in' }} {{ p.otherCampaigns.join(', ') }}:

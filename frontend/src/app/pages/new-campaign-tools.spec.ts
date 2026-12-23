@@ -86,7 +86,7 @@ describe('NewCampaignTools', () => {
     expect(root.querySelector('details .saved')).not.toBeNull();
     // Changing them leaves the games made already as they are.
     expect(root.querySelector('details .keeps')?.textContent).toBe(
-      'Each game keeps its own; change it on its Campaign page.',
+      'Each campaign keeps its own; change it on its Campaign page.',
     );
     click(box('All tools'));
     click(box('All tools'));
