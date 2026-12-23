@@ -7,6 +7,21 @@ const PIXEL = 2;
 /** The longest side of the fog's picture, in pixels. */
 const MAX_SIDE = 2048;
 
+/** A picture of the fog: its RGBA bytes row by row, its size in pixels, and how many pixels a cell is. */
+export interface FogPicture {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+  perCell: number;
+}
+
+/**
+ * How far, in cells, the shade of a cell reaches into the picture: a pixel takes from the four cells around it, and
+ * one that sees none of their centers from the nearest it sees, of the cells at most two from its own (see
+ * {@link seenBlend}). So a cell whose shade changed changes the pixels of the cells this near, and no others.
+ */
+const REACH = 2;
+
 /**
  * The fog as a picture of several pixels per cell, each fog cell's shade ({@code alphas}, one per cell) blended into its
  * neighbors' to make a soft edge, as stretching a picture of a pixel per cell does, but never across a wall: a pixel only
@@ -19,7 +34,118 @@ export function fogPicture(
   alphas: Uint8ClampedArray,
   color: number,
   walls: readonly Wall[],
-): { data: Uint8ClampedArray; width: number; height: number; perCell: number } {
+): FogPicture {
+  const picture = blankPicture(fog, color);
+  paintCells(picture, fog, alphas, wallsNearCells(fog, walls.filter(blocksView)), null);
+  return picture;
+}
+
+/**
+ * Makes the fog's pictures (see {@link fogPicture}) one after the other, each from the one before it: what is explored
+ * changes little from one step of a PC to the next, and often not at all, while a picture from nothing asks every
+ * pixel near an edge what it sees past the walls. The pictures are the same, byte for byte, as {@link fogPicture}'s.
+ */
+export class FogPainter {
+  private last: {
+    fog: Fog;
+    color: number;
+    walls: readonly Wall[];
+    alphas: Uint8ClampedArray;
+    nearby: (col: number, row: number) => readonly Segment[];
+    picture: FogPicture;
+  } | null = null;
+
+  /**
+   * The picture for these shades, and whether it is another than the one before. On the same board, in the same color
+   * and among the same walls, only the cells near one whose shade changed are worked out again (see {@link REACH}),
+   * and nothing when none did. The picture's bytes are the painter's own, written over by the next picture: they are
+   * copied (onto a canvas) before that.
+   */
+  paint(
+    fog: Fog,
+    alphas: Uint8ClampedArray,
+    color: number,
+    walls: readonly Wall[],
+  ): { picture: FogPicture; changed: boolean } {
+    const blocking = walls.filter(blocksView);
+    const last = this.last;
+    if (
+      !last ||
+      !sameCells(last.fog, fog) ||
+      last.color !== color ||
+      !sameWalls(last.walls, blocking)
+    ) {
+      const picture = blankPicture(fog, color);
+      const nearby = wallsNearCells(fog, blocking);
+      paintCells(picture, fog, alphas, nearby, null);
+      this.last = { fog, color, walls: blocking, alphas: alphas.slice(), nearby, picture };
+      return { picture, changed: true };
+    }
+    const changed = cellsNearChanges(last.alphas, alphas, fog.cols, fog.rows);
+    if (changed) {
+      paintCells(last.picture, fog, alphas, last.nearby, changed);
+      last.alphas.set(alphas);
+    }
+    return { picture: last.picture, changed: !!changed };
+  }
+
+  /** Lets go of the picture made last, which is as large as the board's fog: the next is made from nothing. */
+  forget(): void {
+    this.last = null;
+  }
+}
+
+/** Whether two lists of walls are the same walls, in the same places: then the fog along them is too. */
+export function sameWalls(a: readonly Wall[], b: readonly Wall[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((w, i) => {
+      const v = b[i];
+      return w === v || (w.x1 === v.x1 && w.y1 === v.y1 && w.x2 === v.x2 && w.y2 === v.y2);
+    })
+  );
+}
+
+/** Whether two fogs have the same cells: as many, as large, from the same corner. */
+function sameCells(a: Fog, b: Fog): boolean {
+  return (
+    a.cols === b.cols &&
+    a.rows === b.rows &&
+    a.cellSize === b.cellSize &&
+    a.originX === b.originX &&
+    a.originY === b.originY
+  );
+}
+
+/**
+ * The cells whose pixels differ between two pictures of the same board: those within {@link REACH} of a cell whose
+ * shade changed, marked 1, one per cell row by row; null when no shade changed.
+ */
+function cellsNearChanges(
+  before: Uint8ClampedArray,
+  after: Uint8ClampedArray,
+  cols: number,
+  rows: number,
+): Uint8Array | null {
+  let near: Uint8Array | null = null;
+  for (let i = 0; i < after.length; i++) {
+    if (before[i] === after[i]) {
+      continue;
+    }
+    near ??= new Uint8Array(after.length);
+    const col = i % cols;
+    const row = (i - col) / cols;
+    const lastRow = Math.min(rows - 1, row + REACH);
+    const lastCol = Math.min(cols - 1, col + REACH);
+    for (let r = Math.max(0, row - REACH); r <= lastRow; r++) {
+      near.fill(1, r * cols + Math.max(0, col - REACH), r * cols + lastCol + 1);
+    }
+  }
+  return near;
+}
+
+/** A picture of the fog's size in the color, with no shade yet. */
+function blankPicture(fog: Fog, color: number): FogPicture {
   const { cols, rows, cellSize } = fog;
   const perCell = Math.max(
     1,
@@ -34,12 +160,27 @@ export function fogPicture(
     data[i + 1] = g;
     data[i + 2] = b;
   }
+  return { data, width, height, perCell };
+}
+
+/** Sets the shade of the pixels of the cells that {@code only} marks, or of every cell without it. */
+function paintCells(
+  picture: FogPicture,
+  fog: Fog,
+  alphas: Uint8ClampedArray,
+  nearby: (col: number, row: number) => readonly Segment[],
+  only: Uint8Array | null,
+): void {
+  const { cols, rows } = fog;
+  const { data, width, perCell } = picture;
   const alphaAt = (col: number, row: number) =>
     alphas[Math.min(rows - 1, Math.max(0, row)) * cols + Math.min(cols - 1, Math.max(0, col))];
-  const nearby = wallsNearCells(fog, walls.filter(blocksView));
 
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
+      if (only && !only[row * cols + col]) {
+        continue;
+      }
       // A cell whose neighbors all have its shade is that shade all over, walls or none.
       let uniform = true;
       const own = alphaAt(col, row);
@@ -65,7 +206,6 @@ export function fogPicture(
       }
     }
   }
-  return { data, width, height, perCell };
 }
 
 /** The shades of the four cells around a point (in cells from the first center), weighed by nearness. */
