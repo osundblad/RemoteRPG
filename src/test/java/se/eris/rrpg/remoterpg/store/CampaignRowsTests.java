@@ -1,15 +1,21 @@
 package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -72,5 +78,150 @@ class CampaignRowsTests {
         assertThat(rows.<Integer>view("walls", made::incrementAndGet)).isEqualTo(1);
         assertThat(rows.<Integer>view("walls", made::incrementAndGet)).isEqualTo(1);
         assertThat(rows.<Integer>view("other", made::incrementAndGet)).isEqualTo(2);
+    }
+
+    /** How many walls a group view was given, and how many times one was made. */
+    private final AtomicInteger counted = new AtomicInteger();
+
+    private int walls(CampaignRows state, UUID map) {
+        return state.groupView(Kinds.WALL, map, "count", things -> {
+            counted.incrementAndGet();
+            return things.size();
+        });
+    }
+
+    private static Map<Kind<?>, Map<UUID, Stored>> change(Wall changed) {
+        return Map.of(Kinds.WALL, Map.of(changed.getId(), Kinds.WALL.toStored().apply(changed)));
+    }
+
+    @Test
+    void whatIsWorkedOutFromAGroupIsMadeOnce_fromItsThingsAlone() {
+        assertThat(walls(rows, mapA)).isEqualTo(1);
+        assertThat(walls(rows, mapA)).isEqualTo(1);
+        assertThat(counted).hasValue(1);
+
+        // Another group, another key and another kind are each their own
+        assertThat(walls(rows, mapB)).isEqualTo(1);
+        assertThat(rows.<Integer>groupView(Kinds.WALL, mapA, "other", Collection::size)).isEqualTo(1);
+        assertThat(rows.<Integer>groupView(Kinds.TOKEN, mapA, "count", Collection::size)).isZero();
+        assertThat(counted).hasValue(2);
+    }
+
+    @Test
+    void whatIsWorkedOutFromAGroupStandsWhileTheGroupDoes_whateverElseChanges() {
+        walls(rows, mapA);
+        Token token = new Token(session.getId(), mapA, TokenType.NPC, "Orc", 0, 0, "#00ff00", null, null);
+        CampaignRows withToken = rows.with(Map.of(Kinds.TOKEN,
+                Map.of(token.getId(), Kinds.TOKEN.toStored().apply(token))));
+        // A wall of another map: the same kind, another group
+        CampaignRows withWallElsewhere = withToken.with(change(new Wall(session.getId(), mapB, 2, 2, 3, 3,
+                WallKind.WALL)));
+
+        assertThat(walls(withToken, mapA)).isEqualTo(1);
+        assertThat(walls(withWallElsewhere, mapA)).isEqualTo(1);
+        assertThat(counted).hasValue(1);
+        assertThat(walls(withWallElsewhere, mapB)).isEqualTo(2);
+    }
+
+    @Test
+    void whatIsWorkedOutFromAGroupIsMadeAgainOnceAThingOfItChangesComesOrGoes() {
+        assertThat(walls(rows, mapA)).isEqualTo(1);
+
+        CampaignRows added = rows.with(change(new Wall(session.getId(), mapA, 2, 2, 3, 3, WallKind.WALL)));
+        assertThat(walls(added, mapA)).isEqualTo(2);
+
+        Wall opened = Kinds.WALL.toEntity().apply(added.get(Kinds.WALL, wall.getId()));
+        opened.setKind(WallKind.DOOR);
+        CampaignRows changed = added.with(change(opened));
+        assertThat(changed.<WallKind>groupView(Kinds.WALL, mapA, "kind of the first", things -> things.stream()
+                .map(Kinds.WALL.toEntity()).filter(w -> w.getId().equals(wall.getId())).findFirst().orElseThrow()
+                .getKind())).isEqualTo(WallKind.DOOR);
+        assertThat(walls(changed, mapA)).isEqualTo(2);
+        assertThat(counted).hasValue(3);
+
+        Map<UUID, Stored> gone = new HashMap<>();
+        gone.put(wall.getId(), null);
+        assertThat(walls(changed.with(Map.of(Kinds.WALL, gone)), mapA)).isEqualTo(1);
+        // The states before are as they were
+        assertThat(walls(rows, mapA)).isEqualTo(1);
+        assertThat(walls(added, mapA)).isEqualTo(2);
+        assertThat(counted).hasValue(4);
+    }
+
+    @Test
+    void aThingMovedToAnotherGroupChangesBoth_andAGroupThatEmptiesOrFillsIsMadeAgain() {
+        assertThat(walls(rows, mapA)).isEqualTo(1);
+        assertThat(walls(rows, mapB)).isEqualTo(1);
+        UUID mapC = UUID.randomUUID();
+        assertThat(walls(rows, mapC)).isZero();
+
+        Wall moved = Kinds.WALL.toEntity().apply(rows.get(Kinds.WALL, wall.getId()));
+        moved.setMapId(mapB);
+        CampaignRows after = rows.with(change(moved));
+
+        assertThat(walls(after, mapA)).isZero();
+        assertThat(walls(after, mapB)).isEqualTo(2);
+        // A group with nothing in it, before and after, stands
+        assertThat(counted).hasValue(5);
+        assertThat(walls(after, mapC)).isZero();
+        assertThat(counted).hasValue(5);
+
+        moved.setMapId(mapC);
+        assertThat(walls(after.with(change(moved)), mapC)).isEqualTo(1);
+    }
+
+    /** What stands from state to state is always what the state would make afresh. */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5})
+    void afterAnyChangesAGroupViewIsWhatItsStateMakesAfresh(long seed) {
+        Random random = new Random(seed);
+        List<UUID> maps = List.of(mapA, mapB, UUID.randomUUID());
+        List<Wall> made = new ArrayList<>(List.of(wall, other));
+        CampaignRows state = rows;
+        for (int step = 0; step < 300; step++) {
+            Map<UUID, Stored> changes = new HashMap<>();
+            for (int n = random.nextInt(3); n >= 0; n--) {
+                int what = random.nextInt(4);
+                if (what == 0 || made.isEmpty()) {
+                    Wall added = new Wall(session.getId(), maps.get(random.nextInt(3)), step, 0, 1, 1, WallKind.WALL);
+                    made.add(added);
+                    changes.put(added.getId(), Kinds.WALL.toStored().apply(added));
+                } else {
+                    Wall picked = made.get(random.nextInt(made.size()));
+                    if (what == 1) {
+                        made.remove(picked);
+                        changes.put(picked.getId(), null);
+                    } else {
+                        if (what == 2) {
+                            picked.setMapId(maps.get(random.nextInt(3)));
+                        } else {
+                            picked.setKind(random.nextBoolean() ? WallKind.DOOR : WallKind.WINDOW);
+                        }
+                        changes.put(picked.getId(), Kinds.WALL.toStored().apply(picked));
+                    }
+                }
+            }
+            state = state.with(Map.of(Kinds.WALL, changes));
+            for (UUID map : maps) {
+                if (random.nextInt(3) > 0) {
+                    CampaignRows now = state;
+                    assertThat(now.<List<Stored>>groupView(Kinds.WALL, map, "sorted", CampaignRowsTests::sorted))
+                            .as("step %d", step).isEqualTo(sorted(now.group(Kinds.WALL, map)));
+                }
+            }
+        }
+    }
+
+    private static List<Stored> sorted(Collection<Stored> things) {
+        return things.stream().sorted(Comparator.comparing(Kinds.WALL::id)).toList();
+    }
+
+    @Test
+    void whatIsWorkedOutFromAWholeStateIsMadeAgainForEveryState() {
+        AtomicInteger made = new AtomicInteger();
+        rows.view("all", made::incrementAndGet);
+        CampaignRows after = rows.with(change(new Wall(session.getId(), mapB, 2, 2, 3, 3, WallKind.WALL)));
+
+        assertThat(after.<Integer>view("all", made::incrementAndGet)).isEqualTo(2);
     }
 }

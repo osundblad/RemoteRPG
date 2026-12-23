@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -19,7 +20,8 @@ import java.util.stream.Stream;
  * A campaign's play state at one commit: every thing of every kind, as {@link Stored} rows, in groups (a map's tokens,
  * the campaign's states). Never changed: a commit makes a new one ({@link #with}), copying only the groups it changes,
  * so readers on any thread share it without locking. What is worked out from it (the board's records, see
- * {@link #view}) is kept with it.
+ * {@link #view}) is kept with it; what is worked out from one group of it alone ({@link #groupView}) goes on to the
+ * states after it too, until that group changes.
  */
 public final class CampaignRows {
 
@@ -31,6 +33,10 @@ public final class CampaignRows {
     /** Kind, id: the group of each thing. */
     private final Map<Kind<?>, Map<UUID, UUID>> groups;
     private final ConcurrentMap<Object, Object> views = new ConcurrentHashMap<>();
+
+    /** What a view of one group alone is kept under (see {@link #groupView}). */
+    private record GroupView(Kind<?> kind, UUID group, Object key) {
+    }
 
     private CampaignRows(UUID campaignId, long version, Map<Kind<?>, Map<UUID, Map<UUID, Stored>>> things,
                          Map<Kind<?>, Map<UUID, UUID>> groups) {
@@ -113,6 +119,36 @@ public final class CampaignRows {
     }
 
     /**
+     * What is worked out from the things of one group alone (a map's walls as records), made once and kept with this
+     * state, and with each state after it for as long as the group is as it is here: a commit that moves a token
+     * leaves a map's walls and drawings as they were worked out. {@code make} is given the group's things, in no
+     * order, and nothing else of the state, since a change to anything else leaves what it made standing; it must give
+     * the same for the same things, and what it gives must not change.
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T groupView(Kind<?> kind, UUID group, Object key, Function<Collection<Stored>, T> make) {
+        return view(new GroupView(kind, group, key), () -> make.apply(group(kind, group)));
+    }
+
+    /**
+     * The group's things as this state holds them, null for none: the same object in the state after a commit that
+     * changed nothing in the group ({@link #with} copies only the groups it changes).
+     */
+    private @Nullable Map<UUID, Stored> held(Kind<?> kind, UUID group) {
+        return things.getOrDefault(kind, Map.of()).get(group);
+    }
+
+    /** Gives {@code next}, a state made from this one, the views of the groups that are in it as they are here. */
+    private void carryGroupViews(CampaignRows next) {
+        views.forEach((key, made) -> {
+            if (key instanceof GroupView(Kind<?> kind, UUID group, Object _)
+                    && held(kind, group) == next.held(kind, group)) {
+                next.views.put(key, made);
+            }
+        });
+    }
+
+    /**
      * This state with changes: by kind, the new rows of each thing by id, or null for a thing that goes. A thing that
      * moves to another group (a token to another map) goes from its old one.
      */
@@ -164,8 +200,10 @@ public final class CampaignRows {
                 newGroups.put(kind, Collections.unmodifiableMap(kindGroups));
             }
         });
-        return new CampaignRows(campaignId, version + 1, Collections.unmodifiableMap(newThings),
+        CampaignRows next = new CampaignRows(campaignId, version + 1, Collections.unmodifiableMap(newThings),
                 Collections.unmodifiableMap(newGroups));
+        carryGroupViews(next);
+        return next;
     }
 
     /** The group's things to change, copied once per {@link #with}. */

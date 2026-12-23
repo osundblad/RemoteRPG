@@ -13,17 +13,17 @@ import java.util.function.Function;
 
 /**
  * A campaign's things of one kind (walls, objects, drawings, notes) as records, by map in the order the board draws
- * them: worked out once from each committed state of the campaign (see {@link PlayState}) and kept with it. Writers
- * load their entities. Within a transaction that changed things of the kind, they are as it changed them.
+ * them: worked out once from a map's things of the kind and kept with the campaign's state (see {@link PlayState}),
+ * and with the states after it until one of those things changes (see {@link CampaignRows#groupView}): a token moved
+ * or a door opened reads no drawing again. Writers load their entities. Within a transaction that changed things of the kind, they are as it changed them.
  *
  * @param <E> the entity
  * @param <D> the record of it, never to be changed (nor an array in it)
  */
 public abstract class MapItemsCache<E, D> {
 
-    /** What a map's records are kept under, with the campaign's state. */
-    private record View(Kind<?> kind, UUID mapId) {
-    }
+    /** What a map's records are kept under, with the campaign's state, beside the kind and the map. */
+    private static final String RECORDS = "records";
 
     private final PlayState state;
     private final Kind<E> kind;
@@ -54,7 +54,7 @@ public abstract class MapItemsCache<E, D> {
         if (rows == null || mapId == null) {
             return List.of();
         }
-        return rows.view(new View(kind, mapId), () -> rows.group(kind, mapId).stream().map(kind.toEntity())
+        return rows.groupView(kind, mapId, RECORDS, things -> things.stream().map(kind.toEntity())
                 .sorted(order).map(record).toList());
     }
 }

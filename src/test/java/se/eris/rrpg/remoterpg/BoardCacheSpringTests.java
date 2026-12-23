@@ -37,8 +37,10 @@ import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.StrokeCache;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.UndoService;
+import se.eris.rrpg.remoterpg.service.WallCache;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
 import java.util.List;
@@ -80,6 +82,10 @@ class BoardCacheSpringTests {
     FogService fog;
     @Autowired
     CampaignStore store;
+    @Autowired
+    StrokeCache strokes;
+    @Autowired
+    WallCache walls;
 
     UUID sessionId;
     UUID mapId;
@@ -221,6 +227,42 @@ class BoardCacheSpringTests {
         assertThat(board().strokes()).extracting(StrokeDto::id).containsExactly(gms);
         drawingCommands.clearStrokes(gm, sessionId, mapId, null);
         assertThat(board().strokes()).isEmpty();
+    }
+
+    /**
+     * A map's records stand from commit to commit until one of its things of that kind changes: a busy map's drawings
+     * are not read again, every point of them, for each token moved.
+     */
+    @Test
+    void aTokenMovedOrADoorOpenedReadsNoDrawingAgain_andADrawingAddedIsRead() {
+        UUID door = wallCommands.addWall(gm, sessionId, mapId,
+                Dtos.addWall(1500, 100, 1500, 400, WallKind.DOOR)).getFirst().wall().id();
+        UUID mark = drawingCommands.addStroke(gm, sessionId, mapId,
+                Dtos.addStroke("#123456", 3, List.of(410.0, 200.0, 430.0, 220.0))).stroke().id();
+        UUID orc = tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.NPC, "Orc", null, 700, 700, "#00ff00", null, null)).token().id();
+        AwaitFog.done(fog);
+        List<StrokeDto> drawn = strokes.committedOnMap(sessionId, mapId);
+        List<WallDto> built = walls.committedOnMap(sessionId, mapId);
+
+        tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(orc, 770, 700, true));
+        AwaitFog.done(fog);
+
+        assertThat(strokes.committedOnMap(sessionId, mapId)).isSameAs(drawn);
+        assertThat(walls.committedOnMap(sessionId, mapId)).isSameAs(built);
+
+        wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+        AwaitFog.done(fog);
+
+        assertThat(strokes.committedOnMap(sessionId, mapId)).isSameAs(drawn);
+        assertThat(walls.committedOnMap(sessionId, mapId)).isNotSameAs(built)
+                .singleElement().satisfies(wall -> assertThat(wall.doorOpen()).isTrue());
+
+        UUID second = drawingCommands.addStroke(gm, sessionId, mapId,
+                Dtos.addStroke("#654321", 3, List.of(10.0, 20.0, 30.0, 40.0))).stroke().id();
+
+        assertThat(strokes.committedOnMap(sessionId, mapId)).extracting(StrokeDto::id).containsExactly(mark, second);
+        assertThat(board().strokes()).extracting(StrokeDto::id).containsExactly(mark, second);
     }
 
     @Test
