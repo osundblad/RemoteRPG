@@ -9,10 +9,13 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.oauth2.core.user.OAuth2UserAuthority;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -21,8 +24,6 @@ import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
-import java.net.URL;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -87,38 +88,61 @@ public class SignIns {
     }
 
     /**
-     * Loads Google's user (OpenID Connect) with {@code delegate} and records the sign-in. The user is kept with its
-     * token's claims as text where Spring made a URL of one (the issuer): the HTTP session then holds no URL, which
-     * looks its host up whenever it is hashed, so reading the session back allows none
-     * ({@code SessionAttributeReading}).
+     * Loads Google's user (OpenID Connect) with {@code delegate} and records the sign-in. The user is kept as the HTTP
+     * session keeps it ({@link #asKept}).
      */
     public OAuth2UserService<OidcUserRequest, OidcUser> google(OAuth2UserService<OidcUserRequest, OidcUser> delegate) {
         return request -> {
-            OidcUser user = withoutUrls(delegate.loadUser(request), request);
+            OidcUser user = asKept(delegate.loadUser(request), request);
             record(SignInProvider.GOOGLE, user, currentRequest());
             return user;
         };
     }
 
     /**
-     * The user with every URL among its token's claims as its text, in the token and in the authorities holding it,
-     * named by the attribute the client's registration names (the token's subject when it names none).
+     * Google's user as the HTTP session keeps it ({@link SessionAttributeJson}), so that the one read back is the same:
+     * its token's claims and its user info {@link SessionAttributeJson#plain plain} (the issuer, a URL, as its text; the
+     * times as epoch seconds), in the token and in the authorities holding it; the token without the signed token
+     * itself, which nothing reads after the sign-in ({@link SessionAttributeJson#ID_TOKEN_NOT_KEPT}); named by the
+     * attribute the client's registration names (the token's subject when it names none).
      */
-    public static OidcUser withoutUrls(OidcUser user, OidcUserRequest request) {
+    public static OidcUser asKept(OidcUser user, OidcUserRequest request) {
         OidcIdToken token = user.getIdToken();
-        Map<String, Object> claims = new LinkedHashMap<>();
-        token.getClaims().forEach((name, value) ->
-                claims.put(name, value instanceof URL url ? url.toExternalForm() : value));
-        OidcIdToken plain = new OidcIdToken(token.getTokenValue(), token.getIssuedAt(), token.getExpiresAt(), claims);
+        OidcIdToken kept = new OidcIdToken(SessionAttributeJson.ID_TOKEN_NOT_KEPT, token.getIssuedAt(),
+                token.getExpiresAt(), SessionAttributeJson.plainMap(token.getClaims()));
+        OidcUserInfo info = user.getUserInfo() == null ? null
+                : new OidcUserInfo(SessionAttributeJson.plainMap(user.getUserInfo().getClaims()));
         List<GrantedAuthority> authorities = user.getAuthorities().stream()
                 .map(authority -> authority instanceof OidcUserAuthority oidc
-                        ? new OidcUserAuthority(oidc.getAuthority(), plain, oidc.getUserInfo())
+                        ? new OidcUserAuthority(oidc.getAuthority(), kept, info, oidc.getUserNameAttributeName())
                         : (GrantedAuthority) authority)
                 .toList();
-        String nameKey = request.getClientRegistration().getProviderDetails().getUserInfoEndpoint()
-                .getUserNameAttributeName();
-        return StringUtils.hasText(nameKey) ? new DefaultOidcUser(authorities, plain, user.getUserInfo(), nameKey)
-                : new DefaultOidcUser(authorities, plain, user.getUserInfo());
+        String nameKey = nameKeyOf(request);
+        return StringUtils.hasText(nameKey) ? new DefaultOidcUser(authorities, kept, info, nameKey)
+                : new DefaultOidcUser(authorities, kept, info);
+    }
+
+    /**
+     * A plain OAuth2 sign-in's user (Discord's) as the HTTP session keeps it ({@link SessionAttributeJson}), so that
+     * the one read back is the same: its attributes {@link SessionAttributeJson#plain plain}, in the user and in its
+     * authorities, named by the attribute the client's registration names (the one that holds its name when it names
+     * none).
+     */
+    static OAuth2User asKept(OAuth2User user, OAuth2UserRequest request) {
+        Map<String, Object> attributes = SessionAttributeJson.plainMap(user.getAttributes());
+        List<GrantedAuthority> authorities = user.getAuthorities().stream()
+                .map(authority -> authority instanceof OAuth2UserAuthority own
+                        ? new OAuth2UserAuthority(own.getAuthority(), attributes, own.getUserNameAttributeName())
+                        : (GrantedAuthority) authority)
+                .toList();
+        String nameKey = nameKeyOf(request);
+        return new DefaultOAuth2User(authorities, attributes,
+                StringUtils.hasText(nameKey) ? nameKey : SessionAttributeJson.nameAttributeOf(user));
+    }
+
+    /** The attribute the client's registration names its users by; null or blank when it names none. */
+    private static @Nullable String nameKeyOf(OAuth2UserRequest request) {
+        return request.getClientRegistration().getProviderDetails().getUserInfoEndpoint().getUserNameAttributeName();
     }
 
     /**
@@ -130,7 +154,7 @@ public class SignIns {
             OAuth2UserService<OAuth2UserRequest, OAuth2User> delegate) {
         return request -> {
             SignInProvider provider = providerOf(request.getClientRegistration().getRegistrationId());
-            OAuth2User user = delegate.loadUser(request);
+            OAuth2User user = asKept(delegate.loadUser(request), request);
             record(provider, user, currentRequest());
             return user;
         };

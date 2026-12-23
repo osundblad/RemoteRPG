@@ -13,7 +13,6 @@ import se.eris.rrpg.remoterpg.service.Users;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -356,33 +355,5 @@ class SessionLoginTests {
         }
 
         assertThat(logins.all(request)).containsExactlyElementsOf(made.reversed().subList(0, 20));
-    }
-
-    /**
-     * The logins of a session from before each had an attribute of its own (all in one map, the oldest first) are
-     * read as they were, and moved, older than the new one, at the next login.
-     */
-    @Test
-    void loginsKeptAllInOneAreReadAndMoved() {
-        ParticipantPrincipal oldest = login();
-        ParticipantPrincipal old = login();
-        LinkedHashMap<UUID, ParticipantPrincipal> allInOne = new LinkedHashMap<>();
-        allInOne.put(oldest.participantId(), oldest);
-        allInOne.put(old.participantId(), old);
-        request.getSession(true).setAttribute(SessionLogin.ALL_IN_ONE, allInOne);
-        String id = request.getSession().getId();
-
-        assertThat(logins.all(request)).containsExactly(old, oldest);
-        assertThat(logins.selected(request)).hasValueSatisfying(kept -> {
-            assertThat(kept.login()).isEqualTo(old);
-            assertThat(kept.timesBlocked()).isZero(); // as every login kept before that was
-        });
-
-        ParticipantPrincipal fresh = login();
-        logins.login(fresh, request);
-
-        assertThat(request.getSession().getId()).as("logged in already").isEqualTo(id);
-        assertThat(request.getSession().getAttribute(SessionLogin.ALL_IN_ONE)).isNull();
-        assertThat(logins.all(request)).containsExactly(fresh, old, oldest);
     }
 }

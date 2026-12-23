@@ -64,9 +64,7 @@ public class UserAccess {
     /**
      * A sign-in's account, and how many times its user had been blocked when it was made.
      */
-    record SignInKept(SignInProvider provider, String subject, int timesBlocked) implements Serializable {
-        @Serial
-        private static final long serialVersionUID = 1L;
+    record SignInKept(SignInProvider provider, String subject, int timesBlocked) {
     }
 
     private final Users users;

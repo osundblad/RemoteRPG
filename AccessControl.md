@@ -20,7 +20,11 @@ All five phases below are built.
   first one's verified email is theirs again by itself). **Sign out** (in the same menu) ends the browser's sign-in and every
   campaign login on it. Every sign-in moves the browser to a new session, also when somebody was signed in there
   already, and ends the one before, so a copy of its cookie from before holds no sign-in of the next person (not even
-  through a request of it still under way); the browser's open board connections open again with the new sign-in. A sign-in with Telegram counts only on the browser
+  through a request of it still under way); the browser's open board connections open again with the new sign-in. The
+  database keeps a session as JSON of the few kinds it holds (`SessionAttributeJson`: the sign-in without the provider's
+  signed token, a sign-in under way, the campaign logins, one-time values), never as Java serialization, so a row
+  written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and
+  its browser is signed out. A sign-in with Telegram counts only on the browser
   tab that started it from the home page, so a link carrying somebody else's Telegram sign-in cannot add their Telegram
   account to whoever opens it. A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
   they then sign in.

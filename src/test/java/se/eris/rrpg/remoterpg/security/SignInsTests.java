@@ -100,14 +100,15 @@ class SignInsTests {
     }
 
     /**
-     * Google's token keeps its issuer as a URL, which looks its host up whenever it is hashed: the user signed in keeps
-     * it as text, in the token and in the authority holding the token, and is named as the registration says.
+     * Google's token keeps its issuer as a URL and its times as moments: the user signed in keeps them as the session
+     * does (text, epoch seconds), in the token and in the authority holding the token, without the signed token itself,
+     * and is named as the registration says.
      */
     @Test
-    void aGoogleSignInKeepsTheIssuerAsText() throws Exception {
+    void aGoogleSignInIsKeptAsTheSessionKeepsIt() throws Exception {
         Instant now = Instant.parse("2026-12-23T10:00:00Z");
         OidcIdToken token = new OidcIdToken("token", now, now.plusSeconds(3600), Map.of("sub", "g-1",
-                "iss", URI.create("https://accounts.google.com").toURL(), "email", "someone@example.com"));
+                "iss", URI.create("https://accounts.google.com").toURL(), "email", "someone@example.com", "iat", now));
         OidcUserInfo info = new OidcUserInfo(Map.of("sub", "g-1", "name", "Someone"));
         OidcUser loaded = new DefaultOidcUser(List.of(new OidcUserAuthority(token, info),
                 new SimpleGrantedAuthority("SCOPE_openid")), token, info, "email");
@@ -117,10 +118,13 @@ class SignInsTests {
                 .authorizationUri("https://example.com/authorize").tokenUri("https://example.com/token")
                 .userNameAttributeName("email").build();
 
-        OidcUser kept = SignIns.withoutUrls(loaded, new OidcUserRequest(registration, accessToken(), token));
+        OidcUser kept = SignIns.asKept(loaded, new OidcUserRequest(registration, accessToken(), token));
 
         assertThat(kept.getIdToken().getClaims()).containsEntry("iss", "https://accounts.google.com")
+                .containsEntry("iat", (int) now.getEpochSecond())
                 .allSatisfy((name, value) -> assertThat(value).isNotInstanceOf(URL.class));
+        assertThat(kept.getIdToken().getTokenValue()).isEqualTo(SessionAttributeJson.ID_TOKEN_NOT_KEPT);
+        assertThat(kept.getIdToken().getIssuedAt()).isEqualTo(now);
         assertThat(kept.getIssuer()).hasToString("https://accounts.google.com");
         assertThat(kept.getName()).isEqualTo("someone@example.com");
         assertThat(kept.getAuthorities()).hasSize(2).first().isInstanceOfSatisfying(OidcUserAuthority.class,
@@ -142,7 +146,7 @@ class SignInsTests {
     void aDiscordSignInIsRecordedAsDiscords() {
         when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
 
-        assertThat(signInWithDiscord()).isSameAs(discord);
+        assertThat(signInWithDiscord()).as("as the session keeps it").isEqualTo(discord);
         verify(users).record(new Users.Account(SignInProvider.DISCORD, "d-1", "someone@example.com", true,
                 "someone"), null);
     }

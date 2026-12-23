@@ -9,8 +9,6 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.service.Users;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -65,8 +63,6 @@ public class SessionLogin {
 
     /** What the attribute of each login is named, before the participant's id. */
     static final String PREFIX = SessionLogin.class.getName() + ".login.";
-    /** The attribute the logins were kept in together, before each had its own; read, and moved on the next change. */
-    static final String ALL_IN_ONE = SessionLogin.class.getName() + ".logins";
 
     /**
      * A login as kept in the session: the participant, when the browser logged in as them (for the order), and what it
@@ -76,10 +72,7 @@ public class SessionLogin {
      * ({@link ParticipantPrincipal#visiting}), as every login kept now does; null in one kept before that was, as a
      * switch made before switches were marked says nothing (see {@link #maybeUnmarkedVisit}).
      */
-    record Kept(ParticipantPrincipal login, long at, int timesBlocked, UUID userId, @Nullable Boolean visitMarked)
-            implements Serializable {
-        @Serial
-        private static final long serialVersionUID = 1L;
+    record Kept(ParticipantPrincipal login, long at, int timesBlocked, UUID userId, @Nullable Boolean visitMarked) {
 
         /** A login kept now, which says for sure whether it is a switch's. */
         Kept(ParticipantPrincipal login, long at, int timesBlocked, @Nullable UUID userId) {
@@ -130,7 +123,6 @@ public class SessionLogin {
     public void login(ParticipantPrincipal principal, HttpServletRequest request, UserAccess.KeptWith letInWith) {
         prepareForLogin(request);
         HttpSession session = request.getSession(true);
-        moveAllInOne(session);
         List<Kept> logins = new ArrayList<>(stored(session));
         logins.removeIf(kept -> kept.login().participantId().equals(principal.participantId()));
         long latest = logins.stream().mapToLong(Kept::at).max().orElse(0);
@@ -170,7 +162,7 @@ public class SessionLogin {
                         held.put(name, value);
                     }
                 } catch (RuntimeException unreadable) {
-                    // One the app can no longer read (a class a later version dropped, say) is left behind, rather
+                    // One that cannot be read (its session store failing on it, say) is left behind, rather
                     // than every sign-in on the browser failing until the session runs out
                     log.warn("A session attribute could not be read at a sign-in, so it is left out: {}",
                             unreadable.getMessage());
@@ -202,8 +194,7 @@ public class SessionLogin {
 
     /** Whether the session holds a campaign login, working or not (one of a campaign in the trash, say). */
     static boolean holdsLogins(HttpSession session) {
-        return session.getAttribute(ALL_IN_ONE) != null
-                || Collections.list(session.getAttributeNames()).stream().anyMatch(name -> name.startsWith(PREFIX));
+        return Collections.list(session.getAttributeNames()).stream().anyMatch(name -> name.startsWith(PREFIX));
     }
 
     /**
@@ -215,7 +206,6 @@ public class SessionLogin {
         if (session == null) {
             return;
         }
-        moveAllInOne(session);
         session.removeAttribute(PREFIX + participantId);
     }
 
@@ -228,7 +218,6 @@ public class SessionLogin {
         if (session == null) {
             return List.of();
         }
-        moveAllInOne(session);
         List<UUID> visited = marked(stored(session), request).stream().map(Kept::login)
                 .filter(ParticipantPrincipal::visiting)
                 .map(ParticipantPrincipal::participantId).toList();
@@ -369,43 +358,14 @@ public class SessionLogin {
         return null;
     }
 
-    /** The session's logins, in no order; those kept all in one attribute come before every other. */
+    /** The session's logins, in no order. */
     private static List<Kept> stored(HttpSession session) {
-        List<Kept> logins = new ArrayList<>(allInOne(session));
+        List<Kept> logins = new ArrayList<>();
         for (String name : Collections.list(session.getAttributeNames())) {
             if (name.startsWith(PREFIX) && session.getAttribute(name) instanceof Kept kept) {
-                logins.removeIf(old -> old.login().participantId().equals(kept.login().participantId()));
                 logins.add(kept);
             }
         }
         return logins;
-    }
-
-    /** The logins kept all in one attribute, the oldest first, as before each had its own. */
-    private static List<Kept> allInOne(HttpSession session) {
-        if (!(session.getAttribute(ALL_IN_ONE) instanceof LinkedHashMap<?, ?> map)) {
-            return List.of();
-        }
-        List<Kept> logins = new ArrayList<>();
-        for (Map.Entry<?, ?> entry : map.entrySet()) {
-            if (entry.getValue() instanceof ParticipantPrincipal login) {
-                logins.add(new Kept(login, logins.size(), 0, null, null));
-            }
-        }
-        return logins;
-    }
-
-    /** Gives each login kept all in one attribute an attribute of its own, older than every other. */
-    private static void moveAllInOne(HttpSession session) {
-        List<Kept> old = allInOne(session);
-        if (session.getAttribute(ALL_IN_ONE) == null) {
-            return;
-        }
-        for (Kept kept : old) {
-            if (session.getAttribute(PREFIX + kept.login().participantId()) == null) {
-                session.setAttribute(PREFIX + kept.login().participantId(), kept);
-            }
-        }
-        session.removeAttribute(ALL_IN_ONE);
     }
 }

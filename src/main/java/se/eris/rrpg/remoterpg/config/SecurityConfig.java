@@ -20,6 +20,8 @@ import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserServ
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.DefaultRedirectStrategy;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
@@ -173,9 +175,7 @@ class SecurityConfig {
                             .oidcUserService(signIns.google(new OidcUserService()))
                             .userService(signIns.plainOAuth2(new DefaultOAuth2UserService())))
                     .defaultSuccessUrl("/", true)
-                    // A refused sign-in (a blocked user's) goes to the home page, which says so. In the hash route,
-                    // as a query of the app's own: before the hash, the app's first navigation would drop it.
-                    .failureUrl(SIGN_IN_REFUSED_URL));
+                    .failureHandler(SIGN_IN_REFUSED));
             http.addFilterBefore(new ReadableParameters(), OAuth2AuthorizationRequestRedirectFilter.class);
         } else if (gateHosting) {
             // Fail-safe: hosting is gated but neither Google nor Discord is set up, so only Telegram can sign in. It
@@ -205,6 +205,15 @@ class SecurityConfig {
                     return (O) renew;
                 }
             };
+
+    /**
+     * Sends a refused Google or Discord sign-in (a blocked user's) to the home page, which says so
+     * ({@link #SIGN_IN_REFUSED_URL}): in the hash route, as a query of the app's own, since before the hash the app's
+     * first navigation would drop it. Nothing of it is kept in the session, where Spring Security's own handler keeps
+     * the refusal, an exception with its stack trace, that nothing reads.
+     */
+    static final AuthenticationFailureHandler SIGN_IN_REFUSED = (request, response, _) ->
+            new DefaultRedirectStrategy().sendRedirect(request, response, SIGN_IN_REFUSED_URL);
 
     /**
      * Answers 403 Forbidden for a request Spring Security refuses (no CSRF token, or a role the route does not let
