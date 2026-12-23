@@ -36,7 +36,7 @@ public record RollDto(UUID id, UUID participantId, String name, String notation,
         at = at == null ? null : at.truncatedTo(ChronoUnit.MICROS);
     }
 
-    /** A line by somebody who is not an admin of the server, or not yet stamped as one ({@link #withAdmin}). */
+    /** A line by somebody who is not an admin of the server, or not yet stamped as one ({@link #stamped}). */
     public RollDto(UUID id, UUID participantId, String name, String notation, List<DiceNotation.RolledRoll> results,
                    boolean hidden, Instant at, List<PcRoll> pcs, boolean preview, String label, UUID tokenId,
                    String note, boolean undone) {
@@ -56,8 +56,8 @@ public record RollDto(UUID id, UUID participantId, String name, String notation,
         this(id, participantId, name, notation, results, hidden, at, pcs, preview, label, null, null, false);
     }
 
-    /** The line with {@code admin} as given. */
-    public RollDto withAdmin(boolean admin) {
+    /** The line with the name, the label and {@code admin} it is kept with, as the server gives them. */
+    public RollDto stamped(String name, String label, boolean admin) {
         return new RollDto(id, participantId, name, notation, results, hidden, at, pcs, preview, label, tokenId, note,
                 undone, admin);
     }

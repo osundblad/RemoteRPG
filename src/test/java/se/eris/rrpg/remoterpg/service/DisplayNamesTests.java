@@ -425,7 +425,9 @@ class DisplayNamesTests {
             "Bob \uD83D\uDEE1\uFE0F", "Bob \u2705", "Bob \u2714", "Bob \u2713", "\uD83D\uDC51 King",
             "Anna \uD83C\uDDF8\uD83C\uDDEA", "Number 1\uFE0F\u20E3", "Thumbs \uD83D\uDC4D\uD83C\uDFFD",
             "Coder \uD83D\uDC69\u200D\uD83D\uDCBB", "Heart \u2764\uFE0F", "Smith \u00A9",
-            "\uD83C\uDD70\uD83C\uDD73\uD83C\uDD7C\uD83C\uDD78\uD83C\uDD7D"})
+            "\uD83C\uDD70\uD83C\uDD73\uD83C\uDD7C\uD83C\uDD78\uD83C\uDD7D",
+            "Olle \u26E8", "Olle \u26C9", "Shield \uD800\uDDDB", "Bob \uD83D\uDDF8", "Bob \uD83D\uDDF9",
+            "Bob \uD83E\uDFB1", "Bob \uD800\uDD02", "Bob \u221A", "Olle \u2B1F", "Bob \u221A\u20DE", "Bob A\u20DD"})
     void refusesEmojiInAnyonesName(String name) {
         refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "Names can't have emoji");
         refused(() -> DisplayNames.checked(name, true), HttpStatus.BAD_REQUEST, "Names can't have emoji");
@@ -457,22 +459,35 @@ class DisplayNamesTests {
     }
 
     /**
-     * Look-alikes found after the letter-by-letter reading: compatibility forms of the signs read as letters (the
-     * halfwidth white circle), more white circles and rings, the long s with a high stroke and the esh, the Oriya
-     * anusvara, the negative circled and squared capitals, letters of "fancy text", the signs confusables gives as an
-     * exclamation mark or a dollar sign, the capital tz drawn as T3, the l with a belt as a t; and a Korean syllable
+     * Look-alikes the table does not read as the letters they show ({@code DisplayNames.SPELLED}): compatibility forms
+     * of the signs read as letters (the halfwidth white circle), circles, rings and signs drawn as a small circle,
+     * zeros of other scripts, the forms of the long s, the negative circled and squared capitals, letters of "fancy
+     * text" from other scripts and from currency and mathematical signs, bars drawn as an i; and a Korean syllable
      * keeps the word before it apart, as any other sign does.
      */
     @ParameterizedTest
     @ValueSource(strings = {
-            "R\uFFEE\uFFEET", "M\uFFEEderator", "R\u25E6\u25E6T", "M\u2218DERATOR",
-            "R\u26AC\u26ACt", "R\u2B58\u2B58T", "M\u2B58DERAT\u2B58R", "R\u0298\u0298t", "R\uA669\uA669t",
-            "\u1E9Dtaff", "Sy\u1E9Dtem", "\u0283taff", "Sy\u0283tem", "R\u0B02\u0B02t", "M\u0B02derator",
+            "R\uFFEE\uFFEET", "M\uFFEEderator", "R\u25E6\u25E6T", "M\u2218DERATOR", "R\u26AC\u26ACt", "R\u2B58\u2B58T",
+            "M\u2B58DERAT\u2B58R", "R\u0298\u0298t", "R\uA669\uA669t", "\u1E9Dtaff", "Sy\u1E9Dtem", "\u0283taff",
+            "Sy\u0283tem", "R\u0B02\u0B02t", "M\u0B02derator",
             "\uD83C\uDD50\uD83C\uDD53\uD83C\uDD5C\uD83C\uDD58\uD83C\uDD5D", "Ad\uD83C\uDD7Cin", "\u15E9DMIN",
             "\u15F0O\u15EAE\u1587\u15E9TO\u1587", "A\u0503min", "Mo\u0503erator", "\u1515Y\u1515TEM", "\u039BDMIN",
-            "\u028Doderator", "Adm\u01C3n", "SuperAdm\u01C3n", "Adm\u2D51n", "\u0586ystem", "\u0586taff",
-            "SYS\uA728M", "Roo\u019A", "S\u019Aaff", "Root\uC544", "Staff\uC774", "System\uC624"})
-    void readsTheLaterFoundLookalikesAsTheyLook(String name) {
+            "\u028Doderator", "Adm\u01C3n", "SuperAdm\u01C3n", "Adm\u2D51n", "\u0586ystem", "\u0586taff", "SYS\uA728M",
+            "Roo\u019A", "S\u019Aaff", "Root\uC544", "Staff\uC774", "System\uC624", "R\u2299\u2299T", "R\u2D59\u2D59T",
+            "R\u25CE\u25CET", "\u1431DMIN", "\u22C0DMIN", "\u0245DMIN", "\u028Cdmin", "\u2227DMIN", "\uA4E5DMIN",
+            "\u1D27dmin", "\uD801\uDCB0DMIN", "\u2D37DMIN", "R\uD83D\uDF88\uD83D\uDF88T", "R\u00B0\u00B0T",
+            "M\u00B0DERATOR", "R\u25C9\u25C9T", "R\u233E\u233ET", "R\u29C7\u29C7T", "R\u29BE\u29BET", "R\u2B57\u2B57T",
+            "R\u25CF\u25CFT", "R\u2A00\u2A00T", "R\u2298\u2298T", "R\u1D13\u1D13T", "R\u2609\u2609t", "R\u2295\u2295T",
+            "R\u229A\u229AT", "R\u25CD\u25CDT", "R\u2686\u2686T", "R\u2B24\u2B24T", "R\u1424\u1424T", "R\uA836\uA836T",
+            "R\uD804\uDCBB\uD804\uDCBBT", "R\u1C50\u1C50T", "R\uA8D0\uA8D0T", "R\u1810\u1810T", "\u0414DMI\u0418",
+            "ADMI\u0418", "admi\u0438", "\u042FOOT", "\u044Foot", "ADMI\u041F", "ADMI\u03A0", "SYST\u03A3M",
+            "SYST\u20ACM", "M0D\u20ACRAT0R", "SYST\u2211M", "\u0394DMIN", "\u20B3DMIN", "ADMI\u20A6", "mo\u2202erator",
+            "a\u2202min", "sta\u0493\u0493", "STA\u0492\u0492", "STA\u20A3\u20A3", "\u00A7YSTEM", "\u01A7Y\u01A7TEM",
+            "\uA644Y\uA644TEM", "\u222BTAFF", "SY\u222BTEM", "Roo\u2020", "S\u2020aff", "Adm\u2758n", "Adm\u00A6n",
+            "Adm\u258Fn", "Adm\u23B8n", "\uA7FDODERATOR", "\uA7FFODERATOR", "\u0E04\u0E54\u0E53\u0E40\u0E20",
+            "\u0E23\u05E5\u0E23t\u0454\u043C", "\u13D7\u13B4\u13B7\u13A5\u13C1", "\uA34F\uA037\uA0B5\uA024\uA224",
+            "\u5342\u15EA\u722A\u4E28\u51E0"})
+    void readsLookalikesOutsideTheTableAsTheyLook(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
     }
 

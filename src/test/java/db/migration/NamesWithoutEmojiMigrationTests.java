@@ -62,6 +62,10 @@ class NamesWithoutEmojiMigrationTests {
         user(7, "Admin \uD83D\uDC51", 7); // an admin's word before too: given to an admin or a superadmin
         user(8, "Zo\u00EB \u2713", 8);
         user(9, "Anna", 9);
+        // The newer one's key is already "anna 1" (the selector after a digit is kept, but not in the key), which the
+        // older one's name becomes without its emoji
+        user(10, "Anna 1 \uD83D\uDE42", 10);
+        user(11, "Anna 1\uFE0F", 11);
         db.execute("INSERT INTO game_session (id, name, join_code, created_at, rules) VALUES"
                 + " ('" + CAMPAIGN + "', 'Old campaign', 'OLDCODE1', now(), '{}')");
         member(1, 1, "Bob \uD83D\uDEE1\uFE0F");
@@ -89,6 +93,8 @@ class NamesWithoutEmojiMigrationTests {
                 .containsEntry(id(7), "Admin")
                 .containsEntry(id(8), "Zo\u00EB")
                 .containsEntry(id(9), "Anna")
+                .containsEntry(id(10), "Anna 1")
+                .containsEntry(id(11), "Anna 1 2")
                 .allSatisfy((id, name) -> assertThat(DisplayNames.holdsEmoji(name)).as(name).isFalse());
     }
 
@@ -96,7 +102,7 @@ class NamesWithoutEmojiMigrationTests {
     void eachNameGetsTheKeyTheAppWorksOut() throws Exception {
         Map<String, String> keys = db.queryMap("SELECT display_name, display_name_key FROM app_user");
 
-        assertThat(keys).hasSize(9).allSatisfy((name, key) -> assertThat(key).isEqualTo(DisplayNames.key(name)));
+        assertThat(keys).hasSize(11).allSatisfy((name, key) -> assertThat(key).isEqualTo(DisplayNames.key(name)));
     }
 
     @Test

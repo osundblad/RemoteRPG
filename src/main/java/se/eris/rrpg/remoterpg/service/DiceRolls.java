@@ -42,6 +42,8 @@ public class DiceRolls {
     static final int MAX_LOG = 200;
     /** The longest label a roll may have. */
     static final int MAX_LABEL = 80;
+    /** What a roll from a sheet is named after when its token's name is nothing but emoji. */
+    static final String UNNAMED_TOKEN = "Token";
     /** How soon a participant's next change of the same thing goes on the line of the last (see {@link #note}). */
     static final Duration NOTE_JOIN = Duration.ofSeconds(10);
 
@@ -134,10 +136,15 @@ public class DiceRolls {
 
     /**
      * The line with whether the person it is named after is an admin of the server now (see {@link RollDto#admin}),
-     * kept with it from then on: false for a roll from a sheet, named after its token.
+     * kept with it from then on: false for a roll from a sheet, named after its token. What shows beside the shield
+     * there holds no emoji, as a name does not ({@link DisplayNames#withoutEmoji}): the roll's label, and the token's
+     * name on a roll from a sheet, so that neither passes for it.
      */
     private RollDto stamped(RollDto line) {
-        return line.withAdmin(line.namedAfterItsMaker() && isAdmin(line.participantId()));
+        String label = line.label() == null ? "" : DisplayNames.withoutEmoji(line.label());
+        String name = line.namedAfterItsMaker() ? line.name() : DisplayNames.withoutEmoji(line.name());
+        return line.stamped(name.isEmpty() ? UNNAMED_TOKEN : name, label.isEmpty() ? null : label,
+                line.namedAfterItsMaker() && isAdmin(line.participantId()));
     }
 
     /** Whether the participant's user (none: a guest, or the participant is gone) is an admin of the server now. */

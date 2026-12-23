@@ -532,6 +532,21 @@ class ControllerEventsHttpTests {
         }
     }
 
+    @Test
+    void anAdminBlockedLosesTheShieldInEveryCampaignAtOnce() throws Exception {
+        String tag = tag();
+        SignedIn superadmin = signIn("Chief superadmin", false);
+        SignedIn helper = signIn("Blocked helper " + tag, false);
+        Map<UUID, UUID> participants = campaignsOf(helper, tag);
+        UUID userId = helper.user().getId();
+        ok(json(MockMvcRequestBuilders.patch("/api/admin/users/" + userId), Map.of("admin", true))
+                .with(authentication(superadmin.token())));
+
+        assertSentEverywhere(participants, json(MockMvcRequestBuilders.patch("/api/admin/users/" + userId),
+                Map.of("status", "BLOCKED")).with(authentication(superadmin.token())),
+                participant -> assertThat(participant.admin()).as("admin").isFalse());
+    }
+
     /** A campaign the user (approved here) runs and one they play in: each campaign's id with their participant's. */
     private Map<UUID, UUID> campaignsOf(SignedIn user, String tag) throws Exception {
         user.user().setStatus(UserStatus.APPROVED);

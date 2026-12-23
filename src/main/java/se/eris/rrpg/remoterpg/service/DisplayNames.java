@@ -54,26 +54,24 @@ public final class DisplayNames {
     private static final Map<Integer, Integer> LOOKALIKES = lookalikes(LOOKALIKES_FILE);
     /**
      * Characters that look like letters the table cannot hold, read as those first: Unicode's confusables give
-     * several letters for them ("oo" for the infinity sign, "rn", which looks like m, for the Armenian small turned
-     * ayb, which looks like an m, as do the turned ui and the mill sign, "te" for the capital tz, drawn as T3), the
-     * table reads them as another letter than they show (the small l with a stroke, or with a middle dot; the l with a
-     * belt, drawn as a t), or it has none for them: the permanent paper sign and other infinities, white circles and
-     * rings (the degree-like ones confusables gives as a degree sign too, the bilabial click, the Cyrillic monocular,
-     * binocular and crossed O), the spacing marks drawn as a small circle (the anusvara of Telugu, Kannada, Malayalam,
-     * Sinhala, Oriya and Grantha, a Batak vowel sign), which would go with the accents, the negative circled and
-     * squared capitals, letters of "fancy text" (the Canadian syllabics A and S, the Komi dje, the Greek capital lamda
-     * as an A without its bar, the turned w as an m) and the signs confusables gives as an exclamation mark or a
-     * dollar sign (the retroflex click, the Tifinagh yang; the Armenian feh), which the rule reads as an i and an s.
-     * Each is also looked up by its plain form (NFKD), so the halfwidth white circle reads as the white circle does.
+     * several letters for them (as "oo" or "rn", which looks like m), the table reads them as another letter than they
+     * show, or it has none for them: circles, rings and dotted circles drawn as an o, signs and spacing marks drawn as
+     * a small circle (which would go with the accents), zeros of other scripts, the letters of "fancy text" taken from
+     * other scripts and from currency, mathematical and other signs, bars drawn as an i, and the negative circled and
+     * squared capitals. Each is also looked up by its plain form (NFKD), so a halfwidth form reads as its full form.
      */
     private static final Map<Integer, String> SPELLED = spelled();
     /**
-     * The long s, plain, with a dot above, with a stroke and with a high stroke, and the esh, drawn like it: they look
-     * like an f, and the long s is an s, so each is read as either.
+     * The long s in its forms, and the esh and the integral sign, drawn like it: they look like an f, and the long s
+     * is an s, so each is read as either.
      */
-    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C, 0x1E9D, 0x0283);
-    /** The heavy and plain check marks: drawn as text, not as emoji, but they pass for a mark the app draws. */
-    private static final Set<Integer> CHECK_MARKS = Set.of(0x2713, 0x2714);
+    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C, 0x1E9D, 0x0283, 0x222B);
+    /**
+     * Check marks and shields drawn as text, not as emoji, which pass for the shield the app draws by an admin's name
+     * (its icon is a shield with a check mark): the check marks, the square root, the shields and the pentagons.
+     */
+    private static final Set<Integer> SHIELDS = Set.of(0x2713, 0x2714, 0x1F5F8, 0x1F5F9, 0x1FBB1, 0x10102, 0x221A,
+            0x26C9, 0x26CA, 0x26E8, 0x101DB, 0x2B1F, 0x2BC2, 0x2BC3, 0x2BC4);
     /** The tag that ends the tags of a flag of a region. */
     private static final int CANCEL_TAG = 0xE007F;
     /**
@@ -100,25 +98,47 @@ public final class DisplayNames {
         }
         for (int cp : new int[] {0x25CB, 0x25EF, 0x25E6, 0x2218, 0x26AC, 0x02DA, 0x2E30, 0x0970, 0x09FD, 0x0AF0,
                 0x26AA, 0x2B55, 0x2B58, 0x25CC, 0x274D, 0x1F785, 0x1F786, 0x1F787, 0x0298, 0xA668, 0xA669, 0xA66E,
-                0xA69A, 0xA69B, 0x0C02, 0x0C82, 0x0D02, 0x0D82, 0x0B02, 0x11302, 0x1BEA}) {
+                0xA69A, 0xA69B, 0x0C02, 0x0C82, 0x0D02, 0x0D82, 0x0B02, 0x11302, 0x1BEA, 0x1F788, 0x1F789, 0x00B0,
+                0x2299, 0x2D59, 0x25CE, 0x25C9, 0x233E, 0x29C7, 0x29BE, 0x29BF, 0x2B56, 0x2B57, 0x2B2F, 0x25CF,
+                0x2A00, 0x2298, 0x1D13, 0x2609, 0x104C3, 0x2295, 0x2A01, 0x229A, 0x25CD, 0x2686, 0x2B24, 0x1424,
+                0x18DE, 0xA836, 0x110BB, 0x1123D, 0x1144F, 0x114C6, 0x11643, 0x1183B, 0x1C50, 0xA8D0, 0x1810}) {
             spelled.put(cp, "o");
         }
-        for (int cp : new int[] {0x0560, 0x11700, 0x118E3, 0xAB51, 0x20A5, 0x028D}) {
+        for (int cp : new int[] {0x0560, 0x11700, 0x118E3, 0xAB51, 0x20A5, 0x028D, 0xA7FD, 0xA7FF, 0x0E53, 0xA0B5,
+                0x722A}) {
             spelled.put(cp, "m");
         }
-        for (int cp : new int[] {0x0142, 0x0140, 0x01C3, 0x2D51}) {
+        for (int cp : new int[] {0x0142, 0x0140, 0x01C3, 0x2D51, 0x2758, 0x00A6, 0x258F, 0x23B8, 0x0E40, 0xA024,
+                0x4E28}) {
             spelled.put(cp, "i");
         }
+        for (int cp : new int[] {0x039B, 0x15E9, 0x0245, 0x028C, 0x1431, 0xA4E5, 0xA7DA, 0x104B0, 0x2D37, 0x2227,
+                0x22C0, 0x1D27, 0x0394, 0x20B3, 0x0414, 0x0E04, 0x13D7, 0xA34F, 0x5342}) {
+            spelled.put(cp, "a");
+        }
+        for (int cp : new int[] {0x1F1A5, 0x0503, 0x2202, 0x0E54, 0x13B4, 0xA037}) {
+            spelled.put(cp, "d");
+        }
+        for (int cp : new int[] {0x0418, 0x0438, 0x20A6, 0x041F, 0x03A0, 0x0E20, 0x13C1, 0xA224, 0x51E0}) {
+            spelled.put(cp, "n");
+        }
+        for (int cp : new int[] {0x03A3, 0x2211, 0x20AC, 0x0454}) {
+            spelled.put(cp, "e");
+        }
+        for (int cp : new int[] {0x1515, 0x0586, 0x01A7, 0xA644, 0x00A7, 0x0E23, 0x1F10F}) {
+            spelled.put(cp, "s");
+        }
+        for (int cp : new int[] {0x20A3, 0x0492, 0x0493}) {
+            spelled.put(cp, "f");
+        }
+        spelled.put(0x042F, "r");
+        spelled.put(0x044F, "r");
+        spelled.put(0x05E5, "y");
+        spelled.put(0x2020, "t");
         for (int letter = 0; letter < 26; letter++) {
             spelled.put(0x1F150 + letter, Character.toString('a' + letter)); // negative circled capitals
             spelled.put(0x1F170 + letter, Character.toString('a' + letter)); // negative squared capitals
         }
-        spelled.put(0x1F1A5, "d");
-        spelled.put(0x15E9, "a");
-        spelled.put(0x039B, "a");
-        spelled.put(0x1515, "s");
-        spelled.put(0x0586, "s");
-        spelled.put(0x0503, "d");
         spelled.put(0x019A, "t");
         spelled.put(0xA728, "te");
         spelled.put(0xA729, "te");
@@ -411,8 +431,9 @@ public final class DisplayNames {
     /**
      * Whether the name holds an emoji, or a part of one: a pictograph (Unicode's Extended_Pictographic, which takes in
      * the shield, the crown, the check mark button and signs such as the copyright sign), a character shown as an
-     * emoji by default, a skin tone, a regional indicator (half a flag), the keycap that makes a digit an emoji, the
-     * selector that asks for the emoji look, or a check mark ({@link #CHECK_MARKS}).
+     * emoji by default, a skin tone, a regional indicator (half a flag), the keycap that makes a digit an emoji and the
+     * other enclosing marks (a circle, a square, a diamond or a screen round the character before), the selector that
+     * asks for the emoji look, or a check mark or a shield drawn as text ({@link #SHIELDS}).
      */
     public static boolean holdsEmoji(@Nullable String name) {
         return name != null && name.codePoints().anyMatch(DisplayNames::isEmoji);
@@ -431,8 +452,8 @@ public final class DisplayNames {
 
     private static boolean isEmoji(int cp) {
         return Character.isExtendedPictographic(cp) || Character.isEmojiPresentation(cp)
-                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF || cp == 0x20E3 || cp == 0xFE0F
-                || CHECK_MARKS.contains(cp);
+                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF || cp >= 0x20DD && cp <= 0x20E4
+                || cp == 0xFE0F || SHIELDS.contains(cp);
     }
 
     /**

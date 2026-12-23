@@ -38,11 +38,17 @@ import java.util.UUID;
 public class V127__names_without_emoji extends BaseJavaMigration {
 
     private static final String PLAYER = "Player";
-    /** The heavy and plain check marks, as {@code DisplayNames} had them when this migration was written. */
-    private static final Set<Integer> CHECK_MARKS = Set.of(0x2713, 0x2714);
+    /**
+     * What a renamed user's key is for a moment, before their own id: no key starts with it, as a key holds no control
+     * character.
+     */
+    private static final String PLACEHOLDER = "\u0001";
+    /** The check marks and shields drawn as text, as {@code DisplayNames} had them when this migration was written. */
+    private static final Set<Integer> SHIELDS = Set.of(0x2713, 0x2714, 0x1F5F8, 0x1F5F9, 0x1FBB1, 0x10102, 0x221A,
+            0x26C9, 0x26CA, 0x26E8, 0x101DB, 0x2B1F, 0x2BC2, 0x2BC3, 0x2BC4);
 
     /** A user as stored, and what becomes of their name. */
-    private record User(UUID id, String stored, boolean approvedAdmin) {
+    private record User(UUID id, String stored, String storedKey, boolean approvedAdmin) {
     }
 
     @Override
@@ -51,15 +57,32 @@ public class V127__names_without_emoji extends BaseJavaMigration {
         List<User> users = new ArrayList<>();
         try (Statement select = connection.createStatement();
              ResultSet rows = select.executeQuery(
-                     "SELECT id, display_name, admin, status FROM app_user ORDER BY created_at, id")) {
+                     "SELECT id, display_name, display_name_key, admin, status FROM app_user"
+                             + " ORDER BY created_at, id")) {
             while (rows.next()) {
                 users.add(new User(rows.getObject("id", UUID.class), rows.getString("display_name"),
+                        rows.getString("display_name_key"),
                         rows.getBoolean("admin") && "APPROVED".equals(rows.getString("status"))));
             }
         }
+        // The keys the users who keep their names hold, as stored and as worked out; a renamed user's own key is free
         Set<String> taken = new HashSet<>();
-        users.stream().filter(user -> !holdsEmoji(user.stored()))
-                .forEach(user -> taken.add(DisplayNames.key(user.stored())));
+        users.stream().filter(user -> !holdsEmoji(user.stored())).forEach(user -> {
+            taken.add(user.storedKey());
+            taken.add(DisplayNames.key(user.stored()));
+        });
+        // The renamed users' keys are first moved out of the way, as one's new key can be another's old one
+        try (PreparedStatement moveKey = connection.prepareStatement(
+                "UPDATE app_user SET display_name_key = ? WHERE id = ?")) {
+            for (User user : users) {
+                if (holdsEmoji(user.stored())) {
+                    moveKey.setString(1, PLACEHOLDER + user.id());
+                    moveKey.setObject(2, user.id());
+                    moveKey.addBatch();
+                }
+            }
+            moveKey.executeBatch();
+        }
         try (PreparedStatement updateUser = connection.prepareStatement(
                 "UPDATE app_user SET display_name = ?, display_name_key = ? WHERE id = ?");
              PreparedStatement updateMembers = connection.prepareStatement(
@@ -160,12 +183,12 @@ public class V127__names_without_emoji extends BaseJavaMigration {
 
     /**
      * An emoji or a part of one, as {@code DisplayNames} judged it when this migration was written: a pictograph, a
-     * character shown as an emoji by default, a skin tone, a regional indicator, the keycap, the emoji selector, or a
-     * check mark.
+     * character shown as an emoji by default, a skin tone, a regional indicator, the keycap and the other enclosing
+     * marks, the emoji selector, or a check mark or a shield drawn as text.
      */
     private static boolean isEmoji(int cp) {
         return Character.isExtendedPictographic(cp) || Character.isEmojiPresentation(cp)
-                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF || cp == 0x20E3 || cp == 0xFE0F
-                || CHECK_MARKS.contains(cp);
+                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF || cp >= 0x20DD && cp <= 0x20E4
+                || cp == 0xFE0F || SHIELDS.contains(cp);
     }
 }

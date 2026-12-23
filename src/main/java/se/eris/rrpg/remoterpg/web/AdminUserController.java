@@ -85,9 +85,9 @@ public class AdminUserController {
         if (body.displayName() != null) {
             // Their name in every campaign they are in changes too, and its players see it at once.
             members.renameMember(userId, updated.displayName(), publisher::publish);
-        } else if (body.admin() != null || body.status() != null && body.status() != UserStatus.BLOCKED) {
-            // Whether they are an admin may have changed (made or unmade one, approved or let back in): the shield by
-            // their name in every campaign they are in shows it at once. A rename above sends the same.
+        } else if (body.admin() != null || body.status() != null) {
+            // Whether they are an admin may have changed (made or unmade one, approved, blocked or let back in): the
+            // shield by their name in every campaign they are in shows it at once. A rename above sends the same.
             members.refreshMember(userId, publisher::publish);
         }
         return updated;

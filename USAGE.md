@@ -1442,8 +1442,8 @@ means.
 
 A shield after a name marks an admin of this server. A name alone, such as "Admin", proves nothing, and nobody from
 the server will ask you in a game for your rejoin link, invitation code or sign-in. The shield comes from the account,
-never from the name (a name can hold no emoji, so none passes for it); it also follows an admin's name on their lines in
-the dice log, and when an admin joins a campaign, the GM's notice says so.
+never from the name (names hold no emoji, and the dice log leaves them out of what it shows beside the shield); it also
+follows an admin's name on their lines in the dice log, and when an admin joins a campaign, the GM's notice says so.
 
 - The owner makes a signed-in player a GM (**Make GM**) and back (**Make player**), removes GMs who have gone, and can
   give the campaign to another GM (**Make owner**). A guest who joined without signing in can only be a player.
@@ -2361,7 +2361,8 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
 - The key is only shown to the GM, never broadcast to other players, and the server keeps only a hash of it, so even a
   copy of its database cannot be used to come back as anybody. Treat a rejoin link like a password: whoever opens it
   becomes that player. Nobody from the server will ask you for one in a game, whatever their name says: an admin of the
-  server has the [shield](#owner-gms-and-players) after their name. A link or key that does not match any player in that game simply joins as a new player.
+  server has the [shield](#owner-gms-and-players) after their name. A link or key that does not match any player in
+  that game simply joins as a new player.
 
 ## Random tables (GM)
 

@@ -121,6 +121,29 @@ class AdminMarkTests {
         assertThat(keptLine(fromSheet.id()).admin()).isFalse();
     }
 
+    /**
+     * What sits beside the shield in the dice log holds no emoji, as a name does not: a roll's label, which follows
+     * the name, and the token's name on a roll from a sheet, which stands where a person's name does.
+     */
+    @Test
+    void aRollsLabelAndATokensNameLoseTheirEmojiInTheLog() {
+        RollDto labeled = dice.roll(guest, sessionId,
+                new RollCommand("d20", false, null, false, null, null, "🛡️ Perception ✓"));
+        RollDto onlyEmoji = dice.roll(guest, sessionId,
+                new RollCommand("d20", false, null, false, null, null, "🛡️"));
+        RollDto fromSheet = dice.log(sessionId, new RollDto(UUID.randomUUID(), guest.participantId(), "Keeper ⛨",
+                "d20", List.of(), false, Instant.now(), List.of(), false, "🗸 Attack", UUID.randomUUID()));
+        RollDto emojiToken = dice.log(sessionId, new RollDto(UUID.randomUUID(), guest.participantId(), "🐉",
+                "d20", List.of(), false, Instant.now(), List.of(), false, null, UUID.randomUUID()));
+
+        assertThat(labeled.label()).isEqualTo("Perception");
+        assertThat(onlyEmoji.label()).isNull();
+        assertThat(fromSheet.name()).isEqualTo("Keeper");
+        assertThat(fromSheet.label()).isEqualTo("Attack");
+        assertThat(keptLine(fromSheet.id()).name()).isEqualTo("Keeper");
+        assertThat(emojiToken.name()).isEqualTo("Token");
+    }
+
     /** A shield or a crown typed after a guest's name would pass for the one the board draws. */
     @Test
     void aGuestsNameWithAnEmojiIsRefused() {
