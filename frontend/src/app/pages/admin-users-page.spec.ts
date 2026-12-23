@@ -202,6 +202,69 @@ describe('AdminUsersPage', () => {
     expect(updateUser).toHaveBeenCalledExactlyOnceWith('player@example.com', change);
   });
 
+  it.each(['Make admin', 'Block'])(
+    'says before %s how they sign in, as another may have a name that looks the same',
+    async (label) => {
+      const twins = [
+        user('erik@example.com', { displayName: 'Erik', methods: ['GOOGLE', 'DISCORD'] }),
+        user('tg', { displayName: 'Er\u0456k', email: null, methods: ['TELEGRAM'] }),
+      ];
+      const { root, ask } = await render('SUPERADMIN', twins);
+
+      for (const [name, signsIn] of [
+        ['Erik', 'Signs in as erik@example.com (Google, Discord).'],
+        ['Er\u0456k', 'Signs in with Telegram.'],
+      ]) {
+        ask.mockResolvedValueOnce(false);
+        root.querySelector<HTMLButtonElement>(`[aria-label="${label} ${name}"]`)!.click();
+        expect(ask).toHaveBeenLastCalledWith(
+          expect.objectContaining({ message: expect.stringContaining(signsIn) }),
+        );
+      }
+    },
+  );
+
+  it('says what an admin may do before making one', async () => {
+    const { press, ask } = await render('SUPERADMIN');
+
+    await press('player@example.com', 'Make admin player@example.com');
+
+    expect(ask.mock.lastCall![0].message).toBe(
+      'Signs in as player@example.com (Google). Admins can approve, rename, block and delete users, see, delete ' +
+        'and hand over every campaign (to themselves too), and put up notices.',
+    );
+  });
+
+  it.each([
+    [
+      'player@example.com',
+      'player@example.com',
+      'Unblocking later does not bring back an admin role or the extra ways to sign in they added.',
+    ],
+    ['new@example.com', 'New Person', 'Unblocking later approves them.'],
+  ])('says before blocking %s (%s) what unblocking will do', async (email, name, unblocking) => {
+    const { press, ask } = await render('ADMIN');
+
+    await press(email, `Block ${name}`);
+
+    expect(ask.mock.lastCall![0].message).toBe(
+      `Signs in as ${email} (Google). They are signed out everywhere at once. ${unblocking}`,
+    );
+  });
+
+  it.each([400, 404])(
+    'loads the users again when one changed or went while the question was open (%s)',
+    async (status) => {
+      const adminUsers = vi.fn(() => of(users));
+      const { press, updateUser } = await render('SUPERADMIN', users, adminUsers);
+      updateUser.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status })));
+
+      await press('player@example.com', 'Make admin player@example.com');
+
+      expect(adminUsers).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it('unmakes an admin at once', async () => {
     const { press, ask, updateUser } = await render('SUPERADMIN');
 

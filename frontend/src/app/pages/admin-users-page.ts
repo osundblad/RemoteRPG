@@ -289,7 +289,10 @@ export class AdminUsersPage implements OnInit {
   protected async makeAdmin(user: AdminUser): Promise<void> {
     const sure = await this.confirm.ask({
       heading: `Make ${this.label(user)} an admin?`,
-      message: 'Admins can approve, block and delete users, and see and delete every campaign.',
+      message:
+        this.signsInAs(user) +
+        ' Admins can approve, rename, block and delete users, see, delete and hand over every campaign ' +
+        '(to themselves too), and put up notices.',
       confirmLabel: 'Make admin',
     });
     if (sure) {
@@ -302,8 +305,10 @@ export class AdminUsersPage implements OnInit {
     const sure = await this.confirm.ask({
       heading: `Block ${this.label(user)}?`,
       message:
-        'They are signed out everywhere at once. Unblocking later does not bring back an admin role or the extra ' +
-        'ways to sign in they added.',
+        `${this.signsInAs(user)} They are signed out everywhere at once. ` +
+        (user.status === 'PENDING'
+          ? 'Unblocking later approves them.'
+          : 'Unblocking later does not bring back an admin role or the extra ways to sign in they added.'),
       confirmLabel: 'Block',
     });
     if (sure) {
@@ -345,6 +350,13 @@ export class AdminUsersPage implements OnInit {
     }
   }
 
+  /** Tells the user from one of a name that looks the same, in a question about them. */
+  private signsInAs(user: AdminUser): string {
+    return user.email
+      ? `Signs in as ${user.email} (${this.methodsText(user)}).`
+      : `Signs in with ${this.methodsText(user)}.`;
+  }
+
   protected methodsText(user: AdminUser): string {
     return user.methods.map((m) => METHOD_LABELS[m]).join(', ');
   }
@@ -371,7 +383,8 @@ export class AdminUsersPage implements OnInit {
       return true;
     } catch (e) {
       failed.set(errorText(e, `Could not change ${this.label(user)}.`));
-      if (e instanceof HttpErrorResponse && STALE_ANSWERS.includes(e.status)) {
+      const stale = change.displayName === undefined ? STALE_ANSWERS : STALE_ANSWERS_TO_NAMES;
+      if (e instanceof HttpErrorResponse && stale.includes(e.status)) {
         await this.reload();
       }
       return false;
@@ -393,5 +406,7 @@ export class AdminUsersPage implements OnInit {
   }
 }
 
-/** The answers to a change that mean the list shown was out of date: refused (403), or in conflict (409). */
-const STALE_ANSWERS = [403, 409];
+/** The answers to a new name that mean the list shown was out of date: refused (403), gone (404), in conflict (409). */
+const STALE_ANSWERS_TO_NAMES = [403, 404, 409];
+/** Those to any other change: also one the user's status does not allow (400), which for a name is the name's fault. */
+const STALE_ANSWERS = [400, ...STALE_ANSWERS_TO_NAMES];
