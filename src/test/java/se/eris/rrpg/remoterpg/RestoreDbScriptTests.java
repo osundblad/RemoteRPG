@@ -8,9 +8,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.containers.Container.ExecResult;
+import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -63,7 +67,8 @@ class RestoreDbScriptTests {
         for (String database : databases()) {
             execute("postgres", "DROP DATABASE \"" + database + "\" WITH (FORCE)");
         }
-        execute("postgres", "CREATE DATABASE remoterpg");
+        // As a restore cut short leaves it, so that one test's failure does not carry over into the next
+        execute("postgres", "DROP ROLE IF EXISTS remoterpg_restorer", "CREATE DATABASE remoterpg");
         inContainer("sh", "-c", "rm -rf /backups && mkdir -p /backups/local /backups/google-drive");
     }
 
@@ -299,6 +304,72 @@ class RestoreDbScriptTests {
         // The kept database, put back, asks for the same
         assertThat(script("swap", swap.getStdout().strip()).getExitCode()).isZero();
         assertThat(values("remoterpg", "SELECT primary_id FROM spring_session")).isEmpty();
+    }
+
+    /** A swap stopped between shutting the databases and renaming them leaves them refusing connections. */
+    @Test
+    void aDatabaseLeftShutByASwapCutShort_isNotReadAsEmpty_andIsOpenedAgain() throws Exception {
+        liveWithAnOlderBackup();
+        execute("postgres", "ALTER DATABASE remoterpg WITH ALLOW_CONNECTIONS false");
+
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+        try (Connection live = connect("remoterpg")) {
+            assertThat(live.isValid(5)).as("opened again by load").isTrue();
+        }
+
+        execute("postgres", "ALTER DATABASE remoterpg WITH ALLOW_CONNECTIONS false");
+        ExecResult check = script("check", "remoterpg_restore");
+        assertThat(check.getExitCode()).isNotZero();
+        assertThat(check.getStderr()).contains("remoterpg could not be read");
+        assertThat(check.getStdout()).doesNotContain("Live now");
+
+        execute("postgres", "ALTER DATABASE remoterpg_restore WITH ALLOW_CONNECTIONS false");
+        ExecResult swap = script("swap", "remoterpg_restore");
+        assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();
+        assertThat(users("remoterpg")).containsExactly("Ann");
+        assertThat(users(swap.getStdout().strip())).containsExactlyInAnyOrder("Ann", "Bob");
+    }
+
+    /** psql failing for one query (a connection lost just then) stops the swap rather than reading as no table. */
+    @ParameterizedTest
+    @ValueSource(strings = {"to_regclass('public.spring_session_attributes')", "to_regclass('public.backup_state')",
+            "from pg_roles"})
+    void aQueryThatFails_stopsTheSwap_andTheLiveDatabaseStaysAsItWas(String failing) throws Exception {
+        liveWithAnOlderBackup();
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+        String real = postgres.execInContainer("sh", "-c", "command -v psql").getStdout().strip();
+        postgres.copyFileToContainer(Transferable.of("""
+                #!/bin/sh
+                input=$(cat)
+                case "$input" in *"%s"*) echo "psql: connection lost" >&2; exit 2 ;; esac
+                printf '%%s\\n' "$input" | exec %s "$@"
+                """.formatted(failing, real).getBytes(StandardCharsets.UTF_8), 0755), "/failing/psql");
+
+        ExecResult swap = postgres.execInContainer("sh", "-c", "PATH=/failing:$PATH PGHOST=$(hostname -i) PGPASSWORD="
+                + postgres.getPassword() + " exec sh " + SCRIPT + " swap remoterpg_restore");
+        inContainer("rm", "-rf", "/failing");
+
+        assertThat(swap.getExitCode()).isNotZero();
+        assertThat(swap.getStderr()).contains("connection lost");
+        assertThat(databases()).containsExactlyInAnyOrder("remoterpg", "remoterpg_restore");
+        assertThat(users("remoterpg")).containsExactlyInAnyOrder("Ann", "Bob");
+    }
+
+    @Test
+    void theRoleThatRestoresHasItsTemporaryFilesCapped() throws Exception {
+        backupWith();
+        // The script stopped right after the backup was restored, as one cut short is, so that the role is still there
+        String script = Files.readString(Path.of("backup/restore-db.sh"));
+        String cutShort = script.replaceFirst("(?m)^    echo \"reassign owned by .*$", "    exit 0");
+        assertThat(cutShort).isNotEqualTo(script);
+        postgres.copyFileToContainer(Transferable.of(cutShort.getBytes(StandardCharsets.UTF_8)), "/cut-short.sh");
+
+        ExecResult load = postgres.execInContainer("sh", "-c", "PGHOST=$(hostname -i) PGPASSWORD="
+                + postgres.getPassword() + " exec sh /cut-short.sh load " + BACKUP);
+
+        assertThat(load.getExitCode()).as(load.getStderr()).isZero();
+        assertThat(value("postgres", "SELECT array_to_string(rolconfig, ',') FROM pg_roles"
+                + " WHERE rolname = 'remoterpg_restorer'")).isEqualTo("temp_file_limit=4GB");
     }
 
     /** Stopped after the backup was restored and before it was looked through. */
