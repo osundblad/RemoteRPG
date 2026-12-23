@@ -56,6 +56,15 @@ export class MapCommands {
     this.store.sendToMap('fog-settings', { fogEnabled, autoRecalculateFog });
   }
 
+  /** Sets whether what a PC sees on its way is explored too, while the shown map's fog follows the PCs by itself. */
+  setExploreAlongWay(exploreAlongWay: boolean): void {
+    const map = this.store.activeMap();
+    if (map) {
+      const { fogEnabled, autoRecalculateFog } = map;
+      this.store.sendToMap('fog-settings', { fogEnabled, autoRecalculateFog, exploreAlongWay });
+    }
+  }
+
   /** Sets the vision, in squares, PCs on the shown map get when their vision is activated. */
   setDefaultVision(visionRadius: number): void {
     this.store.sendToMap('default-vision', { visionRadius });

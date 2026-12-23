@@ -841,6 +841,24 @@ class ArchiveTests {
     }
 
     @Test
+    void whetherWaysAreExploredComesBack_onForMapsFromArchivesMadeBeforeTheOption() throws IOException {
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true, false));
+        byte[] archive = export(sessionId);
+        byte[] before = rewrite(archive, campaign -> {
+            campaign.get("maps").forEach(map -> ((ObjectNode) map).remove("exploreAlongWay"));
+            return campaign;
+        });
+
+        assertThat(firstMapOf(importArchive(new ByteArrayInputStream(archive))).exploreAlongWay()).isFalse();
+        assertThat(firstMapOf(importArchive(new ByteArrayInputStream(before))).exploreAlongWay()).isTrue();
+    }
+
+    private MapBoardDto firstMapOf(SessionInfo imported) {
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        return board(snapshots, newGm, imported.sessionId()).maps().getFirst();
+    }
+
+    @Test
     void mapsFromArchivesMadeBeforeDefaultVisionGetSixSquares() throws IOException {
         maps.setDefaultVision(gm, sessionId, mapId, new DefaultVisionCommand(12));
         byte[] archive = rewrite(export(sessionId), campaign -> {
@@ -1546,7 +1564,8 @@ class ArchiveTests {
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
                 map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
                 map.hatching(), map.hatchingColor(), map.scale(), map.tokenSnap(), map.highestAbove(), map.deepestBelow(),
-                map.gridShape(), Boolean.TRUE.equals(map.wallsStopTokens()), map.wallsRouteTokens(), List.of(), List.of(),
+                map.gridShape(), Boolean.TRUE.equals(map.wallsStopTokens()), map.wallsRouteTokens(), map.exploreAlongWay(),
+                List.of(), List.of(),
                 List.of(), List.of(), List.of(), map.fog(), List.of(), List.of(), null, List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),

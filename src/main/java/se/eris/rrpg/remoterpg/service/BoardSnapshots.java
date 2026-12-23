@@ -202,6 +202,7 @@ public class BoardSnapshots {
                 map.getGridShape(),
                 map.isWallsStopTokens(),
                 map.isWallsRouteTokens(),
+                map.isExploreAlongWay(),
                 onMap.stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y(), t.size()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly(), timeHidden,
@@ -220,7 +221,7 @@ public class BoardSnapshots {
                 caches.objects().onMap(map.getSessionId(), mapId).stream()
                         .filter(o -> seesAll || known.objectVisible(o))
                         .toList(),
-                (seesAll ? fog.context(mapId) : known).toDto(),
+                seesAll ? fog.context(mapId).toGmDto(walls) : known.toDto(),
                 lights.glows(map, known),
                 caches.floors().onMap(map.getSessionId(), mapId).stream()
                         .filter(f -> seesAll || known.floorVisible(f))

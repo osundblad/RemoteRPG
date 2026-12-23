@@ -1,11 +1,12 @@
 import { Point } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, press, renderState, token } from '../../../testing/pixi-board';
-import { Token, Wall } from '../../core/models';
+import { Fog, KnownWall, Token, Wall } from '../../core/models';
 import { hexAt, hexCenter, nearestHexCorner } from '../../core/hexes';
 import type { BoardPoint } from '../distances';
 import { FogMask } from '../fog-mask';
 import { firstWallHit } from '../wall-stop';
+import type { RenderState } from './board-api';
 import type { Viewer } from './board-context';
 import { MAX_WAYPOINTS, TokenEvents, TokenLayer } from './token-layer';
 import { hideExpectedErrors, JSDOM_PICTURE_ERRORS } from '../../../testing/expected-errors';
@@ -206,7 +207,7 @@ describe('TokenLayer', () => {
     };
     const walled = (viewer: Partial<Viewer>, walls: Wall[] = [wall]) => {
       const state = renderState({ tokens: [hero], walls: [...walls], wallsStopTokens: true });
-      const made = fakeBoard({ tokenSnap: 'GRID', ...viewer }, state);
+      const made = fakeBoard({ tokenSnap: 'GRID', isGm: false, ...viewer }, state);
       const events: TokenEvents = { pointerDown: vi.fn(), pointerOver: vi.fn(), lost: vi.fn() };
       const tokens = new TokenLayer(made.board, events);
       tokens.sync(state, null, null);
@@ -259,7 +260,7 @@ describe('TokenLayer', () => {
     });
 
     it('lets the GM and an open door through', () => {
-      const gm = walled({ wallsStop: false });
+      const gm = walled({ isGm: true });
       gm.tokens.startDrag('hero', gm.tokens.views.get('hero')!.container, press(105, 105));
       gm.tokens.dragTo(new Point(385, 105), false);
       expect(gm.tokens.blocked()).toBeNull();
@@ -372,7 +373,7 @@ describe('TokenLayer', () => {
         off.tokens.dragTo(new Point(385, 105), false);
         expect(off.tokens.blocked()?.stop).toEqual({ x: 175, y: 105 });
 
-        const gm = walled({ wallsStop: false, wallsRoute: false }, [short]);
+        const gm = walled({ isGm: true }, [short]);
         drag(gm.tokens);
         gm.tokens.dragTo(new Point(385, 105), false);
         expect(gm.tokens.blocked()).toBeNull();
@@ -414,6 +415,164 @@ describe('TokenLayer', () => {
         expect(line(tokens).via).toEqual([]);
         expect(line(tokens).bends).toEqual([]);
         expect(tokens.removeWaypoint()).toBe(false);
+      });
+    });
+
+    describe('for the GM', () => {
+      const short: Wall = { ...wall, y2: 280 };
+      const pc = { ...hero, type: 'PC' as const, visionRadius: 6 };
+      const fogKnowing = (...knownWalls: KnownWall[]) => ({ knownWalls }) as unknown as Fog;
+      const gmBoard = (
+        viewer: Partial<Viewer>,
+        walls: Wall[] = [short],
+        fields: Partial<RenderState> = {},
+      ) => {
+        const state = renderState({ tokens: [pc], walls, exploresWays: true, ...fields });
+        const made = fakeBoard({ tokenSnap: 'GRID', isGm: true, ...viewer }, state);
+        const tokens = new TokenLayer(made.board, {
+          pointerDown: vi.fn(),
+          pointerOver: vi.fn(),
+          lost: vi.fn(),
+        });
+        tokens.sync(state, null, null);
+        tokens.startDrag('hero', tokens.views.get('hero')!.container, press(105, 105));
+        return { ...made, tokens };
+      };
+      const line = (tokens: TokenLayer) => tokens.moves(new Map(), 'NONE')[0];
+
+      it('goes round walls when the GM has them stop their drags, telling the server so with the drop', () => {
+        const { tokens, callbacks } = gmBoard({ wallsStopMyDrags: true });
+        tokens.dragTo(new Point(385, 105), false);
+        expect(callbacks.moveToken.mock.lastCall!).toHaveLength(7); // a step says nothing of walls
+
+        const { via } = line(tokens);
+        expect(via!.length).toBeGreaterThan(0);
+        tokens.endDrag();
+        expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 385, 105, 0, true, 'm1', via, {
+          wallsStop: true,
+        });
+      });
+
+      it('stops at a closed door, saying that Shift gets through', () => {
+        const { tokens, callbacks } = gmBoard({ wallsStopMyDrags: true }, [
+          { ...wall, kind: 'DOOR' },
+        ]);
+        tokens.dragTo(new Point(385, 105), false);
+        expect(tokens.blocked()).toMatchObject({ stop: { x: 175, y: 105 }, passWithShift: true });
+
+        tokens.endDrag();
+        expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 175, 105, 0, true, 'm1', [], {
+          wallsStop: true,
+        });
+      });
+
+      it('does the opposite of the choice while Shift is held, also with the pointer still', () => {
+        const passing = gmBoard({ wallsStopMyDrags: true }, [{ ...wall, kind: 'DOOR' }]);
+        passing.tokens.dragTo(new Point(385, 105), false);
+        passing.board.viewer.shiftHeld = true;
+        passing.tokens.modifiersChanged();
+        expect(passing.tokens.blocked()).toBeNull();
+        passing.tokens.endDrag();
+        expect(passing.callbacks.moveToken).toHaveBeenLastCalledWith(
+          'hero',
+          385,
+          105,
+          0,
+          true,
+          'm1',
+        );
+
+        const stopping = gmBoard({ shiftHeld: true }, [{ ...wall, kind: 'DOOR' }]);
+        stopping.tokens.dragTo(new Point(385, 105), false);
+        expect(stopping.tokens.blocked()?.stop).toEqual({ x: 175, y: 105 });
+        expect(stopping.tokens.blocked()).not.toHaveProperty('passWithShift');
+        // Shift let go of, told by the pointer alone.
+        stopping.board.viewer.shiftHeld = false;
+        stopping.tokens.dragTo(new Point(385, 105), false);
+        expect(stopping.tokens.blocked()).toBeNull();
+      });
+
+      it('takes a PC round the walls the players know of, and stops it at any other', () => {
+        // The players know nothing of the wall: straight on, until it stops there.
+        const unknown = gmBoard({ wallsStopMyDrags: true }, [short], { fog: fogKnowing() });
+        unknown.tokens.dragTo(new Point(385, 105), false);
+        expect(unknown.tokens.blocked()?.stop).toEqual({ x: 175, y: 105 });
+        expect(line(unknown.tokens).via).toEqual([]);
+
+        const known = gmBoard({ wallsStopMyDrags: true }, [short], {
+          fog: fogKnowing({ id: 'w', from: 0, to: 1 }),
+        });
+        known.tokens.dragTo(new Point(385, 105), false);
+        expect(known.tokens.blocked()).toBeNull();
+        expect(line(known.tokens).via!.length).toBeGreaterThan(0);
+      });
+
+      it('goes round the seen part of a wall, and stops at the rest of it', () => {
+        const { tokens } = gmBoard({ wallsStopMyDrags: true }, [wall], {
+          fog: fogKnowing({ id: 'w', from: 0, to: 0.4 }), // down to y = 280
+        });
+        tokens.dragTo(new Point(385, 105), false);
+
+        const blocked = tokens.blocked()!;
+        expect(blocked.wall.y).toBeGreaterThan(280);
+        expect(blocked.stop.x).toBeLessThan(210);
+        expect(line(tokens).via!.every((p) => p.x < 210)).toBe(true);
+      });
+
+      it('takes an NPC round every wall, whatever the players know of', () => {
+        const { tokens } = gmBoard({ wallsStopMyDrags: true }, [short], {
+          tokens: [{ ...pc, type: 'NPC' }],
+          fog: fogKnowing(),
+        });
+        tokens.dragTo(new Point(385, 105), false);
+        expect(tokens.blocked()).toBeNull();
+        expect(tokens.moves(new Map(), 'OWN')[0].via!.length).toBeGreaterThan(0);
+      });
+
+      it('shows whether the way of a PC will be explored: a line, dashed when it goes through a wall', () => {
+        const { tokens } = gmBoard({});
+        tokens.dragTo(new Point(105, 385), false);
+        expect(line(tokens)).toMatchObject({ lineOnly: true });
+        expect(line(tokens).dashed).toBeUndefined();
+
+        tokens.dragTo(new Point(385, 105), false);
+        expect(line(tokens)).toMatchObject({ lineOnly: true, dashed: true });
+        const own = tokens.moves(new Map(), 'OWN')[0];
+        expect(own.dashed).toBe(true);
+        expect(own.lineOnly).toBeUndefined();
+      });
+
+      it('places a PC dragged out of the area for new PCs: no line, and the drop says so', () => {
+        const pcArea = { x: 70, y: 70, width: 140, height: 70 };
+        const { tokens, callbacks } = gmBoard({}, [], { pcArea });
+        tokens.dragTo(new Point(385, 105), false);
+        expect(line(tokens)).toBeUndefined();
+        tokens.endDrag();
+        const drop = ['hero', 385, 105, 0, true, 'm1'] as const;
+        expect(callbacks.moveToken).toHaveBeenLastCalledWith(...drop, [], { placed: true });
+
+        // One that starts beside the area walks, and an NPC's drag has no way to explore.
+        const walks = gmBoard({}, [], { pcArea: { ...pcArea, x: 140 } });
+        walks.tokens.dragTo(new Point(385, 105), false);
+        expect(line(walks.tokens)).toMatchObject({ lineOnly: true });
+        walks.tokens.endDrag();
+        expect(walks.callbacks.moveToken).toHaveBeenLastCalledWith(...drop);
+
+        const npc = gmBoard({}, [], { pcArea, tokens: [{ ...pc, type: 'NPC' }] });
+        npc.tokens.dragTo(new Point(385, 105), false);
+        npc.tokens.endDrag();
+        expect(npc.callbacks.moveToken).toHaveBeenLastCalledWith(...drop);
+      });
+
+      it.each<[string, Partial<Viewer>, Partial<RenderState>]>([
+        ['where ways are not explored', {}, { exploresWays: false }],
+        ['for a blind PC', {}, { tokens: [{ ...pc, visionRadius: 0 }] }],
+        ['for an NPC', {}, { tokens: [{ ...pc, type: 'NPC' }] }],
+        ['for a player', { isGm: false }, {}],
+      ])('shows no such line %s', (_, viewer, fields) => {
+        const { tokens } = gmBoard(viewer, [short], fields);
+        tokens.dragTo(new Point(105, 385), false);
+        expect(line(tokens)).toBeUndefined();
       });
     });
 

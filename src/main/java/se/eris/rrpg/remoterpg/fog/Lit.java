@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** What is lit on a dark map: the polygon each lamp shines on, and the cells of them all together. */
@@ -24,8 +25,22 @@ final class Lit {
         lamps.forEach(s -> cells.addPolygon(s.polygon(), s.lamp().x(), s.lamp().y(), s.lamp().radius()));
     }
 
+    /** This light with one more lamp, on cells of its own. */
+    Lit with(Shining lamp) {
+        List<Shining> all = new ArrayList<>(lamps);
+        all.add(lamp);
+        FogGrid lit = cells.copy();
+        lit.addPolygon(lamp.polygon(), lamp.lamp().x(), lamp.lamp().y(), lamp.lamp().radius());
+        return new Lit(lit, all);
+    }
+
     FogGrid cells() {
         return cells;
+    }
+
+    private Lit(FogGrid cells, List<Shining> lamps) {
+        this.lamps = lamps;
+        this.cells = cells;
     }
 
     /** Whether the very spot is lit, rather than the cell it is in. */

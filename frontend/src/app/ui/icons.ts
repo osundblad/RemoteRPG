@@ -239,6 +239,11 @@ export const ICONS = {
       'M2 21h5M17 21h5',
     ],
   },
+  /** A token on its way to a wall: whether walls stop the GM's drags. */
+  'walls-stop-drag': {
+    paths: ['M11 12h5', 'm13.5 9.5 2.5 2.5-2.5 2.5', { d: 'M20.5 3v18', width: 3.5 }],
+    circles: [{ cx: 6, cy: 12, r: 4 }],
+  },
   /** Eye with radar waves: recalculate fog of war ("Update FoW"). The waves are in the accent blue. */
   'update-fog': {
     paths: [

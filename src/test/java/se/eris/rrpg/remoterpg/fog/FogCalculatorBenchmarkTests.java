@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.fog;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -98,5 +100,36 @@ class FogCalculatorBenchmarkTests {
                 (System.nanoTime() - started) / 1_000_000);
 
         assertThat(seen.litSight()).isNotEmpty();
+    }
+
+    /**
+     * As many spots on the ways of PCs as one recalculation looks round from (PassedWays.MAX_SPOTS), on a dark map of the
+     * largest size with the most walls, by the light the PC carries: the campaign waits for it, so it must stay short.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theWaysOfOneRecalculationAreExploredWithinTheBudget(boolean dark) {
+        Random random = new Random(42);
+        List<WallDto> walls = new ArrayList<>();
+        for (int i = 0; i < WALLS; i++) {
+            double x = random.nextDouble() * SIZE;
+            double y = random.nextDouble() * SIZE;
+            double angle = random.nextDouble() * Math.PI;
+            walls.add(WallDto.from(new Wall(UUID.randomUUID(), UUID.randomUUID(), x, y, x + Math.cos(angle) * 400,
+                    y + Math.sin(angle) * 400, WallKind.WALL)));
+        }
+        List<FogCalculator.Eye> eyes = new ArrayList<>();
+        for (int i = 0; i < 400; i++) {
+            eyes.add(new FogCalculator.Eye(1_000 + 35 * i, SIZE / 2.0, VISION, 0));
+        }
+        FogGrid explored = FogGrid.empty(0, 0, SIZE, SIZE);
+
+        long started = System.nanoTime();
+        assertTimeoutPreemptively(BUDGET, () -> FogCalculator.explore(walls, List.of(), eyes,
+                dark ? List.of() : null, dark ? new Lamp(0, 0, 700, true) : null, explored, SeenWalls.none()));
+        System.out.printf("Ways of %d spots, dark %s: %d ms%n", eyes.size(), dark,
+                (System.nanoTime() - started) / 1_000_000);
+
+        assertThat(explored.at(8_000, SIZE / 2.0)).isTrue();
     }
 }

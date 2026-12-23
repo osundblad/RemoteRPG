@@ -253,8 +253,13 @@ public class TokenCommands {
         TokenSnap snap = cmd.done() ? snapOf(map) : TokenSnap.FREE;
         BoardPoint at = landing(snap, map, cmd.x(), cmd.y(), token.getSize());
         BoardPoint from = new BoardPoint(token.getX(), token.getY());
-        if (cmd.done() && !actor.isGm() && map.isWallsStopTokens()) {
-            at = stoppedByWalls(actor, map, snap, token, token.getSize(), waypoints, at);
+        // Where the token goes by, from where it is to where it lands.
+        List<BoardPoint> way = List.of(at);
+        if (cmd.done() && wallsStop(actor, map, cmd)) {
+            way = wayStoppedByWalls(actor, map, snap, token, token.getSize(), waypoints, at);
+            at = way.getLast();
+        } else if (cmd.done()) {
+            way = wayPastWalls(map, snap, token, waypoints, at);
         }
         double x = at.x();
         double y = at.y();
@@ -270,6 +275,9 @@ public class TokenCommands {
             }
             // Vision is all round, so only moving a PC (or a light) changes what the players see, not turning it.
             if (moved && token.affectsVision()) {
+                if (!Boolean.TRUE.equals(cmd.placed())) {
+                    fog.exploreAlong(map, token, way);
+                }
                 fog.autoRecalculate(mapId);
             }
         }
@@ -287,27 +295,56 @@ public class TokenCommands {
                 : BoardEvent.tokenMoved(mapId, placed, false, actor.isGm() ? null : waypoints);
     }
 
+    /** Whether walls stop the move: a player's as the map says, whatever they ask for; a GM's when they ask for it. */
+    private static boolean wallsStop(ParticipantPrincipal actor, GameMap map, MoveTokenCommand cmd) {
+        return actor.isGm() ? Boolean.TRUE.equals(cmd.wallsStop()) : map.isWallsStopTokens();
+    }
+
     /**
-     * Where the actor's (a player's) token, {@code size} squares across, dragged by {@code waypoints} to {@code to}
-     * stops at the walls in its way, from where it is, each leg straight (see {@link WallStop#stopAlong}): every wall
-     * counts, also those the player has not seen, so no wall is passed in the dark. Each waypoint lands as the token
-     * would. A token on a wall leaves it only to the side it came from ({@link TokenApproaches}). Refused (429) when
-     * the player has had too many stopped lately ({@link WallStopPace}), unless the token goes nowhere.
+     * The spots the actor's token, {@code size} squares across, goes by when it is dragged by {@code waypoints} to
+     * {@code to} and stops at the walls in its way: from where it is to where it stops, each leg straight (see
+     * {@link WallStop#wayAlong}). Every wall counts, also those the players have not seen, so no wall is passed in the
+     * dark. Each waypoint lands as the token would. A token on a wall leaves it only to the side it came from
+     * ({@link TokenApproaches}). Refused (429) when the actor has had too many stopped lately ({@link WallStopPace}),
+     * unless the token goes nowhere.
      */
-    private @NonNull BoardPoint stoppedByWalls(ParticipantPrincipal actor, GameMap map, TokenSnap snap, Token token,
-                                               double size, List<BoardPoint> waypoints, BoardPoint to) {
+    private @NonNull List<BoardPoint> wayStoppedByWalls(ParticipantPrincipal actor, GameMap map, TokenSnap snap,
+                                                        Token token, double size, List<BoardPoint> waypoints,
+                                                        BoardPoint to) {
         BoardPoint from = new BoardPoint(token.getX(), token.getY());
         if (waypoints.isEmpty() && to.equals(from)) {
-            return to; // only turned, or put back where it is: nothing to stop
+            return List.of(from, to); // only turned, or put back where it is: nothing to stop
         }
         pace.require(actor.participantId());
+        return WallStop.wayAlong(map.getGridShape(), snap, size, from, path(map, snap, size, waypoints, to),
+                WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())),
+                p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())), approaches.cameFrom(token.getId(), from));
+    }
+
+    /**
+     * The spots a token no wall stops goes by, from where it is to {@code to}, for what is explored on the way: only
+     * {@code to} when the way goes through a wall, for then it was lifted over.
+     */
+    private @NonNull List<BoardPoint> wayPastWalls(GameMap map, TokenSnap snap, Token token,
+                                                   List<BoardPoint> waypoints, BoardPoint to) {
+        if (!fog.exploresAlong(map, token)) {
+            return List.of(to); // nobody asks for the way
+        }
+        BoardPoint from = new BoardPoint(token.getX(), token.getY());
+        List<BoardPoint> way = new ArrayList<>();
+        way.add(from);
+        way.addAll(path(map, snap, token.getSize(), waypoints, to));
+        return WallStop.isClear(way, WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())),
+                approaches.cameFrom(token.getId(), from)) ? way : List.of(to);
+    }
+
+    /** The spots a drag by {@code waypoints} to {@code to} goes by, each waypoint where the token would land there. */
+    private static @NonNull List<BoardPoint> path(GameMap map, TokenSnap snap, double size,
+                                                  List<BoardPoint> waypoints, BoardPoint to) {
         List<BoardPoint> path = new ArrayList<>();
         waypoints.forEach(w -> path.add(landing(snap, map, w.x(), w.y(), size)));
         path.add(to);
-        BoardPoint at = WallStop.stopAlong(map.getGridShape(), snap, size, from, path,
-                WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())),
-                p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())), approaches.cameFrom(token.getId(), from));
-        return new BoardPoint(onBoard(at.x()), onBoard(at.y()));
+        return path;
     }
 
     /** The lines of all the walls of the map, open doors too. */
@@ -391,7 +428,7 @@ public class TokenCommands {
             BoardPoint at = landing(snap, map, grown.x(), grown.y(), size);
             // A new size moves its center too: a player's goes there as a drag would, stopped by the walls in its way.
             if (!actor.isGm() && map.isWallsStopTokens()) {
-                at = stoppedByWalls(actor, map, snap, token, size, List.of(), at);
+                at = wayStoppedByWalls(actor, map, snap, token, size, List.of(), at).getLast();
             }
             BoardPoint from = new BoardPoint(token.getX(), token.getY());
             token.setX(at.x());

@@ -109,6 +109,7 @@ export class PixiBoard {
     tokenSnap: 'FREE',
     wallsStop: false,
     wallsRoute: false,
+    wallsStopMyDrags: false,
     gridShape: 'SQUARES',
     selectedId: null,
     selectedObjectIds: new Set(),
@@ -243,6 +244,7 @@ export class PixiBoard {
         this.eraser.draw();
         this.segments.redraw();
         this.pointer.shiftChanged();
+        this.tokens.modifiersChanged();
       },
       altChanged: (alt) => this.pointer.altChanged(alt),
     });
@@ -413,6 +415,12 @@ export class PixiBoard {
       this.viewer.moveDistances = shown;
       this.requestRender();
     }
+  }
+
+  /** Whether walls stop the tokens the GM drags, by their own choice. */
+  setWallsStopMyDrags(stop: boolean): void {
+    this.viewer.wallsStopMyDrags = stop;
+    this.tokens.modifiersChanged();
   }
 
   /** How strongly a PC/NPC name partly covered by another shows, behind it, from 0 (left out) to 1. */

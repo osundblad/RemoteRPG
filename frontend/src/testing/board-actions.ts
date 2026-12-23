@@ -97,6 +97,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     setTokenSnap: vi.fn(),
     setWallsStopTokens: vi.fn(),
     setWallsRouteTokens: vi.fn(),
+    setExploreAlongWay: vi.fn(),
     setGridShape: vi.fn(),
     setElevationLimits: vi.fn(),
     setGridColor: vi.fn(),

@@ -71,6 +71,13 @@ const NOT_SENT = 'Not connected: that change was not saved. Make it again once t
 /** How many commands to add things may wait for their answer (see {@link BoardStore.whenAdded}). */
 const MAX_WAITING_FOR_ADDED = 100;
 
+/** Where a token was let go, and whether the GM who let it go had walls stop it. */
+interface SentDrop {
+  x: number;
+  y: number;
+  wallsStop?: boolean;
+}
+
 /**
  * The board of the campaign this tab is in, as the server last told it: the session, the maps and what is on them,
  * the people, rolls and sheets. It keeps the connection, loads the board, applies what the server sends, and holds
@@ -271,7 +278,7 @@ export class BoardStore {
     { timer: ReturnType<typeof setTimeout>; settling: number }
   >();
   /** Where this tab last let a token go, until the server says where it put it: a wall may have stopped it sooner. */
-  private readonly sentDrops = new Map<string, { x: number; y: number }>();
+  private readonly sentDrops = new Map<string, SentDrop>();
 
   /** How often the browser tells the server it is still here, so others see a live presence indicator. */
   private static readonly PING_INTERVAL_MS = 5000;
@@ -1025,7 +1032,7 @@ export class BoardStore {
    * This tab moves a token, object or note: a step of a drag, or with {@code done} a settled move (a drop, a turn) the
    * server keeps and sends back to everybody.
    */
-  markLocalDrag(id: string, done: boolean, at?: { x: number; y: number }): void {
+  markLocalDrag(id: string, done: boolean, at?: SentDrop): void {
     const drag = this.localDrags.get(id);
     if (drag) {
       clearTimeout(drag.timer);
@@ -1055,8 +1062,7 @@ export class BoardStore {
     const map = this.board()?.maps.find((m) => m.id === mapId);
     if (
       sent &&
-      map?.wallsStopTokens &&
-      !this.seesAsGm() &&
+      (sent.wallsStop || (map?.wallsStopTokens && !this.seesAsGm())) &&
       Math.hypot(sent.x - token.x, sent.y - token.y) > STOPPED_DISTANCE
     ) {
       this.notices.info('Stopped at a wall on the way.');

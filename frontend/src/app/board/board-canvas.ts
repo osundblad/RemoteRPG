@@ -46,7 +46,7 @@ import { tokenSnapOf } from './geometry';
 import { EraserTool } from './pixi/tools';
 import { Covered, UNCOVERED } from './pixi/view-maths';
 import { unexploredFog } from './fog-mask';
-import { PlacementAreas, PlacementKind } from './placement-areas';
+import { placementAreas, PlacementAreas, PlacementKind } from './placement-areas';
 import type { BoardBox, Rect } from './rect';
 
 export interface TokenMove {
@@ -61,6 +61,10 @@ export interface TokenMove {
   mapId?: string;
   /** The spots a drag goes by on its way there, in order; missing or empty for straight there. */
   waypoints?: readonly { x: number; y: number }[];
+  /** A GM's drop: walls stop it, as they stop the players' tokens. */
+  wallsStop?: boolean;
+  /** A GM's drop: it puts the PC there from the area for new PCs, so its way is not explored. */
+  placed?: boolean;
 }
 
 export interface StrokeDraft {
@@ -224,6 +228,8 @@ export class BoardCanvas implements OnDestroy {
   readonly pingOnHold = input(true);
   /** The user's choice: which dragged PCs/NPCs show how far they went. */
   readonly moveDistances = input<MoveDistances>('NONE');
+  /** The GM's choice: walls stop the PCs and NPCs they drag. */
+  readonly wallsStopMyDrags = input(false);
   /** How strongly a PC/NPC name partly covered by another shows, behind it, as the user chose (0 to 1). */
   readonly fadedNameOpacity = input(DEFAULT_FADED_NAME_OPACITY);
   /** The campaign's states, for the badges on the tokens. */
@@ -377,7 +383,7 @@ export class BoardCanvas implements OnDestroy {
    */
   private readonly unexplored = computed(() => {
     const area = this.boardArea();
-    return area ? unexploredFog(area) : null;
+    return area ? { ...unexploredFog(area), knownWalls: [] } : null;
   });
 
   /** A token's picture is asked for about as large as it is drawn; other pictures whole. */
@@ -449,6 +455,8 @@ export class BoardCanvas implements OnDestroy {
         tokenSnap: tokenSnapOf(map, settings),
         wallsStopTokens: !!map.wallsStopTokens,
         wallsRouteTokens: map.wallsRouteTokens !== false,
+        exploresWays: map.fogEnabled && map.autoRecalculateFog && map.exploreAlongWay !== false,
+        pcArea: placementAreas(map).pc,
         gridShape: map.gridShape ?? 'SQUARES',
         square: squareOf(map, settings.distances),
         diagonals: distancesOf(settings.distances).diagonals,
@@ -554,6 +562,13 @@ export class BoardCanvas implements OnDestroy {
       const moveDistances = this.moveDistances();
       if (this.ready() && this.pixi) {
         this.pixi.setMoveDistances(moveDistances);
+      }
+    });
+
+    effect(() => {
+      const wallsStop = this.wallsStopMyDrags();
+      if (this.ready() && this.pixi) {
+        this.pixi.setWallsStopMyDrags(wallsStop);
       }
     });
 
@@ -729,7 +744,7 @@ export class BoardCanvas implements OnDestroy {
     let pixi: PixiBoard;
     try {
       pixi = await PixiBoard.create(this.host().nativeElement, {
-        moveToken: (tokenId, x, y, rotation, done, mapId, waypoints) =>
+        moveToken: (tokenId, x, y, rotation, done, mapId, waypoints, how) =>
           this.tokenMoved.emit({
             tokenId,
             x,
@@ -738,6 +753,7 @@ export class BoardCanvas implements OnDestroy {
             done,
             ...onMap(mapId),
             ...(waypoints?.length ? { waypoints: [...waypoints] } : {}),
+            ...how,
           }),
         addStroke: (points) =>
           this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),

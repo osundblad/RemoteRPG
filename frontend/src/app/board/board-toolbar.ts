@@ -46,7 +46,8 @@ import { Tool } from './pixi-board';
 import { isFloorTool } from './pixi/tools';
 import { usesArrowKeys } from './typing';
 import { valueOf } from '../ui/dom-events';
-import { isTouchScreen, PlayTools } from './play-tools';
+import { PlayTools } from './play-tools';
+import { isTouchScreen } from './touch-screen';
 import { ToolRow } from './tool-row';
 import { isHexes } from '../core/hexes';
 import {
@@ -471,6 +472,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         [isGm]="isGm()"
         [fogEnabled]="fogEnabled()"
         [autoRecalculateFog]="autoRecalculateFog()"
+        [hasWalls]="hasWalls()"
         [tokenSnap]="tokenSnap()"
         [gridShape]="gridShape()"
         [pingOnHold]="pingOnHold()"
@@ -560,6 +562,8 @@ export class BoardToolbar {
   readonly fogEnabled = input(false);
   /** The fog follows the PCs by itself, so there is nothing to recalculate by hand. */
   readonly autoRecalculateFog = input(false);
+  /** Whether the shown map has walls, which the GM may have stop their drags. */
+  readonly hasWalls = input(false);
   /** The GM can always draw; players only when the rule allows it. */
   readonly canDraw = input(false);
   readonly tool = model<Tool>('select');

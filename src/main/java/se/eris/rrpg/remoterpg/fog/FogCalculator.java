@@ -57,26 +57,62 @@ public final class FogCalculator {
         Set<Integer> seenObjects = new LinkedHashSet<>();
         List<Sights.View> views = new ArrayList<>();
         List<Sights.View> litViews = new ArrayList<>();
-        Lit lit = lamps == null ? null : new Lit(lamps.stream()
-                .map(lamp -> new Lit.Shining(lamp, shine(scene, lamp))).toList(), visible.emptied());
+        Lit lit = lamps == null ? null : lit(scene, lamps, visible);
         for (Eye eye : eyes) {
-            if (eye.radiusSquares() <= 0) {
-                // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
-                continue;
-            }
-            double radius = eye.radiusSquares() * SQUARE;
-            if (lit == null) {
-                look(scene, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, views);
-            } else {
-                double dark = Math.min(radius, eye.darkSquares() * SQUARE);
-                if (dark > 0) {
-                    look(scene, eye.x(), eye.y(), dark, visible, seenWalls, seenObjects, views);
-                }
-                lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, litViews);
-            }
+            look(scene, eye, lit, visible, seenWalls, seenObjects, views, litViews);
         }
         seeObjects(scene, seenObjects, visible, views);
         return new Seen(Sights.encode(views), lit == null ? null : Sights.encode(litViews));
+    }
+
+    /**
+     * Adds what a PC sees from each of the spots it goes by to {@code explored}, and marks the walls it looks at from
+     * them in {@code seenWalls}. The map is dark but for the {@code lamps} and the light the PC carries with it, or,
+     * when the lamps are null, not dark at all.
+     *
+     * @param eyes the PC at each spot
+     * @param carried the lamp the PC carries, wherever it stands; null when it carries none that is lit
+     */
+    public static void explore(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
+                               @Nullable List<Lamp> lamps, @Nullable Lamp carried, FogGrid explored,
+                               SeenWalls seenWalls) {
+        Scene scene = scene(walls, objects);
+        Set<Integer> seenObjects = new LinkedHashSet<>();
+        Lit standing = lamps == null ? null : lit(scene, lamps, explored);
+        for (Eye eye : eyes) {
+            Lit lit = standing;
+            if (lit != null && carried != null) {
+                Lamp here = new Lamp(eye.x(), eye.y(), carried.radius(), carried.shadows());
+                lit = lit.with(new Lit.Shining(here, shine(scene, here)));
+            }
+            // The fields of vision on the way are nobody's: only those from where the PCs stand are shown.
+            look(scene, eye, lit, explored, seenWalls, seenObjects, new ArrayList<>(), new ArrayList<>());
+        }
+        seeObjects(scene, seenObjects, explored, new ArrayList<>());
+    }
+
+    /** What the lamps light of the map, on a grid like {@code like}. */
+    private static @NonNull Lit lit(Scene scene, List<Lamp> lamps, FogGrid like) {
+        return new Lit(lamps.stream().map(lamp -> new Lit.Shining(lamp, shine(scene, lamp))).toList(), like.emptied());
+    }
+
+    /** What the eye sees, on a map lit by {@code lit}, or not dark at all when that is null: see the other looks. */
+    private static void look(Scene scene, Eye eye, @Nullable Lit lit, FogGrid visible, SeenWalls seenWalls,
+                             Set<Integer> seenObjects, List<Sights.View> views, List<Sights.View> litViews) {
+        if (eye.radiusSquares() <= 0) {
+            // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
+            return;
+        }
+        double radius = eye.radiusSquares() * SQUARE;
+        if (lit == null) {
+            look(scene, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, views);
+            return;
+        }
+        double dark = Math.min(radius, eye.darkSquares() * SQUARE);
+        if (dark > 0) {
+            look(scene, eye.x(), eye.y(), dark, visible, seenWalls, seenObjects, views);
+        }
+        lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, litViews);
     }
 
     /** The polygon each lamp shines on, within its radius; as {@link Visibility#sight} gives them. */

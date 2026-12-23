@@ -9,7 +9,8 @@ import {
   Texture,
 } from 'pixi.js';
 import { lightLow } from '../../core/game-time';
-import { OthersDrag, Token, Wall } from '../../core/models';
+import { KnownWall, OthersDrag, Token, Wall } from '../../core/models';
+import type { MoveChoices } from '../../core/commands/token-commands';
 import type { MoveDistances } from '../../core/settings.service';
 import { hexCorners, hexFootprint, isHexes } from '../../core/hexes';
 import { footprintCenters, footprintSquares, sizeOf } from '../../core/token-size';
@@ -23,6 +24,8 @@ import { initials, tokenDrop } from '../geometry';
 import { firstWallHit, wallStop, WallStopped } from '../wall-stop';
 import { findWay, firstWallOnWay } from '../path-finder';
 import type { BoardPoint } from '../distances';
+import { containsPoint } from '../rect';
+import { isTouchScreen } from '../touch-screen';
 import { badgeIcon, badgesSignature, TokenBadge, tokenBadges } from '../state-badges';
 import {
   NameBox,
@@ -215,6 +218,8 @@ export class TokenLayer {
     route: BoardPoint[];
     /** What the leg under way was last worked out for (its start and where it lands), so it is not worked out again. */
     planned: string;
+    /** Whether walls counted when it was: the GM may turn that round with Shift as they drag. */
+    walls: boolean;
   } | null = null;
 
   constructor(
@@ -240,6 +245,12 @@ export class TokenLayer {
    * change, so a drag finds its ways on the same array, of which {@link findWay} makes its grid of walls only once.
    */
   private stopWalls: { of: readonly Wall[]; walls: Wall[] } | null = null;
+  /** For the GM, the parts of those the players know of, and what they were picked from (see {@link wallsKnown}). */
+  private knownWalls: {
+    of: readonly Wall[];
+    known: readonly KnownWall[];
+    walls: Wall[];
+  } | null = null;
 
   /**
    * Shows the tokens of the state. The one being dragged or turned ({@code turningId}) keeps where the pointer put
@@ -567,6 +578,7 @@ export class TokenLayer {
       marks: [],
       route: [],
       planned: '',
+      walls: this.wallsCount(),
     };
     this.raise(this.board.viewer.selectedId); // to the front
     this.board.requestRender();
@@ -589,10 +601,10 @@ export class TokenLayer {
     const pointer = boardView.toBoard(screen);
     const x = Math.round(boardView.clampX(pointer.x + this.drag.offset.x));
     const y = Math.round(boardView.clampY(pointer.y + this.drag.offset.y));
-    const altChanged = alt !== this.drag.alt;
+    const changed = alt !== this.drag.alt || this.wallsCount() !== this.drag.walls;
     this.drag.alt = alt;
     if (x === this.drag.x && y === this.drag.y) {
-      if (altChanged) {
+      if (changed) {
         this.planLeg(this.drag);
         this.placeDragged(view.container);
         this.showLanding();
@@ -608,6 +620,14 @@ export class TokenLayer {
     this.arrangeNames();
     this.board.requestRender();
     this.sendStep(view, at);
+  }
+
+  /** Shift was pressed or let go of, or the GM changed whether walls stop their drags: the drag under way follows. */
+  modifiersChanged(): void {
+    const view = this.drag ? this.views.get(this.drag.id) : undefined;
+    if (view && this.wallsCount() !== this.drag!.walls) {
+      this.wayChanged(view);
+    }
   }
 
   /**
@@ -713,7 +733,12 @@ export class TokenLayer {
   blocked(): BlockedDrag | null {
     const drag = this.drag;
     return drag?.blocked
-      ? { ...drag.blocked, pointer: { x: drag.x, y: drag.y }, size: this.sizeOf(drag.id) }
+      ? {
+          ...drag.blocked,
+          pointer: { x: drag.x, y: drag.y },
+          size: this.sizeOf(drag.id),
+          ...(this.mayPassWithShift() ? { passWithShift: true } : {}),
+        }
       : null;
   }
 
@@ -778,7 +803,7 @@ export class TokenLayer {
         view?.token.rotation ?? 0,
         true,
         this.board.mapId(),
-        ...wayOf(drag),
+        ...this.dropOf(drag),
       );
     }
     this.drag = null;
@@ -808,24 +833,44 @@ export class TokenLayer {
       rotation,
       true,
       this.board.mapId(),
-      ...wayOf(drag),
+      ...this.dropOf(drag),
     );
+  }
+
+  /**
+   * What the drop of the drag says of its way: its waypoints, and for the GM that walls stop it when they have them do
+   * so, and that it places a PC rather than walks it.
+   */
+  private dropOf(drag: NonNullable<TokenLayer['drag']>): [BoardPoint[]?, MoveChoices?] {
+    const [way] = wayOf(drag);
+    const token = this.views.get(drag.id)?.token;
+    const how: MoveChoices = {
+      ...(this.board.viewer.isGm && drag.walls ? { wallsStop: true } : {}),
+      ...(token && this.waysExplored(token) && this.places(drag) ? { placed: true } : {}),
+    };
+    return Object.keys(how).length ? [way ?? [], how] : wayOf(drag);
+  }
+
+  /** Whether the drag started where new PCs are put: it places the PC on the map, it does not walk it. */
+  private places(drag: NonNullable<TokenLayer['drag']>): boolean {
+    const area = this.board.state()?.pcArea;
+    return !!area && containsPoint(area, { x: drag.startX, y: drag.startY });
   }
 
   /**
    * The viewer's drag under way, for the distance it went to show: where the token started, where the pointer has it,
    * and where it would land; and the others' drags the state tells of ({@code othersDrags}: where each started), to
    * where their tokens are now. None for a token no longer shown. {@code shown} is the viewer's choice: none, only
-   * their own drag, or all of them.
+   * their own drag, or all of them. A GM's drag of a PC whose way is explored shows its
+   * line whatever they chose, without how far it went, dashed when it goes through a wall: then only where the PC lands
+   * is explored.
    */
   moves(othersDrags: ReadonlyMap<string, OthersDrag>, shown: MoveDistances): TokenMoveLine[] {
     const moves: TokenMoveLine[] = [];
-    if (shown === 'NONE') {
-      return moves;
-    }
     const drag = this.drag;
     const dragged = drag ? this.views.get(drag.id) : undefined;
-    if (drag && dragged) {
+    const explores = !!drag && !!dragged && this.waysExplored(dragged.token) && !this.places(drag);
+    if (drag && dragged && (shown !== 'NONE' || explores)) {
       moves.push({
         from: { x: drag.startX, y: drag.startY },
         via: [...drag.waypoints, ...drag.route],
@@ -833,9 +878,11 @@ export class TokenLayer {
         at: drag.blocked?.stop ?? { x: drag.x, y: drag.y },
         lands: this.landingOf(drag),
         size: sizeOf(dragged.token),
+        ...(shown === 'NONE' ? { lineOnly: true } : {}),
+        ...(explores && this.passesWall(drag) ? { dashed: true } : {}),
       });
     }
-    if (shown === 'OWN') {
+    if (shown !== 'ALL') {
       return moves;
     }
     for (const [id, from] of othersDrags) {
@@ -853,6 +900,31 @@ export class TokenLayer {
       }
     }
     return moves;
+  }
+
+  /** Whether what the token passes when the GM drags it is explored: for a PC that sees, on a map where ways are. */
+  private waysExplored(token: Token): boolean {
+    return (
+      this.board.viewer.isGm &&
+      !!this.board.state()?.exploresWays &&
+      token.type === 'PC' &&
+      (token.visionRadius ?? 0) > 0
+    );
+  }
+
+  /** Whether the way of the drag goes through a wall, as the server tells it; never while walls stop it. */
+  private passesWall(drag: NonNullable<TokenLayer['drag']>): boolean {
+    if (drag.walls) {
+      return false;
+    }
+    const way = [
+      { x: drag.startX, y: drag.startY },
+      ...drag.waypoints,
+      ...drag.route,
+      this.landingOf(drag),
+    ];
+    const walls = this.wallsStopping();
+    return way.some((at, i) => i > 0 && firstWallHit(way[i - 1], at, walls) >= 0);
   }
 
   /** Forgets the drag under way, sending nothing. */
@@ -897,33 +969,86 @@ export class TokenLayer {
   }
 
   /**
-   * Works out the leg under way, from the last waypoint to where the token would land, on a map whose walls stop the
-   * viewer's tokens (never the GM's): straight when no wall the viewer knows of is in the way; round the walls by the
+   * Whether walls count for the viewer's drags: a player's as the map says; the GM's as they chose, or the other way
+   * round while Shift is held.
+   */
+  private wallsCount(): boolean {
+    const { isGm, wallsStop, wallsStopMyDrags, shiftHeld } = this.board.viewer;
+    return isGm ? wallsStopMyDrags !== shiftHeld : wallsStop;
+  }
+
+  /** Whether the GM, stopped by a wall, gets through it by holding Shift: not when it is Shift that has walls count. */
+  private mayPassWithShift(): boolean {
+    const { isGm, wallsStopMyDrags } = this.board.viewer;
+    return isGm && wallsStopMyDrags && !isTouchScreen();
+  }
+
+  /**
+   * Works out the leg under way, from the last waypoint to where the token would land, while walls count for it (see
+   * {@link wallsCount}): straight when no wall the viewer knows of is in the way; round the walls by the
    * shortest way ({@link findWay}) where the players' tokens go round them, unless the first wall in the way is a closed
    * door, which the token stops at so it can be opened; otherwise, or when no way round gets there, stopped where the
-   * server stops it (see {@link wallStop}), which goes by every wall, so a wall in the dark may stop it sooner.
+   * server stops it (see {@link wallStop}), which goes by every wall, so a wall in the dark may stop it sooner. A PC the GM drags
+   * goes round the walls the players know of, as its player's drag would, and stops at any other, which the GM sees.
    */
   private planLeg(drag: NonNullable<TokenLayer['drag']>): void {
     const from = drag.waypoints.at(-1) ?? { x: drag.startX, y: drag.startY };
     const to = this.placeAt(drag.x, drag.y, drag);
-    const key = `${from.x},${from.y};${to.x},${to.y};${drag.alt}`;
+    const count = this.wallsCount();
+    const key = `${from.x},${from.y};${to.x},${to.y};${drag.alt};${count}`;
+    drag.walls = count;
     if (key === drag.planned) {
       return;
     }
     drag.planned = key;
     drag.route = [];
     drag.blocked = null;
-    if (!this.board.viewer.wallsStop) {
+    if (!count) {
       return;
     }
     const walls = this.wallsStopping();
+    const known = this.views.get(drag.id)?.token.type === 'PC' ? this.wallsKnown() : walls;
+    this.planAmong(drag, from, to, known);
+    if (known !== walls) {
+      this.stopAtUnknown(drag, from, to, walls);
+    }
+  }
+
+  /**
+   * The leg, worked out among the walls the players know of, stops at the first other wall on it: its bends before that
+   * stay, and the token goes no further.
+   */
+  private stopAtUnknown(
+    drag: NonNullable<TokenLayer['drag']>,
+    from: BoardPoint,
+    to: BoardPoint,
+    walls: readonly Wall[],
+  ): void {
+    const legs = [from, ...drag.route, drag.blocked?.stop ?? to];
+    for (let i = 1; i < legs.length; i++) {
+      const blocked = this.wallStopOf(drag, legs[i - 1], legs[i], walls);
+      if (blocked) {
+        drag.route = drag.route.slice(0, i - 1);
+        drag.blocked = blocked;
+        return;
+      }
+    }
+  }
+
+  /** Works out the leg from {@code from} to {@code to} among {@code walls}: see {@link planLeg}. */
+  private planAmong(
+    drag: NonNullable<TokenLayer['drag']>,
+    from: BoardPoint,
+    to: BoardPoint,
+    walls: readonly Wall[],
+  ): void {
     const first = firstWallOnWay(from, to, walls);
     if (!first) {
       return;
     }
     const room = MAX_WAYPOINTS - drag.waypoints.length - 1;
-    if (this.board.viewer.wallsRoute && !isClosedDoor(first) && room > 0) {
-      const { tokenSnap, gridShape } = this.board.viewer;
+    const { isGm, wallsRoute, tokenSnap, gridShape } = this.board.viewer;
+    if ((isGm || wallsRoute) && !isClosedDoor(first) && room > 0) {
       const way = findWay(from, to, walls, {
         shape: gridShape,
         diagonals: this.board.state()?.diagonals ?? 'EACH_COUNTS_ONE',
@@ -957,6 +1082,30 @@ export class TokenLayer {
       this.stopWalls = { of, walls: of.filter(stopsTokens) };
     }
     return this.stopWalls.walls;
+  }
+
+  /**
+   * Of the walls that stop tokens, those the players know of, each as far as they have seen it: all of them for a
+   * player, who has no others, and on a map without fog. The same array while the state's walls and fog stay.
+   */
+  private wallsKnown(): readonly Wall[] {
+    const walls = this.wallsStopping();
+    const known = this.board.viewer.isGm ? this.board.state()?.fog?.knownWalls : null;
+    if (!known) {
+      return walls;
+    }
+    if (this.knownWalls?.of !== walls || this.knownWalls.known !== known) {
+      const parts = new Map(known.map((part) => [part.id, part]));
+      this.knownWalls = {
+        of: walls,
+        known,
+        walls: walls.flatMap((wall) => {
+          const part = parts.get(wall.id);
+          return part ? [stretchOf(wall, part)] : [];
+        }),
+      };
+    }
+    return this.knownWalls.walls;
   }
 
   /** Where the walls stop a token dragged straight from {@code from} to {@code to}: see {@link wallStop}. */
@@ -1396,6 +1545,19 @@ function insetHex(corners: readonly { x: number; y: number }[]): number[] {
     const keep = away > 0 ? (away - 1.5) / away : 1;
     return [middle.x + (c.x - middle.x) * keep, middle.y + (c.y - middle.y) * keep];
   });
+}
+
+/** The stretch of the wall the players know. */
+function stretchOf(wall: Wall, { from, to }: KnownWall): Wall {
+  const dx = wall.x2 - wall.x1;
+  const dy = wall.y2 - wall.y1;
+  return {
+    ...wall,
+    x1: wall.x1 + dx * from,
+    y1: wall.y1 + dy * from,
+    x2: wall.x1 + dx * to,
+    y2: wall.y1 + dy * to,
+  };
 }
 
 /** The waypoints a move of the drag sends: a copy, or nothing at all for a straight drag, whose moves say no more. */

@@ -40,6 +40,23 @@ describe('MapCommands', () => {
     expect(last()).toEqual({ destination: 'maps/reorder', body: { mapIds: ['m2', 'm1'] } });
   });
 
+  it("sets whether ways are explored, leaving the map's other fog options as they are", async () => {
+    const { store, sent } = await boardSession();
+    store.updateBoard((board) => ({
+      ...board,
+      maps: board.maps.map((m) => ({ ...m, fogEnabled: true, autoRecalculateFog: true })),
+    }));
+
+    TestBed.inject(MapCommands).setExploreAlongWay(false);
+
+    expect(sent).toEqual([
+      {
+        destination: 'map/m1/fog-settings',
+        body: { fogEnabled: true, autoRecalculateFog: true, exploreAlongWay: false },
+      },
+    ]);
+  });
+
   it('sets the options of the map shown', async () => {
     const { sent } = await boardSession();
     const maps = TestBed.inject(MapCommands);

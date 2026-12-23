@@ -208,6 +208,7 @@ interface StoredSettings {
   selectionFollow?: SelectionFollow;
   pingOnHold?: boolean;
   moveDistances?: MoveDistances;
+  wallsStopMyDrags?: boolean;
   paletteColors?: string[];
   wallPaletteColors?: string[];
   backgroundPaletteColors?: string[];
@@ -292,6 +293,7 @@ export class SettingsService {
       ? (this.stored.moveDistances as MoveDistances)
       : 'NONE',
   );
+  private readonly wallsStopMyDragsState = signal(this.stored.wallsStopMyDrags === true);
   private readonly fadedNameOpacityState = signal(
     normalizeFadedNameOpacity(this.stored.fadedNameOpacity),
   );
@@ -315,6 +317,8 @@ export class SettingsService {
   readonly pingOnHold = this.pingOnHoldState.asReadonly();
   /** Which dragged PCs/NPCs show how far they went on this screen; none until the user picks. */
   readonly moveDistances = this.moveDistancesState.asReadonly();
+  /** The GM's choice: walls stop the PCs and NPCs they drag, as they stop the players'. */
+  readonly wallsStopMyDrags = this.wallsStopMyDragsState.asReadonly();
   /** How strongly partly covered PC/NPC names show on the board (see {@link DEFAULT_FADED_NAME_OPACITY}). */
   readonly fadedNameOpacity = this.fadedNameOpacityState.asReadonly();
   /** The dice the GM added as buttons to the Dice section, in the order added. */
@@ -416,6 +420,11 @@ export class SettingsService {
     this.persist();
   }
 
+  setWallsStopMyDrags(stop: boolean): void {
+    this.wallsStopMyDragsState.set(stop);
+    this.persist();
+  }
+
   /** From 0 (partly covered names left out) to 1; kept within those, in hundredths. */
   setFadedNameOpacity(opacity: number): void {
     this.fadedNameOpacityState.set(normalizeFadedNameOpacity(opacity));
@@ -438,6 +447,7 @@ export class SettingsService {
       selectionFollow: this.selectionFollowState(),
       pingOnHold: this.pingOnHoldState(),
       moveDistances: this.moveDistancesState(),
+      wallsStopMyDrags: this.wallsStopMyDragsState(),
       fadedNameOpacity: this.fadedNameOpacityState(),
     } satisfies StoredSettings);
   }

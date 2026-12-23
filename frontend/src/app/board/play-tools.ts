@@ -4,6 +4,7 @@ import { keyLabel, MoveDistances, SettingsService } from '../core/settings.servi
 import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { Tool } from './pixi-board';
+import { isTouchScreen } from './touch-screen';
 import { HEX_SNAP_HINTS, HEX_TEMPLATE_BUTTONS, SNAP_HINTS, TEMPLATE_BUTTONS } from './tool-buttons';
 import { isHexes } from '../core/hexes';
 
@@ -30,14 +31,9 @@ export const MOVE_DISTANCE_CHOICES: readonly SegmentOption<MoveDistances>[] = [
   },
 ];
 
-/** Whether this is a touch screen (a tablet or phone), where the hints speak of fingers rather than the mouse and keys. */
-export function isTouchScreen(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-}
-
 /**
- * The Play section: its tools in one row of four equal buttons, Move, the ruler, Fit view and, for the GM, Update FoW
- * (while the fog does not follow the PCs by itself); a second row of the four area templates, each the ruler's drag in
+ * The Play section: its tools in one row of four equal buttons, Move, the ruler, Fit view and, for the GM, whether
+ * walls stop their drags (on a map with walls) and Update FoW (while the fog does not follow the PCs by itself); a second row of the four area templates, each the ruler's drag in
  * a shape; under them a setting, the user's own, of which dragged PCs and NPCs show how far they went (Move
  * distances). Where tokens land is the map's, set in the Map panel's Grid group. The
  * toolbar shows them in the Play section, or pinned above the section shown.
@@ -59,7 +55,7 @@ const HEX_LINE_OF_FIRE_ENDS =
   selector: 'app-play-tools',
   imports: [Icon, SegmentedControl],
   template: `
-    <div class="tools play-row">
+    <div class="tools play-row" [class.five]="isGm() && hasWalls()">
       <button
         type="button"
         aria-label="Move"
@@ -88,6 +84,18 @@ const HEX_LINE_OF_FIRE_ENDS =
       >
         <app-icon name="fit-view" />
       </button>
+      @if (isGm() && hasWalls()) {
+        <button
+          type="button"
+          aria-label="Walls stop my drags"
+          [class.active]="settings.wallsStopMyDrags()"
+          [attr.aria-pressed]="settings.wallsStopMyDrags()"
+          (click)="settings.setWallsStopMyDrags(!settings.wallsStopMyDrags())"
+          [title]="wallsTitle"
+        >
+          <app-icon name="walls-stop-drag" />
+        </button>
+      }
       @if (isGm() && fogEnabled() && !autoRecalculateFog()) {
         <button
           type="button"
@@ -132,7 +140,7 @@ const HEX_LINE_OF_FIRE_ENDS =
 
     /*
      * Four equal buttons, as the other sections' tool rows: they fit however narrow the panel is, and Move, the ruler and
-     * Fit view stay put when Update FoW comes and goes.
+     * Fit view stay put when Update FoW comes and goes. On a map with walls the GM has five.
      */
     .tools {
       display: flex;
@@ -149,6 +157,7 @@ const HEX_LINE_OF_FIRE_ENDS =
     }
 
     /* The templates, five of them: five equal buttons, a little narrower than the other rows'. */
+    .five button,
     .templates button {
       flex-basis: calc((100% - 4 * var(--space-xs)) / 5);
     }
@@ -160,6 +169,8 @@ export class PlayTools {
   readonly fogEnabled = input(false);
   /** The fog follows the PCs by itself, so there is nothing to recalculate by hand. */
   readonly autoRecalculateFog = input(false);
+  /** Whether the shown map has walls, which the GM may have stop their drags. */
+  readonly hasWalls = input(false);
   /** Where tokens land on the shown map, for Move's title; the GM sets it in the Map panel's Grid group. */
   readonly tokenSnap = input<TokenSnap>('FREE');
   /** Whether the shown map's grid is squares or hexes: hexes have no Square template, and their own words. */
@@ -170,6 +181,15 @@ export class PlayTools {
   readonly recalculateFog = output<void>();
   protected readonly settings = inject(SettingsService);
   private readonly touchScreen = isTouchScreen();
+
+  protected readonly wallsTitle = [
+    'Walls stop my drags: PCs and NPCs you drag go round walls and stop at closed doors.',
+    'A PC goes round the walls the players have seen, and stops at any other.',
+    this.touchScreen ? '' : 'Hold Shift while dragging for the opposite.',
+    'Only for you, in this browser.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   protected readonly moveDistanceChoices = MOVE_DISTANCE_CHOICES;
   /**

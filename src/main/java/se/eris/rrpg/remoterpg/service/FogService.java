@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
@@ -138,6 +139,8 @@ public class FogService {
 
     /** The automatic recalculations, one map at a time and merged (see {@link #autoRecalculate}). */
     private final CoalescingRunner<UUID> recalculations;
+    /** The ways PCs went that the next automatic recalculation explores along, by map (see {@link #exploreAlong}). */
+    private final PassedWays passed = new PassedWays();
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
     private final BoardCaches caches;
@@ -318,6 +321,30 @@ public class FogService {
     }
 
     /**
+     * Whether what the token sees on its way is explored when it is moved: a PC that sees, on a map whose fog follows
+     * the PCs by itself, where the GM has ways explored.
+     */
+    boolean exploresAlong(GameMap map, Token token) {
+        return map.isFogEnabled() && map.isAutoRecalculateFog() && map.isExploreAlongWay()
+                && token.getType() == TokenType.PC && token.getVisionRadius() > 0;
+    }
+
+    /**
+     * The PC, put down where {@code token} says, went by the spots of {@code way}, none of its legs through a wall:
+     * what it saw from along them is explored by the automatic recalculation that follows (see
+     * {@link #autoRecalculate}), though not in view. Each way counts, also when the recalculations of several moves are
+     * merged. Nothing where ways are not explored (see {@link #exploresAlong}) or the way is only where it landed.
+     */
+    void exploreAlong(GameMap map, Token token, List<BoardPoint> way) {
+        if (way.size() < 2 || !exploresAlong(map, token)) {
+            return;
+        }
+        UUID mapId = map.getId();
+        TokenDto dto = tokenCache.dto(token);
+        state.afterCommit(() -> passed.add(mapId, dto, way));
+    }
+
+    /**
      * Forgets what the PCs have seen of these walls of the map: walls the GM has moved (or that moved with their
      * object), for what was seen of a wall was seen where it lay, so it is not known where it lies now until a PC looks
      * at it there; and walls just added with an id of the client's, which a deleted wall may have had. In the caller's
@@ -344,9 +371,11 @@ public class FogService {
     /** The automatic recalculation itself, in a transaction of its own; the settings may have changed meanwhile. */
     private void recalculateIfAutomatic(UUID mapId) {
         FogContext before = lockedContext(mapId);
+        // Taken in the campaign's turn, also when they are not to be explored any more: then they are forgotten.
+        List<PassedWays.Way> ways = passed.take(mapId);
         maps.findById(mapId)
                 .filter(map -> map.isFogEnabled() && map.isAutoRecalculateFog())
-                .ifPresent(map -> recalculate(map, before, true));
+                .ifPresent(map -> recalculate(map, before, true, map.isExploreAlongWay() ? ways : List.of()));
     }
 
     /** The GM's "recalculate" button. */
@@ -366,6 +395,7 @@ public class FogService {
         FogContext before = lockedContext(mapId);
         GameMap map = foggedMap(mapId);
         states.findById(mapId).ifPresent(states::delete);
+        passed.take(mapId); // nor what a PC passed just before
         undo.forgetFog(map.getSessionId(), mapId); // an undone picture must not bring back what was explored
         if (map.isAutoRecalculateFog()) {
             recalculate(map, before, false);
@@ -411,6 +441,7 @@ public class FogService {
      * with {@link #lockedContext} before it modified the map.
      */
     public void onWorldSizeChanged(GameMap map, FogContext before) {
+        passed.take(map.getId()); // ways on the board as it was
         states.findById(map.getId()).ifPresent(states::delete);
         if (!map.isFogEnabled()) {
             return;
@@ -429,6 +460,7 @@ public class FogService {
      * {@link #lockedContext} before it modified the map.
      */
     public void onMapReplaced(GameMap map, FogContext before) {
+        passed.take(map.getId()); // ways on the map as it was
         states.findById(map.getId()).ifPresent(states::delete);
         undo.forgetFog(map.getSessionId(), map.getId()); // nor what was explored of the map before
         if (map.isFogEnabled()) {
@@ -560,6 +592,11 @@ public class FogService {
      * before it read {@code before}.
      */
     private void recalculate(GameMap map, FogContext before, boolean skipUnchanged) {
+        recalculate(map, before, skipUnchanged, List.of());
+    }
+
+    /** As {@link #recalculate(GameMap, FogContext, boolean)}, with what PCs saw along {@code ways} explored too. */
+    private void recalculate(GameMap map, FogContext before, boolean skipUnchanged, List<PassedWays.Way> ways) {
         UUID id = map.getId();
         int originX = map.getOriginX();
         int originY = map.getOriginY();
@@ -588,6 +625,7 @@ public class FogService {
         FogCalculator.Seen seen = FogCalculator.see(board.walls(), board.objects(), eyes,
                 map.isDark() ? lamps(board.objects(), board.tokens()) : null, visible, seenWalls);
         explored.or(visible);
+        ways.forEach(way -> explore(map, board, way, explored, seenWalls));
 
         Bitmaps now = new Bitmaps(visible.toBytes(), explored.toBytes(), seenWalls.toBytes(), seen.sight(),
                 seen.litSight());
@@ -599,6 +637,23 @@ public class FogService {
         FogContext after = new FogContext(true, visible, explored, seenWalls, base64(seen.sight()),
                 base64(seen.litSight()), map.getGridShape());
         publish(map, before, after, board);
+    }
+
+    /** Adds what a PC saw along its way to what is explored and the walls looked at, by the lights as they are now. */
+    private static void explore(GameMap map, Board board, PassedWays.Way way, FogGrid explored, SeenWalls seenWalls) {
+        TokenDto pc = way.token();
+        FogCalculator.Eye eye = eye(pc, map);
+        List<FogCalculator.Eye> eyes = way.spots().stream()
+                .map(p -> new FogCalculator.Eye(p.x(), p.y(), eye.radiusSquares(), eye.darkSquares())).toList();
+        if (!map.isDark()) {
+            FogCalculator.explore(board.walls(), board.objects(), eyes, null, null, explored, seenWalls);
+            return;
+        }
+        List<Lamp> standing = lamps(board.objects(),
+                board.tokens().stream().filter(token -> !token.id().equals(pc.id())).toList());
+        List<Lamp> carried = lamps(List.of(), List.of(pc));
+        FogCalculator.explore(board.walls(), board.objects(), eyes, standing,
+                carried.isEmpty() ? null : carried.getFirst(), explored, seenWalls);
     }
 
     /**
@@ -665,13 +720,15 @@ public class FogService {
      * Sends the new fog to the GM, and to the players together with what they gain or lose by the change, once it
      * commits. {@code board} is the board as just read, or null to read it.
      */
-    private void publish(GameMap map, FogContext before, FogContext after, Board board) {
+    private void publish(GameMap map, FogContext before, FogContext after, @Nullable Board board) {
         UUID id = map.getId();
         FogDto dto = after.toDto();
         if (map.isDark()) {
             lights.changed(id); // the players get the light of what they have explored
         }
-        events.publishEvent(new FogChanged(map.getSessionId(), id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(dto)),
+        FogDto gmDto = after.toGmDto(board != null ? board.walls() : caches.walls().onMap(map.getSessionId(), id));
+        events.publishEvent(new FogChanged(map.getSessionId(), id,
+                BoardEvent.fogUpdated(id, FogUpdate.stateOnly(gmDto)),
                 BoardEvent.fogUpdated(id, diff(map, before, after, dto, board))));
     }
 
