@@ -17,6 +17,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -175,6 +176,7 @@ class SecurityConfig {
                     // A refused sign-in (a blocked user's) goes to the home page, which says so. In the hash route,
                     // as a query of the app's own: before the hash, the app's first navigation would drop it.
                     .failureUrl(SIGN_IN_REFUSED_URL));
+            http.addFilterBefore(new ReadableParameters(), OAuth2AuthorizationRequestRedirectFilter.class);
         } else if (gateHosting) {
             // Fail-safe: hosting is gated but neither Google nor Discord is set up, so only Telegram can sign in. It
             // gives no email, so no superadmin is recognized, and nobody can approve anyone.
