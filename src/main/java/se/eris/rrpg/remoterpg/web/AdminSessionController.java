@@ -24,6 +24,8 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
+import se.eris.rrpg.remoterpg.dto.AdminTrashedCampaign;
+import se.eris.rrpg.remoterpg.dto.CampaignDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.CampaignPicturesDto;
 import se.eris.rrpg.remoterpg.dto.DeleteImagesRequest;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
@@ -36,9 +38,12 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.CampaignDeletion;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.ImageService;
@@ -80,12 +85,17 @@ public class AdminSessionController {
     private final BoardEventPublisher publisher;
     private final ParticipantSockets sockets;
     private final ExportDownloads exports;
+    private final CampaignDeletion deletion;
+    private final CampaignTrash trash;
 
     public AdminSessionController(SessionService sessions, CampaignMembers members, ImageService images,
                                   CampaignPictures pictures, ArchiveService archives, VttCampaigns vttCampaigns,
                                   ImageResponses imageResponses, Authorization authorization, UserAccess users,
                                   Users userService, SessionLogin logins, BoardEventPublisher publisher,
-                                  ParticipantSockets sockets, ExportDownloads exports) {
+                                  ParticipantSockets sockets, ExportDownloads exports, CampaignDeletion deletion,
+                                  CampaignTrash trash) {
+        this.trash = trash;
+        this.deletion = deletion;
         this.exports = exports;
         this.members = members;
         this.pictures = pictures;
@@ -115,12 +125,49 @@ public class AdminSessionController {
                 .toList();
     }
 
+    /** Deletes a campaign, which puts it in the trash (see {@link CampaignTrash}). */
     @DeleteMapping("/{sessionId}")
-    public void delete(@PathVariable UUID sessionId, Principal principal) {
+    public void delete(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
         // Only the owner deletes a campaign, or an admin (see AccessControl.md).
+        Predicate<ParticipantPrincipal> ownsOrRuns = actor -> sessions.ownsOrRuns(actor, sessionId);
+        authorization.requireMayDelete(principal, ownsOrRuns);
+        boolean byAdmin = authorization.deletesAsAdmin(principal, ownsOrRuns, users.currentUserId(request),
+                sessions.ownerOf(sessionId));
+        // Everybody in it is cut off at once; their apps say the campaign was deleted
+        deletion.delete(sessionId, byAdmin)
+                .forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED));
+    }
+
+    /** Admin: the campaigns in the trash, whoever deleted them. */
+    @GetMapping("/trash")
+    public List<AdminTrashedCampaign> trash(Principal principal) {
+        authorization.requireServerAdmin(principal);
+        return trash.all();
+    }
+
+    /** Admin: restores a campaign from the trash, one an admin deleted too. */
+    @PostMapping("/{sessionId}/restore")
+    public void restore(@PathVariable UUID sessionId, Principal principal) {
+        authorization.requireServerAdmin(principal);
+        trash.restore(sessionId);
+    }
+
+    /** Admin: deletes a campaign in the trash for good. */
+    @DeleteMapping("/{sessionId}/for-good")
+    public void deleteForGood(@PathVariable UUID sessionId, Principal principal) {
+        authorization.requireServerAdmin(principal);
+        trash.deleteForGood(sessionId);
+    }
+
+    /** What deleting the campaign would take with it, for the dialog that asks to confirm it. */
+    @GetMapping("/{sessionId}/deletion")
+    public CampaignDeletionPreview deletion(@PathVariable UUID sessionId, Principal principal,
+                                            HttpServletRequest request) {
         authorization.requireMayDelete(principal, actor -> sessions.ownsOrRuns(actor, sessionId));
-        // Everybody in it is cut off at once; their apps say the campaign is gone
-        sessions.deleteCampaign(sessionId).forEach(sockets::close);
+        UUID user = users.currentUserId(request).orElse(null);
+        UUID login = Principals.find(principal).map(ParticipantPrincipal::participantId).orElse(null);
+        return deletion.preview(sessionId, member -> member.getId().equals(login)
+                || user != null && user.equals(member.getUserId()));
     }
 
     /**
@@ -149,7 +196,12 @@ public class AdminSessionController {
                 .or(() -> Optional.of(place).filter(_ -> authorization.superadmin(principal)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Only the campaign's owner or a superadmin can switch to it"));
-        logins.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request, letInWith);
+        // Another's place, unless it is the signed-in user's or the browser is logged in to it as its own already
+        boolean own = users.currentUserId(request).filter(me -> me.equals(place.userId())).isPresent()
+                || logins.all(request).stream()
+                .anyMatch(kept -> kept.participantId().equals(gm.participantId()) && !kept.visiting());
+        logins.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM, false, !own), request,
+                letInWith);
         return gm;
     }
 

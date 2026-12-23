@@ -76,7 +76,8 @@ public class AccountDeletion {
                 .toList();
         Map<UUID, GameSession> others = campaigns.findCommitted(otherIds);
         return new AccountDeletionPreview(user.getDisplayName(),
-                owned.stream().map(GameSession::getName).toList(),
+                owned.stream().filter(campaign -> campaign.getTrashedAt() == null).map(GameSession::getName).toList(),
+                owned.stream().filter(campaign -> campaign.getTrashedAt() != null).map(GameSession::getName).toList(),
                 otherIds.stream().filter(others::containsKey).map(id -> others.get(id).getName()).toList(),
                 generator.projectsOf(GeneratorOwner.ofUser(userId)).stream().map(GeneratorProject::getName).toList());
     }
@@ -98,12 +99,12 @@ public class AccountDeletion {
         List<UUID> cutOff = new ArrayList<>();
         for (GameSession campaign : campaigns.findByOwnerUserId(userId)) {
             UUID id = campaign.getId();
-            state.inCampaignTurn(id, () -> campaigns.findById(id)
+            state.inCampaignTurn(id, () -> campaigns.findAlsoInTrash(id)
                     .filter(found -> userId.equals(found.getOwnerUserId()))
                     .map(_ -> sessions.deleteCampaign(id))
                     .orElse(List.of()), cutOff::addAll);
         }
-        for (Participant member : participants.findByUserIdOrderByCreatedAtDesc(userId)) {
+        for (Participant member : participants.findAlsoInTrashByUserId(userId)) {
             UUID sessionId = member.getSessionId();
             state.inCampaignTurn(sessionId, () -> members.removeMember(sessionId, member.getId()), events -> {
                 events.forEach(event -> publish.accept(new CampaignEvent(sessionId, event)));

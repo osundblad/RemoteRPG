@@ -18,6 +18,7 @@ export * from './models/rolls';
 export * from './models/schedule';
 export * from './models/session';
 export * from './models/sheet';
+export * from './models/site-notice';
 export * from './models/table';
 
 /**

@@ -35,6 +35,37 @@ export interface SessionInfo {
   imageId?: string | null;
   /** The name of the campaign's game master, in the list of the user's campaigns (null or missing elsewhere). */
   gmName?: string | null;
+  /** Whether the caller may delete the campaign, and download it, from the home page's list (missing elsewhere). */
+  mayDelete?: boolean;
+  /** Whether the caller may leave the campaign, from the home page's list (missing elsewhere): not its owner. */
+  mayLeave?: boolean;
+  /** Whether the caller may archive the campaign, from the home page's list (missing elsewhere): their own place. */
+  mayArchive?: boolean;
+  /** Whether the caller moved the campaign out of the way on their home page, which nobody else is told. */
+  archived?: boolean;
+}
+
+/** A deleted campaign in the trash, for whoever may delete it: until it goes for good, it can be restored. */
+export interface TrashedCampaign {
+  /** The caller's place in it. */
+  participantId: string;
+  name: string;
+  /** When it was deleted, and when it goes for good (ISO times). */
+  trashedAt: string;
+  goneAt: string;
+  /** Whether an admin of the server deleted it: then only an admin restores it. */
+  byAdmin: boolean;
+  /** Whether anybody else is in it. */
+  others: boolean;
+}
+
+/** What deleting a campaign takes with it, for the dialog that asks to confirm it. */
+export interface CampaignDeletionPreview {
+  name: string;
+  /** Everybody in it but the one asking, and whether each is on its board now: they lose it too. */
+  others: { name: string; onBoard: boolean }[];
+  /** When its next planned session starts (ISO time), which goes with it; null for none. */
+  nextSession: string | null;
 }
 
 export interface Participant {
@@ -80,8 +111,6 @@ export interface AuthStatus {
   displayName?: string | null;
   /** The signed-in user's id, by which the admin page knows their own row; null when not signed in. */
   userId?: string | null;
-  /** What the admins put at the top of the home page for everybody; null for none. */
-  notice?: string | null;
   /**
    * The build the server runs, which ends the home page's account menu: told only to approved users, never to an
    * account waiting for approval nor on a server that needs no sign-in; null otherwise.
@@ -105,6 +134,8 @@ export interface AppVersion {
 export interface AccountDeletionPreview {
   displayName: string;
   ownedCampaigns: string[];
+  /** Those they own that are in the trash already, which can no longer be restored then. */
+  trashedCampaigns: string[];
   otherCampaigns: string[];
   tableProjects: string[];
 }

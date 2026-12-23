@@ -6,10 +6,10 @@ In a few minutes you have a game of your own, and your players are on its board.
 
 1. **Sign in.** Press **Sign in** at the top right of the front page. On a public server, such as eris.se, a new
    account waits until an admin approves it before it can start games. Players can join without signing in.
-2. **Create the game.** Open **Game Master tools**, type a campaign name under **Create a new game** and press
-   **Create game as Game Master**. You are now on its board, as its Game Master.
+2. **Create the campaign.** Open **Game Master tools**, type a campaign name under **Create a new campaign** and press
+   **Create campaign as Game Master**. You are now on its board, as its Game Master.
 
-   ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
+   ![Game Master tools open on the front page, with a campaign name typed under Create a new campaign](help/gm-tools.jpg)
 
 3. **Look at the Getting started card.** It walks you through a map, PCs and NPCs; **Try it on my own** needs no
    players; **Ready for players** shows the rest.

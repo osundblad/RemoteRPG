@@ -50,7 +50,13 @@ async function render(
     of({ ...users.find((u) => u.id === id)!, ...change }),
   );
   const userDeletion = vi.fn((id: string) =>
-    of({ displayName: id, ownedCampaigns: ['Their game'], otherCampaigns: [], tableProjects: [] }),
+    of({
+      displayName: id,
+      ownedCampaigns: ['Their game'],
+      trashedCampaigns: [],
+      otherCampaigns: [],
+      tableProjects: [],
+    }),
   );
   const deleteUser = vi.fn((_: string): Observable<void> => of(undefined));
   TestBed.configureTestingModule({
@@ -62,6 +68,7 @@ async function render(
         updateUser,
         userDeletion,
         deleteUser,
+        siteNotices: () => of([]),
         backupStatus: () =>
           of({
             destination: 'GOOGLE_DRIVE',
@@ -198,12 +205,40 @@ describe('AdminUsersPage', () => {
     expect(root.querySelector('app-delete-account-dialog [role="alert"]')).not.toBeNull();
   });
 
-  it('offers every admin the notice on the home page, but not while the users cannot be loaded', async () => {
-    expect((await render('ADMIN')).root.querySelector('app-admin-notice')).not.toBeNull();
+  it('offers every admin the notices on the home page, also when the users cannot be loaded', async () => {
+    expect((await render('ADMIN')).root.querySelector('app-admin-notices')).not.toBeNull();
     TestBed.resetTestingModule();
     expect(
-      (await render('ADMIN', new Error('offline'))).root.querySelector('app-admin-notice'),
+      (await render('ADMIN', new Error('offline'))).root.querySelector('app-admin-notices'),
+    ).not.toBeNull();
+    TestBed.resetTestingModule();
+    expect(
+      (await render('USER', new Error('refused'))).root.querySelector('app-admin-notices'),
     ).toBeNull();
+  });
+
+  it('keeps a notice being written when changing a user fails', async () => {
+    const { fixture, root, row, updateUser } = await render('ADMIN');
+    await new Promise((resolve) => setTimeout(resolve)); // the notices read
+    fixture.detectChanges();
+    [...root.querySelectorAll<HTMLButtonElement>('app-admin-notices button')]
+      .find((b) => b.textContent?.trim() === 'Add notice')!
+      .click();
+    fixture.detectChanges();
+    const field = root.querySelector<HTMLTextAreaElement>('app-notice-form textarea')!;
+    field.value = 'Restart at 18:00';
+    field.dispatchEvent(new Event('input'));
+
+    updateUser.mockReturnValueOnce(throwError(() => new Error('offline')));
+    (
+      row('new@example.com').querySelector('[aria-label="Approve New Person"]') as HTMLButtonElement
+    ).click();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(root.querySelector('.problem[role="alert"]')).not.toBeNull();
+    expect(root.querySelector('app-notice-form textarea')).toBe(field);
+    expect(field.value).toBe('Restart at 18:00');
   });
 
   it('shows the backups to superadmins only', async () => {

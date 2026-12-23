@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { SafeHtml } from '@angular/platform-browser';
 import { describe, expect, it } from 'vitest';
-import { MarkdownPipe } from './markdown.pipe';
+import { MarkdownPipe, markdownHtml, NOTICE_SANITIZE, noticeWords } from './markdown.pipe';
 
 /** The HTML the pipe produces, as the browser would render it. */
 function render(markdown: string): HTMLElement {
@@ -81,5 +81,42 @@ describe('MarkdownPipe', () => {
     expect(src('ours')).toBe('/api/sessions/s1/images/i1');
     expect(src('tracker')).toBeNull();
     expect(src('sneaky')).toBeNull();
+  });
+});
+
+describe("an admin's notice", () => {
+  const render = (markdown: string) => {
+    const div = document.createElement('div');
+    div.innerHTML = markdownHtml(markdown, NOTICE_SANITIZE);
+    return div;
+  };
+
+  it('keeps emphasis, links in a new tab, lists and line breaks', () => {
+    const html = render('**Down** at *18:00*\nor so\n\n- one\n- two\n\n[terms](#/terms)');
+
+    expect(html.querySelector('strong')?.textContent).toBe('Down');
+    expect(html.querySelector('em')?.textContent).toBe('18:00');
+    expect(html.querySelector('p br')).not.toBeNull();
+    expect(html.querySelectorAll('li')).toHaveLength(2);
+    expect(html.querySelector('a')?.getAttribute('href')).toBe('#/terms');
+    expect(html.querySelector('a')?.getAttribute('target')).toBe('_blank');
+  });
+
+  it('keeps the words of a heading, a quote and code, but not what they look like, and no picture or script', () => {
+    const html = render(
+      '# Big news\n\n> quoted `code`\n\n![pic](/logo.svg)\n\n<script>alert(1)</script>' +
+        '<a href="javascript:alert(2)">x</a>',
+    );
+
+    expect(html.querySelector('h1, blockquote, code, img, script')).toBeNull();
+    expect(html.textContent).toContain('Big news');
+    expect(html.textContent).toContain('quoted code');
+    expect(html.querySelector('a')?.getAttribute('href')).toBeNull();
+  });
+
+  it('is read out as its plain words', () => {
+    expect(noticeWords('**Restart** at 18:00 &\n[more](https://example.com)\n\n- one\n- two')).toBe(
+      'Restart at 18:00 & more one two',
+    );
   });
 });

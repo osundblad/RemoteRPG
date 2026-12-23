@@ -344,6 +344,14 @@ export const ICONS = {
     paths: ['m15 9-6 6', 'm9 9 6 6'],
     circles: [{ cx: 12, cy: 12, r: 10 }],
   },
+  /** An octagon with an exclamation mark, as a stop sign: a critical notice of the admins. */
+  critical: {
+    paths: [
+      'M12 16h.01',
+      'M12 8v4',
+      'M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z',
+    ],
+  },
   /** An "i" in a circle: more about a setting. */
   info: {
     paths: ['M12 16v-4', 'M12 8h.01'],
@@ -544,6 +552,10 @@ export const ICONS = {
       'M10 11v6',
       'M14 11v6',
     ],
+  },
+  /** A box with a lid: what is put away, out of the way but kept. */
+  archive: {
+    paths: ['M3 4h18v5H3Z', 'M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9', 'M10 13h4'],
   },
   /** A small trash can and a person: clear my drawings. */
   'clear-mine': {
@@ -1194,6 +1206,14 @@ export const ICONS = {
   /** Four large squares: pictures shown as large icons. */
   'view-large': {
     paths: ['M4 4h7v7H4Z', 'M13 4h7v7h-7Z', 'M4 13h7v7H4Z', 'M13 13h7v7h-7Z'],
+  },
+  /** Three dots in a row: more that can be done with the thing beside it, in a menu. */
+  more: {
+    circles: [
+      { cx: 5, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 12, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 19, cy: 12, r: 1.5, fill: 'currentColor' },
+    ],
   },
   /** Nine small squares: pictures shown as small icons, more at once. */
   'view-small': {

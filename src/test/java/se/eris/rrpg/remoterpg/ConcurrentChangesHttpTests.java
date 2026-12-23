@@ -160,7 +160,7 @@ class ConcurrentChangesHttpTests {
 
     /**
      * Ann owns a campaign, and is a game master of another (her own, made while she was approved), and waits for
-     * approval again. She switches to her campaign (Game sessions page) from the tab of her other campaign while an
+     * approval again. She switches to her campaign (All campaigns page) from the tab of her other campaign while an
      * admin gives it to Cora: she is refused, and her browser has no login of Cora's place.
      */
     @Test

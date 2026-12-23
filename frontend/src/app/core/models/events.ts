@@ -327,12 +327,13 @@ export interface SheetChanged extends EventOf<'SHEET_CHANGED'> {
   sheet: CharacterSheet;
 }
 
-/** Someone joined, came and went, changed or was removed. */
+/** Someone joined, came and went, changed or was removed (and, for the GMs, that they left themselves). */
 export interface ParticipantEvent extends EventOf<
   | 'PARTICIPANT_JOINED'
   | 'PARTICIPANT_CONNECTED'
   | 'PARTICIPANT_DISCONNECTED'
   | 'PARTICIPANT_REMOVED'
+  | 'PARTICIPANT_LEFT'
   | 'PARTICIPANT_UPDATED'
 > {
   participant: Participant;

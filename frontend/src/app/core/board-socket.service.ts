@@ -16,7 +16,7 @@ export interface SocketHandlers {
   onAdded?(reply: AddedReply): void;
   /**
    * The server refused the connection or a subscription (STOMP ERROR frame), or closed the connection because the
-   * participant was removed from the game; the client keeps reconnecting until the caller disconnects.
+   * participant was removed from the game or the campaign deleted ({@link CAMPAIGN_DELETED_REASON}); the client keeps reconnecting until the caller disconnects.
    */
   onRefused(message: string): void;
   /** The participant's role changed (the owner made them GM or player): the caller enters again in the new role. */
@@ -28,6 +28,11 @@ export const ROLE_CHANGED_CLOSE_CODE = 4001;
 
 /** The close code the server uses when it cuts off a participant the GM removed (WebSocket "policy violation"). */
 export const REMOVED_CLOSE_CODE = 1008;
+
+/** The reason the server gives with {@link REMOVED_CLOSE_CODE} when the whole campaign was deleted. */
+export const CAMPAIGN_DELETED_REASON = 'The campaign was deleted';
+/** The reason with {@link REMOVED_CLOSE_CODE} when the participant left the campaign, from their home page. */
+export const LEFT_REASON = 'Left the campaign';
 
 /** How long the client waits before it tries again after a lost connection the first time. */
 export const FIRST_RECONNECT_DELAY_MS = 1_000;

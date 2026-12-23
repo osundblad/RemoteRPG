@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -156,16 +157,33 @@ public class SessionLogin {
      * of the user it was, and is no user who is blocked or has been since (see {@link UserAccess#working}).
      */
     public @NonNull List<ParticipantPrincipal> all(HttpServletRequest request) {
+        return those(request, access::working);
+    }
+
+    /** The browser's logins to campaigns in the trash, which let it in nowhere but would once they are restored. */
+    public @NonNull List<ParticipantPrincipal> inTrash(HttpServletRequest request) {
+        return those(request, access::workingInTrash);
+    }
+
+    private static @NonNull List<ParticipantPrincipal> those(HttpServletRequest request,
+                                                             Function<Map<UUID, UserAccess.KeptWith>, Set<UUID>> which) {
         HttpSession session = request.getSession(false);
         List<Kept> logins = session == null ? List.of() : stored(session);
         if (logins.isEmpty()) {
             return List.of();
         }
-        Set<UUID> working = access.working(logins.stream().collect(Collectors.toMap(
-                kept -> kept.login().participantId(), Kept::keptWith, (first, _) -> first)));
+        Set<UUID> working = working(logins, which);
         return logins.stream().filter(kept -> working.contains(kept.login().participantId()))
                 .sorted(Comparator.comparingLong(Kept::at).reversed()).map(Kept::login)
                 .toList();
+    }
+
+    /**
+     * The participant of the browser's login that the request names (or the latest, when it names none), whether or not
+     * it still works: one to a campaign in the trash works again once that is restored. Empty when it has no such login.
+     */
+    public Optional<UUID> named(HttpServletRequest request) {
+        return selected(request).map(kept -> kept.login().participantId());
     }
 
     /** What the browser's campaign login of the participant was kept with (as it is kept); empty when it has none. */
@@ -178,8 +196,9 @@ public class SessionLogin {
     }
 
     /**
-     * The login the request names, or the latest when it names none; empty when it names one the browser lacks.
-     * Whether it still works is for {@link CampaignLoginFilter} to check, which reads its participant for that.
+     * The login the request names, or the latest that still works when it names none (the home page, which is in no
+     * campaign, and goes on when the one entered last is deleted); empty when it names one the browser lacks. Whether it
+     * works is for {@link CampaignLoginFilter} to check, which reads its participant for that.
      */
     Optional<Kept> selected(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
@@ -191,7 +210,7 @@ public class SessionLogin {
             named = queryParameter(request.getQueryString());
         }
         if (named == null || named.isBlank()) {
-            return stored(session).stream().max(Comparator.comparingLong(Kept::at));
+            return latestWorking(stored(session));
         }
         UUID participantId;
         try {
@@ -201,6 +220,22 @@ public class SessionLogin {
         }
         return stored(session).stream().filter(kept -> kept.login().participantId().equals(participantId))
                 .findFirst();
+    }
+
+    /** The latest login that still works; the latest when none does. */
+    private Optional<Kept> latestWorking(List<Kept> logins) {
+        Comparator<Kept> latest = Comparator.comparingLong(Kept::at);
+        if (logins.size() > 1) {
+            Set<UUID> working = working(logins, access::working);
+            latest = Comparator.<Kept, Boolean>comparing(kept -> working.contains(kept.login().participantId()))
+                    .thenComparing(latest);
+        }
+        return logins.stream().max(latest);
+    }
+
+    private static Set<UUID> working(List<Kept> logins, Function<Map<UUID, UserAccess.KeptWith>, Set<UUID>> which) {
+        return which.apply(logins.stream().collect(Collectors.toMap(
+                kept -> kept.login().participantId(), Kept::keptWith, (first, _) -> first)));
     }
 
     /** Only from the query string: reading request parameters would parse a form or multipart body too early. */

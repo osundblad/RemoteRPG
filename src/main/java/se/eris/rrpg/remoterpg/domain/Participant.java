@@ -48,6 +48,12 @@ public class Participant {
     /** The signed-in user this participant is, or null for a guest (see AccessControl.md). */
     private @Nullable UUID userId;
 
+    /**
+     * When they archived the campaign on their home page, which moves it out of the way there and changes nothing else;
+     * null while it is among their campaigns. Nobody else is told.
+     */
+    private @Nullable Instant archivedAt;
+
     public Participant(UUID sessionId, String displayName, Role role) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;

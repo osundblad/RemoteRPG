@@ -2,43 +2,47 @@ import { FileButton } from '../ui/file-button';
 import { errorText } from '../core/api-error';
 import { DatePipe } from '@angular/common';
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
   ElementRef,
   inject,
+  Injector,
   OnInit,
   signal,
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { ConfirmDialog } from '../board/confirm-dialog';
 import { apiError } from '../core/api-error';
 import { AdminApiService } from '../core/admin-api.service';
-import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession } from '../core/models';
+import { AdminSession, CampaignDeletionPreview } from '../core/models';
 import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
+import { DeleteCampaignDialog } from '../ui/delete-campaign-dialog';
 import { InlineEdit } from '../ui/inline-edit';
+import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
 import { BOXED_TABLE_STYLES } from './page-styles';
 import { ImportedCampaign } from './imported-campaign';
+import { AdminTrash } from './admin-trash';
 
 /**
- * GM-only overview, export, import and deletion of every campaign stored by this installation; a campaign's pictures
- * open on a page of their own, the Pictures page (`pictures/campaign-pictures-page.ts`).
+ * The admins' overview, export, import and deletion of every campaign stored by this installation (a GM has their own
+ * on the home page and the Campaign page); a campaign's pictures open on a page of their own, the Pictures page (`pictures/campaign-pictures-page.ts`).
  */
 @Component({
   selector: 'app-admin-page',
   providers: [CampaignImport],
   imports: [
+    AdminTrash,
     ImportedCampaign,
     FileButton,
     PageHeader,
     DatePipe,
-    ConfirmDialog,
+    DeleteCampaignDialog,
     Icon,
     InlineEdit,
     RouterLink,
@@ -47,31 +51,30 @@ import { ImportedCampaign } from './imported-campaign';
   template: `
     <main class="page">
       <app-page-header
-        heading="Game sessions"
-        [subtitle]="
-          serverAdmin()
-            ? 'All campaigns stored on this RemoteRPG server.'
-            : 'Your campaign: switch to it, manage its pictures or delete it. Its files, to download or import, are on the Campaign page.'
-        "
+        heading="All campaigns"
+        subtitle="All campaigns stored on this RemoteRPG server."
       >
-        @if (signedInAdmin()) {
-          <button type="button" (click)="router.navigate(['/admin/users'])">Users</button>
-        }
-        @if (canImport() && serverAdmin()) {
-          <button
-            type="button"
-            class="with-icon"
-            appFileButton
-            accept=".zip,application/zip"
-            fileInputName="importInput"
-            [disabled]="importer.importing()"
-            title="Make a new campaign from a campaign file (made with Download)"
-            (picked)="importFile($event)"
-          >
-            <app-icon name="import" [size]="16" />
-            {{ importer.importing() ? 'Importing...' : 'Import campaign' }}
-          </button>
-        }
+        <button type="button" (click)="router.navigate(['/admin/users'])">Users</button>
+        <button type="button" class="with-icon trash-view" (click)="showTrash(!inTrash())">
+          @if (inTrash()) {
+            Back to all campaigns
+          } @else {
+            <app-icon name="trash" [size]="16" /> Trash
+          }
+        </button>
+        <button
+          type="button"
+          class="with-icon"
+          appFileButton
+          accept=".zip,application/zip"
+          fileInputName="importInput"
+          [disabled]="importer.importing()"
+          title="Make a new campaign from a campaign file (made with Download)"
+          (picked)="importFile($event)"
+        >
+          <app-icon name="import" [size]="16" />
+          {{ importer.importing() ? 'Importing...' : 'Import campaign' }}
+        </button>
       </app-page-header>
 
       @if (error(); as message) {
@@ -80,21 +83,21 @@ import { ImportedCampaign } from './imported-campaign';
 
       <app-imported-campaign />
 
-      @if (loading()) {
-        <p class="empty" role="status">Loading sessions...</p>
+      @if (inTrash()) {
+        <app-admin-trash (restored)="reload()" />
+      } @else if (loading()) {
+        <p class="empty" role="status">Loading campaigns...</p>
       } @else if (sessions().length === 0) {
-        <p class="empty">No game sessions found.</p>
+        <p class="empty">No campaigns found.</p>
       } @else {
-        <div #tableWrap class="table-wrap">
+        <div #tableWrap class="table-wrap" tabindex="-1">
           <!-- The buttons drop their words when the table would not fit without scrolling. -->
           <table class="data-table" [class.compact]="compactActions()">
             <thead>
               <tr>
                 <th>Campaign</th>
                 <th>Game Master</th>
-                @if (signedInAdmin()) {
-                  <th>Owner</th>
-                }
+                <th>Owner</th>
                 <th>Invitation code</th>
                 <th>Participants</th>
                 <th>Maps</th>
@@ -113,32 +116,30 @@ import { ImportedCampaign } from './imported-campaign';
                     }
                   </td>
                   <td>{{ session.gameMaster }}</td>
-                  @if (signedInAdmin()) {
-                    <td>
-                      <!-- Changed seldom, so no button: double-click (or F2) the owner, as a map tab is renamed. -->
-                      <app-inline-edit
-                        trigger="double-click"
-                        type="email"
-                        required
-                        placeholder="Email of an approved user"
-                        [label]="'New owner of ' + session.name"
-                        [triggerLabel]="
-                          'Owner of ' +
-                          session.name +
-                          ': ' +
-                          (session.ownerEmail ?? 'nobody') +
-                          '. Double-click or press F2 to change.'
-                        "
-                        [value]="session.ownerEmail ?? ''"
-                        [busy]="savingOwner()"
-                        [error]="ownerError()"
-                        [editing]="ownerEditing() === session.id"
-                        (editingChange)="editOwner($event ? session.id : null)"
-                        (save)="saveOwner(session, $event)"
-                        >{{ session.ownerEmail ?? 'Nobody' }}</app-inline-edit
-                      >
-                    </td>
-                  }
+                  <td>
+                    <!-- Changed seldom, so no button: double-click (or F2) the owner, as a map tab is renamed. -->
+                    <app-inline-edit
+                      trigger="double-click"
+                      type="email"
+                      required
+                      placeholder="Email of an approved user"
+                      [label]="'New owner of ' + session.name"
+                      [triggerLabel]="
+                        'Owner of ' +
+                        session.name +
+                        ': ' +
+                        (session.ownerEmail ?? 'nobody') +
+                        '. Double-click or press F2 to change.'
+                      "
+                      [value]="session.ownerEmail ?? ''"
+                      [busy]="savingOwner()"
+                      [error]="ownerError()"
+                      [editing]="ownerEditing() === session.id"
+                      (editingChange)="editOwner($event ? session.id : null)"
+                      (save)="saveOwner(session, $event)"
+                      >{{ session.ownerEmail ?? 'Nobody' }}</app-inline-edit
+                    >
+                  </td>
                   <td>
                     <code>{{ session.joinCode }}</code>
                   </td>
@@ -170,19 +171,15 @@ import { ImportedCampaign } from './imported-campaign';
                         >
                           <app-icon name="swap" [size]="16" /><span class="label">Switch</span>
                         </button>
-                        @if (serverAdmin()) {
-                          <a
-                            class="export"
-                            [href]="exportUrl(session.id)"
-                            download
-                            [attr.aria-label]="'Export ' + session.name"
-                            title="Download the campaign and its images as a file"
-                          >
-                            <app-icon name="export" [size]="16" /><span class="label"
-                              >Download</span
-                            >
-                          </a>
-                        }
+                        <a
+                          class="export"
+                          [href]="exportUrl(session.id)"
+                          download
+                          [attr.aria-label]="'Export ' + session.name"
+                          title="Download the campaign and its images as a file"
+                        >
+                          <app-icon name="export" [size]="16" /><span class="label">Download</span>
+                        </a>
                       }
                       <button
                         type="button"
@@ -190,7 +187,7 @@ import { ImportedCampaign } from './imported-campaign';
                         [disabled]="deleting()"
                         [attr.aria-label]="'Delete ' + session.name"
                         title="Delete the campaign"
-                        (click)="sessionToDelete.set(session)"
+                        (click)="askToDelete(session)"
                       >
                         <app-icon name="trash" [size]="16" /><span class="label">Delete</span>
                       </button>
@@ -204,20 +201,18 @@ import { ImportedCampaign } from './imported-campaign';
       }
     </main>
 
-    <app-confirm-dialog
-      [open]="sessionToDelete() !== null"
-      heading="Delete game session?"
-      [message]="
-        sessionToDelete()?.id === currentSessionId()
-          ? 'This is your current campaign. Deleting it will remove you from the game and return you to the home page. All maps, tokens, drawings, notes, fog, participants, and images will be permanently deleted. This cannot be undone.'
-          : 'Campaign ' +
-            (sessionToDelete()?.name ?? '') +
-            ' and all of its maps, tokens, drawings, notes, fog, participants, and images will be permanently deleted. This cannot be undone.'
-      "
-      confirmLabel="Delete session"
-      (confirmed)="deleteSession()"
-      (canceled)="sessionToDelete.set(null)"
-    />
+    @if (deletion(); as asked) {
+      <app-delete-campaign-dialog
+        [name]="asked.session.name"
+        [preview]="asked.preview"
+        [asAdmin]="true"
+        [current]="asked.session.id === currentSessionId()"
+        [busy]="deleting()"
+        [error]="asked.error"
+        (confirmed)="deleteSession()"
+        (canceled)="deletion.set(null)"
+      />
+    }
   `,
   styles: [
     BOXED_TABLE_STYLES,
@@ -307,29 +302,22 @@ import { ImportedCampaign } from './imported-campaign';
 })
 export class AdminPage implements OnInit {
   private readonly adminApi = inject(AdminApiService);
-  private readonly auth = inject(AuthService);
   private readonly store = inject(BoardStore);
+  private readonly notices = inject(NoticeService);
+  private readonly injector = inject(Injector);
   protected readonly importer = inject(CampaignImport);
   protected readonly router = inject(Router);
 
   protected readonly sessions = signal<readonly AdminSession[]>([]);
-  protected readonly sessionToDelete = signal<AdminSession | null>(null);
+  /** The campaign asked to be deleted, in its dialog; null while none is. */
+  protected readonly deletion = signal<{
+    session: AdminSession;
+    preview: CampaignDeletionPreview | null;
+    error: string | null;
+  } | null>(null);
   protected readonly loading = signal(true);
   protected readonly deleting = signal(false);
   protected readonly error = signal<string | null>(null);
-  /**
-   * Whether the caller administers the whole server: always without the sign-in gate, else an admin or
-   * superadmin. Anyone else sees and manages just their own campaign (see AccessControl.md).
-   */
-  protected readonly serverAdmin = computed(
-    () => !this.auth.status()?.loginRequired || this.auth.isAdmin(),
-  );
-  /** Whether the caller may import a campaign: like creating one, it needs an approved user when the gate is on. */
-  protected readonly canImport = this.auth.canHost;
-  /** Whether people sign in here, so campaigns have owners (shown to admins only). */
-  protected readonly accounts = computed(() => !!this.auth.status()?.loginRequired);
-  /** A signed-in admin: manages the users and gives campaigns to other owners. */
-  protected readonly signedInAdmin = computed(() => this.accounts() && this.serverAdmin());
   /** The campaign whose owner is being changed, or null. */
   protected readonly ownerEditing = signal<string | null>(null);
   /** Why the owner could not be changed, shown under the email being typed. */
@@ -342,13 +330,10 @@ export class AdminPage implements OnInit {
   protected readonly currentSessionId = computed(() => this.store.me()?.sessionId ?? null);
 
   async ngOnInit(): Promise<void> {
-    // Until the server has said who the caller is (or when it cannot be asked), everything is offered: the server
-    // refuses what the caller may not do.
-    void this.auth.load();
     try {
       this.sessions.set(await firstValueFrom(this.adminApi.adminSessions()));
     } catch (e) {
-      this.error.set(errorText(e, 'Could not load game sessions.'));
+      this.error.set(errorText(e, 'Could not load the campaigns.'));
     } finally {
       this.loading.set(false);
     }
@@ -384,7 +369,6 @@ export class AdminPage implements OnInit {
     afterRenderEffect(() => {
       this.sessions();
       this.ownerEditing();
-      this.signedInAdmin();
       this.fitActions();
     });
   }
@@ -461,27 +445,78 @@ export class AdminPage implements OnInit {
     }
   }
 
+  /** Whether the trash is shown, rather than the campaigns. */
+  protected readonly inTrash = signal(false);
+
+  protected showTrash(shown: boolean): void {
+    this.inTrash.set(shown);
+  }
+
+  /** Reads the campaigns again, one of which was restored. */
+  protected async reload(): Promise<void> {
+    try {
+      this.sessions.set(await firstValueFrom(this.adminApi.adminSessions()));
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not load the campaigns.'));
+    }
+  }
+
+  /** Restores the campaign just deleted. */
+  private async restore(session: AdminSession): Promise<void> {
+    try {
+      await firstValueFrom(this.adminApi.restoreSession(session.id));
+    } catch (e) {
+      this.notices.error(errorText(e, `Could not restore ${session.name}.`));
+      return;
+    }
+    this.notices.success(`Restored ${session.name}.`);
+    await this.reload();
+  }
+
+  /** Asks to confirm deleting the campaign, saying what goes with it. */
+  protected async askToDelete(session: AdminSession): Promise<void> {
+    this.deletion.set({ session, preview: null, error: null });
+    // An answer that comes once the dialog was closed, or opened for another campaign, is not for it
+    const answered = (preview: CampaignDeletionPreview | null, error: string | null) =>
+      this.deletion.update((asked) =>
+        asked?.session === session ? { session, preview, error } : asked,
+      );
+    try {
+      answered(await firstValueFrom(this.adminApi.sessionDeletion(session.id)), null);
+    } catch (e) {
+      answered(null, errorText(e, 'Could not ask the server.'));
+    }
+  }
+
   protected async deleteSession(): Promise<void> {
-    const session = this.sessionToDelete();
+    const session = this.deletion()?.session;
     if (!session || this.deleting()) {
       return;
     }
     this.deleting.set(true);
-    this.error.set(null);
     try {
       await firstValueFrom(this.adminApi.deleteAdminSession(session.id));
-      this.sessionToDelete.set(null);
-      this.importer.deleted(session.id);
-      if (session.id === this.store.me()?.sessionId) {
-        await this.store.leave();
-        await this.router.navigate(['/']);
-        return;
-      }
-      this.sessions.update((all) => all.filter((item) => item.id !== session.id));
     } catch (e) {
-      this.error.set(errorText(e, 'Could not delete the game session.'));
+      this.deletion.update(
+        (asked) => asked && { ...asked, error: errorText(e, 'Could not delete the campaign.') },
+      );
+      return;
     } finally {
       this.deleting.set(false);
     }
+    this.deletion.set(null);
+    this.importer.deleted(session.id);
+    this.notices.info(`Moved ${session.name} to the trash.`, {
+      label: 'Undo',
+      run: () => void this.restore(session),
+    });
+    if (session.id === this.store.me()?.sessionId) {
+      this.store.goHome();
+      await this.router.navigate(['/']);
+      return;
+    }
+    this.sessions.update((all) => all.filter((item) => item.id !== session.id));
+    // The button that had the focus went with the row
+    afterNextRender(() => this.tableWrap()?.nativeElement.focus(), { injector: this.injector });
   }
 }

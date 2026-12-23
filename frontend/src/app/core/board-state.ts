@@ -125,6 +125,7 @@ const CAMPAIGN_TYPES: Record<CampaignEvent['type'], true> = {
   PARTICIPANT_CONNECTED: true,
   PARTICIPANT_DISCONNECTED: true,
   PARTICIPANT_REMOVED: true,
+  PARTICIPANT_LEFT: true,
   PARTICIPANT_UPDATED: true,
   SIGNALS_CHANGED: true,
 };
@@ -293,6 +294,8 @@ function applyCampaignEvent(state: BoardState, event: CampaignEvent): BoardState
         ...state,
         participants: state.participants.filter((p) => p.id !== event.participant.id),
       };
+    case 'PARTICIPANT_LEFT':
+      return state; // the event before took them away; the store tells the GMs
     case 'SIGNALS_CHANGED':
       return { ...state, signals: event.signals };
   }

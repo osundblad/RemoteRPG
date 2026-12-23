@@ -79,6 +79,10 @@ class SessionScheduleTests {
     @Autowired
     ScheduleReminders reminders;
     @Autowired
+    CampaignDeletion deletion;
+    @Autowired
+    CampaignTrash trash;
+    @Autowired
     CampaignDiscord discord;
     @Autowired
     FakeDiscord fake;
@@ -916,6 +920,20 @@ class SessionScheduleTests {
             reminders.remind(start.minus(Duration.ofHours(22)));
 
             assertThat(postedBeforeATest(webhookId)).isEmpty();
+        }
+
+        /** A deleted campaign's players are not reminded, but are when it is restored in time. */
+        @Test
+        void noneFromTheTrash_andTheyAreStillDueOnceRestored() throws Exception {
+            String webhookId = connectDiscord(SessionReminders.DAY_BEFORE);
+            plan(start);
+            deletion.delete(gm.sessionId(), false);
+            reminders.remind(start.minus(Duration.ofHours(23)));
+
+            trash.restore(gm.sessionId());
+            reminders.remind(start.minus(Duration.ofHours(22)));
+
+            assertThat(postedBeforeATest(webhookId)).hasSize(1);
         }
 
         @Test

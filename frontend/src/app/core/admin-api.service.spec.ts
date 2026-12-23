@@ -12,14 +12,21 @@ describe('AdminApiService', () => {
   });
   const setup = () => setupHttp(AdminApiService);
 
-  it('puts up the notice on the home page with a PUT of its text', () => {
+  it('reads, puts up, changes, takes down and puts back the notices of the home page', () => {
     const { api, http } = setup();
+    const notice = { level: 'WARNING', text: 'Restart at 18:00', takeDownAt: null } as const;
+    const sent = (method: string, url: string) => http.expectOne({ method, url }).request.body;
 
-    api.setNotice('Down tonight').subscribe();
-
-    const request = http.expectOne('/api/admin/notice');
-    expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({ text: 'Down tonight' });
+    api.siteNotices().subscribe();
+    expect(sent('GET', '/api/admin/notices')).toBeNull();
+    api.putUpNotice(notice).subscribe();
+    expect(sent('POST', '/api/admin/notices')).toEqual(notice);
+    api.changeNotice('n1', notice).subscribe();
+    expect(sent('PUT', '/api/admin/notices/n1')).toEqual(notice);
+    api.takeDownNotice('n1').subscribe();
+    expect(sent('DELETE', '/api/admin/notices/n1')).toBeNull();
+    api.putBackNotice('n1').subscribe();
+    expect(sent('POST', '/api/admin/notices/n1/put-back')).toBeNull();
   });
 
   it("asks what deleting a user's account takes with it, and deletes it", () => {
@@ -29,6 +36,26 @@ describe('AdminApiService', () => {
     expect(http.expectOne('/api/admin/users/u1/deletion').request.method).toBe('GET');
     api.deleteUser('u1').subscribe();
     expect(http.expectOne('/api/admin/users/u1').request.method).toBe('DELETE');
+  });
+
+  it('asks what deleting a campaign takes with it, and deletes it', () => {
+    const { api, http } = setup();
+
+    api.sessionDeletion('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/deletion').request.method).toBe('GET');
+    api.deleteAdminSession('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1').request.method).toBe('DELETE');
+  });
+
+  it('lists the trash, restores a campaign from it, and deletes one for good', () => {
+    const { api, http } = setup();
+
+    api.trashedSessions().subscribe();
+    expect(http.expectOne('/api/admin/sessions/trash').request.method).toBe('GET');
+    api.restoreSession('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/restore').request.method).toBe('POST');
+    api.deleteSessionForGood('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/for-good').request.method).toBe('DELETE');
   });
 
   it('name the tab login in download and image URLs, which a plain link or <img> cannot send as a header', () => {

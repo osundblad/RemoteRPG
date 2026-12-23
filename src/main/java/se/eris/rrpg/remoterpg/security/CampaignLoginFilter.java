@@ -110,7 +110,7 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
         return users.activeParticipant(stored.participantId(), kept.keptWith())
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
                         stored.asPlayer() ? Role.PLAYER : participant.getRole(),
-                        stored.asPlayer() && participant.getRole() == Role.GM));
+                        stored.asPlayer() && participant.getRole() == Role.GM, stored.visiting()));
     }
 
     /** The sign-in with the roles its user has now ({@code role}), in place of those it was signed in with. */

@@ -85,7 +85,8 @@ public final class Kinds {
             s -> Stored.of(new GameSessionRow(s.getId(), s.getName(), s.getJoinCode(),
                     JsonColumn.RULES.write(s.getRules()), JsonColumn.LAYOUT.write(s.getSheetLayout()),
                     JsonColumn.LAYOUT.write(s.getSheetPanelLayout()), micros(s.getCreatedAt()),
-                    s.getOwnerUserId(), JsonColumn.GAME_TIME.write(s.getTime()))),
+                    s.getOwnerUserId(), JsonColumn.GAME_TIME.write(s.getTime()), micros(s.getTrashedAt()),
+                    s.isTrashedByAdmin())),
             stored -> {
                 GameSessionRow row = (GameSessionRow) stored.row();
                 GameSession s = new GameSession();
@@ -98,6 +99,8 @@ public final class Kinds {
                 s.setCreatedAt(row.createdAt());
                 s.setOwnerUserId(row.ownerUserId());
                 s.setTime(JsonColumn.GAME_TIME.read(row.gameTime()));
+                s.setTrashedAt(row.trashedAt());
+                s.setTrashedByAdmin(row.trashedByAdmin());
                 return s;
             });
 
@@ -105,7 +108,7 @@ public final class Kinds {
             RowTable.of("participant", ParticipantRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
             "session_id", Participant::getId, Participant::getSessionId, Participant::getSessionId,
             p -> Stored.of(new ParticipantRow(p.getId(), p.getSessionId(), p.getDisplayName(), name(p.getRole()),
-                    p.getRejoinKeyHash(), micros(p.getCreatedAt()), p.getUserId())),
+                    p.getRejoinKeyHash(), micros(p.getCreatedAt()), p.getUserId(), micros(p.getArchivedAt()))),
             stored -> {
                 ParticipantRow row = (ParticipantRow) stored.row();
                 Participant p = new Participant();
@@ -116,6 +119,7 @@ public final class Kinds {
                 p.setRejoinKeyHash(row.rejoinKeyHash());
                 p.setCreatedAt(row.createdAt());
                 p.setUserId(row.userId());
+                p.setArchivedAt(row.archivedAt());
                 return p;
             });
 

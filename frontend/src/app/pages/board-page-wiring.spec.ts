@@ -20,6 +20,7 @@ import { discordSettings } from '../../testing/discord';
 
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
+import { ConfirmService } from '../ui/confirm';
 import { CreatureSaving } from '../board/creature-saving';
 import { SettingsService } from '../core/settings.service';
 import { BoardEvent, BoardSnapshot, Handout, SessionInfo } from '../core/models';
@@ -229,6 +230,7 @@ async function setup(api: object = {}, map: object = {}, me: SessionInfo = gm) {
     providers: [
       { provide: BoardSocketService, useValue: socket },
       ...provideApi({
+        authStatus: () => of({ loginRequired: false, canHost: true, email: null }),
         board: () => of({ ...snapshot, maps: [{ ...snapshot.maps[0], ...map }] }),
         ...api,
       }),
@@ -885,6 +887,27 @@ describe('BoardPage wiring', () => {
     expect(tooltip()).toBeNull();
   });
 
+  it("shows the admins' notices at the top of the board with nothing else to deal with there", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify([{ id: 'r', level: 'WARNING', text: 'Restart at 18:00' }])),
+      ),
+    );
+    try {
+      const { fixture, root } = await setup();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(root.querySelector('.board-top .site-notice')?.textContent).toContain(
+          'Restart at 18:00',
+        );
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('tells a player at the top of the board that it is their turn, and then that it is over', async () => {
     const entry = (id: string, tokenIds: string[]) => ({
       id,
@@ -928,6 +951,10 @@ describe('BoardPage wiring', () => {
     event({ type: 'COMBAT_UPDATED', mapId: 'm1', combat: combat('e1') } as Partial<BoardEvent>);
     fixture.detectChanges();
     expect(root.querySelector('app-turn-notice')?.textContent).toContain('Your turn: Pip');
+    // The admins' notices come below it, so End turn does not move when one comes
+    expect(root.querySelector('.board-top')!.lastElementChild!.localName).toBe(
+      'app-board-site-notices',
+    );
 
     [...root.querySelectorAll<HTMLButtonElement>('app-turn-notice button')][0].click();
     expect(socket.bodies.at(-1)).toEqual(['map/m1/combat/next', { entryId: 'e1' }]);
@@ -1085,12 +1112,30 @@ describe('BoardPage wiring', () => {
     expect(await banner()).toContain('error: Could not go back to being GM.');
   });
 
-  it('leaves the campaign for the home page', async () => {
+  it('forgets a guest on this computer only once they are sure', async () => {
+    const { fixture, child } = await setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const forget = vi.spyOn(TestBed.inject(BoardStore), 'forgetMe').mockResolvedValue();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+
+    child(BoardHeader).forgetMe.emit();
+    await fixture.whenStable();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(forget).not.toHaveBeenCalled();
+
+    ask.mockResolvedValueOnce(true);
+    child(BoardHeader).forgetMe.emit();
+    await fixture.whenStable();
+    expect(forget).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith(['/']);
+  });
+
+  it('goes off the board to the home page', async () => {
     const { fixture, child, socket } = await setup();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const disconnect = vi.spyOn(socket, 'disconnect');
 
-    child(BoardHeader).leave.emit();
+    child(BoardHeader).goHome.emit();
     await fixture.whenStable();
 
     expect(disconnect).toHaveBeenCalled();

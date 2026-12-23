@@ -30,7 +30,7 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 
 /**
- * The Game sessions page without the sign-in gate (see AccessControl.md), where anyone may create a campaign: a
+ * The admin endpoints of campaigns without the sign-in gate (see AccessControl.md), where anyone may create a campaign: a
  * campaign's game master manages it; its players, and the game masters of other campaigns, manage nothing of it.
  */
 @ApplicationTest
@@ -91,7 +91,7 @@ class AdminPagePlayerTests {
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
         refused(() -> admin.export(id, player, Principals.find(player), browser, new MockHttpServletResponse()),
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
-        refused(() -> admin.delete(id, player), HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin");
+        refused(() -> admin.delete(id, player, browser), HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin");
         assertThat(campaigns.existsById(id)).isTrue();
     }
 
@@ -120,7 +120,7 @@ class AdminPagePlayerTests {
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
         refused(() -> admin.export(id, otherGm, Principals.find(otherGm), browser, new MockHttpServletResponse()),
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
-        refused(() -> admin.delete(id, otherGm), HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin");
+        refused(() -> admin.delete(id, otherGm, browser), HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin");
         assertThat(campaigns.existsById(id)).isTrue();
         assertThat(admin.list(player, Principals.find(player), browser)).isEmpty();
     }

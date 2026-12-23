@@ -84,6 +84,10 @@ class RoutesHttpTests {
             "DELETE /api/admin/sessions/{sessionId}",
             "DELETE /api/admin/sessions/{sessionId}/images/{imageId}",
             "GET /api/admin/sessions",
+            "GET /api/admin/sessions/{sessionId}/deletion",
+            "DELETE /api/admin/sessions/{sessionId}/for-good",
+            "GET /api/admin/sessions/trash",
+            "POST /api/admin/sessions/{sessionId}/restore",
             "GET /api/admin/sessions/{sessionId}/export",
             "GET /api/admin/sessions/{sessionId}/images",
             "GET /api/admin/sessions/{sessionId}/images/{imageId}/data",
@@ -102,7 +106,11 @@ class RoutesHttpTests {
             "GET /api/admin/users/{userId}/deletion",
             "PATCH /api/admin/users/{userId}",
 
-            "PUT /api/admin/notice",
+            "GET /api/admin/notices",
+            "POST /api/admin/notices",
+            "PUT /api/admin/notices/{id}",
+            "DELETE /api/admin/notices/{id}",
+            "POST /api/admin/notices/{id}/put-back",
 
             "GET /api/admin/backup",
             "POST /api/admin/backup/now",
@@ -164,6 +172,15 @@ class RoutesHttpTests {
             "GET /api/me",
             "GET /api/me/account",
             "GET /api/me/logins",
+            "DELETE /api/me/logins/{participantId}/campaign",
+            "GET /api/me/logins/{participantId}/campaign/deletion",
+            "GET /api/me/logins/{participantId}/campaign/export",
+            "DELETE /api/me/logins/{participantId}/campaign/for-good",
+            "POST /api/me/logins/{participantId}/campaign/restore",
+            "GET /api/me/logins/{participantId}/campaign/trash-export",
+            "POST /api/me/logins/{participantId}/campaign/leave",
+            "PUT /api/me/logins/{participantId}/campaign/archived",
+            "GET /api/me/trash",
             "GET /api/me/logins/{participantId}/picture",
             "GET /api/me/schedules",
             "GET /api/me/logins/{participantId}/schedule",
@@ -184,6 +201,7 @@ class RoutesHttpTests {
             "PUT /api/me/settings",
 
             "GET /api/sessions/invite",
+            "GET /api/notices",
             "POST /api/sessions",
             "POST /api/sessions/join",
 
@@ -267,8 +285,14 @@ class RoutesHttpTests {
             "POST /api/admin/sessions/import",
             "POST /api/sessions/join",
             "GET /api/sessions/invite",
+            "GET /api/notices",
             "GET /api/me/logins",
             "GET /api/me/schedules",
+            "GET /api/me/trash",
+            "POST /api/logout",
+            "POST /api/me/logins/{participantId}/campaign/restore",
+            "DELETE /api/me/logins/{participantId}/campaign/for-good",
+            "GET /api/me/logins/{participantId}/campaign/trash-export",
             "GET /api/calendar.ics",
             "GET /api/auth/status",
             "POST /api/auth/link",
@@ -360,7 +384,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(166).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(184).containsAll(OPEN);
     }
 
     /**
