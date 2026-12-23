@@ -28,6 +28,7 @@ import {
   PRACTICE_PICTURES,
   practicePictures,
 } from './practice.mjs';
+import { campaignJsonIn, pictureIn, renamedFileOf } from './files.mjs';
 
 const { chromium, request } = createRequire(`${process.cwd()}/package.json`)('playwright');
 
@@ -128,14 +129,14 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
  * and the campaign keeps its dates; the JSON is laid out the same way every time.
  */
 function tidy(folder, campaignDir) {
-  const fresh = JSON.parse(readFileSync(join(folder, 'campaign.json'), 'utf8'));
+  const fresh = JSON.parse(readFileSync(campaignJsonIn(folder), 'utf8'));
   const oldFile = join(campaignDir, 'campaign.json');
   const old = existsSync(oldFile) ? JSON.parse(readFileSync(oldFile, 'utf8')) : null;
   /** The fresh ids of things that were here before, and the ids they had. */
   const ids = new Map();
   if (old) {
     const bytes = (dir, image) =>
-      createHash('sha256').update(readFileSync(join(dir, image.file))).digest('hex');
+      createHash('sha256').update(readFileSync(pictureIn(dir, image))).digest('hex');
     const before = new Map(old.images.map((image) => [bytes(campaignDir, image), image.id]));
     for (const image of fresh.images) {
       const id = before.get(bytes(folder, image));
@@ -154,12 +155,14 @@ function tidy(folder, campaignDir) {
     fresh.exportedAt = old.exportedAt;
     fresh.createdAt = old.createdAt;
   }
+  // Every file named is checked, where it is read from and where it goes, before anything is removed or written
+  const copies = fresh.images.map((image) => [pictureIn(folder, image), renamedFileOf(image, ids)]);
   const json = JSON.stringify(fresh, null, 2).replace(UUID, (id) => ids.get(id) ?? id) + '\n';
   rmSync(campaignDir, { recursive: true, force: true });
   mkdirSync(join(campaignDir, 'images'), { recursive: true });
   writeFileSync(join(campaignDir, 'campaign.json'), json);
-  for (const image of fresh.images) {
-    copyFileSync(join(folder, image.file), join(campaignDir, image.file.replace(UUID, (id) => ids.get(id) ?? id)));
+  for (const [from, to] of copies) {
+    copyFileSync(from, join(campaignDir, to));
   }
 }
 

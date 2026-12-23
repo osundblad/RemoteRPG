@@ -11,7 +11,9 @@ import java.util.function.LongSupplier;
 /**
  * The downloads of several library pictures under way. Each is sent as it is written, holding one picture in memory,
  * and counts for its caller: the user; else their browser's session, else their login. So that one person cannot take
- * every place by stalling several, only approved users download this way (LibraryController).
+ * every place by stalling several, only approved users download this way (LibraryController). That holds with the
+ * sign-in gate only: without it everyone counts as approved and nobody has a user, so each browser counts on its own and
+ * one person with several can still hold every place.
  */
 @Component
 public class LibraryDownloads extends PacedDownloads {

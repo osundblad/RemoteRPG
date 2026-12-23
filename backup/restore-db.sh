@@ -44,20 +44,40 @@ q() {
     psql -X -q -t -A -v ON_ERROR_STOP=1 -d "${1:-$LIVE}"
 }
 
+# Whether the database is there. Stops the script when Postgres cannot be asked, rather than answering no.
 exists() {
-    [ "$(echo "select 1 from pg_database where datname = '$1';" | q postgres)" = 1 ]
+    there=$(echo "select 1 from pg_database where datname = '$1';" | q postgres) || die "Postgres could not be asked for $1"
+    [ "$there" = 1 ]
 }
 
-# The table in the database, or nothing when it has none (or there is no such database).
+# The table in the database, or nothing when it has none (or there is no such database). Fails when the database cannot
+# be read, so its callers take the answer first (x=$(table ...) || exit 1): inside [ -n "$(...)" ], or in a function an
+# if calls, a failed query would read as no such table, since set -e does not reach there.
 table() {
-    if exists "$1"; then echo "select to_regclass('public.$2');" | q "$1"; fi
+    if exists "$1"; then
+        echo "select to_regclass('public.$2');" | q "$1" || die "$1 could not be read"
+    fi
+}
+
+# A swap cut short (stopped between shutting the databases and renaming them) leaves them refusing connections: load,
+# check and swap open RemoteRPG's databases again first, so that putting a database back after it works as ever.
+reopen() {
+    q postgres >/dev/null <<SQL
+do \$\$ declare found name; begin
+    for found in select datname from pg_database where not datallowconn and (datname in ('$LIVE', '$STAGING')
+            or datname like '${LIVE}\\_before\\_%') loop
+        execute format('alter database %I with allow_connections true', found);
+    end loop;
+end \$\$;
+SQL
 }
 
 # The schema version Flyway last brought the database to, or nothing when it has none.
 version() {
-    if [ -n "$(table "$1" flyway_schema_history)" ]; then
+    history=$(table "$1" flyway_schema_history) || exit 1
+    if [ -n "$history" ]; then
         found=$(echo "select version from flyway_schema_history where success and version is not null
-                      order by installed_rank desc limit 1;" | q "$1")
+                      order by installed_rank desc limit 1;" | q "$1") || exit 1
         # Whole numbers, as all of RemoteRPG's are, and short enough to compare
         case "$found" in *[!0-9]* | ??????????*) die "$1 has a schema version no RemoteRPG has" ;; esac
         echo "$found"
@@ -113,11 +133,14 @@ SQL
 
 # The rows of a table, 0 when the database has no such table.
 count() {
-    if [ -n "$(table "$1" "$2")" ]; then echo "select count(*) from $2;" | q "$1"; else echo 0; fi
+    there=$(table "$1" "$2") || exit 1
+    if [ -n "$there" ]; then echo "select count(*) from $2;" | q "$1"; else echo 0; fi
 }
 
 describe() {
-    echo "schema version ${2:-none}, campaigns: $(count "$1" game_session), users: $(count "$1" app_user)"
+    campaigns=$(count "$1" game_session) || exit 1
+    users=$(count "$1" app_user) || exit 1
+    echo "schema version ${2:-none}, campaigns: $campaigns, users: $users"
 }
 
 # The backups in the folders as "<file name> <folder>", newest first: those named as the backup service names
@@ -173,12 +196,17 @@ find_backup() {
 
 load() {
     if [ ! -r "$1" ]; then die "Cannot read $1"; fi
+    reopen
     # A password for this once: the database asks for one from another container
     password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
     if [ "${#password}" != 48 ]; then die "No random password to restore with"; fi
     discard
+    # Temporary files (sorts while indexes are made) capped at 4 GB for each of its processes: a crafted backup has
+    # less room to fill the disk with them, not none, as each parallel worker has a cap of its own and a table's own
+    # size has no limit
     echo "create role $RESTORER login nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls
               password '$password';
+          alter role $RESTORER set temp_file_limit = '4GB';
           create database $STAGING;" | q postgres
     # The role makes its tables in the database, which is not its own
     echo "grant create on schema public to $RESTORER;" | q "$STAGING"
@@ -209,29 +237,34 @@ candidate() {
     esac
     if ! exists "$1"; then die "There is no database $1 (./restore.sh lists them)"; fi
     # The role goes last, once what it restored was looked through
-    if [ "$1" = "$STAGING" ] && [ "$(echo "select 1 from pg_roles where rolname = '$RESTORER';" | q postgres)" = 1 ]; then
-        die "The restore into $1 was cut short: restore the backup again"
+    if [ "$1" = "$STAGING" ]; then
+        role=$(echo "select 1 from pg_roles where rolname = '$RESTORER';" | q postgres) || exit 1
+        if [ "$role" = 1 ]; then die "The restore into $1 was cut short: restore the backup again"; fi
     fi
-    foreign=$(foreign_to_us "$1")
+    foreign=$(foreign_to_us "$1") || exit 1
     if [ -n "$foreign" ]; then die "$1 holds what no RemoteRPG database has ($foreign)"; fi
-    if [ -z "$(table "$1" flyway_schema_history)" ]; then die "$1 holds no RemoteRPG data (it has no schema version)"; fi
+    history=$(table "$1" flyway_schema_history) || exit 1
+    if [ -z "$history" ]; then die "$1 holds no RemoteRPG data (it has no schema version)"; fi
 }
 
 # Refuses a database from a newer version of RemoteRPG than the running one: that one would not know its schema.
 not_newer() {
-    from=$(version "$1")
-    to=$(version "$LIVE")
+    from=$(version "$1") || exit 1
+    to=$(version "$LIVE") || exit 1
     if [ -n "$from" ] && [ -n "$to" ] && [ "$from" -gt "$to" ]; then
         die "$1 is from a newer RemoteRPG (schema version $from) than the one running (schema version $to): deploy that version first"
     fi
 }
 
 check() {
+    reopen
     candidate "$1"
-    from=$(version "$1")
-    to=$(version "$LIVE")
-    echo "To restore:  $1 ($(describe "$1" "$from"))"
-    echo "Live now:    $LIVE ($(describe "$LIVE" "$to"))"
+    from=$(version "$1") || exit 1
+    to=$(version "$LIVE") || exit 1
+    restored=$(describe "$1" "$from") || exit 1
+    live=$(describe "$LIVE" "$to") || exit 1
+    echo "To restore:  $1 ($restored)"
+    echo "Live now:    $LIVE ($live)"
     not_newer "$1"
     if [ -n "$to" ] && [ "$from" != "$to" ]; then
         echo "The app migrates it from schema version $from to $to when it starts."
@@ -241,7 +274,9 @@ check() {
 # Where the backups go and how the last one went describe the backup folders, not the data: the database swapped in
 # gets the live row, rather than its own from when the backup was made (which says that backup was still running).
 copy_backup_state() {
-    if [ -z "$(table "$1" backup_state)" ] || [ -z "$(table "$LIVE" backup_state)" ]; then return 0; fi
+    restored=$(table "$1" backup_state) || exit 1
+    live=$(table "$LIVE" backup_state) || exit 1
+    if [ -z "$restored" ] || [ -z "$live" ]; then return 0; fi
     columns="select column_name from information_schema.columns where table_schema = 'public'
              and table_name = 'backup_state' and column_name ~ '^[a-z_][a-z0-9_]*\$' order by ordinal_position;"
     # The live database's columns, those of them the other has too
@@ -258,20 +293,27 @@ copy_backup_state() {
 # Everybody signs in again: a sign-in from when the backup was made may have been ended since.
 end_sign_ins() {
     for table in spring_session_attributes spring_session; do
-        if [ -n "$(table "$1" $table)" ]; then echo "delete from public.$table;" | q "$1"; fi
+        there=$(table "$1" $table) || exit 1
+        if [ -n "$there" ]; then echo "delete from public.$table;" | q "$1"; fi
     done
 }
 
 swap() {
+    reopen
     candidate "$1"
     not_newer "$1"
-    kept="${LIVE}_before_$(echo "select to_char(now(), 'YYYYMMDD_HH24MISS');" | q postgres)"
+    stamp=$(echo "select to_char(now(), 'YYYYMMDD_HH24MISS');" | q postgres) || exit 1
+    kept="${LIVE}_before_$stamp"
     base="$kept"
     n=1
     while exists "$kept"; do
         n=$((n + 1))
         kept="${base}_$n"
     done
+    # Whether there is a live database to keep, asked before the renames: once they are made, the swap has happened
+    # whatever Postgres answers after
+    had_live=""
+    if exists "$LIVE"; then had_live=yes; fi
     copy_backup_state "$1"
     end_sign_ins "$1"
     # Nobody may connect while the names change (a database tool, say); the renames are one transaction, so either
@@ -296,11 +338,10 @@ alter database $1 rename to $LIVE;
 alter database $LIVE with allow_connections true;
 commit;
 SQL
-        echo "alter database $1 with allow_connections true;" | q postgres || true
-        if exists "$LIVE"; then echo "alter database $LIVE with allow_connections true;" | q postgres || true; fi
+        reopen || true
         die "The swap did not go through, so nothing changed"
     fi
-    if exists "$kept"; then echo "$kept"; fi
+    if [ -n "$had_live" ]; then echo "$kept"; fi
 }
 
 run() {

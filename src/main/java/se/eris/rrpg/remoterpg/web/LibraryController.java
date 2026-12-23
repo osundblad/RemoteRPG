@@ -8,6 +8,9 @@ import org.apache.catalina.connector.ClientAbortException;
 import org.jspecify.annotations.NonNull;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.dto.LabelRequest;
@@ -115,11 +119,16 @@ public class LibraryController {
      * connection is held while a client reads slowly; {@link LibraryDownloads} limits how many are under way and how
      * long and slowly each may go. Before each picture the request must still count as it was let in ({@link LetIn}):
      * a download outlives no block, sign-out or role taken away. Only for approved users (anyone without the sign-in
-     * gate), one at a time each: a guest or a pending user downloads one picture at a time.
+     * gate), one at a time each: a guest or a pending user downloads one picture at a time. HEAD is refused: it would
+     * read every picture from the database to send none of them.
      */
     @GetMapping("/images/download")
     public void download(@RequestParam("id") List<UUID> ids, Principal principal, HttpServletRequest request,
                          HttpServletResponse response) throws IOException {
+        if (HttpMethod.HEAD.matches(request.getMethod())) {
+            response.setHeader(HttpHeaders.ALLOW, "GET");
+            throw new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED, "Download the archive with GET");
+        }
         authorization.requireHost(principal);
         boolean trashToo = authorization.libraryEditor(principal);
         String caller = users.currentUserId(request).map(id -> "u:" + id)
@@ -137,6 +146,8 @@ public class LibraryController {
                 // Once the answer has begun a stop can only cut it off, short of the size it gave, as a client gone
                 // (in one line of the log): the browser sees the download fail
                 if (!response.isCommitted()) {
+                    // The error that answers instead is not the archive's size: Spring's error handling keeps it
+                    response.setContentLengthLong(-1);
                     throw e;
                 }
                 log.info("A download of library pictures stopped part-way: {}", e.getMessage());

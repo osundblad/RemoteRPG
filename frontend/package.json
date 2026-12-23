@@ -5,7 +5,7 @@
     "ng": "ng",
     "start": "ng serve",
     "dev:local": "node scripts/dev-local.mjs",
-    "test:scripts": "node --test scripts/*.test.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs ../src/test/resources/tutorial/*.test.mjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
