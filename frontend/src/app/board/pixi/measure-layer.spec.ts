@@ -446,6 +446,38 @@ describe('MeasureLayer', () => {
     expect(line!.visible).toBe(false);
   });
 
+  it('says that Shift gets the drag through a wall, where it does', () => {
+    const at = { x: 175, y: 105 };
+    const { measures, setContext } = layer();
+    setContext({
+      ...CONTEXT,
+      blocked: { stop: at, wall: at, pointer: at, size: 1, passWithShift: true },
+    });
+    measures.draw();
+    expect(plates(measures)).toEqual([['Stops here · Shift to go through']]);
+  });
+
+  it('draws only the line of a move that is no more than that, whole or dashed', () => {
+    const { measures, setContext } = layer();
+    const move = { from: { x: 35, y: 35 }, at: { x: 385, y: 35 }, lands: { x: 385, y: 35 } };
+    const strokes = () =>
+      measures.layer.children
+        .filter((child): child is Graphics => child instanceof Graphics && showing(child))
+        .flatMap((g) => g.context.instructions)
+        .filter((i) => i.action === 'stroke')
+        .map((i) => (i.data as { path: { instructions: unknown[] } }).path.instructions.length);
+
+    setContext({ ...CONTEXT, moves: [{ ...move, lineOnly: true }] });
+    measures.draw();
+    expect(plates(measures)).toEqual([]);
+    expect(strokes()).toEqual([2, 2]); // the casing and the line, each from end to end
+
+    setContext({ ...CONTEXT, moves: [{ ...move, lineOnly: true, dashed: true }] });
+    measures.draw();
+    expect(plates(measures)).toEqual([]);
+    expect(Math.min(...strokes())).toBeGreaterThan(4);
+  });
+
   it("takes the others' measures away for another map, keeping the viewer's, and all of them when told", () => {
     const { measures } = layer();
     measures.set('p-alice', measure());

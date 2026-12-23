@@ -22,6 +22,7 @@ function fakePixi() {
     setTool: vi.fn(),
     setPingOnHold: vi.fn(),
     setMoveDistances: vi.fn(),
+    setWallsStopMyDrags: vi.fn(),
     setFadedNameOpacity: vi.fn(),
     setCovered: vi.fn(),
     setEraseColors: vi.fn(),
@@ -101,6 +102,28 @@ describe('BoardCanvas', () => {
     fixture.componentRef.setInput('moveDistances', 'OWN');
     fixture.detectChanges();
     expect(pixi.setMoveDistances).toHaveBeenLastCalledWith('OWN');
+  });
+
+  it('tells the board where new PCs are put: the corner, or the area the GM set', async () => {
+    const { fixture, pixi } = await render();
+    const last = () => pixi.render.mock.lastCall![0] as RenderState;
+    const sized = { ...map, originX: 0, originY: 0, worldWidth: 1400, worldHeight: 1400 };
+    fixture.componentRef.setInput('map', sized as unknown as MapState);
+    fixture.detectChanges();
+    expect(last().pcArea).toEqual({ x: 0, y: 0, width: 560, height: 140 });
+
+    const pcArea = { x: 700, y: 700, width: 140, height: 70 };
+    fixture.componentRef.setInput('map', { ...sized, pcArea } as unknown as MapState);
+    fixture.detectChanges();
+    expect(last().pcArea).toEqual(pcArea);
+  });
+
+  it("tells the board whether walls stop the GM's drags, not unless the GM chose so", async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setWallsStopMyDrags).toHaveBeenLastCalledWith(false);
+    fixture.componentRef.setInput('wallsStopMyDrags', true);
+    fixture.detectChanges();
+    expect(pixi.setWallsStopMyDrags).toHaveBeenLastCalledWith(true);
   });
 
   it('tells the board how strongly partly covered names show, 30% unless the user chose otherwise', async () => {
@@ -343,6 +366,7 @@ describe('BoardCanvas', () => {
 
     callbacks.moveToken('orc', 210, 70, 0, true, 'm1', [{ x: 70, y: 140 }]);
     callbacks.moveToken('orc', 280, 70, 0, false, 'm1');
+    callbacks.moveToken('orc', 350, 70, 0, true, 'm1', [], { wallsStop: true, placed: true });
 
     expect(moves).toEqual([
       {
@@ -355,6 +379,16 @@ describe('BoardCanvas', () => {
         waypoints: [{ x: 70, y: 140 }],
       },
       { tokenId: 'orc', x: 280, y: 70, rotation: 0, done: false, mapId: 'm1' },
+      {
+        tokenId: 'orc',
+        x: 350,
+        y: 70,
+        rotation: 0,
+        done: true,
+        mapId: 'm1',
+        wallsStop: true,
+        placed: true,
+      },
     ]);
     expect(fixture.componentInstance.addTokenWaypoint()).toBe(true);
     expect(fixture.componentInstance.removeTokenWaypoint()).toBe(false);

@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
@@ -121,16 +122,45 @@ public final class WallStop {
     public static @NonNull BoardPoint stopAlong(GridShape shape, TokenSnap snap, double size, BoardPoint from,
                                                 List<BoardPoint> path, List<Segment> walls,
                                                 UnaryOperator<BoardPoint> keep, @Nullable BoardPoint cameFrom) {
+        return wayAlong(shape, snap, size, from, path, walls, keep, cameFrom).getLast();
+    }
+
+    /**
+     * The spots the token goes by as {@link #stopAlong} has it: {@code from}, each spot of {@code path} it reaches, and
+     * last where it stops. No leg between them meets a wall.
+     */
+    public static @NonNull List<BoardPoint> wayAlong(GridShape shape, TokenSnap snap, double size, BoardPoint from,
+                                                     List<BoardPoint> path, List<Segment> walls,
+                                                     UnaryOperator<BoardPoint> keep, @Nullable BoardPoint cameFrom) {
+        List<BoardPoint> way = new ArrayList<>();
+        way.add(from);
         BoardPoint before = cameFrom;
         BoardPoint at = from;
         for (BoardPoint next : path) {
             if (firstHit(at, next, walls, before) >= 0) {
-                return stop(shape, snap, size, at, next, walls, keep, before);
+                way.add(stop(shape, snap, size, at, next, walls, keep, before));
+                return way;
             }
+            way.add(next);
             before = at;
             at = next;
         }
-        return at;
+        return way;
+    }
+
+    /**
+     * Whether a token that goes by each spot of {@code way} in turn, the first where it starts, having come there from
+     * {@code cameFrom} (null when not known), meets none of {@code walls}: told as {@link #stopAlong} tells it.
+     */
+    public static boolean isClear(List<BoardPoint> way, List<Segment> walls, @Nullable BoardPoint cameFrom) {
+        BoardPoint before = cameFrom;
+        for (int i = 1; i < way.size(); i++) {
+            if (firstHit(way.get(i - 1), way.get(i), walls, before) >= 0) {
+                return false;
+            }
+            before = way.get(i - 1);
+        }
+        return true;
     }
 
     /**

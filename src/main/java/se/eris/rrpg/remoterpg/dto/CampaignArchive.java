@@ -265,6 +265,8 @@ public record CampaignArchive(
      * maps have squares. {@code wallsStopTokens} is whether walls stop the tokens the players drag across them; missing
      * from archives made before the option, whose maps let them through. {@code wallsRouteTokens} is whether those
      * tokens go round the walls; missing from archives made before that option, whose maps have it on.
+     * {@code exploreAlongWay} is whether what a PC sees on its way is explored too; missing from archives made before
+     * that option, whose maps have it on.
      */
     public record MapEntry(
             UUID id,
@@ -315,7 +317,8 @@ public record CampaignArchive(
             Integer deepestBelow,
             GridShape gridShape,
             Boolean wallsStopTokens,
-            Boolean wallsRouteTokens) {
+            Boolean wallsRouteTokens,
+            Boolean exploreAlongWay) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public @NonNull MapEntry fresh(List<TokenEntry> tokens) {
@@ -325,7 +328,7 @@ public record CampaignArchive(
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
                     ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
                     backgroundDesign, scale, tokenSnap, highestAbove, deepestBelow, gridShape, wallsStopTokens,
-                    wallsRouteTokens);
+                    wallsRouteTokens, exploreAlongWay);
         }
     }
 

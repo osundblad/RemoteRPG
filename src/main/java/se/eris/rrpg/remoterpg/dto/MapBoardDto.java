@@ -16,7 +16,8 @@ import java.util.UUID;
  * campaign's, and {@code tokenSnap} where tokens may be put down on it, null where the campaign's says.
  * {@code highestAbove} and {@code deepestBelow} are how far above and below the ground the PCs and NPCs may go on it,
  * in squares. {@code gridShape} is whether its grid is squares or hexes. {@code wallsStopTokens} is whether walls stop
- * the tokens the players drag across them.
+ * the tokens the players drag across them. {@code exploreAlongWay} is whether what a PC sees on its way is explored too,
+ * while the fog is worked out by itself.
  */
 public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                           boolean revealed, int originX, int originY, int worldWidth, int worldHeight, boolean showGrid, String gridColor, double imageScale, int imageOffsetX, int imageOffsetY, double gridOpacity,
@@ -26,7 +27,7 @@ public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnab
                           boolean dark, String ambientLight, int ambientSight, boolean bakedLighting, boolean hatching,
                           String hatchingColor, SquareScale scale, TokenSnap tokenSnap, int highestAbove,
                           int deepestBelow, GridShape gridShape, boolean wallsStopTokens,
-                          boolean wallsRouteTokens,
+                          boolean wallsRouteTokens, boolean exploreAlongWay,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
                           List<NoteDto> notes, List<MapObjectDto> objects, FogDto fog, List<GlowDto> glows,
                           List<FloorDto> floors, CombatDto combat, List<CombatLogLine> combatLog) {

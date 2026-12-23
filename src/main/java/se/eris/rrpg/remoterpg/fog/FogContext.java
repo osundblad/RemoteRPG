@@ -8,10 +8,13 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.FogDto;
+import se.eris.rrpg.remoterpg.dto.KnownWallDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -156,11 +159,40 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
                 || seenWalls.seenAt(wall.id(), wall.length(), 0.5);
     }
 
+    /**
+     * What the players know of each of the map's {@code walls}, as {@link #playerView} has it: the whole of a door or
+     * window they know, the seen part of a wall (or of a secret door they take for one), and nothing of the rest.
+     */
+    private @NonNull List<KnownWallDto> knownWalls(Collection<WallDto> walls) {
+        List<KnownWallDto> known = new ArrayList<>();
+        for (WallDto wall : walls) {
+            if (wall.isOpenable() && centerExplored(wall)) {
+                known.add(new KnownWallDto(wall.id(), 0, 1));
+            } else if (wall.kind() == null || !wall.kind().isDoorOrWindow()) {
+                double[] extent = seenWalls.extent(wall.id(), wall.length());
+                if (extent != null) {
+                    known.add(new KnownWallDto(wall.id(), extent[0], extent[1]));
+                }
+            }
+        }
+        return known;
+    }
+
+    /** The fog as the players get it; null without fog. */
     public @Nullable FogDto toDto() {
+        return toDto(null);
+    }
+
+    /** The fog as the GM gets it, with what the players know of the map's {@code walls}; null without fog. */
+    public @Nullable FogDto toGmDto(Collection<WallDto> walls) {
+        return enabled ? toDto(knownWalls(walls)) : null;
+    }
+
+    private @Nullable FogDto toDto(@Nullable List<KnownWallDto> knownWalls) {
         if (!enabled) {
             return null;
         }
         return new FogDto(visible.originX(), visible.originY(), visible.cell(), visible.cols(), visible.rows(),
-                visible.toBase64(), explored.toBase64(), sight, litSight);
+                visible.toBase64(), explored.toBase64(), sight, litSight, knownWalls);
     }
 }

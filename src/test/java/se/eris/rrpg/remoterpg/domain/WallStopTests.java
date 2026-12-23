@@ -253,6 +253,26 @@ class WallStopTests {
         }
 
         @Test
+        void theWayIsTheSpotsReached_andEndsWhereItStops() {
+            BoardPoint from = new BoardPoint(105, 105);
+            BoardPoint down = new BoardPoint(105, 385);
+
+            assertThat(WallStop.wayAlong(GridShape.SQUARES, TokenSnap.GRID, 1, from,
+                    List.of(down, new BoardPoint(385, 385), from), WALL, p -> p, null))
+                    .containsExactly(from, down, new BoardPoint(175, 385));
+        }
+
+        @Test
+        void aWayIsClearOnlyWhenNoLegOfItMeetsAWall() {
+            BoardPoint from = new BoardPoint(105, 105);
+            BoardPoint down = new BoardPoint(105, 385);
+
+            assertThat(WallStop.isClear(List.of(from, down, new BoardPoint(175, 385)), WALL, null)).isTrue();
+            assertThat(WallStop.isClear(List.of(from, new BoardPoint(385, 105), down), WALL, null)).isFalse();
+            assertThat(WallStop.isClear(List.of(from), WALL, null)).isTrue();
+        }
+
+        @Test
         void aWayRoundTheEndOfAWallGetsPastIt_whereStraightOnStops() {
             assertThat(along(105, 105, SHORT_WALL, 105, 385, 385, 385, 385, 105)).isEqualTo(new BoardPoint(385, 105));
             assertThat(along(105, 105, SHORT_WALL, 385, 105)).isEqualTo(new BoardPoint(175, 105));

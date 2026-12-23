@@ -1343,12 +1343,14 @@ class StompRoutesTests {
         Board board = new Board();
         Tab tab = new Tab(login(board.join("Pat")));
         tab.connect();
+        CountDownLatch subscriptionOnItsWay = new CountDownLatch(1);
         CountDownLatch endHandled = new CountDownLatch(1);
         AtomicInteger subscriptionsHandledAfterTheEnd = new AtomicInteger();
         ExecutorChannelInterceptor endFirst = new ExecutorChannelInterceptor() {
             @Override
             public Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
                 if (handler == userDestinations && isTabs(message, SimpMessageType.SUBSCRIBE)) {
+                    subscriptionOnItsWay.countDown();
                     try {
                         if (endHandled.await(WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
                             subscriptionsHandledAfterTheEnd.incrementAndGet();
@@ -1376,6 +1378,9 @@ class StompRoutesTests {
         inbound.addInterceptor(endFirst);
         try {
             tab.subscribe("/user/queue/roll");
+            // It may still wait for the CONNECT, which not every handler has handled when the tab hears CONNECTED: closed
+            // then, the connection would take it along, and it would never come to the handler.
+            assertThat(subscriptionOnItsWay.await(WAIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             tab.closeNormally();
 
             await().atMost(WAIT).until(() -> subscriptionsHandledAfterTheEnd.get() == 1);

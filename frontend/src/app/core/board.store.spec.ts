@@ -1318,6 +1318,21 @@ describe('BoardStore', () => {
       expect(notices.notices()).toHaveLength(1);
     });
 
+    it('tells the GM too when a drag they had walls stop ended sooner than shown', async () => {
+      const { connected, event, tokenCommands } = setup(withPieces);
+      await connected();
+      const token = { id: 't1', x: 175, y: 105 } as Token;
+
+      tokenCommands.moveToken('t1', 385, 105, 0, true, 'm1', [], { wallsStop: true });
+      event({ type: 'TOKEN_MOVED', mapId: 'm1', token, settled: true });
+
+      expect(
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => n.text),
+      ).toEqual(['Stopped at a wall on the way.']);
+    });
+
     it('tells nothing of where the server put a token where walls stop no token', async () => {
       const { connected, event, tokenCommands } = setup(withPieces);
       await connected();

@@ -317,6 +317,9 @@ public class MapService {
         boolean wasAuto = map.isAutoRecalculateFog();
         map.setFogEnabled(cmd.fogEnabled());
         map.setAutoRecalculateFog(cmd.autoRecalculateFog());
+        if (cmd.exploreAlongWay() != null) {
+            map.setExploreAlongWay(cmd.exploreAlongWay());
+        }
         fog.onSettingsChanged(map, before, wasFog, wasAuto);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }

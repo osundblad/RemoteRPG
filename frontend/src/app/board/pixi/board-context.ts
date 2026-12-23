@@ -56,6 +56,8 @@ export interface Viewer {
   wallsStop: boolean;
   /** GM option: where walls stop the viewer's tokens, a token dragged past one goes round the walls the viewer knows. */
   wallsRoute: boolean;
+  /** The GM's own choice: walls stop the tokens they drag, which go round those they can; Shift held turns it round. */
+  wallsStopMyDrags: boolean;
   /** GM option: whether the map's grid is squares or hexes. */
   gridShape: GridShape;
   /** The selected token or object (ids never clash); of several objects, the primary one. */
@@ -70,7 +72,8 @@ export interface Viewer {
   fadedNameOpacity: number;
   /** The user's choice: which dragged PCs/NPCs show how far they went (none, the user's own, or all). */
   moveDistances: MoveDistances;
-  /** Shift is held: whole erasers erase parts and the other way round, and a held press pulls views along. */
+  /** Shift is held: whole erasers erase parts and the other way round, a held press pulls views along,
+   * and walls count for the GM's drag when they do not without it, and the other way round. */
   shiftHeld: boolean;
 }
 

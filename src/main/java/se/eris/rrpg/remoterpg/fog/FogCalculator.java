@@ -5,9 +5,13 @@ import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -57,26 +61,111 @@ public final class FogCalculator {
         Set<Integer> seenObjects = new LinkedHashSet<>();
         List<Sights.View> views = new ArrayList<>();
         List<Sights.View> litViews = new ArrayList<>();
-        Lit lit = lamps == null ? null : new Lit(lamps.stream()
-                .map(lamp -> new Lit.Shining(lamp, shine(scene, lamp))).toList(), visible.emptied());
+        Lit lit = lamps == null ? null : lit(scene, lamps, visible);
         for (Eye eye : eyes) {
-            if (eye.radiusSquares() <= 0) {
-                // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
-                continue;
-            }
-            double radius = eye.radiusSquares() * SQUARE;
-            if (lit == null) {
-                look(scene, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, views);
-            } else {
-                double dark = Math.min(radius, eye.darkSquares() * SQUARE);
-                if (dark > 0) {
-                    look(scene, eye.x(), eye.y(), dark, visible, seenWalls, seenObjects, views);
-                }
-                lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, litViews);
-            }
+            look(scene, eye, lit, visible, seenWalls, seenObjects, views, litViews);
         }
         seeObjects(scene, seenObjects, visible, views);
         return new Seen(Sights.encode(views), lit == null ? null : Sights.encode(litViews));
+    }
+
+    /**
+     * The way a PC went: the PC at each spot it looked round from.
+     *
+     * @param carried the lamp the PC carries, wherever it stands; null when it carries none that is lit
+     * @param left the lamp it carries where it stands now, one of the map's, which was not there on its way; null when
+     *             it has none
+     */
+    public record Walk(List<Eye> eyes, @Nullable Lamp carried, @Nullable Lamp left) {
+    }
+
+    /**
+     * Adds what the PCs see along the ways they went to {@code explored}, and marks the walls they look at from them in
+     * {@code seenWalls}. The map is dark but for the {@code lamps} and the light each PC carries with it, or, when the
+     * lamps are null, not dark at all. What the ways have in common, the walls and what the lamps shine on, is worked
+     * out once for them all. Past the time given, looked at before every spot, the rest of the ways is left unexplored.
+     *
+     * @return how long each of the ways took, in nanoseconds, the first with what they have in common
+     */
+    public static long @NonNull [] explore(List<WallDto> walls, List<MapObjectDto> objects, List<Walk> walks,
+                                          @Nullable List<Lamp> lamps, FogGrid explored, SeenWalls seenWalls,
+                                          Duration most) {
+        long[] took = new long[walks.size()];
+        if (walks.isEmpty()) {
+            return took;
+        }
+        long began = System.nanoTime();
+        long from = began;
+        Scene scene = scene(walls, objects);
+        List<Lit.Shining> shining = lamps == null ? List.of() : shining(scene, lamps);
+        Map<Optional<Lamp>, Lit> standing = new HashMap<>(); // by the lamp left out
+        Set<Integer> seenObjects = new LinkedHashSet<>();
+        for (int i = 0; i < walks.size() && System.nanoTime() - began < most.toNanos(); i++) {
+            Walk walk = walks.get(i);
+            Lit without = lamps == null ? null : standing.computeIfAbsent(Optional.ofNullable(walk.left()),
+                    left -> new Lit(without(shining, left.orElse(null)), explored.emptied()));
+            for (Eye eye : walk.eyes()) {
+                if (System.nanoTime() - began >= most.toNanos()) {
+                    break;
+                }
+                Lit lit = without;
+                if (lit != null && walk.carried() != null) {
+                    Lamp here = new Lamp(eye.x(), eye.y(), walk.carried().radius(), walk.carried().shadows());
+                    lit = lit.withCarried(new Lit.Shining(here, shine(scene, here)));
+                }
+                // The fields of vision on the way are nobody's: only those from where the PCs stand are shown.
+                look(scene, eye, lit, explored, seenWalls, seenObjects, new ArrayList<>(), null);
+            }
+            long now = System.nanoTime();
+            took[i] = now - from;
+            from = now;
+        }
+        seeObjects(scene, seenObjects, explored, new ArrayList<>());
+        return took;
+    }
+
+    /** The lamps but {@code left}: only one of them when several are alike. */
+    private static List<Lit.Shining> without(List<Lit.Shining> lamps, @Nullable Lamp left) {
+        List<Lit.Shining> rest = new ArrayList<>(lamps);
+        for (int i = 0; left != null && i < rest.size(); i++) {
+            if (rest.get(i).lamp().equals(left)) {
+                rest.remove(i);
+                break;
+            }
+        }
+        return rest;
+    }
+
+    private static List<Lit.Shining> shining(Scene scene, List<Lamp> lamps) {
+        return lamps.stream().map(lamp -> new Lit.Shining(lamp, shine(scene, lamp))).toList();
+    }
+
+    /** What the lamps light of the map, on a grid like {@code like}. */
+    private static @NonNull Lit lit(Scene scene, List<Lamp> lamps, FogGrid like) {
+        return new Lit(shining(scene, lamps), like.emptied());
+    }
+
+    /**
+     * What the eye sees, on a map lit by {@code lit}, or not dark at all when that is null: see the other looks. Nobody
+     * is shown the view of what is lit when {@code litViews} is null.
+     */
+    private static void look(Scene scene, Eye eye, @Nullable Lit lit, FogGrid visible, SeenWalls seenWalls,
+                             Set<Integer> seenObjects, List<Sights.View> views,
+                             @Nullable List<Sights.View> litViews) {
+        if (eye.radiusSquares() <= 0) {
+            // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
+            return;
+        }
+        double radius = eye.radiusSquares() * SQUARE;
+        if (lit == null) {
+            look(scene, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, views);
+            return;
+        }
+        double dark = Math.min(radius, eye.darkSquares() * SQUARE);
+        if (dark > 0) {
+            look(scene, eye.x(), eye.y(), dark, visible, seenWalls, seenObjects, views);
+        }
+        lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, litViews);
     }
 
     /** The polygon each lamp shines on, within its radius; as {@link Visibility#sight} gives them. */
@@ -170,7 +259,8 @@ public final class FogCalculator {
 
     /** As {@link #look} for what is lit: the cells in view that are lit, and the faces in view that light falls on. */
     private static void lookAtLight(Scene scene, Lit lit, double x, double y, double radius, FogGrid visible,
-                                    SeenWalls seenWalls, Set<Integer> seenObjects, List<Sights.View> views) {
+                                    SeenWalls seenWalls, Set<Integer> seenObjects,
+                                    @Nullable List<Sights.View> views) {
         Blockers blockers = blockers(scene, x, y);
         Visibility.Sight sight = Visibility.sight(x, y, radius, blockers.segments(), scene.darkness());
         FogGrid seen = visible.emptied();
@@ -182,6 +272,9 @@ public final class FogCalculator {
             for (double[] stretch : litStretches(face, glimpse.from(), glimpse.to(), lit, x, y)) {
                 glimpsed(scene, blockers, glimpse.wall(), stretch[0], stretch[1], seenWalls, seenObjects);
             }
+        }
+        if (views == null) {
+            return;
         }
         double[] cut = Reach.cut(sight.polygon(), x, y, radius, seen);
         if (cut.length > 0) {

@@ -297,6 +297,11 @@ export class BoardActions {
     this.mapCommands.updateFogSettings(fogEnabled, autoRecalculateFog);
   }
 
+  /** Whether what a PC sees on its way is explored too, while the shown map's fog follows the PCs by itself. */
+  setExploreAlongWay(exploreAlongWay: boolean): void {
+    this.mapCommands.setExploreAlongWay(exploreAlongWay);
+  }
+
   /** Whether the shown map is dark, and how it looks and what the PCs see then. */
   setMapLight(light: MapLight): void {
     this.mapCommands.setMapLight(light);

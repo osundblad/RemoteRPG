@@ -347,6 +347,11 @@ export interface MapInfo {
    */
   wallsRouteTokens?: boolean;
   /**
+   * While the fog follows the PCs by itself, what a PC sees on its way to where it is moved is explored too (missing:
+   * yes); a way through a wall explores only where it lands.
+   */
+  exploreAlongWay?: boolean;
+  /**
    * How far above the ground the PCs/NPCs on this map may go, in squares of where their feet are (missing: 0, not
    * at all); the server keeps the players within it, not the GM.
    */
@@ -436,6 +441,15 @@ export interface Fog {
    * encoded. Of these they see only the visible cells.
    */
   litSight?: string | null;
+  /** GM only: what the players know of the map's walls, which a PC the GM drags finds its way round. */
+  knownWalls?: readonly KnownWall[] | null;
+}
+
+/** How much of a wall the players know: the stretch from {@code from} to {@code to}, parts (0 to 1) of its length. */
+export interface KnownWall {
+  id: string;
+  from: number;
+  to: number;
 }
 
 export interface FogUpdate {

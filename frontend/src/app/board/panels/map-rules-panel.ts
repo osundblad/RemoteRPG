@@ -91,9 +91,27 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
           <app-info-tip
             tipId="auto-fog-info"
             label="About auto update"
-            text="Without auto update, moving a PC reveals nothing until you recalculate the field of vision."
+            text="The fog follows the PCs. Without it, moving a PC reveals nothing until you press Update FoW."
         /></span>
       </label>
+      @if (m.fogEnabled && m.autoRecalculateFog) {
+        <label class="field check sub">
+          <input
+            type="checkbox"
+            aria-label="Explore along the way"
+            aria-describedby="explore-way-info"
+            [checked]="m.exploreAlongWay !== false"
+            (change)="actions.setExploreAlongWay(checkedOf($event))"
+          />
+          <span
+            >Explore along the way
+            <app-info-tip
+              tipId="explore-way-info"
+              label="About exploring along the way"
+              text="Players also explore what a PC passes, such as a room behind an open door. The way is straight from start to end, or by your waypoints. If it goes through a wall or closed door, only where the PC lands is explored."
+          /></span>
+        </label>
+      }
       <label class="field">
         <span
           >Default vision ({{ hexes() ? 'hexes' : 'squares' }})
@@ -224,6 +242,10 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
 
     app-sheet-section {
       --section-gap: var(--space-sm);
+    }
+    /* An option that only counts while the one above it is on, set under it. */
+    .sub {
+      margin-left: var(--space-lg);
     }
     /* The dialogs open over the page: no room of their own between the parts while closed. */
     app-confirm-dialog {

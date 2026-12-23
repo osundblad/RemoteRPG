@@ -3,6 +3,17 @@ import { withTokenElevation, withTokenPosition } from '../board-state';
 import { AddTokenCommand, UpdateTokenCommand, Light } from '../models';
 import { BoardStore } from '../board.store';
 
+/** What a move of a token says besides where it goes. */
+export interface MoveChoices {
+  /** A GM's: walls stop the token, as they stop the players'. */
+  wallsStop?: true;
+  /**
+   * The token is put where it lands rather than walked there, so nothing is explored on its way: a move undone or
+   * redone, or a PC the GM takes out of the area new PCs are put in.
+   */
+  placed?: true;
+}
+
 /**
  * Tokens on the shown map: adding and copying them, moving, editing, owning, revealing and removing them, and
  * what they see.
@@ -83,7 +94,8 @@ export class TokenCommands {
    * the pointer by itself, and putting each step into the board (as often as every 40 ms) had the page and the whole
    * board drawn again for every one of them. It goes to {@code mapId}, the shown map unless given: a drag ended by
    * showing another map is settled on the map it was on. {@code waypoints} are the spots a drag goes by on its way, in
-   * order: where walls stop the players' tokens, the server stops each leg as it would a straight drag.
+   * order: where walls stop the players' tokens, the server stops each leg as it would a straight drag. {@code how} is
+   * what else the move says.
    */
   moveToken(
     tokenId: string,
@@ -93,6 +105,7 @@ export class TokenCommands {
     done: boolean,
     mapId = this.store.activeMap()?.id,
     waypoints: readonly { x: number; y: number }[] = [],
+    how: MoveChoices = {},
   ): void {
     if (!mapId) {
       return;
@@ -100,8 +113,8 @@ export class TokenCommands {
     if (done) {
       this.store.updateBoard((board) => withTokenPosition(board, mapId, tokenId, x, y, rotation));
     }
-    this.store.markLocalDrag(tokenId, done, { x, y });
+    this.store.markLocalDrag(tokenId, done, { x, y, wallsStop: how.wallsStop });
     const way = waypoints.length ? { waypoints: waypoints.map((w) => ({ x: w.x, y: w.y })) } : {};
-    this.store.sendToMap('token/move', { tokenId, x, y, rotation, done, ...way }, mapId);
+    this.store.sendToMap('token/move', { tokenId, x, y, rotation, done, ...way, ...how }, mapId);
   }
 }

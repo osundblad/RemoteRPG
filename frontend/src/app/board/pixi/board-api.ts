@@ -18,6 +18,7 @@ import {
   WallKind,
 } from '../../core/models';
 import { Segment, Span } from '../geometry';
+import type { MoveChoices } from '../../core/commands/token-commands';
 import type { PlacementKind } from '../placement-areas';
 import type { EraserTool } from './tools';
 
@@ -49,7 +50,7 @@ export interface ObjectPlacement {
 export interface BoardCallbacks {
   /**
    * A token dragged or turned; rotation in degrees, clockwise. {@code waypoints} are the spots a drag goes by on its
-   * way there, in order (missing or empty: straight there).
+   * way there, in order (missing or empty: straight there). {@code how} is what else a drop says.
    */
   moveToken(
     id: string,
@@ -59,6 +60,7 @@ export interface BoardCallbacks {
     done: boolean,
     mapId: string | null,
     waypoints?: readonly { x: number; y: number }[],
+    how?: MoveChoices,
   ): void;
 
   addStroke(points: number[]): void;
@@ -308,6 +310,10 @@ export interface RenderState {
   wallsStopTokens: boolean;
   /** GM option: where walls stop the players' tokens, those dragged past one go round the walls they know of. */
   wallsRouteTokens: boolean;
+  /** What a PC sees on its way is explored too: the fog follows the PCs by itself, and the GM has ways explored. */
+  exploresWays: boolean;
+  /** Where new PCs are put on the map: a GM's drag from there places a PC, so its way is not explored. */
+  pcArea: PlacementArea | null;
   /** GM option: whether the map's grid is squares or hexes. */
   gridShape: GridShape;
   /** How long a square of the map is (its own, or else the campaign's), for the ruler and the distance a token moved. */

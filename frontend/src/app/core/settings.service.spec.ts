@@ -111,6 +111,15 @@ describe('SettingsService ping on long click', () => {
     expect(TestBed.inject(SettingsService).pingOnHold()).toBe(true);
   });
 
+  it("has walls stop the GM's drags only once they pick so, and remembers it", () => {
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.wallsStopMyDrags()).toBe(false);
+    settings.setWallsStopMyDrags(true);
+
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(SettingsService).wallsStopMyDrags()).toBe(true);
+  });
+
   it('shows no move distances until the user picks, and remembers the pick', () => {
     const settings = TestBed.inject(SettingsService);
     expect(settings.moveDistances()).toBe('NONE');

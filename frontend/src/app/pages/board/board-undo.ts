@@ -156,7 +156,10 @@ export class BoardUndo {
           const token = p.kind === 'token' ? map.tokens.find((t) => t.id === p.id) : undefined;
           if (token) {
             back.push({ ...p, x: token.x, y: token.y, rotation: token.rotation });
-            this.tokenCommands.moveToken(p.id, p.x, p.y, p.rotation, true);
+            // Undo and redo pass walls, and explore nothing on the way.
+            this.tokenCommands.moveToken(p.id, p.x, p.y, p.rotation, true, map.id, [], {
+              placed: true,
+            });
             continue;
           }
           const object = p.kind === 'object' ? map.objects.find((o) => o.id === p.id) : undefined;

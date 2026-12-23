@@ -92,6 +92,20 @@ describe('TokenCommands', () => {
     ]);
   });
 
+  it('says that walls stop a move, or that the token is placed, when so', async () => {
+    const { sent } = await boardSession();
+    const tokens = TestBed.inject(TokenCommands);
+
+    tokens.moveToken('orc', 210, 140, 0, true, 'm1', [], { wallsStop: true });
+    tokens.moveToken('orc', 280, 140, 0, true, 'm1', [], { placed: true });
+
+    const move = { tokenId: 'orc', y: 140, rotation: 0, done: true };
+    expect(sent.map((s) => s.body)).toEqual([
+      { ...move, x: 210, wallsStop: true },
+      { ...move, x: 280, placed: true },
+    ]);
+  });
+
   it('sends the waypoints a drag goes by, when it has some', async () => {
     const { sent } = await boardSession();
     const tokens = TestBed.inject(TokenCommands);
