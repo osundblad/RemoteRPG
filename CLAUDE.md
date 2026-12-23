@@ -98,7 +98,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   stage too, which, while it holds a copy of production's data, runs only a clean checkout of `main` or of a commit
   with the owner's `success` that nothing holds back, and is moved off it first) is fixed so that its fix is public
   for the shortest time: reviewed before it is pushed, pushed only when it can be deployed at once, then merged and
-  deployed as soon as the checks pass.
+  deployed as soon as the checks pass. Before it is pushed, `main`'s latest CI run has passed and so has all the CI
+  runs, `npm audit` included, on the fix's commit here; what puts a failure right goes into the fix's branch, or, when
+  it is not small, is merged first.
 - One pull request of the owner's at a time is on its way into `main`: while one that is not a draft is open, a new one
   is opened as a draft, and made ready once that one is merged, closed or made a draft again. The fix of a hole already
   deployed waits only for the fix of another such hole that is already pushed and that nothing holds back, and is

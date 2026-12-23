@@ -568,6 +568,16 @@ lets them.
   `main` that matches `origin/main`, and the commit is tagged from the owner's machine); then the advisory is published
   or closed. It is not deployed before its pull request is merged, and never merged from the advisory's temporary
   private fork: that skips the ruleset and CI.
+- A check that fails once such a fix is pushed keeps the hole open while its fix is public, so its checks are known to
+  pass before that. Just before its review starts, and again just before it is pushed: `main`'s latest CI run has
+  passed (`gh run list --branch main --workflow ci.yml --event push --limit 1 --json headSha,status,conclusion` gives
+  MAIN, `completed` and `success`; one that failed by chance is run again), and everything `.github/workflows/ci.yml`
+  runs passes on the fix's commit here, `npm audit --audit-level=high` included, which can start to fail without any
+  change to the code when a library's hole becomes known. The e2e test runs here when the fix changes something it
+  covers, against a server and a database of its own. When something fails, what puts it right goes into the fix's
+  branch and is reviewed with it when it is small (a library's update in the lock file, say); otherwise into a pull
+  request of its own, which says nothing of the hole and is merged first, while the fix stays unpushed. What is added
+  after the review is reviewed as any change after a review, before the push.
 - Code that runs on stage counts as deployed too: stage holds a copy of production's data, and `deploy-stage.sh`
   takes any branch, uncommitted changes included, and its image is built from files git ignores too (the
   Dockerfile copies `frontend/` and `src/` as they lie). So while stage holds that copy, it runs only a clean
