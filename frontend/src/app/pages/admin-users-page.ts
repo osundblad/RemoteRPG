@@ -16,7 +16,7 @@ import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
 import { AdminBackups } from './admin-backups';
-import { AdminNotice } from './admin-notice';
+import { AdminNotices } from './admin-notices';
 import { BOXED_TABLE_STYLES } from './page-styles';
 
 const METHOD_LABELS: Record<SignInProvider, string> = {
@@ -37,7 +37,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
  */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [PageHeader, DatePipe, InlineEdit, AdminBackups, AdminNotice, DeleteAccountDialog],
+  imports: [PageHeader, DatePipe, InlineEdit, AdminBackups, AdminNotices, DeleteAccountDialog],
   template: `
     <main class="page">
       <app-page-header
@@ -159,8 +159,9 @@ const STATUS_LABELS: Record<UserStatus, string> = {
         />
       }
 
-      @if (!loading() && !error()) {
-        <app-admin-notice />
+      <!-- Whatever went wrong with the users: a notice being written stays, and one that is up can come down. -->
+      @if (!loading() && auth.isAdmin()) {
+        <app-admin-notices />
       }
 
       @if (superadmin()) {
@@ -194,7 +195,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 })
 export class AdminUsersPage implements OnInit {
   private readonly adminApi = inject(AdminApiService);
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
 
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly users = signal<AdminUser[]>([]);

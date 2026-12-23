@@ -344,6 +344,14 @@ export const ICONS = {
     paths: ['m15 9-6 6', 'm9 9 6 6'],
     circles: [{ cx: 12, cy: 12, r: 10 }],
   },
+  /** An octagon with an exclamation mark, as a stop sign: a critical notice of the admins. */
+  critical: {
+    paths: [
+      'M12 16h.01',
+      'M12 8v4',
+      'M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z',
+    ],
+  },
   /** An "i" in a circle: more about a setting. */
   info: {
     paths: ['M12 16v-4', 'M12 8h.01'],

@@ -35,6 +35,8 @@ import { BoardSheetWindows } from '../board/board-sheet-windows';
 import { SketchWindow } from '../board/sketch-window';
 import { SketchOptionsDialog } from '../board/sketch-options-dialog';
 import type { SketchOptions } from '../board/sketch-options';
+import { BoardSiteNoticeAnnouncer, BoardSiteNotices } from '../board/board-site-notices';
+import { SiteNotices } from '../core/site-notices';
 import { JoinNotices, PcGiven } from '../board/join-notices';
 import { CreatureClashDialog } from '../board/creature-clash-dialog';
 import { CreatureSaving } from '../board/creature-saving';
@@ -137,6 +139,8 @@ interface SheetSource {
     CreatureClashDialog,
     TurnNotice,
     SafetyCardNotices,
+    BoardSiteNotices,
+    BoardSiteNoticeAnnouncer,
     ClockStrip,
     ErrorBanner,
     MapTabs,
@@ -399,11 +403,13 @@ interface SheetSource {
           store.stayingError() ||
           (store.isGm() && discord.stoppedNotice()) ||
           (store.isGm() && store.newPlayers().length) ||
-          turnNotice()
+          turnNotice() ||
+          siteNotices.onBoard().length
         ) {
           <!--
             At the top of the part of the board in sight, what must be dealt with: a safety card first, what went
-            wrong, Discord posts that stopped, who joined, a player's turn. The notices of what was just done come below
+            wrong, Discord posts that stopped, who joined, a player's turn, and last what the admins
+            tell everybody, so that End turn does not move when that comes. The notices of what was just done come below
             it (see ui/notices).
           -->
           <div class="board-top" #boardTop>
@@ -449,8 +455,10 @@ interface SheetSource {
                 (endTurn)="combatCommands.next(notice.entryId)"
               />
             }
+            <app-board-site-notices />
           </div>
         }
+        <app-board-site-notice-announcer />
         <!-- The clocks on the board, at the bottom left of the part of it in sight. -->
         <app-clock-strip
           class="clock-strip"
@@ -754,6 +762,8 @@ interface SheetSource {
 })
 export class BoardPage implements BoardView {
   protected readonly store = inject(BoardStore);
+  /** What the admins tell everybody: those for the board stand last in the row at its top. */
+  protected readonly siteNotices = inject(SiteNotices);
   protected readonly campaignCommands = inject(CampaignCommands);
   protected readonly mapCommands = inject(MapCommands);
   protected readonly noteCommands = inject(NoteCommands);
