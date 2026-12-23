@@ -259,6 +259,23 @@ class StairsTakenTests {
         }
 
         @Test
+        void norByAnEndTheGmHasHiddenSince_butByOneThatWasHiddenAlready() {
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+            tag(top, "Top", false, null, "A");
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            tag(top, "Top", true, null, "A");
+            undo.restore(player, sessionId, new RestoreCommand(undoId));
+
+            tag(top, "Top", false, null, "A");
+            UUID toHidden = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, toHidden);
+            undo.restore(player, sessionId, new RestoreCommand(toHidden));
+            assertThat(token(pc).x()).isEqualTo(GROUND);
+        }
+
+        @Test
         void norPastAWallPutBetweenItAndTheOtherEnd() {
             pc("Ragnar", FIRST, Y, null); // so it arrives beside the top
             UUID undoId = UUID.randomUUID();

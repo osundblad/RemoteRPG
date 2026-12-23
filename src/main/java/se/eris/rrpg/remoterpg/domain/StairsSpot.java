@@ -162,29 +162,31 @@ public final class StairsSpot {
     }
 
     /**
-     * Where the stairs are open: where the way is walked. When only the middle of the object is known, which may be
-     * inside the pillar of a spiral, or a wall runs over the spot, it is the nearest spot of them that a token can
-     * leave, with room for it, if there is one. It is the same for every token, whatever its size and the grid, so that
-     * it tells which side of the walls near them the stairs are on.
+     * Where the stairs are open: where the way is walked, also with a wall or a closed door over that spot, which shuts
+     * them. When only the middle of the object is known, and the stairs' own walls shut it in as the pillar of a spiral
+     * does, it is the nearest spot of the stairs that a token can leave, if there is one with no other wall between. It
+     * is the same for every token, whatever its size and the grid, so that it tells which side of the walls near them
+     * the stairs are on.
      */
     private static @NonNull BoardPoint open(MapObject stairs, StairsWay way, BoardPoint walked, Walls near) {
-        if (keepsItsSpot(stairs, way) && !WallStop.onAny(near.stopping(), walked)) {
+        List<Segment> own = near.own();
+        if (own.isEmpty() || keepsItsSpot(stairs, way)) {
             return walked;
         }
-        List<Segment> own = near.own();
+        Set<Segment> theirs = new HashSet<>(own);
+        List<Segment> others = near.stopping().stream().filter(wall -> !theirs.contains(wall)).toList();
         int[] stepsLeft = stepsAmong(own);
+        double far = STEPS * STEP;
         List<BoardPoint> shutIn = new ArrayList<>();
         List<BoardPoint> spots = spots(walked, GridShape.SQUARES, TokenSnap.FREE, 1, UnaryOperator.identity());
-        double far = STEPS * STEP;
-        // Beside where it is walked only with room for a token: stairs may reach a little past the walls round them
-        for (BoardPoint spot : spots.stream().filter(spot -> spot.equals(walked) || coversWithRoom(stairs, spot))
+        for (BoardPoint spot : spots.stream().filter(spot -> spot.equals(walked) || isWellWithin(stairs, spot))
                 .limit(MAX_LOOKS).toList()) {
-            // On a wall it could not leave; in plain sight of a spot with no way off, it has none either
-            if (WallStop.onAny(near.stopping(), spot)
+            // On a wall of theirs it could not leave; in plain sight of a spot with no way off, it has none either
+            if (WallStop.onAny(own, spot) || !WallStop.isClear(List.of(walked, spot), others, null)
                     || shutIn.stream().anyMatch(other -> WallStop.isClear(List.of(other, spot), own, null))) {
                 continue;
             }
-            if (own.isEmpty() || leads(spot, null, own, stepsLeft, _ -> true,
+            if (leads(spot, null, own, stepsLeft, _ -> true,
                     to -> Math.abs(to.x() - spot.x()) >= far || Math.abs(to.y() - spot.y()) >= far
                             || !covers(stairs, to))) {
                 return spot;
@@ -194,18 +196,13 @@ public final class StairsSpot {
         return walked;
     }
 
-    /** Whether the point is on the object, a step in from its edge. */
-    private static boolean coversWithRoom(MapObject object, BoardPoint at) {
+    /** Whether the point is a step in from the edge of the circle, or ellipse, that fills the object, as a spiral does. */
+    private static boolean isWellWithin(MapObject object, BoardPoint at) {
         double[] on = ObjectFrame.of(object).toObject(at.x(), at.y());
-        double across = on[0] * object.getWidth() * SQUARE;
-        double down = on[1] * object.getHeight() * SQUARE;
-        double halfWidth = object.getWidth() * SQUARE / 2 - STEP + 1e-6;
-        double halfHeight = object.getHeight() * SQUARE / 2 - STEP + 1e-6;
-        if (halfWidth <= 0 || halfHeight <= 0) {
-            return false;
-        }
-        return object.isRound() ? Math.hypot(across / halfWidth, down / halfHeight) <= 1
-                : Math.abs(across) <= halfWidth && Math.abs(down) <= halfHeight;
+        double halfWidth = object.getWidth() * SQUARE / 2 - STEP;
+        double halfHeight = object.getHeight() * SQUARE / 2 - STEP;
+        return halfWidth > 0 && halfHeight > 0 && Math.hypot(on[0] * object.getWidth() * SQUARE / halfWidth,
+                on[1] * object.getHeight() * SQUARE / halfHeight) <= 1 + 1e-9;
     }
 
     /** How many steps a search among these walls may take, to count down. */

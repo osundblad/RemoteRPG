@@ -159,9 +159,11 @@ public class UndoStash {
 
     /**
      * A token that took stairs: which, to which other end, where the two lay, where it stood and where it arrived.
+     *
+     * @param endSeen whether the players saw the other end then
      */
     record StairsTaken(UUID tokenId, UUID stairsId, ObjectFrame stairsAt, StairsWay way, UUID endId, ObjectFrame endAt,
-                       BoardPoint from, BoardPoint to) {
+                       boolean endSeen, BoardPoint from, BoardPoint to) {
     }
 
     /** An end of stairs the GM made: the way and tag the object got, and whether it was made for them. */

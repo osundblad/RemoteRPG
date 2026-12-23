@@ -298,6 +298,65 @@ class StairsSpotTests {
         }
     }
 
+    /** A door across the middle of a flight: closed, nobody gets past it by the stairs, whichever way they are turned. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 90, 180, 270})
+    void aWallOverWhereTheyAreWalkedShutsThem(int turned) {
+        MapObject flight = stairs(0, 0, 1, 2);
+        flight.setRotation(turned);
+        boolean upright = turned % 180 == 0;
+        Segment door = upright ? new Segment(-300, 0, 300, 0) : new Segment(0, -300, 0, 300);
+        for (Stairs.Way way : List.of(new Stairs.Way("A"), new Stairs.Way("A", 0.0, 0.0))) {
+            flight.setStairs(new Stairs(way, null));
+            for (int side : new int[]{-30, 30}) {
+                BoardPoint beside = upright ? new BoardPoint(0, side) : new BoardPoint(side, 0);
+                assertThat(StairsSpot.isWithinReach(flight, StairsWay.UP, beside, ofTheRoom(List.of(door)), null))
+                        .isFalse();
+            }
+            for (TokenSnap snap : TokenSnap.values()) {
+                assertThat(arrival(flight, StairsWay.UP, snap, 1, ofTheRoom(List.of(door)))).as("%s", snap)
+                        .isEqualTo(new BoardPoint(0, 0));
+            }
+        }
+    }
+
+    /** The middle on the inner line of a thick wall: the token does not come out beyond its outer one. */
+    @Test
+    void aThickWallIsNotPassedFromItsInnerFace() {
+        List<Segment> thick = List.of(new Segment(0, -700, 0, 700), new Segment(-14, -700, -14, 700));
+
+        assertThat(arrival(stairs(0, 0, 2, 2), StairsWay.UP, TokenSnap.FREE, 1, ofTheRoom(thick)).x())
+                .isGreaterThan(-14);
+    }
+
+    /** A spiral that keeps no spot: from its pillar the nearest spot on this side of the room's wall. */
+    @Test
+    void outOfThePillarIsNeverPastAWallOfTheRoom() {
+        List<Segment> pillar = ring(0, 0, 52.5);
+        List<Segment> walls = new ArrayList<>(pillar);
+        walls.add(new Segment(-60, -700, -60, 700));
+        StairsSpot.Walls round = new StairsSpot.Walls(walls, pillar);
+        MapObject spiral = stairs(0, 0, 3, 3);
+
+        for (TokenSnap snap : TokenSnap.values()) {
+            assertThat(arrival(spiral, StairsWay.UP, snap, 1, round).x()).as("%s", snap).isGreaterThan(-60);
+        }
+        assertThat(StairsSpot.isWithinReach(spiral, StairsWay.UP, new BoardPoint(-80, 0), round, null)).isFalse();
+        assertThat(StairsSpot.isWithinReach(spiral, StairsWay.UP, new BoardPoint(70, 0), round, null)).isTrue();
+    }
+
+    /** A spiral closed all round has no way in, not even by the corners of its square outside the ring. */
+    @ParameterizedTest
+    @ValueSource(doubles = {1.5, 2, 2.5, 3, 3.5, 4, 5})
+    void aSpiralClosedAllRoundIsNotOpenAtItsCorners(double across) {
+        List<Segment> walls = new ArrayList<>(ring(0, 0, 10.5));
+        walls.addAll(ring(0, 0, across * 35));
+        double corner = across * 35 - 2;
+
+        assertThat(StairsSpot.isWithinReach(stairs(0, 0, across, across), StairsWay.UP,
+                new BoardPoint(-corner, -corner), own(walls), null)).isFalse();
+    }
+
     /** Of a pillar's walls only those that belong to the stairs count as theirs, and a door in it never does. */
     @Test
     void onlyTheWallsThatBelongToTheStairsAreTheirOwn() {

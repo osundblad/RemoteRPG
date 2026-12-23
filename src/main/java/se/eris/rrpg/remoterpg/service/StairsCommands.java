@@ -125,7 +125,7 @@ public class StairsCommands {
         put(actor, map, token, to);
         undo.keepStairsTaken(cmd.undoId(), actor, sessionId, mapId,
                 new UndoStash.StairsTaken(token.getId(), stairs.getId(), ObjectFrame.of(stairs), cmd.way(),
-                        end.getId(), ObjectFrame.of(end), from, to));
+                        end.getId(), ObjectFrame.of(end), playersSee(end), from, to));
         return BoardEvent.stairsTaken(mapId, tokenCache.dto(token), new StairsTakenDto(cmd.way(),
                 actor.participantId(), playersSee(end) ? null : end.getId()), knew);
     }
@@ -152,8 +152,9 @@ public class StairsCommands {
     }
 
     /**
-     * Whether the players still see the stairs a token took, both ends are where they were and still lead to each other,
-     * and no wall has come between the token and either end where walls stop the players' tokens.
+     * Whether the players still see the stairs a token took (and the other end, if they did then), both ends are where
+     * they were and still lead to each other, and no wall has come between the token and either end where walls stop
+     * the players' tokens.
      */
     private boolean areStillOpen(UndoStash.StairsTaken taken, GameMap map) {
         List<Wall> onMap = map.isWallsStopTokens() ? walls.findByMapIdOrderByCreatedAt(map.getId()) : List.of();
@@ -164,6 +165,7 @@ public class StairsCommands {
                 .map(stairs -> tags.otherEnd(stairs, taken.way()))
                 .filter(end -> end.object().getId().equals(taken.endId())
                         && ObjectFrame.of(end.object()).equals(taken.endAt())
+                        && (!taken.endSeen() || playersSee(end.object()))
                         && StairsSpot.isWithinReach(end.object(), end.way(), taken.to(),
                                 StairsSpot.Walls.of(onMap, end.object()), null)).isPresent();
     }
