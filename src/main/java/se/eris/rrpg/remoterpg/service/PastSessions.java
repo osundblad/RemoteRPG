@@ -89,9 +89,13 @@ public class PastSessions {
         Instant since = now.minus(keep);
         List<Happened> happened = new ArrayList<>();
         List<Happened> all = new ArrayList<>();
+        List<Instant> shown = new ArrayList<>();
         rolls.marks(sessionId, since).forEach(m -> {
             Happened roll = new Happened(m.at(), false);
             all.add(roll);
+            if (!m.hidden()) {
+                shown.add(m.at());
+            }
             if (!m.hidden() || actor.isGm() || !m.gmsOwn() && actor.participantId().equals(m.participantId())) {
                 happened.add(roll);
             }
@@ -110,8 +114,13 @@ public class PastSessions {
                 .sorted(Comparator.comparing(Handout::getCreatedAt).reversed())
                 .toList();
         List<Whole> gms = wholes(plannedSessions, all, fought);
+        RecapDates dates = new RecapDates(gms, shown);
         return PastSessionGroups.group(plannedSessions, happened).stream()
-                .map(g -> dto(g, whole(g, gms), recaps))
+                .map(g -> {
+                    Whole whole = whole(g, gms);
+                    Instant playersStart = !actor.isGm() ? g.start() : whole == null ? null : dates.seen(whole);
+                    return dto(g, whole, playersStart, recaps);
+                })
                 .toList();
     }
 
@@ -154,10 +163,22 @@ public class PastSessions {
     /**
      * What a recap of the GM's past session with {@code start} in it (its start, or what this gave before) is dated by,
      * which its readers get: the planned start, or else when the first thing all players saw of it happened. {@code
-     * start} itself when they saw nothing of it, or there is no such session.
+     * start} itself when they saw nothing of it, or there is no such session: kept so, a recap stays on the GM's
+     * session, and players get another time for it ({@link #recapDates}).
      */
     @Transactional(readOnly = true)
     public Instant recapDate(UUID sessionId, Instant start) {
+        RecapDates dates = recapDates(sessionId);
+        Instant seen = dates.seen(start);
+        return seen == null ? start : seen;
+    }
+
+    /**
+     * When the players had each of the campaign's past sessions, for dating its recaps as they get them, read once for
+     * all of them: {@link RecapDates#seen}.
+     */
+    @Transactional(readOnly = true)
+    public @NonNull RecapDates recapDates(UUID sessionId) {
         Instant now = Instant.now();
         Instant since = now.minus(keep);
         List<Happened> all = new ArrayList<>();
@@ -170,20 +191,50 @@ public class PastSessions {
         });
         List<FightLogRepository.Fight> fought = fights.fights(sessionId, since);
         fought.forEach(f -> all.add(new Happened(f.startedAt(), true)));
-        List<Whole> gms = wholes(plannedSince(sessionId, since, now), all, fought);
-        // Dated before by a fight first seen later, maybe within the next session: that fight's own comes first
-        Whole whole = gms.stream().filter(g -> g.firstSeen().contains(start)).findFirst()
-                .or(() -> gms.stream().filter(g -> holds(g.group(), start)).findFirst()).orElse(null);
-        if (whole == null) {
-            return start;
-        }
-        return whole.group().planned() != null ? whole.group().start()
-                : Stream.concat(shown.stream().filter(at -> holds(whole.group(), at)), whole.firstSeen().stream())
-                        .min(Comparator.naturalOrder()).orElse(start);
+        return new RecapDates(wholes(plannedSince(sessionId, since, now), all, fought), shown);
     }
 
-    /** The viewer's past session, with the latest recap of it or of the {@code whole} session it is part of. */
-    private static @NonNull PastSessionDto dto(Group group, @Nullable Whole whole, List<Handout> recaps) {
+    /**
+     * The campaign's past sessions as the GM has them, and when what all players saw of them happened: what tells
+     * which of them a recap is of, and what it is dated by for the players.
+     */
+    public static final class RecapDates {
+
+        private final List<Whole> gms;
+        private final List<Instant> shown;
+
+        private RecapDates(List<Whole> gms, List<Instant> shown) {
+            this.gms = gms;
+            this.shown = shown;
+        }
+
+        /**
+         * What the players have of when the GM's past session with {@code start} in it (its start, or what {@link
+         * PastSessions#recapDate} gave before) was: the planned start, or else when the first thing all players saw of
+         * it happened. Null when they saw nothing of it, or there is no such session (any more): its time is the GM's
+         * alone then.
+         */
+        public @Nullable Instant seen(Instant start) {
+            // Dated before by a fight first seen later, maybe within the next session: that fight's own comes first
+            Whole whole = gms.stream().filter(g -> g.firstSeen().contains(start)).findFirst()
+                    .or(() -> gms.stream().filter(g -> holds(g.group(), start)).findFirst()).orElse(null);
+            return whole == null ? null : seen(whole);
+        }
+
+        /** What the players have of when the GM's past session was (see {@link #seen(Instant)}). */
+        private @Nullable Instant seen(Whole whole) {
+            return whole.group().planned() != null ? whole.group().start()
+                    : Stream.concat(shown.stream().filter(at -> holds(whole.group(), at)), whole.firstSeen().stream())
+                            .min(Comparator.naturalOrder()).orElse(null);
+        }
+    }
+
+    /**
+     * The viewer's past session, with the latest recap of it or of the {@code whole} session it is part of, and when the
+     * players had it ({@code playersStart}).
+     */
+    private static @NonNull PastSessionDto dto(Group group, @Nullable Whole whole, @Nullable Instant playersStart,
+                                               List<Handout> recaps) {
         UUID recap = recaps.stream()
                 .filter(h -> holds(group, h.getRecapOf()) || whole != null && whole.holds(h.getRecapOf()))
                 .map(Handout::getId)
@@ -193,7 +244,7 @@ public class PastSessions {
                 group.planned() == null ? null : group.planned().note(),
                 happened.isEmpty() ? null : happened.getFirst().at(),
                 happened.isEmpty() ? null : happened.getLast().at(),
-                (int) group.rolls(), (int) group.fights(), recap);
+                (int) group.rolls(), (int) group.fights(), recap, playersStart);
     }
 
     /**

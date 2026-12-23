@@ -107,3 +107,27 @@ test("the campaign.json read is the folder's own plain file, not a link", () => 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a folder that is a link is not read, though a folder it is in may be one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'tidy-'));
+  try {
+    const real = join(root, 'real');
+    mkdirSync(join(real, 'images'), { recursive: true });
+    writeFileSync(join(real, 'campaign.json'), '{}');
+    const file = 'images/14806e1a-64c2-429d-bc5d-91875ee9358f.webp';
+    writeFileSync(join(real, file), 'picture');
+    symlinkSync(real, join(root, 'campaign'));
+    assert.throws(() => campaignJsonIn(join(root, 'campaign')), /the folder is a link/);
+    assert.throws(() => pictureIn(join(root, 'campaign'), { file }), /the folder is a link/);
+    assert.throws(() => campaignJsonIn(join(root, 'campaign') + '/'), /the folder is a link/);
+    assert.throws(() => campaignJsonIn(join(root, 'campaign') + '//'), /the folder is a link/);
+
+    symlinkSync(root, join(root, 'above'));
+    assert.equal(
+      campaignJsonIn(join(root, 'above', 'real')),
+      join(root, 'above', 'real', 'campaign.json'),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

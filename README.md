@@ -80,8 +80,8 @@ uses [Testcontainers at development time](https://docs.spring.io/spring-boot/ref
 
 Testcontainers has been configured to use the following Docker images:
 
-* [`postgres:18-alpine`](https://hub.docker.com/_/postgres) for the development server, the same major version as
-  production (`docker-compose.yaml`)
+* [`postgres:18-alpine`](https://hub.docker.com/_/postgres) for the development server, pinned to the digest
+  production uses (`docker-compose.yaml`)
 * [`postgres:latest`](https://hub.docker.com/_/postgres) for the tests
 
 
@@ -116,7 +116,9 @@ The development backend listens on this machine only (`127.0.0.1`, the `loopback
 `TestRemoteRpgApplication` adds; Angular's server proxies to it on localhost), and so does its database container
 (published on `127.0.0.1` alone, `DevContainersConfiguration`): other devices on the network reach neither it nor
 the development data. The container is named `rrpg-dev-postgres`, and Docker makes no second one of that name. A
-database container made otherwise (before these rules, by another branch) is not used again, and the backend refuses
+stopped one is started again only when it is as the backend makes it (the pinned image, the data volume, nothing more
+allowed than Postgres needs). A database container made otherwise (before these rules, with another image digest after
+an update of production's, by another branch) is not used again, and the backend refuses
 to start while it runs, naming it: stop every development backend, then `docker rm -f` the container it names (the one
 `docker ps -a --filter volume=rrpg-dev-db` lists, never one picked by its image, which stage and the tests use too),
 and the next start makes a new one on the same volume, with the data kept. To try the app from another device on

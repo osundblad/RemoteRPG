@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Roll, RollResult } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
+import { NoticeService } from '../../ui/notices';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { describeParts, DicePanel, rollTime } from './dice-panel';
 
@@ -582,6 +583,19 @@ describe('DicePanel', () => {
 
       custom(el)[0].click();
       expect(requests).toEqual([{ notation: 'd20 d20', hidden: false, forPcs: false }]);
+    });
+
+    it('refuses dice with emoji as a button, saying why', () => {
+      const { fixture, el, field } = setup([], true);
+      const notices = TestBed.inject(NoticeService);
+      const add = el.querySelector<HTMLButtonElement>('button[aria-label="Add as a dice button"]')!;
+      field.value = "'\u{1F6E1}\u{FE0F}' d20";
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      add.click();
+      fixture.detectChanges();
+      expect(custom(el)).toEqual([]);
+      expect(notices.notices().map((n) => n.text)).toEqual(["Dice buttons can't have emoji."]);
     });
 
     it('removes a button clicked while the erase key is held', () => {

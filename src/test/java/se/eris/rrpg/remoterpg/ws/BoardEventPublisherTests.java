@@ -2,18 +2,23 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.HandoutDto;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.DiscordChanged;
 import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.PlayersFightBehind;
 import se.eris.rrpg.remoterpg.service.PlayersFights;
 import se.eris.rrpg.remoterpg.service.ShownDrags;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
@@ -21,6 +26,7 @@ import se.eris.rrpg.remoterpg.service.RulesUpdate;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.LinkedHashSet;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.messaging.simp.user.SimpUser;
@@ -234,6 +240,24 @@ class BoardEventPublisherTests {
         publisher.publishRules(campaign, RulesUpdate.withWounds(rules, List.of(), List.of()));
 
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), rules);
+        verifyNoMoreInteractions(template);
+    }
+
+    @Test
+    void aBoardLoadedWithAnOlderFightHasThePlayersSentTheFightNow_whenItIsNotWhatTheyHave() {
+        UUID campaign = UUID.randomUUID();
+        UUID map = UUID.randomUUID();
+        CombatDto now = new CombatDto(Combat.Stage.RUNNING, null, List.of(), null, false);
+        CombatTracker combats = mock(CombatTracker.class);
+        when(combats.playersFight(map)).thenReturn(Optional.of(now));
+        PlayersFights fights = new PlayersFights(combats, mock(ApplicationEventPublisher.class));
+        BoardEventPublisher publisher = new BoardEventPublisher(template, filter, mock(FogService.class),
+                mock(DragSnapshots.class), discord, users, fights, new ShownDrags());
+
+        publisher.onPlayersFightBehind(new PlayersFightBehind(campaign, map));
+        publisher.onPlayersFightBehind(new PlayersFightBehind(campaign, map));
+
+        verify(template).convertAndSend(BoardEventPublisher.playersTopic(campaign), BoardEvent.combatUpdated(map, now));
         verifyNoMoreInteractions(template);
     }
 }

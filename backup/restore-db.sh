@@ -62,6 +62,11 @@ table() {
 # A swap cut short (stopped between shutting the databases and renaming them) leaves them refusing connections: load,
 # check and swap open RemoteRPG's databases again first, so that putting a database back after it works as ever.
 reopen() {
+    shut=$(echo "select string_agg(datname, ' ' order by datname) from pg_database where not datallowconn
+                 and (datname in ('$LIVE', '$STAGING') or datname like '${LIVE}\_before\_%');" | q postgres) || exit 1
+    if [ -z "$shut" ]; then return 0; fi
+    # Said, so that a database shut on purpose is not opened without a word
+    echo "Opening again what a restore cut short left refusing connections: $shut" >&2
     q postgres >/dev/null <<SQL
 do \$\$ declare found name; begin
     for found in select datname from pg_database where not datallowconn and (datname in ('$LIVE', '$STAGING')
@@ -210,9 +215,18 @@ load() {
           create database $STAGING;" | q postgres
     # The role makes its tables in the database, which is not its own
     echo "grant create on schema public to $RESTORER;" | q "$STAGING"
-    # Signed in as the role itself. One transaction, so a damaged file leaves nothing half restored behind.
-    if ! PGUSER="$RESTORER" PGPASSWORD="$password" pg_restore -d "$STAGING" --no-owner --no-acl --single-transaction \
-            --exit-on-error "$1"; then
+    # Signed in as the role itself. One transaction, so a damaged file leaves nothing half restored behind. pg_restore
+    # reads what the backup holds, so it runs as the image's postgres user, with nothing in its environment but what it
+    # needs, and the file opened here on its standard input: a fault in it cannot read the superuser's password from
+    # this script's environment (root's), nor anything else it holds. What it may keep is kept by unsetting the rest,
+    # not by naming it on a command line, which anybody on the host can read (ps) while it runs.
+    if ! PGUSER="$RESTORER" PGPASSWORD="$password" su postgres -s /bin/sh -c 'for name in $(env | sed -n "s/=.*//p"); do
+                case $name in
+                    PATH | PGHOST | PGPORT | PGOPTIONS | PGUSER | PGPASSWORD) ;;
+                    *) unset "$name" 2>/dev/null ;;
+                esac
+            done
+            exec pg_restore -d "$1" --no-owner --no-acl --single-transaction --exit-on-error' sh "$STAGING" <"$1"; then
         discard
         die "The backup could not be restored, so nothing changed"
     fi
@@ -338,7 +352,13 @@ alter database $1 rename to $LIVE;
 alter database $LIVE with allow_connections true;
 commit;
 SQL
-        reopen || true
+        (reopen) || true
+        # The renames may have been made with only Postgres's answer lost: then the swap went through
+        if ! exists "$1" && exists "$LIVE"; then
+            echo "Postgres did not answer the end of the swap, but it went through" >&2
+            if [ -n "$had_live" ]; then echo "$kept"; fi
+            return 0
+        fi
         die "The swap did not go through, so nothing changed"
     fi
     if [ -n "$had_live" ]; then echo "$kept"; fi

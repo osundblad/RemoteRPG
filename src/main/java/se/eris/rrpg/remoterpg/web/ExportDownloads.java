@@ -28,7 +28,9 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.function.LongSupplier;
@@ -231,12 +233,30 @@ public class ExportDownloads extends PacedDownloads {
     }
 
     /**
-     * A server process as the names of its archives give it: its id and when it started (to the millisecond), so that
-     * a process started later with the same id (a container started again) is told apart; just its id when its start
-     * cannot be told.
+     * A server process as the names of its archives give it: its id and when it started, so that a process started
+     * later with the same id (a container started again) is told apart; just its id when its start cannot be told. On
+     * Linux the start is the clock ticks from the boot to it ({@code /proc/<id>/stat}), which a step of the clock does
+     * not change, where the JDK's start time is worked out from the boot time, which it does (a running server's
+     * archives would then read as left behind); elsewhere the start time to the millisecond.
      */
     static String processOf(ProcessHandle process) {
-        return process.pid() + process.info().startInstant().map(start -> "-" + start.toEpochMilli()).orElse("");
+        Optional<Long> start;
+        try {
+            start = Optional.of(ticksAtStart(Files.readString(Path.of("/proc", Long.toString(process.pid()), "stat"))));
+        } catch (IOException | RuntimeException noProcFiles) {
+            start = process.info().startInstant().map(Instant::toEpochMilli);
+        }
+        return process.pid() + start.map(at -> "-" + at).orElse("");
+    }
+
+    /**
+     * The start of a process in clock ticks from the boot, from its {@code /proc/<id>/stat} line: the 22nd field,
+     * counted after the name in brackets, which may hold spaces and brackets of its own.
+     */
+    static long ticksAtStart(String stat) {
+        String[] fields = stat.substring(stat.lastIndexOf(')') + 2).split(" ");
+        // The fields after the name start with the third, the state
+        return Long.parseLong(fields[22 - 3]);
     }
 
     /**

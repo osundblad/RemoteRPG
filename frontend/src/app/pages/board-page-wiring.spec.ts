@@ -413,6 +413,7 @@ describe('BoardPage wiring', () => {
       rolls: 0,
       fights: 0,
       recapId: null,
+      playersStart: '2026-12-20T18:00:00Z',
     };
     const { fixture, root, socket, child } = await setup({
       list: () => of([past]),

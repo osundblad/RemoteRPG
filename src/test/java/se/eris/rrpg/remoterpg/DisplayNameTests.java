@@ -1,10 +1,16 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
@@ -18,6 +24,8 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.DisplayNameKeyCheck;
+import se.eris.rrpg.remoterpg.service.DisplayNames;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.Account;
@@ -53,6 +61,12 @@ class DisplayNameTests {
     CampaignOrder order;
     @Autowired
     CountedSql.Counter sql;
+    @Autowired
+    DisplayNameKeyCheck keyCheck;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    PlatformTransactionManager transactions;
 
     private static String tag() {
         return UUID.randomUUID().toString().substring(0, 8);
@@ -319,5 +333,36 @@ class DisplayNameTests {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "   ", null), null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    /**
+     * A stored key that is not what the name makes now (as a JDK with another Unicode version would leave it) is
+     * found at startup and logged with the user's id, never their name; nothing is changed.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aStoredKeyThatIsNotWhatTheNameMakesIsReportedByTheUsersId(CapturedOutput output) {
+        String name = "Radagast " + tag();
+        AppUser user = signIn(name);
+        storeKey(user, "stale " + tag());
+        try {
+            assertThat(keyCheck.staleKeys()).containsExactly(user.getId());
+
+            keyCheck.checkStoredKeys();
+
+            assertThat(output.getAll().lines().filter(line -> line.contains("Stored display name keys")))
+                    .singleElement().asString().contains("WARN").contains(": 1, users [" + user.getId() + "]")
+                    .doesNotContain(name);
+            assertThat(repository.findById(user.getId()).orElseThrow().getDisplayNameKey()).startsWith("stale ");
+        } finally {
+            storeKey(user, DisplayNames.key(name));
+        }
+        assertThat(keyCheck.staleKeys()).isEmpty();
+    }
+
+    /** Stores the key with the user's name, as the database would keep it, whatever the name makes. */
+    private void storeKey(AppUser user, String key) {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> jdbc.update(
+                "UPDATE app_user SET display_name_key = ? WHERE id = ?", key, user.getId()));
     }
 }

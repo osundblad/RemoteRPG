@@ -172,6 +172,22 @@ class RequestsInFlightTests {
         await().atMost(Duration.ofSeconds(5)).until(() -> handled.get() == 6);
     }
 
+    /** Every open page asks for the notices each minute, without a session: others at its address do not matter. */
+    @Test
+    void readingTheNoticesIsNotCounted_anythingElseThereIs() throws Exception {
+        String address = "203.0.113.4";
+        holding(from(null, address, "/api/sessions/join"));
+        holding(from(null, address, "/api/sessions/join"));
+        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(send(from(null, address, "/api/notices")).getStatus()).isEqualTo(200);
+        assertThat(send(from(new MockHttpSession(), address, "/api/notices")).getStatus()).isEqualTo(200);
+        assertThat(send(from(null, address, "/api/notices/x")).getStatus()).isEqualTo(429);
+        MockHttpServletRequest post = from(null, address, "/api/notices");
+        post.setMethod("POST");
+        assertThat(send(post).getStatus()).isEqualTo(429);
+    }
+
     @Test
     void aCallerIsForgottenOnceTheirRequestsHaveEnded() throws Exception {
         MockHttpSession browser = new MockHttpSession();

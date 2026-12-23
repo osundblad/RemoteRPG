@@ -146,14 +146,16 @@ public class DiceRolls {
      * kept with it from then on: false for a roll from a sheet, named after its token. What shows beside the shield
      * there holds no emoji, as a name does not ({@link DisplayNames#withoutEmoji}): the roll's label, what was rolled
      * (whose parts can be named in quotes, as anything), what came of it (the parts' names, a formula's text, the
-     * level of a test), the PCs' rolls, and the token's name on a roll from a sheet, so that none passes for it.
+     * level of a test), the PCs' rolls and names (a roll for every PC, a fight's rolls), and the token's name on a roll
+     * from a sheet, so that none passes for it.
      */
     private RollDto stamped(RollDto line) {
         String label = line.label() == null ? "" : DisplayNames.withoutEmoji(line.label());
         String name = line.namedAfterItsMaker() ? line.name() : DisplayNames.withoutEmoji(line.name());
         String notation = line.notation() == null ? null : DisplayNames.withoutEmoji(line.notation());
         List<RollDto.PcRoll> pcs = line.pcs() == null ? null : line.pcs().stream()
-                .map(pc -> new RollDto.PcRoll(pc.tokenId(), pc.name(), withoutEmoji(pc.results()))).toList();
+                .map(pc -> new RollDto.PcRoll(pc.tokenId(), tokenName(pc.name()), withoutEmoji(pc.results())))
+                .toList();
         return line.stamped(name.isEmpty() ? UNNAMED_TOKEN : name, notation, withoutEmoji(line.results()), pcs,
                 label.isEmpty() ? null : label, line.namedAfterItsMaker() && isAdmin(line.participantId()));
     }
@@ -170,6 +172,18 @@ public class DiceRolls {
                 .toList(), roll.total(), roll.success(), orNone(withoutEmoji(roll.text())),
                 orNone(withoutEmoji(roll.level()))))
                 .toList();
+    }
+
+    /** A token's name on a line of its own, without emoji; {@link #UNNAMED_TOKEN} when nothing else is left. */
+    private static @NonNull String tokenName(@Nullable String name) {
+        String shown = DisplayNames.withoutEmoji(name);
+        return shown.isEmpty() ? UNNAMED_TOKEN : shown;
+    }
+
+    /** The PCs a line is about, their names {@linkplain #tokenName without emoji}. */
+    private static @Nullable List<RollDto.PcRoll> namedWithoutEmoji(@Nullable List<RollDto.PcRoll> pcs) {
+        return pcs == null ? null : pcs.stream()
+                .map(pc -> new RollDto.PcRoll(pc.tokenId(), tokenName(pc.name()), pc.results())).toList();
     }
 
     private static @Nullable String orNone(@Nullable String text) {
@@ -236,8 +250,9 @@ public class DiceRolls {
      * it tells of is saved; the line as it is now. When the log's last line is one with the same {@code key} (not
      * null) that the same participant added less than {@link #NOTE_JOIN} ago, and that is not undone, the change goes
      * on that line instead: {@code text} is given how much there was before the first of them, rather than before this
-     * one ({@code from}), and the line keeps its id. What the line says holds no emoji (the names of tokens and clocks
-     * in it), as nothing beside the shield of an admin's line does ({@link #stamped}).
+     * one ({@code from}), and the line keeps its id but takes whether its person is an admin now. What the line says
+     * holds no emoji (the names of tokens and clocks in it), nor do the names of the PCs it is about (a rest's), as
+     * nothing beside the shield of an admin's line does ({@link #stamped}).
      *
      * @param said what the line says, from how much there was before to how much there is after
      */
@@ -262,15 +277,16 @@ public class DiceRolls {
                     && previous.participantId().equals(noted.participantId())
                     && Duration.between(last.at(), now).compareTo(NOTE_JOIN) < 0) {
                 start = last.from();
-                line = withNote(previous, text.apply(start, to), false);
+                // The line is written again, with whether its person is an admin now: they may have been unmade since
+                line = withNote(previous, text.apply(start, to), false, admin);
                 log.removeLast();
                 log.addLast(line);
                 joinable.put(sessionId, new Joinable(line.id(), key, last.from(), now));
                 joined = true;
             } else {
                 line = new RollDto(noted.id() == null ? UUID.randomUUID() : noted.id(), noted.participantId(), name,
-                        "", List.of(), noted.hidden(), now, noted.pcs(), false, null, noted.tokenId(),
-                        text.apply(from, to), false, admin);
+                        "", List.of(), noted.hidden(), now, namedWithoutEmoji(noted.pcs()), false, null,
+                        noted.tokenId(), text.apply(from, to), false, admin);
                 add(log, line);
                 if (key == null) {
                     joinable.remove(sessionId);
@@ -336,9 +352,14 @@ public class DiceRolls {
     }
 
     private static @NonNull RollDto withNote(RollDto line, String note, boolean undone) {
+        return withNote(line, note, undone, line.admin());
+    }
+
+    /** The line saying {@code note}, struck through when {@code undone}, with whether its person is an admin. */
+    private static @NonNull RollDto withNote(RollDto line, String note, boolean undone, boolean admin) {
         return new RollDto(line.id(), line.participantId(), line.name(), line.notation(), line.results(),
                 line.hidden(), line.at(), line.pcs(), line.preview(), line.label(), line.tokenId(), note, undone,
-                line.admin());
+                admin);
     }
 
     /** The log's last line, while another change can go on it (see {@link #note}): how much there was before it. */

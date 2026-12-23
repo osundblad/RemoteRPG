@@ -47,9 +47,14 @@ export function sessionRow(session: PastSession, now: Date, zone: string): strin
   return parts.join(' · ');
 }
 
-/** What a recap of the session is called at first: "Recap of Sun 20 Dec". */
+/**
+ * What a recap of the session is called at first: "Recap of Sun 20 Dec", by the day the players had it; only "Recap"
+ * when they saw nothing of it, for the GM's day is not theirs to know.
+ */
 export function recapTitle(session: PastSession, now: Date, zone: string): string {
-  return `Recap of ${dayName(new Date(session.start), zone, now)}`;
+  return session.playersStart
+    ? `Recap of ${dayName(new Date(session.playersStart), zone, now)}`
+    : 'Recap';
 }
 
 /** A fight's heading: "Fight on Crypt level 1 · rounds 1–4", the map named only as the view allows. */
@@ -148,17 +153,9 @@ export function rollText(roll: Roll): string {
   return `${roll.name}: ${label}${roll.notation} = ${outcome}${roll.hidden ? ' (hidden)' : ''}`;
 }
 
-/**
- * When the session was by what the log's `entries` hold, for the heading of a copy: "Sun 20 Dec, 19:02–22:40". One with
- * nothing in it says its planned start, or else only the day: when it began is then something the copy leaves out.
- */
-function entriesWhen(
-  session: PastSession,
-  entries: readonly LogEntry[],
-  now: Date,
-  zone: string,
-): string {
-  const times = entries
+/** The times of what the log's `entries` hold, the earliest first: theirs, and those of the rolls in fights. */
+function entryTimes(entries: readonly LogEntry[]): string[] {
+  return entries
     .flatMap((e) => [
       e.at,
       ...(e.kind === 'fight'
@@ -166,8 +163,22 @@ function entriesWhen(
         : []),
     ])
     .sort();
+}
+
+/**
+ * When the session was by what the log's `entries` hold, for the heading of a copy: "Sun 20 Dec, 19:02–22:40". One with
+ * nothing in it says its planned start, or else nothing: the day of what the copy leaves out is not the readers' to
+ * know.
+ */
+function entriesWhen(
+  session: PastSession,
+  entries: readonly LogEntry[],
+  now: Date,
+  zone: string,
+): string {
+  const times = entryTimes(entries);
   if (!times.length && !session.planned) {
-    return dayName(new Date(session.start), zone, now);
+    return '';
   }
   return sessionWhen(
     { ...session, firstAt: times[0] ?? null, lastAt: times.at(-1) ?? null },
@@ -191,7 +202,7 @@ export function logMarkdown(
   const title = [campaign.trim(), entriesWhen(session, entries, now, zone), session.note?.trim()]
     .filter((part) => !!part)
     .join(' · ');
-  const lines = [`## ${title}`, ''];
+  const lines = [`## ${title || 'Log'}`, ''];
   for (const entry of entries) {
     if (entry.kind === 'roll') {
       lines.push(`- ${time(entry.at)} ${rollText(entry.roll)}`);
@@ -208,13 +219,26 @@ export function logMarkdown(
   return lines.join('\n') + '\n';
 }
 
-/** The name of a session's downloaded log: the campaign and the day, "The Haunted Keep 2026-12-20.md". */
-export function logFileName(campaign: string, session: PastSession, zone: string): string {
+/**
+ * The name of a session's downloaded log: the campaign and the day of the first of the `entries` it holds, "The Haunted
+ * Keep 2026-12-20.md"; with none, the day of its planned start, or else no day (as {@link logMarkdown} heads it).
+ */
+export function logFileName(
+  campaign: string,
+  session: PastSession,
+  entries: readonly LogEntry[],
+  zone: string,
+): string {
+  const first = entryTimes(entries)[0] ?? (session.planned ? session.start : null);
+  const name = safeFileName(campaign, 'Campaign');
+  if (!first) {
+    return `${name}.md`;
+  }
   const day = new Intl.DateTimeFormat('en-CA', {
     timeZone: zone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(new Date(session.firstAt ?? session.start));
-  return `${safeFileName(campaign, 'Campaign')} ${day}.md`;
+  }).format(new Date(first));
+  return `${name} ${day}.md`;
 }

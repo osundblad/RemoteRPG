@@ -123,6 +123,48 @@ class AdminMarkTests {
     }
 
     /**
+     * A change joined to the line before ({@link DiceRolls#NOTE_JOIN}) writes that line again with whether its person
+     * is an admin now, not when the line was first written: one unmade in between loses the shield.
+     */
+    @Test
+    void aNoteJoinedToTheLineBeforeTakesTheShieldAsItIsNow() {
+        RollDto first = dice.note(sessionId, new DiceRolls.Noted(admin.participantId(), null, false), "bennies", 1, 2,
+                (from, to) -> "Keeper · Bennies " + from + " → " + to).roll();
+        AppUser account = users.findById(adminUser).orElseThrow();
+        account.setAdmin(false);
+        users.save(account);
+
+        RollDto joined = dice.note(sessionId, new DiceRolls.Noted(admin.participantId(), null, false), "bennies", 2,
+                3, (from, to) -> "Keeper · Bennies " + from + " → " + to).roll();
+
+        assertThat(first.admin()).isTrue();
+        assertThat(joined.id()).isEqualTo(first.id());
+        assertThat(joined.note()).isEqualTo("Keeper · Bennies 1 → 3");
+        assertThat(joined.admin()).isFalse();
+        assertThat(keptLine(first.id()).admin()).isFalse();
+    }
+
+    /**
+     * The PCs' names on their lines of their own lose their emoji, as other names in the log do: a fight's rolls and
+     * a rest's line. A name of nothing but emoji shows as a token.
+     */
+    @Test
+    void thePcsNamesOnTheirOwnLinesLoseTheirEmoji() {
+        List<RollDto.PcRoll> pcs = List.of(
+                new RollDto.PcRoll(UUID.randomUUID(), "Brom \uD83D\uDEE1\uFE0F", List.of()),
+                new RollDto.PcRoll(UUID.randomUUID(), "\u2714", List.of()));
+        RollDto fight = dice.log(sessionId, new RollDto(UUID.randomUUID(), admin.participantId(), "Keeper " + tag,
+                "Initiative", List.of(), false, Instant.now(), pcs, false, null));
+        RollDto rest = dice.note(sessionId, new DiceRolls.Noted(null, admin.participantId(), null, false, pcs), null,
+                0, 0, (from, to) -> "Short rest").roll();
+
+        assertThat(fight.pcs()).extracting(RollDto.PcRoll::name).containsExactly("Brom", "Token");
+        assertThat(keptLine(fight.id()).pcs()).extracting(RollDto.PcRoll::name).containsExactly("Brom", "Token");
+        assertThat(rest.pcs()).extracting(RollDto.PcRoll::name).containsExactly("Brom", "Token");
+        assertThat(keptLine(rest.id()).pcs()).extracting(RollDto.PcRoll::name).containsExactly("Brom", "Token");
+    }
+
+    /**
      * What sits beside the shield in the dice log holds no emoji, as a name does not: a roll's label, which follows
      * the name, and the token's name on a roll from a sheet, which stands where a person's name does.
      */

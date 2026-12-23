@@ -1,7 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { SafeHtml } from '@angular/platform-browser';
 import { describe, expect, it } from 'vitest';
-import { MarkdownPipe, markdownHtml, NOTICE_SANITIZE, noticeWords } from './markdown.pipe';
+import {
+  MARKDOWN_SANITIZE,
+  MarkdownPipe,
+  markdownHtml,
+  NOTICE_SANITIZE,
+  noticeWords,
+} from './markdown.pipe';
 
 /** The HTML the pipe produces, as the browser would render it. */
 function render(markdown: string): HTMLElement {
@@ -118,5 +124,22 @@ describe("an admin's notice", () => {
     expect(noticeWords('**Restart** at 18:00 &\n[more](https://example.com)\n\n- one\n- two')).toBe(
       'Restart at 18:00 & more one two',
     );
+  });
+});
+
+describe.each([
+  ['descriptions and notes', MARKDOWN_SANITIZE],
+  ["an admin's notice", NOTICE_SANITIZE],
+])('the attributes kept in %s', (_, allowed) => {
+  it('are the listed ones only, so a link is read out as it is shown', () => {
+    const div = document.createElement('div');
+    div.innerHTML = markdownHtml(
+      '<a href="https://example.com" aria-label="Terms of use" aria-hidden="true" data-id="x">map</a>',
+      allowed,
+    );
+
+    const link = div.querySelector('a')!;
+    expect(link.textContent).toBe('map');
+    expect(link.getAttributeNames().sort()).toEqual(['href', 'rel', 'target']);
   });
 });

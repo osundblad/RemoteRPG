@@ -20,7 +20,10 @@ export interface Handout {
   players: string[] | null;
   /** When it was last revealed or opened for the players (ISO time); null when it never was. */
   shownAt: string | null;
-  /** For a recap of a past session: when that session started (ISO time); null (or missing) for another handout. */
+  /**
+   * For a recap of a past session: when that session started (ISO time), for players when they first saw something of
+   * it, or else when the recap was shown to them; null (or missing) for another handout.
+   */
   recapOf?: string | null;
   /** GM, for a recap: whether its text is posted in Discord when it is first shown to every player. */
   discordPost?: boolean;

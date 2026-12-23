@@ -104,7 +104,9 @@ public class TimeKeeper {
     /**
      * Saves how the campaign keeps its in-game time (GM): whether it does, whether the players see it, and the lengths
      * of a round, a turn and each rest. What the time is now is not changed by this; only when it is kept the first time
-     * it starts at {@code settings.now()} (Day 1 at 08:00 when null).
+     * it starts at {@code settings.now()} (Day 1 at 08:00 when null). A time no longer kept drops what waited for hidden
+     * maps to be shown: as rounds and turns move nothing while the time is not kept, it never passes, also when the time
+     * is kept again before such a map is shown.
      *
      * @return the settings changed event
      * @throws org.springframework.web.server.ResponseStatusException 400 for a length out of bounds
@@ -119,7 +121,8 @@ public class TimeKeeper {
         if (now == null && settings.kept()) {
             now = settings.now() == null ? DEFAULT_START : settings.now();
         }
-        session.setTime(checked(settings.withNow(now).withWaiting(session.getTime().waiting())));
+        Map<UUID, Long> waiting = settings.kept() ? session.getTime().waiting() : Map.of();
+        session.setTime(checked(settings.withNow(now).withWaiting(waiting)));
         return BoardEvent.settingsChanged(BoardSettings.settingsOf(session));
     }
 

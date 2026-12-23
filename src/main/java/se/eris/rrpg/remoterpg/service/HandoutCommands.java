@@ -140,7 +140,7 @@ public class HandoutCommands {
         if (firstShown) {
             recapShown(sessionId, handout);
         }
-        HandoutDto shown = HandoutDto.from(handout).redacted();
+        HandoutDto shown = forPlayers(handout);
         List<Private> privately = readers(handout).stream()
                 .map(p -> new Private(p, BoardEvent.handoutOpened(shown, null)))
                 .toList();
@@ -197,10 +197,32 @@ public class HandoutCommands {
         if (actor.isGm() && !asPlayers) {
             return all.stream().map(HandoutDto::from).toList();
         }
-        return all.stream()
+        List<Handout> theirs = all.stream()
                 .filter(h -> actor.isGm() ? h.isRevealed() && h.isToAll() : h.isFor(actor.participantId()))
-                .map(h -> HandoutDto.from(h).redacted())
                 .toList();
+        PastSessions.RecapDates dates = theirs.stream().anyMatch(Handout::isRecap)
+                ? pastSessions.recapDates(sessionId) : null;
+        return theirs.stream().map(h -> forPlayers(h, dates)).toList();
+    }
+
+    /** The handout as the players get it (see {@link #forPlayers(Handout, PastSessions.RecapDates)}). */
+    private @NonNull HandoutDto forPlayers(Handout handout) {
+        return forPlayers(handout, handout.isRecap() ? pastSessions.recapDates(handout.getSessionId()) : null);
+    }
+
+    /**
+     * The handout as the players get it: without what is the GM's, and a recap dated by what the players saw of its
+     * session, by the campaign's {@code dates} (which a handout that is no recap does without). A recap of a session
+     * they saw nothing of, or one older than the logs, is dated by when it was shown to them: also one that still has
+     * the GM's start, from before recaps were dated by what the players saw, or from while they had seen nothing yet.
+     */
+    private static @NonNull HandoutDto forPlayers(Handout handout, PastSessions.@Nullable RecapDates dates) {
+        if (!handout.isRecap() || dates == null) {
+            return HandoutDto.from(handout).redacted(null);
+        }
+        Instant seen = dates.seen(handout.getRecapOf());
+        Instant shown = handout.getShownAt() != null ? handout.getShownAt() : handout.getCreatedAt();
+        return HandoutDto.from(handout).redacted(seen != null ? seen : shown);
     }
 
     /**
@@ -209,9 +231,11 @@ public class HandoutCommands {
      */
     BoardEvent changed(Handout handout, Set<UUID> before) {
         Set<UUID> after = readers(handout);
-        HandoutDto shown = HandoutDto.from(handout).redacted();
         List<Private> privately = new ArrayList<>();
-        after.forEach(p -> privately.add(new Private(p, BoardEvent.handoutUpdated(shown, null))));
+        if (!after.isEmpty()) {
+            HandoutDto shown = forPlayers(handout);
+            after.forEach(p -> privately.add(new Private(p, BoardEvent.handoutUpdated(shown, null))));
+        }
         before.stream().filter(p -> !after.contains(p))
                 .forEach(p -> privately.add(new Private(p, BoardEvent.handoutRemoved(handout.getId(), null))));
         return BoardEvent.handoutUpdated(HandoutDto.from(handout), privately);
