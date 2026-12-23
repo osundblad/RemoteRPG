@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { imageFileOf, pictureIn, renamedFileOf } from './files.mjs';
+import { campaignJsonIn, imageFileOf, pictureIn, renamedFileOf } from './files.mjs';
 
 test('a picture of the campaign is images/<uuid>.<extension>', () => {
   for (const file of [
@@ -86,5 +86,24 @@ test('a picture keeps the ids it had, and an id that is no UUID cannot take it o
       () => renamedFileOf({ file: FILE }, new Map([[ID, planted]])),
       /Not a picture of the campaign/,
     );
+  }
+});
+
+test("the campaign.json read is the folder's own plain file, not a link", () => {
+  const { root, folder } = campaignFolder();
+  try {
+    writeFileSync(join(folder, 'campaign.json'), '{}');
+    assert.equal(campaignJsonIn(folder), join(folder, 'campaign.json'));
+
+    rmSync(join(folder, 'campaign.json'));
+    writeFileSync(join(root, 'elsewhere.json'), '{"images":[],"maps":[]}');
+    symlinkSync(join(root, 'elsewhere.json'), join(folder, 'campaign.json'));
+    assert.throws(() => campaignJsonIn(folder), /campaign.json is a link/);
+
+    rmSync(join(folder, 'campaign.json'));
+    mkdirSync(join(folder, 'campaign.json'));
+    assert.throws(() => campaignJsonIn(folder), /Not a file of the campaign/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

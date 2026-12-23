@@ -16,26 +16,39 @@ export function imageFileOf(image) {
   return image.file;
 }
 
+/** A file in the folder, to read: a plain file there, not a link, and inside the folder however it is reached. */
+function plainFileIn(folder, name, what) {
+  const path = join(folder, name);
+  if (lstatSync(path).isSymbolicLink()) {
+    throw new Error(`Not a file of the campaign: its ${what} is a link (${name})`);
+  }
+  if (!lstatSync(path).isFile() || !realpathSync(path).startsWith(realpathSync(folder) + sep)) {
+    throw new Error(`Not a file of the campaign: ${name}`);
+  }
+  return path;
+}
+
+/** The folder's campaign.json, to read: a plain file in it, not a link (which unzipping keeps). */
+export function campaignJsonIn(folder) {
+  return plainFileIn(folder, 'campaign.json', 'campaign.json');
+}
+
 /**
  * The picture's file in the folder, to read: a plain file there, neither it nor its images folder a link (which
  * unzipping keeps, and reading would follow anywhere), and inside the folder however it is reached.
  */
 export function pictureIn(folder, image) {
-  const path = join(folder, imageFileOf(image));
-  for (const [what, link] of [
-    ['images folder', join(folder, 'images')],
-    ['picture', path],
-  ]) {
-    if (lstatSync(link).isSymbolicLink()) {
-      throw new Error(
-        `Not a picture of the campaign: its ${what} is a link (${imageFileOf(image)})`,
-      );
-    }
+  const file = imageFileOf(image);
+  if (lstatSync(join(folder, 'images')).isSymbolicLink()) {
+    throw new Error(`Not a picture of the campaign: its images folder is a link (${file})`);
   }
-  if (!lstatSync(path).isFile() || !realpathSync(path).startsWith(realpathSync(folder) + sep)) {
-    throw new Error(`Not a picture of the campaign: ${imageFileOf(image)}`);
+  try {
+    return plainFileIn(folder, file, 'picture');
+  } catch (error) {
+    throw new Error(
+      error.message.replace('Not a file of the campaign', 'Not a picture of the campaign'),
+    );
   }
-  return path;
 }
 
 /**

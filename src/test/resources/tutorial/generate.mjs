@@ -28,7 +28,7 @@ import {
   PRACTICE_PICTURES,
   practicePictures,
 } from './practice.mjs';
-import { pictureIn, renamedFileOf } from './files.mjs';
+import { campaignJsonIn, pictureIn, renamedFileOf } from './files.mjs';
 
 const { chromium, request } = createRequire(`${process.cwd()}/package.json`)('playwright');
 
@@ -129,7 +129,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
  * and the campaign keeps its dates; the JSON is laid out the same way every time.
  */
 function tidy(folder, campaignDir) {
-  const fresh = JSON.parse(readFileSync(join(folder, 'campaign.json'), 'utf8'));
+  const fresh = JSON.parse(readFileSync(campaignJsonIn(folder), 'utf8'));
   const oldFile = join(campaignDir, 'campaign.json');
   const old = existsSync(oldFile) ? JSON.parse(readFileSync(oldFile, 'utf8')) : null;
   /** The fresh ids of things that were here before, and the ids they had. */
