@@ -6,6 +6,8 @@ logging:
     org.springframework.web.servlet.resource.ResourceHandlerUtils: error
     # A sign-in started with a provider there is none of (a warning; any other failure to start one is an error):
     org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter: error
+    # An Accept header that is none, on a path nothing is served at (a warning):
+    org.springframework.boot.webmvc.autoconfigure.WelcomePageHandlerMapping: error
     # More languages asked for than Tomcat reads (information):
     org.apache.catalina.connector.Request: warn
 spring:

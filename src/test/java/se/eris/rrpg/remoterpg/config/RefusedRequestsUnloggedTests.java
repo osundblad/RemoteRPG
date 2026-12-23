@@ -24,6 +24,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.socket.server.HandshakeFailureException;
 
 import java.io.IOException;
 import java.util.List;
@@ -54,6 +55,7 @@ class RefusedRequestsUnloggedTests {
                 Arguments.of(400, new InvalidParameterException(SENT)),
                 Arguments.of(413, new InvalidParameterException(SENT, 413)),
                 Arguments.of(400, new MultipartException(SENT)),
+                Arguments.of(400, new HandshakeFailureException(SENT, new IllegalArgumentException(SENT))),
                 Arguments.of(413, new MaxUploadSizeExceededException(1)));
     }
 
@@ -89,6 +91,13 @@ class RefusedRequestsUnloggedTests {
                 new MockHttpServletResponse(), null, upload)).isNull();
         assertThat(new RefusedRequestsUnlogged().resolveException(new MockHttpServletRequest(),
                 new MockHttpServletResponse(), null, new InvalidParameterException(full))).isNull();
+    }
+
+    @Test
+    void aHandshakeTheServerFailedIsNotTakenForARefusal() {
+        assertThat(new RefusedRequestsUnlogged().resolveException(new MockHttpServletRequest(),
+                new MockHttpServletResponse(), null, new HandshakeFailureException("failed", new IOException())))
+                .isNull();
     }
 
     static Stream<Arguments> failures() {

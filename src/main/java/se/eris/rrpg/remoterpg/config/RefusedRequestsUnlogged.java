@@ -13,6 +13,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver;
+import org.springframework.web.socket.server.HandshakeFailureException;
 import se.eris.rrpg.remoterpg.web.ServerFault;
 
 import java.io.IOException;
@@ -26,10 +27,10 @@ import java.nio.charset.StandardCharsets;
  * the request; with this class's logger at debug, the log has the reason too, and with it what was sent, which can be
  * an invite's code or a calendar's key.
  * <p>
- * Two that Spring leaves unanswered are refused here as well, since Tomcat would log them with their stack trace: a
- * parameter that cannot be decoded, and an upload that cannot be read as parts (read before there is a handler, so
- * ApiErrors never hears of it). One that failed on the server's side, on a full disk say, is left to Tomcat, which
- * answers 500 and logs it (see {@link ServerFault}).
+ * Three that Spring leaves unanswered are refused here as well, since Tomcat would log them with their stack trace: a
+ * parameter that cannot be decoded, a WebSocket's handshake with a header that cannot be read, and an upload that
+ * cannot be read as parts (read before there is a handler, so ApiErrors never hears of it). One that failed on the
+ * server's side, on a full disk say, is left to Tomcat, which answers 500 and logs it (see {@link ServerFault}).
  */
 class RefusedRequestsUnlogged extends DefaultHandlerExceptionResolver {
 
@@ -42,7 +43,16 @@ class RefusedRequestsUnlogged extends DefaultHandlerExceptionResolver {
         if (e instanceof MultipartException && !(e instanceof ErrorResponse) && !ServerFault.in(e)) {
             return refuse(response, HttpStatus.BAD_REQUEST.value(), "The upload could not be read");
         }
+        if (malformedHandshake(e)) {
+            return refuse(response, HttpStatus.BAD_REQUEST.value(), "The WebSocket handshake could not be read");
+        }
         return super.doResolveException(request, response, handler, e);
+    }
+
+    /** A header of a WebSocket's handshake that could not be parsed: an Origin that is no address, say. */
+    private static boolean malformedHandshake(Exception e) {
+        return e instanceof HandshakeFailureException && (e.getCause() instanceof IllegalArgumentException
+                || e.getCause() instanceof IndexOutOfBoundsException);
     }
 
     /** Answers at once, without an error dispatch, which would read the parameters or the upload again. */
@@ -72,6 +82,7 @@ class RefusedRequestsUnlogged extends DefaultHandlerExceptionResolver {
         return switch (e) {
             case ErrorResponse answer -> answer.getStatusCode().is4xxClientError();
             case HttpMessageNotReadableException _, InvalidParameterException _, MultipartException _ -> true;
+            case HandshakeFailureException _ -> malformedHandshake(e);
             case ConversionNotSupportedException _ -> false;
             case TypeMismatchException _ -> true;
             default -> false;

@@ -85,6 +85,13 @@ class RefusedRequestsHttpTests {
     }
 
     @Test
+    void anAcceptHeaderThatIsNoneLeavesNoLine(CapturedOutput output) throws Exception {
+        get("/no-such-page", "Accept", "x");
+
+        assertThat(output.getAll()).doesNotContain("Received invalid Accept header");
+    }
+
+    @Test
     void manyLanguagesLeaveNoLine(CapturedOutput output) throws Exception {
         get("/api/calendar.ics?key=none", "Accept-Language", String.join(",", Collections.nCopies(11, "en")));
 
