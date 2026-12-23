@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   AccountDeletionPreview,
   AdminSession,
+  AdminSiteNotice,
   AdminTrashedCampaign,
   AdminUser,
   BackupDestination,
@@ -16,6 +17,7 @@ import {
   ImageType,
   PicturesSummary,
   SessionInfo,
+  SiteNoticeChange,
   UserStatus,
 } from './models';
 import { tabQuery } from './api-urls';
@@ -43,9 +45,28 @@ export class AdminApiService {
     return this.http.get<AdminUser[]>('/api/admin/users');
   }
 
-  /** Admin: puts up the notice at the top of the home page, or takes it down (empty); the notice as shown. */
-  setNotice(text: string): Observable<{ text: string | null }> {
-    return this.http.put<{ text: string | null }>('/api/admin/notice', { text });
+  /** Admin: the notices up at the top of the home page, with their times, in the order they are shown. */
+  siteNotices(): Observable<AdminSiteNotice[]> {
+    return this.http.get<AdminSiteNotice[]>('/api/admin/notices');
+  }
+
+  /** Admin: puts up a notice; refused when three are up. */
+  putUpNotice(notice: SiteNoticeChange): Observable<AdminSiteNotice> {
+    return this.http.post<AdminSiteNotice>('/api/admin/notices', notice);
+  }
+
+  /** Admin: changes a notice that is up; a 404 once it was taken down. */
+  changeNotice(id: string, notice: SiteNoticeChange): Observable<AdminSiteNotice> {
+    return this.http.put<AdminSiteNotice>(`/api/admin/notices/${id}`, notice);
+  }
+
+  takeDownNotice(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/notices/${id}`);
+  }
+
+  /** Admin: puts a notice just taken down back up, as it was. */
+  putBackNotice(id: string): Observable<void> {
+    return this.http.post<void>(`/api/admin/notices/${id}/put-back`, null);
   }
 
   /** Admin: what deleting the user's account would take with it. */

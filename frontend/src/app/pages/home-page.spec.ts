@@ -9,7 +9,14 @@ import { provideApi } from '../../testing/api';
 import { plannedSession, schedule } from '../../testing/schedule';
 
 import { AuthService } from '../core/auth.service';
-import { AuthStatus, SessionInfo, SignInProvider, TrashedCampaign } from '../core/models';
+import {
+  AuthStatus,
+  SessionInfo,
+  SignInProvider,
+  SiteNotice,
+  TrashedCampaign,
+} from '../core/models';
+import { SiteNotices } from '../core/site-notices';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
@@ -396,24 +403,57 @@ describe('HomePage links', () => {
   });
 });
 
-describe('HomePage notice', () => {
-  it("shows the admins' notice at the top, keeping its lines", async () => {
-    const el = await render({
-      loginRequired: true,
-      canHost: false,
-      email: null,
-      notice: 'Down tonight.\nBack at ten.',
+describe('HomePage notices', () => {
+  const answer = (notices: SiteNotice[]) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(notices))),
+    );
+  afterEach(() => vi.unstubAllGlobals());
+  const visitor = { loginRequired: true, canHost: false, email: null };
+
+  it("shows the admins' notices above the form to join, the most severe first as they come", async () => {
+    answer([
+      { id: 'w', level: 'WARNING', text: 'Restart at **18:00**' },
+      { id: 'i', level: 'INFO', text: 'Hex maps' },
+    ]);
+    const el = await render(visitor);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelectorAll('app-site-notice-card')).toHaveLength(2);
     });
 
-    const notice = el.querySelector('.banner.site-notice');
-    expect(notice?.textContent).toBe('Down tonight.\nBack at ten.');
-    expect(getComputedStyle(notice!).whiteSpace).toBe('pre-line');
+    const cards = [...el.querySelectorAll('app-site-notice-card')];
+    expect(cards.map((card) => card.classList.contains('warning'))).toEqual([true, false]);
+    expect(cards[0].querySelector('strong')?.textContent).toBe('18:00');
+    const region = el.querySelector('.site-notices')!;
+    expect(region.getAttribute('role')).toBe('status');
+    expect(
+      region.compareDocumentPosition(el.querySelector('form.join')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
-  it('shows none while there is none', async () => {
-    const el = await render({ loginRequired: true, canHost: false, email: null, notice: null });
+  it('keeps what is typed, and where, when a notice comes while the page is open', async () => {
+    answer([]);
+    const el = await render(visitor);
+    document.body.append(el);
+    const field = el.querySelector<HTMLInputElement>('form.join input')!;
+    field.focus();
+    field.value = 'ABC';
+    expect(el.querySelector('.site-notices.none')).not.toBeNull(); // there already, to be read out
 
-    expect(el.querySelector('.site-notice')).toBeNull();
+    answer([{ id: 'w', level: 'WARNING', text: 'Restart at 18:00' }]);
+    await TestBed.inject(SiteNotices).check(true);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('app-site-notice-card')).not.toBeNull();
+    });
+
+    expect(el.querySelector('form.join input')).toBe(field);
+    expect(field.value).toBe('ABC');
+    expect(document.activeElement).toBe(field);
+    el.remove();
   });
 });
 

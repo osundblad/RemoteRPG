@@ -58,6 +58,8 @@ import { HomeFooter } from './home/home-footer';
 import { TeaLink } from './home/tea-link';
 import { YourGames } from './home/your-games';
 import { NoticeService } from '../ui/notices';
+import { SiteNotices } from '../core/site-notices';
+import { SiteNoticeCard } from '../site-notices/site-notice-card';
 
 /** A way to sign in, as a link that starts it. */
 interface SignInOption {
@@ -81,6 +83,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
 @Component({
   selector: 'app-home-page',
   imports: [
+    SiteNoticeCard,
     NewCampaignTools,
     NgTemplateOutlet,
     RouterLink,
@@ -140,9 +143,20 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         </nav>
       </header>
 
-      @if (auth.status()?.notice; as notice) {
-        <p class="banner warning site-notice" role="status">{{ notice }}</p>
-      }
+      <!-- Always there, so that a notice that comes while the page is open is read out, politely. -->
+      <div
+        class="site-notices"
+        [class.none]="!siteNotices.notices().length"
+        role="status"
+        aria-atomic="false"
+      >
+        <!-- The cards load with the first notice, off the app's first download (the Markdown is most of it). -->
+        @defer (when siteNotices.notices().length) {
+          @for (notice of siteNotices.notices(); track notice.id) {
+            <app-site-notice-card [level]="notice.level" [text]="notice.text" />
+          }
+        }
+      </div>
       @if (error()) {
         <p class="banner error" role="alert">{{ error() }}</p>
       }
@@ -539,9 +553,14 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     .banner {
       margin: 0;
     }
-    /* The admins' notice keeps the lines it was written in. */
-    .site-notice {
-      white-space: pre-line;
+    /* The admins' notices, closer to each other than to what follows; without any, no room is left for them. */
+    .site-notices {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+    .site-notices.none {
+      margin-top: calc(-1 * var(--space-xl));
     }
     /* Last in the menu, under a rule: looked for when reporting a problem, so out of the way the rest of the time. */
     .version {
@@ -769,6 +788,8 @@ export class HomePage implements OnInit {
   protected readonly error = signal<string | null>(null);
   /** Why signing in or out, or opening a game of the list, failed: told in a notice. */
   private readonly notices = inject(NoticeService);
+  /** What the admins tell everybody, at the top of the page; kept up to date while it is open. */
+  protected readonly siteNotices = inject(SiteNotices);
   /** Who this browser was in the game with the entered join code, if it has been there before. */
   protected readonly returning = signal<RememberedParticipant | null>(null);
   /** Whether hosting needs a sign-in, whether this visitor may, and who is signed in. */
@@ -923,6 +944,7 @@ export class HomePage implements OnInit {
   }
 
   constructor() {
+    this.siteNotices.watch();
     // Games that could not be read are asked for again once the server answers who the visitor is (it may not have
     // been reachable at first): once for each answer, so a server that keeps refusing is not asked over and over.
     effect(() => {

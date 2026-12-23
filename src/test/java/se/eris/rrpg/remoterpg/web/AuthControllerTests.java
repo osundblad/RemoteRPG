@@ -17,7 +17,6 @@ import se.eris.rrpg.remoterpg.security.SignedInRequests;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.AppBuild;
-import se.eris.rrpg.remoterpg.service.SiteNotice;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ClientFrames;
 import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
@@ -54,11 +53,6 @@ class AuthControllerTests {
     }
 
     private static AuthController controller(boolean gate, SignInClients clients, String telegramToken) {
-        return controller(gate, clients, telegramToken, mock(SiteNotice.class));
-    }
-
-    private static AuthController controller(boolean gate, SignInClients clients, String telegramToken,
-                                             SiteNotice notice) {
         Users users = mock(Users.class);
         UserAccess access = new UserAccess(users, mock(ParticipantRepository.class));
         SignInLinking linking = new SignInLinking(access);
@@ -67,7 +61,7 @@ class AuthControllerTests {
                 new ClientFrames());
         return new AuthController(new RrpgAuthProperties(gate, List.of()), access,
                 new SignIns(users, linking, logins, sockets),
-                new TelegramLogin(telegramToken), linking, logins, sockets, notice,
+                new TelegramLogin(telegramToken), linking, logins, sockets,
                 clients, users, build(BUILD), new SignedInRequests());
     }
 
@@ -81,16 +75,6 @@ class AuthControllerTests {
     /** The status for a browser nobody is signed in on. */
     private static AuthStatus status(AuthController controller) {
         return controller.status(new MockHttpServletRequest());
-    }
-
-    @Test
-    void tellsEverybodyTheHomePagesNotice_withTheSignInGateOrWithout() {
-        SiteNotice notice = mock(SiteNotice.class);
-        when(notice.current()).thenReturn("Down on Friday evening");
-
-        assertThat(status(controller(true, clients(), "", notice)).notice()).isEqualTo("Down on Friday evening");
-        assertThat(status(controller(false, clients(), "", notice)).notice()).isEqualTo("Down on Friday evening");
-        assertThat(status(controller(true, clients(), "")).notice()).isNull();
     }
 
     @Test
