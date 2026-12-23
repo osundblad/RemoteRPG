@@ -143,6 +143,29 @@ public final class FogGrid {
         bits.or(other.bits);
     }
 
+    /** Whether {@code other} covers the same board with the same cells, and has the same ones set. */
+    public boolean sameAs(FogGrid other) {
+        return sameCells(other) && bits.equals(other.bits);
+    }
+
+    /**
+     * Whether this grid covers the same board with the same cells as {@code other}, and has every cell set that
+     * {@code other} has: what is explored once a PC has seen more, say.
+     */
+    public boolean covers(FogGrid other) {
+        if (!sameCells(other)) {
+            return false;
+        }
+        BitSet missing = (BitSet) other.bits.clone();
+        missing.andNot(bits);
+        return missing.isEmpty();
+    }
+
+    private boolean sameCells(FogGrid other) {
+        return originX == other.originX && originY == other.originY && cell == other.cell && cols == other.cols
+                && rows == other.rows;
+    }
+
     /** Whether the cell containing the world position is set; false outside the board. */
     public boolean at(double x, double y) {
         int col = (int) Math.floor((x - originX) / cell);

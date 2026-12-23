@@ -419,4 +419,42 @@ class FogGridTests {
         assertThat(grid.touches(new double[0])).isFalse();
         assertThat(grid.touches(new double[]{100, 2000, 200, 2000, 200, 2100})).isFalse();
     }
+
+    @Test
+    void aGridIsTheSameAsOneWithTheSameCellsSet_andCoversOneWithNoMoreSet() {
+        FogGrid room = FogGrid.empty(0, 0, 700, 700);
+        room.addPolygon(new double[]{140, 140, 280, 140, 280, 280, 140, 280}, 210, 210, 300);
+        FogGrid both = room.copy();
+        both.addPolygon(new double[]{420, 420, 560, 420, 560, 560, 420, 560}, 490, 490, 300);
+        FogGrid other = FogGrid.empty(0, 0, 700, 700);
+        other.addPolygon(new double[]{420, 420, 560, 420, 560, 560, 420, 560}, 490, 490, 300);
+
+        assertThat(room.sameAs(room.copy())).isTrue();
+        assertThat(room.sameAs(both)).isFalse();
+        assertThat(room.emptied().sameAs(FogGrid.empty(0, 0, 700, 700))).isTrue();
+
+        assertThat(both.covers(room)).isTrue();
+        assertThat(both.covers(other)).isTrue();
+        assertThat(both.covers(both.copy())).isTrue();
+        assertThat(room.covers(both)).isFalse();
+        assertThat(room.covers(other)).isFalse();
+        assertThat(room.covers(room.emptied())).isTrue();
+    }
+
+    /** The same bits mean other cells on a board that starts elsewhere or has other cells. */
+    @Test
+    void aGridOfAnotherBoardIsNeitherTheSameNorCovered() {
+        FogGrid grid = FogGrid.empty(0, 0, 700, 700);
+        grid.addPolygon(new double[]{140, 140, 280, 140, 280, 280, 140, 280}, 210, 210, 300);
+
+        for (FogGrid elsewhere : List.of(FogGrid.fromBytes(14, 0, 700, 700, grid.toBytes()),
+                FogGrid.fromBytes(0, -14, 700, 700, grid.toBytes()),
+                FogGrid.fromBytes(0, 0, 714, 700, grid.toBytes()),
+                FogGrid.fromBytes(0, 0, 700, 714, grid.toBytes()),
+                FogGrid.fromBytes(0, 0, 9000, 9000, grid.toBytes()))) {
+            assertThat(elsewhere.sameAs(grid)).isFalse();
+            assertThat(elsewhere.covers(grid)).isFalse();
+            assertThat(grid.covers(elsewhere)).isFalse();
+        }
+    }
 }
