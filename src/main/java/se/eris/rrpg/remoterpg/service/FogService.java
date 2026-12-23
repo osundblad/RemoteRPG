@@ -333,15 +333,16 @@ public class FogService {
      * The PC, put down where {@code token} says, went by the spots of {@code way}, none of its legs through a wall:
      * what it saw from along them is explored by the automatic recalculation that follows (see
      * {@link #autoRecalculate}), though not in view. Each way counts, also when the recalculations of several moves are
-     * merged. Nothing where ways are not explored (see {@link #exploresAlong}) or the way is only where it landed.
+     * merged, up to what the participant who moved it may have explored (see {@link PassedWays#BURST}). Nothing where
+     * ways are not explored (see {@link #exploresAlong}) or the way is only where it landed.
      */
-    void exploreAlong(GameMap map, Token token, List<BoardPoint> way) {
+    void exploreAlong(GameMap map, UUID participantId, Token token, List<BoardPoint> way) {
         if (way.size() < 2 || !exploresAlong(map, token)) {
             return;
         }
         UUID mapId = map.getId();
         TokenDto dto = tokenCache.dto(token);
-        state.afterCommit(() -> passed.add(mapId, dto, way));
+        state.afterCommit(() -> passed.add(mapId, participantId, dto, way));
     }
 
     /**
@@ -622,10 +623,12 @@ public class FogService {
                 .filter(token -> token.type() == TokenType.PC && token.visionRadius() > 0)
                 .map(token -> eye(token, map))
                 .toList();
+        List<Lamp> lamps = map.isDark() ? lamps(board.objects(), board.tokens()) : null;
         FogCalculator.Seen seen = FogCalculator.see(board.walls(), board.objects(), eyes,
-                map.isDark() ? lamps(board.objects(), board.tokens()) : null, visible, seenWalls);
+                lamps, visible, seenWalls);
         explored.or(visible);
-        ways.forEach(way -> explore(map, board, way, explored, seenWalls));
+        FogCalculator.explore(board.walls(), board.objects(), ways.stream().map(way -> walk(map, board, way)).toList(),
+                lamps, explored, seenWalls);
 
         Bitmaps now = new Bitmaps(visible.toBytes(), explored.toBytes(), seenWalls.toBytes(), seen.sight(),
                 seen.litSight());
@@ -639,21 +642,19 @@ public class FogService {
         publish(map, before, after, board);
     }
 
-    /** Adds what a PC saw along its way to what is explored and the walls looked at, by the lights as they are now. */
-    private static void explore(GameMap map, Board board, PassedWays.Way way, FogGrid explored, SeenWalls seenWalls) {
+    /** The PC on its way, with the light it carried then, as the lamp it carries now stands where it is now. */
+    private static FogCalculator.Walk walk(GameMap map, Board board, PassedWays.Way way) {
         TokenDto pc = way.token();
         FogCalculator.Eye eye = eye(pc, map);
         List<FogCalculator.Eye> eyes = way.spots().stream()
                 .map(p -> new FogCalculator.Eye(p.x(), p.y(), eye.radiusSquares(), eye.darkSquares())).toList();
-        if (!map.isDark()) {
-            FogCalculator.explore(board.walls(), board.objects(), eyes, null, null, explored, seenWalls);
-            return;
-        }
-        List<Lamp> standing = lamps(board.objects(),
-                board.tokens().stream().filter(token -> !token.id().equals(pc.id())).toList());
-        List<Lamp> carried = lamps(List.of(), List.of(pc));
-        FogCalculator.explore(board.walls(), board.objects(), eyes, standing,
-                carried.isEmpty() ? null : carried.getFirst(), explored, seenWalls);
+        List<TokenDto> now = board.tokens().stream().filter(token -> token.id().equals(pc.id())).toList();
+        return new FogCalculator.Walk(eyes, lampOf(List.of(pc)), lampOf(now));
+    }
+
+    private static @Nullable Lamp lampOf(List<TokenDto> token) {
+        List<Lamp> lamps = lamps(List.of(), token);
+        return lamps.isEmpty() ? null : lamps.getFirst();
     }
 
     /**

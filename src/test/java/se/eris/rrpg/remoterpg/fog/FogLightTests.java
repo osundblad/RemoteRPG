@@ -346,4 +346,33 @@ class FogLightTests {
         }
         return false;
     }
+
+    @Test
+    void waysGoneAreLitByEveryLampButTheOneThePcCarriesNow() {
+        lamp(10, 10, 2);
+        lamp(10, 10, 2); // another just like it
+        lamp(3, 10, 2);
+        eye(4, 10, 12, 0);
+
+        // The PC carries the lamp at (3, 10) where it stands now, and carried none on its way.
+        explore(new FogCalculator.Walk(eyes, null, lamps.get(2)));
+        assertThat(sees(3, 10)).isFalse();
+        assertThat(sees(10, 10)).isTrue();
+
+        // Only one of two lamps alike is left out, and only for the PC that carries it.
+        explore(new FogCalculator.Walk(eyes, null, lamps.getFirst()));
+        assertThat(sees(3, 10)).isTrue();
+        assertThat(sees(10, 10)).isTrue();
+
+        // What it carried goes with it.
+        lamps.clear();
+        explore(new FogCalculator.Walk(eyes, new Lamp(0, 0, 70, true), null));
+        assertThat(sees(4.5, 10)).isTrue();
+        assertThat(sees(6, 10)).isFalse();
+    }
+
+    private void explore(FogCalculator.Walk walk) {
+        visible = FogGrid.empty(0, 0, SIZE, SIZE);
+        FogCalculator.explore(walls, objects, List.of(walk), lamps, visible, SeenWalls.none());
+    }
 }

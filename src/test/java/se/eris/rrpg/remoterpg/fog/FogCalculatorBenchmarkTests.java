@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.fog;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -119,17 +120,54 @@ class FogCalculatorBenchmarkTests {
                     y + Math.sin(angle) * 400, WallKind.WALL)));
         }
         List<FogCalculator.Eye> eyes = new ArrayList<>();
-        for (int i = 0; i < 400; i++) {
+        for (int i = 0; i < 200; i++) {
             eyes.add(new FogCalculator.Eye(1_000 + 35 * i, SIZE / 2.0, VISION, 0));
         }
         FogGrid explored = FogGrid.empty(0, 0, SIZE, SIZE);
 
         long started = System.nanoTime();
-        assertTimeoutPreemptively(BUDGET, () -> FogCalculator.explore(walls, List.of(), eyes,
-                dark ? List.of() : null, dark ? new Lamp(0, 0, 700, true) : null, explored, SeenWalls.none()));
+        assertTimeoutPreemptively(BUDGET, () -> FogCalculator.explore(walls, List.of(),
+                List.of(new FogCalculator.Walk(eyes, dark ? new Lamp(0, 0, 700, true) : null, null)),
+                dark ? List.of() : null, explored, SeenWalls.none()));
         System.out.printf("Ways of %d spots, dark %s: %d ms%n", eyes.size(), dark,
                 (System.nanoTime() - started) / 1_000_000);
 
         assertThat(explored.at(8_000, SIZE / 2.0)).isTrue();
+    }
+
+    /** As many short ways as wait at once, each by a PC with a light of its own, or one long way, on a dense dark map. */
+    @ParameterizedTest
+    @CsvSource({"16, 2", "1, 200"})
+    void waysAmongManyLampsAreExploredWithinTheBudget(int ways, int spots) {
+        Random random = new Random(42);
+        List<WallDto> walls = new ArrayList<>();
+        for (int i = 0; i < WALLS; i++) {
+            double x = random.nextDouble() * 7_000;
+            double y = random.nextDouble() * 7_000;
+            double angle = random.nextDouble() * Math.PI;
+            walls.add(WallDto.from(new Wall(UUID.randomUUID(), UUID.randomUUID(), x, y, x + Math.cos(angle) * 200,
+                    y + Math.sin(angle) * 200, WallKind.WALL)));
+        }
+        List<Lamp> lamps = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            lamps.add(new Lamp(random.nextDouble() * 7_000, random.nextDouble() * 7_000, 6 * 70, true));
+        }
+        List<FogCalculator.Walk> walks = new ArrayList<>();
+        for (int way = 0; way < ways; way++) {
+            List<FogCalculator.Eye> eyes = new ArrayList<>();
+            for (int i = 0; i < spots; i++) {
+                eyes.add(new FogCalculator.Eye(500 + 15 * i, 500 + 180 * way, VISION, 6));
+            }
+            walks.add(new FogCalculator.Walk(eyes, lamps.get(way), lamps.get(way)));
+        }
+        FogGrid explored = FogGrid.empty(0, 0, 7_000, 7_000);
+
+        long started = System.nanoTime();
+        assertTimeoutPreemptively(BUDGET,
+                () -> FogCalculator.explore(walls, List.of(), walks, lamps, explored, SeenWalls.none()));
+        System.out.printf("%d ways of %d spots among %d lamps: %d ms%n", ways, spots, lamps.size(),
+                (System.nanoTime() - started) / 1_000_000);
+
+        assertThat(explored.at(505, 505)).isTrue();
     }
 }

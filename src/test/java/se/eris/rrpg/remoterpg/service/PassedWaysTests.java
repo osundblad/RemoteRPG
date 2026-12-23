@@ -5,6 +5,7 @@ import se.eris.rrpg.remoterpg.domain.BoardPoint;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -16,7 +17,9 @@ class PassedWaysTests {
     private static final BoardPoint CORNER = new BoardPoint(100, 0);
     private static final BoardPoint END = new BoardPoint(100, 100);
 
-    private final PassedWays passed = new PassedWays();
+    private final AtomicLong now = new AtomicLong(1_000_000);
+    private final PassedWays passed = new PassedWays(now::get);
+    private final UUID player = UUID.randomUUID();
     private final UUID map = UUID.randomUUID();
 
     @Test
@@ -54,14 +57,51 @@ class PassedWaysTests {
     @Test
     void theWaysOfAMapWaitUntilTaken_withRoomForSoManySpotsInAll() {
         List<BoardPoint> longWay = List.of(START, new BoardPoint(10_000_000, 0));
-        passed.add(map, null, List.of(START, CORNER, END));
-        passed.add(map, null, longWay);
-        passed.add(map, null, longWay); // no room left
+        passed.add(map, player, null, List.of(START, CORNER, END));
+        passed.add(map, player, null, longWay);
+        passed.add(map, player, null, longWay); // no room left
 
         assertThat(passed.take(UUID.randomUUID())).isEmpty();
         List<PassedWays.Way> ways = passed.take(map);
         assertThat(ways).hasSize(2);
-        assertThat(ways.stream().mapToInt(w -> w.spots().size()).sum()).isEqualTo(PassedWays.MAX_SPOTS);
+        assertThat(ways.stream().mapToInt(w -> PassedWays.WAY_COST + w.spots().size()).sum())
+                .isEqualTo(PassedWays.MAX_SPOTS);
         assertThat(passed.take(map)).isEmpty();
+    }
+
+    @Test
+    void eachWayTakesRoomBesidesItsSpots_soOnlySoManyShortOnesWait() {
+        for (int i = 0; i < 1_000; i++) {
+            passed.add(map, player, null, List.of(START, new BoardPoint(1, 0)));
+        }
+
+        assertThat(passed.take(map)).hasSize(PassedWays.MAX_SPOTS / (PassedWays.WAY_COST + 2));
+    }
+
+    @Test
+    void aParticipantsWaysAreExploredUpToSoMuch_andMoreAsTimeGoes_whateverTheOthersDo() {
+        List<BoardPoint> longWay = List.of(START, new BoardPoint(100_000, 0));
+        int spots = 0;
+        for (int i = 0; i < 100; i++) {
+            spots += costOf(player, longWay);
+        }
+        assertThat(spots).isEqualTo(PassedWays.BURST);
+        assertThat(costOf(player, List.of(START, CORNER))).isZero();
+        assertThat(costOf(UUID.randomUUID(), longWay)).isEqualTo(PassedWays.MAX_SPOTS);
+
+        now.addAndGet(1_000);
+        assertThat(costOf(player, longWay)).isEqualTo(PassedWays.EACH_SECOND);
+        assertThat(costOf(player, longWay)).isZero();
+        assertThat(passed.kept()).isEqualTo(2);
+
+        now.addAndGet(60_000);
+        assertThat(costOf(player, longWay)).isEqualTo(PassedWays.MAX_SPOTS);
+        assertThat(passed.kept()).isEqualTo(1); // the other owes nothing any more
+    }
+
+    /** What a way of the participant's counts as, taken at once so that others find room on the map. */
+    private int costOf(UUID participant, List<BoardPoint> way) {
+        passed.add(map, participant, null, way);
+        return passed.take(map).stream().mapToInt(w -> PassedWays.WAY_COST + w.spots().size()).sum();
     }
 }

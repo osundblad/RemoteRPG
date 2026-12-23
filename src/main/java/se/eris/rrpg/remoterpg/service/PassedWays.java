@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.LongSupplier;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -24,28 +25,72 @@ final class PassedWays {
 
     /**
      * How many spots at most wait on a map, over all the ways on it: each costs a PC's look round, all of them in the
-     * campaign's turn. Far more than a party moving at once goes by; a way there is no room for is looked along from
+     * campaign's turn. A hundred squares gone in all, more than a party moving at once goes; a way there is no room for is looked along from
      * fewer spots, and then from none, so only where the PC landed is explored.
      */
-    static final int MAX_SPOTS = 400;
+    static final int MAX_SPOTS = 200;
+
+    /**
+     * How many spots a way counts as besides its own: what is worked out for each way, however short, such as the light
+     * on a dark map without the PC's own. So many short ways take no longer than one long.
+     */
+    static final int WAY_COST = 10;
+
+    /**
+     * How many spots a participant's ways may count as at once, {@link #WAY_COST} included, and how many more each
+     * second after that: far more than anybody walks PCs, so that nobody keeps the campaign's turn busy by sending long
+     * ways over and over. Past it a move goes as before, but only where the PC landed is explored.
+     */
+    static final int BURST = 400;
+    static final int EACH_SECOND = 50;
+    private static final long SPOT_MS = 1_000 / EACH_SECOND;
 
     /** The PC as it was when it was put down, and the spots it looked round from on its way there. */
     record Way(TokenDto token, List<BoardPoint> spots) {
     }
 
     private final ConcurrentMap<UUID, List<Way>> waiting = new ConcurrentHashMap<>();
+    /** For each participant, when all the spots of their ways will have been paid back, each in {@link #SPOT_MS}. */
+    private final ConcurrentMap<UUID, Long> paidAt = new ConcurrentHashMap<>();
+    private final LongSupplier clock;
 
-    /** The PC went straight from each of these spots on the map to the next, and was put down at the last. */
-    void add(UUID mapId, TokenDto token, List<BoardPoint> way) {
+    PassedWays() {
+        this(System::currentTimeMillis);
+    }
+
+    PassedWays(LongSupplier clock) {
+        this.clock = clock;
+    }
+
+    /**
+     * The PC the participant moved went straight from each of these spots on the map to the next, and was put down at the
+     * last.
+     */
+    void add(UUID mapId, UUID participantId, TokenDto token, List<BoardPoint> way) {
         waiting.compute(mapId, (_, ways) -> {
             List<Way> all = ways == null ? new ArrayList<>() : ways;
-            int room = MAX_SPOTS - all.stream().mapToInt(w -> w.spots().size()).sum();
-            List<BoardPoint> spots = spotsAlong(way, room);
+            int room = MAX_SPOTS - all.stream().mapToInt(w -> WAY_COST + w.spots().size()).sum() - WAY_COST;
+            List<BoardPoint> spots = spotsAlong(way, Math.min(room, allowed(participantId) - WAY_COST));
             if (!spots.isEmpty()) {
+                long now = clock.getAsLong();
+                long cost = (WAY_COST + spots.size()) * SPOT_MS;
+                paidAt.compute(participantId, (_, paid) -> (paid == null ? now : Math.max(paid, now)) + cost);
                 all.add(new Way(token, spots));
             }
             return all.isEmpty() ? null : all;
         });
+    }
+
+    /** How many spots the participant's next way may count as. Forgets those whose ways are all paid back. */
+    private int allowed(UUID participantId) {
+        long now = clock.getAsLong();
+        paidAt.values().removeIf(paid -> paid <= now);
+        return BURST - (int) Math.ceilDiv(paidAt.getOrDefault(participantId, now) - now, SPOT_MS);
+    }
+
+    /** How many participants are kept, for tests. */
+    int kept() {
+        return paidAt.size();
     }
 
     /** The ways waiting on the map, in the order they were gone, which wait no longer. */

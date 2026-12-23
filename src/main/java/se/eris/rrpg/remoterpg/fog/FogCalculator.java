@@ -6,8 +6,11 @@ import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -66,34 +69,65 @@ public final class FogCalculator {
     }
 
     /**
-     * Adds what a PC sees from each of the spots it goes by to {@code explored}, and marks the walls it looks at from
-     * them in {@code seenWalls}. The map is dark but for the {@code lamps} and the light the PC carries with it, or,
-     * when the lamps are null, not dark at all.
+     * The way a PC went: the PC at each spot it looked round from.
      *
-     * @param eyes the PC at each spot
      * @param carried the lamp the PC carries, wherever it stands; null when it carries none that is lit
+     * @param left the lamp it carries where it stands now, one of the map's, which was not there on its way; null when
+     *             it has none
      */
-    public static void explore(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
-                               @Nullable List<Lamp> lamps, @Nullable Lamp carried, FogGrid explored,
-                               SeenWalls seenWalls) {
+    public record Walk(List<Eye> eyes, @Nullable Lamp carried, @Nullable Lamp left) {
+    }
+
+    /**
+     * Adds what the PCs see along the ways they went to {@code explored}, and marks the walls they look at from them in
+     * {@code seenWalls}. The map is dark but for the {@code lamps} and the light each PC carries with it, or, when the
+     * lamps are null, not dark at all. What the ways have in common, the walls and what the lamps shine on, is worked
+     * out once for them all.
+     */
+    public static void explore(List<WallDto> walls, List<MapObjectDto> objects, List<Walk> walks,
+                               @Nullable List<Lamp> lamps, FogGrid explored, SeenWalls seenWalls) {
+        if (walks.isEmpty()) {
+            return;
+        }
         Scene scene = scene(walls, objects);
+        List<Lit.Shining> shining = lamps == null ? List.of() : shining(scene, lamps);
+        Map<Optional<Lamp>, Lit> standing = new HashMap<>(); // by the lamp left out
         Set<Integer> seenObjects = new LinkedHashSet<>();
-        Lit standing = lamps == null ? null : lit(scene, lamps, explored);
-        for (Eye eye : eyes) {
-            Lit lit = standing;
-            if (lit != null && carried != null) {
-                Lamp here = new Lamp(eye.x(), eye.y(), carried.radius(), carried.shadows());
-                lit = lit.with(new Lit.Shining(here, shine(scene, here)));
+        for (Walk walk : walks) {
+            Lit without = lamps == null ? null : standing.computeIfAbsent(Optional.ofNullable(walk.left()),
+                    left -> new Lit(without(shining, left.orElse(null)), explored.emptied()));
+            for (Eye eye : walk.eyes()) {
+                Lit lit = without;
+                if (lit != null && walk.carried() != null) {
+                    Lamp here = new Lamp(eye.x(), eye.y(), walk.carried().radius(), walk.carried().shadows());
+                    lit = lit.with(new Lit.Shining(here, shine(scene, here)));
+                }
+                // The fields of vision on the way are nobody's: only those from where the PCs stand are shown.
+                look(scene, eye, lit, explored, seenWalls, seenObjects, new ArrayList<>(), new ArrayList<>());
             }
-            // The fields of vision on the way are nobody's: only those from where the PCs stand are shown.
-            look(scene, eye, lit, explored, seenWalls, seenObjects, new ArrayList<>(), new ArrayList<>());
         }
         seeObjects(scene, seenObjects, explored, new ArrayList<>());
     }
 
+    /** The lamps but {@code left}: only one of them when several are alike. */
+    private static List<Lit.Shining> without(List<Lit.Shining> lamps, @Nullable Lamp left) {
+        List<Lit.Shining> rest = new ArrayList<>(lamps);
+        for (int i = 0; left != null && i < rest.size(); i++) {
+            if (rest.get(i).lamp().equals(left)) {
+                rest.remove(i);
+                break;
+            }
+        }
+        return rest;
+    }
+
+    private static List<Lit.Shining> shining(Scene scene, List<Lamp> lamps) {
+        return lamps.stream().map(lamp -> new Lit.Shining(lamp, shine(scene, lamp))).toList();
+    }
+
     /** What the lamps light of the map, on a grid like {@code like}. */
     private static @NonNull Lit lit(Scene scene, List<Lamp> lamps, FogGrid like) {
-        return new Lit(lamps.stream().map(lamp -> new Lit.Shining(lamp, shine(scene, lamp))).toList(), like.emptied());
+        return new Lit(shining(scene, lamps), like.emptied());
     }
 
     /** What the eye sees, on a map lit by {@code lit}, or not dark at all when that is null: see the other looks. */

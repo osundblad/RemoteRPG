@@ -276,7 +276,7 @@ public class TokenCommands {
             // Vision is all round, so only moving a PC (or a light) changes what the players see, not turning it.
             if (moved && token.affectsVision()) {
                 if (!Boolean.TRUE.equals(cmd.placed())) {
-                    fog.exploreAlong(map, token, way);
+                    fog.exploreAlong(map, actor.participantId(), token, way);
                 }
                 fog.autoRecalculate(mapId);
             }
