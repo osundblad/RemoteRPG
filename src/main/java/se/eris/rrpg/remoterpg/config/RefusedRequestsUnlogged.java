@@ -13,6 +13,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver;
+import se.eris.rrpg.remoterpg.web.ServerFault;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -22,21 +23,23 @@ import java.nio.charset.StandardCharsets;
  * Answers a request that cannot be handled as Spring does, but logs only a failure of the server's own, such as an
  * answer it could not write. Spring logs every request it refuses too, with the value refused: anybody could fill the
  * log, which keeps only so much, with what they like. The caller is told what was wrong, and Caddy's access log has
- * the request; with this class's logger at debug, the log has the reason too.
+ * the request; with this class's logger at debug, the log has the reason too, and with it what was sent, which can be
+ * an invite's code or a calendar's key.
  * <p>
  * Two that Spring leaves unanswered are refused here as well, since Tomcat would log them with their stack trace: a
  * parameter that cannot be decoded, and an upload that cannot be read as parts (read before there is a handler, so
- * ApiErrors never hears of it).
+ * ApiErrors never hears of it). One that failed on the server's side, on a full disk say, is left to Tomcat, which
+ * answers 500 and logs it (see {@link ServerFault}).
  */
 class RefusedRequestsUnlogged extends DefaultHandlerExceptionResolver {
 
     @Override
     protected @Nullable ModelAndView doResolveException(HttpServletRequest request, HttpServletResponse response,
                                                         @Nullable Object handler, Exception e) {
-        if (e instanceof InvalidParameterException parameter) {
+        if (e instanceof InvalidParameterException parameter && !ServerFault.in(e)) {
             return refuse(response, parameter.getErrorCode(), "A parameter could not be read");
         }
-        if (e instanceof MultipartException && !(e instanceof ErrorResponse)) {
+        if (e instanceof MultipartException && !(e instanceof ErrorResponse) && !ServerFault.in(e)) {
             return refuse(response, HttpStatus.BAD_REQUEST.value(), "The upload could not be read");
         }
         return super.doResolveException(request, response, handler, e);

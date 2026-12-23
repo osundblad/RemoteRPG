@@ -45,10 +45,14 @@ class ApiErrors {
     /**
      * An upload whose body cannot be read as parts, such as one whose type was folded onto a second line, which the
      * servlet container reads with a leading blank that Spring does not take for a multipart type: 400 Bad Request,
-     * not a server error with its stack trace in the log. One past the upload limit stays 413 Content Too Large.
+     * not a server error with its stack trace in the log. One past the upload limit stays 413 Content Too Large, and
+     * one that failed on the server's side (see {@link ServerFault}) stays a server error, handed back to Spring.
      */
     @ExceptionHandler(MultipartException.class)
     ResponseEntity<ApiErrorDto> notParts(MultipartException e) {
+        if (ServerFault.in(e)) {
+            throw e;
+        }
         HttpStatus status = e instanceof MaxUploadSizeExceededException ? HttpStatus.CONTENT_TOO_LARGE
                 : HttpStatus.BAD_REQUEST;
         String message = status == HttpStatus.BAD_REQUEST ? "The upload could not be read" : "The upload is too large";

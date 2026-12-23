@@ -10,6 +10,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import tools.jackson.databind.JsonNode;
 
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.UUID;
 
@@ -68,6 +70,18 @@ class RefusedRequestsHttpTests {
         assertThat(get(start + sent, "Accept", "*/*").statusCode()).isEqualTo(404);
 
         assertThat(output.getAll()).doesNotContain(sent);
+    }
+
+    /** Postgres takes no NUL in a text, so looking such a session up would fail. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\0", "0b5f0a52-7f0c-4d0e-9a51-2f6c5d1b7e\0a", "no id of ours"})
+    void aSessionCookieThatHoldsNoIdOfOursIsNoCookie(String id, CapturedOutput output) throws Exception {
+        String cookie = Base64.getEncoder().encodeToString(id.getBytes(StandardCharsets.UTF_8));
+
+        HttpResponse<String> answered = get("/api/me/logins", "Cookie", "SESSION=" + cookie);
+
+        assertThat(answered.statusCode()).isEqualTo(200);
+        assertThat(output.getAll()).doesNotContain("Servlet.service()").doesNotContain("invalid byte sequence");
     }
 
     @Test

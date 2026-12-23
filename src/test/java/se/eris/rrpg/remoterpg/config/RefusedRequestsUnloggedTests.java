@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.config;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import org.apache.tomcat.util.http.InvalidParameterException;
+import org.apache.tomcat.util.http.fileupload.impl.IOFileUploadException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,6 +25,7 @@ import org.springframework.web.context.request.async.AsyncRequestTimeoutExceptio
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -74,6 +76,19 @@ class RefusedRequestsUnloggedTests {
             logger.setLevel(before);
         }
         assertThat(output.getAll()).contains("DEBUG").contains(SENT);
+    }
+
+    /** Left to Tomcat, which answers 500 and logs it: nobody would learn that the disk is full otherwise. */
+    @Test
+    void anUploadTheServerFailedToKeepIsNotTakenForARefusal() {
+        IOException full = new IOException("No space left on device");
+        MultipartException upload = new MultipartException("Failed to parse multipart servlet request",
+                new IOFileUploadException("Processing of multipart/form-data request failed", full));
+
+        assertThat(new RefusedRequestsUnlogged().resolveException(new MockHttpServletRequest(),
+                new MockHttpServletResponse(), null, upload)).isNull();
+        assertThat(new RefusedRequestsUnlogged().resolveException(new MockHttpServletRequest(),
+                new MockHttpServletResponse(), null, new InvalidParameterException(full))).isNull();
     }
 
     static Stream<Arguments> failures() {
