@@ -1,0 +1,67 @@
+package se.eris.rrpg.remoterpg.config;
+
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.ConversionNotSupportedException;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Requests refused leave no line in the log; failures of the server's own do. Each is answered as before. */
+@ExtendWith(OutputCaptureExtension.class)
+class RefusedRequestsUnloggedTests {
+
+    private static final String SENT = "sent-by-a-stranger";
+
+    private static int answer(Exception e) {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        assertThat(new RefusedRequestsUnlogged().resolveException(new MockHttpServletRequest(), response, null, e))
+                .isNotNull();
+        return response.getStatus();
+    }
+
+    static Stream<Arguments> refusals() {
+        return Stream.of(
+                Arguments.of(400, new HttpMessageNotReadableException(SENT, new MockHttpInputMessage(new byte[0]))),
+                Arguments.of(400, new TypeMismatchException(SENT, UUID.class)),
+                Arguments.of(400, new MissingServletRequestParameterException(SENT, "String")),
+                Arguments.of(406, new HttpMediaTypeNotAcceptableException(List.of())));
+    }
+
+    @ParameterizedTest
+    @MethodSource("refusals")
+    void aRequestRefusedLeavesNoLine(int status, Exception e, CapturedOutput output) {
+        assertThat(answer(e)).isEqualTo(status);
+        assertThat(output.getAll()).doesNotContain("Resolved [").doesNotContain(SENT);
+    }
+
+    static Stream<Arguments> failures() {
+        return Stream.of(
+                Arguments.of(500, new HttpMessageNotWritableException("no JSON for it")),
+                Arguments.of(500, new ConversionNotSupportedException("x", UUID.class, null)),
+                Arguments.of(503, new AsyncRequestTimeoutException()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("failures")
+    void aFailureOfTheServersOwnIsLogged(int status, Exception e, CapturedOutput output) {
+        assertThat(answer(e)).isEqualTo(status);
+        assertThat(output.getAll()).contains("Resolved [" + e.getClass().getName());
+    }
+}
