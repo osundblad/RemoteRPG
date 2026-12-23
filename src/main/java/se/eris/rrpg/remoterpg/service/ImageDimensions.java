@@ -99,7 +99,7 @@ public class ImageDimensions {
             mine.complete(measured);
             return measured;
         } catch (RuntimeException | Error e) {
-            // An Error too: those waiting would wait for good
+            // Those waiting hear of an Error too
             mine.completeExceptionally(e);
             throw e;
         } finally {

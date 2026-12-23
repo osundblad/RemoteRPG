@@ -8,10 +8,9 @@
 # restore is undone by swapping that one back. The swap needs the app stopped (restore.sh does that); when it starts
 # again, the app migrates the restored database to its own schema version.
 #
-# The backup may come from another computer (./stage-refresh.sh), so its SQL runs as a role of its own that may only
-# make tables in that one database, and the database is looked through before anything reads it as the superuser the app
-# and this script are: it may hold the tables, indexes and sequences RemoteRPG has, and nothing that runs code. What it
-# makes Postgres or this script say reaches the terminal as plain printable text only.
+# A backup is restored by a role that makes tables, and holds only what RemoteRPG's database holds: tables, indexes and
+# sequences. The sign-ins in it are left out, so everybody signs in again after a restore. All that is printed is plain
+# text.
 #
 #   restore-db.sh list              the backups in the folders, and the databases kept by earlier restores
 #   restore-db.sh find <backup>     the path of a backup: a file name, local/<name>, google-drive/<name>, or newest
@@ -59,13 +58,14 @@ version() {
     if [ -n "$(table "$1" flyway_schema_history)" ]; then
         found=$(echo "select version from flyway_schema_history where success and version is not null
                       order by installed_rank desc limit 1;" | q "$1")
-        case "$found" in *[!0-9.]*) die "$1 has a schema version that is not a number" ;; esac
+        # Whole numbers, as all of RemoteRPG's are, and short enough to compare
+        case "$found" in *[!0-9]* | ??????????*) die "$1 has a schema version no RemoteRPG has" ;; esac
         echo "$found"
     fi
 }
 
-# What the database holds that RemoteRPG's has not and that could run code when somebody reads or writes it, or nothing:
-# anything but tables, their indexes and sequences, and any function but these in a default, a check or an index. A
+# What the database holds that RemoteRPG's has not, or nothing: anything but tables, their indexes and sequences (and the
+# row and array types Postgres makes for a table), and any function but these in a default, a check or an index. A
 # migration that brings something new adds it here (RestoreDbScriptTests restores the newest schema). Asks Postgres's own
 # catalog only, never the database's tables.
 foreign_to_us() {
@@ -76,6 +76,7 @@ with expressions(tree) as (
     union all select conbin::text from pg_constraint where conbin is not null
     union all select indexprs::text from pg_index where indexprs is not null
     union all select indpred::text from pg_index where indpred is not null
+    union all select typdefaultbin::text from pg_type where typdefaultbin is not null and oid >= 16384
 ), found(what) as (
     select 'views or the like' from pg_class where oid >= 16384 and relkind not in ('r', 'i', 'S', 't')
     union all select 'functions' from pg_proc where oid >= 16384
@@ -85,7 +86,13 @@ with expressions(tree) as (
     union all select 'policies' from pg_policy
     union all select 'operators' from pg_operator where oid >= 16384
     union all select 'casts' from pg_cast where oid >= 16384
-    union all select 'types' from pg_type where oid >= 16384 and typtype <> 'c' and typcategory <> 'A'
+    union all select 'types' from pg_type
+        where oid >= 16384 and typtype <> 'c' and not (typtype = 'b' and typcategory = 'A')
+    union all select 'collations' from pg_collation where oid >= 16384
+    union all select 'conversions' from pg_conversion where oid >= 16384
+    union all select 'text search' from pg_ts_config where oid >= 16384
+    union all select 'text search' from pg_ts_dict where oid >= 16384
+    union all select 'large objects' from pg_largeobject_metadata
     union all select 'extensions' from pg_extension where oid >= 16384
     union all select 'statistics' from pg_statistic_ext
     union all select 'functions in defaults, checks or indexes'
@@ -107,10 +114,11 @@ describe() {
     echo "schema version ${2:-none}, campaigns: $(count "$1" game_session), users: $(count "$1" app_user)"
 }
 
-# The backups in the folders as "<file name> <folder>", newest first.
+# The backups in the folders as "<file name> <folder>", newest first: only names such as the backup service gives.
 backups() {
     for dir in $FOLDERS; do
         for file in "$dir"/remoterpg-*.dump; do
+            case "${file#"$dir"/}" in *[!A-Za-z0-9._-]*) continue ;; esac
             if [ -f "$file" ]; then echo "$(basename "$file") $(basename "$dir")"; fi
         done
     done | sort -r
@@ -133,7 +141,7 @@ list() {
 
 find_backup() {
     case "$1" in
-        *..*) die "No backup $1" ;;
+        *..* | *[!A-Za-z0-9._/-]*) die "No backup $1" ;;
         newest)
             newest=$(backups | head -1)
             if [ -z "$newest" ]; then die "There are no backups in the folders"; fi
@@ -203,7 +211,6 @@ candidate() {
 not_newer() {
     from=$(version "$1")
     to=$(version "$LIVE")
-    case "$from$to" in *[!0-9]*) return 0 ;; esac
     if [ -n "$from" ] && [ -n "$to" ] && [ "$from" -gt "$to" ]; then
         die "$1 is from a newer RemoteRPG (schema version $from) than the one running (schema version $to): deploy that version first"
     fi
@@ -237,6 +244,13 @@ copy_backup_state() {
         -c "delete from backup_state" -c "copy backup_state ($shared) from stdin"
 }
 
+# Everybody signs in again: a sign-in from when the backup was made may have been ended since.
+end_sign_ins() {
+    for table in spring_session_attributes spring_session; do
+        if [ -n "$(table "$1" $table)" ]; then echo "delete from public.$table;" | q "$1"; fi
+    done
+}
+
 swap() {
     candidate "$1"
     not_newer "$1"
@@ -248,6 +262,7 @@ swap() {
         kept="${base}_$n"
     done
     copy_backup_state "$1"
+    end_sign_ins "$1"
     # Nobody may connect while the names change (a database tool, say); the renames are one transaction, so either
     # both happen or neither does.
     if ! q postgres >/dev/null <<SQL; then

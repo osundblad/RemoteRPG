@@ -177,7 +177,14 @@ class RestoreDbScriptTests {
             "CREATE MATERIALIZED VIEW extra AS SELECT 1 AS one",
             "CREATE RULE extra AS ON INSERT TO app_user DO ALSO SELECT 1",
             "CREATE DOMAIN extra AS int CHECK (VALUE > 0)",
+            "CREATE DOMAIN extra AS int[]",
+            "CREATE DOMAIN extra AS text[] DEFAULT ARRAY[current_setting('port')]",
             "CREATE TYPE extra AS ENUM ('one')",
+            "CREATE COLLATION extra FROM \"C\"",
+            "CREATE CONVERSION extra FOR 'LATIN1' TO 'UTF8' FROM iso8859_1_to_utf8",
+            "CREATE TEXT SEARCH CONFIGURATION extra (COPY = simple)",
+            "CREATE TEXT SEARCH DICTIONARY extra (TEMPLATE = simple)",
+            "SELECT lo_from_bytea(4711, 'extra')",
             "CREATE TABLE extra (one text DEFAULT current_setting('port'))",
             "CREATE TABLE extra (one text CHECK (current_setting(one) <> ''))",
             "CREATE INDEX extra ON app_user (md5(display_name))",
@@ -221,7 +228,7 @@ class RestoreDbScriptTests {
         ExecResult check = script("check", "remoterpg_restore");
 
         assertThat(check.getExitCode()).isNotZero();
-        assertThat(check.getStderr()).contains("schema version that is not a number");
+        assertThat(check.getStderr()).contains("schema version no RemoteRPG has");
         assertThat(check.getStdout() + check.getStderr()).matches("[ -~\\n]*");
 
         backupWith("CREATE TABLE \"extra\033[2J\" (one xml)", "CREATE SCHEMA \"extra\033[2J\"");
@@ -230,6 +237,37 @@ class RestoreDbScriptTests {
 
         assertThat(load.getExitCode()).isNotZero();
         assertThat(load.getStderr()).contains("extra[2J").matches("[ -~\\n]*");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"99999999999999999999999", "9999.1"})
+    void aSchemaVersionNoRemoteRpgHasIsRefused(String version) throws Exception {
+        backupWith("INSERT INTO flyway_schema_history (installed_rank, version, description, type, script, installed_by,"
+                + " execution_time, success) VALUES (99999, '" + version + "', 'x', 'SQL', 'x', 'x', 1, true)");
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+
+        ExecResult swap = script("swap", "remoterpg_restore");
+
+        assertThat(swap.getExitCode()).isNotZero();
+        assertThat(databases()).containsExactlyInAnyOrder("remoterpg", "remoterpg_restore");
+    }
+
+    @Test
+    void everybodySignsInAgainAfterARestore() throws Exception {
+        backupWith("INSERT INTO spring_session VALUES ('one', 'one', 0, 0, 1, 0, 'Ann')",
+                "INSERT INTO spring_session_attributes VALUES ('one', 'name', 'value')");
+        execute("remoterpg", "INSERT INTO spring_session VALUES ('two', 'two', 0, 0, 1, 0, 'Ann')");
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+
+        ExecResult swap = script("swap", "remoterpg_restore");
+
+        assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();
+        assertThat(values("remoterpg", "SELECT primary_id FROM spring_session")).isEmpty();
+        assertThat(values("remoterpg", "SELECT attribute_name FROM spring_session_attributes")).isEmpty();
+
+        // The kept database, put back, asks for the same
+        assertThat(script("swap", swap.getStdout().strip()).getExitCode()).isZero();
+        assertThat(values("remoterpg", "SELECT primary_id FROM spring_session")).isEmpty();
     }
 
     /** Stopped after the backup was restored and before it was looked through. */
@@ -304,6 +342,17 @@ class RestoreDbScriptTests {
                 .containsSubsequence("remoterpg-2026-11-20-0400.dump  google-drive",
                         "remoterpg-2026-11-19-0400.dump  local", "remoterpg_before_20261120_120000")
                 .doesNotContain("notes.txt");
+    }
+
+    @Test
+    void findsAndListsOnlyBackupsNamedAsTheBackupServiceNamesThem() throws Exception {
+        String odd = "remoterpg-9\033]0;title\007.dump";
+        inContainer("touch", "/backups/google-drive/" + odd, "/backups/google-drive/remoterpg-9 9.dump",
+                "/backups/local/remoterpg-2026-11-19-0400.dump");
+
+        assertThat(found("newest")).isEqualTo("/backups/local/remoterpg-2026-11-19-0400.dump");
+        assertThat(script("find", "google-drive/" + odd).getExitCode()).isNotZero();
+        assertThat(script("list").getStdout()).contains("remoterpg-2026-11-19-0400.dump").doesNotContain("remoterpg-9");
     }
 
     @Test

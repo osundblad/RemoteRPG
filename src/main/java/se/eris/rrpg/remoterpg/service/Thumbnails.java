@@ -135,7 +135,7 @@ public class Thumbnails {
             mine.complete(kept);
             return kept;
         } catch (RuntimeException | Error e) {
-            // An Error too: those waiting would wait for good
+            // Those waiting hear of an Error too
             mine.completeExceptionally(e);
             throw e;
         } finally {
