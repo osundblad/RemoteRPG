@@ -7,11 +7,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -74,6 +76,10 @@ public class UndoStash {
         final List<Handout> handouts = new CopyOnWriteArrayList<>();
         /** Clocks, which are on no map either. */
         final List<se.eris.rrpg.remoterpg.domain.Clock> clocks = new CopyOnWriteArrayList<>();
+        /** PCs and NPCs that took stairs, each on its own; empty for a deletion. */
+        final List<StairsTaken> stairsTaken = new CopyOnWriteArrayList<>();
+        /** The ends of stairs the GM made; empty for a deletion. */
+        final List<StairsMade> stairsMade = new CopyOnWriteArrayList<>();
         /** The map's picture as it was before the GM replaced or removed it; null when it was not changed. */
         volatile @Nullable Picture picture;
 
@@ -120,7 +126,7 @@ public class UndoStash {
             if (kept != null) {
                 size += kept.size();
             }
-            return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
+            return size + 200L * (stairsTaken.size() + stairsMade.size()) + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
                     + 50L * addedStrokes.size();
         }
 
@@ -132,7 +138,8 @@ public class UndoStash {
         boolean isEmpty() {
             return tokens.isEmpty() && sheets.isEmpty() && objects.isEmpty() && floors.isEmpty() && notes.isEmpty()
                     && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty()
-                    && handouts.isEmpty() && clocks.isEmpty() && picture == null;
+                    && handouts.isEmpty() && clocks.isEmpty() && stairsTaken.isEmpty()
+                    && stairsMade.isEmpty() && picture == null;
         }
 
         /** Whether putting it back can change what the PCs see: PCs, lights, walls and such objects. */
@@ -141,6 +148,14 @@ public class UndoStash {
                     || !walls.isEmpty() || !addedWalls.isEmpty()
                     || objects.stream().anyMatch(MapObject::affectsVision);
         }
+    }
+
+    /** A token that took stairs: where it stood and where it arrived. */
+    record StairsTaken(UUID tokenId, BoardPoint from, BoardPoint to) {
+    }
+
+    /** An end of stairs the GM made: the way and tag the object got, and whether it was made for them. */
+    record StairsMade(UUID objectId, StairsWay goes, String tag, boolean isNew) {
     }
 
     /**

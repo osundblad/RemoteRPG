@@ -185,6 +185,11 @@ public final class WallStop {
         return wentAlong ? before : from;
     }
 
+    /** Whether the point is on one of the walls. */
+    static boolean onAny(List<Segment> walls, BoardPoint p) {
+        return walls.stream().anyMatch(wall -> on(wall, p));
+    }
+
     /** Whether the point is within {@link #TOUCH} of the wall, the box round the wall tried first. */
     private static boolean on(Segment wall, BoardPoint p) {
         return Math.max(wall.x1(), wall.x2()) >= p.x() - APART && Math.min(wall.x1(), wall.x2()) <= p.x() + APART

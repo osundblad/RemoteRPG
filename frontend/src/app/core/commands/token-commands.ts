@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { withTokenElevation, withTokenPosition } from '../board-state';
-import { AddTokenCommand, UpdateTokenCommand, Light } from '../models';
+import { AddTokenCommand, Light, StairsGoing, UpdateTokenCommand } from '../models';
 import { BoardStore } from '../board.store';
 
 /** What a move of a token says besides where it goes. */
@@ -43,6 +43,14 @@ export class TokenCommands {
     requestId?: string,
   ): void {
     this.store.sendToMap('token/copy', { tokenIds, x, y, positions }, undefined, requestId);
+  }
+
+  /**
+   * Takes a PC or NPC up or down the stairs it stands on; the server finds where it arrives. It keeps where it stood
+   * under {@code undoId} for {@link TableCommands.restoreDeleted}.
+   */
+  takeStairs(tokenId: string, objectId: string, way: StairsGoing, undoId: string): void {
+    this.store.sendToMap('stairs/take', { tokenId, objectId, way, undoId });
   }
 
   assignOwner(tokenId: string, ownerParticipantId: string | null): void {

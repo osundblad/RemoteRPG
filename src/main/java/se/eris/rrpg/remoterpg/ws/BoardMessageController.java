@@ -89,7 +89,9 @@ import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.MakeStairsCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.TakeStairsCommand;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
@@ -139,6 +141,7 @@ import se.eris.rrpg.remoterpg.service.ClockCommands;
 import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.StairsCommands;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
@@ -168,6 +171,7 @@ public class BoardMessageController {
     private final HandoutCommands handoutCommands;
     private final ClockCommands clockCommands;
     private final ObjectCommands objectCommands;
+    private final StairsCommands stairsCommands;
     private final FloorCommands floorCommands;
     private final WallCommands wallCommands;
     private final DrawingCommands drawingCommands;
@@ -200,6 +204,7 @@ public class BoardMessageController {
 
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
+                                  StairsCommands stairsCommands,
                                   FloorCommands floorCommands, WallCommands wallCommands,
                                   DrawingCommands drawingCommands, UndoService undoService, MapService maps,
                                   CampaignMembers members, PresenceService presence, BoardEventPublisher publisher,
@@ -227,6 +232,7 @@ public class BoardMessageController {
         this.turnTracker = turnTracker;
         this.noteCommands = noteCommands;
         this.objectCommands = objectCommands;
+        this.stairsCommands = stairsCommands;
         this.floorCommands = floorCommands;
         this.wallCommands = wallCommands;
         this.drawingCommands = drawingCommands;
@@ -486,6 +492,20 @@ public class BoardMessageController {
                              @Payload UpdateObjectCommand cmd, ParticipantPrincipal actor) {
         objectCommands.updateObject(actor, sessionId, mapId, cmd)
                 .forEach(publisher.to(sessionId));
+    }
+
+    /** GM only: joins two places of the map with stairs (see {@link StairsCommands#make}). */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/stairs/make")
+    public void makeStairs(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload MakeStairsCommand cmd, ParticipantPrincipal actor) {
+        stairsCommands.make(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
+    }
+
+    /** Takes a PC or NPC up or down the stairs it stands on (see {@link StairsCommands#take}). */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/stairs/take")
+    public void takeStairs(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload TakeStairsCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, stairsCommands.take(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/duplicate")

@@ -18,6 +18,7 @@ import { EZ_TREES } from './ez-trees';
 import { STONES } from './stones';
 import { STAIRS } from './stairs';
 import { zip, ZipFile } from './zip-writer';
+import type { Stairs } from '../core/models';
 
 /** The kinds of objects the page makes, in the order of its tabs. */
 export const GENERATORS: readonly ObjectGenerator[] = [
@@ -77,6 +78,8 @@ export interface ObjectEntry {
   image: string | null;
   /** The path inside the archive of the picture over the tokens (a crown, a roof); null for none. */
   overheadImage: string | null;
+  /** Where it leads as stairs, by its tags; left out when it has none. */
+  stairs?: Stairs;
   /** Map walls that come with the object (a house's walls, door and windows); left out when it brings none. */
   walls?: ObjectWall[];
 }

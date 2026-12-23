@@ -27,6 +27,7 @@ function fakePixi() {
     setCovered: vi.fn(),
     setEraseColors: vi.fn(),
     setPlacementAreas: vi.fn(),
+    setStairsInHand: vi.fn(),
     setRotateHeld: vi.fn(),
     endWallChain: vi.fn(),
     finishFloor: vi.fn(),

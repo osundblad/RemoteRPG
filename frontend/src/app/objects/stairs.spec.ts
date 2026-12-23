@@ -64,6 +64,21 @@ describe('the Stairs generator', () => {
     expect(ids.indexOf('stairs')).toBe(ids.indexOf('building') + 1);
   });
 
+  it('leads by its tags as the way it goes, and nowhere without one', () => {
+    const stairs = (settings: Settings) => STAIRS.spec({ ...STAIRS.defaults, ...settings }).stairs;
+
+    expect(STAIRS.spec(STAIRS.defaults)).not.toHaveProperty('stairs');
+    expect(stairs({ going: 'up', tag: ' A ' })).toEqual({ up: { tag: 'A' } });
+    expect(stairs({ going: 'down', tag: 'A', upTag: 'B' })).toEqual({ down: { tag: 'A' } });
+    const middle = { shape: 'spiral', going: 'upDown' };
+    expect(stairs({ ...middle, upTag: 'B', downTag: 'A' })).toEqual({
+      up: { tag: 'B' },
+      down: { tag: 'A' },
+    });
+    // An object cannot lead to itself.
+    expect(stairs({ ...middle, upTag: 'B', downTag: 'b' })).toEqual({ up: { tag: 'B' } });
+  });
+
   it('starts as a stone flight two squares long and one wide, going down, its length up the picture', () => {
     expect(STAIRS.spec(STAIRS.defaults)).toMatchObject({
       name: 'Stairs down',

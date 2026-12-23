@@ -805,6 +805,7 @@ export class TokenLayer {
         this.board.mapId(),
         ...this.dropOf(drag),
       );
+      this.board.callbacks.releaseToken(id);
     }
     this.drag = null;
     this.showLanding();

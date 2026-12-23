@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Stairs;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -67,6 +68,8 @@ public class UndoService {
     private final MapRoom room;
     private final HandoutCommands handouts;
     private final ClockCommands clocks;
+    private final StairsCommands stairs;
+    private final StairsTags tags;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        WallRepository walls, NoteRepository notes,
@@ -74,7 +77,9 @@ public class UndoService {
                        CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
                        TokenCache tokenCache, PlayState state, MapRoom room, HandoutCommands handouts,
-                       ClockCommands clocks) {
+                       ClockCommands clocks, StairsCommands stairs, StairsTags tags) {
+        this.stairs = stairs;
+        this.tags = tags;
         this.tokenCache = tokenCache;
         this.handouts = handouts;
         this.clocks = clocks;
@@ -95,7 +100,8 @@ public class UndoService {
     }
 
     /**
-     * Puts back what the actor deleted with an undo id (see {@link UndoStash}), as it was and with its own ids: PCs
+     * Puts back what the actor deleted with an undo id (see {@link UndoStash}), or takes back stairs they made or a
+     * PC or NPC took: what was deleted comes back as it was and with its own ids: PCs
      * and NPCs with the sheets that went with them, objects, floors, notes, drawings and walls (removing again what was left
      * of a drawing or wall erased in part). Refused once it is no longer kept, when its map is gone, when the actor
      * may no longer make such changes, or when putting it back would pass a limit that adding it would (tokens, per
@@ -115,6 +121,15 @@ public class UndoService {
             // Handouts and clocks are on no map: the GM puts them back, while the campaign has room for them.
             List<BoardEvent> events = new ArrayList<>(handouts.putBack(actor, sessionId, kept.handouts));
             events.addAll(clocks.putBack(actor, sessionId, kept.clocks));
+            forgetOnceSaved(cmd.undoId(), kept);
+            return events;
+        }
+        if (!kept.stairsTaken.isEmpty() || !kept.stairsMade.isEmpty()) {
+            List<BoardEvent> events = new ArrayList<>();
+            kept.stairsTaken.forEach(taken -> events.add(stairs.putBack(actor, sessionId, mapId, taken)));
+            if (!kept.stairsMade.isEmpty()) {
+                events.addAll(stairs.takeAway(actor, sessionId, mapId, kept.stairsMade));
+            }
             forgetOnceSaved(cmd.undoId(), kept);
             return events;
         }
@@ -193,8 +208,11 @@ public class UndoService {
             events.add(BoardEvent.tokenAdded(mapId, tokenCache.dto(token)));
         }
         for (MapObject object : back.objects()) {
+            StairsTags.Fitting fitting = tags.fitting(mapId, object.getId(), object.getStairs());
+            object.setStairs(fitting.stairs());
             objects.insert(object);
-            events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
+            events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object), fitting.takenTags()));
+            events.addAll(tags.othersChanged(mapId, object.getId(), Stairs.NONE, object.getStairs()));
         }
         for (MapFloor floor : back.floors()) {
             floors.insert(floor);

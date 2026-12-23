@@ -606,6 +606,19 @@ describe('BoardUndo', () => {
       expect(TestBed.inject(NoticeService).notices()).toHaveLength(1);
     });
 
+    it('leaves telling of something done to the page, which Ctrl+Z still undoes', () => {
+      const { undo, store } = setup();
+      const send = vi.fn();
+      undo.done('u1', 'Stairs A made', send, 'm1');
+      expect(TestBed.inject(NoticeService).notices()).toEqual([]);
+
+      expect(undo.undoLast()).toBe(true);
+      expect(store.restoreDeleted).toHaveBeenLastCalledWith('u1');
+      expect(redoOffer()?.text).toBe('Undone: Stairs A made');
+      redoFromNotice();
+      expect(send).toHaveBeenCalledOnce();
+    });
+
     it('tells nothing of erasing undone, nor offers Redo for what cannot be deleted again', () => {
       const { undo } = setup();
       undo.erase(() => undefined);

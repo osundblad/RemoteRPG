@@ -4,7 +4,7 @@
  * drawn.
  */
 import type { IconName } from '../ui/icons';
-import type { WallCap, WallKind, WallThickness } from '../core/models';
+import type { Stairs, WallCap, WallKind, WallThickness } from '../core/models';
 
 /** Pictures are drawn at twice the board's 70 pixels per square, so they stay sharp when zoomed in. */
 export const PX_PER_SQUARE = 140;
@@ -124,6 +124,8 @@ export interface ObjectSpec {
   image: boolean;
   /** Whether it has a picture over the tokens, such as a tree's crown or a house's roof (see {@link ObjectGenerator.drawOverhead}). */
   overhead: boolean;
+  /** Where it leads as stairs, by the tags written on it; left out by all but stairs with a tag. */
+  stairs?: Stairs;
 }
 
 /** Which of an object's pictures: the one beneath the tokens, or the one over them. */
@@ -289,7 +291,10 @@ export function detailLevel(generator: ObjectGenerator, settings: Settings): num
 /** What sets one generator's objects apart; {@link baseSpec} fills in the rest. */
 export type SpecParts = Pick<ObjectSpec, 'name' | 'width' | 'height' | 'color'> &
   Partial<
-    Pick<ObjectSpec, 'round' | 'opacity' | 'blocksVision' | 'visionLimit' | 'image' | 'overhead'>
+    Pick<
+      ObjectSpec,
+      'round' | 'opacity' | 'blocksVision' | 'visionLimit' | 'image' | 'overhead' | 'stairs'
+    >
   >;
 
 /**
@@ -310,6 +315,7 @@ export function baseSpec(parts: SpecParts): ObjectSpec {
     visionLimit: parts.visionLimit ?? null,
     image: parts.image ?? true,
     overhead: parts.overhead ?? false,
+    ...(parts.stairs ? { stairs: parts.stairs } : {}),
   };
 }
 
