@@ -1214,8 +1214,8 @@ tag already, which a notice tells you.
 Where walls stop the players' tokens, stairs count as being where they are walked: on the flight of an L-turn, or of
 stairs with walls of their own, when they got their tag in the object generator, else at their middle. So give an L-turn
 with walls its tag in the generator rather than on the map (a copy of it loses the tag, and that spot with it). A wall
-or a closed door over that spot shuts the stairs: none of the players' tokens gets to them, and one that arrives is in
-the doorway until you open it.
+of the room or a closed door over that spot shuts the stairs: none of the players' tokens gets to them or arrives there
+until you open it.
 
 Players never move stairs, whatever else you let them do with the object, and where walls stop their tokens they cannot
 take stairs from the other side of a wall, nor go back by them past one put up since. They are never told the tags,

@@ -163,10 +163,10 @@ public final class StairsSpot {
 
     /**
      * Where the stairs are open: where the way is walked, also with a wall or a closed door over that spot, which shuts
-     * them. When only the middle of the object is known, and the stairs' own walls shut it in as the pillar of a spiral
-     * does, it is the nearest spot of the stairs that a token can leave, if there is one with no other wall between. It
-     * is the same for every token, whatever its size and the grid, so that it tells which side of the walls near them
-     * the stairs are on.
+     * them (players' tokens do not arrive there then). When only the middle of the object is known, and the stairs' own
+     * walls shut it in as the pillar of a spiral does, it is the nearest spot of the stairs that a token can leave, if
+     * there is one with no other wall between. It is the same for every token, whatever its size and the grid, so that
+     * it tells which side of the walls near them the stairs are on.
      */
     private static @NonNull BoardPoint open(MapObject stairs, StairsWay way, BoardPoint walked, Walls near) {
         List<Segment> own = near.own();

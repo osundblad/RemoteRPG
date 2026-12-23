@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallStop;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MakeStairsCommand;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -121,11 +122,14 @@ public class StairsCommands {
         BoardPoint to = StairsSpot.arrival(end, other.way(), map.getGridShape(), snapOf(map), token.getSize(),
                 StairsSpot.Walls.of(onMap, end), standing(map, token),
                 p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())));
+        if (!actor.isGm() && map.isWallsStopTokens() && WallStop.onAny(WallStop.stopping(onMap), to)) {
+            throw Errors.conflict("The stairs are closed at the other end.");
+        }
         boolean knew = fog.playersKnow(map, token);
         put(actor, map, token, to);
         undo.keepStairsTaken(cmd.undoId(), actor, sessionId, mapId,
                 new UndoStash.StairsTaken(token.getId(), stairs.getId(), ObjectFrame.of(stairs), cmd.way(),
-                        end.getId(), ObjectFrame.of(end), playersSee(end), from, to));
+                        end.getId(), ObjectFrame.of(end), end.isRevealed(), from, to));
         return BoardEvent.stairsTaken(mapId, tokenCache.dto(token), new StairsTakenDto(cmd.way(),
                 actor.participantId(), playersSee(end) ? null : end.getId()), knew);
     }
@@ -152,12 +156,15 @@ public class StairsCommands {
     }
 
     /**
-     * Whether the players still see the stairs a token took (and the other end, if they did then), both ends are where
-     * they were and still lead to each other, and no wall has come between the token and either end where walls stop
-     * the players' tokens.
+     * Whether the players still see the stairs a token took, the GM has not hidden the other end since, both ends are
+     * where they were and still lead to each other, and where walls stop the players' tokens none has come between the
+     * token and either end, or over where it stood.
      */
     private boolean areStillOpen(UndoStash.StairsTaken taken, GameMap map) {
         List<Wall> onMap = map.isWallsStopTokens() ? walls.findByMapIdOrderByCreatedAt(map.getId()) : List.of();
+        if (WallStop.onAny(WallStop.stopping(onMap), taken.from())) {
+            return false;
+        }
         return objects.findByIdAndMapId(taken.stairsId(), map.getId())
                 .filter(stairs -> playersSee(stairs) && ObjectFrame.of(stairs).equals(taken.stairsAt()))
                 .filter(stairs -> StairsSpot.isWithinReach(stairs, taken.way(), taken.from(),
@@ -165,7 +172,7 @@ public class StairsCommands {
                 .map(stairs -> tags.otherEnd(stairs, taken.way()))
                 .filter(end -> end.object().getId().equals(taken.endId())
                         && ObjectFrame.of(end.object()).equals(taken.endAt())
-                        && (!taken.endSeen() || playersSee(end.object()))
+                        && (!taken.endRevealed() || end.object().isRevealed())
                         && StairsSpot.isWithinReach(end.object(), end.way(), taken.to(),
                                 StairsSpot.Walls.of(onMap, end.object()), null)).isPresent();
     }

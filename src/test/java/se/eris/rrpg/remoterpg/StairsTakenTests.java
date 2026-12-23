@@ -4,6 +4,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -273,6 +275,38 @@ class StairsTakenTests {
             take(player, pc, foot, StairsWay.UP, toHidden);
             undo.restore(player, sessionId, new RestoreCommand(toHidden));
             assertThat(token(pc).x()).isEqualTo(GROUND);
+        }
+
+        /** The end shows only once the PC arrives there: that the GM has hidden it since counts all the same. */
+        @Test
+        void norByAnEndFirstSeenOnArrival_thatTheGmHasHiddenSince() {
+            tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 3));
+            maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
+            AwaitFog.done(fog);
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+            AwaitFog.done(fog);
+
+            tag(top, "Top", false, null, "A");
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+        }
+
+        @ParameterizedTest
+        @EnumSource(WallKind.class)
+        void aPlayersPcDoesNotArriveOnAWall_norGoBackToWhereOneIsNow(WallKind kind) {
+            UUID over = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(FIRST, 0, FIRST, 1400, kind))
+                    .getFirst().wall().id();
+            refused(() -> take(player, pc, foot, StairsWay.UP, null), HttpStatus.CONFLICT, "closed at the other end");
+            assertThat(token(pc).x()).isEqualTo(GROUND);
+            wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(over, null));
+
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(GROUND, 0, GROUND, 1400, kind));
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            assertThat(token(pc).x()).isEqualTo(FIRST);
         }
 
         @Test

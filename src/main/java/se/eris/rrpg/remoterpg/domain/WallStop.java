@@ -186,7 +186,7 @@ public final class WallStop {
     }
 
     /** Whether the point is on one of the walls. */
-    static boolean onAny(List<Segment> walls, BoardPoint p) {
+    public static boolean onAny(List<Segment> walls, BoardPoint p) {
         return walls.stream().anyMatch(wall -> on(wall, p));
     }
 
