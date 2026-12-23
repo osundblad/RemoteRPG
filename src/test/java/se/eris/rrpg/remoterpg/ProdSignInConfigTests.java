@@ -2,9 +2,13 @@ package se.eris.rrpg.remoterpg;
 
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -32,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties = {"GOOGLE_CLIENT_ID=google-test", "GOOGLE_CLIENT_SECRET=google-secret",
         "DISCORD_CLIENT_ID=discord-test", "DISCORD_CLIENT_SECRET=discord-secret"})
 @ActiveProfiles("prod")
+@ExtendWith(OutputCaptureExtension.class)
 class ProdSignInConfigTests {
 
     @Autowired
@@ -58,6 +63,19 @@ class ProdSignInConfigTests {
         assertThat(status.loginRequired()).isTrue();
         assertThat(status.providers()).containsExactly("GOOGLE", "DISCORD");
         assertThat(status.telegramBotId()).isNull();
+    }
+
+    /** Anybody may ask, with any name: it stays out of the log, and leads nowhere. */
+    @Test
+    void aSignInWithAProviderThereIsNoneOf_leavesNoLineInTheLog(CapturedOutput output) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/oauth2/authorization/sent-by-a-stranger");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filters.doFilter(request, response, new MockFilterChain());
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(output.getAll()).doesNotContain("sent-by-a-stranger");
     }
 
     /**

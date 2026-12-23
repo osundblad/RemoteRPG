@@ -1,9 +1,14 @@
 package se.eris.rrpg.remoterpg.config;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import org.apache.tomcat.util.http.InvalidParameterException;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.ConversionNotSupportedException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -16,6 +21,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 import java.util.List;
 import java.util.UUID;
@@ -41,7 +48,11 @@ class RefusedRequestsUnloggedTests {
                 Arguments.of(400, new HttpMessageNotReadableException(SENT, new MockHttpInputMessage(new byte[0]))),
                 Arguments.of(400, new TypeMismatchException(SENT, UUID.class)),
                 Arguments.of(400, new MissingServletRequestParameterException(SENT, "String")),
-                Arguments.of(406, new HttpMediaTypeNotAcceptableException(List.of())));
+                Arguments.of(406, new HttpMediaTypeNotAcceptableException(List.of())),
+                Arguments.of(400, new InvalidParameterException(SENT)),
+                Arguments.of(413, new InvalidParameterException(SENT, 413)),
+                Arguments.of(400, new MultipartException(SENT)),
+                Arguments.of(413, new MaxUploadSizeExceededException(1)));
     }
 
     @ParameterizedTest
@@ -49,6 +60,20 @@ class RefusedRequestsUnloggedTests {
     void aRequestRefusedLeavesNoLine(int status, Exception e, CapturedOutput output) {
         assertThat(answer(e)).isEqualTo(status);
         assertThat(output.getAll()).doesNotContain("Resolved [").doesNotContain(SENT);
+    }
+
+    /** For whoever looks into why something is refused. */
+    @Test
+    void atDebugTheReasonIsLogged(CapturedOutput output) {
+        Logger logger = (Logger) LoggerFactory.getLogger(RefusedRequestsUnlogged.class);
+        Level before = logger.getLevel();
+        logger.setLevel(Level.DEBUG);
+        try {
+            answer(new MultipartException(SENT));
+        } finally {
+            logger.setLevel(before);
+        }
+        assertThat(output.getAll()).contains("DEBUG").contains(SENT);
     }
 
     static Stream<Arguments> failures() {

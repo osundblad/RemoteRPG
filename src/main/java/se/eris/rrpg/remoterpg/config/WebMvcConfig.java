@@ -28,8 +28,8 @@ import java.util.List;
  * Refuses a campaign's id in a path not written as one is ({@link CampaignPathCheck}), first; then takes a campaign's
  * turn for the uploads that change it (see {@link UploadTurnInterceptor}); then checks a request whose body has
  * arrived, that it still counts as it was let in ({@link BodyArrivedCheck}). Gives the controllers the caller's campaign
- * login ({@link HttpLoginResolver}) and who works with table projects ({@link GeneratorUserResolver}) as parameters. Leaves
- * refused requests out of the log ({@link RefusedRequestsUnlogged}).
+ * login ({@link HttpLoginResolver}) and who works with table projects ({@link GeneratorUserResolver}) as parameters.
+ * Leaves refused requests out of the log ({@link RefusedRequestsUnlogged}).
  */
 @Configuration
 class WebMvcConfig implements WebMvcConfigurer {

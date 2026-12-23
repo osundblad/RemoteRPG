@@ -1,32 +1,74 @@
 package se.eris.rrpg.remoterpg.config;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.tomcat.util.http.InvalidParameterException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.ConversionNotSupportedException;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Answers a request that cannot be handled as Spring does, but logs only a failure of the server's own, such as an
  * answer it could not write. Spring logs every request it refuses too, with the value refused: anybody could fill the
  * log, which keeps only so much, with what they like. The caller is told what was wrong, and Caddy's access log has
- * the request.
+ * the request; with this class's logger at debug, the log has the reason too.
+ * <p>
+ * Two that Spring leaves unanswered are refused here as well, since Tomcat would log them with their stack trace: a
+ * parameter that cannot be decoded, and an upload that cannot be read as parts (read before there is a handler, so
+ * ApiErrors never hears of it).
  */
 class RefusedRequestsUnlogged extends DefaultHandlerExceptionResolver {
+
+    @Override
+    protected @Nullable ModelAndView doResolveException(HttpServletRequest request, HttpServletResponse response,
+                                                        @Nullable Object handler, Exception e) {
+        if (e instanceof InvalidParameterException parameter) {
+            return refuse(response, parameter.getErrorCode(), "A parameter could not be read");
+        }
+        if (e instanceof MultipartException && !(e instanceof ErrorResponse)) {
+            return refuse(response, HttpStatus.BAD_REQUEST.value(), "The upload could not be read");
+        }
+        return super.doResolveException(request, response, handler, e);
+    }
+
+    /** Answers at once, without an error dispatch, which would read the parameters or the upload again. */
+    private static ModelAndView refuse(HttpServletResponse response, int status, String message) {
+        response.setStatus(status);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8);
+        try {
+            response.getWriter().write("{\"status\":" + status + ",\"message\":\"" + message + "\"}");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new ModelAndView();
+    }
 
     @Override
     protected void logException(Exception e, HttpServletRequest request) {
         if (!refusal(e)) {
             super.logException(e, request);
+        } else if (logger.isDebugEnabled()) {
+            logger.debug(buildLogMessage(e, request));
         }
     }
 
-    /** Whether the request was at fault: answered with a 4xx status, as Spring's own resolver decides it. */
+    /** Whether the request was at fault: answered with a 4xx status, here or as Spring's own resolver decides it. */
     private static boolean refusal(Exception e) {
         return switch (e) {
             case ErrorResponse answer -> answer.getStatusCode().is4xxClientError();
-            case HttpMessageNotReadableException _ -> true;
+            case HttpMessageNotReadableException _, InvalidParameterException _, MultipartException _ -> true;
             case ConversionNotSupportedException _ -> false;
             case TypeMismatchException _ -> true;
             default -> false;
