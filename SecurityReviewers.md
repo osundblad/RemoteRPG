@@ -162,7 +162,9 @@ lets them.
   unassigned or for private use; no space but the plain one; no letter with a plainer form (full-width,
   mathematical, ligatures); no three combining marks in a row; no word with letters of two scripts (a Cyrillic or
   Greek letter among Latin ones); no line longer than 2000 characters, nor one that goes on after 300 blanks other
-  than to close a table with `|`; and no name outside composed Unicode (NFC), which this Mac would read as another.
+  than to close a table with `|`; no marker in the commit messages or the pull request's text that makes GitHub skip
+  the CI (a "skip ci" in brackets, its variants, or a `skip-checks: true` trailer), which the squash commit would carry
+  into `main`; and no name outside composed Unicode (NFC), which this Mac would read as another.
   This checks each character by its Unicode properties, not by a list of bytes:
 
   ```
@@ -190,10 +192,13 @@ lets them.
   push @r, "mixed scripts" if grep { my %s = map { (charscript(ord) => 1) } /(\p{L})/g;
   delete @s{qw(Common Inherited)}; keys %s > 1 } grep { /[^\x00-\x7f]/ } $v =~ /(\w+)/g;
   push @r, "long line" if length($v) > 2000 || $v =~ /[ \t]{300,}(?!\|$)\S/; @r }
+  sub skips { $_[0] =~ /\[\s*(?:skip[ -]ci|ci[ -]skip|no[ -]ci|skip[ -]actions|actions[ -]skip)\s*\]
+  |^\s*skip-checks\s*:\s*true/xi }
   open my $e, "<:raw", "$ARGV[0]/err"; while (my $b = <$e>) { chomp $b; flag("error", $b) }
   flag("error", "a step failed") unless -e "$ARGV[0]/ok";
   for my $k (qw(diff messages text)) { open my $f, "<:raw", "$ARGV[0]/$k" or next; my $i = 0;
   while (my $b = <$f>) { $i++; chomp $b; my $u = utf8($b); my @r = defined $u ? odd($u, 0) : ("not UTF-8");
+  push @r, "skips the CI" if defined $u && $k ne "diff" && skips($u);
   flag("$k line $i (@r)", $u // $b) if @r } }
   { local $/ = "\0"; open my $f, "<:raw", "$ARGV[0]/names" or last; while (my $b = <$f>) { chomp $b;
   my $u = utf8($b); my @r = defined $u ? odd($u, 1) : ("not UTF-8"); push @r, "not NFC" if defined $u && $u ne NFC($u);
@@ -578,17 +583,21 @@ lets them.
   not hold up the review, and counts as passed before the push once the step that failed passes on the fix's commit
   here, run only after the expert has read the whole diff. Any other answer (`[]`, another sha, a failure) is not a
   pass. `npm audit --package-lock-only --audit-level=high`, which runs none of the change's code, passes on the fix's
-  lock file at both times too: it can start to fail without any change, when a library's hole becomes known.
+  lock file at both times too (with an exception the owner decided on, the CI's audit step as the fix's branch has it
+  instead, once the expert has read it): it can start to fail without any change, when a library's hole becomes known.
 - What else `.github/workflows/ci.yml` runs passes on the fix's commit here before the push, once the expert has read
   the whole diff and as the rules for running the change's code allow (above): the image without the CI's cache, and
   the e2e test when the fix changes something it covers, against a server with a new database of its own, never with
   `spring-boot:test-run`, which here opens the development database and deletes from it as it starts. A library's
   update, or a new library, in any pull request of the owner's is its authors' code, whoever signed the commit: it is
   made with `npm install --package-lock-only --ignore-scripts`, the expert reads what the new versions change in the
-  packages as published (`npm diff --diff=NAME@OLD --diff=NAME@NEW`, not the release notes alone; all of a package
-  that is new, from `npm pack NAME@NEW --ignore-scripts`), install scripts included, and until then none of it is
-  installed or run here. `CodeQL`, and what differs on the CI's computers, is seen only after the push: a check that
-  fails then is dealt with before anything else, and the owner is told at once.
+  packages as published (`npm diff --ignore-scripts --diff=NAME@OLD --diff=NAME@NEW`, which with a git address for a
+  version would otherwise run the package's scripts, not the release notes alone; all of a package that is new, from
+  `npm pack NAME@NEW --ignore-scripts`), install scripts included, and until then none of it is installed or run here.
+  A compiled program in a package (esbuild's, say), which no diff can show, is judged by where it comes from: the
+  package's publisher and the provenance npm gives for that version, and the owner is told it was not read. `CodeQL`,
+  and what differs on the CI's computers, is seen only after the push: a check that fails then is dealt with before
+  anything else, and the owner is told at once.
 - What fails because of the fix is put right in its branch, whatever its size. What fails on MAIN too is put right
   there when it is small (a library's update in the lock file, say), otherwise in a pull request of its own that is
   merged first while the fix stays unpushed. Such a pull request, whether or not a fix waits, goes ahead of the
