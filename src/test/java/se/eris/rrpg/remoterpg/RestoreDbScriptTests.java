@@ -182,6 +182,7 @@ class RestoreDbScriptTests {
             "CREATE TYPE extra AS ENUM ('one')",
             "CREATE COLLATION extra FROM \"C\"",
             "CREATE TABLE \"Extra\" (one int)",
+            "CREATE TABLE extra () INHERITS (app_user)",
             "ALTER TABLE backup_state ADD COLUMN \"-extra one\" int",
             "ALTER TABLE app_user ADD CONSTRAINT \"extra one\" UNIQUE (email, status)",
             "CREATE CONVERSION extra FOR 'LATIN1' TO 'UTF8' FROM iso8859_1_to_utf8",
@@ -384,6 +385,15 @@ class RestoreDbScriptTests {
         assertThat(found("newest")).isEqualTo("/backups/local/remoterpg-2026-11-19-0400.dump");
         assertThat(script("find", "google-drive/" + odd).getExitCode()).isNotZero();
         assertThat(script("list").getStdout()).contains("remoterpg-2026-11-19-0400.dump").doesNotContain("remoterpg-9");
+    }
+
+    /** More of them than fit in a pipe at once: the newest is found all the same. */
+    @Test
+    void findsTheNewestOfVeryManyBackups() throws Exception {
+        inContainer("sh", "-c", "cd /backups/local && for y in $(seq 1000 4999); do"
+                + " echo remoterpg-$y-01-01-0400.dump; done | xargs touch");
+
+        assertThat(found("newest")).isEqualTo("/backups/local/remoterpg-4999-01-01-0400.dump");
     }
 
     @Test

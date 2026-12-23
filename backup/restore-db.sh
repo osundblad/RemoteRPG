@@ -84,6 +84,7 @@ with expressions(tree) as (
     union all select 'other names' from pg_attribute
         where attrelid >= 16384 and not attisdropped and attname !~ '^[a-z_][a-z0-9_]*$'
     union all select 'other names' from pg_constraint where oid >= 16384 and conname !~ '^[a-z_][a-z0-9_]*$'
+    union all select 'tables made of others' from pg_inherits
     union all select 'functions' from pg_proc where oid >= 16384
     union all select 'triggers' from pg_trigger where not tgisinternal
     union all select 'event triggers' from pg_event_trigger
@@ -152,7 +153,8 @@ find_backup() {
     case "$1" in
         *..* | *[!A-Za-z0-9._/-]*) die "No backup $1" ;;
         newest)
-            newest=$(backups | head -1)
+            # sed reads to the end, where head would leave sort writing to nobody: a failure, with pipefail
+            newest=$(backups | sed -n 1p)
             if [ -z "$newest" ]; then die "There are no backups in the folders"; fi
             path="/backups/${newest#* }/${newest%% *}"
             ;;
