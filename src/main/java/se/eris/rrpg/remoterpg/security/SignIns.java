@@ -6,16 +6,26 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.oauth2.core.user.OAuth2UserAuthority;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -33,12 +43,15 @@ public class SignIns {
     private final SignInLinking linking;
     private final SessionLogin logins;
     private final ParticipantSockets sockets;
+    private final VisitsEnded visitsEnded;
 
-    public SignIns(Users users, SignInLinking linking, SessionLogin logins, ParticipantSockets sockets) {
+    public SignIns(Users users, SignInLinking linking, SessionLogin logins, ParticipantSockets sockets,
+                   VisitsEnded visitsEnded) {
         this.users = users;
         this.linking = linking;
         this.logins = logins;
         this.sockets = sockets;
+        this.visitsEnded = visitsEnded;
     }
 
     /**
@@ -57,19 +70,79 @@ public class SignIns {
             throw new OAuth2AuthenticationException(new OAuth2Error("blocked"), BLOCKED);
         }
         if (request != null) {
+            // Before the new sign-in is kept: a switch that says nothing of being one is ended while the superadmin
+            // before is still signed in (see SessionLogin)
+            List<UUID> visited = logins.endVisits(request);
+            if (!visited.isEmpty()) {
+                // A request or a connection that read the session before this copy of it is written counts no more
+                visitsEnded.ended(request.getSession(true).getId());
+            }
+            visited.forEach(participantId -> sockets.close(participantId, ParticipantSockets.ROLE_CHANGED));
             // Kept with the sign-in, which counts only until its user is blocked next (see UserAccess)
             UserAccess.keepSignIn(request.getSession(true), account, recorded.timesBlocked());
-            logins.endVisits(request).forEach(visited -> sockets.close(visited, ParticipantSockets.ROLE_CHANGED));
+            // The browser's open connections were let in with whoever was signed in before, which the owner's rights
+            // go by: they open again, with this sign-in
+            logins.toSignOut(request).forEach(login ->
+                    sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         }
     }
 
-    /** Loads Google's user (OpenID Connect) with {@code delegate} and records the sign-in. */
+    /**
+     * Loads Google's user (OpenID Connect) with {@code delegate} and records the sign-in. The user is kept as the HTTP
+     * session keeps it ({@link #asKept}).
+     */
     public OAuth2UserService<OidcUserRequest, OidcUser> google(OAuth2UserService<OidcUserRequest, OidcUser> delegate) {
         return request -> {
-            OidcUser user = delegate.loadUser(request);
+            OidcUser user = asKept(delegate.loadUser(request), request);
             record(SignInProvider.GOOGLE, user, currentRequest());
             return user;
         };
+    }
+
+    /**
+     * Google's user as the HTTP session keeps it ({@link SessionAttributeJson}), so that the one read back is the same:
+     * its token's claims and its user info {@link SessionAttributeJson#plain plain} (the issuer, a URL, as its text; the
+     * times as epoch seconds), in the token and in the authorities holding it; the token without the signed token
+     * itself, which nothing reads after the sign-in ({@link SessionAttributeJson#ID_TOKEN_NOT_KEPT}); named by the
+     * attribute the client's registration names (the token's subject when it names none).
+     */
+    public static OidcUser asKept(OidcUser user, OidcUserRequest request) {
+        OidcIdToken token = user.getIdToken();
+        OidcIdToken kept = new OidcIdToken(SessionAttributeJson.ID_TOKEN_NOT_KEPT, token.getIssuedAt(),
+                token.getExpiresAt(), SessionAttributeJson.plainMap(token.getClaims()));
+        OidcUserInfo info = user.getUserInfo() == null ? null
+                : new OidcUserInfo(SessionAttributeJson.plainMap(user.getUserInfo().getClaims()));
+        List<GrantedAuthority> authorities = user.getAuthorities().stream()
+                .map(authority -> authority instanceof OidcUserAuthority oidc
+                        ? new OidcUserAuthority(oidc.getAuthority(), kept, info, oidc.getUserNameAttributeName())
+                        : (GrantedAuthority) authority)
+                .toList();
+        String nameKey = nameKeyOf(request);
+        return StringUtils.hasText(nameKey) ? new DefaultOidcUser(authorities, kept, info, nameKey)
+                : new DefaultOidcUser(authorities, kept, info);
+    }
+
+    /**
+     * A plain OAuth2 sign-in's user (Discord's) as the HTTP session keeps it ({@link SessionAttributeJson}), so that
+     * the one read back is the same: its attributes {@link SessionAttributeJson#plain plain}, in the user and in its
+     * authorities, named by the attribute the client's registration names (the one that holds its name when it names
+     * none).
+     */
+    static OAuth2User asKept(OAuth2User user, OAuth2UserRequest request) {
+        Map<String, Object> attributes = SessionAttributeJson.plainMap(user.getAttributes());
+        List<GrantedAuthority> authorities = user.getAuthorities().stream()
+                .map(authority -> authority instanceof OAuth2UserAuthority own
+                        ? new OAuth2UserAuthority(own.getAuthority(), attributes, own.getUserNameAttributeName())
+                        : (GrantedAuthority) authority)
+                .toList();
+        String nameKey = nameKeyOf(request);
+        return new DefaultOAuth2User(authorities, attributes,
+                StringUtils.hasText(nameKey) ? nameKey : SessionAttributeJson.nameAttributeOf(user));
+    }
+
+    /** The attribute the client's registration names its users by; null or blank when it names none. */
+    private static @Nullable String nameKeyOf(OAuth2UserRequest request) {
+        return request.getClientRegistration().getProviderDetails().getUserInfoEndpoint().getUserNameAttributeName();
     }
 
     /**
@@ -81,7 +154,7 @@ public class SignIns {
             OAuth2UserService<OAuth2UserRequest, OAuth2User> delegate) {
         return request -> {
             SignInProvider provider = providerOf(request.getClientRegistration().getRegistrationId());
-            OAuth2User user = delegate.loadUser(request);
+            OAuth2User user = asKept(delegate.loadUser(request), request);
             record(provider, user, currentRequest());
             return user;
         };

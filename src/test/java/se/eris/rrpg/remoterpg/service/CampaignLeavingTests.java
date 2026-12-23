@@ -99,7 +99,7 @@ class CampaignLeavingTests {
     void theOwnerHandsItOverFirst_aCoGmMayLeave() {
         refused(() -> members.leave(member(owner, ownerUser), published::add), HttpStatus.BAD_REQUEST,
                 "make another GM its owner first");
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
 
         members.leave(member(alice, aliceUser), published::add);
 
@@ -114,7 +114,7 @@ class CampaignLeavingTests {
                 members.join(new JoinSessionRequest(open.joinCode(), "Pat", null), null).info());
 
         refused(() -> members.leave(member(gm, null), published::add), HttpStatus.BAD_REQUEST, "no other GM");
-        members.setRole(gm, open.sessionId(), pat.participantId(), Role.GM);
+        members.setRole(gm, null, open.sessionId(), pat.participantId(), Role.GM);
         members.leave(member(gm, null), published::add);
 
         assertThat(members.loginsOf(List.of(gm, pat), null)).singleElement()

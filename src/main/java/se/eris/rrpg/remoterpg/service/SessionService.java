@@ -331,7 +331,13 @@ public class SessionService {
         return session.getJoinCode();
     }
 
-    /** The user who owns the campaign, or null when nobody does. */
+    /** Whether there is a campaign of the id, not in the trash. */
+    @Transactional(readOnly = true)
+    public boolean exists(UUID sessionId) {
+        return sessions.findById(sessionId).isPresent();
+    }
+
+    /** The user who owns the campaign, or null when nobody does; 404 when there is no such campaign. */
     @Transactional(readOnly = true)
     public UUID ownerOf(UUID sessionId) {
         return sessions.require(sessionId)

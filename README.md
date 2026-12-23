@@ -253,6 +253,11 @@ game is over, or run `./deploy-production.sh HOST DIR --force` to deploy anyway.
 own. The server answers on a management port that listens only inside its container (`docker-compose.yaml`), never
 through Caddy; a server that cannot be asked (not running) does not stop a deployment.
 
+Going back to an older version: one from before the HTTP sessions were kept as JSON (V130) cannot read those this one
+keeps, and every request of a browser signed in or logged in to a campaign would fail until its session runs out
+(12 hours unused). So, as you go back past V130, empty them too (everybody signs in again):
+`docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'DELETE FROM spring_session'`.
+
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new

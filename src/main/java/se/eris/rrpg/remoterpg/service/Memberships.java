@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,13 +40,14 @@ public class Memberships {
      * @param own    whether it is the caller's own place: the signed-in user's, or a guest's; not that of a user who is
      *               not signed in on the browser, nor one a superadmin switched to
      * @param visiting whether a superadmin switched to it ({@link ParticipantPrincipal#visiting})
+     * @param joinedAt when the place was made (joining, or creating the campaign); null when not known
      */
     public record Member(UUID participantId, UUID sessionId, Role role, UUID userId, String name, boolean own,
-                         boolean visiting) {
+                         boolean visiting, @Nullable Instant joinedAt) {
 
-        /** A guest's place, or one of a user who is signed in ({@code userId}). */
+        /** A guest's place, or one of a user who is signed in ({@code userId}), made at a time not known. */
         public Member(UUID participantId, UUID sessionId, Role role, UUID userId, String name) {
-            this(participantId, sessionId, role, userId, name, true, false);
+            this(participantId, sessionId, role, userId, name, true, false, null);
         }
 
         public boolean gm() {
@@ -132,6 +134,6 @@ public class Memberships {
         boolean visitor = visiting && theirs == null;
         return new Member(participant.getId(), participant.getSessionId(), participant.getRole(), theirs,
                 participant.getDisplayName(), !visitor && (theirs != null || participant.getUserId() == null),
-                visitor);
+                visitor, participant.getCreatedAt());
     }
 }

@@ -254,7 +254,7 @@ class UndoTests {
                     "#ff0000", player.participantId(), null)).token().id();
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
-            members.removeParticipant(gm, sessionId, player.participantId());
+            members.removeParticipant(gm, null, sessionId, player.participantId());
 
             restore(gm, undoId);
 

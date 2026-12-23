@@ -55,7 +55,7 @@ class ParticipantRemovalTests {
 
     @Test
     void removingAPlayerUnassignsTheirTokensAndDropsThemFromTheGame() {
-        List<BoardEvent> events = members.removeParticipant(gm, sessionId, player.participantId());
+        List<BoardEvent> events = members.removeParticipant(gm, null, sessionId, player.participantId());
 
         // The player's token is now a GM token (no owner), and the removal is announced.
         BoardEvent tokenUpdate = events.stream()
@@ -74,9 +74,9 @@ class ParticipantRemovalTests {
 
     @Test
     void onlyTheGmCanRemove_andTheGmCannotBeRemoved() {
-        refused(() -> members.removeParticipant(player, sessionId, gm.participantId()),
+        refused(() -> members.removeParticipant(player, null, sessionId, gm.participantId()),
                 HttpStatus.FORBIDDEN, "Only the game master");
-        refused(() -> members.removeParticipant(gm, sessionId, gm.participantId()),
+        refused(() -> members.removeParticipant(gm, null, sessionId, gm.participantId()),
                 HttpStatus.BAD_REQUEST, "You cannot remove yourself");
     }
 }

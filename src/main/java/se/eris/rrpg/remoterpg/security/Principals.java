@@ -31,14 +31,22 @@ public final class Principals {
     }
 
     /**
-     * What the principal's campaign login was kept with (see {@link SessionLogin}), which {@link CampaignLoginFilter}
-     * keeps as the details of the request's authentication, a WebSocket connection's user from its handshake on; a
-     * guest's place's ({@link UserAccess.KeptWith#GUEST}) for one that does not say.
+     * What the principal's campaign login was kept with (see {@link SessionLogin}), from its details
+     * ({@link #detailsOf}); a guest's place's ({@link UserAccess.KeptWith#GUEST}) for one that does not say.
      */
     public static UserAccess.KeptWith keptWithOf(Principal principal) {
-        return principal instanceof Authentication auth && auth.getDetails() instanceof UserAccess.KeptWith kept
-                ? kept
-                : UserAccess.KeptWith.GUEST;
+        return detailsOf(principal).map(LoginDetails::keptWith).orElse(UserAccess.KeptWith.GUEST);
+    }
+
+    /**
+     * What the principal's campaign login was let in with, which {@link CampaignLoginFilter} keeps as the details of
+     * the request's authentication, a WebSocket connection's user from its handshake on; empty for one that does not
+     * say.
+     */
+    public static Optional<LoginDetails> detailsOf(Principal principal) {
+        return principal instanceof Authentication auth && auth.getDetails() instanceof LoginDetails details
+                ? Optional.of(details)
+                : Optional.empty();
     }
 
     /**

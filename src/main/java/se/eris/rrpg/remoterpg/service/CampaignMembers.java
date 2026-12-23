@@ -414,9 +414,13 @@ public class CampaignMembers {
      * link with it, stops working (they stay in the game where they are logged in). Anyone may ask for their own; the
      * owner (in a campaign nobody owns, any game master) may ask for a guest's (someone without an account), to send it
      * to them. A co-GM may not: the key lets whoever holds it in as the guest until the guest signs in. Someone with an
-     * account comes back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner.
+     * account comes back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner. A
+     * superadmin's switch to a place ({@link ParticipantPrincipal#visiting}) does not get its key, which is that
+     * person's own: making it anew would end their rejoin link. {@code signedInUserId} is the user signed in on the
+     * browser (null for nobody), who must be the owner (see {@link Authorization#requireOwner}).
      */
-    public @NonNull RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+    public @NonNull RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
+                                                  UUID sessionId, UUID participantId) {
         Authorization.requireMember(actor, sessionId);
         Participant participant = member(sessionId, participantId);
         GameSession session = sessions.require(sessionId);
@@ -425,7 +429,9 @@ public class CampaignMembers {
             if (participant.getUserId() != null) {
                 throw Errors.forbidden("They have an account, and come back by signing in");
             }
-            requireOwner(actor, session);
+            requireOwner(actor, signedInUserId, session);
+        } else if (actor.visiting()) {
+            throw Errors.forbidden("The rejoin key is theirs: only they get it");
         }
         return new RejoinKeyResponse(participant.newRejoinKey(), session.getJoinCode());
     }
@@ -434,8 +440,11 @@ public class CampaignMembers {
      * Removes someone from the game (see AccessControl.md): a GM removes players, the owner removes GMs; the owner
      * cannot be removed. Every token they controlled is unassigned (its owner is cleared, so it becomes a
      * GM-controlled token). Returns the events to broadcast: a token update per freed token, then the removal itself.
+     * {@code signedInUserId} is the user signed in on the browser (null for nobody): see
+     * {@link Authorization#requireOwner}.
      */
-    public List<BoardEvent> removeParticipant(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+    public List<BoardEvent> removeParticipant(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
+                                              UUID sessionId, UUID participantId) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         Participant member = member(sessionId, participantId);
@@ -445,7 +454,7 @@ public class CampaignMembers {
                     : "You cannot remove yourself");
         }
         if (member.getRole() == Role.GM) {
-            requireOwner(actor, session);
+            requireOwner(actor, signedInUserId, session);
         }
         return remove(session, member);
     }
@@ -532,11 +541,13 @@ public class CampaignMembers {
     /**
      * Owner: makes a participant a GM or a player (see AccessControl.md). Only someone signed in can be a GM, and the
      * owner stays one. Returns the event to broadcast; the caller ends the participant's connections, so they come
-     * back in their new role.
+     * back in their new role. {@code signedInUserId} is the user signed in on the browser (null for nobody): see
+     * {@link Authorization#requireOwner}.
      */
-    public BoardEvent setRole(ParticipantPrincipal actor, UUID sessionId, UUID participantId, Role role) {
+    public BoardEvent setRole(ParticipantPrincipal actor, @Nullable UUID signedInUserId, UUID sessionId,
+                              UUID participantId, Role role) {
         GameSession session = sessions.require(sessionId);
-        requireOwner(actor, session);
+        requireOwner(actor, signedInUserId, session);
         if (role == null) {
             throw Errors.badRequest("A role is required");
         }
@@ -553,11 +564,13 @@ public class CampaignMembers {
 
     /**
      * Owner: gives the campaign to another GM who is signed in (see AccessControl.md). Returns the events to
-     * broadcast: both participants, as they are now.
+     * broadcast: both participants, as they are now. {@code signedInUserId} is the user signed in on the browser (null
+     * for nobody): see {@link Authorization#requireOwner}.
      */
-    public @NonNull List<BoardEvent> transferOwnership(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+    public @NonNull List<BoardEvent> transferOwnership(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
+                                                       UUID sessionId, UUID participantId) {
         GameSession session = sessions.require(sessionId);
-        requireOwner(actor, session);
+        requireOwner(actor, signedInUserId, session);
         Participant next = member(sessionId, participantId);
         if (next.getRole() != Role.GM || next.getUserId() == null) {
             throw Errors.badRequest("The campaign can only be given to a game master who is signed in");
@@ -606,13 +619,13 @@ public class CampaignMembers {
     }
 
     /**
-     * Requires the campaign's owner, acting as a GM (see AccessControl.md). In a campaign nobody owns (made without
-     * signing in), every GM may do what the owner does.
+     * Requires the campaign's owner, acting as a GM and signed in as themselves ({@code signedInUserId}, see
+     * AccessControl.md). In a campaign nobody owns (made without signing in), every GM may do what the owner does.
      */
-    private void requireOwner(ParticipantPrincipal actor, GameSession session) {
+    private void requireOwner(ParticipantPrincipal actor, @Nullable UUID signedInUserId, GameSession session) {
         UUID actorUserId = session.getOwnerUserId() == null ? null
                 : participants.findById(actor.participantId()).map(Participant::getUserId).orElse(null);
-        Authorization.requireOwner(actor, session.getId(), session.getOwnerUserId(), actorUserId);
+        Authorization.requireOwner(actor, session.getId(), session.getOwnerUserId(), actorUserId, signedInUserId);
     }
 
     /** The participant of the campaign; 404 when it has none of that id. */

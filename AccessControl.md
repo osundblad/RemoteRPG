@@ -18,7 +18,13 @@ All five phases below are built.
   their email back to the one the first gave (none, unless a provider verified it), so a way added by whoever held a
   sign-in of theirs is gone too: once let back in, they add the others again (a Google or Discord account with the
   first one's verified email is theirs again by itself). **Sign out** (in the same menu) ends the browser's sign-in and every
-  campaign login on it. A sign-in with Telegram counts only on the browser
+  campaign login on it. Every sign-in moves the browser to a new session, also when somebody was signed in there
+  already, and ends the one before, so a copy of its cookie from before holds no sign-in of the next person (not even
+  through a request of it still under way); the browser's open board connections open again with the new sign-in. The
+  database keeps a session as JSON of the few kinds it holds (`SessionAttributeJson`: the sign-in without the provider's
+  signed token, a sign-in under way, the campaign logins, one-time values), never as Java serialization, so a row
+  written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and
+  its browser is signed out. A sign-in with Telegram counts only on the browser
   tab that started it from the home page, so a link carrying somebody else's Telegram sign-in cannot add their Telegram
   account to whoever opens it. A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
   they then sign in.
@@ -79,7 +85,7 @@ All five phases below are built.
 
 | Role   | Who                                                     | Can                                                                                                          |
 |--------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign and download it (home page; the download is on the Campaign page too), transfer ownership to another GM, make GMs, remove GMs |
+| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign and download it (home page; the download is on the Campaign page too), transfer ownership to another GM, make GMs, remove GMs, get a guest's rejoin key; each only while signed in as themselves on that browser |
 | GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the invitation code |
 | player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed and the campaign has Draw...)        |
 
@@ -94,7 +100,8 @@ All five phases below are built.
   the server's access log leaves it out. Wrong codes are limited per browser, per address and for the whole server
   (`JoinThrottle`); a signed-in user meets only their own limit, so nobody can stop their joins by filling the
   server's.
-- **Rejoin keys:** everyone may get their own; only the owner (in a campaign nobody owns, any GM) may get a guest's,
+- **Rejoin keys:** everyone may get their own (but not a superadmin's switch to somebody's place: that key is the
+  person's own); only the owner, signed in as themselves (in a campaign nobody owns, any GM), may get a guest's,
   player or game master, to send them a rejoin link: a co-GM may not, as the key lets whoever holds it in as the guest
   until the guest signs in. Nobody gets the key of someone with an account (they come back by signing in), and such a
   key only ever lets that account back in: a co-GM cannot become the owner, or anyone else, with it. Once a guest's
@@ -107,7 +114,9 @@ All five phases below are built.
   row names the caller's place, as the home page is in no campaign, so it must be one the browser is logged in to or the
   signed-in user's (404 for any other). Then only the owner, signed in as themselves, may delete or download it, or in a
   campaign nobody owns any of its GMs; also after entering as a player, as that only narrows what they do on the board.
-  The All campaigns page asks the same of an owner who is no admin: the login to their place is not enough.
+  The All campaigns page asks the same of an owner who is no admin: the login to their place is not enough. It answers
+  a campaign there is none of as it answers an existing one (403) to somebody who may not switch to, download or delete
+  it, so that nobody tells which ids are campaigns.
   Deleting checks it again in the campaign's turn, so an owner who has just handed it over is refused. Everybody in the
   campaign is cut off at once. Anybody archives a campaign, which changes only their own list: a guest, or a user who is
   signed in. Each change takes the campaign's turn and is checked again in it, as the changes made on the board are, so
@@ -127,17 +136,23 @@ All five phases below are built.
   own participant (one is made for them if they have none); only a superadmin comes in as the campaign's game master,
   such as the guest who ran a campaign from before user accounts. That login is marked as a visit: it runs the campaign
   as that person, but does nothing that is theirs alone, from the home page or otherwise: archiving the campaign on
-  their list, leaving it, or deleting it as its owner. It counts only while a superadmin is signed in on that browser,
-  checked on every request, and ends when anybody signs in there.
+  their list, leaving it, deleting it as its owner, getting its rejoin key or its calendar address. It counts only
+  while a superadmin is signed in on that browser, checked on every request, and ends when anybody signs in there: also
+  for a request or a connection that read the browser's session just before. Its open connection is checked on each of
+  its messages against the role of the account the superadmin was signed in with as it opened, and against a sign-in on
+  the browser since; it is not ended when the browser's session runs out unused, as no request comes then. A switch made
+  before switches were marked as such counts as one, in a guest game master's place, while a superadmin is signed in
+  on the browser.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
   masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
   create a campaign. A campaign's game masters manage that campaign alone (its images, the download and the import on the
   Campaign page; downloading and deleting it on the home page); its players, and the game masters of other campaigns,
   manage nothing of it.
-- **Leaving and removal:** a GM removes a player, the owner removes a GM, and anybody but the owner leaves by
-  themselves, from the home page (at most 20 an hour from one campaign, 429 after that, so that joining and leaving in a
-  row does not go on without end: `LeaveThrottle`); it takes effect at once (sessions, connections, and their tokens go
+- **Leaving and removal:** a GM removes a player, the owner (signed in as themselves) removes a GM, and anybody but the owner leaves by
+  themselves, from the home page (at most 20 an hour from one campaign of places made within the hour, 429 after that
+  to one who has just joined too, so that joining and leaving in a row does not go on without end, while a member of
+  longer always leaves: `LeaveThrottle`); it takes effect at once (sessions, connections, and their tokens go
   back to the GMs). A user's place is given up only by a browser signed in as them. A campaign always has its owner as a
   GM; the owner can leave only by transferring ownership first, and the only GM of a campaign nobody owns can't.
 
@@ -197,7 +212,7 @@ All five phases below are built.
   campaign login only (without being signed in as them), those of their one campaign. Calendars fetch `GET
   /api/calendar.ics?key=…` without a login, so the key, 32 random bytes, is the only check; it goes in `key`, which the
   server's access log leaves out. The address is shown only to its owner (`…/calendar-feed`, or `/api/me/calendar-feed`
-  for a signed-in user), who may get a new one at any time, up to five a day (the first one counts too; 429 after that):
+  for a signed-in user; not to a superadmin's switch to their place), who may get a new one at any time, up to five a day (the first one counts too; 429 after that):
   the old one then shows an empty calendar, after 30 days answers 410 Gone, and is forgotten (404) 90 days after it was
   replaced. A guest removed from the campaign, or whose campaign is deleted for good, loses their addresses with the
   place (404, as an address never made); while the campaign is in the trash the calendar is empty. A feed has no names
@@ -212,7 +227,11 @@ All five phases below are built.
   or it has waited for its caller's other requests (`LetIn`, `BodyArrivedCheck`), which may be long after: one whose
   sign-in is no longer the same user's with at least the same role, or whose campaign login is no longer the same
   place (a game master's still one), is refused as not logged in. A role gained meanwhile changes nothing, as the
-  request has the roles it was let in with. A change of a campaign is checked again in the campaign's turn.
+  request has the roles it was let in with. A change of a campaign is checked again in the campaign's turn: the turn is
+  taken as the request's body is read (`TurnTaking`), and for a change from the home page's row, whose path does not
+  name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests and
+  WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
+  something about its participant changes.
 - Who may do what is decided in one place, `security/Authorization`: the server roles (admin, superadmin, approved
   users who may host, who may change the image library) and, in a campaign, its members, game masters and owner.
   Services and controllers ask it, giving who is asking. The URL rules in `SecurityConfig` only say who must be signed

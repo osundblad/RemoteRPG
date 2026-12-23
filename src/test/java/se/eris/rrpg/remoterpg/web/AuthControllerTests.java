@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.SignedInRequests;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.security.VisitsEnded;
 import se.eris.rrpg.remoterpg.service.AppBuild;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ClientFrames;
@@ -60,7 +61,7 @@ class AuthControllerTests {
         ParticipantSockets sockets = new ParticipantSockets(mock(ConnectionCheck.class), new WaitingFrames(),
                 new ClientFrames());
         return new AuthController(new RrpgAuthProperties(gate, List.of()), access,
-                new SignIns(users, linking, logins, sockets),
+                new SignIns(users, linking, logins, sockets, new VisitsEnded()),
                 new TelegramLogin(telegramToken), linking, logins, sockets,
                 clients, users, build(BUILD), new SignedInRequests());
     }

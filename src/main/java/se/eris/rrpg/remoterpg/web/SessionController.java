@@ -234,7 +234,7 @@ public class SessionController {
      */
     @PostMapping("/sessions/{sessionId}/participants/{participantId}/rejoin-key")
     public RejoinKeyResponse rejoinKey(@PathVariable UUID sessionId, @PathVariable UUID participantId,
-                                       ParticipantPrincipal actor) {
-        return members.rejoinKeyOf(actor, sessionId, participantId);
+                                       ParticipantPrincipal actor, HttpServletRequest request) {
+        return members.rejoinKeyOf(actor, users.currentUserId(request).orElse(null), sessionId, participantId);
     }
 }

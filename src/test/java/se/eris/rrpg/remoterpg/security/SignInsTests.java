@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.security;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
@@ -10,8 +11,10 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -21,6 +24,8 @@ import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
+import java.net.URI;
+import java.net.URL;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -43,8 +48,10 @@ class SignInsTests {
 
     private final Users users = mock(Users.class);
     private final ParticipantSockets sockets = mock(ParticipantSockets.class);
-    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class),
-            new SessionLogin(mock(UserAccess.class)), sockets);
+    private final UserAccess access = mock(UserAccess.class);
+    private final VisitsEnded visitsEnded = new VisitsEnded();
+    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class), new SessionLogin(access), sockets,
+            visitsEnded);
 
     private final OidcUser google = new DefaultOidcUser(List.of(), new OidcIdToken("token", Instant.now(),
             Instant.now().plusSeconds(60), Map.of("sub", "g-1", "email", "someone@example.com",
@@ -86,8 +93,43 @@ class SignInsTests {
     void aGoogleSignInIsRecorded() {
         when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.PENDING, 0));
 
-        assertThat(signInWithGoogle()).isSameAs(google);
+        OidcUser signedIn = signInWithGoogle();
+        assertThat(signedIn.getName()).isEqualTo("g-1");
+        assertThat(signedIn.getClaims()).isEqualTo(google.getClaims());
         verify(users).record(Users.Account.google("g-1", "someone@example.com", true, "Someone"), null);
+    }
+
+    /**
+     * Google's token keeps its issuer as a URL and its times as moments: the user signed in keeps them as the session
+     * does (text, epoch seconds), in the token and in the authority holding the token, without the signed token itself,
+     * and is named as the registration says.
+     */
+    @Test
+    void aGoogleSignInIsKeptAsTheSessionKeepsIt() throws Exception {
+        Instant now = Instant.parse("2026-12-23T10:00:00Z");
+        OidcIdToken token = new OidcIdToken("token", now, now.plusSeconds(3600), Map.of("sub", "g-1",
+                "iss", URI.create("https://accounts.google.com").toURL(), "email", "someone@example.com", "iat", now));
+        OidcUserInfo info = new OidcUserInfo(Map.of("sub", "g-1", "name", "Someone"));
+        OidcUser loaded = new DefaultOidcUser(List.of(new OidcUserAuthority(token, info),
+                new SimpleGrantedAuthority("SCOPE_openid")), token, info, "email");
+        ClientRegistration registration = ClientRegistration.withRegistrationId("google").clientId("client")
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                .authorizationUri("https://example.com/authorize").tokenUri("https://example.com/token")
+                .userNameAttributeName("email").build();
+
+        OidcUser kept = SignIns.asKept(loaded, new OidcUserRequest(registration, accessToken(), token));
+
+        assertThat(kept.getIdToken().getClaims()).containsEntry("iss", "https://accounts.google.com")
+                .containsEntry("iat", (int) now.getEpochSecond())
+                .allSatisfy((name, value) -> assertThat(value).isNotInstanceOf(URL.class));
+        assertThat(kept.getIdToken().getTokenValue()).isEqualTo(SessionAttributeJson.ID_TOKEN_NOT_KEPT);
+        assertThat(kept.getIdToken().getIssuedAt()).isEqualTo(now);
+        assertThat(kept.getIssuer()).hasToString("https://accounts.google.com");
+        assertThat(kept.getName()).isEqualTo("someone@example.com");
+        assertThat(kept.getAuthorities()).hasSize(2).first().isInstanceOfSatisfying(OidcUserAuthority.class,
+                authority -> assertThat(authority.getIdToken()).isSameAs(kept.getIdToken()));
+        assertThat(kept.getUserInfo()).isEqualTo(info);
     }
 
     @Test
@@ -104,7 +146,7 @@ class SignInsTests {
     void aDiscordSignInIsRecordedAsDiscords() {
         when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
 
-        assertThat(signInWithDiscord()).isSameAs(discord);
+        assertThat(signInWithDiscord()).as("as the session keeps it").isEqualTo(discord);
         verify(users).record(new Users.Account(SignInProvider.DISCORD, "d-1", "someone@example.com", true,
                 "someone"), null);
     }
@@ -140,6 +182,64 @@ class SignInsTests {
         assertThat(logins.keptWith(browser, own.participantId())).isPresent();
         verify(sockets).close(visit.participantId(), ParticipantSockets.ROLE_CHANGED);
         verifyNoMoreInteractions(sockets);
+    }
+
+    /**
+     * A request or a WebSocket handshake that read the browser's session just before the sign-in still holds the
+     * switch: the sign-in marks when the browser's switches ended, so that a login of one kept before counts no more.
+     * A browser without switches is not remembered.
+     */
+    @Test
+    void aSignInMarksWhenTheBrowsersSwitchesEnded() {
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        new SessionLogin(access).login(new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                true), browser, UserAccess.KeptWith.GUEST);
+        String httpSession = browser.getSession().getId();
+        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+
+        signIns.record(SignInProvider.DISCORD, discord, browser);
+
+        assertThat(visitsEnded.endedSince(httpSession, System.currentTimeMillis() - 1000)).isTrue();
+        signIns.record(SignInProvider.DISCORD, discord, new MockHttpServletRequest());
+        assertThat(visitsEnded.remembered()).isOne();
+    }
+
+    /**
+     * The browser's open connections were let in with whoever was signed in before, whose rights the owner's commands
+     * go by: a sign-in closes them, so that they open again with it.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aSignInClosesTheBrowsersConnections_toOpenAgainWithIt() {
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        ParticipantPrincipal owners = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        new SessionLogin(access).login(owners, browser, new UserAccess.KeptWith(UUID.randomUUID(), 0));
+        when(access.working(any())).thenAnswer(call -> ((Map<UUID, ?>) call.getArgument(0)).keySet());
+        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+
+        signIns.record(SignInProvider.DISCORD, discord, browser);
+
+        verify(sockets).close(owners.participantId(), ParticipantSockets.ROLE_CHANGED);
+    }
+
+    /**
+     * A superadmin's switch to a guest game master's place made before switches were marked says nothing of being
+     * one: while a superadmin is signed in on the browser it counts as one, so the next person who signs in there does
+     * not get it.
+     */
+    @Test
+    void aSwitchFromBeforeSwitchesWereMarkedEndsAtTheNextSignIn() {
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        ParticipantPrincipal unmarked = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        browser.getSession(true).setAttribute(SessionLogin.PREFIX + unmarked.participantId(),
+                new SessionLogin.Kept(unmarked, 1, 0, null, null));
+        when(access.superadmin(browser)).thenReturn(true);
+        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+
+        signIns.record(SignInProvider.DISCORD, discord, browser);
+
+        assertThat(browser.getSession().getAttribute(SessionLogin.PREFIX + unmarked.participantId())).isNull();
+        verify(sockets).close(unmarked.participantId(), ParticipantSockets.ROLE_CHANGED);
     }
 
     /**

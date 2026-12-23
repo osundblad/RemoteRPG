@@ -20,6 +20,8 @@ import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserServ
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.DefaultRedirectStrategy;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
@@ -38,6 +40,7 @@ import se.eris.rrpg.remoterpg.security.SignInPaths;
 import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.SignedInRequests;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.security.VisitsEnded;
 
 import java.nio.charset.StandardCharsets;
 
@@ -94,7 +97,8 @@ class SecurityConfig {
     @Bean
     @NonNull SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
                                                      UserAccess userAccess, SignIns signIns, SignInClients clients,
-                                                     SignedInRequests signedInRequests) {
+                                                     SignedInRequests signedInRequests,
+                                                     VisitsEnded visitsEnded) {
         boolean gateHosting = auth.requireSignIn();
         // Google's and Discord's clients; Telegram signs in without one (see AuthController)
         boolean oauth2Clients = clients.any();
@@ -148,14 +152,14 @@ class SecurityConfig {
                         .csrfTokenRequestHandler(new HeaderOnlyCsrfTokens()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 // Each request is the campaign login its tab names; see SessionLogin.
-                .addFilterAfter(new CampaignLoginFilter(logins, userAccess, signedInRequests),
+                .addFilterAfter(new CampaignLoginFilter(logins, userAccess, signedInRequests, visitsEnded),
                         BasicAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
                         .accessDeniedHandler(FORBIDDEN))
-                // A sign-in gives the session a new id only when it is the browser's first login or sign-in (see
-                // RENEW_ID_ON_FIRST_LOGIN)
-                .sessionManagement(session -> session.withObjectPostProcessor(RENEW_ID_ON_FIRST_LOGIN))
+                // A sign-in gives the session a new id, kept as long as a login (see
+                // RENEW_ID_AT_SIGN_IN)
+                .sessionManagement(session -> session.withObjectPostProcessor(RENEW_ID_AT_SIGN_IN))
                 // Nothing is kept to go back to after signing in (it goes to the start page), and keeping a request
                 // would read all its parameters, a file upload's whole body among them.
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
@@ -171,9 +175,7 @@ class SecurityConfig {
                             .oidcUserService(signIns.google(new OidcUserService()))
                             .userService(signIns.plainOAuth2(new DefaultOAuth2UserService())))
                     .defaultSuccessUrl("/", true)
-                    // A refused sign-in (a blocked user's) goes to the home page, which says so. In the hash route,
-                    // as a query of the app's own: before the hash, the app's first navigation would drop it.
-                    .failureUrl(SIGN_IN_REFUSED_URL));
+                    .failureHandler(SIGN_IN_REFUSED));
             http.addFilterBefore(new ReadableParameters(), OAuth2AuthorizationRequestRedirectFilter.class);
         } else if (gateHosting) {
             // Fail-safe: hosting is gated but neither Google nor Discord is set up, so only Telegram can sign in. It
@@ -186,14 +188,12 @@ class SecurityConfig {
     }
 
     /**
-     * Gives the session a new id at a Google or Discord sign-in only when it is the browser's first login or sign-in,
-     * as a campaign login does (see {@link SessionLogin#prepareForLogin}): one more would be undone by another tab's
-     * request that read the session before and ends after; and keeps the session as long as a login. It takes the
-     * place of Spring Security's own, which gives a new id at every sign-in, where Spring Security makes that; set so,
-     * rather than as the session management's own strategy, as that would add a filter reading the session for every
-     * request, the app's files too.
+     * Moves the browser to a new session at a Google or Discord sign-in, as at Telegram's, kept as long as a login
+     * (see {@link SessionLogin#prepareForSignIn}). It takes the place of Spring Security's own, which gives a new id at
+     * every sign-in, where Spring Security makes that; set so, rather than as the session management's own
+     * strategy, as that would add a filter reading the session for every request, the app's files too.
      */
-    static final ObjectPostProcessor<SessionAuthenticationStrategy> RENEW_ID_ON_FIRST_LOGIN =
+    static final ObjectPostProcessor<SessionAuthenticationStrategy> RENEW_ID_AT_SIGN_IN =
             new ObjectPostProcessor<SessionAuthenticationStrategy>() {
                 @Override
                 @SuppressWarnings("unchecked")
@@ -201,11 +201,19 @@ class SecurityConfig {
                     if (!(strategy instanceof ChangeSessionIdAuthenticationStrategy)) {
                         return strategy;
                     }
-                    SessionAuthenticationStrategy renewOnFirst = (_, request, _) ->
-                            SessionLogin.prepareForLogin(request);
-                    return (O) renewOnFirst;
+                    SessionAuthenticationStrategy renew = (_, request, _) -> SessionLogin.prepareForSignIn(request);
+                    return (O) renew;
                 }
             };
+
+    /**
+     * Sends a refused Google or Discord sign-in (a blocked user's) to the home page, which says so
+     * ({@link #SIGN_IN_REFUSED_URL}): in the hash route, as a query of the app's own, since before the hash the app's
+     * first navigation would drop it. Nothing of it is kept in the session, where Spring Security's own handler keeps
+     * the refusal, an exception with its stack trace, that nothing reads.
+     */
+    static final AuthenticationFailureHandler SIGN_IN_REFUSED = (request, response, _) ->
+            new DefaultRedirectStrategy().sendRedirect(request, response, SIGN_IN_REFUSED_URL);
 
     /**
      * Answers 403 Forbidden for a request Spring Security refuses (no CSRF token, or a role the route does not let

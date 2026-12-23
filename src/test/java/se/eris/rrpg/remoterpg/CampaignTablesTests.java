@@ -81,7 +81,7 @@ class CampaignTablesTests {
         TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Linked tables", "Alice");
         sessionId = campaign.sessionId();
         morgan = campaign.gm();
-        members.setRole(morgan, sessionId, campaign.player().participantId(), Role.GM);
+        members.setRole(morgan, null, sessionId, campaign.player().participantId(), Role.GM);
         alice = new ParticipantPrincipal(campaign.player().participantId(), sessionId, Role.GM);
         bob = campaign.join(members, "Bob");
         monsters = generator.create(morgan, morganOwns, new GeneratorProjectRequest("Monsters", "", false)).id();

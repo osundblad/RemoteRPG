@@ -59,6 +59,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -131,8 +132,8 @@ public class AdminSessionController {
         // Only the owner deletes a campaign, or an admin (see AccessControl.md).
         Predicate<ParticipantPrincipal> ownsOrRuns = actor -> sessions.ownsOrRuns(actor, sessionId);
         Optional<UUID> user = users.currentUserId(request);
-        UUID owner = sessions.ownerOf(sessionId);
-        authorization.requireMayDelete(principal, ownsOrRuns, user, owner);
+        UUID owner = ownerOnceAllowed(sessionId, known -> authorization.requireMayDelete(principal, ownsOrRuns, user,
+                known));
         boolean byAdmin = authorization.deletesAsAdmin(principal, ownsOrRuns, user, owner);
         // Everybody in it is cut off at once; their apps say the campaign was deleted
         deletion.delete(sessionId, byAdmin)
@@ -165,8 +166,8 @@ public class AdminSessionController {
     public CampaignDeletionPreview deletion(@PathVariable UUID sessionId, Principal principal,
                                             HttpServletRequest request) {
         UUID user = users.currentUserId(request).orElse(null);
-        authorization.requireMayDelete(principal, actor -> sessions.ownsOrRuns(actor, sessionId),
-                Optional.ofNullable(user), sessions.ownerOf(sessionId));
+        ownerOnceAllowed(sessionId, known -> authorization.requireMayDelete(principal,
+                actor -> sessions.ownsOrRuns(actor, sessionId), Optional.ofNullable(user), known));
         UUID login = Principals.find(principal).map(ParticipantPrincipal::participantId).orElse(null);
         return deletion.preview(sessionId, member -> member.getId().equals(login)
                 || user != null && user.equals(member.getUserId()));
@@ -353,7 +354,22 @@ public class AdminSessionController {
 
     private void requireCanOpen(Principal principal, Optional<ParticipantPrincipal> login, HttpServletRequest request,
                                 UUID sessionId) {
-        authorization.requireCanOpen(principal, login, users.currentUserId(request), sessions.ownerOf(sessionId),
-                sessionId);
+        Optional<UUID> user = users.currentUserId(request);
+        ownerOnceAllowed(sessionId, known -> authorization.requireCanOpen(principal, login, user, known, sessionId));
+    }
+
+    /**
+     * The campaign's owner (null for nobody), once {@code allowed} has not refused the caller with it. To somebody who
+     * may not, a campaign there is none of is refused as one nobody owns (403), as an existing one is, so they cannot
+     * tell which ids are campaigns; only to somebody who may it is not found (404).
+     */
+    private UUID ownerOnceAllowed(UUID sessionId, Consumer<UUID> allowed) {
+        boolean exists = sessions.exists(sessionId);
+        UUID owner = exists ? sessions.ownerOf(sessionId) : null;
+        allowed.accept(owner);
+        if (!exists) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found");
+        }
+        return owner;
     }
 }

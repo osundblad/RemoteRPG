@@ -44,7 +44,9 @@ class CampaignLoginFilterTests {
     private final Users users = mock(Users.class);
     private final UserAccess access = new UserAccess(users, participants);
     private final SignedInRequests signedInRequests = new SignedInRequests();
-    private final CampaignLoginFilter filter = new CampaignLoginFilter(logins, access, signedInRequests);
+    private final VisitsEnded visitsEnded = new VisitsEnded();
+    private final CampaignLoginFilter filter = new CampaignLoginFilter(logins, access, signedInRequests,
+            visitsEnded);
 
     @AfterEach
     void clear() {
@@ -159,6 +161,109 @@ class CampaignLoginFilterTests {
 
         assertThat(seen).containsExactly(true, false);
         assertThat(signedInRequests.sessionsUnderWay()).isZero();
+    }
+
+    /**
+     * A request of a browser whose only logins are guests' of campaigns in the trash, which let it in nowhere, is under
+     * way too: a restore or a deletion for good that waits for the campaign's turn notices a sign-out meanwhile.
+     */
+    @Test
+    void aRequestWhoseOnlyLoginsAreInTheTrashIsUnderWay_andASignOutMeanwhileReachesIt() throws Exception {
+        ParticipantPrincipal login = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        when(logins.selected(any())).thenReturn(Optional.of(kept(login)));
+        when(participants.findById(login.participantId())).thenReturn(Optional.empty());
+        SecurityContextHolder.clearContext();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/me/logins/x/campaign/restore");
+        request.getSession(true).setAttribute(SessionLogin.PREFIX + login.participantId(), kept(login));
+        String sessionId = request.getSession().getId();
+        boolean[] seen = new boolean[2];
+
+        filter.doFilter(request, new MockHttpServletResponse(), (_, _) -> {
+            seen[0] = signedInRequests.stillSignedIn(request);
+            signedInRequests.ended(sessionId);
+            seen[1] = signedInRequests.stillSignedIn(request);
+        });
+
+        assertThat(seen).containsExactly(true, false);
+        assertThat(signedInRequests.sessionsUnderWay()).isZero();
+    }
+
+    /** A superadmin signed in on a browser whose session holds the switch {@code visit}, kept at {@code keptAt}. */
+    private MockHttpServletRequest superadminsBrowserWith(ParticipantPrincipal visit, long keptAt) {
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.SUPERADMIN));
+        when(logins.selected(any())).thenReturn(Optional.of(new SessionLogin.Kept(visit, keptAt, 0, null)));
+        Participant place = new Participant(visit.sessionId(), "Guest GM", Role.GM);
+        place.setId(visit.participantId());
+        when(participants.findById(visit.participantId())).thenReturn(Optional.of(place));
+        SecurityContextHolder.setContext(new SecurityContextImpl(google()));
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions/x/notes");
+        request.getSession(true);
+        return request;
+    }
+
+    /**
+     * A request that read the browser's session just before somebody signed in there still holds the superadmin's
+     * switch: kept before the browser's switches ended, it lets nothing in; one kept since does.
+     */
+    @Test
+    void aSwitchKeptBeforeASignInOnItsBrowserLetsNoRequestIn() throws Exception {
+        ParticipantPrincipal visit = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                true);
+        long keptAt = System.currentTimeMillis() - 1000;
+        MockHttpServletRequest request = superadminsBrowserWith(visit, keptAt);
+        visitsEnded.ended(request.getSession().getId());
+        Authentication[] seen = new Authentication[1];
+
+        filter.doFilter(request, new MockHttpServletResponse(),
+                (_, _) -> seen[0] = SecurityContextHolder.getContext().getAuthentication());
+
+        assertThat(seen[0].getPrincipal()).isNotEqualTo(visit);
+        MockHttpServletRequest since = superadminsBrowserWith(visit, System.currentTimeMillis() + 1000);
+        visitsEnded.ended(since.getSession().getId());
+        filter.doFilter(since, new MockHttpServletResponse(),
+                (_, _) -> seen[0] = SecurityContextHolder.getContext().getAuthentication());
+        assertThat(seen[0].getPrincipal()).isEqualTo(visit);
+    }
+
+    /** A request of a switch under way as somebody signs in on its browser is refused once its body has arrived. */
+    @Test
+    void aSwitchsRequestUnderWayAsSomebodySignsInCountsNoMore() throws Exception {
+        ParticipantPrincipal visit = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                true);
+        MockHttpServletRequest request = superadminsBrowserWith(visit, System.currentTimeMillis() - 1000);
+        LetIn letIn = new LetIn(access, signedInRequests, visitsEnded);
+        boolean[] seen = new boolean[2];
+
+        filter.doFilter(request, new MockHttpServletResponse(), (_, _) -> {
+            seen[0] = letIn.stillHolds(request);
+            visitsEnded.ended(request.getSession().getId());
+            seen[1] = letIn.stillHolds(request);
+        });
+
+        assertThat(seen).containsExactly(true, false);
+    }
+
+    /**
+     * The login's authentication keeps what its WebSocket connection is checked with from its handshake on: the HTTP
+     * session and when the login was kept in it, who was signed in, and for a switch the superadmin's account.
+     */
+    @Test
+    void aLoginsAuthenticationKeepsWhatItsConnectionIsCheckedWith() throws Exception {
+        ParticipantPrincipal visit = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                true);
+        MockHttpServletRequest request = superadminsBrowserWith(visit, 42);
+        AppUser root = new AppUser("root@example.com", "Root", "Root");
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(root, Users.ServerRole.SUPERADMIN));
+        Authentication[] seen = new Authentication[1];
+
+        filter.doFilter(request, new MockHttpServletResponse(),
+                (_, _) -> seen[0] = SecurityContextHolder.getContext().getAuthentication());
+
+        LoginDetails details = Principals.detailsOf(seen[0]).orElseThrow();
+        assertThat(details.httpSessionId()).isEqualTo(request.getSession().getId());
+        assertThat(details.keptAt()).isEqualTo(42);
+        assertThat(details.signedInUserId()).isEqualTo(root.getId());
+        assertThat(details.visitor()).isEqualTo(UserAccess.accountOf(google()).orElseThrow());
     }
 
     /**

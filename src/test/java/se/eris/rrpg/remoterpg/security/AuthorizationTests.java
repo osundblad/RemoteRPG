@@ -121,21 +121,40 @@ class AuthorizationTests {
 
         @Test
         void isAGmWhoseUserOwnsIt() {
-            assertThatCode(() -> Authorization.requireOwner(gm, ownCampaign, owner, owner)).doesNotThrowAnyException();
-            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, UUID.randomUUID()),
+            assertThatCode(() -> Authorization.requireOwner(gm, ownCampaign, owner, owner, owner))
+                    .doesNotThrowAnyException();
+            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, UUID.randomUUID(), owner),
                     HttpStatus.FORBIDDEN, "owner");
-            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, null),
+            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, null, owner),
                     HttpStatus.FORBIDDEN, "Only the campaign's owner");
+        }
+
+        /**
+         * The owner's campaign login alone does not do it: a browser that still holds it after somebody else signed in
+         * there, or with nobody signed in, is refused. A superadmin's switch to the owner's place runs the campaign as
+         * them (it counts only while a superadmin is signed in).
+         */
+        @Test
+        void isSignedInAsThemselves_unlessASuperadminSwitchedToTheirPlace() {
+            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, owner, UUID.randomUUID()),
+                    HttpStatus.FORBIDDEN, "Only the campaign's owner");
+            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, owner, null),
+                    HttpStatus.FORBIDDEN, "Only the campaign's owner");
+            ParticipantPrincipal visit = new ParticipantPrincipal(gm.participantId(), ownCampaign, Role.GM, false,
+                    true);
+            assertThatCode(() -> Authorization.requireOwner(visit, ownCampaign, owner, owner, UUID.randomUUID()))
+                    .doesNotThrowAnyException();
         }
 
         @Test
         void isEveryGmInACampaignNobodyOwns_butNeverAPlayerOrAnotherCampaignsGm() {
             ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.PLAYER);
 
-            assertThatCode(() -> Authorization.requireOwner(gm, ownCampaign, null, null)).doesNotThrowAnyException();
-            refused(() -> Authorization.requireOwner(player, ownCampaign, null, null),
+            assertThatCode(() -> Authorization.requireOwner(gm, ownCampaign, null, null, null))
+                    .doesNotThrowAnyException();
+            refused(() -> Authorization.requireOwner(player, ownCampaign, null, null, null),
                     HttpStatus.FORBIDDEN, "Only the game master");
-            refused(() -> Authorization.requireOwner(gm, UUID.randomUUID(), null, null),
+            refused(() -> Authorization.requireOwner(gm, UUID.randomUUID(), null, null, null),
                     HttpStatus.FORBIDDEN, "Not a participant");
         }
     }

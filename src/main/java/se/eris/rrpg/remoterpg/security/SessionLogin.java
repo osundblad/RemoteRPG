@@ -2,14 +2,13 @@ package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.service.Users;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -35,18 +34,23 @@ import java.util.stream.Collectors;
  * two tabs logging in at once each add their own, rather than each writing the whole list as it read it, which would
  * keep only the one that ended last. (A lock here would not help: each request has its own copy.)
  * <p>
- * The session gets a new id when it gets its first login or sign-in, against session fixation (see
- * {@link #renewIdOnFirstLogin}), and not again: a request of another tab that read the session before would write the
- * old id back when it ends, and the browser, which has the new one, would lose its session. That leaves a session
- * somebody else planted once it holds their login (a guest's, say) to whoever logs in on it later; so in production its
- * cookie is named {@code __Host-SESSION} (see docker-compose.yaml), which browsers take only from this host itself over
- * HTTPS, for every path and no other domain: neither a sibling subdomain nor a plain-HTTP response can plant one.
+ * The session gets a new id when it gets its first campaign login, against session fixation (see
+ * {@link #renewIdOnFirstLogin}), and not at the next ones: a request of another tab that read the session before would
+ * write the old id back when it ends, and the browser, which has the new one, would lose its session. That leaves a
+ * session somebody else planted once it holds their login (a guest's, say) to whoever logs in on it later; so in
+ * production its cookie is named {@code __Host-SESSION} (see docker-compose.yaml), which browsers take only from this
+ * host itself over HTTPS, for every path and no other domain: neither a sibling subdomain nor a plain-HTTP response can
+ * plant one. A sign-in (Google, Discord or Telegram) moves the browser to a new session every time
+ * ({@link #prepareForSignIn}): the session from before, whose id whoever used the browser then may have copied, ends,
+ * and a request of it still under way writes nothing back as it ends, so that id holds none of the next person's
+ * sign-in.
  * <p>
  * Each login is kept with how many times its participant's user had been blocked then, and works only while that is
  * still so (see {@link UserAccess}): blocking a user ends their logins on every browser, also one signed in as somebody
  * else, for good. A login that a superadmin's switch to a campaign made ({@link ParticipantPrincipal#visiting}) works
  * only while a superadmin is signed in on the browser: it ends with being one, and is not the next person's to use.
  */
+@Slf4j
 @Component
 public class SessionLogin {
 
@@ -59,22 +63,40 @@ public class SessionLogin {
 
     /** What the attribute of each login is named, before the participant's id. */
     static final String PREFIX = SessionLogin.class.getName() + ".login.";
-    /** The attribute the logins were kept in together, before each had its own; read, and moved on the next change. */
-    static final String ALL_IN_ONE = SessionLogin.class.getName() + ".logins";
 
     /**
      * A login as kept in the session: the participant, when the browser logged in as them (for the order), and what it
      * was kept with ({@link UserAccess.KeptWith}): how many times the user of the place had been blocked then (0 in a
      * login kept before that was), and who that user was (null for a guest's place, and in a login kept before that
-     * was).
+     * was). {@code visitMarked} is true when the login says for sure whether a superadmin's switch made it
+     * ({@link ParticipantPrincipal#visiting}), as every login kept now does; null in one kept before that was, as a
+     * switch made before switches were marked says nothing (see {@link #maybeUnmarkedVisit}).
      */
-    record Kept(ParticipantPrincipal login, long at, int timesBlocked, UUID userId) implements Serializable {
-        @Serial
-        private static final long serialVersionUID = 1L;
+    record Kept(ParticipantPrincipal login, long at, int timesBlocked, UUID userId, @Nullable Boolean visitMarked) {
+
+        /** A login kept now, which says for sure whether it is a switch's. */
+        Kept(ParticipantPrincipal login, long at, int timesBlocked, @Nullable UUID userId) {
+            this(login, at, timesBlocked, userId, Boolean.TRUE);
+        }
 
         /** What the login was kept with. */
         UserAccess.@NonNull KeptWith keptWith() {
             return new UserAccess.KeptWith(userId, timesBlocked);
+        }
+
+        /**
+         * Whether the login may be a superadmin's switch that says nothing of it: kept before switches were marked
+         * for sure, in a guest's place (a switch to a user's place is that user's only while they are signed in) as
+         * its game master, as a switch came in.
+         */
+        boolean maybeUnmarkedVisit() {
+            return visitMarked == null && !login.visiting() && login.isGm() && !login.asPlayer() && userId == null;
+        }
+
+        /** The login as a superadmin's switch to the place. */
+        Kept asVisit() {
+            return new Kept(new ParticipantPrincipal(login.participantId(), login.sessionId(), login.role(), false,
+                    true), at, timesBlocked, userId, visitMarked);
         }
     }
 
@@ -101,7 +123,6 @@ public class SessionLogin {
     public void login(ParticipantPrincipal principal, HttpServletRequest request, UserAccess.KeptWith letInWith) {
         prepareForLogin(request);
         HttpSession session = request.getSession(true);
-        moveAllInOne(session);
         List<Kept> logins = new ArrayList<>(stored(session));
         logins.removeIf(kept -> kept.login().participantId().equals(principal.participantId()));
         long latest = logins.stream().mapToLong(Kept::at).max().orElse(0);
@@ -113,12 +134,44 @@ public class SessionLogin {
     }
 
     /**
-     * Readies the browser's HTTP session for a login or sign-in about to be kept in it: a new id when it is the first
-     * ({@link #renewIdOnFirstLogin}), and kept {@link #KEPT_LOGGED_IN} while unused. A session without one (a sign-in
-     * under way, which anybody can start) is kept only {@code server.servlet.session.timeout}, 30 minutes.
+     * Readies the browser's HTTP session for a campaign login about to be kept in it: a new id when it is the first
+     * login or sign-in ({@link #renewIdOnFirstLogin}), and kept {@link #KEPT_LOGGED_IN} while unused. A session without
+     * one (a sign-in under way, which anybody can start) is kept only {@code server.servlet.session.timeout}, 30
+     * minutes.
      */
     public static void prepareForLogin(HttpServletRequest request) {
         renewIdOnFirstLogin(request);
+        request.getSession(true).setMaxInactiveInterval((int) KEPT_LOGGED_IN.toSeconds());
+    }
+
+    /**
+     * Readies the browser's HTTP session for a sign-in (Google, Discord or Telegram) about to be kept in it: a new
+     * session every time, with what the one before held, also when somebody is signed in there or it holds campaign
+     * logins already; and kept {@link #KEPT_LOGGED_IN} while unused. The one before ends, rather than taking a new id:
+     * a request of it under way would write the old id back as it ends (Spring Session keeps a session's id with its
+     * data), and an id from before, which whoever used the browser then may have kept, would hold this sign-in.
+     */
+    public static void prepareForSignIn(HttpServletRequest request) {
+        HttpSession before = request.getSession(false);
+        if (before != null) {
+            Map<String, Object> held = new LinkedHashMap<>();
+            for (String name : Collections.list(before.getAttributeNames())) {
+                try {
+                    Object value = before.getAttribute(name);
+                    if (value != null) {
+                        held.put(name, value);
+                    }
+                } catch (RuntimeException unreadable) {
+                    // One that cannot be read (its session store failing on it, say) is left behind, rather
+                    // than every sign-in on the browser failing until the session runs out
+                    log.warn("A session attribute could not be read at a sign-in, so it is left out: {}",
+                            unreadable.getMessage());
+                }
+            }
+            before.invalidate();
+            HttpSession after = request.getSession(true);
+            held.forEach(after::setAttribute);
+        }
         request.getSession(true).setMaxInactiveInterval((int) KEPT_LOGGED_IN.toSeconds());
     }
 
@@ -136,8 +189,12 @@ public class SessionLogin {
 
     private static boolean holdsLoginOrSignIn(HttpSession session) {
         return session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY) != null
-                || session.getAttribute(ALL_IN_ONE) != null
-                || Collections.list(session.getAttributeNames()).stream().anyMatch(name -> name.startsWith(PREFIX));
+                || holdsLogins(session);
+    }
+
+    /** Whether the session holds a campaign login, working or not (one of a campaign in the trash, say). */
+    static boolean holdsLogins(HttpSession session) {
+        return Collections.list(session.getAttributeNames()).stream().anyMatch(name -> name.startsWith(PREFIX));
     }
 
     /**
@@ -149,7 +206,6 @@ public class SessionLogin {
         if (session == null) {
             return;
         }
-        moveAllInOne(session);
         session.removeAttribute(PREFIX + participantId);
     }
 
@@ -162,8 +218,8 @@ public class SessionLogin {
         if (session == null) {
             return List.of();
         }
-        moveAllInOne(session);
-        List<UUID> visited = stored(session).stream().map(Kept::login).filter(ParticipantPrincipal::visiting)
+        List<UUID> visited = marked(stored(session), request).stream().map(Kept::login)
+                .filter(ParticipantPrincipal::visiting)
                 .map(ParticipantPrincipal::participantId).toList();
         visited.forEach(participantId -> session.removeAttribute(PREFIX + participantId));
         return visited;
@@ -194,7 +250,7 @@ public class SessionLogin {
                                                       Function<Map<UUID, UserAccess.KeptWith>, Set<UUID>> which,
                                                       boolean visitsOnlyForASuperadmin) {
         HttpSession session = request.getSession(false);
-        List<Kept> logins = session == null ? List.of() : stored(session);
+        List<Kept> logins = session == null ? List.of() : marked(stored(session), request);
         if (visitsOnlyForASuperadmin) {
             logins = withoutVisits(logins, request);
         }
@@ -213,6 +269,19 @@ public class SessionLogin {
      */
     public Optional<UUID> named(HttpServletRequest request) {
         return selected(request).map(kept -> kept.login().participantId());
+    }
+
+    /**
+     * The logins, with those that may be a superadmin's switch that says nothing of it
+     * ({@link Kept#maybeUnmarkedVisit}) as switches while a superadmin is signed in on the browser: whoever switched
+     * there, it is not the next person's to use, and does nothing that is the place's own. Without a superadmin signed
+     * in, they are the guest's own, as they were before switches were marked.
+     */
+    private List<Kept> marked(List<Kept> logins, HttpServletRequest request) {
+        if (logins.stream().noneMatch(Kept::maybeUnmarkedVisit) || !access.superadmin(request)) {
+            return logins;
+        }
+        return logins.stream().map(kept -> kept.maybeUnmarkedVisit() ? kept.asVisit() : kept).toList();
     }
 
     /** The logins, without a superadmin's switches to campaigns when no superadmin is signed in on the browser. */
@@ -247,7 +316,7 @@ public class SessionLogin {
             named = queryParameter(request.getQueryString());
         }
         if (named == null || named.isBlank()) {
-            return latestWorking(stored(session), request);
+            return latestWorking(marked(stored(session), request), request);
         }
         UUID participantId;
         try {
@@ -255,7 +324,8 @@ public class SessionLogin {
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
-        return stored(session).stream().filter(kept -> kept.login().participantId().equals(participantId))
+        return marked(stored(session), request).stream()
+                .filter(kept -> kept.login().participantId().equals(participantId))
                 .findFirst();
     }
 
@@ -288,43 +358,14 @@ public class SessionLogin {
         return null;
     }
 
-    /** The session's logins, in no order; those kept all in one attribute come before every other. */
+    /** The session's logins, in no order. */
     private static List<Kept> stored(HttpSession session) {
-        List<Kept> logins = new ArrayList<>(allInOne(session));
+        List<Kept> logins = new ArrayList<>();
         for (String name : Collections.list(session.getAttributeNames())) {
             if (name.startsWith(PREFIX) && session.getAttribute(name) instanceof Kept kept) {
-                logins.removeIf(old -> old.login().participantId().equals(kept.login().participantId()));
                 logins.add(kept);
             }
         }
         return logins;
-    }
-
-    /** The logins kept all in one attribute, the oldest first, as before each had its own. */
-    private static List<Kept> allInOne(HttpSession session) {
-        if (!(session.getAttribute(ALL_IN_ONE) instanceof LinkedHashMap<?, ?> map)) {
-            return List.of();
-        }
-        List<Kept> logins = new ArrayList<>();
-        for (Map.Entry<?, ?> entry : map.entrySet()) {
-            if (entry.getValue() instanceof ParticipantPrincipal login) {
-                logins.add(new Kept(login, logins.size(), 0, null));
-            }
-        }
-        return logins;
-    }
-
-    /** Gives each login kept all in one attribute an attribute of its own, older than every other. */
-    private static void moveAllInOne(HttpSession session) {
-        List<Kept> old = allInOne(session);
-        if (session.getAttribute(ALL_IN_ONE) == null) {
-            return;
-        }
-        for (Kept kept : old) {
-            if (session.getAttribute(PREFIX + kept.login().participantId()) == null) {
-                session.setAttribute(PREFIX + kept.login().participantId(), kept);
-            }
-        }
-        session.removeAttribute(ALL_IN_ONE);
     }
 }

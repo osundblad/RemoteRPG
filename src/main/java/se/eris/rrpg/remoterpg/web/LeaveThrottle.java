@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -19,8 +20,10 @@ import java.util.UUID;
 /**
  * Limits how many leave a campaign in a while. Its players are at most so many, which bounds how often somebody with the
  * invitation code can join as somebody new; leaving gives the place back, so joining and leaving in a row would tell the
- * GMs of new names without end. Counted for the campaign, whoever leaves: a guest is somebody new each time. Kept in
- * this server's memory (see "One instance" in CLAUDE.md).
+ * GMs of new names without end. Counted for the campaign, whoever leaves (a guest is somebody new each time), but only
+ * places made within the hour: those are what joining and leaving in a row makes, and a member who has been in the
+ * campaign longer always leaves, however many came and went lately. Kept in this server's memory (see "One instance" in
+ * CLAUDE.md).
  */
 @Component
 public class LeaveThrottle {
@@ -42,8 +45,14 @@ public class LeaveThrottle {
         this.clock = clock;
     }
 
-    /** Refuses with 429 Too Many Requests while as many as may have left the campaign within the hour. */
-    public synchronized void require(UUID campaignId) {
+    /**
+     * Refuses with 429 Too Many Requests a place made within the hour ({@code joinedAt}; null when not known, which
+     * counts as such a place) while as many such places as may have left the campaign within the hour.
+     */
+    public synchronized void require(UUID campaignId, @Nullable Instant joinedAt) {
+        if (!counted(joinedAt)) {
+            return;
+        }
         Deque<Instant> recent = left.get(campaignId);
         if (recent != null) {
             forgetOld(recent);
@@ -54,9 +63,16 @@ public class LeaveThrottle {
         }
     }
 
-    /** Somebody has left the campaign. */
-    public synchronized void left(UUID campaignId) {
-        left.computeIfAbsent(campaignId, _ -> new ArrayDeque<>()).addLast(clock.instant());
+    /** Somebody whose place was made at {@code joinedAt} (null when not known) has left the campaign. */
+    public synchronized void left(UUID campaignId, @Nullable Instant joinedAt) {
+        if (counted(joinedAt)) {
+            left.computeIfAbsent(campaignId, _ -> new ArrayDeque<>()).addLast(clock.instant());
+        }
+    }
+
+    /** Whether a place made at {@code joinedAt} counts: one made within the hour, or at a time not known. */
+    private boolean counted(@Nullable Instant joinedAt) {
+        return joinedAt == null || joinedAt.isAfter(clock.instant().minus(WINDOW));
     }
 
     /** Forgets the campaigns nobody has left within the hour, so the map does not keep growing. */

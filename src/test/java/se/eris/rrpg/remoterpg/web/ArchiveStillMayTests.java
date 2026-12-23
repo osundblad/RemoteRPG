@@ -64,6 +64,7 @@ class ArchiveStillMayTests {
     void aCampaignHandedToAnotherOwnerIsNotSent() throws Exception {
         Principal principal = () -> "someone";
         SessionService sessions = mock(SessionService.class);
+        when(sessions.exists(id)).thenReturn(true);
         ArchiveService archives = mock(ArchiveService.class);
         Authorization authorization = mock(Authorization.class);
         when(archives.exportName(id)).thenReturn("Campaign");

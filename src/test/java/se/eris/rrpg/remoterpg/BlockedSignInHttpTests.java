@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.web.WebAttributes;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -96,6 +98,8 @@ class BlockedSignInHttpTests {
     AppUserRepository repository;
     @Autowired
     UserIdentityRepository identities;
+    @Autowired
+    JdbcTemplate jdbc;
 
     /**
      * Signs in with Discord as the account with the id, the way a browser does: starts the sign-in here, and comes
@@ -103,8 +107,12 @@ class BlockedSignInHttpTests {
      * reads it: against the address it asked (Spring Boot 4.2 sends the place relative to it, 4.1 sent it whole).
      */
     private String signInWithDiscord(String id) throws IOException, InterruptedException {
+        return signInWithDiscord(id, HttpClient.newBuilder().cookieHandler(new CookieManager()).build());
+    }
+
+    /** {@link #signInWithDiscord(String)} on the browser, which keeps its cookies. */
+    private String signInWithDiscord(String id, HttpClient browser) throws IOException, InterruptedException {
         SIGNED_IN.set(id);
-        HttpClient browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
         String toDiscord = browser.send(HttpRequest.newBuilder(uri("/oauth2/authorization/discord")).build(),
                 HttpResponse.BodyHandlers.discarding()).headers().firstValue("Location").orElseThrow();
         Matcher state = Pattern.compile("[?&]state=([^&]+)").matcher(toDiscord);
@@ -129,6 +137,25 @@ class BlockedSignInHttpTests {
         repository.save(user);
 
         assertThat(signInWithDiscord("d-blocked")).isEqualTo(uri("/#/?denied").toString());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM SPRING_SESSION_ATTRIBUTES WHERE ATTRIBUTE_NAME = ?",
+                Integer.class, WebAttributes.AUTHENTICATION_EXCEPTION)).as("the refusal kept in the session").isZero();
+    }
+
+    /**
+     * The sign-in, and the sign-in under way before it, are kept in the session as JSON
+     * ({@code SessionAttributeJson}), and the next request reads the sign-in back.
+     */
+    @Test
+    void aSignInIsKeptAsJson_andTheNextRequestReadsItBack() throws Exception {
+        HttpClient browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+
+        assertThat(signInWithDiscord("d-kept", browser)).isEqualTo(uri("/").toString());
+
+        String status = browser.send(HttpRequest.newBuilder(uri("/api/auth/status")).build(),
+                HttpResponse.BodyHandlers.ofString()).body();
+        assertThat(status).contains("\"email\":\"d-kept@example.com\"");
+        assertThat(jdbc.queryForList("SELECT DISTINCT get_byte(ATTRIBUTE_BYTES, 0) FROM SPRING_SESSION_ATTRIBUTES",
+                Integer.class)).as("the first byte of every attribute").containsOnly((int) '{');
     }
 
     @Test

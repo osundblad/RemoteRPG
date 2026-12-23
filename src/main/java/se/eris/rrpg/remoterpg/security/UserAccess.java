@@ -64,9 +64,7 @@ public class UserAccess {
     /**
      * A sign-in's account, and how many times its user had been blocked when it was made.
      */
-    record SignInKept(SignInProvider provider, String subject, int timesBlocked) implements Serializable {
-        @Serial
-        private static final long serialVersionUID = 1L;
+    record SignInKept(SignInProvider provider, String subject, int timesBlocked) {
     }
 
     private final Users users;
@@ -233,6 +231,14 @@ public class UserAccess {
      */
     public Optional<UUID> currentUserId(HttpServletRequest request) {
         return currentUser(request).map(AppUser::getId);
+    }
+
+    /**
+     * Whether the account is a superadmin's now: as the sign-in a switch to a campaign was let in with, for its
+     * WebSocket connection, which no longer has the browser's session (see {@link LoginDetails#visitor}).
+     */
+    public boolean superadmin(Users.Account account) {
+        return users.roleOf(account) == Users.ServerRole.SUPERADMIN;
     }
 
     /** Whether a superadmin is signed in on this browser: only then does a login of a switch to a campaign count. */

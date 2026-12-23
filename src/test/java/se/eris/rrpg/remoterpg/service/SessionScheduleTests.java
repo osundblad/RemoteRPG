@@ -831,7 +831,7 @@ class SessionScheduleTests {
             plan(friday);
             CalendarFeedDto address = feedAddress(alice);
 
-            members.removeParticipant(campaign.gm(), campaign.sessionId(), alice.participantId());
+            members.removeParticipant(campaign.gm(), null, campaign.sessionId(), alice.participantId());
 
             assertThatThrownBy(() -> feeds.render(key(address), "Outlook"))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
@@ -844,7 +844,7 @@ class SessionScheduleTests {
             CalendarFeedDto inUse = feedRenew(alice);
             CalendarFeedDto others = feedAddress(gm);
 
-            members.removeParticipant(campaign.gm(), campaign.sessionId(), alice.participantId());
+            members.removeParticipant(campaign.gm(), null, campaign.sessionId(), alice.participantId());
 
             assertThat(feedRows.findByToken(key(replaced))).isEmpty();
             assertThat(feedRows.findByToken(key(inUse))).isEmpty();
