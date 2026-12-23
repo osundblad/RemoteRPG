@@ -144,14 +144,30 @@ class AdminMarkTests {
         assertThat(emojiToken.name()).isEqualTo("Token");
     }
 
-    /** What was rolled follows the name where a roll has no label, and its parts can be named in quotes as anything. */
+    /**
+     * What was rolled follows the name where a roll has no label, and its parts can be named in quotes as anything,
+     * which shows under the name too: a roll typed with an emoji is refused, and a roll from a sheet loses its emoji.
+     */
     @Test
-    void whatWasRolledLosesItsEmojiInTheLog() {
-        RollDto named = dice.roll(guest, sessionId,
-                new RollCommand("'🛡️' d20 + \"✔\" d4", false, null, false, null, null, null));
+    void whatWasRolledHoldsNoEmojiInTheLog() {
+        refused(() -> dice.roll(guest, sessionId,
+                new RollCommand("'🛡️' d20 + \"✔\" d4", false, null, false, null, null, null)),
+                HttpStatus.BAD_REQUEST, "can't have emoji");
+        RollDto fromSheet = dice.log(sessionId, new RollDto(UUID.randomUUID(), guest.participantId(), "Brom",
+                "'🛡️' d20", List.of(), false, Instant.now(), List.of(), false, null, UUID.randomUUID()));
 
-        assertThat(named.notation()).isEqualTo("'' d20 + \"\" d4");
-        assertThat(keptLine(named.id()).notation()).isEqualTo(named.notation());
+        assertThat(fromSheet.notation()).isEqualTo("'' d20");
+        assertThat(keptLine(fromSheet.id()).notation()).isEqualTo("'' d20");
+    }
+
+    /** A line that is no roll says what it says without emoji: the names of tokens and clocks in it. */
+    @Test
+    void aNoteLineHoldsNoEmoji() {
+        RollDto note = dice.note(sessionId, new DiceRolls.Noted(admin.participantId(), null, false), null, 1, 2,
+                (from, to) -> "Keeper ⛨ · Bennies " + from + " → " + to).roll();
+
+        assertThat(note.note()).isEqualTo("Keeper · Bennies 1 → 2");
+        assertThat(keptLine(note.id()).note()).isEqualTo("Keeper · Bennies 1 → 2");
     }
 
     /** A shield or a crown typed after a guest's name would pass for the one the board draws. */

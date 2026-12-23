@@ -79,6 +79,10 @@ public class DiceRolls {
      */
     public RollDto roll(ParticipantPrincipal actor, UUID sessionId, RollCommand cmd) {
         Authorization.requireMember(actor, sessionId);
+        if (DisplayNames.holdsEmoji(cmd.notation())) {
+            // A part named in quotes shows under the roller's name, beside the shield an admin's has
+            throw Errors.badRequest("What you roll can't have emoji");
+        }
         DiceNotation dice;
         try {
             dice = DiceNotation.parse(cmd.notation());
@@ -196,12 +200,15 @@ public class DiceRolls {
      * it tells of is saved; the line as it is now. When the log's last line is one with the same {@code key} (not
      * null) that the same participant added less than {@link #NOTE_JOIN} ago, and that is not undone, the change goes
      * on that line instead: {@code text} is given how much there was before the first of them, rather than before this
-     * one ({@code from}), and the line keeps its id.
+     * one ({@code from}), and the line keeps its id. What the line says holds no emoji (the names of tokens and clocks
+     * in it), as nothing beside the shield of an admin's line does ({@link #stamped}).
      *
-     * @param text what the line says, from how much there was before to how much there is after
+     * @param said what the line says, from how much there was before to how much there is after
      */
     public @NonNull NoteLine note(UUID sessionId, Noted noted, @Nullable String key, int from, int to,
-                                  BiFunction<Integer, Integer, String> text) {
+                                  BiFunction<Integer, Integer, String> said) {
+        BiFunction<Integer, Integer, String> text = (before, after) -> DisplayNames.withoutEmoji(
+                said.apply(before, after));
         String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
         boolean admin = isAdmin(noted.participantId()); // read before the log is held: it may ask the database
         Deque<RollDto> log = logOf(sessionId);

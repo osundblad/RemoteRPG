@@ -54,7 +54,9 @@ public final class DisplayNames {
     private static final Map<Integer, Integer> LOOKALIKES = lookalikes(LOOKALIKES_FILE);
     /**
      * Alphabets of "fancy text", as the generators that turn plain letters into them give them, each from a to z; only
-     * the letters of the admin words are given ("-" for the rest), and only where they are no plain letter.
+     * the letters of the admin words are given ("-" for the rest), and only where they are no plain letter. None that
+     * spells an admin word in a script's everyday letters alone, such as the generators' Ethiopic and Yi: names in that
+     * script would read as one.
      */
     private static final List<String> FANCY_ALPHABETS = List.of(
             // Canadian syllabics
@@ -65,10 +67,6 @@ public final class DisplayNames {
             "\u5342--\u15EA\u4E47\u5343--\u4E28---\u722A\u51E0\u3116--\u5C3A\u4E02\u3112----\u311A-",
             // Cherokee
             "\u13D7--\u13B4\u13CB\u13A6--\u13A5---\u13B7\u13C1\u13A7--\u13D2\u13D5\u13D6----\u13A9-",
-            // Yi
-            "\uA34F--\uA038\uA35F\uA387--\uA024---\uA0B5\uA224\uA0A6--\uA2EA\uA317\uA4C4----\uA329-",
-            // Yi, second
-            "\uA2EB--\uA0F8\uA47E\uA118--\uA091---\uA052\uA079\uA182--\uA493\uA31A\uA4C5----\uA41F-",
             // Greek-like
             "\u039B---\u03A3--------\u041F\u04E8--\u042F\u01A7\u01AC------",
             // Cyrillic-like
@@ -77,8 +75,6 @@ public final class DisplayNames {
             "\u20B3--\u0110\u0246\u20A3--\u0142---\u20A5\u20A6\u00D8--\u2C64\u20B4\u20AE----\u024E-",
             // squiggle
             "\u01DF--\u0256\u025B\u0284--\u0268---\u028D\u057C\u0585--\u0280\u0586\u0236----\u028F-",
-            // Ethiopic
-            "\u120D--\u12D5\u127F\u127B--\u130E---\u1320\u12AD\u12D0--\u12EA\u1290\u1355----\u1203-",
             // small capitals
             "\u1D00--\u1D05\u1D07\uA730--\u026A---\u1D0D\u0274\u1D0F--\u0280\uA731\u1D1B----\u028F-",
             // struck
@@ -146,23 +142,23 @@ public final class DisplayNames {
                 0x25D0, 0x25D1, 0x29BB, 0x2A37, 0x2A38, 0x2B59, 0x2687, 0x2688, 0x2689, 0x229B}) {
             spelled.put(cp, "o");
         }
-        for (int cp : new int[] {0x0560, 0x11700, 0x118E3, 0xAB51, 0x20A5, 0x028D, 0xA7FD, 0xA7FF, 0x0E53, 0xA0B5,
+        for (int cp : new int[] {0x0560, 0x11700, 0x118E3, 0xAB51, 0x20A5, 0x028D, 0xA7FD, 0xA7FF, 0x0E53,
                 0x722A}) {
             spelled.put(cp, "m");
         }
-        for (int cp : new int[] {0x0142, 0x0140, 0x01C3, 0x2D51, 0x2758, 0x00A6, 0x258F, 0x23B8, 0x0E40, 0xA024,
+        for (int cp : new int[] {0x0142, 0x0140, 0x01C3, 0x2D51, 0x2758, 0x00A6, 0x258F, 0x23B8, 0x0E40,
                 0x4E28, 0x2759, 0x275A, 0x23B9, 0x2595, 0x258E, 0x258D, 0x23D0, 0x23AA, 0x23A2, 0x23A5, 0x239C,
                 0x239F, 0x3021, 0x2016, 0x2551, 0x01C1, 0x3163}) {
             spelled.put(cp, "i");
         }
         for (int cp : new int[] {0x039B, 0x15E9, 0x0245, 0x028C, 0x1431, 0xA4E5, 0xA7DA, 0x104B0, 0x2D37, 0x2227,
-                0x22C0, 0x1D27, 0x0394, 0x20B3, 0x0414, 0x0E04, 0x13D7, 0xA34F, 0x5342, 0x2206, 0x25B3, 0x1403}) {
+                0x22C0, 0x1D27, 0x0394, 0x20B3, 0x0414, 0x0E04, 0x13D7, 0x5342, 0x2206, 0x25B3, 0x1403}) {
             spelled.put(cp, "a");
         }
-        for (int cp : new int[] {0x1F1A5, 0x0503, 0x2202, 0x0E54, 0x13B4, 0xA037}) {
+        for (int cp : new int[] {0x1F1A5, 0x0503, 0x2202, 0x0E54, 0x13B4}) {
             spelled.put(cp, "d");
         }
-        for (int cp : new int[] {0x0418, 0x0438, 0x20A6, 0x041F, 0x03A0, 0x03C0, 0x0E20, 0x13C1, 0xA224, 0x51E0,
+        for (int cp : new int[] {0x0418, 0x0438, 0x20A6, 0x041F, 0x03A0, 0x03C0, 0x0E20, 0x13C1, 0x51E0,
                 0x220F, 0x2293, 0x1D28, 0x2CA0}) {
             spelled.put(cp, "n");
         }
@@ -200,12 +196,14 @@ public final class DisplayNames {
             }
         }
         // The other case of each, which looks the same but for its size outside Greek (a capital sigma looks like an
-        // E, its small letter like an o); a plain letter stays as it is (the dotless i's capital is the I)
+        // E, its small letter like an o); a plain letter stays as it is (the dotless i's capital is the I), and so
+        // does one the table reads as a letter (the Cyrillic capital ghe, whose small letter looks like an r, as a Y)
         for (Map.Entry<Integer, String> entry : Map.copyOf(spelled).entrySet()) {
             int cp = entry.getKey();
             if (Character.UnicodeScript.of(cp) != Character.UnicodeScript.GREEK) {
                 for (int other : new int[] {Character.toLowerCase(cp), Character.toUpperCase(cp)}) {
-                    if (other >= 0x80) {
+                    Integer listed = LOOKALIKES.get(other);
+                    if (other >= 0x80 && (listed == null || listed < 'a' || listed > 'z')) {
                         spelled.putIfAbsent(other, entry.getValue());
                     }
                 }
