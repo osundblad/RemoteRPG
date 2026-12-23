@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
 import { AdminUser, AuthStatus, ServerRole } from '../core/models';
+import { ConfirmService } from '../ui/confirm';
 import { AdminUsersPage } from './admin-users-page';
 
 const user = (email: string, extra: Partial<AdminUser> = {}): AdminUser => ({
@@ -82,6 +83,7 @@ async function render(
       provideRouter([]),
     ],
   });
+  const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
   const fixture = TestBed.createComponent(AdminUsersPage);
   fixture.detectChanges();
   await new Promise((resolve) => setTimeout(resolve));
@@ -94,7 +96,13 @@ async function render(
     [...row(email).querySelectorAll('button')]
       .map((b) => b.textContent?.trim())
       .filter((label) => label !== 'Rename');
-  return { fixture, root, row, buttons, updateUser, userDeletion, deleteUser };
+  /** Presses the button with the label on the user's row, and waits for what it does. */
+  const press = async (email: string, label: string) => {
+    row(email).querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  };
+  return { fixture, root, row, buttons, press, ask, updateUser, userDeletion, deleteUser };
 }
 
 describe('AdminUsersPage', () => {
@@ -133,9 +141,24 @@ describe('AdminUsersPage', () => {
     expect(buttons('new@example.com')).toEqual(['Approve', 'Block', 'Delete']);
     expect(buttons('player@example.com')).toEqual(['Block', 'Delete']);
     expect(buttons('helper@example.com')).toEqual([]);
-    expect(buttons('root@example.com')).toEqual([]);
     expect(buttons('me@example.com')).toEqual([]);
   });
+
+  it.each<ServerRole>(['ADMIN', 'SUPERADMIN'])(
+    "shows Delete on a superadmin's row, gray, and says why (seen by %s)",
+    async (role) => {
+      const { row, buttons } = await render(role);
+
+      expect(buttons('root@example.com')).toEqual(['Delete']);
+      const button = row('root@example.com').querySelector<HTMLButtonElement>(
+        '[aria-label="Delete root@example.com"]',
+      )!;
+      expect(button.disabled).toBe(true);
+      expect(button.title).toBe(
+        "Superadmins cannot be deleted: they are set in the server's configuration.",
+      );
+    },
+  );
 
   it('lists the users but offers no changes while the server cannot say who is looking', async () => {
     const { root, buttons } = await render(new Error('offline'));
@@ -148,9 +171,44 @@ describe('AdminUsersPage', () => {
   it('lets a superadmin make and unmake admins too', async () => {
     const { buttons } = await render('SUPERADMIN');
 
-    expect(buttons('player@example.com')).toEqual(['Block', 'Make admin', 'Delete']);
-    expect(buttons('helper@example.com')).toEqual(['Block', 'Unmake admin', 'Delete']);
+    expect(buttons('player@example.com')).toEqual(['Make admin', 'Block', 'Delete']);
+    expect(buttons('helper@example.com')).toEqual(['Unmake admin', 'Block', 'Delete']);
     expect(buttons('new@example.com')).toEqual(['Approve', 'Block', 'Delete']);
+  });
+
+  it('offers Unblock where Block stands, called so to a screen reader too', async () => {
+    const blocked = user('gone@example.com', { status: 'BLOCKED' });
+    const { buttons, press, ask, updateUser } = await render('SUPERADMIN', [...users, blocked]);
+
+    expect(buttons('gone@example.com')).toEqual(['Unblock', 'Delete']);
+    await press('gone@example.com', 'Unblock gone@example.com');
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(updateUser).toHaveBeenCalledWith('gone@example.com', { status: 'APPROVED' });
+  });
+
+  it.each([
+    ['Make admin', 'Make player@example.com an admin?', { admin: true }],
+    ['Block', 'Block player@example.com?', { status: 'BLOCKED' }],
+  ])('asks before %s, and does nothing when that is canceled', async (label, heading, change) => {
+    const { press, ask, updateUser } = await render('SUPERADMIN');
+
+    ask.mockResolvedValueOnce(false);
+    await press('player@example.com', `${label} player@example.com`);
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ heading, confirmLabel: label }));
+    expect(updateUser).not.toHaveBeenCalled();
+
+    await press('player@example.com', `${label} player@example.com`);
+    expect(updateUser).toHaveBeenCalledExactlyOnceWith('player@example.com', change);
+  });
+
+  it('unmakes an admin at once', async () => {
+    const { press, ask, updateUser } = await render('SUPERADMIN');
+
+    await press('helper@example.com', 'Unmake admin helper@example.com');
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(updateUser).toHaveBeenCalledWith('helper@example.com', { admin: false });
   });
 
   it("deletes a user's account once the admin has typed their name, and drops them from the list", async () => {

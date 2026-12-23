@@ -12,6 +12,7 @@ import {
   SignInProvider,
   UserStatus,
 } from '../core/models';
+import { ConfirmService } from '../ui/confirm';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
@@ -92,9 +93,22 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                   <td>{{ user.superadmin ? 'Superadmin' : user.admin ? 'Admin' : 'User' }}</td>
                   <td>{{ user.lastSignedInAt | date: 'yyyy-MM-dd HH:mm' }}</td>
                   <td>
-                    @if (changeable(user)) {
+                    <!-- What varies comes first, so that Block and Delete stand in the same place on every row. -->
+                    @if (user.superadmin) {
                       <div class="actions">
-                        @if (user.status !== 'APPROVED') {
+                        <button
+                          type="button"
+                          class="small danger"
+                          disabled
+                          title="Superadmins cannot be deleted: they are set in the server's configuration."
+                          [attr.aria-label]="'Delete ' + label(user)"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    } @else if (changeable(user)) {
+                      <div class="actions">
+                        @if (user.status === 'PENDING') {
                           <button
                             type="button"
                             class="small"
@@ -102,18 +116,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                             [attr.aria-label]="'Approve ' + label(user)"
                             (click)="update(user, { status: 'APPROVED' })"
                           >
-                            {{ user.status === 'BLOCKED' ? 'Unblock' : 'Approve' }}
-                          </button>
-                        }
-                        @if (user.status !== 'BLOCKED') {
-                          <button
-                            type="button"
-                            class="small danger"
-                            [disabled]="busy()"
-                            [attr.aria-label]="'Block ' + label(user)"
-                            (click)="update(user, { status: 'BLOCKED' })"
-                          >
-                            Block
+                            Approve
                           </button>
                         }
                         @if (superadmin() && user.status === 'APPROVED') {
@@ -124,9 +127,30 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                             [attr.aria-label]="
                               (user.admin ? 'Unmake admin ' : 'Make admin ') + label(user)
                             "
-                            (click)="update(user, { admin: !user.admin })"
+                            (click)="user.admin ? update(user, { admin: false }) : makeAdmin(user)"
                           >
                             {{ user.admin ? 'Unmake admin' : 'Make admin' }}
+                          </button>
+                        }
+                        @if (user.status === 'BLOCKED') {
+                          <button
+                            type="button"
+                            class="small"
+                            [disabled]="busy()"
+                            [attr.aria-label]="'Unblock ' + label(user)"
+                            (click)="update(user, { status: 'APPROVED' })"
+                          >
+                            Unblock
+                          </button>
+                        } @else {
+                          <button
+                            type="button"
+                            class="small danger"
+                            [disabled]="busy()"
+                            [attr.aria-label]="'Block ' + label(user)"
+                            (click)="block(user)"
+                          >
+                            Block
                           </button>
                         }
                         <button
@@ -195,6 +219,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 })
 export class AdminUsersPage implements OnInit {
   private readonly adminApi = inject(AdminApiService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly auth = inject(AuthService);
 
   protected readonly statusLabels = STATUS_LABELS;
@@ -254,6 +279,35 @@ export class AdminUsersPage implements OnInit {
   protected async rename(user: AdminUser, name: string): Promise<void> {
     if (await this.update(user, { displayName: name }, this.renameError)) {
       this.renaming.set(null);
+    }
+  }
+
+  /**
+   * Makes the user an admin, once the superadmin has confirmed it: the button stands where Approve was until the user
+   * was approved, so a second click there must not do it.
+   */
+  protected async makeAdmin(user: AdminUser): Promise<void> {
+    const sure = await this.confirm.ask({
+      heading: `Make ${this.label(user)} an admin?`,
+      message: 'Admins can approve, block and delete users, and see and delete every campaign.',
+      confirmLabel: 'Make admin',
+    });
+    if (sure) {
+      await this.update(user, { admin: true });
+    }
+  }
+
+  /** Blocks the user, once the admin has confirmed it: unblocking does not bring back all that it takes. */
+  protected async block(user: AdminUser): Promise<void> {
+    const sure = await this.confirm.ask({
+      heading: `Block ${this.label(user)}?`,
+      message:
+        'They are signed out everywhere at once. Unblocking later does not bring back an admin role or the extra ' +
+        'ways to sign in they added.',
+      confirmLabel: 'Block',
+    });
+    if (sure) {
+      await this.update(user, { status: 'BLOCKED' });
     }
   }
 
