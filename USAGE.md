@@ -1481,9 +1481,22 @@ table projects. Type your display name to confirm. Every browser signed in to th
 again later makes a new account, which waits for an admin's approval. Admins delete a user's account the same way on
 the **Users** page; superadmins' accounts cannot be deleted.
 
-**A notice on the home page (admins):** under **Notice on the home page** on the **Users** page, an admin writes a
-short text (at most 500 characters) that everybody sees at the top of the home page, such as an evening the server
-will be down or new terms of use. **Take down**, or saving it empty, removes it.
+**Notices on the home page (admins):** under **Notices on the home page** on the **Users** page, an admin puts up
+notices that everybody sees at the top of the home page, such as an evening the server will be down or new terms of
+use. At most three are up at once, the most severe first. Each has a level, which gives it its color and icon:
+
+- **Critical** (red): people cannot play, or must act now.
+- **Warning** (amber): something is limited or planned, such as a restart.
+- **Info** (gray, with a blue icon): news.
+
+**Critical** and **Warning** also show at the top of every board, for the GM and the players, until each closes them
+with **×**. The browser remembers what was closed, and shows it again only if its text changes or its level is raised.
+Pages that are already open show a new, changed or removed notice within a minute or so.
+
+The text is at most 500 characters and may have `**bold**`, `*italic*`, lists (`- one`) and links
+(`[terms](https://...)`), which open in a new tab; a preview shows how it will look. Give a date and a time under
+**Take down by itself** and the notice goes then, or press **Take down**, which **Undo** takes back. Each notice says
+when it was put up, so an old one is easy to spot.
 
 ### Planning sessions
 

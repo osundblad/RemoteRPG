@@ -12,14 +12,21 @@ describe('AdminApiService', () => {
   });
   const setup = () => setupHttp(AdminApiService);
 
-  it('puts up the notice on the home page with a PUT of its text', () => {
+  it('reads, puts up, changes, takes down and puts back the notices of the home page', () => {
     const { api, http } = setup();
+    const notice = { level: 'WARNING', text: 'Restart at 18:00', takeDownAt: null } as const;
+    const sent = (method: string, url: string) => http.expectOne({ method, url }).request.body;
 
-    api.setNotice('Down tonight').subscribe();
-
-    const request = http.expectOne('/api/admin/notice');
-    expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({ text: 'Down tonight' });
+    api.siteNotices().subscribe();
+    expect(sent('GET', '/api/admin/notices')).toBeNull();
+    api.putUpNotice(notice).subscribe();
+    expect(sent('POST', '/api/admin/notices')).toEqual(notice);
+    api.changeNotice('n1', notice).subscribe();
+    expect(sent('PUT', '/api/admin/notices/n1')).toEqual(notice);
+    api.takeDownNotice('n1').subscribe();
+    expect(sent('DELETE', '/api/admin/notices/n1')).toBeNull();
+    api.putBackNotice('n1').subscribe();
+    expect(sent('POST', '/api/admin/notices/n1/put-back')).toBeNull();
   });
 
   it("asks what deleting a user's account takes with it, and deletes it", () => {

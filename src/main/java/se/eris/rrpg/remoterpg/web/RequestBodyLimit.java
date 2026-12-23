@@ -61,7 +61,7 @@ public class RequestBodyLimit extends OncePerRequestFilter {
     /** The paths open to anybody besides signing in and invites (see {@link #isOpen}). */
     private static final Set<String> OPEN_PATHS =
             Set.of("/api/sessions", "/api/sessions/join", "/api/sessions/invite", "/api/me/logins",
-                    "/api/me/schedules", "/api/calendar.ics");
+                    "/api/me/schedules", "/api/calendar.ics", "/api/notices");
     /** An escaped letter, digit, {@code -}, {@code .}, {@code _} or {@code ~} (see {@link #escapesUnreserved}). */
     private static final Pattern ESCAPED_UNRESERVED =
             Pattern.compile("%(3[0-9]|[46][1-9a-f]|[57][0-9a]|2[de]|5f|7e)", Pattern.CASE_INSENSITIVE);
