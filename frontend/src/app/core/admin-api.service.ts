@@ -79,10 +79,18 @@ export class AdminApiService {
     return this.http.delete<void>(`/api/admin/users/${userId}`);
   }
 
-  /** Admin: approves, blocks or unblocks a user; a superadmin also makes or unmakes admins. */
+  /**
+   * Admin: approves, blocks or unblocks a user; a superadmin also makes or unmakes admins. Given `shownStatus`, the
+   * status the user was shown with, the server refuses (409) to change that of one who has got another meanwhile.
+   */
   updateUser(
     userId: string,
-    change: { status?: UserStatus; admin?: boolean; displayName?: string },
+    change: {
+      status?: UserStatus;
+      admin?: boolean;
+      displayName?: string;
+      shownStatus?: UserStatus;
+    },
   ): Observable<AdminUser> {
     return this.http.patch<AdminUser>(`/api/admin/users/${userId}`, change);
   }

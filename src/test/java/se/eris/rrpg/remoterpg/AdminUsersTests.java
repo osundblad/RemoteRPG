@@ -121,6 +121,26 @@ class AdminUsersTests {
         assertThat(statusOf(approved)).isEqualTo(UserStatus.APPROVED);
     }
 
+    /** Two admins at once: one blocks a user whom the other's list still shows as waiting, and then approves. */
+    @Test
+    void aListThatIsOutOfDateLetsInNobodyBlockedMeanwhile() {
+        users.update(asAdmin, pending.getId(), Dtos.changeStatus(UserStatus.PENDING, UserStatus.BLOCKED));
+
+        Refusals.refused(() -> users.update(asAdmin, pending.getId(),
+                        Dtos.changeStatus(UserStatus.PENDING, UserStatus.APPROVED)),
+                HttpStatus.CONFLICT, pending.getDisplayName() + " has been blocked meanwhile, and stays blocked");
+        assertThat(statusOf(pending)).isEqualTo(UserStatus.BLOCKED);
+
+        // Seen as blocked, they can be let back in; and it is no conflict that another admin already did
+        users.update(asAdmin, pending.getId(), Dtos.changeStatus(UserStatus.BLOCKED, UserStatus.APPROVED));
+        users.update(asAdmin, pending.getId(), Dtos.changeStatus(UserStatus.BLOCKED, UserStatus.APPROVED));
+        assertThat(statusOf(pending)).isEqualTo(UserStatus.APPROVED);
+
+        Refusals.refused(() -> users.update(asAdmin, pending.getId(),
+                        Dtos.changeStatus(UserStatus.BLOCKED, UserStatus.PENDING)),
+                HttpStatus.CONFLICT, "The status of " + pending.getDisplayName() + " has changed meanwhile");
+    }
+
     /**
      * A block keeps the user's first way to sign in and its verified email: a way added later, and its email, through
      * which a new way to sign in would become theirs, are theirs no more once they are let back in.

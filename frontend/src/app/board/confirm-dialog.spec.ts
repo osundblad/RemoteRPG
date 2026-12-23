@@ -39,6 +39,11 @@ describe('ConfirmDialog', () => {
   const button = (root: HTMLElement, text: string) =>
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
 
+  it('breaks a long email in the message, so that its end is not cut off', () => {
+    const { root } = create(true);
+    expect(getComputedStyle(root.querySelector('p')!).overflowWrap).toBe('anywhere');
+  });
+
   it('renders nothing while closed', () => {
     expect(create(false).root.querySelector('[role=dialog]')).toBeNull();
   });

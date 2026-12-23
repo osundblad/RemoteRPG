@@ -283,6 +283,11 @@ public final class Dtos {
 
     /** A change of status or admin flag only. */
     public static UpdateUserRequest updateUser(UserStatus status, Boolean admin) {
-        return new UpdateUserRequest(status, admin, null);
+        return new UpdateUserRequest(status, admin, null, null);
+    }
+
+    /** A change of status chosen on a list that showed the user with {@code shown}. */
+    public static UpdateUserRequest changeStatus(UserStatus shown, UserStatus status) {
+        return new UpdateUserRequest(status, null, null, shown);
     }
 }

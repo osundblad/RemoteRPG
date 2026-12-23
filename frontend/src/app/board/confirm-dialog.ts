@@ -27,6 +27,8 @@ import { Modal, ModalActions } from '../ui/modal';
     p {
       margin: 0 0 1.25rem;
       color: var(--muted);
+      /* A long email or name breaks onto the next line: cut off, the end of it (an email's domain) would not show. */
+      overflow-wrap: anywhere;
     }
   `,
 })
