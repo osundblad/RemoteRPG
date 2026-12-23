@@ -129,6 +129,10 @@ describe('the Stairs generator', () => {
   it('keeps no spot for a flight walked over its middle, and one each for a spiral going both ways', () => {
     expect(STAIRS.spec(of({ tag: 'A' })).stairs).toEqual({ down: { tag: 'A' } });
     expect(STAIRS.spec(of({ shape: 'spiral', tag: 'A' })).stairs).toEqual({ down: { tag: 'A' } });
+    // With walls it always says which side of them it is on.
+    expect(STAIRS.spec(of({ tag: 'A', walls: true })).stairs).toEqual({
+      down: { tag: 'A', x: 0, y: 0 },
+    });
 
     const settings = of({
       shape: 'spiral',

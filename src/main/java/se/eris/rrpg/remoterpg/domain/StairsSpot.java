@@ -53,20 +53,21 @@ public final class StairsSpot {
     /**
      * The walls round stairs.
      *
-     * @param stopping what stops tokens now: walls, and doors and windows that are closed
-     * @param fixed    those of them that never open: only these tell where a token can never leave the stairs, as in
-     *                 the pillar of a spiral, and not in a stairwell behind a closed door
+     * @param stopping what stops tokens now: walls, closed doors, and windows
+     * @param own      the walls that belong to the stairs themselves: only these tell that a spot of the stairs is shut
+     *                 in, as in the pillar of a spiral. The walls of the room they are in never do, however small it is
      */
-    public record Walls(List<Segment> stopping, List<Segment> fixed) {
+    public record Walls(List<Segment> stopping, List<Segment> own) {
 
-        /** Those of a map. */
-        public static @NonNull Walls of(List<Wall> walls) {
-            return new Walls(WallStop.stopping(walls),
-                    WallStop.stopping(walls.stream().filter(wall -> wall.getKind() == WallKind.WALL).toList()));
+        /** Those of a map, round these stairs of it. */
+        public static @NonNull Walls of(List<Wall> walls, MapObject stairs) {
+            return new Walls(WallStop.stopping(walls), WallStop.stopping(walls.stream()
+                    .filter(wall -> wall.getKind() == WallKind.WALL && stairs.getId().equals(wall.getObjectId()))
+                    .toList()));
         }
 
         private @NonNull Walls near(BoardPoint at) {
-            return new Walls(StairsSpot.near(stopping, at), StairsSpot.near(fixed, at));
+            return new Walls(StairsSpot.near(stopping, at), StairsSpot.near(own, at));
         }
     }
 
@@ -91,7 +92,7 @@ public final class StairsSpot {
     public static boolean isWithinReach(MapObject stairs, StairsWay way, BoardPoint at, Walls round,
                                         @Nullable BoardPoint cameFrom) {
         BoardPoint walked = walked(stairs, way);
-        BoardPoint open = open(stairs, walked, round.near(walked));
+        BoardPoint open = open(stairs, way, walked, round.near(walked));
         List<Segment> walls = roundStairsAnd(at, stairs, round.stopping());
         if (WallStop.isClear(List.of(at, open), walls, cameFrom)) {
             return true;
@@ -145,7 +146,7 @@ public final class StairsSpot {
                                               double size, Walls walls, List<Standing> others,
                                               UnaryOperator<BoardPoint> keep) {
         BoardPoint walked = walked(stairs, way);
-        BoardPoint open = open(stairs, walked, walls.near(walked));
+        BoardPoint open = open(stairs, way, walked, walls.near(walked));
         List<Segment> near = near(walls.stopping(), walked);
         List<BoardPoint> spots = spots(walked, shape, snap, size, keep).stream()
                 .filter(spot -> spot.equals(open)
@@ -161,14 +162,17 @@ public final class StairsSpot {
     }
 
     /**
-     * Where the stairs are open: where the way is walked, or the nearest spot of them that a token can leave (not
-     * inside the pillar of a spiral, nor on a wall) with room for it; where it is walked when there is none. It is the
-     * same for every token, whatever its size and the grid, so that it tells which side of the walls near them the
-     * stairs are on.
+     * Where the stairs are open: where the way is walked. When only the middle of the object is known, which may be
+     * inside the pillar of a spiral, or a wall runs over the spot, it is the nearest spot of them that a token can
+     * leave, with room for it, if there is one. It is the same for every token, whatever its size and the grid, so that
+     * it tells which side of the walls near them the stairs are on.
      */
-    private static @NonNull BoardPoint open(MapObject stairs, BoardPoint walked, Walls near) {
-        List<Segment> fixed = near.fixed();
-        int[] stepsLeft = stepsAmong(fixed);
+    private static @NonNull BoardPoint open(MapObject stairs, StairsWay way, BoardPoint walked, Walls near) {
+        if (keepsItsSpot(stairs, way) && !WallStop.onAny(near.stopping(), walked)) {
+            return walked;
+        }
+        List<Segment> own = near.own();
+        int[] stepsLeft = stepsAmong(own);
         List<BoardPoint> shutIn = new ArrayList<>();
         List<BoardPoint> spots = spots(walked, GridShape.SQUARES, TokenSnap.FREE, 1, UnaryOperator.identity());
         double far = STEPS * STEP;
@@ -177,10 +181,10 @@ public final class StairsSpot {
                 .limit(MAX_LOOKS).toList()) {
             // On a wall it could not leave; in plain sight of a spot with no way off, it has none either
             if (WallStop.onAny(near.stopping(), spot)
-                    || shutIn.stream().anyMatch(other -> WallStop.isClear(List.of(other, spot), fixed, null))) {
+                    || shutIn.stream().anyMatch(other -> WallStop.isClear(List.of(other, spot), own, null))) {
                 continue;
             }
-            if (fixed.isEmpty() || leads(spot, null, fixed, stepsLeft, _ -> true,
+            if (own.isEmpty() || leads(spot, null, own, stepsLeft, _ -> true,
                     to -> Math.abs(to.x() - spot.x()) >= far || Math.abs(to.y() - spot.y()) >= far
                             || !covers(stairs, to))) {
                 return spot;
@@ -217,13 +221,24 @@ public final class StairsSpot {
                 Math.max(stairs.getY() + half, at.y() + SQUARE));
     }
 
-    /** Where on the board a way of the stairs is walked: the spot kept with its tag, or the middle of the object. */
-    private static @NonNull BoardPoint walked(MapObject stairs, StairsWay way) {
+    /** Whether it is known where on the object the way is walked: the spot is kept with its tag. */
+    private static boolean keepsItsSpot(MapObject stairs, StairsWay way) {
         Stairs.Way taken = stairs.getStairs().way(way);
-        if (taken == null || taken.x() == null || taken.y() == null) {
+        return taken != null && taken.x() != null && taken.y() != null;
+    }
+
+    /**
+     * Where on the board a way of the stairs is walked: the spot kept with its tag (on the edge of a round object when
+     * that lies beside it), or the middle of the object.
+     */
+    private static @NonNull BoardPoint walked(MapObject stairs, StairsWay way) {
+        if (!keepsItsSpot(stairs, way)) {
             return new BoardPoint(stairs.getX(), stairs.getY());
         }
-        double[] at = ObjectFrame.of(stairs).toBoard(taken.x(), taken.y());
+        Stairs.Way taken = stairs.getStairs().way(way);
+        double out = Math.hypot(taken.x(), taken.y());
+        double part = stairs.isRound() && out > 0.5 ? 0.5 / out : 1;
+        double[] at = ObjectFrame.of(stairs).toBoard(taken.x() * part, taken.y() * part);
         return new BoardPoint(at[0], at[1]);
     }
 

@@ -223,23 +223,24 @@ class StairsTakenTests {
 
         @Test
         void norByStairsMovedElsewhere_orBehindAWall() {
+            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, GROUND - 20, Y, null, true));
             UUID undoId = UUID.randomUUID();
             take(player, pc, foot, StairsWay.UP, undoId);
 
-            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(foot, GROUND, 1200, 0, true));
+            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(foot, GROUND, Y + 5, 0, true));
             refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
                     "closed now");
-            // Back beside where the PC stood, with a wall between
-            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(foot, GROUND + 30, Y, 0, true));
+            // Back where they were, with a wall between them and where the PC stood
+            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(foot, GROUND, Y, 0, true));
             UUID wall = wallCommands.addWall(gm, sessionId, mapId,
-                    Dtos.addWall(GROUND + 15, 0, GROUND + 15, 1400, WallKind.WALL)).getFirst().wall().id();
+                    Dtos.addWall(GROUND - 10, 0, GROUND - 10, 1400, WallKind.WALL)).getFirst().wall().id();
             refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
                     "closed now");
             assertThat(token(pc).x()).isEqualTo(FIRST);
 
             wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, null));
             undo.restore(player, sessionId, new RestoreCommand(undoId));
-            assertThat(token(pc).x()).isEqualTo(GROUND);
+            assertThat(token(pc).x()).isEqualTo(GROUND - 20);
         }
 
         @Test
@@ -272,6 +273,23 @@ class StairsTakenTests {
             refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
                     "closed now");
             assertThat(token(pc).x()).isEqualTo(at.x());
+        }
+
+        /** A sealed room that only the stairs lead to, and that they reach out of. */
+        @Test
+        void theWallsOfARoomNeverPutTheStairsOutsideIt() {
+            objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(top, "Top", null, 2.5, 2.5, false,
+                    true, false, false, null, null, null, null, null, null, null, tags(null, "A")));
+            for (int[] side : new int[][]{{-65, -65, 65, -65}, {65, -65, 65, 65}, {65, 65, -65, 65},
+                    {-65, 65, -65, -65}}) {
+                wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(FIRST + side[0], Y + side[1],
+                        FIRST + side[2], Y + side[3], WallKind.WALL));
+            }
+
+            take(player, pc, foot, StairsWay.UP, null);
+            assertThat(token(pc).x()).as("arrives in the room").isEqualTo(FIRST);
+            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, FIRST - 80, Y, null, true));
+            refused(() -> take(player, pc, top, StairsWay.DOWN, null), HttpStatus.CONFLICT, "a wall between");
         }
 
         @Test

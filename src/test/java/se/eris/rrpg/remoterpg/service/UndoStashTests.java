@@ -569,7 +569,8 @@ class UndoStashTests {
     }
 
     private static UndoStash.StairsTaken tookStairs() {
-        return new UndoStash.StairsTaken(UUID.randomUUID(), UUID.randomUUID(), StairsWay.UP, UUID.randomUUID(),
+        return new UndoStash.StairsTaken(UUID.randomUUID(), UUID.randomUUID(),
+                new ObjectFrame(0, 0, 0, 1, 1), StairsWay.UP, UUID.randomUUID(),
                 new ObjectFrame(700, 0, 0, 1, 1), new BoardPoint(0, 0), new BoardPoint(700, 0));
     }
 }

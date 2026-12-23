@@ -197,13 +197,13 @@ export function tagOf(settings: Settings, key = 'tag'): string {
 
 /**
  * Where on the object a way is walked, {@code part} of the way along the flight: what an L-turn or the half of a spiral
- * going up and down needs, as the middle of the object is not on it. Nothing where it is the middle.
+ * going up and down needs, as the middle of the object is not on it. Nothing where it is the middle, but {@code always}.
  */
-function walkedAt(plan: StairPlan, part: number): Pick<StairsWay, 'x' | 'y'> {
+function walkedAt(plan: StairPlan, part: number, always: boolean): Pick<StairsWay, 'x' | 'y'> {
   const { at } = along(plan.path, pathLength(plan.path) * part);
   const x = Math.round((at.x / plan.width - 0.5) * 1e4) / 1e4 + 0;
   const y = Math.round((at.y / plan.height - 0.5) * 1e4) / 1e4 + 0;
-  return x === 0 && y === 0 ? {} : { x, y };
+  return x === 0 && y === 0 && !always ? {} : { x, y };
 }
 
 /**
@@ -216,11 +216,11 @@ function stairsOf(settings: Settings): { stairs?: Stairs } {
   const down =
     way === 'upDown' ? tagOf(settings, 'downTag') : way === 'down' ? tagOf(settings) : '';
   const plan = planOf(settings);
-  // A spiral going one way with no walls to be inside is as good as walked over its middle.
+  // With walls of its own the flight always says which side of them it is on. Without, a spiral going one way is as good
+  // as walked over its middle.
+  const walls = flag(settings, 'walls');
   const at = (part: number) =>
-    way !== 'upDown' && isSpiral(shapeOf(settings)) && !flag(settings, 'walls')
-      ? {}
-      : walkedAt(plan, part);
+    way !== 'upDown' && isSpiral(shapeOf(settings)) && !walls ? {} : walkedAt(plan, part, walls);
   const both = way === 'upDown';
   const stairs: Stairs = {
     ...(up ? { up: { tag: up, ...at(both ? 0.25 : 0.5) } } : {}),

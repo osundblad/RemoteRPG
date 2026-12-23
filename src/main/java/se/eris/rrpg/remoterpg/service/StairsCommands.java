@@ -113,19 +113,19 @@ public class StairsCommands {
             throw Errors.conflict(token.getLabel() + " is no longer on the stairs.");
         }
         pace.require(actor.participantId(), MOVES);
-        StairsSpot.Walls onMap = StairsSpot.Walls.of(walls.findByMapIdOrderByCreatedAt(mapId));
-        if (!actor.isGm() && map.isWallsStopTokens() && !StairsSpot.isWithinReach(stairs, cmd.way(), from, onMap,
-                approaches.cameFrom(token.getId(), from))) {
+        List<Wall> onMap = walls.findByMapIdOrderByCreatedAt(mapId);
+        if (!actor.isGm() && map.isWallsStopTokens() && !StairsSpot.isWithinReach(stairs, cmd.way(), from,
+                StairsSpot.Walls.of(onMap, stairs), approaches.cameFrom(token.getId(), from))) {
             throw Errors.conflict("There is a wall between " + token.getLabel() + " and the stairs.");
         }
         BoardPoint to = StairsSpot.arrival(end, other.way(), map.getGridShape(), snapOf(map), token.getSize(),
-                onMap, standing(map, token),
+                StairsSpot.Walls.of(onMap, end), standing(map, token),
                 p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())));
         boolean knew = fog.playersKnow(map, token);
         put(actor, map, token, to);
         undo.keepStairsTaken(cmd.undoId(), actor, sessionId, mapId,
-                new UndoStash.StairsTaken(token.getId(), stairs.getId(), cmd.way(), end.getId(),
-                        ObjectFrame.of(end), from, to));
+                new UndoStash.StairsTaken(token.getId(), stairs.getId(), ObjectFrame.of(stairs), cmd.way(),
+                        end.getId(), ObjectFrame.of(end), from, to));
         return BoardEvent.stairsTaken(mapId, tokenCache.dto(token), new StairsTakenDto(cmd.way(),
                 actor.participantId(), playersSee(end) ? null : end.getId()), knew);
     }
@@ -143,7 +143,7 @@ public class StairsCommands {
             throw Errors.conflict(token.getLabel() + " has moved since, so it stays where it is.");
         }
         pace.require(actor.participantId(), MOVES);
-        if (!actor.isGm() && !areStillOpen(taken, map, token)) {
+        if (!actor.isGm() && !areStillOpen(taken, map)) {
             throw Errors.conflict("Those stairs are closed now, so " + token.getLabel() + " stays where it is.");
         }
         boolean knew = fog.playersKnow(map, token);
@@ -152,19 +152,20 @@ public class StairsCommands {
     }
 
     /**
-     * Whether the stairs a token took are still shown to the players, where it took them, and lead where it went, with
-     * no wall come between it and either end where walls stop the players' tokens.
+     * Whether the players still see the stairs a token took, both ends are where they were and still lead to each other,
+     * and no wall has come between the token and either end where walls stop the players' tokens.
      */
-    private boolean areStillOpen(UndoStash.StairsTaken taken, GameMap map, Token token) {
-        StairsSpot.Walls onMap = StairsSpot.Walls.of(map.isWallsStopTokens()
-                ? walls.findByMapIdOrderByCreatedAt(map.getId()) : List.of());
-        return objects.findByIdAndMapId(taken.stairsId(), map.getId()).filter(MapObject::isRevealed)
-                .filter(stairs -> StairsSpot.standsOn(stairs, taken.from(), token.getSize()))
-                .filter(stairs -> StairsSpot.isWithinReach(stairs, taken.way(), taken.from(), onMap, null))
+    private boolean areStillOpen(UndoStash.StairsTaken taken, GameMap map) {
+        List<Wall> onMap = map.isWallsStopTokens() ? walls.findByMapIdOrderByCreatedAt(map.getId()) : List.of();
+        return objects.findByIdAndMapId(taken.stairsId(), map.getId())
+                .filter(stairs -> playersSee(stairs) && ObjectFrame.of(stairs).equals(taken.stairsAt()))
+                .filter(stairs -> StairsSpot.isWithinReach(stairs, taken.way(), taken.from(),
+                        StairsSpot.Walls.of(onMap, stairs), null))
                 .map(stairs -> tags.otherEnd(stairs, taken.way()))
                 .filter(end -> end.object().getId().equals(taken.endId())
                         && ObjectFrame.of(end.object()).equals(taken.endAt())
-                        && StairsSpot.isWithinReach(end.object(), end.way(), taken.to(), onMap, null)).isPresent();
+                        && StairsSpot.isWithinReach(end.object(), end.way(), taken.to(),
+                                StairsSpot.Walls.of(onMap, end.object()), null)).isPresent();
     }
 
     /** Stores the token at its new spot; what the PCs see is worked out from there, and nothing on the way. */
