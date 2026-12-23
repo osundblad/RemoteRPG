@@ -75,6 +75,16 @@ public final class Visibility {
      */
     public static @NonNull Sight sight(double ox, double oy, double radius, List<Segment> walls,
                                        List<Darkness> darkness) {
+        return sight(ox, oy, radius, walls, darkness, false);
+    }
+
+    /**
+     * {@link #sight(double, double, double, List, List)}, with {@code everyRay} the polygon as the rays gave it: a
+     * corner where each ended, those along a wall too, which {@link #corners} otherwise leaves out. The tests compare
+     * the two.
+     */
+    static @NonNull Sight sight(double ox, double oy, double radius, List<Segment> walls, List<Darkness> darkness,
+                                boolean everyRay) {
         if (radius <= 0) {
             // The box would shrink to a point, and the rays would end at infinity.
             return new Sight(new double[0], List.of());
@@ -120,7 +130,30 @@ public final class Visibility {
             polygon[2 * i + 1] = oy + dy * nearest;
         }
 
-        return new Sight(polygon, glimpses(walls, wallIndexes, polygon, hit, n, ox, oy, radius));
+        List<Glimpse> glimpses = glimpses(walls, wallIndexes, polygon, hit, n, ox, oy, radius);
+        return new Sight(everyRay ? polygon : corners(polygon, hit, n), glimpses);
+    }
+
+    /**
+     * The polygon without the points that are no corners of it: where a ray ended on the same wall (or side of the
+     * box) as the rays before and after it, between their ends on that wall's line. Rays are cast by every end of
+     * every wall around, six a wall, and most end on a wall far in front of the one they were cast by: among some
+     * hundred walls nine corners of ten are such points. The shape is the same without them, and everything that
+     * walks its outline (the fog's cells, what is in view, the browsers that draw it) has that much less to walk.
+     * Where the view ends inside a darkness it is a curve, followed ray by ray: those points all stay.
+     */
+    private static double[] corners(double[] polygon, int[] hit, int n) {
+        double[] corners = new double[2 * n];
+        int kept = 0;
+        for (int i = 0; i < n; i++) {
+            int at = hit[i];
+            if (at != IN_DARKNESS && at == hit[(i + n - 1) % n] && at == hit[(i + 1) % n]) {
+                continue;
+            }
+            corners[kept++] = polygon[2 * i];
+            corners[kept++] = polygon[2 * i + 1];
+        }
+        return kept == corners.length ? polygon : Arrays.copyOf(corners, kept);
     }
 
     /**
