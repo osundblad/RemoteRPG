@@ -16,8 +16,15 @@ export function imageFileOf(image) {
   return image.file;
 }
 
-/** A file in the folder, to read: a plain file there, not a link, and inside the folder however it is reached. */
+/**
+ * A file in the folder, to read: a plain file there, not a link, and inside the folder however it is reached. The
+ * folder itself may not be a link either (a link a stranger's zip holds at its top), though a folder it is in may
+ * (on the Mac /tmp is one).
+ */
 function plainFileIn(folder, name, what) {
+  if (lstatSync(folder).isSymbolicLink()) {
+    throw new Error(`Not a file of the campaign: the folder is a link (${folder})`);
+  }
   const path = join(folder, name);
   if (lstatSync(path).isSymbolicLink()) {
     throw new Error(`Not a file of the campaign: its ${what} is a link (${name})`);
