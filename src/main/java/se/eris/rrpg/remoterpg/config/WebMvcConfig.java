@@ -11,9 +11,11 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.FlashMap;
 import org.springframework.web.servlet.FlashMapManager;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
+import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver;
 import se.eris.rrpg.remoterpg.web.BodyArrivedCheck;
 import se.eris.rrpg.remoterpg.web.CampaignPathCheck;
 import se.eris.rrpg.remoterpg.web.GeneratorUserResolver;
@@ -27,6 +29,7 @@ import java.util.List;
  * turn for the uploads that change it (see {@link UploadTurnInterceptor}); then checks a request whose body has
  * arrived, that it still counts as it was let in ({@link BodyArrivedCheck}). Gives the controllers the caller's campaign
  * login ({@link HttpLoginResolver}) and who works with table projects ({@link GeneratorUserResolver}) as parameters.
+ * Leaves refused requests out of the log ({@link RefusedRequestsUnlogged}).
  */
 @Configuration
 class WebMvcConfig implements WebMvcConfigurer {
@@ -55,6 +58,13 @@ class WebMvcConfig implements WebMvcConfigurer {
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
         resolvers.add(new HttpLoginResolver());
         resolvers.add(generatorUsers);
+    }
+
+    /** Puts {@link RefusedRequestsUnlogged} in the place of Spring's own resolver, the last one asked. */
+    @Override
+    public void extendHandlerExceptionResolvers(List<HandlerExceptionResolver> resolvers) {
+        resolvers.replaceAll(resolver -> resolver.getClass() == DefaultHandlerExceptionResolver.class
+                ? new RefusedRequestsUnlogged() : resolver);
     }
 
     /**
