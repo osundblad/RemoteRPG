@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -96,7 +97,8 @@ public class UndoStash {
 
         /**
          * About how much memory it holds, in characters: the texts it keeps (drawings' points, notes, descriptions,
-         * imported sheets) and a fixed amount for each thing besides.
+         * imported sheets) and a fixed amount for each thing besides. Stairs taken count nothing: they are small, and
+         * have a limit of their own.
          */
         long size() {
             long size = 0;
@@ -126,7 +128,7 @@ public class UndoStash {
             if (kept != null) {
                 size += kept.size();
             }
-            return size + (stairsTaken == null ? 0 : 200) + 200L * stairsMade.size() + 300L * objects.size()
+            return size + 200L * stairsMade.size() + 300L * objects.size()
                     + 100L * walls.size() + 50L * addedWalls.size() + 50L * addedStrokes.size();
         }
 
@@ -155,8 +157,9 @@ public class UndoStash {
         }
     }
 
-    /** A token that took stairs: which, to which other end, where it stood and where it arrived. */
-    record StairsTaken(UUID tokenId, UUID stairsId, StairsWay way, UUID endId, BoardPoint from, BoardPoint to) {
+    /** A token that took stairs: which, to which other end and where that lay, where it stood and where it arrived. */
+    record StairsTaken(UUID tokenId, UUID stairsId, StairsWay way, UUID endId, ObjectFrame endAt, BoardPoint from,
+                       BoardPoint to) {
     }
 
     /** An end of stairs the GM made: the way and tag the object got, and whether it was made for them. */
@@ -307,7 +310,6 @@ public class UndoStash {
         Deleted kept = new Deleted(sessionId, mapId, actor.participantId(), clock.instant());
         kept.stairsTaken = taken;
         byUndoId.put(undoId, kept);
-        trim(kept);
         byUndoId.entrySet().stream()
                 .filter(e -> e.getValue().stairsTaken != null && e.getValue().sessionId.equals(sessionId)
                         && e.getValue().actorId.equals(actor.participantId()))
@@ -508,7 +510,7 @@ public class UndoStash {
             sizes.put(e.getKey(), size);
             perSession.merge(deleted.sessionId, size, Long::sum);
             total += size;
-            if (deleted != current) {
+            if (deleted != current && deleted.stairsTaken == null) {
                 mayGo.computeIfAbsent(deleted.sessionId, _ -> new ArrayDeque<>()).add(e);
             }
         }

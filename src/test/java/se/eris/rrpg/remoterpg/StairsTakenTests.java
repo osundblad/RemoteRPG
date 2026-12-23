@@ -243,6 +243,52 @@ class StairsTakenTests {
         }
 
         @Test
+        void norWhenTheOtherEndIsMovedAwayOrShutOffFromIt() {
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+
+            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(top, FIRST + 30, Y, 0, true));
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(top, FIRST, Y, 0, true));
+            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, FIRST, Y, null, true));
+
+            undo.restore(player, sessionId, new RestoreCommand(undoId));
+            assertThat(token(pc).x()).isEqualTo(GROUND);
+        }
+
+        @Test
+        void norPastAWallPutBetweenItAndTheOtherEnd() {
+            pc("Ragnar", FIRST, Y, null); // so it arrives beside the top
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+            TokenDto at = token(pc);
+            for (double[] side : new double[][]{{-34, -34, 34, -34}, {34, -34, 34, 34}, {34, 34, -34, 34},
+                    {-34, 34, -34, -34}}) {
+                wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(FIRST + side[0], Y + side[1], FIRST + side[2],
+                        Y + side[3], WallKind.WALL));
+            }
+
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            assertThat(token(pc).x()).isEqualTo(at.x());
+        }
+
+        @Test
+        void aWayWalkedBesideTheMiddleIsKept_andAPlayerIsNotToldWhereItIs() {
+            Stairs walked = new Stairs(null, new Stairs.Way("A", 0.25, -0.12346));
+            update(top, "Top", true, walked);
+
+            assertThat(object(gm, top).stairs()).isEqualTo(new Stairs(null, new Stairs.Way("A", 0.25, -0.1235)));
+            assertThat(object(player, top).stairs()).isEqualTo(new Stairs(null, new Stairs.Way(null)));
+            assertThat(take(player, pc, foot, StairsWay.UP, null).token().x()).isEqualTo(FIRST + 17.5);
+            for (Double odd : new Double[]{0.51, Double.NaN, Double.NEGATIVE_INFINITY, null}) {
+                refused(() -> update(top, "Top", true, new Stairs(null, new Stairs.Way("A", odd, 0.0))),
+                        HttpStatus.BAD_REQUEST, "on the object");
+            }
+        }
+
+        @Test
         void aPcWithADoorClosedOnItDoesNotTakeTheStairsBehindTheDoor() {
             UUID door = wallCommands.addWall(gm, sessionId, mapId,
                     Dtos.addWall(GROUND - 35, 0, GROUND - 35, 1400, WallKind.DOOR)).getFirst().wall().id();

@@ -57,7 +57,21 @@ public class StairsTags {
         if (tag.length() > Stairs.MAX_TAG_LENGTH) {
             throw Errors.badRequest("A stairs tag is at most " + Stairs.MAX_TAG_LENGTH + " characters");
         }
-        return tag.isEmpty() ? null : new Stairs.Way(tag);
+        if (tag.isEmpty()) {
+            return null;
+        }
+        if (way.x() == null && way.y() == null) {
+            return new Stairs.Way(tag);
+        }
+        return new Stairs.Way(tag, partOf(way.x()), partOf(way.y()));
+    }
+
+    /** Where on an object a way is, along one side of it from its middle, to a ten thousandth. */
+    private static double partOf(@Nullable Double part) {
+        if (part == null || !(Math.abs(part) <= 0.5)) { // nor NaN
+            throw Errors.badRequest("A way of stairs is on the object, from -0.5 to 0.5 of its width and height");
+        }
+        return Math.round(part * 1e4) / 1e4;
     }
 
     /** Refuses stairs for the object {@code selfId} with a tag that two other objects of the map have already. */
@@ -86,14 +100,23 @@ public class StairsTags {
         return new Fitting(left, taken);
     }
 
+    /** The other end of a way: the object, and which of its own ways has the tag. */
+    record End(MapObject object, StairsWay way) {
+    }
+
     /** The other end of the way {@code way} of the object's stairs; null when it has none, or no match on the map. */
-    @Nullable MapObject otherEnd(MapObject object, StairsWay way) {
+    @Nullable End otherEnd(MapObject object, StairsWay way) {
         Stairs.Way mine = object.getStairs().way(way);
         if (mine == null) {
             return null;
         }
         List<MapObject> others = withTag(object.getMapId(), object.getId(), mine.tag());
-        return others.size() == 1 ? others.getFirst() : null;
+        if (others.size() != 1) {
+            return null;
+        }
+        Stairs.Way up = others.getFirst().getStairs().up();
+        return new End(others.getFirst(), up != null && Stairs.key(up.tag()).equals(Stairs.key(mine.tag()))
+                ? StairsWay.UP : StairsWay.DOWN);
     }
 
     /** The objects of the map but {@code selfId} with a way of this tag. */

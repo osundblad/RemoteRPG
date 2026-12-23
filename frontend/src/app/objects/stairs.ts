@@ -1,6 +1,6 @@
 import { inPolygon } from '../board/floor-geometry';
 import { stairsKey } from '../board/stairs-ways';
-import type { Stairs } from '../core/models';
+import type { Stairs, StairsWay } from '../core/models';
 import { random } from './noise';
 import {
   baseSpec,
@@ -196,6 +196,17 @@ export function tagOf(settings: Settings, key = 'tag'): string {
 }
 
 /**
+ * Where on the object a way is walked, {@code part} of the way along the flight: what an L-turn or the half of a spiral
+ * going up and down needs, as the middle of the object is not on it. Nothing where it is the middle.
+ */
+function walkedAt(plan: StairPlan, part: number): Pick<StairsWay, 'x' | 'y'> {
+  const { at } = along(plan.path, pathLength(plan.path) * part);
+  const x = Math.round((at.x / plan.width - 0.5) * 1e4) / 1e4 + 0;
+  const y = Math.round((at.y / plan.height - 0.5) * 1e4) / 1e4 + 0;
+  return x === 0 && y === 0 ? {} : { x, y };
+}
+
+/**
  * Where the map object leads as stairs, by its tags; nothing without one. A flight up and down with the same tag twice
  * keeps the way up, as an object cannot lead to itself.
  */
@@ -204,9 +215,18 @@ function stairsOf(settings: Settings): { stairs?: Stairs } {
   const up = way === 'upDown' ? tagOf(settings, 'upTag') : way === 'up' ? tagOf(settings) : '';
   const down =
     way === 'upDown' ? tagOf(settings, 'downTag') : way === 'down' ? tagOf(settings) : '';
+  const plan = planOf(settings);
+  // A spiral going one way with no walls to be inside is as good as walked over its middle.
+  const at = (part: number) =>
+    way !== 'upDown' && isSpiral(shapeOf(settings)) && !flag(settings, 'walls')
+      ? {}
+      : walkedAt(plan, part);
+  const both = way === 'upDown';
   const stairs: Stairs = {
-    ...(up ? { up: { tag: up } } : {}),
-    ...(down && stairsKey(down) !== stairsKey(up) ? { down: { tag: down } } : {}),
+    ...(up ? { up: { tag: up, ...at(both ? 0.25 : 0.5) } } : {}),
+    ...(down && stairsKey(down) !== stairsKey(up)
+      ? { down: { tag: down, ...at(both ? 0.75 : 0.5) } }
+      : {}),
   };
   return stairs.up || stairs.down ? { stairs } : {};
 }

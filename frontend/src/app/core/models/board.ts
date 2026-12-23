@@ -215,6 +215,12 @@ export type StairsGoing = 'UP' | 'DOWN';
 export interface StairsWay {
   /** What joins the two; only the GM is told it. */
   tag?: string | null;
+  /**
+   * Where on the object the way is walked, from its middle as parts of its width and height (-0.5 to 0.5), for a flight
+   * that is not over its middle, as an L-turn's. Left out for the middle, and for players.
+   */
+  x?: number | null;
+  y?: number | null;
 }
 
 /**

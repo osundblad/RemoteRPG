@@ -1211,11 +1211,16 @@ share a tag. Stairs from the [object generator](#object-generator) with a tag wr
 made on the same map comes without its tags; stairs pasted or added to another map keep them, unless two there have the
 tag already, which a notice tells you.
 
+Where walls stop the players' tokens, stairs count as being where they are walked: on the flight of an L-turn, or of
+stairs with walls of their own, when they got their tag in the object generator, else at their middle. So give an L-turn
+with walls its tag in the generator rather than on the map.
+
 Players never move stairs, whatever else you let them do with the object, and where walls stop their tokens they cannot
-take stairs from the other side of a wall. They are never told the tags, where stairs lead, or that a match is missing (a
-tag the generator wrote on the stairs is part of the picture and the name, though): that you see alone, as a grayed
-button beside your PC or NPC. When a player takes the stairs you get a notice, with **Show** to look there, **Update
-FoW** where the fog waits for you, or **Show them** when the stairs back are hidden.
+take stairs from the other side of a wall, nor go back by them past one put up since. They are never told the tags,
+where stairs lead, or that a match is missing (a tag the generator wrote on the stairs is part of the picture and the
+name, though): that you see alone, as a grayed button beside your PC or NPC. When a player takes the stairs you get a
+notice, with **Show** to look there, **Update FoW** where the fog waits for you, or **Show them** when the stairs back
+are hidden.
 
 ### Floors (GM)
 

@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.Stroke;
@@ -539,6 +540,21 @@ class UndoStashTests {
     }
 
     @Test
+    void stairsTakenPushOutNothingElse_whereTheCampaignKeepsAsMuchAsItMay() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, 1_000, 10_000, new TestClock());
+        UUID deletedByTheGm = UUID.randomUUID();
+        stash.entry(deletedByTheGm, session, map, gm).strokes.add(strokeOf(890));
+        ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), session, Role.PLAYER);
+
+        for (int i = 0; i < 20; i++) {
+            stash.keepStairsTaken(UUID.randomUUID(), player, session, map, tookStairs());
+        }
+        stash.sweep();
+
+        assertThat(stash.peek(deletedByTheGm, session, gm).strokes).hasSize(1);
+    }
+
+    @Test
     void stairsTakenAreUndoneOnTheirOwn_underAnUndoIdNothingElseHas() {
         UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
         ParticipantPrincipal actor = new ParticipantPrincipal(gm, session, Role.GM);
@@ -554,6 +570,6 @@ class UndoStashTests {
 
     private static UndoStash.StairsTaken tookStairs() {
         return new UndoStash.StairsTaken(UUID.randomUUID(), UUID.randomUUID(), StairsWay.UP, UUID.randomUUID(),
-                new BoardPoint(0, 0), new BoardPoint(700, 0));
+                new ObjectFrame(700, 0, 0, 1, 1), new BoardPoint(0, 0), new BoardPoint(700, 0));
     }
 }

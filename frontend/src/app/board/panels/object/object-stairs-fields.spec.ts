@@ -56,6 +56,16 @@ describe('ObjectStairsFields', () => {
     expect(changed).toHaveBeenCalledOnce();
   });
 
+  it('keeps where a way is walked when its tag is changed', () => {
+    const walked = { x: -0.25, y: 0.1 };
+    const { type, changed } = create({ ...foot, stairs: { up: { tag: 'A', ...walked } } });
+
+    type('downTag', 'B');
+    expect(changed).toHaveBeenLastCalledWith({ up: { tag: 'A', ...walked }, down: { tag: 'B' } });
+    type('upTag', 'C');
+    expect(changed.mock.lastCall![0].up).toEqual({ tag: 'C', ...walked });
+  });
+
   it('reports an object without a tag left as no stairs', () => {
     const { type, changed } = create(foot);
 

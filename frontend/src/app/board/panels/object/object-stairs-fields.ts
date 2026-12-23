@@ -145,9 +145,10 @@ export class ObjectStairsFields {
     this.edited.set(true);
     const other = way === 'UP' ? this.tag('DOWN') : this.tag('UP');
     const [up, down] = way === 'UP' ? [tag, other] : [other, tag];
+    const stairs = this.object().stairs;
     this.stairsChange.emit({
-      ...(up ? { up: { tag: up } } : {}),
-      ...(down ? { down: { tag: down } } : {}),
+      ...(up ? { up: { ...stairs?.up, tag: up } } : {}),
+      ...(down ? { down: { ...stairs?.down, tag: down } } : {}),
     });
   }
 

@@ -33,10 +33,18 @@ public record Stairs(@Nullable Way up, @Nullable Way down) {
      *
      * @param tag the tag it shares with the stairs it leads to; null only in what a player is sent, who is told that
      *            the way works and not what it is called
+     * @param x   where on the object the way is walked, across it from its middle as a part of its width (-0.5 to 0.5),
+     *            for a flight that is not over its middle, as an L-turn's; null, with {@code y}, for its middle
+     * @param y   the same down it, as a part of its height
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Way(@Nullable String tag) {
+    public record Way(@Nullable String tag, @Nullable Double x, @Nullable Double y) {
+
+        /** A way over the object's middle. */
+        public Way(@Nullable String tag) {
+            this(tag, null, null);
+        }
 
         /** What the tag is compared by. */
         @NonNull String key() {

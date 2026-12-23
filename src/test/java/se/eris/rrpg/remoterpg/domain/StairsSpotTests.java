@@ -8,12 +8,14 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 /** Which stairs a token stands on, and where it arrives at the other end. */
 class StairsSpotTests {
@@ -41,8 +43,18 @@ class StairsSpotTests {
 
     private static BoardPoint arrival(MapObject stairs, TokenSnap snap, double size, List<Segment> walls,
                                       StairsSpot.Standing... others) {
-        return StairsSpot.arrival(stairs, GridShape.SQUARES, snap, size, walls, List.of(others),
+        return arrival(stairs, StairsWay.UP, snap, size, fixed(walls), others);
+    }
+
+    private static BoardPoint arrival(MapObject stairs, StairsWay way, TokenSnap snap, double size,
+                                      StairsSpot.Walls walls, StairsSpot.Standing... others) {
+        return StairsSpot.arrival(stairs, way, GridShape.SQUARES, snap, size, walls, List.of(others),
                 UnaryOperator.identity());
+    }
+
+    /** Walls that never open. */
+    private static StairsSpot.Walls fixed(List<Segment> walls) {
+        return new StairsSpot.Walls(walls, walls);
     }
 
     @Nested
@@ -87,7 +99,11 @@ class StairsSpotTests {
     class BehindAWall {
 
         private boolean within(MapObject stairs, double x, double y, Segment... walls) {
-            return StairsSpot.isWithinReach(stairs, new BoardPoint(x, y), List.of(walls), null);
+            return within(stairs, new BoardPoint(x, y), List.of(walls), null);
+        }
+
+        private boolean within(MapObject stairs, BoardPoint at, List<Segment> walls, BoardPoint cameFrom) {
+            return StairsSpot.isWithinReach(stairs, StairsWay.UP, at, fixed(walls), cameFrom);
         }
 
         @ParameterizedTest(name = "a wall at x = {0}: {1}")
@@ -114,9 +130,9 @@ class StairsSpotTests {
             List<Segment> walls = new ArrayList<>(ring(350, 350, 20));
             walls.add(new Segment(370, 350, 455, 350)); // from the pillar to the rim
 
-            assertThat(StairsSpot.isWithinReach(spiral, new BoardPoint(420, 380), walls, null)).isTrue();
-            assertThat(StairsSpot.isWithinReach(spiral, new BoardPoint(420, 320), walls, null)).isTrue();
-            assertThat(StairsSpot.isWithinReach(spiral, new BoardPoint(350, 352), walls, null))
+            assertThat(within(spiral, new BoardPoint(420, 380), walls, null)).isTrue();
+            assertThat(within(spiral, new BoardPoint(420, 320), walls, null)).isTrue();
+            assertThat(within(spiral, new BoardPoint(350, 352), walls, null))
                     .as("shut in the pillar").isFalse();
         }
 
@@ -124,11 +140,11 @@ class StairsSpotTests {
         void aTokenADoorWasClosedOnGoesOnlyBackWhereItCameFrom() {
             Segment door = new Segment(315, 300, 315, 400); // along the side of the stairs
 
-            assertThat(StairsSpot.isWithinReach(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
+            assertThat(within(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
                     new BoardPoint(245, 350))).isFalse();
-            assertThat(StairsSpot.isWithinReach(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
+            assertThat(within(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
                     new BoardPoint(350, 350))).isTrue();
-            assertThat(StairsSpot.isWithinReach(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
+            assertThat(within(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
                     null)).as("nobody knows from where").isFalse();
         }
 
@@ -144,6 +160,120 @@ class StairsSpotTests {
             assertThat(within(spiral, 260, 260, new Segment(240, 300, 300, 240))).isFalse();
             assertThat(within(spiral, 260, 260)).isTrue();
         }
+    }
+
+    /** An L-turn of the object generator, three squares by three, with walls: up the left side, then to the right. */
+    @Nested
+    class WalkedBesideTheirMiddle {
+
+        private static final List<Segment> FLIGHT = List.of(new Segment(280, 490, 280, 315),
+                new Segment(280, 315, 315, 280), new Segment(315, 280, 490, 280),
+                new Segment(350, 490, 350, 350), new Segment(350, 350, 490, 350));
+
+        private MapObject lTurn(Stairs.Way up) {
+            MapObject flight = stairs(385, 385, 3, 3);
+            flight.setStairs(new Stairs(up, null));
+            return flight;
+        }
+
+        @Test
+        void aTokenOnTheStepsReachesThem_andOneInTheCrookDoesNot() {
+            MapObject flight = lTurn(new Stairs.Way("A", -0.3333, -0.1667));
+
+            assertThat(StairsSpot.isWithinReach(flight, StairsWay.UP, new BoardPoint(315, 440), fixed(FLIGHT), null))
+                    .isTrue();
+            assertThat(StairsSpot.isWithinReach(flight, StairsWay.UP, new BoardPoint(450, 315), fixed(FLIGHT), null))
+                    .as("on the second flight").isTrue();
+            assertThat(StairsSpot.isWithinReach(flight, StairsWay.UP, new BoardPoint(420, 420), fixed(FLIGHT), null))
+                    .isFalse();
+        }
+
+        @ParameterizedTest
+        @EnumSource(TokenSnap.class)
+        void aTokenArrivesOnTheSteps_whicheverWayTheyAreTurned(TokenSnap snap) {
+            MapObject flight = lTurn(new Stairs.Way("A", -0.3333, -0.1667));
+            BoardPoint at = arrival(flight, StairsWay.UP, snap, 1, fixed(FLIGHT));
+            assertThat(at.x()).isBetween(280.0, 350.0);
+            assertThat(at.y()).isBetween(280.0, 490.0);
+
+            flight.setRotation(180);
+            at = arrival(flight, StairsWay.UP, snap, 1, fixed(List.of()));
+            assertThat(at.x()).isBetween(420.0, 490.0);
+        }
+
+        @Test
+        void eachWayHasASpotOfItsOwn() {
+            MapObject both = stairs(385, 385, 3, 3);
+            both.setStairs(new Stairs(new Stairs.Way("B", -0.3, 0.0), new Stairs.Way("A", 0.3, 0.0)));
+            StairsSpot.Walls parted = fixed(List.of(new Segment(385, 0, 385, 900)));
+
+            assertThat(arrival(both, StairsWay.UP, TokenSnap.FREE, 1, parted).x()).isLessThan(385);
+            assertThat(arrival(both, StairsWay.DOWN, TokenSnap.FREE, 1, parted).x()).isGreaterThan(385);
+            assertThat(StairsSpot.isWithinReach(both, StairsWay.UP, new BoardPoint(320, 385), parted, null)).isTrue();
+            assertThat(StairsSpot.isWithinReach(both, StairsWay.DOWN, new BoardPoint(320, 385), parted, null))
+                    .isFalse();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 34, false", "2, 65, false", "2, 65, true", "3, 35, false"})
+    void aStairwellShutByADoorIsNotOpenOutside(double across, double wall, boolean round) {
+        MapObject stairs = stairs(0, 0, across, across);
+        stairs.setRound(round);
+        List<Segment> room = box(-wall, -wall, wall, wall);
+        StairsSpot.Walls closed = new StairsSpot.Walls(room, room.subList(0, 3));
+
+        assertThat(StairsSpot.isWithinReach(stairs, StairsWay.UP, new BoardPoint(-Math.min(across * 35, wall + 2), 0),
+                closed, null)).as("from outside").isFalse();
+        assertThat(StairsSpot.isWithinReach(stairs, StairsWay.UP, new BoardPoint(-10, 0), closed, null))
+                .as("from inside").isTrue();
+        for (TokenSnap snap : TokenSnap.values()) {
+            BoardPoint at = arrival(stairs, StairsWay.UP, snap, 1, closed);
+            assertThat(Math.max(Math.abs(at.x()), Math.abs(at.y()))).as("%s", snap).isLessThan(wall);
+        }
+    }
+
+    /** Where thousands of walls cross the stairs a search gives up early, and then lets nobody through. */
+    @Test
+    void amongVeryManyWallsASearchEndsSoon_andFindsNoWay() {
+        List<Segment> walls = new ArrayList<>(box(-196, -196, 196, 196));
+        walls.addAll(box(304, -196, 696, 196));
+        while (walls.size() < 2000) {
+            double aside = walls.size() * 0.01;
+            walls.add(new Segment(-4000 - aside, 2500, 2500, -4000 - aside));
+        }
+        MapObject stairs = stairs(0, 0, 50, 50);
+
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            for (int i = 0; i < 50; i++) { // a tenth of a second each before
+                assertThat(StairsSpot.isWithinReach(stairs, StairsWay.UP, new BoardPoint(500, 0), fixed(walls), null))
+                        .isFalse();
+            }
+        });
+    }
+
+    /** Stairs in a stairwell a little narrower than they are, its door closed: a door is no reason to be outside. */
+    @Test
+    void behindAClosedDoorStairsAreStillInside() {
+        List<Segment> walls = List.of(new Segment(352, 352, 418, 352), new Segment(418, 352, 418, 418),
+                new Segment(418, 418, 352, 418));
+        List<Segment> withDoor = new ArrayList<>(walls);
+        withDoor.add(new Segment(352, 418, 352, 352));
+        StairsSpot.Walls closed = new StairsSpot.Walls(withDoor, walls);
+
+        assertInside(closed);
+        assertInside(fixed(withDoor)); // nor is a room without a door, which only its stairs lead to
+    }
+
+    private static void assertInside(StairsSpot.Walls closed) {
+        for (TokenSnap snap : TokenSnap.values()) {
+            assertThat(arrival(stairs(385, 385, 1, 1), StairsWay.UP, snap, 1, closed)).as("%s", snap)
+                    .isEqualTo(new BoardPoint(385, 385));
+        }
+        assertThat(StairsSpot.isWithinReach(stairs(385, 385, 1, 1), StairsWay.UP, new BoardPoint(385, 385), closed,
+                null)).isTrue();
+        assertThat(StairsSpot.isWithinReach(stairs(385, 385, 1, 1), StairsWay.UP, new BoardPoint(350, 385), closed,
+                null)).isFalse();
     }
 
     @Nested
@@ -166,7 +296,8 @@ class StairsSpotTests {
         @ParameterizedTest
         @EnumSource(value = GridShape.class, names = "SQUARES", mode = EnumSource.Mode.EXCLUDE)
         void inAHexOnAHexMap(GridShape shape) {
-            BoardPoint at = StairsSpot.arrival(stairs(350, 350, 1, 1), shape, TokenSnap.GRID, 1, List.of(), List.of(),
+            BoardPoint at = StairsSpot.arrival(stairs(350, 350, 1, 1), StairsWay.UP, shape, TokenSnap.GRID, 1,
+                    fixed(List.of()), List.of(),
                     UnaryOperator.identity());
 
             assertThat(at.distanceTo(TokenSnap.GRID.snap(shape, at.x(), at.y(), 1))).isLessThan(0.01);
