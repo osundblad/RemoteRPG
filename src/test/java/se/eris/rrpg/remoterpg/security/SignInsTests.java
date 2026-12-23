@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.security;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
@@ -10,8 +11,10 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -21,6 +24,8 @@ import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
+import java.net.URI;
+import java.net.URL;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -86,8 +91,39 @@ class SignInsTests {
     void aGoogleSignInIsRecorded() {
         when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.PENDING, 0));
 
-        assertThat(signInWithGoogle()).isSameAs(google);
+        OidcUser signedIn = signInWithGoogle();
+        assertThat(signedIn.getName()).isEqualTo("g-1");
+        assertThat(signedIn.getClaims()).isEqualTo(google.getClaims());
         verify(users).record(Users.Account.google("g-1", "someone@example.com", true, "Someone"), null);
+    }
+
+    /**
+     * Google's token keeps its issuer as a URL, which looks its host up whenever it is hashed: the user signed in keeps
+     * it as text, in the token and in the authority holding the token, and is named as the registration says.
+     */
+    @Test
+    void aGoogleSignInKeepsTheIssuerAsText() throws Exception {
+        Instant now = Instant.parse("2026-12-23T10:00:00Z");
+        OidcIdToken token = new OidcIdToken("token", now, now.plusSeconds(3600), Map.of("sub", "g-1",
+                "iss", URI.create("https://accounts.google.com").toURL(), "email", "someone@example.com"));
+        OidcUserInfo info = new OidcUserInfo(Map.of("sub", "g-1", "name", "Someone"));
+        OidcUser loaded = new DefaultOidcUser(List.of(new OidcUserAuthority(token, info),
+                new SimpleGrantedAuthority("SCOPE_openid")), token, info, "email");
+        ClientRegistration registration = ClientRegistration.withRegistrationId("google").clientId("client")
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                .authorizationUri("https://example.com/authorize").tokenUri("https://example.com/token")
+                .userNameAttributeName("email").build();
+
+        OidcUser kept = SignIns.withoutUrls(loaded, new OidcUserRequest(registration, accessToken(), token));
+
+        assertThat(kept.getIdToken().getClaims()).containsEntry("iss", "https://accounts.google.com")
+                .allSatisfy((name, value) -> assertThat(value).isNotInstanceOf(URL.class));
+        assertThat(kept.getIssuer()).hasToString("https://accounts.google.com");
+        assertThat(kept.getName()).isEqualTo("someone@example.com");
+        assertThat(kept.getAuthorities()).hasSize(2).first().isInstanceOfSatisfying(OidcUserAuthority.class,
+                authority -> assertThat(authority.getIdToken()).isSameAs(kept.getIdToken()));
+        assertThat(kept.getUserInfo()).isEqualTo(info);
     }
 
     @Test

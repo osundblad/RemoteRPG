@@ -6,16 +6,25 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
+import java.net.URL;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -63,13 +72,39 @@ public class SignIns {
         }
     }
 
-    /** Loads Google's user (OpenID Connect) with {@code delegate} and records the sign-in. */
+    /**
+     * Loads Google's user (OpenID Connect) with {@code delegate} and records the sign-in. The user is kept with its
+     * token's claims as text where Spring made a URL of one (the issuer): the HTTP session then holds no URL, which
+     * looks its host up whenever it is hashed, so reading the session back allows none
+     * ({@code SessionAttributeReading}).
+     */
     public OAuth2UserService<OidcUserRequest, OidcUser> google(OAuth2UserService<OidcUserRequest, OidcUser> delegate) {
         return request -> {
-            OidcUser user = delegate.loadUser(request);
+            OidcUser user = withoutUrls(delegate.loadUser(request), request);
             record(SignInProvider.GOOGLE, user, currentRequest());
             return user;
         };
+    }
+
+    /**
+     * The user with every URL among its token's claims as its text, in the token and in the authorities holding it,
+     * named by the attribute the client's registration names (the token's subject when it names none).
+     */
+    public static OidcUser withoutUrls(OidcUser user, OidcUserRequest request) {
+        OidcIdToken token = user.getIdToken();
+        Map<String, Object> claims = new LinkedHashMap<>();
+        token.getClaims().forEach((name, value) ->
+                claims.put(name, value instanceof URL url ? url.toExternalForm() : value));
+        OidcIdToken plain = new OidcIdToken(token.getTokenValue(), token.getIssuedAt(), token.getExpiresAt(), claims);
+        List<GrantedAuthority> authorities = user.getAuthorities().stream()
+                .map(authority -> authority instanceof OidcUserAuthority oidc
+                        ? new OidcUserAuthority(oidc.getAuthority(), plain, oidc.getUserInfo())
+                        : (GrantedAuthority) authority)
+                .toList();
+        String nameKey = request.getClientRegistration().getProviderDetails().getUserInfoEndpoint()
+                .getUserNameAttributeName();
+        return StringUtils.hasText(nameKey) ? new DefaultOidcUser(authorities, plain, user.getUserInfo(), nameKey)
+                : new DefaultOidcUser(authorities, plain, user.getUserInfo());
     }
 
     /**

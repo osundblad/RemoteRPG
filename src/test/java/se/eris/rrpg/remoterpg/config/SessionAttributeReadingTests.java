@@ -7,20 +7,31 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.serializer.support.SerializationFailedException;
 import org.springframework.core.serializer.support.SerializingConverter;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.oauth2.core.user.OAuth2UserAuthority;
 import org.springframework.util.LinkedMultiValueMap;
+import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.io.Serializable;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,17 +53,48 @@ class SessionAttributeReadingTests {
         return reading.convert(writing.convert(attribute));
     }
 
-    @Test
-    void aGoogleSignIn_readsAsItWasWritten() throws Exception {
+    /** Google's token as Spring makes it, its issuer a URL, with the authorities Spring's user service gives. */
+    private static DefaultOidcUser googleAsLoaded() throws Exception {
         Instant now = Instant.parse("2026-12-23T10:00:00Z");
         OidcIdToken token = new OidcIdToken("token", now, now.plusSeconds(3600),
                 Map.of("iss", URI.create("https://accounts.google.com").toURL(), "sub", "1234",
-                        "aud", List.of("client"), "email", "ann@example.com", "email_verified", true));
-        DefaultOidcUser user = new DefaultOidcUser(List.of(new SimpleGrantedAuthority("OIDC_USER")), token);
+                        "aud", List.of("client"), "email", "ann@example.com", "email_verified", true,
+                        "iat", now, "exp", now.plusSeconds(3600)));
+        OidcUserInfo info = new OidcUserInfo(Map.of("sub", "1234", "name", "Ann", "picture", "https://x/a.png"));
+        return new DefaultOidcUser(List.of(new OidcUserAuthority(token, info),
+                new SimpleGrantedAuthority("SCOPE_openid"), new SimpleGrantedAuthority("SCOPE_email"),
+                new SimpleGrantedAuthority("SCOPE_profile")), token, info, "sub");
+    }
+
+    private static OidcUserRequest googleRequest(OidcIdToken token) {
+        ClientRegistration google = ClientRegistration.withRegistrationId("google").clientId("client")
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
+                .tokenUri("https://oauth2.googleapis.com/token").userNameAttributeName("sub").build();
+        return new OidcUserRequest(google, new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "access",
+                Instant.now(), Instant.now().plusSeconds(60)), token);
+    }
+
+    @Test
+    void aGoogleSignIn_asTheAppKeepsIt_readsAsItWasWritten() throws Exception {
+        DefaultOidcUser loaded = googleAsLoaded();
+        OidcUser user = SignIns.withoutUrls(loaded, googleRequest(loaded.getIdToken()));
         SecurityContextImpl context = new SecurityContextImpl(
                 new OAuth2AuthenticationToken(user, user.getAuthorities(), "google"));
 
         assertThat(roundTrip(context)).isEqualTo(context);
+    }
+
+    /** A URL looks its host up when hashed (a set or a map's key does that as it is read): none is read. */
+    @Test
+    void aUrl_readsAsNone() throws Exception {
+        DefaultOidcUser loaded = googleAsLoaded();
+        Map<Object, String> keyedByUrl = new HashMap<>(Map.of(URI.create("http://example.invalid/").toURL(), "x"));
+
+        assertThat(roundTrip(new SecurityContextImpl(
+                new OAuth2AuthenticationToken(loaded, loaded.getAuthorities(), "google")))).isNull();
+        assertThat(roundTrip(keyedByUrl)).isNull();
     }
 
     @Test
@@ -62,9 +104,14 @@ class SessionAttributeReadingTests {
         attributes.put("username", "Ann");
         attributes.put("flags", 64);
         attributes.put("avatar_decoration_data", new LinkedHashMap<>(Map.of("sku_id", "1", "expires_at", 2L)));
+        attributes.put("collectibles", new LinkedHashMap<>(Map.of("nameplate", new LinkedHashMap<>(
+                Map.of("sku_id", "2", "asset", "nameplates/a/", "label", "A", "palette", "crimson")))));
+        attributes.put("primary_guild", new LinkedHashMap<>(Map.of("identity_guild_id", "3", "tag", "ABC",
+                "identity_enabled", true)));
         attributes.put("roles", new ArrayList<>(List.of("a", "b")));
-        DefaultOAuth2User user = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("OAUTH2_USER")),
-                attributes, "id");
+        List<GrantedAuthority> authorities = List.of(new OAuth2UserAuthority(attributes),
+                new SimpleGrantedAuthority("SCOPE_identify"), new SimpleGrantedAuthority("SCOPE_email"));
+        DefaultOAuth2User user = new DefaultOAuth2User(authorities, attributes, "id");
         SecurityContextImpl context = new SecurityContextImpl(
                 new OAuth2AuthenticationToken(user, user.getAuthorities(), "discord"));
 
@@ -130,6 +177,29 @@ class SessionAttributeReadingTests {
             b.add(b2);
             a = a2;
             b = b2;
+        }
+        assertThat(roundTrip(root)).isNull();
+    }
+
+    /**
+     * Sets nested a few to a level, each holding every set of the level below, shallow enough for the filter's limits
+     * and a hundred objects in all: hashing them takes hours. Refused at once, by their weight.
+     */
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void setsNestedWide_withinTheDepthLimit_areRefusedAtOnce() {
+        Set<Object> root = new HashSet<>();
+        root.add("root");
+        List<Set<Object>> above = List.of(root);
+        for (int level = 0; level < 12; level++) {
+            List<Set<Object>> below = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                Set<Object> set = new HashSet<>();
+                set.add(level + "-" + i);
+                below.add(set);
+            }
+            above.forEach(set -> set.addAll(below));
+            above = below;
         }
         assertThat(roundTrip(root)).isNull();
     }

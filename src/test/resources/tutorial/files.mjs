@@ -2,7 +2,7 @@
 // somewhere else (a stranger's download, tidied by hand) could otherwise make tidy read or write outside the campaign's
 // folder with the developer's rights, and a file read would end up in the repository.
 import { lstatSync, realpathSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 /** A picture as a campaign download names it: images/<uuid>.<extension>, nothing else. */
@@ -22,8 +22,8 @@ export function imageFileOf(image) {
  * (on the Mac /tmp is one).
  */
 function plainFileIn(folder, name, what) {
-  // Without a trailing separator, which would make lstat follow a link
-  if (lstatSync(folder.replace(/(?<=.)[\\/]+$/, '')).isSymbolicLink()) {
+  // Resolved first: a trailing separator, or a last "." ("campaign/."), would make lstat follow a link
+  if (lstatSync(resolve(folder)).isSymbolicLink()) {
     throw new Error(`Not a file of the campaign: the folder is a link (${folder})`);
   }
   const path = join(folder, name);

@@ -121,6 +121,13 @@ test('a folder that is a link is not read, though a folder it is in may be one',
     assert.throws(() => pictureIn(join(root, 'campaign'), { file }), /the folder is a link/);
     assert.throws(() => campaignJsonIn(join(root, 'campaign') + '/'), /the folder is a link/);
     assert.throws(() => campaignJsonIn(join(root, 'campaign') + '//'), /the folder is a link/);
+    for (const end of ['/.', '/./', '/.//', '/./.']) {
+      assert.throws(() => campaignJsonIn(join(root, 'campaign') + end), /the folder is a link/);
+    }
+    assert.throws(
+      () => campaignJsonIn(join(root, 'real', '..', 'campaign', '.')),
+      /the folder is a link/,
+    );
 
     symlinkSync(root, join(root, 'above'));
     assert.equal(

@@ -582,10 +582,15 @@ lets them.
   again, and the owner is told which job it was and why. One that failed for a cause the fix's branch puts right does
   not hold up the review, and counts as passed before the push once the step that failed passes on the fix's commit
   here, run only after the expert has read the whole diff. Any other answer (`[]`, another sha, a failure) is not a
-  pass. `npm audit --package-lock-only --audit-level=high`, which runs none of the change's code, passes on the fix's
-  lock file at both times too (with an exception the owner gave in the session, in their own words, for an advisory
-  they name, that same command with only that advisory excepted, which runs none of the change's code either): it can
-  start to fail without any change, when a library's hole becomes known.
+  pass. `npm audit --package-lock-only --registry=https://registry.npmjs.org/ --include=dev --audit-level=high`, which
+  runs none of the change's code and which neither a `.npmrc` of the change (whose registry would answer the audit, or
+  whose `omit` would leave packages out) nor anything else of it can loosen, passes on the fix's lock file at both
+  times too: it can start to fail without any change, when a library's hole becomes known. With an exception the owner
+  gave in the session, in their own words, for an advisory they name (ID its GHSA id), this passes instead, and nothing
+  else written for the occasion: `npm audit --package-lock-only --registry=https://registry.npmjs.org/ --include=dev
+  --json | jq -e --arg id ID '[.vulnerabilities[].via[] | objects | select((.url | endswith("/" + $id)) | not) |
+  select(.severity == "high" or .severity == "critical")] | length == 0'`, which an error of npm's also fails. A
+  `.npmrc` anywhere in a change is a finding.
 - What else `.github/workflows/ci.yml` runs passes on the fix's commit here before the push, once the expert has read
   the whole diff and as the rules for running the change's code allow (above): the image without the CI's cache, and
   the e2e test when the fix changes something it covers, against a server with a new database of its own, never with
