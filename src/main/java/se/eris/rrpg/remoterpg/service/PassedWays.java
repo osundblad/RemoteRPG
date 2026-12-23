@@ -44,9 +44,20 @@ final class PassedWays {
     static final int BURST = 400;
     static final int EACH_SECOND = 50;
     private static final long SPOT_MS = 1_000 / EACH_SECOND;
+    /**
+     * How many milliseconds of the allowance each millisecond of exploring takes, where that is more than the spots do:
+     * on a map with very many walls and lights a spot takes far longer than on others, so a participant's ways never
+     * keep the campaign waiting for more than a tenth of the time.
+     */
+    static final long TIMES_TAKEN = 10;
 
-    /** The PC as it was when it was put down, and the spots it looked round from on its way there. */
-    record Way(TokenDto token, List<BoardPoint> spots) {
+    /** Who moved the PC, the PC as it was when it was put down, and the spots it looked round from on its way there. */
+    record Way(UUID participantId, TokenDto token, List<BoardPoint> spots) {
+
+        /** What the way was counted as when it was gone, in milliseconds of the participant's allowance. */
+        private long cost() {
+            return (WAY_COST + spots.size()) * SPOT_MS;
+        }
     }
 
     private final ConcurrentMap<UUID, List<Way>> waiting = new ConcurrentHashMap<>();
@@ -72,20 +83,32 @@ final class PassedWays {
             int room = MAX_SPOTS - all.stream().mapToInt(w -> WAY_COST + w.spots().size()).sum() - WAY_COST;
             List<BoardPoint> spots = spotsAlong(way, Math.min(room, allowed(participantId) - WAY_COST));
             if (!spots.isEmpty()) {
-                long now = clock.getAsLong();
-                long cost = (WAY_COST + spots.size()) * SPOT_MS;
-                paidAt.compute(participantId, (_, paid) -> (paid == null ? now : Math.max(paid, now)) + cost);
-                all.add(new Way(token, spots));
+                Way gone = new Way(participantId, token, spots);
+                charge(participantId, gone.cost());
+                all.add(gone);
             }
             return all.isEmpty() ? null : all;
         });
+    }
+
+    /** The way took so many nanoseconds to explore: takes more of the participant's allowance when it took long. */
+    void took(Way way, long nanos) {
+        long more = nanos * TIMES_TAKEN / 1_000_000 - way.cost();
+        if (more > 0) {
+            charge(way.participantId(), more);
+        }
+    }
+
+    private void charge(UUID participantId, long ms) {
+        long now = clock.getAsLong();
+        paidAt.compute(participantId, (_, paid) -> (paid == null ? now : Math.max(paid, now)) + ms);
     }
 
     /** How many spots the participant's next way may count as. Forgets those whose ways are all paid back. */
     private int allowed(UUID participantId) {
         long now = clock.getAsLong();
         paidAt.values().removeIf(paid -> paid <= now);
-        return BURST - (int) Math.ceilDiv(paidAt.getOrDefault(participantId, now) - now, SPOT_MS);
+        return (int) Math.max(0, BURST - Math.ceilDiv(paidAt.getOrDefault(participantId, now) - now, SPOT_MS));
     }
 
     /** How many participants are kept, for tests. */

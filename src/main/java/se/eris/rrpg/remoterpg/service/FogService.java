@@ -47,6 +47,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -139,6 +140,11 @@ public class FogService {
 
     /** The automatic recalculations, one map at a time and merged (see {@link #autoRecalculate}). */
     private final CoalescingRunner<UUID> recalculations;
+    /**
+     * How long one recalculation explores along the ways PCs went, in the campaign's turn, before it leaves the rest
+     * unexplored: many times what a party's ways take, but on a dark map with very many walls and lights.
+     */
+    private static final Duration MOST_EXPLORING = Duration.ofMillis(200);
     /** The ways PCs went that the next automatic recalculation explores along, by map (see {@link #exploreAlong}). */
     private final PassedWays passed = new PassedWays();
     /** The campaign's tokens, and their characters' descriptions. */
@@ -489,6 +495,7 @@ public class FogService {
      * saw, captured by the caller with {@link #lockedContext} before it modified the map.
      */
     void putBack(GameMap map, FogContext before, @Nullable Bitmaps kept) {
+        passed.take(map.getId()); // ways on the map as it was
         if (kept == null) {
             onWorldSizeChanged(map, before);
             return;
@@ -627,8 +634,11 @@ public class FogService {
         FogCalculator.Seen seen = FogCalculator.see(board.walls(), board.objects(), eyes,
                 lamps, visible, seenWalls);
         explored.or(visible);
-        FogCalculator.explore(board.walls(), board.objects(), ways.stream().map(way -> walk(map, board, way)).toList(),
-                lamps, explored, seenWalls);
+        long[] took = FogCalculator.explore(board.walls(), board.objects(),
+                ways.stream().map(way -> walk(map, board, way)).toList(), lamps, explored, seenWalls, MOST_EXPLORING);
+        for (int i = 0; i < took.length; i++) {
+            passed.took(ways.get(i), took[i]);
+        }
 
         Bitmaps now = new Bitmaps(visible.toBytes(), explored.toBytes(), seenWalls.toBytes(), seen.sight(),
                 seen.litSight());

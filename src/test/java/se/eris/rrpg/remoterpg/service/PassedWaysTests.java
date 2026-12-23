@@ -99,6 +99,26 @@ class PassedWaysTests {
         assertThat(passed.kept()).isEqualTo(1); // the other owes nothing any more
     }
 
+    @Test
+    void aWayThatTookLongToExploreTakesMoreOfTheAllowance_andOneThatTookLittleNoMoreThanItsSpots() {
+        List<BoardPoint> longWay = List.of(START, new BoardPoint(100_000, 0));
+        passed.add(map, player, null, longWay);
+        PassedWays.Way way = passed.take(map).getFirst();
+
+        passed.took(way, 1_000_000); // 1 ms
+        assertThat(costOf(player, longWay)).isEqualTo(PassedWays.BURST - PassedWays.MAX_SPOTS);
+
+        now.addAndGet(60_000);
+        passed.add(map, player, null, longWay);
+        passed.took(passed.take(map).getFirst(), 2_000_000_000L); // 2 s: far more than the whole allowance
+        assertThat(costOf(player, longWay)).isZero();
+
+        now.addAndGet(10_000);
+        assertThat(costOf(player, longWay)).isZero();
+        now.addAndGet(10_000);
+        assertThat(costOf(player, longWay)).isEqualTo(PassedWays.MAX_SPOTS);
+    }
+
     /** What a way of the participant's counts as, taken at once so that others find room on the map. */
     private int costOf(UUID participant, List<BoardPoint> way) {
         passed.add(map, participant, null, way);

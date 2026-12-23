@@ -128,7 +128,7 @@ class FogCalculatorBenchmarkTests {
         long started = System.nanoTime();
         assertTimeoutPreemptively(BUDGET, () -> FogCalculator.explore(walls, List.of(),
                 List.of(new FogCalculator.Walk(eyes, dark ? new Lamp(0, 0, 700, true) : null, null)),
-                dark ? List.of() : null, explored, SeenWalls.none()));
+                dark ? List.of() : null, explored, SeenWalls.none(), BUDGET));
         System.out.printf("Ways of %d spots, dark %s: %d ms%n", eyes.size(), dark,
                 (System.nanoTime() - started) / 1_000_000);
 
@@ -164,10 +164,42 @@ class FogCalculatorBenchmarkTests {
 
         long started = System.nanoTime();
         assertTimeoutPreemptively(BUDGET,
-                () -> FogCalculator.explore(walls, List.of(), walks, lamps, explored, SeenWalls.none()));
+                () -> FogCalculator.explore(walls, List.of(), walks, lamps, explored, SeenWalls.none(), BUDGET));
         System.out.printf("%d ways of %d spots among %d lamps: %d ms%n", ways, spots, lamps.size(),
                 (System.nanoTime() - started) / 1_000_000);
 
         assertThat(explored.at(505, 505)).isTrue();
+    }
+
+    /** By strong lights among the most walls a spot takes longest: the time given ends the exploring, not the spots. */
+    @Test
+    void waysByStrongLightsAmongTheMostWallsEndWithTheTimeGiven() {
+        Random random = new Random(42);
+        List<WallDto> walls = new ArrayList<>();
+        for (int i = 0; i < WALLS; i++) {
+            double x = random.nextDouble() * 7_000;
+            double y = random.nextDouble() * 7_000;
+            double angle = random.nextDouble() * Math.PI;
+            walls.add(WallDto.from(new Wall(UUID.randomUUID(), UUID.randomUUID(), x, y, x + Math.cos(angle) * 100,
+                    y + Math.sin(angle) * 100, WallKind.WALL)));
+        }
+        Lamp carried = new Lamp(3_500, 3_500, 30 * 70, true);
+        List<Lamp> lamps = new ArrayList<>(List.of(carried));
+        for (int i = 0; i < 9; i++) {
+            lamps.add(new Lamp(1_750 + random.nextDouble() * 3_500, 1_750 + random.nextDouble() * 3_500, 30 * 70, true));
+        }
+        List<FogCalculator.Eye> eyes = new ArrayList<>();
+        for (int i = 0; i < 100_000; i++) {
+            eyes.add(new FogCalculator.Eye(1_750 + i * 0.035, 3_503, 30, 0));
+        }
+        FogGrid explored = FogGrid.empty(0, 0, 7_000, 7_000);
+
+        long[] took = assertTimeoutPreemptively(BUDGET, () -> FogCalculator.explore(walls, List.of(),
+                List.of(new FogCalculator.Walk(eyes, carried, carried)), lamps, explored, SeenWalls.none(),
+                Duration.ofMillis(200)));
+        System.out.printf("Ways by strong lights, given 200 ms: %d ms%n", took[0] / 1_000_000);
+
+        assertThat(Duration.ofNanos(took[0])).isGreaterThanOrEqualTo(Duration.ofMillis(200));
+        assertThat(explored.at(1_755, 3_503)).isTrue();
     }
 }

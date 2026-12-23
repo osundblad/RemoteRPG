@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.KnownWallDto;
@@ -33,8 +34,12 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -332,5 +337,36 @@ class ExploreAlongWayTests {
         assertThat(last.players().fogUpdate().fog().knownWalls()).isNull();
         assertThat(mapOf(player).fog().knownWalls()).isNull();
         assertThat(board(snapshots, gm, sessionId, true).maps().getFirst().fog().knownWalls()).isNull();
+    }
+
+    /** The campaign waits for the exploring: by a strong light among very many walls it is cut short. */
+    @Test
+    void aLongWayByAStrongLightAmongVeryManyWallsKeepsNobodyWaiting() {
+        Random random = new Random(7);
+        for (int batch = 0; batch < 19; batch++) {
+            List<AddWallsCommand.WallSegment> segments = new ArrayList<>();
+            for (int i = 0; i < 100; i++) {
+                double x = random.nextDouble() * 1_900;
+                double y = (i % 2 == 0 ? 0 : 1_100) + random.nextDouble() * 850;
+                segments.add(Dtos.wallSegment(x, y, x + 20, y + 25));
+            }
+            wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(segments, WallKind.WALL, null));
+        }
+        move(gm, 50, 1_000);
+        tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 30));
+        maps.setLight(gm, sessionId, mapId, new LightSettings(true, "#000000", false, 0));
+        tokenCommands.setLight(player, sessionId, mapId,
+                new SetTokenLightCommand(pc, new Light(30, "#ffaa33", 1, true, true)));
+        AwaitFog.done(fog);
+        BoardPoint[] zigzag = IntStream.range(0, 32)
+                .mapToObj(i -> new BoardPoint(i % 2 == 0 ? 1_900 : 50, 1_000 + i % 7)).toArray(BoardPoint[]::new);
+
+        long started = System.nanoTime();
+        move(player, 60, 1_003, zigzag);
+        AwaitFog.done(fog);
+        Duration took = Duration.ofNanos(System.nanoTime() - started);
+        System.out.printf("A long way by a strong light among 1900 walls: %d ms%n", took.toMillis());
+
+        assertThat(took).isLessThan(Duration.ofMillis(1_000));
     }
 }
