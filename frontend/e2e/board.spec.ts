@@ -2541,3 +2541,89 @@ test("walls stop the tokens players drag across them, not the GM's; Escape puts 
   await gmContext.close();
   await playerContext.close();
 });
+
+test('new PCs join the party without the corner being explored, and the GM away pauses the players', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  const player = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Party campaign');
+  await expectConnected(gm);
+  const joinCode = await joinCodeOf(gm);
+  await player.goto(`/#/join/${joinCode}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  await dismissGettingStarted(gm);
+
+  const tokenOf = async (label: string) =>
+    (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === label);
+  /** Whether the players have ever seen the square at the board's top left, where PCs wait for the party. */
+  const cornerExplored = async () => {
+    const { fog } = await boardOf(player);
+    const cell = Math.floor(35 / fog.cellSize) * (fog.cols + 1);
+    return ((Buffer.from(fog.explored, 'base64')[cell >> 3] ?? 0) & (1 << (cell & 7))) !== 0;
+  };
+  const addPc = async (name: string) => {
+    await gm.getByLabel('Name', { exact: true }).fill(name);
+    await gm.getByRole('button', { name: 'Add to board' }).click();
+    await expect.poll(async () => await tokenOf(name)).toBeTruthy();
+  };
+
+  // Two PCs wait in the corner; the fog follows by itself.
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await addPc('Ari');
+  await addPc('Bo');
+  await show(gm, 'Map');
+  await gm.getByRole('checkbox', { name: 'Fog of war', exact: true }).check();
+  await gm.getByRole('button', { name: 'Unfold Fog of war' }).click();
+  await gm.getByRole('checkbox', { name: 'Auto Update FoW' }).check();
+  const fogBox = gm.getByRole('group', { name: 'Fog of war' });
+  await expect(fogBox.getByRole('status')).toContainText('Drag them to where they start first');
+  await expect(fogBox.getByRole('button', { name: 'Activate here (6 squares)' })).toBeVisible();
+
+  // The GM drags Ari to the start, far from the corner, and turns the vision on.
+  const ari = await tokenOf('Ari');
+  const near = await viewAround(gm, 'Ari');
+  await drag(gm, near(ari.x, ari.y), near(ari.x + 1050, ari.y + 700));
+  await expect.poll(async () => (await tokenOf('Ari')).x).toBeGreaterThan(ari.x + 900);
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'Activate vision for Ari' }).click();
+  await expect.poll(async () => (await tokenOf('Ari')).visionRadius).toBe(6);
+  await expect.poll(async () => (await boardOf(gm)).fog.visible).toMatch(/[^A=]/);
+
+  // Bo, still in the corner, is brought along before seeing anything; Undo puts Bo back, blind.
+  const farFrom = async (name: string) => {
+    const [a, b] = [await tokenOf('Ari'), await tokenOf(name)];
+    return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 70;
+  };
+  const card = (text: string) => gm.locator('app-notice-card').filter({ hasText: text });
+  await gm.getByRole('button', { name: 'Activate vision for Bo' }).click();
+  await expect.poll(async () => (await tokenOf('Bo')).visionRadius).toBe(6);
+  expect(await farFrom('Bo')).toBeLessThanOrEqual(3);
+  await card('Bo joined the party.').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => await farFrom('Bo')).toBeGreaterThan(3);
+  expect((await tokenOf('Bo')).visionRadius).toBe(0);
+
+  // A new PC arrives beside Ari at once.
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await addPc('Cy');
+  expect(await farFrom('Cy')).toBeLessThanOrEqual(3);
+  await gm.waitForTimeout(500); // the fog follows a moment after a change
+  expect(await cornerExplored()).toBe(false);
+
+  // The GM goes away for a moment, with the players paused, and comes back letting them move.
+  await gm.getByRole('button', { name: /^Gwen/ }).click();
+  await gm.getByRole('menuitem', { name: 'Away, and pause the players' }).click();
+  await expect(
+    player
+      .locator('app-notice-card')
+      .filter({ hasText: "The GM is away for a moment and paused the players' moves." }),
+  ).toBeVisible();
+  expect((await boardOf(player)).settings.playersFrozen).toBe(true);
+  await gm.getByRole('button', { name: /^Gwen/ }).click();
+  await gm.getByRole('menuitem', { name: "I'm back, let the players move" }).click();
+  await expect.poll(async () => (await boardOf(player)).settings.playersFrozen).toBe(false);
+  await expect(card('still paused')).toHaveCount(0);
+});

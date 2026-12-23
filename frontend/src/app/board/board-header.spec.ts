@@ -4,9 +4,10 @@ import { HELP_TAB } from '../core/help-tab';
 import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppVersionService } from '../core/app-version';
-import { Participant } from '../core/models';
+import { Participant, SessionSettings } from '../core/models';
 import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
 import { BoardHeader } from './board-header';
+import { PlayerRules } from './player-rules';
 import { toolDisplay } from './tool-buttons';
 import { Icon } from '../ui/icon';
 
@@ -841,5 +842,79 @@ describe('BoardHeader at the table', () => {
     fixture.detectChanges();
     openMenu(fixture, root).item("I'm back")!.click();
     expect(actions.setAway).toHaveBeenCalledWith(false);
+  });
+
+  describe('for a GM going away', () => {
+    const rules = (playersFrozen: boolean) =>
+      ({
+        playersMoveAnyPc: false,
+        playersAddTokens: true,
+        playersDraw: true,
+        playersFrozen,
+      }) as SessionSettings;
+    const AWAY = { away: ['gm'], hands: [] };
+    const words = (view: ReturnType<typeof openMenu>) =>
+      view.items.map((i) => i.textContent?.trim()).filter((w) => /away|back,|I'm back/i.test(w!));
+    function gmMenu(frozen: boolean, signals?: { away: string[]; hands: string[] }, isGm = true) {
+      const view = atTable(isGm, signals);
+      view.fixture.componentRef.setInput('settings', rules(frozen));
+      view.fixture.detectChanges();
+      return { ...view, menu: openMenu(view.fixture, view.root) };
+    }
+
+    it('offers to pause the players too', () => {
+      const { menu, actions } = gmMenu(false);
+      expect(words(menu)).toEqual(['Away for a moment', 'Away, and pause the players']);
+      menu.item('Away, and pause the players')!.click();
+      expect(actions.goAwayPausing).toHaveBeenCalledOnce();
+    });
+
+    it('offers no pause while paused already, in the player view, or to a player', () => {
+      expect(words(gmMenu(true).menu)).toEqual(['Away for a moment']);
+      expect(words(gmMenu(false, undefined, false).menu)).toEqual(['Away for a moment']);
+
+      const { fixture, root } = atTable(true);
+      fixture.componentRef.setInput('settings', rules(false));
+      fixture.componentRef.setInput('viewAsPlayers', true);
+      fixture.detectChanges();
+      expect(words(openMenu(fixture, root))).toEqual(['Away for a moment']);
+    });
+
+    it('asks on coming back whether the players move again, while they are paused', () => {
+      const { menu, actions, fixture, root } = gmMenu(true, AWAY);
+      expect(words(menu)).toEqual(["I'm back, let the players move", "I'm back"]);
+      menu.item("I'm back, let the players move")!.click();
+      expect(actions.comeBack).toHaveBeenLastCalledWith(true);
+      fixture.detectChanges();
+      openMenu(fixture, root).item("I'm back")!.click();
+      expect(actions.comeBack).toHaveBeenLastCalledWith(false);
+      expect(actions.setAway).not.toHaveBeenCalled();
+    });
+
+    it('just comes back when the players are not paused', () => {
+      const { menu, actions } = gmMenu(false, AWAY);
+      expect(words(menu)).toEqual(["I'm back"]);
+      menu.item("I'm back")!.click();
+      expect(actions.setAway).toHaveBeenCalledWith(false);
+    });
+
+    it('counts the GM as away once every GM on the board is', () => {
+      const { fixture } = atTable(false, AWAY);
+      fixture.componentRef.setInput('settings', rules(false));
+      const gm = people.find((p) => p.id === 'gm')!;
+      const away = (gms: Participant[]) => {
+        fixture.componentRef.setInput('participants', gms);
+        fixture.detectChanges();
+        return fixture.debugElement.query(By.directive(PlayerRules)).componentInstance.gmAway();
+      };
+      expect(away([{ ...gm, presence: 'CONNECTED' }])).toBe(true);
+      expect(
+        away([
+          { ...gm, presence: 'CONNECTED' },
+          { ...gm, id: 'gm2', presence: 'CONNECTED' },
+        ]),
+      ).toBe(false);
+      expect(away([{ ...gm, presence: 'DISCONNECTED' }])).toBe(false);
+    });
   });
 });

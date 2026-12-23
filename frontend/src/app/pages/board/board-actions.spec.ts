@@ -28,6 +28,8 @@ describe('BoardActions', () => {
       imageUrl: vi.fn((id: string, size?: number) => `/images/${id}?size=${size}`),
       listTokenImages: vi.fn(async () => []),
       setVision: vi.fn(),
+      setAway: vi.fn(),
+      updateSettings: vi.fn(),
       setTokenLight: vi.fn(),
       setScale: vi.fn(),
       setTokenSnap: vi.fn(),
@@ -96,6 +98,31 @@ describe('BoardActions', () => {
     expect(commands.lightObjects).toHaveBeenCalledWith([], true);
     expect(commands.removeToken).toHaveBeenCalledWith('pip');
     expect(commands.uploadMap).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes away pausing the players, and comes back with or without letting them move', () => {
+    const { actions, store } = setup();
+    actions.goAwayPausing();
+    expect(store.updateSettings).toHaveBeenLastCalledWith({ playersFrozen: true });
+    expect(store.setAway).toHaveBeenLastCalledWith(true);
+    expect(actions.takeBackKnowingly()).toBe(false);
+
+    store.updateSettings.mockClear();
+    actions.comeBack(false);
+    expect(store.updateSettings).not.toHaveBeenCalled();
+    expect(store.setAway).toHaveBeenLastCalledWith(false);
+    expect([actions.takeBackKnowingly(), actions.takeBackKnowingly()]).toEqual([true, false]);
+
+    actions.comeBack(true);
+    expect(store.updateSettings).toHaveBeenLastCalledWith({ playersFrozen: false });
+  });
+
+  it('remembers once that the player rules were changed here, and no other setting', () => {
+    const { actions } = setup();
+    actions.updateSettings({ doorThickness: 12 });
+    expect(actions.takeChangedRules()).toBe(false);
+    actions.updateSettings({ playersDraw: false });
+    expect([actions.takeChangedRules(), actions.takeChangedRules()]).toEqual([true, false]);
   });
 
   it("gives the shown map's square, its own or the campaign's, and sets the map's own", () => {

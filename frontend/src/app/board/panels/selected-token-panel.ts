@@ -263,8 +263,18 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
                 </label>
               }
               @if (t.visionRadius === 0) {
-                <p class="hint">Vision is inactive while the radius is 0.</p>
-                <button type="button" (click)="actions.setVision(t.id, defaultVision())">
+                <p class="hint">
+                  Vision is inactive while the radius is 0.
+                  @switch (actions.visionPlace(t.id)) {
+                    @case ('PARTY') {
+                      Activating it brings {{ t.label }} to the party.
+                    }
+                    @case ('CORNER') {
+                      Drag {{ t.label }} to the start first, or the players explore the corner.
+                    }
+                  }
+                </p>
+                <button type="button" (click)="actions.activateVision([t.id])">
                   Activate vision ({{ defaultVision() }} squares)
                 </button>
               }

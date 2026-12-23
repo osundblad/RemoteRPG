@@ -11,14 +11,7 @@ import {
   towardRange,
 } from '../../board/elevation';
 import { freeSpots, Spot } from '../../board/free-spots';
-import {
-  areaHexSpots,
-  areaSpots,
-  placementAreas,
-  tokenFootprint,
-  tokenKind,
-  tokenRect,
-} from '../../board/placement-areas';
+import { Arrival, arrivals, namesText, visionPlan } from '../../board/pc-arrival';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
@@ -34,7 +27,6 @@ import {
 } from '../../core/models';
 import { numberNames, ToName, withoutNumber } from '../../core/number-names';
 import { expandRange, isRange } from '../../core/range-names';
-import { isHexes } from '../../core/hexes';
 import { mayRemoveToken } from '../../core/token-rules';
 import { playersMayAdd } from '../../core/player-rules';
 import { uploadFailure } from '../../core/upload-failure';
@@ -182,19 +174,47 @@ export class BoardTokens {
     }
   }
 
-  /** GM: gives these PCs the shown map's default vision (the Map section's Activate all). */
+  /**
+   * GM: gives these PCs the shown map's default vision (the Map section's Activate all, and a PC's own button). One
+   * still waiting in the corner while the party is elsewhere is moved beside it first, with a notice to undo it, as it
+   * would explore the corner; without a place there it waits, and the GM is told (see {@link visionPlan}).
+   */
   activateVision(tokenIds: readonly string[]): void {
-    const radius = this.store.activeMap()?.defaultVisionRadius;
-    if (radius) {
-      tokenIds.forEach((id) => this.tokenCommands.setVision(id, radius));
+    const map = this.store.activeMap();
+    const radius = map?.defaultVisionRadius;
+    if (!map || !radius) {
+      return;
+    }
+    const { here, join, wait } = visionPlan(map, tokenIds);
+    here.forEach((t) => this.tokenCommands.setVision(t.id, radius));
+    if (join.length) {
+      this.undo.joinParty({
+        kind: 'join',
+        mapId: map.id,
+        joined: join.map(({ token, spot }) => ({
+          id: token.id,
+          name: token.label,
+          corner: { x: token.x, y: token.y },
+          party: spot,
+          visionRadius: radius,
+        })),
+      });
+    }
+    if (wait.length) {
+      const names = namesText(wait.map((t) => t.label));
+      this.notices.info(
+        here.length
+          ? `${names} ${wait.length === 1 ? 'is' : 'are'} still in the corner, seeing nothing. Activate again to bring ${names} to the party.`
+          : `There is no free place in view beside the party for ${names}. Drag ${names} there, then activate vision.`,
+      );
     }
   }
 
   /** Adds the token, or the NPCs, and gives the names they got (none when the picture could not be uploaded). */
   async addToken(token: NewToken): Promise<string[]> {
     // A GM naming an NPC "Orc [2-5]" adds one token per number in the range, and a count adds that many numbered on
-    // from those of the map. Each goes on a free square of the map's PC or NPC area, so new tokens neither land on top
-    // of those there nor in the middle of the play (where a PC would see what the players should not yet). Where they
+    // from those of the map. Each goes on a free square of the map's PC or NPC area, or a PC beside the party, so new
+    // tokens neither land on top of those there nor where a PC would see what the players should not yet. Where they
     // go is decided now: another map may be shown by the time the picture is uploaded.
     const map = this.store.activeMap();
     const rolled = token.type === 'NPC' ? token.rolled : undefined;
@@ -207,24 +227,20 @@ export class BoardTokens {
               rolled.map((r) => ({ name: r.name?.trim() || 'NPC' })),
             )
           : this.npcNames(map, token.label, rolled?.length ?? token.count ?? 1);
-    const area = map ? placementAreas(map)[tokenKind(token.type)] : null;
-    const spots =
-      map && area && isHexes(map.gridShape)
-        ? areaHexSpots(
-            area,
-            map,
-            labels.map(() => token.size ?? 1),
-            map.tokens,
-            map.gridShape,
-          )
-        : map && area
-          ? areaSpots(
-              area,
-              map,
-              labels.map(() => tokenFootprint(token.size)),
-              map.tokens.map(tokenRect),
-            )
-          : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD);
+    // The server gives a player's PC to that player, whatever is sent.
+    const viewer = this.store.viewer();
+    const ownerParticipantId =
+      viewer?.role === 'PLAYER' ? viewer.participantId : token.ownerParticipantId;
+    const spots: Arrival[] = map
+      ? arrivals(
+          map,
+          token.type,
+          labels.map(() => ({ size: token.size, ownerParticipantId })),
+        )
+      : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD).map((spot) => ({
+          ...spot,
+          beside: false,
+        }));
     let imageId: string | null = token.imageId;
     if (token.image) {
       try {
@@ -254,7 +270,7 @@ export class BoardTokens {
         next('token'),
       );
     });
-    this.placing.announce(tokenKind(token.type), labels, spots);
+    this.placing.announceArrivals(token.type, labels, spots);
     return labels;
   }
 
@@ -296,8 +312,8 @@ export class BoardTokens {
   }
 
   /**
-   * Copies the chosen tokens from other maps onto the shown one, keeping their look, owner and description: PCs to
-   * free squares of the map's PC area, NPCs to its NPC area.
+   * Copies the chosen tokens from other maps onto the shown one, keeping their look, owner and description: to free
+   * squares of the map's PC or NPC area, or beside the party, as new ones (see {@link arrivals}).
    */
   importTokens(ids: string[]): void {
     const map = this.store.activeMap();
@@ -307,33 +323,21 @@ export class BoardTokens {
     const sources = new Map(
       (this.store.board()?.maps ?? []).flatMap((m) => m.tokens).map((t) => [t.id, t] as const),
     );
-    const areas = placementAreas(map);
-    const occupied = map.tokens.map(tokenRect);
-    // On a hex map: the PCs and NPCs there, and those placed so far, whose hexes are taken.
+    // The PCs and NPCs there, and those placed so far, as the areas may overlap.
     const standing: Pick<Token, 'x' | 'y' | 'size'>[] = [...map.tokens];
     const positions: Spot[] = ids.map(() => this.view().viewCenter());
-    for (const kind of ['pc', 'npc'] as const) {
+    for (const type of ['PC', 'NPC'] as const) {
       const indexes = ids
         .map((id, i) => ({ token: sources.get(id), i }))
-        .filter(({ token }) => token && tokenKind(token.type) === kind)
+        .filter(({ token }) => token?.type === type)
         .map(({ i }) => i);
-      const sizes = indexes.map((i) => sources.get(ids[i])!.size);
-      const spots = isHexes(map.gridShape)
-        ? areaHexSpots(
-            areas[kind],
-            map,
-            sizes.map((size) => size ?? 1),
-            standing,
-            map.gridShape,
-          )
-        : areaSpots(areas[kind], map, sizes.map(tokenFootprint), occupied);
-      indexes.forEach((index, n) => (positions[index] = spots[n]));
-      // The areas may overlap.
-      occupied.push(...spots.map((spot, n) => tokenRect({ ...spot, size: sizes[n] })));
-      standing.push(...spots.map((spot, n) => ({ ...spot, size: sizes[n] ?? undefined })));
-      this.placing.announce(
-        kind,
-        indexes.map((i) => sources.get(ids[i])!.label),
+      const copied = indexes.map((i) => sources.get(ids[i])!);
+      const spots = arrivals(map, type, copied, standing);
+      indexes.forEach((index, n) => (positions[index] = { x: spots[n].x, y: spots[n].y }));
+      standing.push(...spots.map(({ x, y }, n) => ({ x, y, size: copied[n].size })));
+      this.placing.announceArrivals(
+        type,
+        copied.map((t) => t.label),
         spots,
       );
     }
