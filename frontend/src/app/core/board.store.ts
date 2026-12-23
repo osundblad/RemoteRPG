@@ -14,7 +14,12 @@ import {
   needsSync,
   sameCampaign,
 } from './board-state';
-import { BoardSocketService, CAMPAIGN_DELETED_REASON, EventSource } from './board-socket.service';
+import {
+  BoardSocketService,
+  CAMPAIGN_DELETED_REASON,
+  EventSource,
+  LEFT_REASON,
+} from './board-socket.service';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
 import { setTabParticipant } from './tab-login';
@@ -353,8 +358,10 @@ export class BoardStore {
     this.socket.disconnect();
     this.showLastingError(
       message === CAMPAIGN_DELETED_REASON
-        ? 'This campaign has been deleted.'
-        : 'You are no longer in this campaign. Reload the page to join again.',
+        ? 'This campaign has been deleted. If the Game Master restores it, reload this page to come back.'
+        : message === LEFT_REASON
+          ? 'You have left this campaign.'
+          : 'You are no longer in this campaign. Reload the page to join again.',
     );
   }
 
@@ -378,12 +385,35 @@ export class BoardStore {
     }
   }
 
-  async leave(): Promise<void> {
+  /**
+   * Takes this tab off the board, for the home page. Nothing else ends: the browser stays logged in to the campaign,
+   * whose row on the home page brings the viewer back.
+   */
+  goHome(): void {
+    this.closeBoard();
+    setTabParticipant(null);
+  }
+
+  /**
+   * Makes this browser forget who the viewer was in the campaign, for a guest on a shared computer: it logs out and
+   * loses the key that brings them back when they type the code again. They stay in the campaign.
+   */
+  async forgetMe(): Promise<void> {
     const left = this.me()?.sessionId;
     if (left) {
-      // On a shared computer the next person who types the code must not come back as this player
       this.rejoinKeys.forgetSession(left);
     }
+    this.closeBoard();
+    try {
+      await firstValueFrom(this.authApi.logout());
+    } catch {
+      // The local state is already cleared; the server session simply expires.
+    }
+    setTabParticipant(null);
+  }
+
+  /** Closes the connection and forgets what this tab showed of the campaign. */
+  private closeBoard(): void {
     this.flushThrottled(); // what was typed last still goes out before the connection closes
     this.stopHeartbeat();
     this.socket.disconnect();
@@ -397,12 +427,6 @@ export class BoardStore {
     this.resetSheets();
     this.viewAsPlayers.set(false);
     this.viewMap(null);
-    try {
-      await firstValueFrom(this.authApi.logout());
-    } catch {
-      // The local state is already cleared; the server session simply expires.
-    }
-    setTabParticipant(null);
   }
 
   /** GM only: switches between the GM's board and the board exactly as the players get it. */
@@ -747,6 +771,15 @@ export class BoardStore {
       // The GM gets a public roll on both board topics; the log takes each roll once.
       this.addRolls([event.roll]);
       this.rolledLive(event.roll.id);
+      return;
+    }
+    if (event.type === 'PARTICIPANT_LEFT') {
+      // Told to the GMs only, after the event that took them away
+      if (event.participant.id !== this.me()?.participantId) {
+        this.notices.info(
+          `${event.participant.displayName} left the campaign. Their characters are yours now.`,
+        );
+      }
       return;
     }
     if (event.type === 'DISCORD_CHANGED') {

@@ -2,7 +2,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setupHttp } from '../../testing/http';
-import { AuthApiService } from './auth-api.service';
+import { AuthApiService, trashedCampaignUrl } from './auth-api.service';
 
 describe('AuthApiService', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
@@ -63,6 +63,28 @@ describe('AuthApiService', () => {
 
     api.deleteCampaign('p 1').subscribe();
     expect(http.expectOne('/api/me/logins/p%201/campaign').request.method).toBe('DELETE');
+  });
+
+  it('restores a campaign from the trash, or deletes it for good after a last download', () => {
+    const { api, http } = setup();
+
+    api.trash().subscribe();
+    expect(http.expectOne('/api/me/trash').request.method).toBe('GET');
+    api.restoreCampaign('p 1').subscribe();
+    expect(http.expectOne('/api/me/logins/p%201/campaign/restore').request.method).toBe('POST');
+    api.deleteCampaignForGood('p 1').subscribe();
+    expect(http.expectOne('/api/me/logins/p%201/campaign/for-good').request.method).toBe('DELETE');
+    expect(trashedCampaignUrl('p 1')).toBe('/api/me/logins/p%201/campaign/trash-export');
+  });
+
+  it('archives a campaign for the caller, and leaves one', () => {
+    const { api, http } = setup();
+
+    api.archiveCampaign('p 1', true).subscribe();
+    const archived = http.expectOne('/api/me/logins/p%201/campaign/archived?archived=true');
+    expect(archived.request.method).toBe('PUT');
+    api.leaveCampaign('p 1').subscribe();
+    expect(http.expectOne('/api/me/logins/p%201/campaign/leave').request.method).toBe('POST');
   });
 
   it('asks for a new rejoin key with a POST, as it voids the one before', () => {

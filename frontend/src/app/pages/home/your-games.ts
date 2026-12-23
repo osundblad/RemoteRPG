@@ -1,7 +1,20 @@
-import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  computed,
+  Directive,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { loginCampaignUrl, loginPictureUrl } from '../../core/auth-api.service';
-import { HomeRecap, Schedule, SessionInfo } from '../../core/models';
+import { HomeRecap, Schedule, SessionInfo, TrashedCampaign } from '../../core/models';
+import { VIEWER_CLOCK } from '../../core/session-times';
+import { trashedWhen } from '../../core/trash-time';
 import { SessionSchedule } from '../../schedule/session-schedule';
 import { downloadUrl } from '../../core/download';
 import { Icon } from '../../ui/icon';
@@ -18,6 +31,25 @@ export interface GameScheduleChange {
   schedule: Schedule;
 }
 
+/** Moving one of the games out of the way on the user's home page, or back. */
+export interface ArchiveGame {
+  login: SessionInfo;
+  archived: boolean;
+}
+
+/** Tells the compiler what the template of a row is given: one of the campaigns. */
+@Directive({ selector: 'ng-template[appCampaignRow]' })
+export class CampaignRow {
+  readonly appCampaignRow = input.required<readonly SessionInfo[]>();
+
+  static ngTemplateContextGuard(
+    _: CampaignRow,
+    _context: unknown,
+  ): _context is { $implicit: SessionInfo } {
+    return true;
+  }
+}
+
 /** Entering one of the games, as a player when a GM asks to. */
 export interface EnterGame {
   login: SessionInfo;
@@ -28,107 +60,32 @@ export interface EnterGame {
  * The games this browser is in, and the signed-in user's from other devices, for entering one in this tab: each with
  * the campaign's picture (or a die where it has none), its name, its game master and its planned sessions (which its
  * GM plans here too, and a player says they can't make), and a link to the latest recap until the next session ends. A GM may also
- * enter as a player, with only a player's rights; who may delete a campaign (its owner) downloads and deletes it from
- * the row's menu.
- * With none, it says how to join one.
+ * enter as a player, with only a player's rights. The row's menu archives the campaign for oneself, and has what the
+ * user may do with the whole of it: leave it, or download and delete it (its owner). The archived ones, and the deleted
+ * ones that wait in the trash, are folded away below. With none, it says how to join one.
  */
 @Component({
   selector: 'app-your-games',
-  imports: [Icon, Menu, MenuItem, RetryingPicture, SessionSchedule, RecapReader],
+  imports: [
+    CampaignRow,
+    NgTemplateOutlet,
+    Icon,
+    Menu,
+    MenuItem,
+    RetryingPicture,
+    SessionSchedule,
+    RecapReader,
+  ],
   template: `
     <div class="heading">
       <app-icon name="dice" [size]="28" />
       <h2 #heading id="your-games-heading" tabindex="-1">Your campaigns</h2>
     </div>
     <p class="lead">Campaigns you run or play in.</p>
-    @if (logins().length) {
+    @if (current().length) {
       <ul class="plain-list">
-        @for (login of logins(); track login.participantId) {
-          <li class="game">
-            @if (login.imageId) {
-              <img
-                class="picture"
-                [appPicture]="pictureUrl(login)"
-                alt=""
-                width="128"
-                height="80"
-              />
-            } @else {
-              <span class="picture none" aria-hidden="true"
-                ><app-icon name="dice" [size]="32"
-              /></span>
-            }
-            <div class="who">
-              <strong class="name">{{ login.sessionName }}</strong>
-              <span class="gm">{{ gameMasterLine(login) }}</span>
-              @if (schedules().get(login.participantId); as schedule) {
-                <app-session-schedule
-                  class="sessions"
-                  [participantId]="login.participantId"
-                  [schedule]="schedule"
-                  [campaignName]="login.sessionName"
-                  [displayName]="login.displayName"
-                  (changed)="
-                    scheduleChanged.emit({ participantId: login.participantId, schedule: $event })
-                  "
-                />
-                @if (schedule.recap; as recap) {
-                  <button
-                    type="button"
-                    class="link recap"
-                    title="Read what happened last time"
-                    (click)="read(recap)"
-                  >
-                    <app-icon name="handout" [size]="14" /> {{ recap.title || 'Recap' }}
-                  </button>
-                }
-              }
-            </div>
-            <span class="actions">
-              <span class="main">
-                @if (login.mayDelete) {
-                  <app-menu
-                    class="more"
-                    [label]="'More for ' + login.sessionName"
-                    icon="more"
-                    title="More: download or delete the campaign"
-                    [iconOnly]="true"
-                  >
-                    <button
-                      appMenuItem
-                      title="Everything in the campaign, its pictures too, as one file"
-                      (click)="download(login)"
-                    >
-                      <app-icon name="export" [size]="16" /> Download campaign
-                    </button>
-                    <div role="separator"></div>
-                    <button appMenuItem (click)="delete.emit(login)">
-                      <app-icon name="trash" [size]="16" /> Delete campaign...
-                    </button>
-                  </app-menu>
-                }
-                <button
-                  type="button"
-                  class="primary enter"
-                  [attr.aria-label]="'Enter ' + login.sessionName + ' as ' + login.displayName"
-                  (click)="enter.emit({ login, asPlayer: false })"
-                >
-                  Enter <app-icon name="chevron-right" [size]="18" />
-                </button>
-              </span>
-              @if (login.role === 'GM') {
-                <button
-                  type="button"
-                  class="link as-player"
-                  [attr.aria-label]="'Enter ' + login.sessionName + ' as a player'"
-                  title="Enter with only a player's rights, to see and do what your players can"
-                  (click)="enter.emit({ login, asPlayer: true })"
-                >
-                  Enter as a player
-                </button>
-              }
-            </span>
-          </li>
+        @for (login of current(); track login.participantId) {
+          <ng-container *ngTemplateOutlet="row; context: { $implicit: login }" />
         }
       </ul>
     } @else if (failed()) {
@@ -136,11 +93,170 @@ export interface EnterGame {
         Your campaigns could not be loaded.
         <button type="button" class="link" (click)="retry.emit()">Try again</button>
       </p>
+    } @else if (archived().length || trash().length) {
+      <p class="empty">No campaigns here now.</p>
     } @else {
       <p class="empty">
         You are not in any campaigns yet. Enter the invitation code your Game Master sent you above.
       </p>
     }
+    @if (archived().length) {
+      <details class="fold archived">
+        <summary>
+          Archived ({{ archived().length }})
+          @if (archivedPlanned(); as planned) {
+            <span class="planned"
+              >· {{ planned }} {{ planned === 1 ? 'has' : 'have' }} a session planned</span
+            >
+          }
+        </summary>
+        <ul class="plain-list">
+          @for (login of archived(); track login.participantId) {
+            <ng-container *ngTemplateOutlet="row; context: { $implicit: login }" />
+          }
+        </ul>
+      </details>
+    }
+    @if (trash().length) {
+      <details class="fold trash">
+        <summary>Trash ({{ trash().length }})</summary>
+        <ul class="plain-list">
+          @for (campaign of trash(); track campaign.participantId) {
+            <li class="game trashed">
+              <div class="who">
+                <strong class="name">{{ campaign.name }}</strong>
+                <span class="gm">{{ when(campaign) }}</span>
+                @if (campaign.byAdmin) {
+                  <span class="by-admin"
+                    >Deleted by an admin of this server. Ask them if you want it back.</span
+                  >
+                }
+              </div>
+              @if (!campaign.byAdmin) {
+                <span class="actions">
+                  <span class="main">
+                    <button
+                      type="button"
+                      [attr.aria-label]="'Restore ' + campaign.name"
+                      title="Back as it was, for everybody in it"
+                      (click)="restore.emit(campaign)"
+                    >
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      [attr.aria-label]="'Delete ' + campaign.name + ' for good'"
+                      (click)="deleteForGood.emit(campaign)"
+                    >
+                      Delete for good...
+                    </button>
+                  </span>
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      </details>
+    }
+    <ng-template #row [appCampaignRow]="current()" let-login>
+      <li class="game">
+        @if (login.imageId) {
+          <img class="picture" [appPicture]="pictureUrl(login)" alt="" width="128" height="80" />
+        } @else {
+          <span class="picture none" aria-hidden="true"><app-icon name="dice" [size]="32" /></span>
+        }
+        <div class="who">
+          <strong class="name">{{ login.sessionName }}</strong>
+          <span class="gm">{{ gameMasterLine(login) }}</span>
+          @if (schedules().get(login.participantId); as schedule) {
+            <app-session-schedule
+              class="sessions"
+              [participantId]="login.participantId"
+              [schedule]="schedule"
+              [campaignName]="login.sessionName"
+              [displayName]="login.displayName"
+              (changed)="
+                scheduleChanged.emit({ participantId: login.participantId, schedule: $event })
+              "
+            />
+            @if (schedule.recap; as recap) {
+              <button
+                type="button"
+                class="link recap"
+                title="Read what happened last time"
+                (click)="read(recap)"
+              >
+                <app-icon name="handout" [size]="14" /> {{ recap.title || 'Recap' }}
+              </button>
+            }
+          }
+        </div>
+        <span class="actions">
+          <span class="main">
+            <app-menu
+              class="more"
+              [label]="'More for ' + login.sessionName"
+              icon="more"
+              [title]="moreTitle(login)"
+              [iconOnly]="true"
+            >
+              @if (login.mayDelete) {
+                <button
+                  appMenuItem
+                  title="Everything in the campaign, its pictures too, as one file"
+                  (click)="download(login)"
+                >
+                  <app-icon name="export" [size]="16" /> Download campaign
+                </button>
+              }
+              <button
+                appMenuItem
+                title="For you only: nobody else sees a difference"
+                (click)="archive.emit({ login, archived: !login.archived })"
+              >
+                @if (login.archived) {
+                  <app-icon name="revert" [size]="16" /> Move back to your campaigns
+                } @else {
+                  <app-icon name="archive" [size]="16" /> Archive campaign
+                }
+              </button>
+              @if (login.mayLeave || login.mayDelete) {
+                <div role="separator"></div>
+              }
+              @if (login.mayLeave) {
+                <button appMenuItem (click)="leave.emit(login)">
+                  <app-icon name="leave" [size]="16" /> Leave campaign...
+                </button>
+              }
+              @if (login.mayDelete) {
+                <button appMenuItem (click)="delete.emit(login)">
+                  <app-icon name="trash" [size]="16" /> Delete campaign...
+                </button>
+              }
+            </app-menu>
+            <button
+              type="button"
+              class="primary enter"
+              [attr.aria-label]="'Enter ' + login.sessionName + ' as ' + login.displayName"
+              (click)="enter.emit({ login, asPlayer: false })"
+            >
+              Enter <app-icon name="chevron-right" [size]="18" />
+            </button>
+          </span>
+          @if (login.role === 'GM') {
+            <button
+              type="button"
+              class="link as-player"
+              [attr.aria-label]="'Enter ' + login.sessionName + ' as a player'"
+              title="Enter with only a player's rights, to see and do what your players can"
+              (click)="enter.emit({ login, asPlayer: true })"
+            >
+              Enter as a player
+            </button>
+          }
+        </span>
+      </li>
+    </ng-template>
     @if (reading(); as recap) {
       <app-recap-reader [recap]="recap.recap" [html]="recap.html" (closed)="reading.set(null)" />
     }
@@ -176,6 +292,15 @@ export interface EnterGame {
       display: flex;
       flex-direction: column;
       gap: var(--space-md);
+    }
+    /* Out of the way, and folded: a line that opens to rows like those above it. */
+    .fold summary {
+      cursor: pointer;
+      color: var(--muted);
+      padding: var(--space-xs) 0;
+    }
+    .by-admin {
+      font-size: var(--text-sm);
     }
     .game {
       display: flex;
@@ -273,6 +398,42 @@ export class YourGames {
   readonly scheduleChanged = output<GameScheduleChange>();
   /** Delete campaign... was chosen on a row: the page asks to confirm it. */
   readonly delete = output<SessionInfo>();
+  /** Leave campaign... was chosen on a row: the page asks to confirm it. */
+  readonly leave = output<SessionInfo>();
+  /** A campaign is to be archived, or moved back. */
+  readonly archive = output<ArchiveGame>();
+  /** The user's deleted campaigns, which can still be restored. */
+  readonly trash = input<readonly TrashedCampaign[]>([]);
+  readonly restore = output<TrashedCampaign>();
+  /** Delete for good... was chosen in the trash: the page asks to confirm it. */
+  readonly deleteForGood = output<TrashedCampaign>();
+
+  /** The campaigns not archived, and those that are, each in the order they came in. */
+  protected readonly current = computed(() => this.logins().filter((l) => !l.archived));
+  protected readonly archived = computed(() => this.logins().filter((l) => l.archived));
+  /** How many of the archived have a session planned, so that none is missed. */
+  protected readonly archivedPlanned = computed(
+    () =>
+      this.archived().filter((l) =>
+        this.schedules()
+          .get(l.participantId)
+          ?.sessions.some((session) => !session.canceled),
+      ).length,
+  );
+  private readonly zone = inject(VIEWER_CLOCK).zone;
+
+  protected when(campaign: TrashedCampaign): string {
+    return trashedWhen(campaign, this.zone, new Date());
+  }
+
+  /** What the "..." button holds for this row. */
+  protected moreTitle(login: SessionInfo): string {
+    return login.mayDelete
+      ? 'More: download, archive or delete the campaign'
+      : login.mayLeave
+        ? 'More: archive or leave the campaign'
+        : 'More: archive the campaign';
+  }
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   /** The recap being read, from a game's link to its latest one; null when none is open. */
   protected readonly reading = signal<{ recap: HomeRecap; html: SafeHtml } | null>(null);

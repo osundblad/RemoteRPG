@@ -23,11 +23,13 @@ import se.eris.rrpg.remoterpg.dto.InviteInfo;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.TrashedCampaign;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -57,14 +59,15 @@ public class SessionController {
     private final ParticipantSockets sockets;
     private final CampaignPicture campaignPicture;
     private final ImageResponses imageResponses;
+    private final CampaignTrash trash;
 
     public SessionController(SessionService sessions, CampaignMembers members, SessionLogin login,
                              BoardEventPublisher publisher, JoinThrottle joinThrottle, UserAccess users,
                              Users userService, ParticipantSockets sockets, CampaignPicture campaignPicture,
-                             ImageResponses imageResponses) {
+                             ImageResponses imageResponses, CampaignTrash trash) {
+        this.trash = trash;
         this.campaignPicture = campaignPicture;
         this.imageResponses = imageResponses;
-
         this.sessions = sessions;
         this.members = members;
         this.login = login;
@@ -146,6 +149,15 @@ public class SessionController {
     public List<SessionInfo> logins(HttpServletRequest request) {
         // As committed: a browser's logins, which may be many, are not read into memory for a list
         return members.loginsOf(login.all(request), users.currentUserId(request).orElse(null));
+    }
+
+    /**
+     * The deleted campaigns of {@link #logins} that wait in the trash, for whoever may delete them: open to everybody
+     * as that is, a guest's too.
+     */
+    @GetMapping("/me/trash")
+    public List<TrashedCampaign> trash(HttpServletRequest request) {
+        return trash.of(login.inTrash(request), users.currentUserId(request).orElse(null));
     }
 
     /**

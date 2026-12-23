@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
@@ -17,8 +18,9 @@ import java.util.stream.StreamSupport;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Downloading and deleting a campaign from its row on the home page, over HTTP as a browser does: the page is in no
- * campaign, so the row names the caller's place, whichever campaign the browser entered last.
+ * Downloading, deleting, restoring, archiving and leaving a campaign from its row on the home page, over HTTP as a
+ * browser does: the page is in no campaign, so the row names the caller's place, whichever campaign the browser entered
+ * last.
  */
 @ApplicationTest
 class OwnCampaignHttpTests {
@@ -100,6 +102,81 @@ class OwnCampaignHttpTests {
     /** The app tells a deleted campaign from being removed by the reason its connection is closed with. */
     @Test
     void whoIsOnTheBoardIsToldThatTheCampaignWasDeleted() throws Exception {
+        assertThat(closeReasonOfTheBoard(() -> gm.send("DELETE", campaignOf(first), null)))
+                .isEqualTo("1008 The campaign was deleted");
+    }
+
+    @Test
+    void whoLeavesIsOffTheirBoard_andTheBrowserOutOfTheCampaign() throws Exception {
+        assertThat(closeReasonOfTheBoard(() -> player.send("POST", campaignOf(joined) + "/leave", null)))
+                .isEqualTo("1008 Left the campaign");
+
+        assertThat(namesOf(player)).isEmpty();
+        assertThat(gm.send("POST", campaignOf(first) + "/leave", null).statusCode()).as("the only GM").isEqualTo(400);
+        assertThat(player.send("POST", campaignOf(first) + "/leave", null).statusCode()).isIn(401, 404);
+    }
+
+    @Test
+    void anybodyArchivesACampaignForThemselves() throws Exception {
+        assertThat(player.send("PUT", campaignOf(joined) + "/archived?archived=true", null).statusCode())
+                .isEqualTo(200);
+
+        assertThat(HttpTestClient.json(player.get("/api/me/logins")).get(0).get("archived").asBoolean()).isTrue();
+        assertThat(HttpTestClient.json(gm.get("/api/me/logins")).valueStream()
+                .filter(row -> row.get("archived").asBoolean())).isEmpty();
+    }
+
+    /** Its only login lets the browser in nowhere, but still finds the campaign in the trash. */
+    @Test
+    void aGmWhoseOnlyCampaignIsInTheTrashDownloadsItRestoresItAndDeletesItForGood() throws Exception {
+        HttpTestClient lone = new HttpTestClient(port);
+        JsonNode only = create(lone, "Only one");
+        assertThat(lone.send("DELETE", campaignOf(only) + "/for-good", null).statusCode()).as("not in the trash")
+                .isEqualTo(404);
+        assertThat(lone.send("DELETE", campaignOf(only), null).statusCode()).isEqualTo(200);
+
+        assertThat(namesOf(lone)).isEmpty();
+        assertThat(lone.get("/api/me/schedules").statusCode()).isEqualTo(200);
+        assertThat(HttpTestClient.json(lone.get("/api/me/trash"))).singleElement()
+                .satisfies(row -> assertThat(row.get("name").asString()).isEqualTo("Only one"));
+        HttpResponse<byte[]> archive = lone.send(lone.request(campaignOf(only) + "/trash-export").build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(archive.statusCode()).isEqualTo(200);
+        assertThat(archive.body()).startsWith('P', 'K');
+
+        assertThat(lone.send("POST", campaignOf(only) + "/restore", null).statusCode()).isEqualTo(200);
+        assertThat(namesOf(lone)).isEqualTo("Only one");
+
+        lone.send("DELETE", campaignOf(only), null);
+        assertThat(lone.send("DELETE", campaignOf(only) + "/for-good", null).statusCode()).isEqualTo(200);
+        assertThat(HttpTestClient.json(lone.get("/api/me/trash"))).isEmpty();
+    }
+
+    @Test
+    void nobodyElseReachesTheTrash() throws Exception {
+        gm.send("DELETE", campaignOf(first), null);
+
+        assertThat(HttpTestClient.json(player.get("/api/me/trash"))).isEmpty();
+        assertThat(player.send("POST", campaignOf(joined) + "/restore", null).statusCode()).isEqualTo(403);
+        assertThat(player.send("DELETE", campaignOf(joined) + "/for-good", null).statusCode()).isEqualTo(403);
+        assertThat(player.get(campaignOf(joined) + "/trash-export").statusCode()).isEqualTo(403);
+        HttpTestClient stranger = new HttpTestClient(port);
+        assertThat(stranger.send("POST", campaignOf(first) + "/restore", null).statusCode()).isEqualTo(404);
+        assertThat(stranger.send("DELETE", campaignOf(first) + "/for-good", null).statusCode()).isEqualTo(404);
+        assertThat(stranger.get(campaignOf(first) + "/trash-export").statusCode()).isEqualTo(404);
+    }
+
+    /** The home page names no campaign in its requests: the one entered last, now in the trash, does not stop them. */
+    @Test
+    void theOtherCampaignsAreReachedWhenTheOneEnteredLastIsDeleted() throws Exception {
+        assertThat(gm.send("DELETE", campaignOf(latest), null).statusCode()).isEqualTo(200);
+
+        assertThat(namesOf(gm)).isEqualTo("Kryptan");
+        assertThat(gm.get(campaignOf(first) + "/deletion").statusCode()).isEqualTo(200);
+    }
+
+    /** What the player's board is closed with once {@code change} was answered with 200. */
+    private String closeReasonOfTheBoard(Callable<HttpResponse<String>> change) throws Exception {
         CompletableFuture<String> closed = new CompletableFuture<>();
         try (HttpClient http = HttpClient.newHttpClient()) {
             WebSocket board = http.newWebSocketBuilder().header("Cookie", player.cookieHeader())
@@ -112,9 +189,9 @@ class OwnCampaignHttpTests {
                         }
                     }).get(10, TimeUnit.SECONDS);
             try {
-                assertThat(gm.send("DELETE", campaignOf(first), null).statusCode()).isEqualTo(200);
+                assertThat(change.call().statusCode()).isEqualTo(200);
 
-                assertThat(closed.get(10, TimeUnit.SECONDS)).isEqualTo("1008 The campaign was deleted");
+                return closed.get(10, TimeUnit.SECONDS);
             } finally {
                 board.abort();
             }

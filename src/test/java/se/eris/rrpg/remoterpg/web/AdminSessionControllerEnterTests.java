@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignDeletion;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.ImageService;
@@ -54,11 +55,11 @@ class AdminSessionControllerEnterTests {
             mock(CampaignMembers.class), mock(ImageService.class), mock(CampaignPictures.class),
             mock(ArchiveService.class), mock(VttCampaigns.class), mock(ImageResponses.class), authorization,
             users, mock(Users.class), logins, publisher, mock(ParticipantSockets.class),
-            mock(ExportDownloads.class), mock(CampaignDeletion.class));
+            mock(ExportDownloads.class), mock(CampaignDeletion.class), mock(CampaignTrash.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID sessionId = UUID.randomUUID();
     private final SessionInfo gm = new SessionInfo(sessionId, "Campaign", "CODE", UUID.randomUUID(), "GM", Role.GM,
-            "key", true, false, null, null, false);
+            "key", true, false, null, null, false, false, false);
     private final Principal principal = () -> "someone";
 
     AdminSessionControllerEnterTests() {

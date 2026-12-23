@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -267,7 +268,7 @@ public class CampaignMembers {
     private List<CampaignEvent> changeMember(UUID userId, @Nullable String displayName,
                                              Consumer<CampaignEvent> publish) {
         List<CampaignEvent> events = new ArrayList<>();
-        for (Participant member : participants.findByUserIdOrderByCreatedAtDesc(userId)) {
+        for (Participant member : participants.findAlsoInTrashByUserId(userId)) {
             state.inCampaignTurn(member.getSessionId(), () -> rename(member, displayName),
                     renamed -> renamed.ifPresent(event -> {
                         publish.accept(event);
@@ -283,7 +284,7 @@ public class CampaignMembers {
      */
     private Optional<CampaignEvent> rename(Participant member, @Nullable String displayName) {
         return participants.findByIdAndSessionId(member.getId(), member.getSessionId())
-                .flatMap(participant -> sessions.findById(participant.getSessionId()).map(session -> {
+                .flatMap(participant -> sessions.findAlsoInTrash(participant.getSessionId()).map(session -> {
                     if (displayName != null) {
                         participant.setDisplayName(displayName);
                     }
@@ -310,26 +311,33 @@ public class CampaignMembers {
         return memberships.stream().filter(participant -> found.containsKey(participant.getSessionId()))
                 .map(participant -> {
                     GameSession campaign = found.get(participant.getSessionId());
-                    return SessionService.info(campaign, participant).withMayDelete(
-                            Memberships.member(participant, userId).mayDelete(campaign.getOwnerUserId()));
+                    return SessionService.info(campaign, participant).withMay(
+                            Memberships.member(participant, userId).mayDelete(campaign.getOwnerUserId()),
+                            Memberships.mayLeave(campaign, participant, userId));
                 })
                 .toList();
     }
 
     /**
      * The campaigns with the names of their game masters, read in one go: the owner's participant when they are a GM
-     * of it, else the first GM to join.
+     * of it, else the first GM to join. The only GM of a campaign (one nobody owns) may not leave it.
      */
     private List<SessionInfo> withGameMasters(List<SessionInfo> infos, Map<UUID, GameSession> campaigns) {
         if (infos.isEmpty()) {
             return infos;
         }
         Map<UUID, String> names = new HashMap<>();
-        participants.findCommittedGms(campaigns.keySet()).stream()
+        List<Participant> gms = participants.findCommittedGms(campaigns.keySet());
+        Map<UUID, Set<UUID>> gmsOf = gms.stream().collect(Collectors.groupingBy(Participant::getSessionId,
+                Collectors.mapping(Participant::getId, Collectors.toSet())));
+        gms.stream()
                 .sorted(Comparator.comparing((Participant gm) ->
                         !campaigns.get(gm.getSessionId()).isOwnedBy(gm)))
                 .forEach(gm -> names.putIfAbsent(gm.getSessionId(), gm.getDisplayName()));
-        return infos.stream().map(info -> info.withGmName(names.get(info.sessionId()))).toList();
+        return infos.stream().map(info -> info.withGmName(names.get(info.sessionId())))
+                .map(info -> info.withMay(info.mayDelete(), info.mayLeave()
+                        && !Set.of(info.participantId()).equals(gmsOf.get(info.sessionId()))))
+                .toList();
     }
 
     /**
@@ -355,8 +363,9 @@ public class CampaignMembers {
                 continue;
             }
             GameSession campaign = campaigns.get(login.sessionId());
-            infos.add(SessionService.info(campaign, participant, login.asPlayer()).withMayDelete(
-                    Memberships.member(participant, userId).mayDelete(campaign.getOwnerUserId())));
+            infos.add(SessionService.info(campaign, participant, login.asPlayer()).withMay(
+                    Memberships.member(participant, userId).mayDelete(campaign.getOwnerUserId()),
+                    Memberships.mayLeave(campaign, participant, userId)));
             listed.add(participant.getId());
         }
         if (userId != null) {
@@ -443,8 +452,51 @@ public class CampaignMembers {
      */
     public List<BoardEvent> removeMember(UUID sessionId, UUID participantId) {
         return participants.findByIdAndSessionId(participantId, sessionId)
-                .flatMap(member -> sessions.findById(sessionId).map(session -> remove(session, member)))
+                .flatMap(member -> sessions.findAlsoInTrash(sessionId).map(session -> remove(session, member)))
                 .orElse(List.of());
+    }
+
+    /**
+     * Takes the member out of the campaign as they asked, from its row on the home page: anyone but its owner, and the
+     * only GM of a campaign nobody owns (see {@link Memberships#mayLeave}). Their place goes as
+     * {@link #removeParticipant} takes it, so coming back is joining anew. In a transaction of its own in the
+     * campaign's turn, in which {@code publish} gets the events, the last telling the GMs that they left.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void leave(Memberships.Member member, Consumer<BoardEvent> publish) {
+        UUID sessionId = member.sessionId();
+        state.inCampaignTurn(sessionId, () -> {
+            GameSession session = sessions.require(sessionId);
+            Participant participant = member(sessionId, member.participantId());
+            if (session.isOwnedBy(participant)) {
+                throw Errors.badRequest("The campaign's owner cannot leave it: make another GM its owner first");
+            }
+            if (!Memberships.mayLeave(session, participant, member.userId())) {
+                throw Errors.forbidden("Sign in to leave the campaign");
+            }
+            if (participant.getRole() == Role.GM && participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                    .filter(other -> other.getRole() == Role.GM).count() == 1) {
+                throw Errors.badRequest("The campaign has no other GM: delete it instead");
+            }
+            List<BoardEvent> events = new ArrayList<>(remove(session, participant));
+            events.add(BoardEvent.participantLeft(events.getLast().participant()));
+            return events;
+        }, events -> events.forEach(publish));
+    }
+
+    /**
+     * Moves the campaign out of the way on the member's own home page, or back among their campaigns there. Changes
+     * nothing else, and nobody else is told.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void archive(Memberships.Member member, boolean archived) {
+        state.inCampaignTurn(member.sessionId(), () -> {
+            sessions.require(member.sessionId());
+            Participant participant = member(member.sessionId(), member.participantId());
+            participant.setArchivedAt(archived ? Instant.now() : null);
+            return participant;
+        }, _ -> {
+        });
     }
 
     /**

@@ -24,9 +24,8 @@ import java.util.concurrent.ConcurrentMap;
 
 /**
  * The open WebSocket connections of each participant, so that they can be closed when something about the participant
- * changes: removed from the campaign or their user blocked ({@link #REMOVED}), or the campaign deleted
- * ({@link #CAMPAIGN_DELETED}), where their
- * subscriptions end with the connection and a new one is refused because their login no longer authenticates (see
+ * changes: removed from the campaign or their user blocked ({@link #REMOVED}), the campaign left by them
+ * ({@link #LEFT}) or deleted ({@link #CAMPAIGN_DELETED}), where their subscriptions end with the connection and a new one is refused because their login no longer authenticates (see
  * {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter}); their role changed, the tab logged out or the browser
  * signed out ({@link #ROLE_CHANGED}), where the app asks who it is now and connects again. A participant has at most
  * {@value #MAX_CONNECTIONS} open at once; one more is refused ({@link #TOO_MANY}), as is one without a campaign login
@@ -46,6 +45,8 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     /** Sent to everybody in a campaign that was deleted: the app says it is gone, by this reason. */
     public static final CloseStatus CAMPAIGN_DELETED =
             CloseStatus.POLICY_VIOLATION.withReason("The campaign was deleted");
+    /** Sent to somebody who left the campaign from their home page: a tab still on its board says so. */
+    public static final CloseStatus LEFT = CloseStatus.POLICY_VIOLATION.withReason("Left the campaign");
     /** Sent when a participant's role changed: the app asks who it is again and reconnects in the new role. */
     public static final CloseStatus ROLE_CHANGED = new CloseStatus(4001, "Your role changed");
     /**

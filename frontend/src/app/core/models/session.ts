@@ -37,6 +37,24 @@ export interface SessionInfo {
   gmName?: string | null;
   /** Whether the caller may delete the campaign, and download it, from the home page's list (missing elsewhere). */
   mayDelete?: boolean;
+  /** Whether the caller may leave the campaign, from the home page's list (missing elsewhere): not its owner. */
+  mayLeave?: boolean;
+  /** Whether the caller moved the campaign out of the way on their home page, which nobody else is told. */
+  archived?: boolean;
+}
+
+/** A deleted campaign in the trash, for whoever may delete it: until it goes for good, it can be restored. */
+export interface TrashedCampaign {
+  /** The caller's place in it. */
+  participantId: string;
+  name: string;
+  /** When it was deleted, and when it goes for good (ISO times). */
+  trashedAt: string;
+  goneAt: string;
+  /** Whether an admin of the server deleted it: then only an admin restores it. */
+  byAdmin: boolean;
+  /** Whether anybody else is in it. */
+  others: boolean;
 }
 
 /** What deleting a campaign takes with it, for the dialog that asks to confirm it. */
@@ -116,6 +134,8 @@ export interface AppVersion {
 export interface AccountDeletionPreview {
   displayName: string;
   ownedCampaigns: string[];
+  /** Those they own that are in the trash already, which can no longer be restored then. */
+  trashedCampaigns: string[];
   otherCampaigns: string[];
   tableProjects: string[];
 }

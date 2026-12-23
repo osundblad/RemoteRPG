@@ -31,6 +31,8 @@ export const REMOVED_CLOSE_CODE = 1008;
 
 /** The reason the server gives with {@link REMOVED_CLOSE_CODE} when the whole campaign was deleted. */
 export const CAMPAIGN_DELETED_REASON = 'The campaign was deleted';
+/** The reason with {@link REMOVED_CLOSE_CODE} when the participant left the campaign, from their home page. */
+export const LEFT_REASON = 'Left the campaign';
 
 /** How long the client waits before it tries again after a lost connection the first time. */
 export const FIRST_RECONNECT_DELAY_MS = 1_000;

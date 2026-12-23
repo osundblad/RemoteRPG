@@ -219,7 +219,8 @@ public class SessionService {
      * who was in it, whose connections the caller closes once it is gone.
      */
     public List<UUID> deleteCampaign(UUID sessionId) {
-        GameSession session = sessions.require(sessionId);
+        GameSession session = sessions.findAlsoInTrash(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
         List<UUID> inIt = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).toList();
         List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId).toList();
@@ -374,7 +375,9 @@ public class SessionService {
                 asPlayer && participant.getRole() == Role.GM,
                 session.getRules().campaignImageId(),
                 null,
-                false);
+                false,
+                false,
+                participant.getArchivedAt() != null);
     }
 
     /** A join code no session uses yet. */

@@ -5,6 +5,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -23,8 +24,8 @@ import {
   AuthApiService,
   DISCORD_LOGIN_URL,
   GOOGLE_LOGIN_URL,
-  loginCampaignUrl,
   telegramLoginUrl,
+  trashedCampaignUrl,
 } from '../core/auth-api.service';
 import { apiError, errorText } from '../core/api-error';
 import { versionLine } from '../core/app-version';
@@ -36,6 +37,7 @@ import {
   Schedule,
   SessionInfo,
   SignInProvider,
+  TrashedCampaign,
 } from '../core/models';
 import { ScheduleApiService } from '../core/schedule-api.service';
 import { CalendarAddressDialog } from '../schedule/calendar-address-dialog';
@@ -45,6 +47,8 @@ import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { DeleteCampaignDialog } from '../ui/delete-campaign-dialog';
+import { DeleteForGoodDialog } from '../ui/delete-for-good-dialog';
+import { LeaveCampaignDialog } from '../ui/leave-campaign-dialog';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { AccountMenu } from './home/account-menu';
@@ -83,6 +87,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     ChangeNameDialog,
     DeleteAccountDialog,
     DeleteCampaignDialog,
+    DeleteForGoodDialog,
+    LeaveCampaignDialog,
     Icon,
     AccountMenu,
     YourGames,
@@ -224,7 +230,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         </p>
       </form>
 
-      @if (logins().length || !invited()) {
+      @if (logins().length || trash().length || !invited()) {
         <section class="card games" aria-labelledby="your-games-heading">
           <app-your-games
             [logins]="logins()"
@@ -234,6 +240,11 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             (enter)="open($event.login, $event.asPlayer)"
             (scheduleChanged)="scheduleChanged($event.participantId, $event.schedule)"
             (delete)="openCampaignDeletion($event)"
+            (archive)="archiveCampaign($event.login, $event.archived)"
+            (leave)="leaving.set({ login: $event, error: null })"
+            [trash]="trash()"
+            (restore)="restoreCampaign($event)"
+            (deleteForGood)="deletingForGood.set({ campaign: $event, error: null })"
           />
         </section>
       }
@@ -378,12 +389,35 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       <app-delete-campaign-dialog
         [name]="deletion.login.sessionName"
         [preview]="deletion.preview"
-        [downloadUrl]="campaignUrl(deletion.login.participantId)"
         [canHandOver]="!!deletion.login.owner"
         [busy]="busy()"
         [error]="deletion.error"
         (confirmed)="deleteCampaign()"
         (canceled)="campaignDeletion.set(null)"
+      />
+    }
+
+    @if (deletingForGood(); as asked) {
+      <app-delete-for-good-dialog
+        [name]="asked.campaign.name"
+        [others]="asked.campaign.others"
+        [downloadUrl]="trashedUrl(asked.campaign.participantId)"
+        [busy]="busy()"
+        [error]="asked.error"
+        (confirmed)="deleteCampaignForGood()"
+        (canceled)="deletingForGood.set(null)"
+      />
+    }
+
+    @if (leaving(); as asked) {
+      <app-leave-campaign-dialog
+        [name]="asked.login.sessionName"
+        [gameMaster]="asked.login.role === 'GM' || !!asked.login.asPlayer"
+        [guest]="!signedInName()"
+        [busy]="busy()"
+        [error]="asked.error"
+        (confirmed)="leaveCampaign()"
+        (canceled)="leaving.set(null)"
       />
     }
 
@@ -761,6 +795,7 @@ export class HomePage implements OnInit {
   protected readonly calendarOpen = signal(false);
   private readonly scheduleApi = inject(ScheduleApiService);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   /** The ways to sign in besides those the signed-in user has, offered to add to their account. */
   protected readonly otherSignInOptions = computed(() => {
     const theirs = this.auth.status()?.signInMethods ?? [];
@@ -915,8 +950,18 @@ export class HomePage implements OnInit {
       this.loginsFailed.set(true);
       return;
     }
-    if (this.logins().length) {
-      await this.loadSchedules();
+    await Promise.all([this.logins().length ? this.loadSchedules() : null, this.loadTrash()]);
+  }
+
+  /** The user's deleted campaigns, which can still be restored. */
+  protected readonly trash = signal<readonly TrashedCampaign[]>([]);
+
+  /** Reads the trash; one that cannot be read is left as it was, the campaigns themselves being there. */
+  private async loadTrash(): Promise<void> {
+    try {
+      this.trash.set(await firstValueFrom(this.authApi.trash()));
+    } catch {
+      // Seldom looked for: the next visit reads it again
     }
   }
 
@@ -1010,7 +1055,6 @@ export class HomePage implements OnInit {
     preview: CampaignDeletionPreview | null;
     error: string | null;
   } | null>(null);
-  protected readonly campaignUrl = loginCampaignUrl;
   private readonly yourGames = viewChild(YourGames);
 
   /** Asks to confirm deleting a campaign of the list, saying what goes with it. */
@@ -1028,7 +1072,10 @@ export class HomePage implements OnInit {
     }
   }
 
-  /** Deletes the campaign asked about; its row goes, and the focus, whose button went with it, to the list. */
+  /**
+   * Moves the campaign asked about to the trash; its row goes, and the focus, whose button went with it, to the list.
+   * What this browser remembers of it stays, for when it is restored.
+   */
   protected async deleteCampaign(): Promise<void> {
     const open = this.campaignDeletion();
     if (!open || this.busy()) {
@@ -1047,12 +1094,116 @@ export class HomePage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-    this.rejoinKeys.forgetSession(sessionId);
     this.campaignDeletion.set(null);
     this.logins.update((all) => all.filter((login) => login.sessionId !== sessionId));
-    this.notices.success(`${sessionName} was deleted.`);
-    // Once the dialog is gone, which gives the focus back to where it was
+    this.notices.info(`Moved ${sessionName} to the trash.`, {
+      label: 'Undo',
+      run: () => void this.restoreCampaign({ participantId, name: sessionName }),
+    });
+    this.focusList();
+    await this.loadTrash();
+  }
+
+  /**
+   * Puts the focus on the list, once what had it is gone and any dialog has given it back; not when the user has gone
+   * to another page, where a notice's Undo still works.
+   */
+  private focusList(): void {
+    if (this.destroyRef.destroyed) {
+      return;
+    }
     afterNextRender(() => this.yourGames()?.focusList(), { injector: this.injector });
+  }
+
+  /** Restores a campaign from the trash; it is among the user's campaigns again. */
+  protected async restoreCampaign(
+    campaign: Pick<TrashedCampaign, 'participantId' | 'name'>,
+  ): Promise<void> {
+    try {
+      await firstValueFrom(this.authApi.restoreCampaign(campaign.participantId));
+    } catch (e) {
+      this.notices.error(errorText(e, `Could not restore ${campaign.name}. Try again.`));
+      return;
+    }
+    this.notices.success(`Restored ${campaign.name}.`);
+    await this.loadLogins();
+    this.focusList();
+  }
+
+  /** The campaign in the trash asked to be deleted for good, in its dialog; null while none is. */
+  protected readonly deletingForGood = signal<{
+    campaign: TrashedCampaign;
+    error: string | null;
+  } | null>(null);
+  protected readonly trashedUrl = trashedCampaignUrl;
+
+  protected async deleteCampaignForGood(): Promise<void> {
+    const campaign = this.deletingForGood()?.campaign;
+    if (!campaign || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.authApi.deleteCampaignForGood(campaign.participantId));
+    } catch (e) {
+      const error = errorText(e, 'Could not delete the campaign. Try again.');
+      this.deletingForGood.set({ campaign, error });
+      return;
+    } finally {
+      this.busy.set(false);
+    }
+    this.deletingForGood.set(null);
+    this.trash.update((all) => all.filter((c) => c.participantId !== campaign.participantId));
+    this.notices.success(`Deleted ${campaign.name} for good.`);
+    this.focusList();
+  }
+
+  /** Moves a campaign out of the way on the user's home page, or back: a click that a click takes back. */
+  protected async archiveCampaign(login: SessionInfo, archived: boolean): Promise<void> {
+    try {
+      await firstValueFrom(this.authApi.archiveCampaign(login.participantId, archived));
+    } catch (e) {
+      this.notices.error(
+        errorText(e, `Could not ${archived ? 'archive' : 'move'} ${login.sessionName}. Try again.`),
+      );
+      return;
+    }
+    this.logins.update((all) =>
+      all.map((l) => (l.participantId === login.participantId ? { ...l, archived } : l)),
+    );
+    if (archived) {
+      this.notices.info(`Archived ${login.sessionName}, on your list only.`, {
+        label: 'Undo',
+        run: () => void this.archiveCampaign(login, false),
+      });
+    } else {
+      this.notices.success(`Moved ${login.sessionName} back to your campaigns.`);
+    }
+    this.focusList();
+  }
+
+  /** The campaign asked to be left, in its dialog; null while none is. */
+  protected readonly leaving = signal<{ login: SessionInfo; error: string | null } | null>(null);
+
+  protected async leaveCampaign(): Promise<void> {
+    const login = this.leaving()?.login;
+    if (!login || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.authApi.leaveCampaign(login.participantId));
+    } catch (e) {
+      this.leaving.set({ login, error: errorText(e, 'Could not leave the campaign. Try again.') });
+      return;
+    } finally {
+      this.busy.set(false);
+    }
+    this.leaving.set(null);
+    this.rejoinKeys.forgetSession(login.sessionId);
+    this.logins.update((all) => all.filter((l) => l.participantId !== login.participantId));
+    this.notices.success(`You left ${login.sessionName}.`);
+    this.focusList();
   }
 
   /** Asks the server which campaign the invite link is for; says so when its code belongs to none. */

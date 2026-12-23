@@ -199,8 +199,37 @@ class AdminWithoutCampaignTests {
                 new MockHttpServletResponse()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
 
-        admin.delete(campaign.sessionId(), adminUser);
+        admin.delete(campaign.sessionId(), adminUser, browser);
         assertThat(campaigns.existsById(campaign.sessionId())).isFalse();
+    }
+
+    /** One deleted by an admin is marked so, which its owner cannot undo; by its owner, as an admin too, it is not. */
+    @Test
+    void anAdminsDeletionIsMarked_andTheTrashIsTheAdmins() {
+        Principal adminUser = signedIn("GM_ALLOWED", "ADMIN");
+        UUID id = campaign.sessionId();
+
+        admin.delete(id, adminUser, browserOf(approvedUser("admin")));
+        assertThat(admin.trash(adminUser)).filteredOn(row -> row.id().equals(id)).singleElement()
+                .satisfies(row -> assertThat(row.byAdmin()).isTrue());
+        admin.restore(id, adminUser);
+        assertThat(campaigns.existsById(id)).isTrue();
+
+        admin.delete(id, adminUser, browserOf(owner));
+        assertThat(admin.trash(adminUser)).filteredOn(row -> row.id().equals(id)).singleElement()
+                .satisfies(row -> assertThat(row.byAdmin()).isFalse());
+
+        Principal approved = signedIn("GM_ALLOWED");
+        assertThatThrownBy(() -> admin.trash(approved))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> admin.restore(id, approved))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> admin.deleteForGood(id, approved))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(campaigns.findAlsoInTrash(id)).isPresent();
+
+        admin.deleteForGood(id, adminUser);
+        assertThat(campaigns.findAlsoInTrash(id)).isEmpty();
     }
 
     @Test
@@ -282,7 +311,8 @@ class AdminWithoutCampaignTests {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.UNAUTHORIZED));
         assertThatThrownBy(() -> admin.images(campaign.sessionId(), approved, Principals.find(approved)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> admin.delete(campaign.sessionId(), approved))
+        assertThatThrownBy(() -> admin.delete(campaign.sessionId(), approved,
+                new MockHttpServletRequest()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThat(campaigns.existsById(campaign.sessionId())).isTrue();
     }

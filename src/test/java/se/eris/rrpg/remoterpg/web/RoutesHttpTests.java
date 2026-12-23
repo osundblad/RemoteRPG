@@ -85,6 +85,9 @@ class RoutesHttpTests {
             "DELETE /api/admin/sessions/{sessionId}/images/{imageId}",
             "GET /api/admin/sessions",
             "GET /api/admin/sessions/{sessionId}/deletion",
+            "DELETE /api/admin/sessions/{sessionId}/for-good",
+            "GET /api/admin/sessions/trash",
+            "POST /api/admin/sessions/{sessionId}/restore",
             "GET /api/admin/sessions/{sessionId}/export",
             "GET /api/admin/sessions/{sessionId}/images",
             "GET /api/admin/sessions/{sessionId}/images/{imageId}/data",
@@ -168,6 +171,12 @@ class RoutesHttpTests {
             "DELETE /api/me/logins/{participantId}/campaign",
             "GET /api/me/logins/{participantId}/campaign/deletion",
             "GET /api/me/logins/{participantId}/campaign/export",
+            "DELETE /api/me/logins/{participantId}/campaign/for-good",
+            "POST /api/me/logins/{participantId}/campaign/restore",
+            "GET /api/me/logins/{participantId}/campaign/trash-export",
+            "POST /api/me/logins/{participantId}/campaign/leave",
+            "PUT /api/me/logins/{participantId}/campaign/archived",
+            "GET /api/me/trash",
             "GET /api/me/logins/{participantId}/picture",
             "GET /api/me/schedules",
             "GET /api/me/logins/{participantId}/schedule",
@@ -273,6 +282,10 @@ class RoutesHttpTests {
             "GET /api/sessions/invite",
             "GET /api/me/logins",
             "GET /api/me/schedules",
+            "GET /api/me/trash",
+            "POST /api/me/logins/{participantId}/campaign/restore",
+            "DELETE /api/me/logins/{participantId}/campaign/for-good",
+            "GET /api/me/logins/{participantId}/campaign/trash-export",
             "GET /api/calendar.ics",
             "GET /api/auth/status",
             "POST /api/auth/link",
@@ -364,7 +377,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(170).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(179).containsAll(OPEN);
     }
 
     /**

@@ -613,7 +613,8 @@ A single campaign can also be saved, from the **Campaign** page (**Files**): **D
 as a file. **Import as new campaign** turns such a file (up to 100 MB) into a new campaign on this or another server,
 with you as its game master; players join it with its new invitation code. Participants are not exported, so PC tokens come
 back unassigned. Admins find the same on the **All campaigns** page, for every campaign: **Download** on its row, and
-**Import campaign**. A campaign's owner also downloads it, and deletes it, from its **...** on the home page. The home
+**Import campaign**. A campaign's owner also downloads it, and deletes it, from its **...** on the home page. A deleted
+campaign can be restored from the trash for 30 days; its pictures take room in the database until it is deleted for good. The home
 page's **Game Master tools** make a new campaign from a file too (**Create from file...**):
 a campaign file, or a Universal VTT map (`.dd2vtt`, `.df2vtt`, `.uvtt`, or a ZIP holding one), which becomes its first
 map with its walls, doors and lights.
@@ -622,7 +623,7 @@ map with its walls, doors and lights.
 grayed out for the campaign you are in).
 
 The page is for admins and superadmins, who sign in, so only with the sign-in gate on. They see every campaign on the
-server and can delete it, manage its images and give it to another owner by double-clicking (or pressing F2 on) its
+server and can delete it, restore it from the trash or delete it for good there, manage its images and give it to another owner by double-clicking (or pressing F2 on) its
 owner (an approved user, by email). Switching to a campaign and downloading it are for its owner and superadmins only: the buttons show where
 you may use them. Any other game master manages their campaigns from the home page (download, delete) and each one's
 Campaign page (its images, the download and the import; an approved user can import, as they can create a campaign).

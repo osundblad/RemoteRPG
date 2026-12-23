@@ -5,22 +5,29 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.CampaignDeletionPreview;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignDeletion;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.Memberships;
+import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.io.IOException;
 import java.util.UUID;
 
 /**
- * What the owner of a campaign does with the whole of it from its row on the home page, without entering it: download
- * it and delete it. The home page is in no campaign, so the campaign is named by the caller's place in it, one the
+ * What somebody does with a whole campaign from its row on the home page, without entering it: its owner downloads,
+ * deletes and restores it, any other member leaves it, and anyone archives it for themselves. The home page is in no campaign, so the campaign is named by the caller's place in it, one the
  * browser is logged in to or one of the signed-in user's (404 for any other), as its planned sessions are
  * ({@link ScheduleController}).
  */
@@ -35,10 +42,17 @@ public class OwnCampaignController {
     private final ArchiveService archives;
     private final ExportDownloads exports;
     private final ParticipantSockets sockets;
+    private final CampaignTrash trash;
+    private final CampaignMembers members;
+    private final BoardEventPublisher publisher;
 
     public OwnCampaignController(SessionLogin login, UserAccess users, Memberships memberships,
                                  CampaignDeletion deletion, ArchiveService archives, ExportDownloads exports,
-                                 ParticipantSockets sockets) {
+                                 ParticipantSockets sockets, CampaignTrash trash, CampaignMembers members,
+                                 BoardEventPublisher publisher) {
+        this.trash = trash;
+        this.members = members;
+        this.publisher = publisher;
         this.login = login;
         this.users = users;
         this.memberships = memberships;
@@ -54,7 +68,10 @@ public class OwnCampaignController {
         return deletion.preview(member(participantId, request));
     }
 
-    /** Deletes the campaign with everything in it; everybody in it is cut off at once, and told that it is gone. */
+    /**
+     * Deletes the campaign, which puts it in the trash ({@link CampaignTrash}); everybody in it is cut off at once, and
+     * told that it was deleted.
+     */
     @DeleteMapping
     public void delete(@PathVariable UUID participantId, HttpServletRequest request) {
         deletion.delete(member(participantId, request))
@@ -70,6 +87,60 @@ public class OwnCampaignController {
                 out -> archives.export(member.sessionId(), out),
                 // Still theirs: a campaign handed to another owner since is not sent on
                 () -> requireMayDownload(participantId, request));
+    }
+
+    /** Restores the campaign from the trash, with everything and everybody in it. */
+    @PostMapping("/restore")
+    public void restore(@PathVariable UUID participantId, HttpServletRequest request) {
+        trash.restore(memberInTrash(participantId, request));
+    }
+
+    /** Downloads the campaign from the trash, before it is deleted for good. */
+    @GetMapping("/trash-export")
+    public void exportFromTrash(@PathVariable UUID participantId, HttpServletRequest request,
+                                HttpServletResponse response) throws IOException {
+        Memberships.Member member = memberInTrash(participantId, request);
+        exports.send(request, response, ArchiveService.fileName(trash.requireMayDownload(member)),
+                out -> trash.export(member.sessionId(), out),
+                () -> trash.requireMayDownload(memberInTrash(participantId, request)));
+    }
+
+    /** Deletes the campaign, in the trash already, for good with everything in it. */
+    @DeleteMapping("/for-good")
+    public void deleteForGood(@PathVariable UUID participantId, HttpServletRequest request) {
+        trash.deleteForGood(memberInTrash(participantId, request));
+        login.logout(participantId, request);
+    }
+
+    /** Moves the campaign out of the way on the caller's own home page ({@code archived}), or back; for any member. */
+    @PutMapping("/archived")
+    public void archive(@PathVariable UUID participantId, @RequestParam boolean archived, HttpServletRequest request) {
+        members.archive(member(participantId, request), archived);
+    }
+
+    /**
+     * Leaves the campaign, for any member but its owner (see {@link CampaignMembers#leave}): the others are told, the
+     * caller's connections closed, and this browser logged out of it.
+     */
+    @PostMapping("/leave")
+    public void leave(@PathVariable UUID participantId, HttpServletRequest request) {
+        Memberships.Member member = member(participantId, request);
+        try {
+            members.leave(member, publisher.to(member.sessionId()));
+        } catch (ResponseStatusException refused) {
+            throw refused;
+        } catch (RuntimeException e) {
+            // Closed even if announcing it failed: they have left, and an open connection would go on (one that has
+            // not left is let in again)
+            sockets.close(participantId, ParticipantSockets.LEFT);
+            throw e;
+        }
+        sockets.close(participantId, ParticipantSockets.LEFT);
+        login.logout(participantId, request);
+    }
+
+    private Memberships.Member memberInTrash(UUID participantId, HttpServletRequest request) {
+        return memberships.inTrash(login.inTrash(request), users.currentUserId(request).orElse(null), participantId);
     }
 
     private Memberships.Member requireMayDownload(UUID participantId, HttpServletRequest request) {

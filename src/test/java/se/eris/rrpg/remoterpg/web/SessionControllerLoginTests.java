@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -47,7 +48,7 @@ class SessionControllerLoginTests {
     private final ParticipantSockets sockets = mock(ParticipantSockets.class);
     private final SessionController controller = new SessionController(sessions, members, login,
             mock(BoardEventPublisher.class), joinThrottle, users, mock(Users.class), sockets,
-            mock(CampaignPicture.class), mock(ImageResponses.class));
+            mock(CampaignPicture.class), mock(ImageResponses.class), mock(CampaignTrash.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final ParticipantPrincipal place = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(),
             Role.GM);
@@ -123,7 +124,7 @@ class SessionControllerLoginTests {
 
     private static SessionInfo info(Role role) {
         return new SessionInfo(UUID.randomUUID(), "Campaign", "CODE", UUID.randomUUID(), "Pat", role, "key", false,
-                false, null, null, false);
+                false, null, null, false, false, false);
     }
 
     /** The request signed in as a user who had been blocked {@code timesBlocked} times when they signed in. */

@@ -19,11 +19,11 @@ public final class Rows {
 
     public record GameSessionRow(UUID id, String name, String joinCode, String rules, String sheetLayout,
                                  String sheetPanelLayout, Instant createdAt, UUID ownerUserId,
-                                 String gameTime) {
+                                 String gameTime, Instant trashedAt, boolean trashedByAdmin) {
     }
 
     public record ParticipantRow(UUID id, UUID sessionId, String displayName, String role, String rejoinKeyHash,
-                                 Instant createdAt, UUID userId) {
+                                 Instant createdAt, UUID userId, Instant archivedAt) {
     }
 
     /** A map: what is not a GM option in columns of its own, the options as JSON ({@code rules}, see MapRules). */

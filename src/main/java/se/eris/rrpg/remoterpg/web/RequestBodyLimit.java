@@ -61,7 +61,11 @@ public class RequestBodyLimit extends OncePerRequestFilter {
     /** The paths open to anybody besides signing in and invites (see {@link #isOpen}). */
     private static final Set<String> OPEN_PATHS =
             Set.of("/api/sessions", "/api/sessions/join", "/api/sessions/invite", "/api/me/logins",
+                    "/api/me/trash",
                     "/api/me/schedules", "/api/calendar.ics");
+    /** Restoring a campaign from the trash, downloading it or deleting it for good, by the place in it; open too. */
+    private static final Pattern OPEN_TRASH =
+            Pattern.compile("/api/me/logins/[^/]+/campaign/(restore|for-good|trash-export)");
     /** An escaped letter, digit, {@code -}, {@code .}, {@code _} or {@code ~} (see {@link #escapesUnreserved}). */
     private static final Pattern ESCAPED_UNRESERVED =
             Pattern.compile("%(3[0-9]|[46][1-9a-f]|[57][0-9a]|2[de]|5f|7e)", Pattern.CASE_INSENSITIVE);
@@ -115,13 +119,13 @@ public class RequestBodyLimit extends OncePerRequestFilter {
     /**
      * Whether the request is for a route open to anybody, signed in or not (see SecurityConfig): signing in
      * ({@link SignInPaths}), creating a campaign (open while hosting needs no sign-in), joining one, the campaign of an
-     * invite, the browser's logins, their planned sessions and the calendar feeds. By the path as sent: one written otherwise (with {@code //}, {@code ;} or
-     * {@code ..}) is refused by Spring Security's firewall before its body is read, and one with a letter escaped by
+     * invite, the browser's logins, their planned sessions, its campaigns in the trash and the calendar
+     * feeds. By the path as sent: one written otherwise (with {@code //}, {@code ;} or {@code ..}) is refused by Spring Security's firewall before its body is read, and one with a letter escaped by
      * this filter (see the class comment).
      */
     static boolean isOpen(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return SignInPaths.contains(path) || OPEN_PATHS.contains(path);
+        return SignInPaths.contains(path) || OPEN_PATHS.contains(path) || OPEN_TRASH.matcher(path).matches();
     }
 
     /** The size in megabytes, or in kilobytes when less than one. */

@@ -402,7 +402,7 @@ class SheetLayoutTests {
 
         List<SheetLayouts.Source> others = sheetLayouts.others(gm, sessionId, List.of(new SessionInfo(
                 other.sessionId(), "Other", null, other.gm().participantId(), "GM", Role.GM, null, false, false, null, null,
-                false)));
+                false, false, false)));
 
         assertThat(others).containsExactly(new SheetLayouts.Source(other.sessionId(), "Other", layout, panel));
         assertThat(StoreProbe.loaded(state, other.sessionId())).isFalse();

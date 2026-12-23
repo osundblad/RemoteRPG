@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
+import se.eris.rrpg.remoterpg.dto.AdminTrashedCampaign;
 import se.eris.rrpg.remoterpg.dto.CampaignDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.CampaignPicturesDto;
 import se.eris.rrpg.remoterpg.dto.DeleteImagesRequest;
@@ -42,6 +43,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignDeletion;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.ImageService;
@@ -84,12 +86,15 @@ public class AdminSessionController {
     private final ParticipantSockets sockets;
     private final ExportDownloads exports;
     private final CampaignDeletion deletion;
+    private final CampaignTrash trash;
 
     public AdminSessionController(SessionService sessions, CampaignMembers members, ImageService images,
                                   CampaignPictures pictures, ArchiveService archives, VttCampaigns vttCampaigns,
                                   ImageResponses imageResponses, Authorization authorization, UserAccess users,
                                   Users userService, SessionLogin logins, BoardEventPublisher publisher,
-                                  ParticipantSockets sockets, ExportDownloads exports, CampaignDeletion deletion) {
+                                  ParticipantSockets sockets, ExportDownloads exports, CampaignDeletion deletion,
+                                  CampaignTrash trash) {
+        this.trash = trash;
         this.deletion = deletion;
         this.exports = exports;
         this.members = members;
@@ -120,12 +125,38 @@ public class AdminSessionController {
                 .toList();
     }
 
+    /** Deletes a campaign, which puts it in the trash (see {@link CampaignTrash}). */
     @DeleteMapping("/{sessionId}")
-    public void delete(@PathVariable UUID sessionId, Principal principal) {
+    public void delete(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
         // Only the owner deletes a campaign, or an admin (see AccessControl.md).
-        authorization.requireMayDelete(principal, actor -> sessions.ownsOrRuns(actor, sessionId));
+        Predicate<ParticipantPrincipal> ownsOrRuns = actor -> sessions.ownsOrRuns(actor, sessionId);
+        authorization.requireMayDelete(principal, ownsOrRuns);
+        boolean theirs = Principals.find(principal).map(ownsOrRuns::test).orElse(false)
+                || users.currentUserId(request).filter(user -> user.equals(sessions.ownerOf(sessionId))).isPresent();
         // Everybody in it is cut off at once; their apps say the campaign was deleted
-        sessions.deleteCampaign(sessionId).forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED));
+        deletion.delete(sessionId, !theirs)
+                .forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED));
+    }
+
+    /** Admin: the campaigns in the trash, whoever deleted them. */
+    @GetMapping("/trash")
+    public List<AdminTrashedCampaign> trash(Principal principal) {
+        authorization.requireServerAdmin(principal);
+        return trash.all();
+    }
+
+    /** Admin: restores a campaign from the trash, one an admin deleted too. */
+    @PostMapping("/{sessionId}/restore")
+    public void restore(@PathVariable UUID sessionId, Principal principal) {
+        authorization.requireServerAdmin(principal);
+        trash.restore(sessionId);
+    }
+
+    /** Admin: deletes a campaign in the trash for good. */
+    @DeleteMapping("/{sessionId}/for-good")
+    public void deleteForGood(@PathVariable UUID sessionId, Principal principal) {
+        authorization.requireServerAdmin(principal);
+        trash.deleteForGood(sessionId);
     }
 
     /** What deleting the campaign would take with it, for the dialog that asks to confirm it. */

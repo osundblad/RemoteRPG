@@ -63,6 +63,21 @@ async function render(
   const sessionDeletion = vi.fn((id: string): Observable<CampaignDeletionPreview> =>
     of({ name: campaigns.find((c) => c.id === id)!.name, others: [], nextSession: null }),
   );
+  const restoreSession = vi.fn(() => of(void 0));
+  const goHome = vi.fn();
+  const trashedSessions = () =>
+    of([
+      {
+        id: 'gone-1',
+        name: 'Gone',
+        gameMaster: 'Morgan',
+        owner: null,
+        participants: 1,
+        trashedAt: '2026-12-20T10:00:00Z',
+        goneAt: '2027-01-19T10:00:00Z',
+        byAdmin: false,
+      },
+    ]);
   const setCampaignOwner = vi.fn((): Observable<void> => of(void 0));
   const adminSessions = vi.fn(() => of(campaigns));
   const adminEnter = vi.fn((sessionId: string) => of({ ...importedInfo, sessionId }));
@@ -85,13 +100,15 @@ async function render(
           authStatus instanceof Error ? throwError(() => authStatus) : of(authStatus),
         deleteAdminSession,
         sessionDeletion,
+        restoreSession,
+        trashedSessions,
         setCampaignOwner,
         adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
         exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
         importSession,
         joinSession,
       }),
-      ...provideBoardStore({ me, enter, leave: vi.fn(async () => undefined) }),
+      ...provideBoardStore({ me, enter, goHome }),
       { provide: RejoinKeysService, useValue: { remember, forgetSession } },
       provideRouter([]),
     ],
@@ -105,6 +122,8 @@ async function render(
     fixture,
     root: fixture.nativeElement as HTMLElement,
     deleteAdminSession,
+    restoreSession,
+    goHome,
     sessionDeletion,
     setCampaignOwner,
     adminSessions,
@@ -384,7 +403,7 @@ describe('AdminPage', () => {
 
     await deleteRow('Sasserine');
     expect(notice()).toBeNull();
-    expect(forgetSession).toHaveBeenCalledWith('session-3');
+    expect(forgetSession).not.toHaveBeenCalled(); // it may be restored
   });
 
   it('says an import worked when only reloading the list failed, so it is not imported twice', async () => {
@@ -461,35 +480,72 @@ describe('AdminPage', () => {
       TestBed.inject(NoticeService)
         .notices()
         .map((n) => n.text),
-    ).toEqual(['The Lost Mine was deleted.']);
+    ).toEqual(['Moved The Lost Mine to the trash.']);
   });
 
-  it('asks an admin to type the word when people are in the campaign, and offers a copy only of one they may open', async () => {
-    const mine = { ...campaign, id: 'session-3', name: 'Mine' };
-    const { fixture, root, sessionDeletion } = await render([
-      { ...campaign, canOpen: false },
-      mine,
-    ]);
-    sessionDeletion.mockReturnValue(
-      of({ name: 'X', others: [{ name: 'Pat', onBoard: false }], nextSession: null }),
-    );
-    const open = async (name: string) => {
-      (root.querySelector(`button[aria-label="Delete ${name}"]`) as HTMLButtonElement).click();
-      await fixture.whenStable();
-      fixture.detectChanges();
-      return root.querySelector('[role="dialog"]') as HTMLElement;
-    };
-
-    const theirs = await open('The Lost Mine');
-    expect(theirs.querySelector('input[name="confirmDelete"]')).not.toBeNull();
-    expect(theirs.querySelector('a[download]')).toBeNull();
-    (theirs.querySelector('app-modal-actions button') as HTMLButtonElement).click();
+  it('restores the campaign just deleted with Undo', async () => {
+    const { fixture, root, restoreSession, adminSessions } = await render();
+    (root.querySelector('button[aria-label="Delete The Lost Mine"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
     fixture.detectChanges();
-    expect(root.querySelector('[role="dialog"]')).toBeNull();
+    expect(root.querySelector('[role="dialog"] .as-admin')).not.toBeNull();
+    (
+      [...root.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Delete campaign',
+      ) as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
 
-    expect((await open('Mine')).querySelector('a[download]')?.getAttribute('href')).toBe(
-      '/export/session-3',
-    );
+    const notices = TestBed.inject(NoticeService);
+    notices.act(notices.notices()[0].id);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(restoreSession).toHaveBeenCalledWith('session-2');
+    expect(adminSessions).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('tbody')?.textContent).toContain('The Lost Mine');
+  });
+
+  it('goes home without ending anything when the campaign this tab is in is deleted', async () => {
+    const { fixture, root, goHome, navigate } = await render([currentCampaign]);
+    (
+      root.querySelector('button[aria-label="Delete Current campaign"]') as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    (
+      [...root.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Delete campaign',
+      ) as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+
+    expect(goHome).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith(['/']);
+  });
+
+  it('shows the trash in place of the campaigns, and those again', async () => {
+    const { fixture, root, adminSessions, restoreSession } = await render();
+    const toggle = () => root.querySelector<HTMLButtonElement>('button.trash-view')!;
+    expect(toggle().textContent?.trim()).toBe('Trash');
+
+    toggle().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('app-admin-trash tbody')?.textContent).toContain('Gone');
+    expect(root.querySelector('button[aria-label^="Switch"]')).toBeNull();
+    (root.querySelector('[aria-label="Restore Gone"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(restoreSession).toHaveBeenCalledWith('gone-1');
+    expect(adminSessions).toHaveBeenCalledTimes(2);
+
+    expect(toggle().textContent?.trim()).toBe('Back to all campaigns');
+    toggle().click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-admin-trash')).toBeNull();
+    expect(root.querySelector('tbody')?.textContent).toContain('The Lost Mine');
   });
 
   it('says in the dialog why what goes with a campaign could not be told', async () => {

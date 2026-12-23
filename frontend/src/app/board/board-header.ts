@@ -431,9 +431,26 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
             <app-icon name="info" [size]="16" /> About
           </button>
           <div class="menu-divider" role="separator"></div>
-          <!-- Leaving ends the session in this tab: last, apart from the pages. -->
-          <button #menuItem type="button" role="menuitem" (click)="choose(leave)">
-            <app-icon name="leave" [size]="16" /> Leave campaign
+          <!-- Off the board: last, apart from the pages. -->
+          @if (guest()) {
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              title="For a shared computer: the next person here can't come back as you"
+              (click)="choose(forgetMe)"
+            >
+              <app-icon name="guest" [size]="16" /> Forget me on this computer...
+            </button>
+          }
+          <button
+            #menuItem
+            type="button"
+            role="menuitem"
+            title="To your campaigns; you stay in this one"
+            (click)="choose(goHome)"
+          >
+            <app-icon name="leave" [size]="16" /> Back to home
           </button>
         </div>
       }
@@ -787,7 +804,10 @@ export class BoardHeader {
   /** Whether a GM entered as a player (see AccessControl.md), who can go back to being GM. */
   readonly asPlayer = input(false);
   readonly backToGm = output<void>();
-  readonly leave = output<void>();
+  /** Whether the viewer is a guest, whom only this browser knows: they may make it forget them. */
+  readonly guest = input(false);
+  readonly goHome = output<void>();
+  readonly forgetMe = output<void>();
   readonly openAdmin = output<void>();
   /** Whether the viewer is an admin of the server. */
   readonly serverAdmin = input(false);
@@ -918,7 +938,7 @@ export class BoardHeader {
       this.cardOpen.set(false);
     }
   }
-  /** Whether the menu under the viewer's name is open: All campaigns (admins), Settings, About and Leave campaign. */
+  /** Whether the menu under the viewer's name is open: All campaigns (admins), Settings, About and Back to home. */
   protected readonly menuOpen = signal(false);
   /** A GM who is an admin of the server too: the All campaigns page is for admins. */
   protected readonly seesAllCampaigns = computed(() => this.isGm() && this.serverAdmin());
@@ -926,8 +946,8 @@ export class BoardHeader {
     () =>
       `${this.displayName()}, ${this.isGm() ? 'Game Master' : 'Player'}: ` +
       (this.seesAllCampaigns()
-        ? 'Away, All campaigns, Settings, About and Leave campaign'
-        : 'Away, Settings, About and Leave campaign'),
+        ? 'Away, All campaigns, Settings, About and Back to home'
+        : 'Away, Settings, About and Back to home'),
   );
   private readonly meButton = viewChild<ElementRef<HTMLButtonElement>>('meButton');
   private readonly menuItems = viewChildren<ElementRef<HTMLElement>>('menuItem');

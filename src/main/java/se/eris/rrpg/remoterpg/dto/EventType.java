@@ -51,6 +51,8 @@ public enum EventType {
     PARTICIPANT_CONNECTED,
     PARTICIPANT_DISCONNECTED,
     PARTICIPANT_REMOVED,
+    /** Somebody left the campaign themselves: tells the GMs, after the event that removed them. */
+    PARTICIPANT_LEFT,
     /** A participant's role, or whether they own the campaign, changed; or a GM added them. */
     PARTICIPANT_UPDATED,
     /** Who said they are away, and whose hands are up, changed: it comes whole. */

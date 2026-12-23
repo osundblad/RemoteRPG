@@ -188,7 +188,8 @@ pixels of width the GM's **Tables** and **Campaign** and everybody's **Help** sh
 name).
 Your name at the right end of the top bar opens a menu with what is seldom needed during play: **All campaigns** (admins),
 **Settings**, **About** (who made RemoteRPG and what it is made with, in a dialog over the board) and, apart from them,
-**Leave campaign**. The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the
+**Back to home**, which only takes you off the board: the campaign stays under **Your campaigns**. A guest also has
+**Forget me on this computer...** there (see [Rejoining](#rejoining)). The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
 is back.
 
@@ -2005,14 +2006,34 @@ the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign s
 ### Deleting a campaign
 
 The **...** beside **Enter** under **Your campaigns** on the front page has **Download campaign**, which saves everything in
-the campaign as one file, and **Delete campaign...**. Only the campaign's owner has it (in a campaign nobody owns, every
+the campaign as one file, and **Delete campaign...**. Only the campaign's owner has them (in a campaign nobody owns, every
 GM): another GM of it asks the owner, whom the row names.
 
-Deleting takes everything in the campaign from everybody in it, for good: maps, PCs and NPCs with their sheets, pictures,
-notes, handouts, logs and planned sessions. The dialog says first who else is in it, who of them is on the board now and
-which session goes with it, and has **Download campaign first**. With anybody else in the campaign, type **delete** to
-confirm; one that only you are in needs just the button. Whoever is on its board is told that it has been deleted. To let
-the group play on without you, give the campaign to another GM instead (**Make owner** under **People**).
+Deleting moves the campaign to the trash for 30 days. The dialog says first who else is in it, who of them is on the board
+now and which session is off. From then on nobody in it can open it, its invitation code and its links don't work, and
+nobody is reminded of its sessions; whoever is on its board is told that it has been deleted. To let the group play on
+without you, give the campaign to another GM instead (**Make owner** under **People**).
+
+**Undo** in the notice brings it back, and so does **Restore** under **Trash**, folded below your campaigns while anything is
+in it: everything in the campaign is as it was, for everybody, with the same invitation code, links and planned sessions.
+**Delete for good...** there doesn't wait for the 30 days: it takes everything in the campaign from everybody in it (maps, PCs and
+NPCs with their sheets, pictures, notes, handouts, logs and planned sessions) and can't be undone. It has **Download
+campaign first**, and with anybody else in the campaign, type **delete** to confirm. A campaign that an admin of the server
+deleted is marked so, and only an admin restores it.
+
+### Archiving a campaign
+
+**Archive campaign** in the same **...** menu, which everybody has, moves a campaign you don't play now out of the way on your own
+front page: to **Archived**, folded below the others. Nobody else sees a difference, and you are still in it: you can enter
+it from there, and the line says when an archived campaign has a session planned. **Move back to your campaigns** in its menu
+takes it back.
+
+### Leaving a campaign
+
+**Leave campaign...** in the **...** menu takes you out of a campaign for good. Your characters stay in it, with the Game Masters,
+who are told if they are on the board. To come back you need a new invitation, and a GM gives you your characters again;
+if you only want it off your list, archive it instead. The owner can't leave: they hand the campaign over first (**Make
+owner** under **People**), or delete it. Nor can the only GM of a campaign that nobody owns.
 
 ### Game System and campaign files
 
@@ -2123,7 +2144,8 @@ section lists who is which. Rolls are not posted.
 
 Admins also find **Manage users** and **All campaigns** in the Game Master tools. The **All campaigns** page lists every
 campaign on the server, to download, delete (it asks as for [a campaign of your own](#deleting-a-campaign)) or give to
-another owner, and imports campaign files.
+another owner, and imports campaign files. Its **Trash** lists every deleted campaign, to restore or delete for good; one
+that an admin deleted, its owner sees in their own trash but can't restore.
 
 A campaign's **Pictures** column there tells how many pictures it has, and leads to its Pictures page (see
 [The campaign's pictures](#the-campaigns-pictures)), back to **All campaigns**. A campaign keeps a file once, however
@@ -2362,9 +2384,10 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
 - **Same browser:** the key is remembered in the browser (local storage, per invitation code). Closing the tab or the
   browser does not lose it. Entering the same invitation code again shows "Welcome back", fills in the name and gives the
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
-  "Rejoin as Game Master" when you enter the code of a game you ran). **Leave campaign** (in the menu under your name) forgets it, so on a shared computer
-  the next person who types the code joins as somebody new.
-- **New device, cleared browser data or after Leave campaign:** the campaign's owner opens **People** in the top bar and
+  "Rejoin as Game Master" when you enter the code of a game you ran). A guest on a shared computer picks **Forget me on this computer...** (in the menu
+  under their name on the board), so that the next person who types the code joins as somebody new. **Back to home**
+  forgets nothing.
+- **New device, cleared browser data or after Forget me on this computer:** the campaign's owner opens **People** in the top bar and
   clicks **Rejoin link** next to the player and sends it to them privately (a player can make their own the same way).
   Co-GMs don't get the link: it lets whoever opens it in as that player. In a campaign made without signing in, any GM
   can make it. Opening the

@@ -87,8 +87,8 @@ class SessionLoginTests {
 
     /**
      * Each login is kept with how many times its user had been blocked when it was made, and the browser's logins are
-     * only those that still work (see UserAccess): a blocked user's are left out. The login a request names is the
-     * filter's to check.
+     * only those that still work (see UserAccess): a blocked user's are left out, and passed over for a request that
+     * names none. The login a request names is the filter's to check.
      */
     @Test
     void eachLoginIsKeptWithItsUsersTimesBlocked_andOnlyThoseThatStillWorkAreListed() {
@@ -101,12 +101,13 @@ class SessionLoginTests {
         logins.login(blocked, request);
 
         assertThat(logins.all(request)).containsExactly(works);
+        // Named by none, the latest that works
         assertThat(logins.selected(request)).hasValueSatisfying(kept -> {
-            assertThat(kept.login()).isEqualTo(blocked);
-            assertThat(kept.timesBlocked()).isEqualTo(Users.NEVER_COUNTS);
+            assertThat(kept.login()).isEqualTo(works);
+            assertThat(kept.timesBlocked()).isEqualTo(2);
         });
-        request.addHeader("X-Participant-Id", works.participantId().toString());
-        assertThat(logins.selected(request).map(SessionLogin.Kept::timesBlocked)).contains(2);
+        request.addHeader("X-Participant-Id", blocked.participantId().toString());
+        assertThat(logins.selected(request).map(SessionLogin.Kept::timesBlocked)).contains(Users.NEVER_COUNTS);
     }
 
     /**

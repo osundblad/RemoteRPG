@@ -27,6 +27,7 @@ import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
 import { BOXED_TABLE_STYLES } from './page-styles';
 import { ImportedCampaign } from './imported-campaign';
+import { AdminTrash } from './admin-trash';
 
 /**
  * The admins' overview, export, import and deletion of every campaign stored by this installation (a GM has their own
@@ -36,6 +37,7 @@ import { ImportedCampaign } from './imported-campaign';
   selector: 'app-admin-page',
   providers: [CampaignImport],
   imports: [
+    AdminTrash,
     ImportedCampaign,
     FileButton,
     PageHeader,
@@ -53,6 +55,13 @@ import { ImportedCampaign } from './imported-campaign';
         subtitle="All campaigns stored on this RemoteRPG server."
       >
         <button type="button" (click)="router.navigate(['/admin/users'])">Users</button>
+        <button type="button" class="with-icon trash-view" (click)="showTrash(!inTrash())">
+          @if (inTrash()) {
+            Back to all campaigns
+          } @else {
+            <app-icon name="trash" [size]="16" /> Trash
+          }
+        </button>
         <button
           type="button"
           class="with-icon"
@@ -74,7 +83,9 @@ import { ImportedCampaign } from './imported-campaign';
 
       <app-imported-campaign />
 
-      @if (loading()) {
+      @if (inTrash()) {
+        <app-admin-trash (restored)="reload()" />
+      } @else if (loading()) {
         <p class="empty" role="status">Loading campaigns...</p>
       } @else if (sessions().length === 0) {
         <p class="empty">No campaigns found.</p>
@@ -194,7 +205,7 @@ import { ImportedCampaign } from './imported-campaign';
       <app-delete-campaign-dialog
         [name]="asked.session.name"
         [preview]="asked.preview"
-        [downloadUrl]="asked.session.canOpen ? exportUrl(asked.session.id) : null"
+        [asAdmin]="true"
         [current]="asked.session.id === currentSessionId()"
         [busy]="deleting()"
         [error]="asked.error"
@@ -434,6 +445,34 @@ export class AdminPage implements OnInit {
     }
   }
 
+  /** Whether the trash is shown, rather than the campaigns. */
+  protected readonly inTrash = signal(false);
+
+  protected showTrash(shown: boolean): void {
+    this.inTrash.set(shown);
+  }
+
+  /** Reads the campaigns again, one of which was restored. */
+  protected async reload(): Promise<void> {
+    try {
+      this.sessions.set(await firstValueFrom(this.adminApi.adminSessions()));
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not load the campaigns.'));
+    }
+  }
+
+  /** Restores the campaign just deleted. */
+  private async restore(session: AdminSession): Promise<void> {
+    try {
+      await firstValueFrom(this.adminApi.restoreSession(session.id));
+    } catch (e) {
+      this.notices.error(errorText(e, `Could not restore ${session.name}.`));
+      return;
+    }
+    this.notices.success(`Restored ${session.name}.`);
+    await this.reload();
+  }
+
   /** Asks to confirm deleting the campaign, saying what goes with it. */
   protected async askToDelete(session: AdminSession): Promise<void> {
     this.deletion.set({ session, preview: null, error: null });
@@ -467,9 +506,12 @@ export class AdminPage implements OnInit {
     }
     this.deletion.set(null);
     this.importer.deleted(session.id);
-    this.notices.success(`${session.name} was deleted.`);
+    this.notices.info(`Moved ${session.name} to the trash.`, {
+      label: 'Undo',
+      run: () => void this.restore(session),
+    });
     if (session.id === this.store.me()?.sessionId) {
-      await this.store.leave();
+      this.store.goHome();
       await this.router.navigate(['/']);
       return;
     }

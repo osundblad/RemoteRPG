@@ -20,12 +20,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
- * Deletes a campaign for the one of its members who may (see {@link Memberships.Member#mayDelete}), from their row on
- * the home page, where the browser is in no campaign; and tells what goes with a campaign before it is deleted, there
- * and on the admins' page.
+ * Deletes a campaign, which puts it in the trash ({@link CampaignTrash}): for the one of its members who may (see
+ * {@link Memberships.Member#mayDelete}), from their row on the home page, where the browser is in no campaign, and for
+ * an admin; and tells what goes with a campaign before it is deleted, there and on the admins' page.
  */
 @Service
 public class CampaignDeletion {
@@ -82,22 +83,42 @@ public class CampaignDeletion {
     }
 
     /**
-     * Deletes the member's campaign with everything in it. Whether they may is told in the campaign's turn, from the
-     * campaign as it is then: one handed to another owner, or a member no longer a GM, a moment before is refused.
-     * Returns the participants who were in it, whose connections the caller closes.
+     * Puts the member's campaign in the trash. Whether they may is told in the campaign's turn, from the campaign as it
+     * is then: one handed to another owner, or a member no longer a GM, a moment before is refused. Returns the
+     * participants who were in it, whose connections the caller closes.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public @NonNull List<UUID> delete(Memberships.Member member) {
         UUID campaignId = member.sessionId();
-        List<UUID> cutOff = new ArrayList<>();
-        state.inCampaignTurn(campaignId, () -> {
-            GameSession campaign = campaigns.require(campaignId);
+        return trash(campaignId, false, campaign -> {
             boolean stillGm = participants.findByIdAndSessionId(member.participantId(), campaignId)
                     .map(now -> now.getRole() == Role.GM).orElse(false);
             if (!stillGm || !member.mayDelete(campaign.getOwnerUserId())) {
                 throw refused();
             }
-            return sessions.deleteCampaign(campaignId);
+        });
+    }
+
+    /**
+     * Puts the campaign in the trash, for a caller who has checked who may: its owner, or an admin of the server
+     * ({@code byAdmin}), whose deletion the owner cannot undo. Returns as {@link #delete(Memberships.Member)}.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public @NonNull List<UUID> delete(UUID campaignId, boolean byAdmin) {
+        return trash(campaignId, byAdmin, _ -> {
+        });
+    }
+
+    private @NonNull List<UUID> trash(UUID campaignId, boolean byAdmin, Consumer<GameSession> check) {
+        List<UUID> cutOff = new ArrayList<>();
+        state.inCampaignTurn(campaignId, () -> {
+            GameSession campaign = campaigns.require(campaignId);
+            check.accept(campaign);
+            campaign.setTrashedAt(clock.instant());
+            campaign.setTrashedByAdmin(byAdmin);
+            // Nobody is there from now on; their heartbeats stop as they are cut off
+            state.afterCommit(() -> presence.removeSession(campaignId));
+            return participants.findBySessionIdOrderByCreatedAt(campaignId).stream().map(Participant::getId).toList();
         }, cutOff::addAll);
         return cutOff;
     }

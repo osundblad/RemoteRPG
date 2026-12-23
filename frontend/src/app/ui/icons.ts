@@ -545,6 +545,10 @@ export const ICONS = {
       'M14 11v6',
     ],
   },
+  /** A box with a lid: what is put away, out of the way but kept. */
+  archive: {
+    paths: ['M3 4h18v5H3Z', 'M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9', 'M10 13h4'],
+  },
   /** A small trash can and a person: clear my drawings. */
   'clear-mine': {
     paths: [...SMALL_TRASH, 'M14.5 23a4.5 4.5 0 0 1 9 0'],

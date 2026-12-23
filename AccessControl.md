@@ -63,7 +63,7 @@ All five phases below are built.
   superadmin an admin's too (on the Users page, where nobody deletes their own). Nobody deletes a superadmin's, as they
   are named in the configuration. A blocked user, signed out for good, is deleted by an admin.
 - **What goes** (`AccountDeletion`): every browser's sign-in to it (the HTTP sessions of its ways to sign in), the
-  campaigns it owns with everybody in them cut off, its place in the other campaigns (removed as a GM removes a player:
+  campaigns it owns with everybody in them cut off (for good, not to the trash, and those in the trash too), its place in the other campaigns (removed as a GM removes a player:
   its tokens become the GMs'), its table projects, and last the user with its ways to sign in. Each campaign is
   changed in its own turn and transaction, so a deletion that fails half way leaves each campaign whole, and deleting
   again finishes it. The dialog says first what goes, and asks for the display name to be typed.
@@ -96,12 +96,21 @@ All five phases below are built.
   co-GM cannot become the owner, or anyone else, with it. Once a guest's place is an account's (the guest joined
   again while signed in), the logins of it made before, on other browsers, and their connections, work no more.
   Only a hash of each key is stored, so a key is shown when it is made and never again: getting a key makes a new
-  one, and the earlier one stops working. Leave forgets the browser's key.
-- **Deleting and downloading from the home page** (`/api/me/logins/{participantId}/campaign`): the row names the caller's
+  one, and the earlier one stops working. **Forget me on this computer...**, for a guest on the board, logs the browser out
+  of the campaign and forgets its key; **Back to home** does neither.
+- **Deleting, downloading, archiving and leaving from the home page** (`/api/me/logins/{participantId}/campaign`): the row names the caller's
   place, as the home page is in no campaign, so it must be one the browser is logged in to or the signed-in user's (404
-  for any other). Then only the owner, signed in as themselves, may, or in a campaign nobody owns any of its GMs; also
-  after entering as a player, as that only narrows what they do on the board. Deleting checks it again in the campaign's
-  turn, so an owner who has just handed it over is refused. Everybody in the campaign is cut off at once.
+  for any other). Then only the owner, signed in as themselves, may delete or download it, or in a campaign nobody owns
+  any of its GMs; also after entering as a player, as that only narrows what they do on the board. Deleting checks it
+  again in the campaign's turn, so an owner who has just handed it over is refused. Everybody in the campaign is cut off
+  at once. Anybody archives a campaign, which changes only their own list.
+- **The trash** (`CampaignTrash`): a deleted campaign waits there for 30 days, then it is deleted for good. All of it stays
+  as it was, its members' logins and keys too, but nothing reaches it: the repositories of the campaigns and of the
+  participants leave it out of all they find, except where they are asked for the trash, so no login of it lets anybody
+  in, nobody joins or rejoins it, and its calendar feeds show it no more. Whoever may delete a campaign restores it,
+  downloads it from there or deletes it for good; one that an admin deleted (and does not own), only an admin restores
+  or deletes for good. Admins see every campaign in the trash. The routes for it are open to a browser without a login
+  that works, as the login of a guest whose only campaign is there does not: they ask for the login to that campaign.
 - **Switching to a campaign** from the All campaigns page (its owner, or a superadmin) logs the browser in as a game
   master on the server; it does not join with a key, so it renames and links nothing. The owner always comes in as
   their own participant (one is made for them if they have none); only a superadmin comes in as the campaign's game
@@ -112,9 +121,10 @@ All five phases below are built.
   create a campaign. A campaign's game masters manage that campaign alone (its images, the download and the import on the
   Campaign page; downloading and deleting it on the home page); its players, and the game masters of other campaigns,
   manage nothing of it.
-- **Leaving and removal:** a GM removes a player, or the owner removes a GM; it takes effect at once (sessions,
-  connections, and their tokens go back to the GMs). A campaign always has its owner as a GM; the owner can leave only
-  by transferring ownership first.
+- **Leaving and removal:** a GM removes a player, the owner removes a GM, and anybody but the owner leaves by themselves,
+  from the home page; it takes effect at once (sessions, connections, and their tokens go back to the GMs). A user's place
+  is given up only by a browser signed in as them. A campaign always has its owner as a GM; the owner can leave only by
+  transferring ownership first, and the only GM of a campaign nobody owns can't.
 
 ## Resources
 
@@ -173,7 +183,7 @@ All five phases below are built.
   only to its owner (`…/calendar-feed`, or `/api/me/calendar-feed` for a signed-in user), who may get a new one at
   any time, up to five a day (the first one counts too; 429 after that): the old one then shows an empty calendar,
   after 30 days answers 410 Gone, and is forgotten (404) 90 days after it was replaced. A guest removed from the
-  campaign, or whose campaign is deleted, loses their addresses with the place (404, as an address never made). A feed has no names of players in it, only each campaign's name, the session's
+  campaign, or whose campaign is deleted for good, loses their addresses with the place (404, as an address never made); while the campaign is in the trash the calendar is empty. A feed has no names of players in it, only each campaign's name, the session's
   time and the GM's note.
 
 ## Enforcement

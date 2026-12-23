@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { schedule, STOCKHOLM_CLOCK } from '../../../testing/schedule';
-import { HomeRecap, Schedule, SessionInfo } from '../../core/models';
+import { HomeRecap, Schedule, SessionInfo, TrashedCampaign } from '../../core/models';
 import { ScheduleApiService } from '../../core/schedule-api.service';
 import { VIEWER_CLOCK } from '../../core/session-times';
-import { EnterGame, GameScheduleChange, YourGames } from './your-games';
+import { ArchiveGame, EnterGame, GameScheduleChange, YourGames } from './your-games';
 
 const game = (fields: Partial<SessionInfo>): SessionInfo =>
   ({
@@ -29,7 +29,7 @@ describe('YourGames', () => {
     const asked: SessionInfo[] = [];
     fixture.componentInstance.delete.subscribe((login) => asked.push(login));
     const rows = () => [...root.querySelectorAll<HTMLElement>('li.game')];
-    return { root, rows, entered, asked };
+    return { fixture, root, rows, entered, asked };
   }
 
   it("shows each game's picture, asked for by its own address, or a die where it has none", () => {
@@ -147,17 +147,44 @@ describe('YourGames', () => {
     expect(root.querySelector('[role=dialog]')).toBeNull();
   });
 
-  it('offers to download and delete a campaign only to who may, also when they entered as a player', async () => {
-    const mine = game({ participantId: 'p2', sessionName: 'Mine', mayDelete: true });
-    const { root, rows, asked } = create([
-      game({ role: 'GM', gmName: 'Gwen', mayDelete: false }),
-      mine,
+  /** What the row's menu holds, by its words. */
+  const itemsOf = (row: HTMLElement) =>
+    [...row.querySelectorAll<HTMLButtonElement>('app-menu.more [role=menuitem]')].map((b) =>
+      b.textContent?.trim(),
+    );
+
+  it("has in each row's menu what the user may do with the campaign", () => {
+    const { root, rows } = create([
+      game({ participantId: 'p1', role: 'GM', mayDelete: true }),
+      game({ participantId: 'p2', sessionName: 'Theirs', mayLeave: true }),
       game({ participantId: 'p3' }),
     ]);
-    expect(rows().map((r) => !!r.querySelector('app-menu.more'))).toEqual([false, true, false]);
-    expect(root.querySelector('app-menu.more .menu-trigger')?.getAttribute('aria-label')).toBe(
-      'More for Mine',
-    );
+    expect(rows().map(itemsOf)).toEqual([
+      ['Download campaign', 'Archive campaign', 'Delete campaign...'],
+      ['Archive campaign', 'Leave campaign...'],
+      ['Archive campaign'],
+    ]);
+    const buttons = [...root.querySelectorAll('app-menu.more .menu-trigger')];
+    expect(buttons[1].getAttribute('aria-label')).toBe('More for Theirs');
+    expect(buttons.map((b) => b.getAttribute('title'))).toEqual([
+      'More: download, archive or delete the campaign',
+      'More: archive or leave the campaign',
+      'More: archive the campaign',
+    ]);
+  });
+
+  it('passes on what is chosen in the menu: the download itself, the rest to the page', () => {
+    const mine = game({
+      participantId: 'p2',
+      sessionName: 'Mine',
+      mayDelete: true,
+      mayLeave: true,
+    });
+    const { fixture, root, asked } = create([mine]);
+    const left: SessionInfo[] = [];
+    fixture.componentInstance.leave.subscribe((login) => left.push(login));
+    const archived: ArchiveGame[] = [];
+    fixture.componentInstance.archive.subscribe((change) => archived.push(change));
     const item = (words: string) =>
       [...root.querySelectorAll<HTMLButtonElement>('app-menu.more [role=menuitem]')].find(
         (b) => b.textContent?.trim() === words,
@@ -176,6 +203,71 @@ describe('YourGames', () => {
 
     item('Delete campaign...').click();
     expect(asked).toEqual([mine]);
+    item('Leave campaign...').click();
+    expect(left).toEqual([mine]);
+    item('Archive campaign').click();
+    expect(archived).toEqual([{ login: mine, archived: true }]);
+  });
+
+  it('folds the archived away, saying when one has a session planned, with rows that work as the others', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ScheduleApiService, useValue: {} },
+        { provide: VIEWER_CLOCK, useValue: STOCKHOLM_CLOCK },
+      ],
+    });
+    const old = game({ participantId: 'p2', sessionName: 'Old', archived: true });
+    const { fixture, root, entered } = create([game({}), old]);
+    const fold = root.querySelector<HTMLDetailsElement>('details.archived')!;
+    const line = () => fold.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(fold.open).toBe(false);
+    expect(line()).toBe('Archived (1)');
+    expect(itemsOf(fold.querySelector('li.game')!)).toEqual(['Move back to your campaigns']);
+
+    fixture.componentRef.setInput('schedules', new Map([['p2', schedule()]]));
+    fixture.detectChanges();
+    expect(line()).toBe('Archived (1) · 1 has a session planned');
+
+    fold.querySelector<HTMLButtonElement>('.enter')!.click();
+    expect(entered).toEqual([{ login: old, asPlayer: false }]);
+  });
+
+  it('folds the trash away: restored or deleted for good from there, but not what an admin deleted', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: VIEWER_CLOCK, useValue: STOCKHOLM_CLOCK }],
+    });
+    const { fixture, root } = create([]);
+    expect(root.querySelector('details')).toBeNull();
+    const day = 24 * 60 * 60 * 1000;
+    const trashed: TrashedCampaign = {
+      participantId: 'p5',
+      name: 'Gone',
+      trashedAt: new Date(Date.now() - 3 * day).toISOString(),
+      goneAt: new Date(Date.now() + 27 * day - 1000).toISOString(),
+      byAdmin: false,
+      others: true,
+    };
+    fixture.componentRef.setInput('trash', [
+      trashed,
+      { ...trashed, participantId: 'p6', name: 'Taken', byAdmin: true },
+    ]);
+    fixture.detectChanges();
+    const restored = vi.fn();
+    const forGood = vi.fn();
+    fixture.componentInstance.restore.subscribe(restored);
+    fixture.componentInstance.deleteForGood.subscribe(forGood);
+
+    const fold = root.querySelector('details.trash')!;
+    expect(fold.querySelector('summary')?.textContent?.trim()).toBe('Trash (2)');
+    const [own, admins] = fold.querySelectorAll('li');
+    expect(own.querySelector('.gm')?.textContent).toMatch(/^Deleted .+ · 27 days left$/);
+    (own.querySelector('[aria-label="Restore Gone"]') as HTMLButtonElement).click();
+    (own.querySelector('[aria-label="Delete Gone for good"]') as HTMLButtonElement).click();
+    expect(restored).toHaveBeenCalledWith(trashed);
+    expect(forGood).toHaveBeenCalledWith(trashed);
+    expect(admins.textContent).toContain('Deleted by an admin of this server.');
+    expect(admins.querySelector('button')).toBeNull();
+    expect(root.querySelector('.empty')?.textContent?.trim()).toBe('No campaigns here now.');
   });
 
   it('says how to join one when there are none', () => {

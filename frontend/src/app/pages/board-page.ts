@@ -67,6 +67,7 @@ import { TokenCommands } from '../core/commands/token-commands';
 import { WallCommands } from '../core/commands/wall-commands';
 import { ImportableToken, MapInfo, NO_SIGNALS, Participant, Token } from '../core/models';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../ui/confirm';
 import { SettingsService } from '../core/settings.service';
 import { PanelResizer } from '../ui/panel-resizer';
 import { BoardActions } from './board/board-actions';
@@ -202,7 +203,9 @@ interface SheetSource {
       [asPlayer]="!!store.me()?.asPlayer"
       (newJoinCode)="newJoinCode()"
       (backToGm)="enterAs(false)"
-      (leave)="leave()"
+      [guest]="isGuest()"
+      (goHome)="goHome()"
+      (forgetMe)="forgetMe()"
       (openAdmin)="router.navigate(['/admin'])"
       (openGenerator)="router.navigate(['/generator'])"
       (openSettings)="router.navigate(['/settings'])"
@@ -759,6 +762,7 @@ export class BoardPage implements BoardView {
   protected readonly wallCommands = inject(WallCommands);
   protected readonly settings = inject(SettingsService);
   protected readonly auth = inject(AuthService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
   protected readonly toolbar = viewChild(BoardToolbar);
@@ -1172,8 +1176,31 @@ export class BoardPage implements BoardView {
     }
   }
 
-  protected async leave(): Promise<void> {
-    await this.store.leave();
+  /** Whether the viewer is in the campaign as a guest, rather than signed in. */
+  protected readonly isGuest = computed(() => {
+    const id = this.store.me()?.participantId;
+    const mine = this.store.board()?.participants.find((p) => p.id === id);
+    return !!mine && !mine.account;
+  });
+
+  protected async goHome(): Promise<void> {
+    this.store.goHome();
+    await this.router.navigate(['/']);
+  }
+
+  /** Asks a guest first: only a rejoin link from the GM brings them back as themselves afterwards. */
+  protected async forgetMe(): Promise<void> {
+    const sure = await this.confirm.ask({
+      heading: 'Forget you on this computer?',
+      message:
+        'The next person here can then not come back as you. You stay in the campaign, but to come back ' +
+        'yourself you need your rejoin link, or a new one from the Game Master.',
+      confirmLabel: 'Forget me',
+    });
+    if (!sure) {
+      return;
+    }
+    await this.store.forgetMe();
     await this.router.navigate(['/']);
   }
 
