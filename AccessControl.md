@@ -43,9 +43,10 @@ All five phases below are built.
   lines in the dice log, the GM's notice when they join), from their account, sent with each participant and kept
   with each dice log line when it is written; making, unmaking, approving or blocking an admin reaches open boards at
   once. No name holds an emoji, a check mark or a shield drawn as text, nor does a roll typed in the dice field, and a
-  dice log line leaves them out of its roll's label, of what was rolled, of what came of it (a playing card keeps its
-  suit), of what it says when it is no roll and of the token's name on a roll from a sheet, so nothing beside the
-  shield passes for it; the name rule above is the second line, for players who never look at it.
+  dice log line leaves them out of its roll's label, of what was rolled, of what came of it (but for the four suits of
+  playing cards, kept wherever they stand there, as a card drawn for the initiative shows one), of what it says when
+  it is no roll and of the token's name on a roll from a sheet, so nothing beside the shield passes for it (the name
+  row holds none of what came of a roll); the name rule above is the second line, for players who never look at it.
 
 ## Server roles (RBAC)
 

@@ -180,7 +180,11 @@ public class DiceRolls {
         return text == null ? null : DisplayNames.withoutEmoji(text, DiceRolls::suit);
     }
 
-    /** A playing card's suit, which a card drawn for the initiative shows ("K\u2660"): no emoji there. */
+    /**
+     * The four suits of playing cards, kept wherever they stand in what came of a roll (a part's label, a formula's
+     * text, a level), whoever wrote it: a card drawn for the initiative shows one ("K\u2660"), and none of it reaches
+     * the name row, where only the shield may stand.
+     */
     private static boolean suit(int cp) {
         return cp == 0x2660 || cp == 0x2663 || cp == 0x2665 || cp == 0x2666;
     }
