@@ -28,6 +28,7 @@ import {
   PRACTICE_PICTURES,
   practicePictures,
 } from './practice.mjs';
+import { imageFileOf } from './files.mjs';
 
 const { chromium, request } = createRequire(`${process.cwd()}/package.json`)('playwright');
 
@@ -135,7 +136,7 @@ function tidy(folder, campaignDir) {
   const ids = new Map();
   if (old) {
     const bytes = (dir, image) =>
-      createHash('sha256').update(readFileSync(join(dir, image.file))).digest('hex');
+      createHash('sha256').update(readFileSync(join(dir, imageFileOf(image)))).digest('hex');
     const before = new Map(old.images.map((image) => [bytes(campaignDir, image), image.id]));
     for (const image of fresh.images) {
       const id = before.get(bytes(folder, image));
@@ -154,12 +155,14 @@ function tidy(folder, campaignDir) {
     fresh.exportedAt = old.exportedAt;
     fresh.createdAt = old.createdAt;
   }
+  // Every file named is checked before anything is removed or written
+  fresh.images.forEach(imageFileOf);
   const json = JSON.stringify(fresh, null, 2).replace(UUID, (id) => ids.get(id) ?? id) + '\n';
   rmSync(campaignDir, { recursive: true, force: true });
   mkdirSync(join(campaignDir, 'images'), { recursive: true });
   writeFileSync(join(campaignDir, 'campaign.json'), json);
   for (const image of fresh.images) {
-    copyFileSync(join(folder, image.file), join(campaignDir, image.file.replace(UUID, (id) => ids.get(id) ?? id)));
+    copyFileSync(join(folder, imageFileOf(image)), join(campaignDir, imageFileOf(image).replace(UUID, (id) => ids.get(id) ?? id)));
   }
 }
 
