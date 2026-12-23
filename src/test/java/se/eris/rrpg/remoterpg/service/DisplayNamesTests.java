@@ -427,7 +427,9 @@ class DisplayNamesTests {
             "Coder \uD83D\uDC69\u200D\uD83D\uDCBB", "Heart \u2764\uFE0F", "Smith \u00A9",
             "\uD83C\uDD70\uD83C\uDD73\uD83C\uDD7C\uD83C\uDD78\uD83C\uDD7D",
             "Olle \u26E8", "Olle \u26C9", "Shield \uD800\uDDDB", "Bob \uD83D\uDDF8", "Bob \uD83D\uDDF9",
-            "Bob \uD83E\uDFB1", "Bob \uD800\uDD02", "Bob \u221A", "Olle \u2B1F", "Bob \u221A\u20DE", "Bob A\u20DD"})
+            "Bob \uD83E\uDFB1", "Bob \uD800\uDD02", "Bob \u221A", "Olle \u2B1F", "Bob \u221A\u20DE", "Bob A\u20DD",
+            "Olle \u2616", "Olle \u2B20", "Olle \u2B53", "Bob \u23B7", "Bob \u221B", "Bob \u2C71", "Bob \u27E4",
+            "Bob A\u0489", "Bob A\uA670"})
     void refusesEmojiInAnyonesName(String name) {
         refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "Names can't have emoji");
         refused(() -> DisplayNames.checked(name, true), HttpStatus.BAD_REQUEST, "Names can't have emoji");
@@ -486,9 +488,63 @@ class DisplayNamesTests {
             "\uA644Y\uA644TEM", "\u222BTAFF", "SY\u222BTEM", "Roo\u2020", "S\u2020aff", "Adm\u2758n", "Adm\u00A6n",
             "Adm\u258Fn", "Adm\u23B8n", "\uA7FDODERATOR", "\uA7FFODERATOR", "\u0E04\u0E54\u0E53\u0E40\u0E20",
             "\u0E23\u05E5\u0E23t\u0454\u043C", "\u13D7\u13B4\u13B7\u13A5\u13C1", "\uA34F\uA037\uA0B5\uA024\uA224",
-            "\u5342\u15EA\u722A\u4E28\u51E0"})
+            "\u5342\u15EA\u722A\u4E28\u51E0",
+            "\uA645y\uA645tem", "\u01A8y\u01A8tem", "admi\u043F", "admi\u03C0", "\uABA7\uAB84\uAB87\uAB75\uAB91",
+            "\uD801\uDCD8dmin", "R\uD801\uDCEB\uD801\uDCEBT", "\u2206DMIN", "ADMI\u220F", "ADMI\u2293", "ADMI\u1D28",
+            "ADMI\u2CA0", "\u25B3DMIN", "\u1403DMIN", "SYST\u2208M", "SYST\u220AM", "SYST\u01A9M", "Roo\u20B8",
+            "Roo\u252C", "S\u2021aff", "Adm\u2759n", "Adm\u275An", "Adm\u2595n", "Adm\u23B9n", "Adm\u3163n",
+            "R\u2687\u2687T", "R\u229B\u229BT", "R\u25D0\u25D0T", "R\uA9F0\uA9F0T", "R\u19D0\u19D0T", "R\u0F20\u0F20T",
+            "R\u0E4F\u0E4FT", "\u222ETAFF", "\uA34F\uA038\uA0B5\uA024\uA224"})
     void readsLookalikesOutsideTheTableAsTheyLook(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /** Alphabets of "fancy text" generators, each from a to z. */
+    static Stream<String> fancyAlphabets() {
+        return Stream.of(
+                "\u15E9\u15F7\u1455\u15EAE\u15B4G\u157CI\u148DK\u14AA\u15F0"
+                        + "\u144EO\u146D\u146B\u1587\u1515T\u144C\u142F\u15EF\u166DY\u1614",
+                "\u0E04\u0E52\u03C2\u0E54\u0454\u0166\uFEEE\u0452\u0E40\u05DF\u043A\u026D\u0E53"
+                        + "\u0E20\u0E4F\u05E7\u1EE3\u0433\u0E23\u0547\u0E22\u05E9\u0E2C\u05D0\u05E5\u0579",
+                "\u5342\u4E43\u531A\u15EA\u4E47\u5343\u13B6\u5344\u4E28\uFF8C\u049C\u3125\u722A"
+                        + "\u51E0\u3116\u5369\u024A\u5C3A\u4E02\u3112\u3129\u142F\u5C71\u4E42\u311A\u4E59",
+                "\u13D7\u13F0\u1348\u13B4\u13CB\u13A6\u13B6\u13C2\u13A5\u13E0\u13E6\u13DD\u13B7"
+                        + "\u13C1\u13A7\u13AE\u13A4\u13D2\u13D5\u13D6\u13EC\u13C9\u13C7\u1300\u13A9\u131A",
+                "\uA34F\uA303\uA253\uA038\uA35F\uA387\uA045\uA0C5\uA024\uA02D\uA018\uA492\uA0B5"
+                        + "\uA224\uA0A6\uA263\uA1B0\uA2EA\uA317\uA4C4\uA00E\uA0F4\uA14F\uA2BC\uA329\uA074",
+                "\uA2EB\uA0F2\uA253\uA0F8\uA47E\uA118\uA04D\uA45B\uA091\uA02D\uA017\uA492\uA052"
+                        + "\uA079\uA182\uA263\uA078\uA493\uA31A\uA4C5\uA407\uA3DD\uA150\uA1D3\uA41F\uA074",
+                "\u039BB\u1103D\u03A3FG\u0389IJK\u1102M"
+                        + "\u041F\u04E8PQ\u042F\u01A7\u01AC\u0426V\u0429XYZ",
+                "\u0414\u0411CD\u039EFGHIJ\u049CLM"
+                        + "\u0418\u0424P\u01EA\u042FS\u0393\u0426V\u0429\u0416\u0423Z",
+                "\u20B3\u0E3F\u20B5\u0110\u0246\u20A3\u20B2\u2C67\u0142J\u20AD\u2C60\u20A5"
+                        + "\u20A6\u00D8\u20B1Q\u2C64\u20B4\u20AE\u0244V\u20A9\u04FE\u024E\u2C6B",
+                "\u01DF\u026E\u0188\u0256\u025B\u0284\u0262\u0266\u0268\u029D\u04C4\u029F\u028D"
+                        + "\u057C\u0585\u0584\u0566\u0280\u0586\u0236\u028A\u028B\u0561\u04FC\u028F\u0290",
+                "\u120D\u130C\u122D\u12D5\u127F\u127B\u1297\u12D8\u130E\u130B\u1315\u1228\u1320"
+                        + "\u12AD\u12D0\u12E8\u12D2\u12EA\u1290\u1355\u1201\u1200\u1220\u1238\u1203\u130A",
+                "\u1D00\u0299\u1D04\u1D05\u1D07\uA730\u0262\u029C\u026A\u1D0A\u1D0B\u029F\u1D0D"
+                        + "\u0274\u1D0F\u1D18\u01EB\u0280\uA731\u1D1B\u1D1C\u1D20\u1D21x\u028F\u1D22",
+                "\u023A\u0180\u023C\u0111\u0247f\u01E5\u0127\u0268\u0249\uA741\u0142m"
+                        + "n\u00F8\u1D7D\uA757\u024Ds\u0167\u1D7Evwx\u024F\u01B6",
+                "\u0105\u10EA\u0188\u0256\u025B\u0284\u0260\u0267\u0131\u029D\u0199\u0196\u0271"
+                        + "\u014B\u01A1\u2118\u0566\u0F5E\u0282\u026C\u0173\u06F7\u1FF3\u04B3\u10E7\u0291",
+                "\uAA96\u1947\u1974\u1994\uAAC0\u183B\u19C1\uAADD\uA838\uA839\u16D5\uAAB6\uAA91"
+                        + "\uAA80\uAAAE\u03C1\uAA87\u1945\uD835\uDE34\uD835\uDCFD\uAA8A\uAA9C\u1B59\u194A\uAA97\u0240");
+    }
+
+    /** Each admin word written in each alphabet of the generators reads as the word. */
+    @ParameterizedTest
+    @MethodSource("fancyAlphabets")
+    void readsTheAdminWordsInEachFancyAlphabet(String alphabet) {
+        int[] letters = alphabet.codePoints().toArray();
+        assertThat(letters).hasSize(26);
+        for (String word : List.of("admin", "moderator", "root", "staff", "system")) {
+            StringBuilder written = new StringBuilder();
+            word.chars().forEach(c -> written.appendCodePoint(letters[c - 'a']));
+            assertThat(DisplayNames.looksLikeAdmin(written.toString())).as(written.toString()).isTrue();
+        }
     }
 
     @Nested

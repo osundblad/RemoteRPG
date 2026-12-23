@@ -137,13 +137,15 @@ public class DiceRolls {
     /**
      * The line with whether the person it is named after is an admin of the server now (see {@link RollDto#admin}),
      * kept with it from then on: false for a roll from a sheet, named after its token. What shows beside the shield
-     * there holds no emoji, as a name does not ({@link DisplayNames#withoutEmoji}): the roll's label, and the token's
-     * name on a roll from a sheet, so that neither passes for it.
+     * there holds no emoji, as a name does not ({@link DisplayNames#withoutEmoji}): the roll's label, what was rolled
+     * (whose parts can be named in quotes, as anything), and the token's name on a roll from a sheet, so that none
+     * passes for it.
      */
     private RollDto stamped(RollDto line) {
         String label = line.label() == null ? "" : DisplayNames.withoutEmoji(line.label());
         String name = line.namedAfterItsMaker() ? line.name() : DisplayNames.withoutEmoji(line.name());
-        return line.stamped(name.isEmpty() ? UNNAMED_TOKEN : name, label.isEmpty() ? null : label,
+        String notation = line.notation() == null ? null : DisplayNames.withoutEmoji(line.notation());
+        return line.stamped(name.isEmpty() ? UNNAMED_TOKEN : name, notation, label.isEmpty() ? null : label,
                 line.namedAfterItsMaker() && isAdmin(line.participantId()));
     }
 

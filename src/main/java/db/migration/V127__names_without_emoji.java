@@ -44,8 +44,9 @@ public class V127__names_without_emoji extends BaseJavaMigration {
      */
     private static final String PLACEHOLDER = "\u0001";
     /** The check marks and shields drawn as text, as {@code DisplayNames} had them when this migration was written. */
-    private static final Set<Integer> SHIELDS = Set.of(0x2713, 0x2714, 0x1F5F8, 0x1F5F9, 0x1FBB1, 0x10102, 0x221A,
-            0x26C9, 0x26CA, 0x26E8, 0x101DB, 0x2B1F, 0x2BC2, 0x2BC3, 0x2BC4);
+    private static final Set<Integer> SHIELDS = Set.of(0x2713, 0x2714, 0x1F5F8, 0x1F5F9, 0x1FBB1, 0x10102, 0x237B,
+            0x2C71, 0x221A, 0x221B, 0x221C, 0x26C9, 0x26CA, 0x26E8, 0x101DB, 0x2616, 0x2617, 0x2B1F, 0x2B20, 0x2BC2,
+            0x2BC3, 0x2BC4, 0x2B53, 0x2B54, 0x23B7, 0x0606, 0x0607, 0x27E4, 0x27E5);
 
     /** A user as stored, and what becomes of their name. */
     private record User(UUID id, String stored, String storedKey, boolean approvedAdmin) {
@@ -188,7 +189,7 @@ public class V127__names_without_emoji extends BaseJavaMigration {
      */
     private static boolean isEmoji(int cp) {
         return Character.isExtendedPictographic(cp) || Character.isEmojiPresentation(cp)
-                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF || cp >= 0x20DD && cp <= 0x20E4
-                || cp == 0xFE0F || SHIELDS.contains(cp);
+                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF
+                || Character.getType(cp) == Character.ENCLOSING_MARK || cp == 0xFE0F || SHIELDS.contains(cp);
     }
 }

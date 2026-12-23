@@ -144,6 +144,16 @@ class AdminMarkTests {
         assertThat(emojiToken.name()).isEqualTo("Token");
     }
 
+    /** What was rolled follows the name where a roll has no label, and its parts can be named in quotes as anything. */
+    @Test
+    void whatWasRolledLosesItsEmojiInTheLog() {
+        RollDto named = dice.roll(guest, sessionId,
+                new RollCommand("'🛡️' d20 + \"✔\" d4", false, null, false, null, null, null));
+
+        assertThat(named.notation()).isEqualTo("'' d20 + \"\" d4");
+        assertThat(keptLine(named.id()).notation()).isEqualTo(named.notation());
+    }
+
     /** A shield or a crown typed after a guest's name would pass for the one the board draws. */
     @Test
     void aGuestsNameWithAnEmojiIsRefused() {

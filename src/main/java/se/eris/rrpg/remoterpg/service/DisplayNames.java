@@ -53,25 +53,65 @@ public final class DisplayNames {
     /** Characters that look like a plain letter or digit, each with the one it reads as, from the table. */
     private static final Map<Integer, Integer> LOOKALIKES = lookalikes(LOOKALIKES_FILE);
     /**
+     * Alphabets of "fancy text", as the generators that turn plain letters into them give them, each from a to z; only
+     * the letters of the admin words are given ("-" for the rest), and only where they are no plain letter.
+     */
+    private static final List<String> FANCY_ALPHABETS = List.of(
+            // Canadian syllabics
+            "\u15E9--\u15EA-\u15B4------\u15F0\u144E---\u1587\u1515-------",
+            // Thai
+            "\u0E04--\u0E54\u0454\u0166--\u0E40---\u0E53\u0E20\u0E4F--\u0433\u0E23\u0547----\u05E5-",
+            // CJK and bopomofo
+            "\u5342--\u15EA\u4E47\u5343--\u4E28---\u722A\u51E0\u3116--\u5C3A\u4E02\u3112----\u311A-",
+            // Cherokee
+            "\u13D7--\u13B4\u13CB\u13A6--\u13A5---\u13B7\u13C1\u13A7--\u13D2\u13D5\u13D6----\u13A9-",
+            // Yi
+            "\uA34F--\uA038\uA35F\uA387--\uA024---\uA0B5\uA224\uA0A6--\uA2EA\uA317\uA4C4----\uA329-",
+            // Yi, second
+            "\uA2EB--\uA0F8\uA47E\uA118--\uA091---\uA052\uA079\uA182--\uA493\uA31A\uA4C5----\uA41F-",
+            // Greek-like
+            "\u039B---\u03A3--------\u041F\u04E8--\u042F\u01A7\u01AC------",
+            // Cyrillic-like
+            "\u0414---\u039E--------\u0418\u0424--\u042F-\u0393----\u0423-",
+            // currency
+            "\u20B3--\u0110\u0246\u20A3--\u0142---\u20A5\u20A6\u00D8--\u2C64\u20B4\u20AE----\u024E-",
+            // squiggle
+            "\u01DF--\u0256\u025B\u0284--\u0268---\u028D\u057C\u0585--\u0280\u0586\u0236----\u028F-",
+            // Ethiopic
+            "\u120D--\u12D5\u127F\u127B--\u130E---\u1320\u12AD\u12D0--\u12EA\u1290\u1355----\u1203-",
+            // small capitals
+            "\u1D00--\u1D05\u1D07\uA730--\u026A---\u1D0D\u0274\u1D0F--\u0280\uA731\u1D1B----\u028F-",
+            // struck
+            "\u023A--\u0111\u0247---\u0268-----\u00F8--\u024D-\u0167----\u024F-",
+            // mixed
+            "\u0105--\u0256\u025B\u0284--\u0131---\u0271\u014B\u01A1--\u0F5E\u0282\u026C----\u10E7-",
+            // Tai Viet
+            "\uAA96--\u1994\uAAC0\u183B--\uA838---\uAA91\uAA80\uAAAE--\u1945\uD835\uDE34\uD835\uDCFD-"
+                    + "---\uAA97-");
+    /**
      * Characters that look like letters the table cannot hold, read as those first: Unicode's confusables give
      * several letters for them (as "oo" or "rn", which looks like m), the table reads them as another letter than they
      * show, or it has none for them: circles, rings and dotted circles drawn as an o, signs and spacing marks drawn as
      * a small circle (which would go with the accents), zeros of other scripts, the letters of "fancy text" taken from
-     * other scripts and from currency, mathematical and other signs, bars drawn as an i, and the negative circled and
-     * squared capitals. Each is also looked up by its plain form (NFKD), so a halfwidth form reads as its full form.
+     * other scripts and from currency, mathematical and other signs (whole alphabets of them,
+     * {@link #FANCY_ALPHABETS}), bars drawn as an i, and the negative circled and squared capitals; each with its other
+     * case, outside Greek. Each is also looked up by its plain form (NFKD), so a halfwidth form reads as its full form.
      */
     private static final Map<Integer, String> SPELLED = spelled();
     /**
-     * The long s in its forms, and the esh and the integral sign, drawn like it: they look like an f, and the long s
+     * The long s in its forms, and the esh and the integral signs, drawn like it: they look like an f, and the long s
      * is an s, so each is read as either.
      */
-    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C, 0x1E9D, 0x0283, 0x222B);
+    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C, 0x1E9D, 0x0283, 0x222B, 0x222E, 0x2231,
+            0x2232, 0x2233);
     /**
      * Check marks and shields drawn as text, not as emoji, which pass for the shield the app draws by an admin's name
-     * (its icon is a shield with a check mark): the check marks, the square root, the shields and the pentagons.
+     * (its icon is a shield with a check mark): the check marks, the squares with one and the letter drawn as one, the
+     * roots, the shields, shogi pieces, pentagons and octagons.
      */
-    private static final Set<Integer> SHIELDS = Set.of(0x2713, 0x2714, 0x1F5F8, 0x1F5F9, 0x1FBB1, 0x10102, 0x221A,
-            0x26C9, 0x26CA, 0x26E8, 0x101DB, 0x2B1F, 0x2BC2, 0x2BC3, 0x2BC4);
+    private static final Set<Integer> SHIELDS = Set.of(0x2713, 0x2714, 0x1F5F8, 0x1F5F9, 0x1FBB1, 0x10102, 0x237B,
+            0x2C71, 0x221A, 0x221B, 0x221C, 0x26C9, 0x26CA, 0x26E8, 0x101DB, 0x2616, 0x2617, 0x2B1F, 0x2B20, 0x2BC2,
+            0x2BC3, 0x2BC4, 0x2B53, 0x2B54, 0x23B7, 0x0606, 0x0607, 0x27E4, 0x27E5);
     /** The tag that ends the tags of a flag of a region. */
     private static final int CANCEL_TAG = 0xE007F;
     /**
@@ -101,7 +141,9 @@ public final class DisplayNames {
                 0xA69A, 0xA69B, 0x0C02, 0x0C82, 0x0D02, 0x0D82, 0x0B02, 0x11302, 0x1BEA, 0x1F788, 0x1F789, 0x00B0,
                 0x2299, 0x2D59, 0x25CE, 0x25C9, 0x233E, 0x29C7, 0x29BE, 0x29BF, 0x2B56, 0x2B57, 0x2B2F, 0x25CF,
                 0x2A00, 0x2298, 0x1D13, 0x2609, 0x104C3, 0x2295, 0x2A01, 0x229A, 0x25CD, 0x2686, 0x2B24, 0x1424,
-                0x18DE, 0xA836, 0x110BB, 0x1123D, 0x1144F, 0x114C6, 0x11643, 0x1183B, 0x1C50, 0xA8D0, 0x1810}) {
+                0x18DE, 0xA836, 0x110BB, 0x1123D, 0x1144F, 0x114C6, 0x11643, 0x1183B, 0x1C50, 0xA8D0, 0x1810,
+                0xA9F0, 0xA900, 0x19D0, 0xA9D0, 0xAA50, 0xABF0, 0x1B50, 0x1BB0, 0x1C40, 0x1946, 0x0F20, 0x0E4F,
+                0x25D0, 0x25D1, 0x29BB, 0x2A37, 0x2A38, 0x2B59, 0x2687, 0x2688, 0x2689, 0x229B}) {
             spelled.put(cp, "o");
         }
         for (int cp : new int[] {0x0560, 0x11700, 0x118E3, 0xAB51, 0x20A5, 0x028D, 0xA7FD, 0xA7FF, 0x0E53, 0xA0B5,
@@ -109,20 +151,23 @@ public final class DisplayNames {
             spelled.put(cp, "m");
         }
         for (int cp : new int[] {0x0142, 0x0140, 0x01C3, 0x2D51, 0x2758, 0x00A6, 0x258F, 0x23B8, 0x0E40, 0xA024,
-                0x4E28}) {
+                0x4E28, 0x2759, 0x275A, 0x23B9, 0x2595, 0x258E, 0x258D, 0x23D0, 0x23AA, 0x23A2, 0x23A5, 0x239C,
+                0x239F, 0x3021, 0x2016, 0x2551, 0x01C1, 0x3163}) {
             spelled.put(cp, "i");
         }
         for (int cp : new int[] {0x039B, 0x15E9, 0x0245, 0x028C, 0x1431, 0xA4E5, 0xA7DA, 0x104B0, 0x2D37, 0x2227,
-                0x22C0, 0x1D27, 0x0394, 0x20B3, 0x0414, 0x0E04, 0x13D7, 0xA34F, 0x5342}) {
+                0x22C0, 0x1D27, 0x0394, 0x20B3, 0x0414, 0x0E04, 0x13D7, 0xA34F, 0x5342, 0x2206, 0x25B3, 0x1403}) {
             spelled.put(cp, "a");
         }
         for (int cp : new int[] {0x1F1A5, 0x0503, 0x2202, 0x0E54, 0x13B4, 0xA037}) {
             spelled.put(cp, "d");
         }
-        for (int cp : new int[] {0x0418, 0x0438, 0x20A6, 0x041F, 0x03A0, 0x0E20, 0x13C1, 0xA224, 0x51E0}) {
+        for (int cp : new int[] {0x0418, 0x0438, 0x20A6, 0x041F, 0x03A0, 0x03C0, 0x0E20, 0x13C1, 0xA224, 0x51E0,
+                0x220F, 0x2293, 0x1D28, 0x2CA0}) {
             spelled.put(cp, "n");
         }
-        for (int cp : new int[] {0x03A3, 0x2211, 0x20AC, 0x0454}) {
+        for (int cp : new int[] {0x03A3, 0x2211, 0x20AC, 0x0454, 0x2208, 0x220A, 0x01DD, 0x0259, 0x0258, 0x0510,
+                0x01A9}) {
             spelled.put(cp, "e");
         }
         for (int cp : new int[] {0x1515, 0x0586, 0x01A7, 0xA644, 0x00A7, 0x0E23, 0x1F10F}) {
@@ -135,6 +180,10 @@ public final class DisplayNames {
         spelled.put(0x044F, "r");
         spelled.put(0x05E5, "y");
         spelled.put(0x2020, "t");
+        spelled.put(0x2021, "t");
+        spelled.put(0x2E38, "t");
+        spelled.put(0x20B8, "t");
+        spelled.put(0x252C, "t");
         for (int letter = 0; letter < 26; letter++) {
             spelled.put(0x1F150 + letter, Character.toString('a' + letter)); // negative circled capitals
             spelled.put(0x1F170 + letter, Character.toString('a' + letter)); // negative squared capitals
@@ -142,6 +191,26 @@ public final class DisplayNames {
         spelled.put(0x019A, "t");
         spelled.put(0xA728, "te");
         spelled.put(0xA729, "te");
+        for (String alphabet : FANCY_ALPHABETS) {
+            int[] letters = alphabet.codePoints().toArray();
+            for (int letter = 0; letter < letters.length; letter++) {
+                if (letters[letter] != '-') {
+                    spelled.putIfAbsent(letters[letter], Character.toString('a' + letter));
+                }
+            }
+        }
+        // The other case of each, which looks the same but for its size outside Greek (a capital sigma looks like an
+        // E, its small letter like an o); a plain letter stays as it is (the dotless i's capital is the I)
+        for (Map.Entry<Integer, String> entry : Map.copyOf(spelled).entrySet()) {
+            int cp = entry.getKey();
+            if (Character.UnicodeScript.of(cp) != Character.UnicodeScript.GREEK) {
+                for (int other : new int[] {Character.toLowerCase(cp), Character.toUpperCase(cp)}) {
+                    if (other >= 0x80) {
+                        spelled.putIfAbsent(other, entry.getValue());
+                    }
+                }
+            }
+        }
         return Map.copyOf(spelled);
     }
 
@@ -452,8 +521,8 @@ public final class DisplayNames {
 
     private static boolean isEmoji(int cp) {
         return Character.isExtendedPictographic(cp) || Character.isEmojiPresentation(cp)
-                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF || cp >= 0x20DD && cp <= 0x20E4
-                || cp == 0xFE0F || SHIELDS.contains(cp);
+                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF
+                || Character.getType(cp) == Character.ENCLOSING_MARK || cp == 0xFE0F || SHIELDS.contains(cp);
     }
 
     /**
