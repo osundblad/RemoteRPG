@@ -101,6 +101,24 @@ class MultipartRefusalHttpTests {
         assertThat(output.getAll()).doesNotContain("MultipartException").doesNotContain("FileUploadException");
     }
 
+    /** Parts within a part, whose boundary has another length than the outer one: Tomcat reads no such upload. */
+    @Test
+    void anUploadWithAnInnerBoundaryOfAnotherLength_isRefused_withoutALineInTheLog(CapturedOutput output)
+            throws Exception {
+        String images = "/api/sessions/" + newCampaign() + "/images";
+        String body = "--outer\r\nContent-Disposition: form-data; name=\"file\"\r\n"
+                + "Content-Type: multipart/mixed; boundary=another-length\r\n\r\n--another-length--\r\n--outer--\r\n";
+
+        HttpResponse<String> refused = browser.send(browser.request(images)
+                        .header("Content-Type", "multipart/form-data; boundary=outer")
+                        .header("X-XSRF-TOKEN", browser.xsrf())
+                        .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(refused.statusCode()).isEqualTo(400);
+        assertThat(output.getAll()).doesNotContain("IllegalBoundaryException").doesNotContain("Servlet.service()");
+    }
+
     /** Creates a campaign, logged in as its game master, and returns its id (and keeps its join code). */
     private String newCampaign() throws Exception {
         HttpResponse<String> created = browser.post("/api/sessions",

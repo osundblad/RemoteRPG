@@ -37,7 +37,8 @@ public final class ServerFault {
     private static boolean sent(Throwable cause) {
         return switch (cause) {
             case BadRequestException _, EOFException _, CharConversionException _, CharacterCodingException _,
-                 MultipartStream.MalformedStreamException _, InvalidContentTypeException _ -> true;
+                 MultipartStream.MalformedStreamException _, MultipartStream.IllegalBoundaryException _,
+                 InvalidContentTypeException _ -> true;
             // Tomcat's own findings (no boundary, too many parts); a failure to write a part to disk has a cause
             case FileUploadException upload -> upload.getCause() == null;
             default -> false;

@@ -46,12 +46,23 @@ class SignInStartLogTests {
         assertThat(output.getAll()).doesNotContain(sent).doesNotContain("Authorization Request failed");
     }
 
+    /** Spring puts the action in the address Google sends back to: too long for a header, if it were let. */
+    @Test
+    void aLongActionLeavesNoLine_andGoesNowhere(CapturedOutput output) throws Exception {
+        HttpResponse<String> started = new HttpTestClient(port)
+                .get("/oauth2/authorization/google?action=" + "+".repeat(3000));
+
+        assertThat(started.statusCode()).isEqualTo(302);
+        assertThat(started.headers().firstValue("Location").orElseThrow()).contains("/login/oauth2/code/google");
+        assertThat(output.getAll()).doesNotContain("HeadersTooLargeException").doesNotContain("Error processing");
+    }
+
     @Test
     void aSignInStillStarts() throws Exception {
         HttpResponse<String> started = new HttpTestClient(port).get("/oauth2/authorization/google");
 
         assertThat(started.statusCode()).isEqualTo(302);
         assertThat(started.headers().firstValue("Location").orElseThrow())
-                .startsWith("https://accounts.google.com/");
+                .startsWith("https://accounts.google.com/").contains("/login/oauth2/code/google");
     }
 }

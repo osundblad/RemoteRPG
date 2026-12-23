@@ -46,7 +46,8 @@ class MalformedHandshakeHttpTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Origin: http://[zz]", "Sec-WebSocket-Extensions: ;"})
+    @ValueSource(strings = {"Origin: http://[zz]", "Sec-WebSocket-Extensions: ;",
+            "Origin: http://localhost:99999999999", "Origin: http://localhost:{sent-by-a-guest}"})
     void aHeaderThatCannotBeReadIsRefused(String header, CapturedOutput output) throws Exception {
         assertThat(handshake(header)).startsWith("HTTP/1.1 400");
         assertThat(output.getAll()).doesNotContain("HandshakeFailureException").doesNotContain("Servlet.service()");

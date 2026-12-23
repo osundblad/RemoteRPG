@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.apache.tomcat.util.http.fileupload.impl.IOFileUploadException;
+import org.apache.tomcat.util.http.fileupload.impl.SizeLimitExceededException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,8 +56,8 @@ class RefusedRequestsUnloggedTests {
                 Arguments.of(400, new InvalidParameterException(SENT)),
                 Arguments.of(413, new InvalidParameterException(SENT, 413)),
                 Arguments.of(400, new MultipartException(SENT)),
-                Arguments.of(400, new HandshakeFailureException(SENT, new IllegalArgumentException(SENT))),
-                Arguments.of(413, new MaxUploadSizeExceededException(1)));
+                Arguments.of(413, new MaxUploadSizeExceededException(1)),
+                Arguments.of(413, new MaxUploadSizeExceededException(1, new SizeLimitExceededException(SENT, 2, 1))));
     }
 
     @ParameterizedTest
@@ -93,11 +94,32 @@ class RefusedRequestsUnloggedTests {
                 new MockHttpServletResponse(), null, new InvalidParameterException(full))).isNull();
     }
 
+    /** Whatever the exception is: the headers are fine, or there are none. */
     @Test
     void aHandshakeTheServerFailedIsNotTakenForARefusal() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Origin", "https://rpg.example.com:8443");
+        request.addHeader("Sec-WebSocket-Extensions", "permessage-deflate; client_max_window_bits");
+        for (Exception cause : List.of(new IllegalStateException(), new IllegalArgumentException(),
+                new IndexOutOfBoundsException(), new IOException())) {
+            HandshakeFailureException failed = new HandshakeFailureException("failed", cause);
+
+            assertThat(new RefusedRequestsUnlogged().resolveException(request, new MockHttpServletResponse(), null,
+                    failed)).isNull();
+            assertThat(new RefusedRequestsUnlogged().resolveException(new MockHttpServletRequest(),
+                    new MockHttpServletResponse(), null, failed)).isNull();
+        }
+    }
+
+    /** Spring takes any failure whose text speaks of a size for an upload past the limit. */
+    @Test
+    void anUploadTooLargeForTheServersDiskIsNotTakenForOnePastTheLimit() {
+        MaxUploadSizeExceededException disk = new MaxUploadSizeExceededException(-1,
+                new IOFileUploadException("Processing of multipart/form-data request failed",
+                        new IOException("File too large")));
+
         assertThat(new RefusedRequestsUnlogged().resolveException(new MockHttpServletRequest(),
-                new MockHttpServletResponse(), null, new HandshakeFailureException("failed", new IOException())))
-                .isNull();
+                new MockHttpServletResponse(), null, disk)).isNull();
     }
 
     static Stream<Arguments> failures() {

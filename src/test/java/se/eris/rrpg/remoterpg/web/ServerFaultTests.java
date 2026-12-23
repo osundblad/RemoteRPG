@@ -39,6 +39,8 @@ class ServerFaultTests {
                 upload(new IllegalArgumentException("Invalid content disposition format")),
                 parts(new MultipartStream.MalformedStreamException("Stream ended unexpectedly")),
                 parts(new EOFException()),
+                upload(new FileUploadException("The length of a boundary token cannot be changed",
+                        new MultipartStream.IllegalBoundaryException())),
                 parts(new ClientAbortException(new SocketTimeoutException())),
                 new InvalidParameterException("Invalid chunk"),
                 new InvalidParameterException("Not decoded", new MalformedInputException(1)));
