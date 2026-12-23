@@ -55,7 +55,7 @@ import { Icon } from '../ui/icon';
           Tools on the board: {{ names() }}
           <span class="change">Change</span>
         </summary>
-        <p class="hint keeps">Each game keeps its own; change it on its Campaign page.</p>
+        <p class="hint keeps">Each campaign keeps its own; change it on its Campaign page.</p>
         <ng-container *ngTemplateOutlet="list" />
       </details>
     } @else {

@@ -54,6 +54,17 @@ describe('AuthApiService', () => {
     expect(request.request.params.get('asPlayer')).toBe('true');
   });
 
+  it('deletes the campaign of a login, told first what goes with it', () => {
+    const { api, http } = setup();
+
+    api.campaignDeletion('p 1').subscribe();
+    const asked = http.expectOne('/api/me/logins/p%201/campaign/deletion');
+    expect(asked.request.method).toBe('GET');
+
+    api.deleteCampaign('p 1').subscribe();
+    expect(http.expectOne('/api/me/logins/p%201/campaign').request.method).toBe('DELETE');
+  });
+
   it('asks for a new rejoin key with a POST, as it voids the one before', () => {
     const { api, http } = setup();
 

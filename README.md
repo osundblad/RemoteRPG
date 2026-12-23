@@ -612,27 +612,28 @@ A single campaign can also be saved, from the **Campaign** page (**Files**): **D
 `.rrpg.zip` holding a `campaign.json` (settings, maps, tokens, walls, drawings, notes and fog of war) and every image
 as a file. **Import as new campaign** turns such a file (up to 100 MB) into a new campaign on this or another server,
 with you as its game master; players join it with its new invitation code. Participants are not exported, so PC tokens come
-back unassigned. Admins find the same on the **Game sessions** page, for every campaign: **Download** on its row, and
-**Import campaign**. The home page's **Game Master tools** make a new campaign from a file too (**Create from file...**):
+back unassigned. Admins find the same on the **All campaigns** page, for every campaign: **Download** on its row, and
+**Import campaign**. A campaign's owner also downloads it, and deletes it, from its **...** on the home page. The home
+page's **Game Master tools** make a new campaign from a file too (**Create from file...**):
 a campaign file, or a Universal VTT map (`.dd2vtt`, `.df2vtt`, `.uvtt`, or a ZIP holding one), which becomes its first
 map with its walls, doors and lights.
 
 **Switch**, to the left of a campaign's **Download** button, switches you to that campaign as its game master (it is
 grayed out for the campaign you are in).
 
-Who sees which campaigns here depends on the sign-in gate. With it on, an admin or superadmin sees every
-campaign on the server and can delete it, manage its images and give it to another owner by double-clicking (or pressing F2 on) its owner (an approved
-user, by email). Switching to a campaign and downloading it are for its owner and superadmins only: the buttons show where
-you may use them. Any other game master sees only their own campaign here, to switch to it, manage its images or delete it; its
-download and the import are on their Campaign page (an approved user can import, as they can create a campaign).
+The page is for admins and superadmins, who sign in, so only with the sign-in gate on. They see every campaign on the
+server and can delete it, manage its images and give it to another owner by double-clicking (or pressing F2 on) its
+owner (an approved user, by email). Switching to a campaign and downloading it are for its owner and superadmins only: the buttons show where
+you may use them. Any other game master manages their campaigns from the home page (download, delete) and each one's
+Campaign page (its images, the download and the import; an approved user can import, as they can create a campaign).
 
-Admins and superadmins need not be in any campaign to use this page: the home page links to it (**Game sessions**)
-once they are signed in. With the gate on, they also have a **Users** page (linked from the home page and the Game
-sessions page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make
+Admins and superadmins need not be in any campaign to use this page: the home page links to it (**All campaigns**)
+once they are signed in. With the gate on, they also have a **Users** page (linked from the home page and the All
+campaigns page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make
 and unmake admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account.
 
-With the gate off nobody signs in, so every game master manages every campaign: only run a server without the gate
-for people you trust.
+With the gate off nobody signs in, so anyone may create campaigns, and every game master of a campaign may delete it:
+only run a server without the gate for people you trust.
 ## Tests
 
 ```bash

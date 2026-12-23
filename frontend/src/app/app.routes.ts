@@ -40,8 +40,8 @@ async function isAdmin(auth: AuthService): Promise<boolean> {
 }
 
 /**
- * The Game sessions page: for a GM (who manages their own campaign there), or for a signed-in admin,
- * who manages every campaign without being in one (see AccessControl.md).
+ * A campaign's Pictures page: for its GM, or for a signed-in admin, who manages every campaign without being in one
+ * (see AccessControl.md).
  */
 export const requireGmOrAdmin: CanActivateFn = async () => {
   const store = inject(BoardStore);
@@ -55,8 +55,8 @@ export const requireGmOrAdmin: CanActivateFn = async () => {
 };
 
 /**
- * The users page: for a signed-in admin, whether in a campaign or not (the server lets only admins see
- * the users). Anyone else goes back to the board, or home when in no campaign.
+ * The All campaigns and Users pages: for a signed-in admin, whether in a campaign or not (the server lets only admins
+ * see the users, and every campaign). Anyone else goes back to the board, or home when in no campaign.
  */
 export const requireAdmin: CanActivateFn = async () => {
   const store = inject(BoardStore);
@@ -96,7 +96,7 @@ export const routes: Routes = [
   {
     path: 'admin',
     loadComponent: () => import('./pages/admin-page').then((m) => m.AdminPage),
-    canActivate: [requireGmOrAdmin],
+    canActivate: [requireAdmin],
   },
   // A campaign's pictures, for its GM or an admin (who need not be in it); another campaign is another page.
   {

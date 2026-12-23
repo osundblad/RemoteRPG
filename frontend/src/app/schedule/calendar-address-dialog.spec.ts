@@ -55,7 +55,7 @@ describe('CalendarAddressDialog', () => {
 
     const address = `${location.origin}/api/calendar.ics?key=k1`;
     expect(page.root.querySelector<HTMLInputElement>('input[name=address]')!.value).toBe(address);
-    expect(page.text()).toContain("This game's sessions, kept up to date in your calendar.");
+    expect(page.text()).toContain("This campaign's sessions, kept up to date in your calendar.");
     const links = [...page.root.querySelectorAll<HTMLAnchorElement>('.subscribe a')];
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
       [
@@ -66,7 +66,7 @@ describe('CalendarAddressDialog', () => {
       ['Add to Apple Calendar or Outlook', address.replace(/^https?:\/\//, 'webcal://')],
     ]);
     expect(page.text()).toContain(
-      "Personal to you: it shows the game's name, times and notes. Don't post it",
+      "Personal to you: it shows the campaign's name, times and notes. Don't post it",
     );
     expect(page.root.querySelector('.checked')?.textContent).toBe('No calendar has used it yet.');
   });
@@ -97,8 +97,8 @@ describe('CalendarAddressDialog', () => {
   it("shows a signed-in user's own address, and makes a new one after asking", async () => {
     const myNewFeed = vi.fn(() => of(feed({ path: '/api/calendar.ics?key=k2', kind: 'ACCOUNT' })));
     const page = await create({ myFeed: () => of(feed({ kind: 'ACCOUNT' })), myNewFeed }, null);
-    expect(page.text()).toContain("All your games' sessions");
-    expect(page.text()).toContain("it shows your games' names, times and notes");
+    expect(page.text()).toContain("All your campaigns' sessions");
+    expect(page.text()).toContain("it shows your campaigns' names, times and notes");
 
     page.button('Make a new address...')!.click();
     page.fixture.detectChanges();

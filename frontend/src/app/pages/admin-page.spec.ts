@@ -8,9 +8,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
 import { BoardStore } from '../core/board.store';
-import { AdminSession, AuthStatus, SessionInfo } from '../core/models';
+import { AdminSession, AuthStatus, CampaignDeletionPreview, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { chooseFile } from '../../testing/dom-helpers';
+import { NoticeService } from '../ui/notices';
 import { AdminPage } from './admin-page';
 
 const campaign: AdminSession = {
@@ -46,7 +47,12 @@ const importedInfo: SessionInfo = {
 
 async function render(
   campaigns: AdminSession[] = [campaign],
-  authStatus: AuthStatus | Error = { loginRequired: false, canHost: true, email: null },
+  authStatus: AuthStatus | Error = {
+    loginRequired: true,
+    canHost: true,
+    email: 'a@b.c',
+    role: 'ADMIN',
+  },
 ) {
   const importSession = vi.fn(() => of(importedInfo));
   const joinSession = vi.fn(() => of(importedInfo));
@@ -54,6 +60,9 @@ async function render(
   const remember = vi.fn();
   const forgetSession = vi.fn();
   const deleteAdminSession = vi.fn(() => of(void 0));
+  const sessionDeletion = vi.fn((id: string): Observable<CampaignDeletionPreview> =>
+    of({ name: campaigns.find((c) => c.id === id)!.name, others: [], nextSession: null }),
+  );
   const setCampaignOwner = vi.fn((): Observable<void> => of(void 0));
   const adminSessions = vi.fn(() => of(campaigns));
   const adminEnter = vi.fn((sessionId: string) => of({ ...importedInfo, sessionId }));
@@ -75,6 +84,7 @@ async function render(
         authStatus: () =>
           authStatus instanceof Error ? throwError(() => authStatus) : of(authStatus),
         deleteAdminSession,
+        sessionDeletion,
         setCampaignOwner,
         adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
         exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
@@ -95,6 +105,7 @@ async function render(
     fixture,
     root: fixture.nativeElement as HTMLElement,
     deleteAdminSession,
+    sessionDeletion,
     setCampaignOwner,
     adminSessions,
     adminEnter,
@@ -130,66 +141,12 @@ describe('AdminPage', () => {
   const importButton = (root: HTMLElement) =>
     [...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Import campaign'));
 
-  it('shows every campaign and import to an admin, and to every GM without the sign-in gate', async () => {
-    const open = await render();
-    expect(importButton(open.root)).toBeDefined();
-    expect(open.root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
-    TestBed.resetTestingModule();
-
-    const admin = await render([campaign], {
-      loginRequired: true,
-      canHost: true,
-      email: 'a@b.c',
-      role: 'ADMIN',
-    });
-    expect(importButton(admin.root)).toBeDefined();
-    expect(admin.root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
-  });
-
-  it("sends a GM who is no admin to the Campaign page for their campaign's files", async () => {
-    const { root } = await render([currentCampaign], {
-      loginRequired: true,
-      canHost: true,
-      email: 'a@b.c',
-      role: 'USER',
-    });
-
-    expect(importButton(root)).toBeUndefined();
-    expect(root.querySelector('a.export')).toBeNull();
-    expect(root.textContent).toContain(
-      'Your campaign: switch to it, manage its pictures or delete it. Its files, to download or import, are on the Campaign page.',
-    );
-  });
-
   it('lets an admin import and download every campaign', async () => {
-    const { root } = await render([campaign], {
-      loginRequired: true,
-      canHost: true,
-      email: 'a@b.c',
-      role: 'ADMIN',
-    });
+    const { root } = await render();
 
+    expect(root.querySelector('h1')?.textContent).toBe('All campaigns');
     expect(importButton(root)).toBeDefined();
     expect(root.querySelector('a.export')).not.toBeNull();
-  });
-
-  it('offers everything while the server cannot say who the caller is: it refuses what they may not', async () => {
-    const { root } = await render([campaign], new Error('offline'));
-
-    expect(importButton(root)).toBeDefined();
-    expect(root.querySelector('a.export')).not.toBeNull();
-    expect(root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
-  });
-
-  it('offers no import to a GM who is not an approved user', async () => {
-    const { root } = await render([currentCampaign], {
-      loginRequired: true,
-      canHost: false,
-      email: null,
-    });
-
-    expect(importButton(root)).toBeUndefined();
-    expect(root.textContent).toContain('Your campaign: switch to it');
   });
 
   it('shows the owners, and lets a signed-in admin give a campaign to another', async () => {
@@ -333,24 +290,6 @@ describe('AdminPage', () => {
     expect(resize()).toBe(false);
   });
 
-  it('shows no owners without the sign-in gate', async () => {
-    const { root } = await render();
-
-    expect(root.querySelector('thead')?.textContent).not.toContain('Owner');
-  });
-
-  it('shows a game master who is no admin no owner column: the campaign is theirs', async () => {
-    const { root } = await render([{ ...campaign, ownerEmail: 'ulla@example.com' }], {
-      loginRequired: true,
-      canHost: true,
-      email: 'ulla@example.com',
-      role: 'USER',
-    });
-
-    expect(root.querySelector('thead')?.textContent).not.toContain('Owner');
-    expect(root.querySelector('tbody')?.textContent).not.toContain('ulla@example.com');
-  });
-
   it('says in words what each campaign button does', async () => {
     const { root } = await render();
     const text = (label: string) =>
@@ -424,10 +363,11 @@ describe('AdminPage', () => {
     const notice = () => root.querySelector('p.banner[role="status"]');
     const deleteRow = async (name: string) => {
       (root.querySelector(`button[aria-label="Delete ${name}"]`) as HTMLButtonElement).click();
+      await fixture.whenStable();
       fixture.detectChanges();
       (
         [...root.querySelectorAll('button')].find(
-          (button) => button.textContent?.trim() === 'Delete session',
+          (button) => button.textContent?.trim() === 'Delete campaign',
         ) as HTMLButtonElement
       ).click();
       await fixture.whenStable();
@@ -481,7 +421,7 @@ describe('AdminPage', () => {
     ).toBe('1 picture');
   });
 
-  it('marks the current campaign and warns that deleting it removes the GM from the game', async () => {
+  it('marks the current campaign and warns that deleting it leads back to the home page', async () => {
     const { fixture, root } = await render([currentCampaign, campaign]);
     const currentRow = [...root.querySelectorAll('tbody tr')].find((row) =>
       row.textContent?.includes('Current campaign'),
@@ -492,25 +432,24 @@ describe('AdminPage', () => {
     (
       currentRow.querySelector('button[aria-label="Delete Current campaign"]') as HTMLButtonElement
     ).click();
+    await fixture.whenStable();
     fixture.detectChanges();
 
     const dialog = root.querySelector('[role="dialog"]') as HTMLElement;
-    expect(dialog.textContent).toContain('This is your current campaign.');
-    expect(dialog.textContent).toContain(
-      'remove you from the game and return you to the home page',
-    );
+    expect(dialog.querySelector('.current')?.textContent).toContain('back to the home page');
   });
 
   it('requires confirmation before deleting and removes the deleted row', async () => {
     const { fixture, root, deleteAdminSession } = await render();
 
     (root.querySelector('button[aria-label="Delete The Lost Mine"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('[role="dialog"]')?.textContent).toContain('The Lost Mine');
 
     (
       [...root.querySelectorAll('button')].find(
-        (button) => button.textContent?.trim() === 'Delete session',
+        (button) => button.textContent?.trim() === 'Delete campaign',
       ) as HTMLButtonElement
     ).click();
     await fixture.whenStable();
@@ -518,6 +457,52 @@ describe('AdminPage', () => {
 
     expect(deleteAdminSession).toHaveBeenCalledWith('session-2');
     expect(root.textContent).not.toContain('The Lost Mine');
+    expect(
+      TestBed.inject(NoticeService)
+        .notices()
+        .map((n) => n.text),
+    ).toEqual(['The Lost Mine was deleted.']);
+  });
+
+  it('asks an admin to type the word when people are in the campaign, and offers a copy only of one they may open', async () => {
+    const mine = { ...campaign, id: 'session-3', name: 'Mine' };
+    const { fixture, root, sessionDeletion } = await render([
+      { ...campaign, canOpen: false },
+      mine,
+    ]);
+    sessionDeletion.mockReturnValue(
+      of({ name: 'X', others: [{ name: 'Pat', onBoard: false }], nextSession: null }),
+    );
+    const open = async (name: string) => {
+      (root.querySelector(`button[aria-label="Delete ${name}"]`) as HTMLButtonElement).click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return root.querySelector('[role="dialog"]') as HTMLElement;
+    };
+
+    const theirs = await open('The Lost Mine');
+    expect(theirs.querySelector('input[name="confirmDelete"]')).not.toBeNull();
+    expect(theirs.querySelector('a[download]')).toBeNull();
+    (theirs.querySelector('app-modal-actions button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
+
+    expect((await open('Mine')).querySelector('a[download]')?.getAttribute('href')).toBe(
+      '/export/session-3',
+    );
+  });
+
+  it('says in the dialog why what goes with a campaign could not be told', async () => {
+    const { fixture, root, sessionDeletion } = await render();
+    sessionDeletion.mockReturnValue(throwError(() => new Error('offline')));
+
+    (root.querySelector('button[aria-label="Delete The Lost Mine"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.querySelector('[role="dialog"] .problem')?.textContent).toContain(
+      'Could not ask the server.',
+    );
   });
 
   it("gives the server's reason when a campaign cannot be deleted", async () => {
@@ -529,10 +514,11 @@ describe('AdminPage', () => {
     );
 
     (root.querySelector('button[aria-label="Delete The Lost Mine"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
     fixture.detectChanges();
     (
       [...root.querySelectorAll('button')].find(
-        (button) => button.textContent?.trim() === 'Delete session',
+        (button) => button.textContent?.trim() === 'Delete campaign',
       ) as HTMLButtonElement
     ).click();
     await fixture.whenStable();

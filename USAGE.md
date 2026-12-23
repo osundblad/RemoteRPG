@@ -30,14 +30,14 @@ New here? Pick your path. Each step links to the part of the reference below tha
 
    ![A player's board: their PC selected on the map, its row in PCs/NPCs, and a roll in the Dice section](help/player-board.jpg)
 
-5. To come back later, press **Enter game** under **Your games** on the front page. ([Rejoining](#rejoining))
+5. To come back later, press **Enter** under **Your campaigns** on the front page. ([Rejoining](#rejoining))
 
 ### I'm a Game Master
 
 1. **Create a game.** On the front page, open **Game Master tools**, type a campaign name under **Create a new
-   game** and press **Create game as Game Master**. ([Playing](#playing))
+   campaign** and press **Create campaign as Game Master**. ([Playing](#playing))
 
-   ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
+   ![Game Master tools open on the front page, with a campaign name typed under Create a new campaign](help/gm-tools.jpg)
 
 2. **Put a map on the board.** Under **Background** in the **Map** section (the card's **Open the Map section** takes
    you there), **Upload...** takes a picture, or a DD2VTT or RemoteRPG map file to get its walls and doors too;
@@ -80,8 +80,8 @@ with pictures, follow the [step-by-step guides](#/guide).
 ## Playing
 
 1. The GM opens the site, opens **Game Master tools** (**Open tools**, at the bottom of the front page; the front
-   page remembers it open), enters a campaign name under **Create a new game** and clicks **Create game as Game
-   Master**. Where the server asks GMs to sign in (as public servers do), the GM signs in there first and plays under
+   page remembers it open), enters a campaign name under **Create a new campaign** and clicks **Create campaign
+   as Game Master**. Where the server asks GMs to sign in (as public servers do), the GM signs in there first and plays under
    their display name; otherwise they also type the name they play under. Renaming the campaign later, its picture,
    its files and the admins' tools are under [Campaign settings](#campaign-settings-gm).
 2. The GM sends the **invite link** (**People** in the top bar, then **Copy invite link**) or the 8-character
@@ -90,9 +90,9 @@ with pictures, follow the [step-by-step guides](#/guide).
    (signed-in players join under their display name, which they can change in the menu with their name at the top
    right of the front page), and press **Join game**. The page the link opens names the campaign they are invited
    to, or says the link no longer works when the GM has made a new code since.
-   Afterwards the game is under **Your games** on the front page, with its picture and its Game Master: **Enter
-   game** goes back in, in any tab (each tab can be in a different game). A signed-in user finds there the games
-   they are in on any device too.
+   Afterwards the campaign is under **Your campaigns** on the front page, with its picture and its Game Master:
+   **Enter** goes back in, in any tab (each tab can be in a different campaign). A signed-in user finds there the
+   campaigns they are in on any device too.
 4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Tokens). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token. A player controls
    the character, so giving one of its tokens to a player (or to nobody) gives them its copies on the other maps too.
@@ -186,7 +186,7 @@ top right of the help tab closes it, and the browser shows the game again (shoul
 the game is in the tab you came from). Opened from the home page, the help leads back **Home** instead. Below about 1100
 pixels of width the GM's **Tables** and **Campaign** and everybody's **Help** show only their icons (hover one for its
 name).
-Your name at the right end of the top bar opens a menu with what is seldom needed during play: **Game sessions** (GM),
+Your name at the right end of the top bar opens a menu with what is seldom needed during play: **All campaigns** (admins),
 **Settings**, **About** (who made RemoteRPG and what it is made with, in a dialog over the board) and, apart from them,
 **Leave campaign**. The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
@@ -1452,11 +1452,11 @@ follows an admin's name on their lines in the dice log, and when an admin joins 
 - In a campaign made without signing in nobody owns it, and every GM can do all of this.
 
 A changed role takes effect at once: the person's board reconnects in the new role. A GM can also enter the campaign
-**as a player** from the home page (**Enter as a player** under **Your games**): then the server gives them only a
+**as a player** from the home page (**Enter as a player** under **Your campaigns**): then the server gives them only a
 player's rights, and **Back to GM** in the top bar returns.
 
 To sign in, press **Sign in** beside **Help** at the top right of the home page and pick Google, Discord or Telegram
-(whichever the server offers). Players sign in too, to find their games under **Your games** on every device;
+(whichever the server offers). Players sign in too, to find their campaigns under **Your campaigns** on every device;
 running games of your own waits for an admin's approval. Once signed in, that button shows your name and opens a menu
 (arrow keys move in it, Escape closes it): **Settings**, **Change your name...**, **Your calendar address...**,
 **Also sign in with** another way the server offers, **Sign out** and **Delete account...**. A name has 1-50 characters
@@ -1487,7 +1487,7 @@ will be down or new terms of use. **Take down**, or saving it empty, removes it.
 
 ### Planning sessions
 
-The next session shows on the game's row of the home page, and at the top of the **People** box on the board, for
+The next session shows on the campaign's row of the home page, and at the top of the **People** box on the board, for
 everybody in the game. It is in your own time zone, on a 24-hour clock ("Today, 19:00", "Fri 20 Dec, 19:00"), with the
 game's clock beside it when yours shows another time ("Fri 20 Dec, 18:00 your time (19:00 Stockholm)"), and says "On now,
 until 22:00" while it is on. With it come the GM's note, who can't make it, the sessions planned after it, a moved
@@ -1496,7 +1496,7 @@ session's old day ("· moved from Thu 19 Dec") and a canceled session, until its
 **Players:** **Can't make it** tells the GMs (they see it at once), and the game's Discord channel if it has one.
 **I can after all** takes it back.
 
-**GMs:** **Plan next session** opens the plan dialog, on the home page too, without entering the game. It suggests the
+**GMs:** **Plan next session** opens the plan dialog, on the home page too, without entering the campaign. It suggests the
 last session's weekday and time a week later (or the gap between the last two). Choose the date, the start, the length
 and a note for the players, and press **Save**.
 
@@ -1517,8 +1517,8 @@ Any GM of the game can plan, at most 20 sessions ahead and up to two years ahead
 
 **Add to calendar**, under the next session, subscribes your calendar to your own calendar address, which keeps it up
 to date: new sessions come in, moved ones move, and canceled ones stay, as "Canceled: …", until their time. Signed in,
-it has all your games, those you run too; as a guest, or on a device where you are in the game without signing in, it
-has the one game.
+it has all your campaigns, those you run too; as a guest, or on a device where you are in the game without signing in, it
+has the one campaign.
 
 - **Add to Google Calendar** opens Google Calendar, which asks to add it.
 - **Add to Apple Calendar or Outlook** opens your calendar app, which asks to subscribe.
@@ -2002,6 +2002,18 @@ carries), and its creatures and table projects. Each user's own preferences are 
 The GM can rename the campaign later: double-click its name at the top of the board, or change it under
 the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
 
+### Deleting a campaign
+
+The **...** beside **Enter** under **Your campaigns** on the front page has **Download campaign**, which saves everything in
+the campaign as one file, and **Delete campaign...**. Only the campaign's owner has it (in a campaign nobody owns, every
+GM): another GM of it asks the owner, whom the row names.
+
+Deleting takes everything in the campaign from everybody in it, for good: maps, PCs and NPCs with their sheets, pictures,
+notes, handouts, logs and planned sessions. The dialog says first who else is in it, who of them is on the board now and
+which session goes with it, and has **Download campaign first**. With anybody else in the campaign, type **delete** to
+confirm; one that only you are in needs just the button. Whoever is on its board is told that it has been deleted. To let
+the group play on without you, give the campaign to another GM instead (**Make owner** under **People**).
+
 ### Game System and campaign files
 
 The campaign's files are under **Files** on that page: **Download System** / **Upload System** (under **Game System**)
@@ -2018,7 +2030,7 @@ puts it away. **Download System** opens a Save dialog to pick the folder and the
 
 ### Picture
 
-The campaign's **Picture**, also on the Campaign page, is shown with it under **Your games** on the front page of
+The campaign's **Picture**, also on the Campaign page, is shown with it under **Your campaigns** on the front page of
 everybody in it: **Use the picture of a map** picks one of its maps' pictures, and **Or another picture** uploads
 one, or takes one of the campaign's or the image library's; the trash can takes it away. Players see it even when
 it is the picture of a map they have not been shown. Without one, the campaign shows a die.
@@ -2028,7 +2040,7 @@ it is the picture of a map they have not been shown. Without one, the campaign s
 Every picture the campaign has uploaded stays with it until it is deleted, also when nothing shows it any more. The
 **Pictures** row under **Files** on the Campaign page says how many there are, how many are unused and how much room
 they take, and **Manage pictures** opens them on a page of their own (also from the **Pictures** column of
-**Game sessions**). **Campaign** at the top leads back.
+**All campaigns**, for admins). **Campaign** at the top leads back.
 
 The page has a tab for each kind (**Backgrounds**, **Tokens**, **Objects**, **Floors**, **Handouts**), each with how
 many it has; it opens on the kind shown last. The pictures are shown as cards in their folders (click a folder to open
@@ -2109,11 +2121,12 @@ section lists who is which. Rolls are not posted.
 
 ### Admin tools (admin)
 
-Admins also find **Manage users** and **Game sessions** in the Game Master tools. Admins also find every campaign's
-download, and the import, on the **Game sessions** page.
+Admins also find **Manage users** and **All campaigns** in the Game Master tools. The **All campaigns** page lists every
+campaign on the server, to download, delete (it asks as for [a campaign of your own](#deleting-a-campaign)) or give to
+another owner, and imports campaign files.
 
 A campaign's **Pictures** column there tells how many pictures it has, and leads to its Pictures page (see
-[The campaign's pictures](#the-campaigns-pictures)), back to **Game sessions**. A campaign keeps a file once, however
+[The campaign's pictures](#the-campaigns-pictures)), back to **All campaigns**. A campaign keeps a file once, however
 often it is uploaded: the same file uploaded again under its name is the picture it has, and under another name (or as
 another kind) it is another picture showing the same file. Deleting a picture deletes its file with the last picture
 that shows it.

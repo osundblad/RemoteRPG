@@ -229,6 +229,7 @@ async function setup(api: object = {}, map: object = {}, me: SessionInfo = gm) {
     providers: [
       { provide: BoardSocketService, useValue: socket },
       ...provideApi({
+        authStatus: () => of({ loginRequired: false, canHost: true, email: null }),
         board: () => of({ ...snapshot, maps: [{ ...snapshot.maps[0], ...map }] }),
         ...api,
       }),

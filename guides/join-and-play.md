@@ -16,7 +16,7 @@ From your Game Master's link to your first roll, in a minute.
    ![A player's board: their PC selected on the map, its row in PCs/NPCs, and a roll in Dice](help/player-board.jpg)
 
 4. **Take your turn.** In a fight, the board says **Your turn**. Press **End turn** when you are done.
-5. **Come back next time.** Press **Enter game** under **Your games** on the front page.
+5. **Come back next time.** Press **Enter** under **Your campaigns** on the front page.
 6. **More you can do**, when you like:
    - The hand in the top bar asks for the word. The card with an X asks to skip or pause something, and nobody sees who
      asked.

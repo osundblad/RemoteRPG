@@ -66,6 +66,7 @@ import { TableCommands } from '../core/commands/table-commands';
 import { TokenCommands } from '../core/commands/token-commands';
 import { WallCommands } from '../core/commands/wall-commands';
 import { ImportableToken, MapInfo, NO_SIGNALS, Participant, Token } from '../core/models';
+import { AuthService } from '../core/auth.service';
 import { SettingsService } from '../core/settings.service';
 import { PanelResizer } from '../ui/panel-resizer';
 import { BoardActions } from './board/board-actions';
@@ -182,6 +183,7 @@ interface SheetSource {
       [sessionName]="store.board()?.sessionName ?? store.me()?.sessionName ?? ''"
       [displayName]="store.me()?.displayName ?? ''"
       [isGm]="store.isGm()"
+      [serverAdmin]="auth.isAdmin()"
       [participants]="store.board()?.participants ?? []"
       [selfId]="store.me()?.participantId ?? null"
       [signals]="store.board()?.signals ?? noSignals"
@@ -756,6 +758,7 @@ export class BoardPage implements BoardView {
   protected readonly tokenCommands = inject(TokenCommands);
   protected readonly wallCommands = inject(WallCommands);
   protected readonly settings = inject(SettingsService);
+  protected readonly auth = inject(AuthService);
   protected readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
   protected readonly toolbar = viewChild(BoardToolbar);
@@ -968,6 +971,7 @@ export class BoardPage implements BoardView {
     });
     this.safety.onBoard.set(true);
     inject(DestroyRef).onDestroy(() => this.safety.onBoard.set(false));
+    void this.auth.load(); // for All campaigns in an admin's menu
     effect(() => {
       // GM: the campaign's Discord channel is loaded with the board (again in another campaign).
       const sessionId = this.store.me()?.sessionId;

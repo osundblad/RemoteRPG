@@ -84,6 +84,7 @@ class RoutesHttpTests {
             "DELETE /api/admin/sessions/{sessionId}",
             "DELETE /api/admin/sessions/{sessionId}/images/{imageId}",
             "GET /api/admin/sessions",
+            "GET /api/admin/sessions/{sessionId}/deletion",
             "GET /api/admin/sessions/{sessionId}/export",
             "GET /api/admin/sessions/{sessionId}/images",
             "GET /api/admin/sessions/{sessionId}/images/{imageId}/data",
@@ -164,6 +165,9 @@ class RoutesHttpTests {
             "GET /api/me",
             "GET /api/me/account",
             "GET /api/me/logins",
+            "DELETE /api/me/logins/{participantId}/campaign",
+            "GET /api/me/logins/{participantId}/campaign/deletion",
+            "GET /api/me/logins/{participantId}/campaign/export",
             "GET /api/me/logins/{participantId}/picture",
             "GET /api/me/schedules",
             "GET /api/me/logins/{participantId}/schedule",
@@ -360,7 +364,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(166).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(170).containsAll(OPEN);
     }
 
     /**

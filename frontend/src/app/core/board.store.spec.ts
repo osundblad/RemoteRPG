@@ -5,7 +5,12 @@ import { delay, Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
-import { BoardSocketService, ConnectionState, SocketHandlers } from './board-socket.service';
+import {
+  BoardSocketService,
+  CAMPAIGN_DELETED_REASON,
+  ConnectionState,
+  SocketHandlers,
+} from './board-socket.service';
 import { BoardStore, OTHERS_DRAG_MS } from './board.store';
 import { NoticeService } from '../ui/notices';
 import { NOTICE_ERROR_MS, NOTICE_SHOWN_MS } from './notice-time';
@@ -867,6 +872,16 @@ describe('BoardStore', () => {
       await vi.advanceTimersByTimeAsync(100); // the load asked for on connecting ends
       error('Rejected.');
       expect(store.stayingError()).toContain('no longer in this campaign');
+    });
+
+    it('tells the viewer that the campaign was deleted, rather than to join it again', async () => {
+      const { store, api, connected, refused } = setup(() => of(snapshot('m1')));
+      api.me.mockReturnValue(throwError(() => new Error('not logged in')));
+      await connected();
+
+      await refused(CAMPAIGN_DELETED_REASON);
+
+      expect(store.stayingError()).toBe('This campaign has been deleted.');
     });
 
     it('tells a refusal as an ordinary error while the viewer is still in the campaign', async () => {

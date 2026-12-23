@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The Game sessions page for people signed in with Google, in no campaign (see AccessControl.md): admins manage every
+ * The All campaigns page for people signed in with Google, in no campaign (see AccessControl.md): admins manage every
  * campaign, but only a campaign's owner or a superadmin switches to it and downloads it.
  */
 @SignInRequiredTest

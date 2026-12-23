@@ -2,7 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { BoardTool } from './board-tools';
-import { AccountDeletionPreview, AuthStatus, SessionInfo, UserSettings } from './models';
+import {
+  AccountDeletionPreview,
+  AuthStatus,
+  CampaignDeletionPreview,
+  SessionInfo,
+  UserSettings,
+} from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
 export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
@@ -34,6 +40,15 @@ export function telegramLoginUrl(botId: string, origin = location.origin): strin
  */
 export function loginPictureUrl(participantId: string, imageId: string, size: number): string {
   return `/api/me/logins/${encodeURIComponent(participantId)}/picture?size=${size}&v=${encodeURIComponent(imageId)}`;
+}
+
+/**
+ * Where the campaign of one of the logins downloads from as a ZIP archive, for a plain link on the home page: for its
+ * owner (see {@link SessionInfo.mayDelete}).
+ */
+export function loginCampaignUrl(participantId: string): string {
+  const id = encodeURIComponent(participantId);
+  return `/api/me/logins/${id}/campaign/export?participant=${id}`;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -160,6 +175,18 @@ export class AuthApiService {
       {},
       { params: { asPlayer } },
     );
+  }
+
+  /** What deleting the campaign of one of {@link logins} would take with it. */
+  campaignDeletion(participantId: string): Observable<CampaignDeletionPreview> {
+    return this.http.get<CampaignDeletionPreview>(
+      `/api/me/logins/${encodeURIComponent(participantId)}/campaign/deletion`,
+    );
+  }
+
+  /** Permanently deletes the campaign of one of {@link logins}, with everything in it: for its owner. */
+  deleteCampaign(participantId: string): Observable<void> {
+    return this.http.delete<void>(`/api/me/logins/${encodeURIComponent(participantId)}/campaign`);
   }
 
   logout(): Observable<void> {

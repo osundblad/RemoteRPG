@@ -308,7 +308,11 @@ public class CampaignMembers {
                 .map(Participant::getSessionId).collect(Collectors.toSet()));
         campaigns.putAll(found);
         return memberships.stream().filter(participant -> found.containsKey(participant.getSessionId()))
-                .map(participant -> SessionService.info(found.get(participant.getSessionId()), participant))
+                .map(participant -> {
+                    GameSession campaign = found.get(participant.getSessionId());
+                    return SessionService.info(campaign, participant).withMayDelete(
+                            Memberships.member(participant, userId).mayDelete(campaign.getOwnerUserId()));
+                })
                 .toList();
     }
 
@@ -350,7 +354,9 @@ public class CampaignMembers {
                     || participant.getUserId() != null && userService.isBlocked(participant.getUserId())) {
                 continue;
             }
-            infos.add(SessionService.info(campaigns.get(login.sessionId()), participant, login.asPlayer()));
+            GameSession campaign = campaigns.get(login.sessionId());
+            infos.add(SessionService.info(campaign, participant, login.asPlayer()).withMayDelete(
+                    Memberships.member(participant, userId).mayDelete(campaign.getOwnerUserId())));
             listed.add(participant.getId());
         }
         if (userId != null) {

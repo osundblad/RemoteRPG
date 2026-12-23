@@ -226,7 +226,9 @@ describe('HomePage links', () => {
       'Sign in with Discord',
       'Sign in with Telegram',
     ]);
-    expect(menu.querySelector('.hint')?.textContent).toContain('see your games on every device');
+    expect(menu.querySelector('.hint')?.textContent).toContain(
+      'see your campaigns on every device',
+    );
     expect(menu.querySelector('a[href="#/terms"]')).not.toBeNull();
     expect(menu.querySelector('.sign-out')).toBeNull();
   });
@@ -366,7 +368,7 @@ describe('HomePage links', () => {
       { myFeed: () => of({ path: '/api/calendar.ics?key=k1', kind: 'ACCOUNT' }) },
     );
     const item = menuItem(el, 'Your calendar address...');
-    expect(item.title).toBe("Puts all your games' sessions in your calendar, kept up to date");
+    expect(item.title).toBe("Puts all your campaigns' sessions in your calendar, kept up to date");
 
     item.click();
     await new Promise((resolve) => setTimeout(resolve));
@@ -868,7 +870,7 @@ describe('HomePage hosting gate', () => {
       displayName: 'Boss',
     });
     expect(admin.querySelector('a[href="#/admin/users"]')?.textContent).toContain('Manage users');
-    expect(admin.querySelector('a[href="#/admin"]')?.textContent).toContain('Game sessions');
+    expect(admin.querySelector('a[href="#/admin"]')?.textContent).toContain('All campaigns');
     TestBed.resetTestingModule();
 
     const user = await render({
@@ -1278,6 +1280,90 @@ describe('HomePage games of this browser', () => {
     expect(rows[0].querySelector('.you-absent')?.textContent).toBe("You can't make it");
   });
 
+  describe('deleting a campaign', () => {
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.inject(ApplicationRef).tick();
+    };
+    const button = (el: HTMLElement, words: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === words,
+      );
+    const names = (el: HTMLElement) =>
+      [...el.querySelectorAll('li.game .name')].map((n) => n.textContent);
+    const mine = { ...login('Mine', 'p2', 'GM'), sessionId: 's2', mayDelete: true };
+    const preview = { name: 'Mine', others: [], nextSession: null };
+
+    it('asks first, then takes its row away, says so and forgets the key, with the focus on the list', async () => {
+      const deleteCampaign = vi.fn(() => of(void 0));
+      const campaignDeletion = vi.fn(() => of(preview));
+      const el = await render(
+        open,
+        [login('Kryptan', 'p1', 'PLAYER'), mine],
+        undefined,
+        undefined,
+        {
+          campaignDeletion,
+          deleteCampaign,
+        },
+      );
+      document.body.append(el);
+
+      button(el, 'Delete campaign...')!.click();
+      await settle();
+      expect(campaignDeletion).toHaveBeenCalledWith('p2');
+      expect(el.querySelector('[role="dialog"] h2')?.textContent).toBe('Delete Mine?');
+      expect(el.querySelector('[role="dialog"] a[download]')?.getAttribute('href')).toBe(
+        '/api/me/logins/p2/campaign/export?participant=p2',
+      );
+      expect(deleteCampaign).not.toHaveBeenCalled();
+
+      button(el, 'Delete campaign')!.click();
+      await settle();
+      await settle();
+      expect(deleteCampaign).toHaveBeenCalledWith('p2');
+      expect(el.querySelector('[role="dialog"]')).toBeNull();
+      expect(names(el)).toEqual(['Kryptan']);
+      expect(told()).toEqual(['success: Mine was deleted.']);
+      expect(rejoinKeys.forgetSession).toHaveBeenCalledWith('s2');
+      expect(document.activeElement?.id).toBe('your-games-heading');
+      el.remove();
+    });
+
+    it('keeps the campaign and says why when it could not be deleted', async () => {
+      const el = await render(open, [mine], undefined, undefined, {
+        campaignDeletion: () => of(preview),
+        deleteCampaign: () => throwError(() => new Error('down')),
+      });
+      button(el, 'Delete campaign...')!.click();
+      await settle();
+      button(el, 'Delete campaign')!.click();
+      await settle();
+
+      expect(el.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain(
+        'Could not delete the campaign',
+      );
+      expect(button(el, 'Delete campaign')!.disabled).toBe(false);
+      button(el, 'Cancel')!.click();
+      await settle();
+      expect(names(el)).toEqual(['Mine']);
+    });
+
+    it('leaves an answer that comes after the dialog was closed', async () => {
+      const answer = new Subject<typeof preview>();
+      const el = await render(open, [mine], undefined, undefined, {
+        campaignDeletion: () => answer,
+      });
+      button(el, 'Delete campaign...')!.click();
+      await settle();
+      button(el, 'Close')!.click();
+      answer.next(preview);
+      await settle();
+
+      expect(el.querySelector('[role="dialog"]')).toBeNull();
+    });
+  });
+
   it('shows the games without sessions when those could not be had', async () => {
     const el = await render(open, [login('Kryptan', 'p1', 'PLAYER')], undefined, undefined, {
       schedules: () => throwError(() => new Error('down')),
@@ -1303,8 +1389,8 @@ describe('HomePage games of this browser', () => {
       li.textContent?.replace(/\s+/g, ' ').trim(),
     );
     expect(rows).toEqual([
-      'SasserineYou are the Game Master Enter game Enter as a player',
-      'C1You play as Olle Enter game',
+      'SasserineYou are the Game Master Enter Enter as a player',
+      'C1You play as Olle Enter',
     ]);
     (el.querySelector('[aria-label="Enter C1 as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
@@ -1337,7 +1423,7 @@ describe('HomePage games of this browser', () => {
       { enterLogin },
     );
 
-    expect(el.querySelector('#your-games-heading')?.textContent?.trim()).toBe('Your games');
+    expect(el.querySelector('#your-games-heading')?.textContent?.trim()).toBe('Your campaigns');
     (el.querySelector('[aria-label="Enter Elsewhere as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
 
@@ -1356,12 +1442,12 @@ describe('HomePage games of this browser', () => {
       { enterLogin },
     );
 
-    // Enter game and the quieter Enter as a player sit together, apart from the campaign's name.
+    // Enter and the quieter Enter as a player sit together, apart from the campaign's name.
     expect(
       [...el.querySelectorAll('app-your-games li.game .actions button')].map((b) =>
         b.textContent?.trim(),
       ),
-    ).toEqual(['Enter game', 'Enter as a player']);
+    ).toEqual(['Enter', 'Enter as a player']);
     (el.querySelector('[aria-label="Enter Sasserine as a player"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
 
@@ -1491,7 +1577,7 @@ describe('HomePage invitation', () => {
 
     expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
       'Join a game',
-      'Your games',
+      'Your campaigns',
       'Game Master tools',
     ]);
     const card = joinCard(el);
@@ -1628,9 +1714,9 @@ describe('HomePage Game Master tools before the server has said who the visitor 
       const el = await render(anyone, [], undefined, undefined, { logins });
       const games = el.querySelector('app-your-games') as HTMLElement;
       expect(games.querySelector('.failed')?.textContent).toContain(
-        'Your games could not be loaded.',
+        'Your campaigns could not be loaded.',
       );
-      expect(games.textContent).not.toContain('You have not joined any games yet');
+      expect(games.textContent).not.toContain('You are not in any campaigns yet');
 
       reachable = true;
       (games.querySelector('.failed button') as HTMLButtonElement).click();

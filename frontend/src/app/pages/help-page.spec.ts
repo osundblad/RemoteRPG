@@ -251,7 +251,7 @@ describe('the user guide', () => {
     expect(words.length).toBeLessThanOrEqual(150);
     const steps = parts.find((e) => e.tagName === 'OL')!.querySelectorAll(':scope > li');
     expect(steps.length).toBe(5);
-    expect(steps[4].textContent).toContain('Your games');
+    expect(steps[4].textContent).toContain('Your campaigns');
     expect(parts.some((e) => e.querySelector('a[href^="#/help#"]'))).toBe(true);
   });
 
@@ -377,7 +377,7 @@ describe('the user guide', () => {
       .find((e) => e.tagName === 'OL')!
       .querySelector('li')!;
     const text = creating.textContent?.replace(/\s+/g, ' ');
-    expect(text).toContain('Create game as Game Master');
+    expect(text).toContain('Create campaign as Game Master');
     expect(text).not.toContain('Download System');
     expect(text).not.toContain('Manage users');
     expect(creating.querySelector('a')?.getAttribute('href')).toBe('#/help#campaign-settings-gm');

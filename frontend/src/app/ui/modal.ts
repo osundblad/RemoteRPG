@@ -104,6 +104,7 @@ export class ModalActions {}
     h2 {
       margin: 0 0 0.75rem;
       font-size: var(--text-lg);
+      overflow-wrap: anywhere;
     }
   `,
 })

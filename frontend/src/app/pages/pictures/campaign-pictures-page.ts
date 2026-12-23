@@ -44,11 +44,11 @@ const BACK_TO_CAMPAIGN: BackLink = {
   route: '/campaign',
   ariaLabel: 'Back to the campaign',
 };
-/** Back to the Game sessions page, the way in for admins and for a GM's other campaigns. */
-const BACK_TO_GAME_SESSIONS: BackLink = {
-  label: 'Game sessions',
+/** Back to the All campaigns page, the admins' way in. */
+const BACK_TO_ALL_CAMPAIGNS: BackLink = {
+  label: 'All campaigns',
   route: '/admin',
-  ariaLabel: 'Back to the game sessions',
+  ariaLabel: 'Back to all campaigns',
 };
 
 function isImageType(value: string | null): value is ImageType {
@@ -61,7 +61,7 @@ function isImageType(value: string | null): value is ImageType {
  * names and folders, Unused only, and an order; the pictures as cards in their folders, each with its size and an
  * Unused mark when nothing of the campaign shows it; and beside them the selected picture ({@link PictureDetails}).
  * With Unused only, the unused pictures shown can be deleted at once. Opened from the Campaign page (Files) or the
- * Game sessions page, and back to where it came from; another campaign is another page.
+ * admins' All campaigns page, and back to where it came from; another campaign is another page.
  */
 @Component({
   selector: 'app-campaign-pictures-page',
@@ -420,11 +420,11 @@ export class CampaignPicturesPage {
 
   /** The campaign whose pictures these are, from the address: another campaign is another page. */
   protected readonly campaignId = this.route.snapshot.paramMap.get('campaignId') ?? '';
-  /** Back to where the page was opened from: the Campaign page, or else the Game sessions page. */
+  /** Back to where the page was opened from: the Campaign page, or else the All campaigns page. */
   protected readonly back =
     this.route.snapshot.queryParamMap.get('from') === 'campaign'
       ? BACK_TO_CAMPAIGN
-      : BACK_TO_GAME_SESSIONS;
+      : BACK_TO_ALL_CAMPAIGNS;
 
   protected readonly campaignName = signal('');
   protected readonly pictures = signal<readonly CampaignPicture[]>([]);

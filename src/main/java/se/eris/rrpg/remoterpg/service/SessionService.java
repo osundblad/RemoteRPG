@@ -373,7 +373,8 @@ public class SessionService {
                 session.isOwnedBy(participant),
                 asPlayer && participant.getRole() == Role.GM,
                 session.getRules().campaignImageId(),
-                null);
+                null,
+                false);
     }
 
     /** A join code no session uses yet. */

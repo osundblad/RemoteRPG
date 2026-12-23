@@ -74,7 +74,7 @@ All five phases below are built.
 
 | Role   | Who                                                     | Can                                                                                                          |
 |--------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign, switch to it (Game sessions page), download it (Campaign page), transfer ownership to another GM, make GMs, remove GMs |
+| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign and download it (home page; the download is on the Campaign page too), transfer ownership to another GM, make GMs, remove GMs |
 | GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the invitation code |
 | player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed and the campaign has Draw...)        |
 
@@ -97,15 +97,21 @@ All five phases below are built.
   again while signed in), the logins of it made before, on other browsers, and their connections, work no more.
   Only a hash of each key is stored, so a key is shown when it is made and never again: getting a key makes a new
   one, and the earlier one stops working. Leave forgets the browser's key.
-- **Switching to a campaign** from the Game sessions page (its owner, or a superadmin) logs the browser in as a game
+- **Deleting and downloading from the home page** (`/api/me/logins/{participantId}/campaign`): the row names the caller's
+  place, as the home page is in no campaign, so it must be one the browser is logged in to or the signed-in user's (404
+  for any other). Then only the owner, signed in as themselves, may, or in a campaign nobody owns any of its GMs; also
+  after entering as a player, as that only narrows what they do on the board. Deleting checks it again in the campaign's
+  turn, so an owner who has just handed it over is refused. Everybody in the campaign is cut off at once.
+- **Switching to a campaign** from the All campaigns page (its owner, or a superadmin) logs the browser in as a game
   master on the server; it does not join with a key, so it renames and links nothing. The owner always comes in as
   their own participant (one is made for them if they have none); only a superadmin comes in as the campaign's game
   master, such as the guest who ran a campaign from before user accounts.
-- **Giving a campaign to another owner** (an admin, on the Game sessions page) makes the new owner one of its game
+- **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
   masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
-  create a campaign. A campaign's game masters manage that campaign alone on the Game sessions page (its images, switching
-  to it, downloading and deleting it; the download and the import are also on the Campaign page); its players, and the game masters of other campaigns, manage nothing of it.
+  create a campaign. A campaign's game masters manage that campaign alone (its images, the download and the import on the
+  Campaign page; downloading and deleting it on the home page); its players, and the game masters of other campaigns,
+  manage nothing of it.
 - **Leaving and removal:** a GM removes a player, or the owner removes a GM; it takes effect at once (sessions,
   connections, and their tokens go back to the GMs). A campaign always has its owner as a GM; the owner can leave only
   by transferring ownership first.
@@ -204,7 +210,7 @@ while signed in.
 2. **Membership** (done): participants linked to users (guests have none), campaigns to their owner. Signing in lists
    the user's campaigns, on any device. Existing campaigns go to the first superadmin when they sign in.
 3. **Admin** (done): a **Users** page (`#/admin/users`, linked from the home page for admins) to approve, block and
-   unblock users, and for superadmins to make admins; the **Game sessions** page shows each campaign's owner and lets
+   unblock users, and for superadmins to make admins; the **All campaigns** page shows each campaign's owner and lets
    an admin give it to another approved user. Admins use both pages without being in any campaign.
 4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
    codes; the owner makes and removes GMs and hands the campaign over; entering as a player gives player rights.

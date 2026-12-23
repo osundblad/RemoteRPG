@@ -35,6 +35,17 @@ export interface SessionInfo {
   imageId?: string | null;
   /** The name of the campaign's game master, in the list of the user's campaigns (null or missing elsewhere). */
   gmName?: string | null;
+  /** Whether the caller may delete the campaign, and download it, from the home page's list (missing elsewhere). */
+  mayDelete?: boolean;
+}
+
+/** What deleting a campaign takes with it, for the dialog that asks to confirm it. */
+export interface CampaignDeletionPreview {
+  name: string;
+  /** Everybody in it but the one asking, and whether each is on its board now: they lose it too. */
+  others: { name: string; onBoard: boolean }[];
+  /** When its next planned session starts (ISO time), which goes with it; null for none. */
+  nextSession: string | null;
 }
 
 export interface Participant {

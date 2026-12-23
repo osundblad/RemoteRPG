@@ -14,7 +14,7 @@ import {
   needsSync,
   sameCampaign,
 } from './board-state';
-import { BoardSocketService, EventSource } from './board-socket.service';
+import { BoardSocketService, CAMPAIGN_DELETED_REASON, EventSource } from './board-socket.service';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
 import { setTabParticipant } from './tab-login';
@@ -351,7 +351,11 @@ export class BoardStore {
     }
     this.stopHeartbeat();
     this.socket.disconnect();
-    this.showLastingError('You are no longer in this campaign. Reload the page to join again.');
+    this.showLastingError(
+      message === CAMPAIGN_DELETED_REASON
+        ? 'This campaign has been deleted.'
+        : 'You are no longer in this campaign. Reload the page to join again.',
+    );
   }
 
   /** The owner made this participant GM or player: enters again as they are now, on a connection for that role. */

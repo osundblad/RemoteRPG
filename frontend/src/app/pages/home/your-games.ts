@@ -1,9 +1,11 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { loginPictureUrl } from '../../core/auth-api.service';
+import { loginCampaignUrl, loginPictureUrl } from '../../core/auth-api.service';
 import { HomeRecap, Schedule, SessionInfo } from '../../core/models';
 import { SessionSchedule } from '../../schedule/session-schedule';
+import { downloadUrl } from '../../core/download';
 import { Icon } from '../../ui/icon';
+import { Menu, MenuItem } from '../../ui/menu';
 import { RecapReader } from './recap-reader';
 import { RetryingPicture } from '../../ui/retrying-picture';
 
@@ -25,18 +27,20 @@ export interface EnterGame {
 /**
  * The games this browser is in, and the signed-in user's from other devices, for entering one in this tab: each with
  * the campaign's picture (or a die where it has none), its name, its game master and its planned sessions (which its
- * GM plans here too, and a player says they can't make), and a link to the latest recap until the next session ends. A GM may also enter as a player, with only a player's rights.
+ * GM plans here too, and a player says they can't make), and a link to the latest recap until the next session ends. A GM may also
+ * enter as a player, with only a player's rights; who may delete a campaign (its owner) downloads and deletes it from
+ * the row's menu.
  * With none, it says how to join one.
  */
 @Component({
   selector: 'app-your-games',
-  imports: [Icon, RetryingPicture, SessionSchedule, RecapReader],
+  imports: [Icon, Menu, MenuItem, RetryingPicture, SessionSchedule, RecapReader],
   template: `
     <div class="heading">
       <app-icon name="dice" [size]="28" />
-      <h2 id="your-games-heading">Your games</h2>
+      <h2 #heading id="your-games-heading" tabindex="-1">Your campaigns</h2>
     </div>
-    <p class="lead">Games you have previously joined.</p>
+    <p class="lead">Campaigns you run or play in.</p>
     @if (logins().length) {
       <ul class="plain-list">
         @for (login of logins(); track login.participantId) {
@@ -81,14 +85,37 @@ export interface EnterGame {
               }
             </div>
             <span class="actions">
-              <button
-                type="button"
-                class="primary enter"
-                [attr.aria-label]="'Enter ' + login.sessionName + ' as ' + login.displayName"
-                (click)="enter.emit({ login, asPlayer: false })"
-              >
-                Enter game <app-icon name="chevron-right" [size]="18" />
-              </button>
+              <span class="main">
+                @if (login.mayDelete) {
+                  <app-menu
+                    class="more"
+                    [label]="'More for ' + login.sessionName"
+                    icon="more"
+                    title="More: download or delete the campaign"
+                    [iconOnly]="true"
+                  >
+                    <button
+                      appMenuItem
+                      title="Everything in the campaign, its pictures too, as one file"
+                      (click)="download(login)"
+                    >
+                      <app-icon name="export" [size]="16" /> Download campaign
+                    </button>
+                    <div role="separator"></div>
+                    <button appMenuItem (click)="delete.emit(login)">
+                      <app-icon name="trash" [size]="16" /> Delete campaign...
+                    </button>
+                  </app-menu>
+                }
+                <button
+                  type="button"
+                  class="primary enter"
+                  [attr.aria-label]="'Enter ' + login.sessionName + ' as ' + login.displayName"
+                  (click)="enter.emit({ login, asPlayer: false })"
+                >
+                  Enter <app-icon name="chevron-right" [size]="18" />
+                </button>
+              </span>
               @if (login.role === 'GM') {
                 <button
                   type="button"
@@ -106,13 +133,12 @@ export interface EnterGame {
       </ul>
     } @else if (failed()) {
       <p class="empty failed" role="alert">
-        Your games could not be loaded.
+        Your campaigns could not be loaded.
         <button type="button" class="link" (click)="retry.emit()">Try again</button>
       </p>
     } @else {
       <p class="empty">
-        You have not joined any games yet. Enter the invitation code your Game Master sent you
-        above.
+        You are not in any campaigns yet. Enter the invitation code your Game Master sent you above.
       </p>
     }
     @if (reading(); as recap) {
@@ -206,6 +232,11 @@ export interface EnterGame {
       flex: none;
       padding-right: var(--space-sm);
     }
+    .main {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
     .enter {
       display: inline-flex;
       align-items: center;
@@ -240,6 +271,9 @@ export class YourGames {
   readonly schedules = input<ReadonlyMap<string, Schedule>>(new Map());
   readonly enter = output<EnterGame>();
   readonly scheduleChanged = output<GameScheduleChange>();
+  /** Delete campaign... was chosen on a row: the page asks to confirm it. */
+  readonly delete = output<SessionInfo>();
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   /** The recap being read, from a game's link to its latest one; null when none is open. */
   protected readonly reading = signal<{ recap: HomeRecap; html: SafeHtml } | null>(null);
   private readonly sanitizer = inject(DomSanitizer);
@@ -254,6 +288,15 @@ export class YourGames {
       recap,
       html: this.sanitizer.bypassSecurityTrustHtml(markdownHtml(recap.text)),
     });
+  }
+
+  /** Puts the focus on the list's heading, e.g. when the row that had it is gone. */
+  focusList(): void {
+    this.heading().nativeElement.focus();
+  }
+
+  protected download(login: SessionInfo): void {
+    downloadUrl(loginCampaignUrl(login.participantId));
   }
 
   protected pictureUrl(login: SessionInfo): string {

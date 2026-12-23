@@ -221,7 +221,7 @@ async function createGame(page: Page, name: string) {
   await expect(startTools.locator('summary')).toContainText('Draw, Walls, Floors');
   await form.getByLabel('Campaign name').fill(name);
   await form.getByLabel('Your name').fill('Gwen');
-  await form.getByRole('button', { name: /Create game/ }).click();
+  await form.getByRole('button', { name: /Create campaign/ }).click();
 }
 
 /** Joins the game of the code in the join card (filled in by an invite link) as a player of that name. */
@@ -252,7 +252,7 @@ test('a new campaign starts with Draw alone, and the GM turns on more tools with
   );
   await form.getByLabel('Campaign name').fill('Few tools');
   await form.getByLabel('Your name').fill('Gwen');
-  await form.getByRole('button', { name: /Create game/ }).click();
+  await form.getByRole('button', { name: /Create campaign/ }).click();
   await expectConnected(page);
 
   const left = page.getByRole('toolbar', { name: 'Tool sections' });

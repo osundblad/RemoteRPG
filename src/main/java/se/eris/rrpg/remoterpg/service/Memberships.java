@@ -39,6 +39,14 @@ public class Memberships {
         public boolean gm() {
             return role == Role.GM;
         }
+
+        /**
+         * Whether they may delete the campaign and download it from the home page (see AccessControl.md): its owner,
+         * signed in, or any GM of a campaign nobody owns ({@code ownerUserId} null).
+         */
+        public boolean mayDelete(@Nullable UUID ownerUserId) {
+            return gm() && (ownerUserId == null || ownerUserId.equals(userId));
+        }
     }
 
     /** The place with the participant id, when it is the browser's or the user's: 404 for any other. */
@@ -72,7 +80,7 @@ public class Memberships {
     }
 
     /** The place as the browser signed in as the user ({@code null} for none) acts as it. */
-    private static @NonNull Member member(Participant participant, @Nullable UUID signedIn) {
+    static @NonNull Member member(Participant participant, @Nullable UUID signedIn) {
         UUID theirs = signedIn != null && signedIn.equals(participant.getUserId()) ? signedIn : null;
         return new Member(participant.getId(), participant.getSessionId(), participant.getRole(), theirs,
                 participant.getDisplayName());

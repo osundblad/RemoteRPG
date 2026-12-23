@@ -66,7 +66,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
  * hand to raise, the safety card (a menu of what to ask for), the in-game time while the GM keeps it, the tool in hand with its color (with Move, a grid
  * while tokens snap), the player view switch (GM), the connection when it is lost (while connected only screen readers
  * hear of it), the GM's random tables and Campaign page and everybody's help (icons, with words where there is room),
- * and last who you are: a menu with what is seldom needed during play (Away, Game sessions, Settings, About, and
+ * and last who you are: a menu with what is seldom needed during play (Away, All campaigns, Settings, About, and
  * Leave).
  */
 @Component({
@@ -401,15 +401,15 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
           >
             <app-icon name="moon" [size]="16" /> {{ away() ? "I'm back" : 'Away for a moment' }}
           </button>
-          @if (isGm()) {
+          @if (seesAllCampaigns()) {
             <button
               #menuItem
               type="button"
               role="menuitem"
-              title="Game sessions: your campaigns and their pictures"
+              title="All campaigns: every campaign on this server, for its admins"
               (click)="choose(openAdmin)"
             >
-              <app-icon name="admin" [size]="16" /> Game sessions
+              <app-icon name="admin" [size]="16" /> All campaigns
             </button>
           }
           <button
@@ -789,6 +789,8 @@ export class BoardHeader {
   readonly backToGm = output<void>();
   readonly leave = output<void>();
   readonly openAdmin = output<void>();
+  /** Whether the viewer is an admin of the server. */
+  readonly serverAdmin = input(false);
   readonly openGenerator = output<void>();
   readonly openSettings = output<void>();
   /** GM: the Campaign page, with what the campaign shares with everybody in it. */
@@ -916,13 +918,15 @@ export class BoardHeader {
       this.cardOpen.set(false);
     }
   }
-  /** Whether the menu under the viewer's name is open: Game sessions (GM), Settings, About and Leave campaign. */
+  /** Whether the menu under the viewer's name is open: All campaigns (admins), Settings, About and Leave campaign. */
   protected readonly menuOpen = signal(false);
+  /** A GM who is an admin of the server too: the All campaigns page is for admins. */
+  protected readonly seesAllCampaigns = computed(() => this.isGm() && this.serverAdmin());
   protected readonly meTitle = computed(
     () =>
       `${this.displayName()}, ${this.isGm() ? 'Game Master' : 'Player'}: ` +
-      (this.isGm()
-        ? 'Away, Game sessions, Settings, About and Leave campaign'
+      (this.seesAllCampaigns()
+        ? 'Away, All campaigns, Settings, About and Leave campaign'
         : 'Away, Settings, About and Leave campaign'),
   );
   private readonly meButton = viewChild<ElementRef<HTMLButtonElement>>('meButton');

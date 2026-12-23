@@ -1,0 +1,108 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.jspecify.annotations.NonNull;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.PlannedSession;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.CampaignDeletionPreview;
+import se.eris.rrpg.remoterpg.dto.Presence;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
+import se.eris.rrpg.remoterpg.store.PlayState;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Predicate;
+
+/**
+ * Deletes a campaign for the one of its members who may (see {@link Memberships.Member#mayDelete}), from their row on
+ * the home page, where the browser is in no campaign; and tells what goes with a campaign before it is deleted, there
+ * and on the admins' page.
+ */
+@Service
+public class CampaignDeletion {
+
+    private final GameSessionRepository campaigns;
+    private final ParticipantRepository participants;
+    private final PlannedSessionRepository planned;
+    private final PresenceTracker presence;
+    private final SessionService sessions;
+    private final PlayState state;
+    private final Clock clock = Clock.systemUTC();
+
+    public CampaignDeletion(GameSessionRepository campaigns, ParticipantRepository participants,
+                            PlannedSessionRepository planned, PresenceTracker presence, SessionService sessions,
+                            PlayState state) {
+        this.campaigns = campaigns;
+        this.participants = participants;
+        this.planned = planned;
+        this.presence = presence;
+        this.sessions = sessions;
+        this.state = state;
+    }
+
+    /** What deleting the campaign takes with it; {@code asking} tells which of its members the one asking is. */
+    @Transactional(readOnly = true)
+    public @NonNull CampaignDeletionPreview preview(UUID campaignId, Predicate<Participant> asking) {
+        GameSession campaign = campaigns.require(campaignId);
+        List<CampaignDeletionPreview.Member> others = participants.findBySessionIdOrderByCreatedAt(campaignId).stream()
+                .filter(asking.negate())
+                .map(member -> new CampaignDeletionPreview.Member(member.getDisplayName(),
+                        presence.presenceOf(campaignId, member.getId()).shown() == Presence.CONNECTED))
+                .toList();
+        Instant next = planned.findBySessionIdInAndStartsAtAfterOrderByStartsAt(List.of(campaignId), clock.instant())
+                .stream()
+                .filter(session -> !session.canceled())
+                .map(PlannedSession::getStartsAt)
+                .findFirst().orElse(null);
+        return new CampaignDeletionPreview(campaign.getName(), others, next);
+    }
+
+    /** What deleting their campaign takes with it, for a member who may delete it; 403 for any other. */
+    @Transactional(readOnly = true)
+    public @NonNull CampaignDeletionPreview preview(Memberships.Member member) {
+        requireMayDelete(member);
+        return preview(member.sessionId(), other -> other.getId().equals(member.participantId()));
+    }
+
+    /** Refuses (403) a member who may not delete the campaign, or download it from the home page. */
+    @Transactional(readOnly = true)
+    public void requireMayDelete(Memberships.Member member) {
+        if (!member.mayDelete(sessions.ownerOf(member.sessionId()))) {
+            throw refused();
+        }
+    }
+
+    /**
+     * Deletes the member's campaign with everything in it. Whether they may is told in the campaign's turn, from the
+     * campaign as it is then: one handed to another owner, or a member no longer a GM, a moment before is refused.
+     * Returns the participants who were in it, whose connections the caller closes.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public @NonNull List<UUID> delete(Memberships.Member member) {
+        UUID campaignId = member.sessionId();
+        List<UUID> cutOff = new ArrayList<>();
+        state.inCampaignTurn(campaignId, () -> {
+            GameSession campaign = campaigns.require(campaignId);
+            boolean stillGm = participants.findByIdAndSessionId(member.participantId(), campaignId)
+                    .map(now -> now.getRole() == Role.GM).orElse(false);
+            if (!stillGm || !member.mayDelete(campaign.getOwnerUserId())) {
+                throw refused();
+            }
+            return sessions.deleteCampaign(campaignId);
+        }, cutOff::addAll);
+        return cutOff;
+    }
+
+    private static RuntimeException refused() {
+        return Errors.forbidden("Only the campaign's owner can delete or download it");
+    }
+}

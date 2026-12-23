@@ -1195,6 +1195,14 @@ export const ICONS = {
   'view-large': {
     paths: ['M4 4h7v7H4Z', 'M13 4h7v7h-7Z', 'M4 13h7v7H4Z', 'M13 13h7v7h-7Z'],
   },
+  /** Three dots in a row: more that can be done with the thing beside it, in a menu. */
+  more: {
+    circles: [
+      { cx: 5, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 12, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 19, cy: 12, r: 1.5, fill: 'currentColor' },
+    ],
+  },
   /** Nine small squares: pictures shown as small icons, more at once. */
   'view-small': {
     paths: [

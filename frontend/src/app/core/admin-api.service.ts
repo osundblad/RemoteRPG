@@ -7,6 +7,7 @@ import {
   AdminUser,
   BackupDestination,
   BackupStatus,
+  CampaignDeletionPreview,
   CampaignPictures,
   ImageImportResult,
   ImageInfo,
@@ -77,6 +78,11 @@ export class AdminApiService {
   /** Superadmin: asks for a database backup now, besides the nightly one. */
   backUpNow(): Observable<BackupStatus> {
     return this.http.post<BackupStatus>('/api/admin/backup/now', null);
+  }
+
+  /** What deleting a campaign would take with it. */
+  sessionDeletion(sessionId: string): Observable<CampaignDeletionPreview> {
+    return this.http.get<CampaignDeletionPreview>(`/api/admin/sessions/${sessionId}/deletion`);
   }
 
   /** Permanently removes a campaign and everything belonging to it. */

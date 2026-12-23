@@ -75,7 +75,7 @@ async function activateWithRole(
   );
 }
 
-describe('Game sessions route guard', () => {
+describe('Pictures page route guard', () => {
   const activate = (restored: boolean, isGm: boolean, role: ServerRole | null | Error) =>
     activateWithRole(requireGmOrAdmin, restored, isGm, role);
 
@@ -98,12 +98,12 @@ describe('Game sessions route guard', () => {
   });
 });
 
-describe('users route guard', () => {
+describe('All campaigns and Users route guard', () => {
   const activate = (restored: boolean, isGm: boolean, role: ServerRole | null | Error) =>
     activateWithRole(requireAdmin, restored, isGm, role);
 
-  it('guards the users page', () => {
-    expect(routes.find((r) => r.path === 'admin/users')?.canActivate).toEqual([requireAdmin]);
+  it.each(['admin', 'admin/users'])('guards %s', (path) => {
+    expect(routes.find((r) => r.path === path)?.canActivate).toEqual([requireAdmin]);
   });
 
   it('allows an admin or superadmin, in a campaign or not', async () => {

@@ -30,7 +30,7 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 
 /**
- * The Game sessions page without the sign-in gate (see AccessControl.md), where anyone may create a campaign: a
+ * The admin endpoints of campaigns without the sign-in gate (see AccessControl.md), where anyone may create a campaign: a
  * campaign's game master manages it; its players, and the game masters of other campaigns, manage nothing of it.
  */
 @ApplicationTest

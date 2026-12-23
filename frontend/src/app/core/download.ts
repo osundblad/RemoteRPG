@@ -8,6 +8,14 @@ export function downloadBlob(fileName: string, blob: Blob): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+/** Downloads what the server gives at {@code url}, under the name the server gives it. */
+export function downloadUrl(url: string): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '';
+  link.click();
+}
+
 /** Offers {@code text} for download as {@code fileName}: a YAML file unless another type is given. */
 export function downloadText(fileName: string, text: string, type = 'application/yaml'): void {
   downloadBlob(fileName, new Blob([text], { type }));

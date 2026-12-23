@@ -2,12 +2,14 @@ import { NgTemplateOutlet } from '@angular/common';
 import { NewCampaignTools } from './new-campaign-tools';
 import { ToolDefaults } from '../core/tool-defaults';
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
   ElementRef,
   inject,
   InjectionToken,
+  Injector,
   input,
   isDevMode,
   OnInit,
@@ -21,13 +23,20 @@ import {
   AuthApiService,
   DISCORD_LOGIN_URL,
   GOOGLE_LOGIN_URL,
+  loginCampaignUrl,
   telegramLoginUrl,
 } from '../core/auth-api.service';
 import { apiError, errorText } from '../core/api-error';
 import { versionLine } from '../core/app-version';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
-import { AccountDeletionPreview, Schedule, SessionInfo, SignInProvider } from '../core/models';
+import {
+  AccountDeletionPreview,
+  CampaignDeletionPreview,
+  Schedule,
+  SessionInfo,
+  SignInProvider,
+} from '../core/models';
 import { ScheduleApiService } from '../core/schedule-api.service';
 import { CalendarAddressDialog } from '../schedule/calendar-address-dialog';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
@@ -35,6 +44,7 @@ import { readString, remove, write } from '../core/storage';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
+import { DeleteCampaignDialog } from '../ui/delete-campaign-dialog';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { AccountMenu } from './home/account-menu';
@@ -72,6 +82,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     RouterLink,
     ChangeNameDialog,
     DeleteAccountDialog,
+    DeleteCampaignDialog,
     Icon,
     AccountMenu,
     YourGames,
@@ -106,7 +117,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           } @else if (auth.status()?.loginRequired) {
             <app-account-menu label="Sign in">
               <p class="hint">
-                Sign in to see your games on every device. Running games of your own needs an
+                Sign in to see your campaigns on every device. Running games of your own needs an
                 admin's approval. Signing in means you accept the
                 <a routerLink="/terms">terms of use</a>.
               </p>
@@ -222,6 +233,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             [schedules]="schedules()"
             (enter)="open($event.login, $event.asPlayer)"
             (scheduleChanged)="scheduleChanged($event.participantId, $event.schedule)"
+            (delete)="openCampaignDeletion($event)"
           />
         </section>
       }
@@ -243,7 +255,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             <span class="intro">
               <span class="eyebrow">Are you a Game Master?</span>
               <h2>Game Master tools</h2>
-              <span class="lead">Create a new game, manage your existing games, and more.</span>
+              <span class="lead">Create a new campaign, manage your existing ones, and more.</span>
             </span>
             <span class="toggle" aria-hidden="true">
               {{ toolsOpen() ? 'Close tools' : 'Open tools' }}
@@ -281,7 +293,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
               <ng-container *ngTemplateOutlet="devSignIn" />
             } @else {
               <form class="create" (submit)="$event.preventDefault(); create()">
-                <h3>Create a new game</h3>
+                <h3>Create a new campaign</h3>
                 <label class="field">
                   <span>Campaign name</span>
                   <input
@@ -310,14 +322,14 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                     busy() || !sessionName().trim() || (!signedInName() && !gmName().trim())
                   "
                 >
-                  Create game as Game Master
+                  Create campaign as Game Master
                 </button>
                 <app-new-campaign-tools [compact]="true" />
               </form>
               <app-create-from-file [disabled]="busy()" />
               <p class="hint">
-                Manage a game of yours from its Campaign page: enter it above, then press Campaign
-                in its top bar.
+                Manage a campaign of yours from its Campaign page: enter it above, then press
+                Campaign in its top bar.
               </p>
             }
             <!-- Whatever the account's state: a GM can read up while waiting to be approved too. -->
@@ -328,7 +340,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             @if (isAdmin()) {
               <p class="hint admin">
                 <a routerLink="/admin/users">Manage users</a> ·
-                <a routerLink="/admin">Game sessions</a>
+                <a routerLink="/admin">All campaigns</a>
               </p>
             }
           </div>
@@ -362,6 +374,19 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       />
     }
 
+    @if (campaignDeletion(); as deletion) {
+      <app-delete-campaign-dialog
+        [name]="deletion.login.sessionName"
+        [preview]="deletion.preview"
+        [downloadUrl]="campaignUrl(deletion.login.participantId)"
+        [canHandOver]="!!deletion.login.owner"
+        [busy]="busy()"
+        [error]="deletion.error"
+        (confirmed)="deleteCampaign()"
+        (canceled)="campaignDeletion.set(null)"
+      />
+    }
+
     <!-- Who is signed in, by the name they are shown by, which they can change. Its form is never inside another. -->
     <!-- The signed-in account's menu: its items, then the version under them (see AccountMenu). -->
     <ng-template #accountItems>
@@ -380,7 +405,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         type="button"
         role="menuitem"
         class="calendar-address"
-        title="Puts all your games' sessions in your calendar, kept up to date"
+        title="Puts all your campaigns' sessions in your calendar, kept up to date"
         (click)="calendarOpen.set(true)"
       >
         <app-icon name="clock" [size]="16" /> Your calendar address...
@@ -735,6 +760,7 @@ export class HomePage implements OnInit {
   /** Whether the signed-in user's calendar address is shown. */
   protected readonly calendarOpen = signal(false);
   private readonly scheduleApi = inject(ScheduleApiService);
+  private readonly injector = inject(Injector);
   /** The ways to sign in besides those the signed-in user has, offered to add to their account. */
   protected readonly otherSignInOptions = computed(() => {
     const theirs = this.auth.status()?.signInMethods ?? [];
@@ -976,6 +1002,57 @@ export class HomePage implements OnInit {
       return;
     }
     await this.router.navigate(['/board']);
+  }
+
+  /** The campaign of the list asked to be deleted, in its dialog; null while none is. */
+  protected readonly campaignDeletion = signal<{
+    login: SessionInfo;
+    preview: CampaignDeletionPreview | null;
+    error: string | null;
+  } | null>(null);
+  protected readonly campaignUrl = loginCampaignUrl;
+  private readonly yourGames = viewChild(YourGames);
+
+  /** Asks to confirm deleting a campaign of the list, saying what goes with it. */
+  protected async openCampaignDeletion(login: SessionInfo): Promise<void> {
+    this.campaignDeletion.set({ login, preview: null, error: null });
+    // An answer that comes once the dialog was closed, or opened for another campaign, is not for it
+    const answered = (preview: CampaignDeletionPreview | null, error: string | null) =>
+      this.campaignDeletion.update((open) =>
+        open?.login === login ? { login, preview, error } : open,
+      );
+    try {
+      answered(await firstValueFrom(this.authApi.campaignDeletion(login.participantId)), null);
+    } catch (e) {
+      answered(null, errorText(e, 'Could not ask the server.'));
+    }
+  }
+
+  /** Deletes the campaign asked about; its row goes, and the focus, whose button went with it, to the list. */
+  protected async deleteCampaign(): Promise<void> {
+    const open = this.campaignDeletion();
+    if (!open || this.busy()) {
+      return;
+    }
+    const { sessionId, sessionName, participantId } = open.login;
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.authApi.deleteCampaign(participantId));
+    } catch (e) {
+      this.campaignDeletion.update(
+        (now) =>
+          now && { ...now, error: errorText(e, 'Could not delete the campaign. Try again.') },
+      );
+      return;
+    } finally {
+      this.busy.set(false);
+    }
+    this.rejoinKeys.forgetSession(sessionId);
+    this.campaignDeletion.set(null);
+    this.logins.update((all) => all.filter((login) => login.sessionId !== sessionId));
+    this.notices.success(`${sessionName} was deleted.`);
+    // Once the dialog is gone, which gives the focus back to where it was
+    afterNextRender(() => this.yourGames()?.focusList(), { injector: this.injector });
   }
 
   /** Asks the server which campaign the invite link is for; says so when its code belongs to none. */

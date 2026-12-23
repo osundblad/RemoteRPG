@@ -123,7 +123,7 @@ class SessionControllerLoginTests {
 
     private static SessionInfo info(Role role) {
         return new SessionInfo(UUID.randomUUID(), "Campaign", "CODE", UUID.randomUUID(), "Pat", role, "key", false,
-                false, null, null);
+                false, null, null, false);
     }
 
     /** The request signed in as a user who had been blocked {@code timesBlocked} times when they signed in. */

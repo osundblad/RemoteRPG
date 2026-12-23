@@ -26,8 +26,10 @@ describe('YourGames', () => {
     const root = fixture.nativeElement as HTMLElement;
     const entered: EnterGame[] = [];
     fixture.componentInstance.enter.subscribe((e) => entered.push(e));
+    const asked: SessionInfo[] = [];
+    fixture.componentInstance.delete.subscribe((login) => asked.push(login));
     const rows = () => [...root.querySelectorAll<HTMLElement>('li.game')];
-    return { root, rows, entered };
+    return { root, rows, entered, asked };
   }
 
   it("shows each game's picture, asked for by its own address, or a die where it has none", () => {
@@ -145,11 +147,42 @@ describe('YourGames', () => {
     expect(root.querySelector('[role=dialog]')).toBeNull();
   });
 
+  it('offers to download and delete a campaign only to who may, also when they entered as a player', async () => {
+    const mine = game({ participantId: 'p2', sessionName: 'Mine', mayDelete: true });
+    const { root, rows, asked } = create([
+      game({ role: 'GM', gmName: 'Gwen', mayDelete: false }),
+      mine,
+      game({ participantId: 'p3' }),
+    ]);
+    expect(rows().map((r) => !!r.querySelector('app-menu.more'))).toEqual([false, true, false]);
+    expect(root.querySelector('app-menu.more .menu-trigger')?.getAttribute('aria-label')).toBe(
+      'More for Mine',
+    );
+    const item = (words: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('app-menu.more [role=menuitem]')].find(
+        (b) => b.textContent?.trim() === words,
+      )!;
+
+    let from = '';
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      from = this.getAttribute('href')!;
+    });
+    item('Download campaign').click();
+    click.mockRestore();
+    expect(from).toBe('/api/me/logins/p2/campaign/export?participant=p2');
+    expect(asked).toEqual([]);
+
+    item('Delete campaign...').click();
+    expect(asked).toEqual([mine]);
+  });
+
   it('says how to join one when there are none', () => {
     const { root, rows } = create([]);
     expect(rows()).toEqual([]);
     expect(root.querySelector('.empty')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'You have not joined any games yet. Enter the invitation code your Game Master sent you above.',
+      'You are not in any campaigns yet. Enter the invitation code your Game Master sent you above.',
     );
   });
 
@@ -164,8 +197,8 @@ describe('YourGames', () => {
 
     const failed = root.querySelector('.failed')!;
     expect(failed.getAttribute('role')).toBe('alert');
-    expect(failed.textContent).toContain('Your games could not be loaded.');
-    expect(root.textContent).not.toContain('You have not joined any games yet');
+    expect(failed.textContent).toContain('Your campaigns could not be loaded.');
+    expect(root.textContent).not.toContain('You are not in any campaigns yet');
     (failed.querySelector('button') as HTMLButtonElement).click();
     expect(retried).toHaveBeenCalledOnce();
   });
