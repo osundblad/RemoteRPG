@@ -4,6 +4,12 @@ import DOMPurify, { Config } from 'dompurify';
 import { marked } from 'marked';
 
 /**
+ * Only the attributes a list names: DOMPurify otherwise keeps every aria- and data- one too, and an aria-label would
+ * have a screen reader read out other words than those on the page.
+ */
+const ONLY_LISTED_ATTR: Config = { ALLOW_ARIA_ATTR: false, ALLOW_DATA_ATTR: false };
+
+/**
  * What markdown may turn into. Descriptions and notes are written by players too, so only plain formatting is kept:
  * no inline styles (which could lay a fake dialog over the whole app) and no forms or buttons. Links stay, as
  * documented, and pictures too, but only embedded ones or this server's (see {@link localPicture}).
@@ -39,6 +45,7 @@ export const MARKDOWN_SANITIZE: Config = {
     'img',
   ],
   ALLOWED_ATTR: ['href', 'title', 'align', 'start', 'src', 'alt'],
+  ...ONLY_LISTED_ATTR,
 };
 
 /**
@@ -48,6 +55,7 @@ export const MARKDOWN_SANITIZE: Config = {
 export const NOTICE_SANITIZE: Config = {
   ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'ul', 'ol', 'li', 'a'],
   ALLOWED_ATTR: ['href', 'title', 'start'],
+  ...ONLY_LISTED_ATTR,
 };
 
 /**

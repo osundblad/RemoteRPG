@@ -1,7 +1,10 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -10,6 +13,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.SiteNotices;
 
 import java.security.Principal;
@@ -20,10 +24,13 @@ import java.util.UUID;
 /**
  * The notices at the top of the home page, which admins and superadmins put up, change and take down on the Users page
  * (see AccessControl.md). Everybody reads them, signed in or not: open pages ask each minute, without their cookies, so
- * asking keeps no sign-in alive.
+ * asking keeps no sign-in alive. Each change is a line in the server's log that says which admin made it, by their
+ * user id; nobody is told that in the app.
  */
 @RestController
 public class SiteNoticesController {
+
+    private static final Logger log = LoggerFactory.getLogger(SiteNoticesController.class);
 
     /** A notice as visitors get it. */
     public record ShownNotice(@NonNull UUID id, SiteNotices.@NonNull Level level, @NonNull String text) {
@@ -36,10 +43,12 @@ public class SiteNoticesController {
 
     private final SiteNotices notices;
     private final Authorization authorization;
+    private final UserAccess users;
 
-    public SiteNoticesController(SiteNotices notices, Authorization authorization) {
+    public SiteNoticesController(SiteNotices notices, Authorization authorization, UserAccess users) {
         this.notices = notices;
         this.authorization = authorization;
+        this.users = users;
     }
 
     /** The notices up now, in the order they are shown. */
@@ -56,28 +65,46 @@ public class SiteNoticesController {
     }
 
     @PostMapping("/api/admin/notices")
-    public SiteNotices.@NonNull Notice putUp(@RequestBody NoticeRequest body, Principal principal) {
+    public SiteNotices.@NonNull Notice putUp(@RequestBody NoticeRequest body, Principal principal,
+                                             HttpServletRequest request) {
         authorization.requireServerAdmin(principal);
-        return notices.putUp(body.level(), body.text(), body.takeDownAt());
+        String by = userOf(request);
+        SiteNotices.Notice notice = notices.putUp(body.level(), body.text(), body.takeDownAt());
+        log.info("Notice {} ({}) put up by user {}", notice.id(), notice.level(), by);
+        return notice;
     }
 
     @PutMapping("/api/admin/notices/{id}")
     public SiteNotices.@NonNull Notice change(@PathVariable UUID id, @RequestBody NoticeRequest body,
-                                              Principal principal) {
+                                              Principal principal, HttpServletRequest request) {
         authorization.requireServerAdmin(principal);
-        return notices.change(id, body.level(), body.text(), body.takeDownAt());
+        String by = userOf(request);
+        SiteNotices.Notice notice = notices.change(id, body.level(), body.text(), body.takeDownAt());
+        log.info("Notice {} ({}) changed by user {}", id, notice.level(), by);
+        return notice;
     }
 
     @DeleteMapping("/api/admin/notices/{id}")
-    public void takeDown(@PathVariable UUID id, Principal principal) {
+    public void takeDown(@PathVariable UUID id, Principal principal, HttpServletRequest request) {
         authorization.requireServerAdmin(principal);
-        notices.takeDown(id);
+        String by = userOf(request);
+        if (notices.takeDown(id)) {
+            log.info("Notice {} taken down by user {}", id, by);
+        }
     }
 
     /** Undoes taking the notice down. */
     @PostMapping("/api/admin/notices/{id}/put-back")
-    public void putBack(@PathVariable UUID id, Principal principal) {
+    public void putBack(@PathVariable UUID id, Principal principal, HttpServletRequest request) {
         authorization.requireServerAdmin(principal);
-        notices.putBack(id);
+        String by = userOf(request);
+        if (notices.putBack(id)) {
+            log.info("Notice {} put back by user {}", id, by);
+        }
+    }
+
+    /** The id of the user signed in, for the log: looked up before the change, so that none is made without its line. */
+    private String userOf(HttpServletRequest request) {
+        return users.currentUserId(request).map(UUID::toString).orElse("unknown");
     }
 }

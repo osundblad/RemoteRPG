@@ -121,11 +121,11 @@ public class SiteNotices {
         return after;
     }
 
-    /** Takes a notice down; nothing when it is down already. {@link #putBack} undoes it. */
-    public synchronized void takeDown(@NonNull UUID id) {
+    /** Takes a notice down, and tells whether it was up: nothing when it is down already. {@link #putBack} undoes it. */
+    public synchronized boolean takeDown(@NonNull UUID id) {
         Notice notice = all().stream().filter(n -> n.id().equals(id)).findFirst().orElse(null);
         if (notice == null) {
-            return;
+            return false;
         }
         transaction.executeWithoutResult(_ -> jdbc.update("delete from home_notice where id = ?", id));
         keep(without(id));
@@ -133,15 +133,16 @@ public class SiteNotices {
         if (takenDown.size() > KEPT_FOR_UNDO) {
             takenDown.remove(takenDown.keySet().iterator().next());
         }
+        return true;
     }
 
     /**
-     * Puts back a notice just taken down, as it was; nothing when it is up already. 404 when it is no longer known or
-     * its time has passed, 409 when {@value #MAX_UP} others are up.
+     * Puts back a notice just taken down, as it was, and tells whether it did: nothing when it is up already. 404 when
+     * it is no longer known or its time has passed, 409 when {@value #MAX_UP} others are up.
      */
-    public synchronized void putBack(@NonNull UUID id) {
+    public synchronized boolean putBack(@NonNull UUID id) {
         if (up().stream().anyMatch(notice -> notice.id().equals(id))) {
-            return;
+            return false;
         }
         Notice notice = takenDown.get(id);
         if (notice == null || !notice.upAt(clock.instant())) {
@@ -150,6 +151,7 @@ public class SiteNotices {
         requireRoom();
         insert(notice);
         takenDown.remove(id);
+        return true;
     }
 
     private void requireRoom() {
