@@ -20,6 +20,8 @@ import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -98,6 +100,23 @@ class OwnCampaignControllerTests {
                 .hasMessageContaining("Many have left");
 
         verify(members, times(1)).leave(any(), any());
+    }
+
+    /** Twenty guests with the invitation code joining and leaving do not keep the members in. */
+    @Test
+    void aMemberOfTwoHoursLeavesWhenManyWhoHadJustJoinedHaveLeft() {
+        controller.leave(place, request);
+        UUID old = UUID.randomUUID();
+        when(memberships.of(any(), any(), any())).thenReturn(new Memberships.Member(old, campaign, Role.PLAYER, null,
+                "Old", true, false, Instant.now().minus(Duration.ofHours(2))));
+
+        controller.leave(old, request);
+
+        verify(sockets).close(old, ParticipantSockets.LEFT);
+        when(memberships.of(any(), any(), any())).thenReturn(new Memberships.Member(place, campaign, Role.PLAYER, null,
+                "New", true, false, Instant.now()));
+        assertThatThrownBy(() -> controller.leave(place, request)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Many have left");
     }
 
     private Map<String, Runnable> changes() {

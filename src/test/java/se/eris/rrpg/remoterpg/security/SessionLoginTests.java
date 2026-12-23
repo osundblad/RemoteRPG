@@ -136,6 +136,53 @@ class SessionLoginTests {
     }
 
     /**
+     * A superadmin's switch made before switches were marked for sure says nothing of being one. While a superadmin
+     * is signed in on the browser, such a login as a guest's game master counts as a switch (and so ends when anybody
+     * signs in there, and does nothing that is the guest's own); without one, it is the guest's own, as it was. A
+     * login kept now, a player's, an entered-as-player one and a user's place are what they say.
+     */
+    @Test
+    void aGuestGameMastersLoginFromBeforeSwitchesWereMarkedIsASwitchForASuperadmin() {
+        ParticipantPrincipal unmarked = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        ParticipantPrincipal player = login();
+        ParticipantPrincipal usersPlace = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        ParticipantPrincipal markedOwn = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        MockHttpSession session = new MockHttpSession();
+        request.setSession(session);
+        session.setAttribute(SessionLogin.PREFIX + unmarked.participantId(),
+                new SessionLogin.Kept(unmarked, 4, 0, null, null));
+        session.setAttribute(SessionLogin.PREFIX + player.participantId(),
+                new SessionLogin.Kept(player, 3, 0, null, null));
+        session.setAttribute(SessionLogin.PREFIX + usersPlace.participantId(),
+                new SessionLogin.Kept(usersPlace, 2, 0, UUID.randomUUID(), null));
+        session.setAttribute(SessionLogin.PREFIX + markedOwn.participantId(),
+                new SessionLogin.Kept(markedOwn, 1, 0, null));
+
+        assertThat(logins.all(request)).extracting(ParticipantPrincipal::visiting)
+                .containsExactly(false, false, false, false);
+
+        when(access.superadmin(request)).thenReturn(true);
+        assertThat(logins.all(request)).extracting(ParticipantPrincipal::visiting)
+                .containsExactly(true, false, false, false);
+        request.addHeader("X-Participant-Id", unmarked.participantId().toString());
+        assertThat(logins.selected(request).map(SessionLogin.Kept::login).map(ParticipantPrincipal::visiting))
+                .contains(true);
+        assertThat(logins.endVisits(request)).containsExactly(unmarked.participantId());
+        assertThat(logins.keptWith(request, unmarked.participantId())).isEmpty();
+    }
+
+    /** A login kept now says for sure whether a switch made it, so it is what it says whoever is signed in. */
+    @Test
+    void aLoginKeptNowIsMarked() {
+        ParticipantPrincipal own = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        logins.login(own, request);
+        when(access.superadmin(request)).thenReturn(true);
+
+        assertThat(logins.all(request)).containsExactly(own);
+        assertThat(logins.selected(request).map(SessionLogin.Kept::visitMarked)).contains(true);
+    }
+
+    /**
      * Whose place the browser's login of a participant was when it was made, and how many times that user had been
      * blocked then, as kept: what a request let in with it was let in with; nothing for a participant the browser has
      * no login of.
@@ -210,6 +257,29 @@ class SessionLoginTests {
 
         assertThat(loggedIn).isNotEqualTo(before);
         assertThat(request.getSession().getId()).isEqualTo(loggedIn);
+    }
+
+    /**
+     * A sign-in gives the session a new id every time, also when somebody is signed in there already or it holds
+     * logins: an id from before, which whoever used the browser then may have kept, does not hold the next sign-in.
+     */
+    @Test
+    void aSignInGivesTheSessionANewIdEveryTime() {
+        request.getSession(true).setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl());
+        logins.login(login(), request);
+        String before = request.getSession().getId();
+
+        SessionLogin.prepareForSignIn(request);
+        String signedIn = request.getSession().getId();
+        SessionLogin.prepareForSignIn(request);
+
+        assertThat(signedIn).isNotEqualTo(before);
+        assertThat(request.getSession().getId()).isNotEqualTo(signedIn);
+        assertThat(request.getSession().getMaxInactiveInterval()).isEqualTo(12 * 60 * 60);
+        MockHttpServletRequest first = new MockHttpServletRequest();
+        SessionLogin.prepareForSignIn(first);
+        assertThat(first.getSession(false)).as("a session made for the first").isNotNull();
     }
 
     @Test

@@ -134,13 +134,13 @@ public class OwnCampaignController {
 
     /**
      * Leaves the campaign, for any member but its owner (see {@link CampaignMembers#leave}): the others are told, the
-     * caller's connections closed, and this browser logged out of it. Refused with 429 when many have left it lately
-     * ({@link LeaveThrottle}).
+     * caller's connections closed, and this browser logged out of it. Refused with 429 when many who had just joined
+     * have left it lately, to one who has just joined too ({@link LeaveThrottle}).
      */
     @PostMapping("/leave")
     public void leave(@PathVariable UUID participantId, HttpServletRequest request) {
         inTurn(participantId, request, this::member, member -> {
-            leaving.require(member.sessionId());
+            leaving.require(member.sessionId(), member.joinedAt());
             try {
                 members.leave(member, publisher.to(member.sessionId()));
             } catch (ResponseStatusException refused) {
@@ -151,7 +151,7 @@ public class OwnCampaignController {
                 sockets.close(participantId, ParticipantSockets.LEFT);
                 throw e;
             }
-            leaving.left(member.sessionId());
+            leaving.left(member.sessionId(), member.joinedAt());
             sockets.close(participantId, ParticipantSockets.LEFT);
         });
         login.logout(participantId, request);

@@ -63,6 +63,7 @@ class AdminSessionControllerEnterTests {
     private final Principal principal = () -> "someone";
 
     AdminSessionControllerEnterTests() {
+        when(sessions.exists(sessionId)).thenReturn(true);
         when(sessions.gameMasterToEnter(eq(sessionId), anyBoolean(), any()))
                 .thenReturn(new SessionService.OwnerChange(gm, List.of(), null));
         when(publisher.to(sessionId)).thenReturn(_ -> {

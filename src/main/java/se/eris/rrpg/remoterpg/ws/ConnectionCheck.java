@@ -4,9 +4,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.security.VisitsEnded;
+import se.eris.rrpg.remoterpg.service.Users;
 
 import java.security.Principal;
 import java.time.Clock;
@@ -29,6 +32,10 @@ import java.util.concurrent.ConcurrentMap;
  * are many (a drag sends several a second), so what was found is kept for {@link #KEEP}; closing a participant's
  * connections forgets it (see {@link ParticipantSockets}), and so does the {@link #sweep} once it is older than that,
  * so everybody who ever sent a command is not remembered until a restart.
+ * <p>
+ * The connection of a superadmin's switch to a campaign ({@link ParticipantPrincipal#visiting}) holds only while the
+ * account the superadmin was signed in with as it opened is still a superadmin's, and nobody has signed in on that
+ * browser since its login was kept ({@link VisitsEnded}), as a request of it would ({@code CampaignLoginFilter}).
  */
 @Component
 public class ConnectionCheck {
@@ -47,7 +54,7 @@ public class ConnectionCheck {
         /**
          * The login is from before its user was last blocked, or from before the place became somebody else's (a
          * guest's taken over by a user), and works no more, though the participant's other logins may (see
-         * {@link se.eris.rrpg.remoterpg.security.UserAccess}).
+         * {@link se.eris.rrpg.remoterpg.security.UserAccess}); or it is a superadmin's switch that counts no more.
          */
         ENDED
     }
@@ -59,17 +66,24 @@ public class ConnectionCheck {
     private record Known(Role role, boolean gone, UUID userId, Integer timesBlocked, Instant at) {
     }
 
-    private final UserAccess users;
-    private final Clock clock;
-    private final ConcurrentMap<UUID, Known> known = new ConcurrentHashMap<>();
-
-    @Autowired
-    public ConnectionCheck(UserAccess users) {
-        this(users, Clock.systemUTC());
+    /** Whether an account was a superadmin's, and when that was found. */
+    private record Superadmin(boolean is, Instant at) {
     }
 
-    ConnectionCheck(UserAccess users, Clock clock) {
+    private final UserAccess users;
+    private final VisitsEnded visitsEnded;
+    private final Clock clock;
+    private final ConcurrentMap<UUID, Known> known = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Users.Account, Superadmin> superadmins = new ConcurrentHashMap<>();
+
+    @Autowired
+    public ConnectionCheck(UserAccess users, VisitsEnded visitsEnded) {
+        this(users, visitsEnded, Clock.systemUTC());
+    }
+
+    ConnectionCheck(UserAccess users, VisitsEnded visitsEnded, Clock clock) {
         this.users = users;
+        this.visitsEnded = visitsEnded;
         this.clock = clock;
     }
 
@@ -87,7 +101,8 @@ public class ConnectionCheck {
         if (found == null || found.at().isBefore(clock.instant().minus(KEEP))) {
             found = load(login.participantId());
         }
-        return verdict(login, Principals.keptWithOf(user), found);
+        Verdict verdict = verdict(login, Principals.keptWithOf(user), found);
+        return verdict == Verdict.HOLDS && login.visiting() && !visitHolds(user, true) ? Verdict.ENDED : verdict;
     }
 
     /**
@@ -96,7 +111,8 @@ public class ConnectionCheck {
      */
     public Verdict now(Principal user) {
         return Principals.find(user)
-                .map(login -> verdict(login, Principals.keptWithOf(user), load(login.participantId())))
+                .map(login -> login.visiting() && !visitHolds(user, false) ? Verdict.ENDED
+                        : verdict(login, Principals.keptWithOf(user), load(login.participantId())))
                 .orElse(Verdict.HOLDS);
     }
 
@@ -106,7 +122,8 @@ public class ConnectionCheck {
      */
     public Verdict opening(Principal user) {
         return Principals.find(user)
-                .map(login -> verdict(login, Principals.keptWithOf(user), lookUp(login.participantId())))
+                .map(login -> login.visiting() && !visitHolds(user, false) ? Verdict.ENDED
+                        : verdict(login, Principals.keptWithOf(user), lookUp(login.participantId())))
                 .orElse(Verdict.HOLDS);
     }
 
@@ -118,11 +135,30 @@ public class ConnectionCheck {
     public void sweep() {
         Instant old = clock.instant().minus(KEEP);
         known.values().removeIf(found -> found.at().isBefore(old));
+        superadmins.values().removeIf(found -> found.at().isBefore(old));
     }
 
     /** Forgets what was found about the participant: their connections were closed, as something about them changed. */
     public void forget(UUID participantId) {
         known.remove(participantId);
+    }
+
+    /**
+     * Whether the connection of a superadmin's switch still holds: its handshake's sign-in a superadmin's still (as
+     * found within {@link #KEEP} for a command: {@code kept}), and no sign-in on its browser since its login was kept.
+     */
+    private boolean visitHolds(Principal user, boolean kept) {
+        LoginDetails details = Principals.detailsOf(user).orElse(null);
+        if (details == null || details.visitor() == null
+                || visitsEnded.endedSince(details.httpSessionId(), details.keptAt())) {
+            return false;
+        }
+        Superadmin found = kept ? superadmins.get(details.visitor()) : null;
+        if (found == null || found.at().isBefore(clock.instant().minus(KEEP))) {
+            found = new Superadmin(users.superadmin(details.visitor()), clock.instant());
+            superadmins.put(details.visitor(), found);
+        }
+        return found.is();
     }
 
     private Known load(UUID participantId) {

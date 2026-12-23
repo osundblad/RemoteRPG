@@ -223,7 +223,7 @@ class CampaignTrashTests {
 
     @Test
     void nobodyElseRestoresIt_downloadsIt_orDeletesItForGood() {
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
         delete();
 
         for (Memberships.Member member : List.of(trashed(alice, aliceUser), trashed(guest, null),

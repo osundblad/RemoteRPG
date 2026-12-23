@@ -235,6 +235,14 @@ public class UserAccess {
         return currentUser(request).map(AppUser::getId);
     }
 
+    /**
+     * Whether the account is a superadmin's now: as the sign-in a switch to a campaign was let in with, for its
+     * WebSocket connection, which no longer has the browser's session (see {@link LoginDetails#visitor}).
+     */
+    public boolean superadmin(Users.Account account) {
+        return users.roleOf(account) == Users.ServerRole.SUPERADMIN;
+    }
+
     /** Whether a superadmin is signed in on this browser: only then does a login of a switch to a campaign count. */
     public boolean superadmin(HttpServletRequest request) {
         return currentSignIn(request).filter(signedIn -> signedIn.role() == Users.ServerRole.SUPERADMIN).isPresent();

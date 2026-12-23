@@ -61,12 +61,12 @@ class ProdSignInConfigTests {
     }
 
     /**
-     * A Google or Discord sign-in gives the browser's HTTP session a new id when it is its first login or sign-in,
-     * against session fixation, and not when the browser is logged in already: another tab's request that read the
-     * session before would write the old id back (see SessionLogin).
+     * A Google or Discord sign-in gives the browser's HTTP session a new id every time, against session fixation, and
+     * also when the browser is signed in already: a copy of the session's cookie from before, which whoever used the
+     * browser then may have kept, does not hold the next person's sign-in (see SessionLogin).
      */
     @Test
-    void aSignInRenewsTheSessionIdOnlyWhenItIsTheBrowsersFirst() {
+    void aSignInRenewsTheSessionIdEveryTime() {
         SessionAuthenticationStrategy strategy = signInFilter().map(filter ->
                 (SessionAuthenticationStrategy) ReflectionTestUtils.getField(filter, "sessionStrategy")).orElseThrow();
         Authentication google = new TestingAuthenticationToken("someone", null);
@@ -82,7 +82,7 @@ class ProdSignInConfigTests {
                 new SecurityContextImpl(google));
         String loggedInId = loggedIn.getSession().getId();
         strategy.onAuthentication(google, loggedIn, new MockHttpServletResponse());
-        assertThat(loggedIn.getSession().getId()).as("kept").isEqualTo(loggedInId);
+        assertThat(loggedIn.getSession().getId()).as("renewed too").isNotEqualTo(loggedInId);
     }
 
     private Optional<Filter> signInFilter() {

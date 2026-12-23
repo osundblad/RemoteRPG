@@ -192,30 +192,30 @@ class RejoinTests {
         var bobAsPrincipal = new ParticipantPrincipal(bob.participantId(), sessionId, Role.PLAYER);
 
         // The GM may get a new key for any participant, their own included: the earlier one stops working.
-        String forAlice = members.rejoinKeyOf(gm, sessionId, alice.participantId()).rejoinKey();
+        String forAlice = members.rejoinKeyOf(gm, null, sessionId, alice.participantId()).rejoinKey();
         assertThat(forAlice).hasSize(64).isNotEqualTo(alice.rejoinKey());
         assertThat(join("Alice", alice.rejoinKey()).participantId()).isNotEqualTo(alice.participantId());
         assertThat(join("Alice", forAlice).participantId()).isEqualTo(alice.participantId());
-        assertThat(members.rejoinKeyOf(gm, sessionId, gmInfo.participantId()).rejoinKey())
+        assertThat(members.rejoinKeyOf(gm, null, sessionId, gmInfo.participantId()).rejoinKey())
                 .hasSize(64).isNotEqualTo(gmInfo.rejoinKey());
         // A player may get their own, so they can save their own rejoin link.
-        String own = members.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).rejoinKey();
+        String own = members.rejoinKeyOf(aliceAsPrincipal, null, sessionId, alice.participantId()).rejoinKey();
         assertThat(join("Alice", own).participantId()).isEqualTo(alice.participantId());
         // The response carries the join code so the client can build a full link.
-        assertThat(members.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).joinCode())
+        assertThat(members.rejoinKeyOf(aliceAsPrincipal, null, sessionId, alice.participantId()).joinCode())
                 .isEqualTo(gmInfo.joinCode());
 
         // ...but not another participant's.
-        refused(() -> members.rejoinKeyOf(bobAsPrincipal, sessionId, alice.participantId()),
+        refused(() -> members.rejoinKeyOf(bobAsPrincipal, null, sessionId, alice.participantId()),
                 HttpStatus.FORBIDDEN, "Only the game master");
-        refused(() -> members.rejoinKeyOf(gm, sessionId, UUID.randomUUID()),
+        refused(() -> members.rejoinKeyOf(gm, null, sessionId, UUID.randomUUID()),
                 HttpStatus.NOT_FOUND, "Participant not found");
 
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "GM2"), null);
         var otherGm = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
-        refused(() -> members.rejoinKeyOf(otherGm, sessionId, alice.participantId()),
+        refused(() -> members.rejoinKeyOf(otherGm, null, sessionId, alice.participantId()),
                 HttpStatus.FORBIDDEN, "Not a participant");
-        refused(() -> members.rejoinKeyOf(otherGm, other.sessionId(), alice.participantId()),
+        refused(() -> members.rejoinKeyOf(otherGm, null, other.sessionId(), alice.participantId()),
                 HttpStatus.NOT_FOUND, "Participant not found");
     }
 
@@ -238,10 +238,11 @@ class RejoinTests {
         }
         ParticipantPrincipal coGm = new ParticipantPrincipal(carl.participantId(), owned.sessionId(), Role.GM);
 
-        refused(() -> members.rejoinKeyOf(coGm, owned.sessionId(), ulla.participantId()), HttpStatus.FORBIDDEN,
+        refused(() -> members.rejoinKeyOf(coGm, null, owned.sessionId(), ulla.participantId()), HttpStatus.FORBIDDEN,
                 "Only the campaign's owner");
-        assertThat(members.rejoinKeyOf(coGm, owned.sessionId(), carl.participantId()).rejoinKey()).hasSize(64);
-        assertThat(members.rejoinKeyOf(owner, owned.sessionId(), ulla.participantId()).rejoinKey()).hasSize(64);
+        assertThat(members.rejoinKeyOf(coGm, null, owned.sessionId(), carl.participantId()).rejoinKey()).hasSize(64);
+        assertThat(members.rejoinKeyOf(owner, olga.getId(), owned.sessionId(), ulla.participantId())
+                .rejoinKey()).hasSize(64);
     }
 
     /** Only a hash is kept: what is stored cannot be used to come back, and the key that was handed out still can. */

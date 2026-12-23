@@ -4,9 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.security.VisitsEnded;
 import se.eris.rrpg.remoterpg.service.Users;
 
 import java.time.Clock;
@@ -35,8 +38,10 @@ class ConnectionCheckTests {
     private final Participant participant = new Participant(sessionId, "Pat", Role.GM);
     private final ParticipantPrincipal asGm = new ParticipantPrincipal(participant.getId(), sessionId, Role.GM);
 
+    private final VisitsEnded visitsEnded = new VisitsEnded();
+
     private ConnectionCheck at(Instant now) {
-        return new ConnectionCheck(access, Clock.fixed(now, ZoneOffset.UTC));
+        return new ConnectionCheck(access, visitsEnded, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     @Test
@@ -121,8 +126,63 @@ class ConnectionCheckTests {
     private UsernamePasswordAuthenticationToken connection(int timesBlocked) {
         UsernamePasswordAuthenticationToken user = UsernamePasswordAuthenticationToken.authenticated(asGm, null,
                 List.of());
-        user.setDetails(new UserAccess.KeptWith(participant.getUserId(), timesBlocked));
+        user.setDetails(new LoginDetails(new UserAccess.KeptWith(participant.getUserId(), timesBlocked), "http", 1,
+                null, null));
         return user;
+    }
+
+    private static final Users.Account ROOT = new Users.Account(SignInProvider.GOOGLE, "root", "root@example.com",
+            true, "Root");
+
+    /** The connection of a superadmin's switch to the place, as the handshake made it on the HTTP session. */
+    private UsernamePasswordAuthenticationToken visit(String httpSessionId, long keptAt) {
+        ParticipantPrincipal visiting = new ParticipantPrincipal(participant.getId(), sessionId, Role.GM, false, true);
+        UsernamePasswordAuthenticationToken user = UsernamePasswordAuthenticationToken.authenticated(visiting, null,
+                List.of());
+        user.setDetails(new LoginDetails(UserAccess.KeptWith.GUEST, httpSessionId, keptAt, UUID.randomUUID(), ROOT));
+        return user;
+    }
+
+    /**
+     * The connection of a superadmin's switch holds only while the account they were signed in with as it opened is
+     * a superadmin's, for subscriptions, commands and as it opens, as a request of it is checked.
+     */
+    @Test
+    void aVisitsConnectionHoldsOnlyWhileItsSuperadminIsOne() {
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+        when(users.roleOf(ROOT)).thenReturn(Users.ServerRole.SUPERADMIN);
+        assertThat(at(NOW).forCommand(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.HOLDS);
+
+        when(users.roleOf(ROOT)).thenReturn(Users.ServerRole.ADMIN);
+
+        assertThat(at(NOW).now(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+        assertThat(at(NOW).forCommand(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+        assertThat(at(NOW).opening(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+        UsernamePasswordAuthenticationToken withoutDetails = visit("http", 1);
+        withoutDetails.setDetails(null);
+        when(users.roleOf(ROOT)).thenReturn(Users.ServerRole.SUPERADMIN);
+        assertThat(at(NOW).opening(withoutDetails)).as("one that does not say whose").isEqualTo(
+                ConnectionCheck.Verdict.ENDED);
+    }
+
+    /**
+     * A connection of a switch whose handshake read the HTTP session just before somebody signed in on the browser
+     * ends: kept before the browser's switches ended, it counts no more; one kept since holds.
+     */
+    @Test
+    void aConnectionOpeningAsSomebodySignsInIsRefused() {
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+        when(users.roleOf(ROOT)).thenReturn(Users.ServerRole.SUPERADMIN);
+        long keptAt = System.currentTimeMillis() - 1000;
+
+        visitsEnded.ended("http");
+
+        assertThat(at(NOW).opening(visit("http", keptAt))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+        assertThat(at(NOW).forCommand(visit("http", keptAt))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+        assertThat(at(NOW).opening(visit("another", keptAt))).as("another browser").isEqualTo(
+                ConnectionCheck.Verdict.HOLDS);
+        assertThat(at(NOW).opening(visit("http", System.currentTimeMillis() + 1000))).as("kept since")
+                .isEqualTo(ConnectionCheck.Verdict.HOLDS);
     }
 
     /**
@@ -197,7 +257,7 @@ class ConnectionCheckTests {
         Participant other = new Participant(sessionId, "Sam", Role.PLAYER);
         when(participants.findById(other.getId())).thenReturn(Optional.of(other));
         MovingClock clock = new MovingClock();
-        ConnectionCheck check = new ConnectionCheck(access, clock);
+        ConnectionCheck check = new ConnectionCheck(access, visitsEnded, clock);
         check.forCommand(asGm);
         clock.now = NOW.plus(ConnectionCheck.KEEP).plusSeconds(1);
         check.forCommand(new ParticipantPrincipal(other.getId(), sessionId, Role.PLAYER));
@@ -215,7 +275,7 @@ class ConnectionCheckTests {
     void theSweepNeverForgetsAFindingStillInUse() {
         when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
         MovingClock clock = new MovingClock();
-        ConnectionCheck check = new ConnectionCheck(access, clock);
+        ConnectionCheck check = new ConnectionCheck(access, visitsEnded, clock);
         check.forCommand(asGm);
         clock.now = NOW.plus(ConnectionCheck.KEEP);
 

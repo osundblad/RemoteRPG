@@ -120,17 +120,20 @@ public class ScheduleController {
                 .body(file.body());
     }
 
-    /** The member's calendar feed (a signed-in user's has all their campaigns), made now when they have none. */
+    /**
+     * The member's calendar feed (a signed-in user's has all their campaigns), made now when they have none. Not for a
+     * superadmin's switch to the place: the address is that person's own.
+     */
     @GetMapping("/api/me/logins/{participantId}/calendar-feed")
     public CalendarFeedDto feed(@PathVariable UUID participantId, HttpServletRequest request) {
-        Memberships.Member member = member(participantId, request);
+        Memberships.Member member = ownMember(participantId, request);
         return feeds.address(member, letInWith(member, request));
     }
 
-    /** A new address for the member's calendar feed; the old one stops showing their sessions. */
+    /** A new address for the member's calendar feed; the old one stops showing their sessions. Not for a switch. */
     @PostMapping("/api/me/logins/{participantId}/calendar-feed/new")
     public CalendarFeedDto newFeed(@PathVariable UUID participantId, HttpServletRequest request) {
-        Memberships.Member member = member(participantId, request);
+        Memberships.Member member = ownMember(participantId, request);
         return feeds.renew(member, letInWith(member, request));
     }
 
@@ -162,6 +165,15 @@ public class ScheduleController {
 
     private Memberships.Member member(UUID participantId, HttpServletRequest request) {
         return memberships.of(login.all(request), users.currentUserId(request).orElse(null), participantId);
+    }
+
+    /** The place, refused (403) to a superadmin's switch to it: what is the person's own is not theirs to get. */
+    private Memberships.Member ownMember(UUID participantId, HttpServletRequest request) {
+        Memberships.Member member = member(participantId, request);
+        if (member.visiting()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The calendar address is theirs: only they get it");
+        }
+        return member;
     }
 
     /** The signed-in user, as they were when the request was let in. */

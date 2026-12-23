@@ -9,7 +9,10 @@ import java.util.UUID;
 
 /**
  * When a request about a campaign takes the campaign's turn (see {@code store.CampaignOrder}), by its method and body:
- * the one place that says, for {@link CampaignOrderFilter} and {@link UploadTurnInterceptor}.
+ * the one place that says, for {@link CampaignOrderFilter} and {@link UploadTurnInterceptor}, of the requests whose
+ * path names the campaign. A change from a campaign's row on the home page names the caller's place instead, so its
+ * handler takes the turn itself, once it has found which campaign that is ({@link OwnCampaignController}'s
+ * {@code inTurn}).
  */
 enum TurnTaking {
 

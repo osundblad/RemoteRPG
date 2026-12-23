@@ -2051,7 +2051,9 @@ takes it back.
 **Leave campaign...** in the **...** menu takes you out of a campaign for good. Your characters stay in it, with the Game Masters,
 who are told if they are on the board. To come back you need a new invitation, and a GM gives you your characters again;
 if you only want it off your list, archive it instead. The owner can't leave: they hand the campaign over first (**Make
-owner** under **People**), or delete it. Nor can the only GM of a campaign that nobody owns.
+owner** under **People**), or delete it. Nor can the only GM of a campaign that nobody owns. When many who had only just
+joined have left a campaign within the hour, somebody who has only just joined too is asked to try again later; a member
+of longer always leaves.
 
 ### Game System and campaign files
 

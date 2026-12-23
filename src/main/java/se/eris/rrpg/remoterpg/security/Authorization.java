@@ -147,12 +147,17 @@ public class Authorization {
 
     /**
      * Requires the campaign's owner, acting as one of its game masters: the GM whose user ({@code actorUserId}, null
-     * for a guest) owns it. In a campaign nobody owns ({@code ownerUserId} null, made without sign-in) every GM may.
+     * for a guest) owns it, signed in on the browser ({@code signedInUserId}, null for nobody), as for deleting it
+     * ({@link #requireMayDelete}): the owner's campaign login alone, which the browser may still hold after somebody
+     * else signed in there, is not enough. A superadmin's switch to the owner's place runs the campaign as them, as it
+     * counts only while a superadmin is signed in. In a campaign nobody owns ({@code ownerUserId} null, made without
+     * sign-in) every GM may.
      */
     public static void requireOwner(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID ownerUserId,
-                                    UUID actorUserId) {
+                                    @Nullable UUID actorUserId, @Nullable UUID signedInUserId) {
         requireGm(actor, sessionId);
-        if (ownerUserId != null && !ownerUserId.equals(actorUserId)) {
+        if (ownerUserId != null && (!ownerUserId.equals(actorUserId)
+                || !actor.visiting() && !ownerUserId.equals(signedInUserId))) {
             throw forbidden("Only the campaign's owner can do that");
         }
     }

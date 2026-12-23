@@ -122,7 +122,9 @@ import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
+import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
@@ -143,6 +145,7 @@ import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -1053,8 +1056,8 @@ public class BoardMessageController {
      */
     @MessageMapping("/session/{sessionId}/participant/{participantId}/remove")
     public void removeParticipant(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
-                                  ParticipantPrincipal actor) {
-        List<BoardEvent> events = members.removeParticipant(actor, sessionId, participantId);
+                                  ParticipantPrincipal actor, Principal user) {
+        List<BoardEvent> events = members.removeParticipant(actor, signedInUserOf(user), sessionId, participantId);
         try {
             events.forEach(publisher.to(sessionId));
         } finally {
@@ -1069,8 +1072,8 @@ public class BoardMessageController {
      */
     @MessageMapping("/session/{sessionId}/participant/{participantId}/role")
     public void setRole(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
-                        @Payload SetRoleCommand cmd, ParticipantPrincipal actor) {
-        BoardEvent changed = members.setRole(actor, sessionId, participantId, cmd.role());
+                        @Payload SetRoleCommand cmd, ParticipantPrincipal actor, Principal user) {
+        BoardEvent changed = members.setRole(actor, signedInUserOf(user), sessionId, participantId, cmd.role());
         try {
             publisher.publish(sessionId, changed);
         } finally {
@@ -1082,9 +1085,14 @@ public class BoardMessageController {
     /** Owner: gives the campaign to another GM who is signed in. */
     @MessageMapping("/session/{sessionId}/participant/{participantId}/owner")
     public void transferOwnership(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
-                                  ParticipantPrincipal actor) {
-        members.transferOwnership(actor, sessionId, participantId)
+                                  ParticipantPrincipal actor, Principal user) {
+        members.transferOwnership(actor, signedInUserOf(user), sessionId, participantId)
                 .forEach(publisher.to(sessionId));
+    }
+
+    /** The user signed in on the connection's browser as it opened (see {@link LoginDetails}); null for nobody. */
+    private static @Nullable UUID signedInUserOf(Principal user) {
+        return Principals.detailsOf(user).map(LoginDetails::signedInUserId).orElse(null);
     }
 
     // ---- pings ----

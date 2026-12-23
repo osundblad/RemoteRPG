@@ -239,7 +239,7 @@ class HandoutsTests {
             HandoutDto letter = add("Letter");
             update(letter, "Letter", true, false, List.of(alice.participantId(), bob.participantId()));
 
-            members.removeParticipant(gm, sessionId, bob.participantId());
+            members.removeParticipant(gm, null, sessionId, bob.participantId());
 
             assertThat(read(gm)).extracting(HandoutDto::players).containsExactly(List.of(alice.participantId()));
         }
@@ -285,7 +285,7 @@ class HandoutsTests {
             UUID undoId = UUID.randomUUID();
 
             BoardEvent removed = handouts.remove(gm, sessionId, new RemoveHandoutCommand(letter.id(), undoId));
-            members.removeParticipant(gm, sessionId, bob.participantId());
+            members.removeParticipant(gm, null, sessionId, bob.participantId());
             List<BoardEvent> back = undo.restore(gm, sessionId, new RestoreCommand(undoId));
 
             assertThat(removed.type()).isEqualTo(EventType.HANDOUT_REMOVED);

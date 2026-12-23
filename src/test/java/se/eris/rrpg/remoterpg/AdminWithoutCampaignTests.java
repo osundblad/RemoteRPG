@@ -166,7 +166,7 @@ class AdminWithoutCampaignTests {
         SessionInfo joined = members.join(new JoinSessionRequest(guests.joinCode(), "Pippin", null), null).info();
         SessionInfo removed = members.join(new JoinSessionRequest(guests.joinCode(), "Merry", null), null).info();
         ParticipantPrincipal guestGm = new ParticipantPrincipal(guests.participantId(), guests.sessionId(), Role.GM);
-        members.removeParticipant(guestGm, guests.sessionId(), removed.participantId());
+        members.removeParticipant(guestGm, null, guests.sessionId(), removed.participantId());
         MockHttpServletRequest browser = browserOf(owner);
         logins.login(guestGm, browser);
         logins.login(new ParticipantPrincipal(joined.participantId(), joined.sessionId(), Role.PLAYER), browser);
@@ -337,8 +337,8 @@ class AdminWithoutCampaignTests {
     void aSuperadminOnAVisitDoesNothingThatIsThatPersonsOwn() {
         SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
         SessionInfo second = members.join(new JoinSessionRequest(open.joinCode(), "Second", null), null).info();
-        members.setRole(new ParticipantPrincipal(open.participantId(), open.sessionId(), Role.GM), open.sessionId(),
-                second.participantId(), Role.GM);
+        members.setRole(new ParticipantPrincipal(open.participantId(), open.sessionId(), Role.GM), null,
+                open.sessionId(), second.participantId(), Role.GM);
         for (SessionInfo visited : List.of(campaign, open)) {
             AppUser root = approvedUser("root");
             MockHttpServletRequest browser = superadminsBrowser(root);

@@ -29,10 +29,12 @@ public class LetIn {
 
     private final UserAccess users;
     private final SignedInRequests signedInRequests;
+    private final VisitsEnded visitsEnded;
 
-    public LetIn(UserAccess users, SignedInRequests signedInRequests) {
+    public LetIn(UserAccess users, SignedInRequests signedInRequests, VisitsEnded visitsEnded) {
         this.users = users;
         this.signedInRequests = signedInRequests;
+        this.visitsEnded = visitsEnded;
     }
 
     /**
@@ -46,7 +48,8 @@ public class LetIn {
     /**
      * Whether the request still counts as it was let in: its sign-in as the same user with at least the same role, and
      * not ended meanwhile on its browser ({@link SignedInRequests}), its campaign login as the same place, a game
-     * master's still one. True for a request {@link CampaignLoginFilter} did
+     * master's still one, and a superadmin's switch not ended by a sign-in on the browser since ({@link VisitsEnded}).
+     * True for a request {@link CampaignLoginFilter} did
      * not let in (a sign-in's own paths), as nothing was kept to check.
      */
     public boolean stillHolds(HttpServletRequest request) {
@@ -55,7 +58,7 @@ public class LetIn {
         }
         return users.signInStillAsLetIn(request) && signedInRequests.stillSignedIn(request)
                 && login.map(Login.class::cast)
-                .map(then -> CampaignLoginFilter.current(users, then.kept(), request)
+                .map(then -> CampaignLoginFilter.current(users, visitsEnded, then.kept(), request)
                         .filter(now -> then.as().role() != Role.GM || now.role() == Role.GM)
                         .isPresent())
                 .orElse(true);

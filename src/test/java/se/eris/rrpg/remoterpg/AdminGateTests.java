@@ -70,6 +70,18 @@ class AdminGateTests {
         assertThat(campaigns.existsById(other.sessionId())).isTrue();
     }
 
+    /** A campaign there is none of is refused as an existing one is, so nobody can tell which ids are campaigns. */
+    @Test
+    void anUnknownCampaignIsRefusedAsAnotherOneIs() throws Exception {
+        for (String base : new String[]{"/api/admin/sessions/" + other.sessionId(),
+                "/api/admin/sessions/" + UUID.randomUUID()}) {
+            assertThat(send("POST", base + "/enter", null).statusCode()).as(base).isEqualTo(403);
+            assertThat(send("GET", base + "/export", null).statusCode()).as(base).isEqualTo(403);
+            assertThat(send("GET", base + "/deletion", null).statusCode()).as(base).isEqualTo(403);
+            assertThat(send("DELETE", base, null).statusCode()).as(base).isEqualTo(403);
+        }
+    }
+
     @Test
     void canStillManageTheirOwnCampaign() throws Exception {
         String base = "/api/admin/sessions/" + mine.sessionId();

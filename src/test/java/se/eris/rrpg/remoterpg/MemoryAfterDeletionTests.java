@@ -114,11 +114,11 @@ class MemoryAfterDeletionTests {
 
     @Test
     void aRemovedMember_isForgottenByPresence_unlessTheRemovalFails() {
-        inFailingTransaction(() -> members.removeParticipant(gm, sessionId, player.participantId()));
+        inFailingTransaction(() -> members.removeParticipant(gm, null, sessionId, player.participantId()));
         assertThat(presence.presenceOf(sessionId, player.participantId())).isEqualTo(Presence.CONNECTED);
         assertThat(signals.of(sessionId).hands()).containsExactly(player.participantId());
 
-        members.removeParticipant(gm, sessionId, player.participantId());
+        members.removeParticipant(gm, null, sessionId, player.participantId());
         assertThat(presence.presenceOf(sessionId, player.participantId())).isEqualTo(Presence.DISCONNECTED);
         assertThat(signals.of(sessionId).hands()).isEmpty();
     }

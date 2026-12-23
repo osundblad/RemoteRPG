@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.service.Users;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -171,6 +172,25 @@ class TelegramSignInHttpTests {
 
         signIn(uniqueId(), "Second");
 
+        assertThat(status().get("displayName").asString()).startsWith("Second");
+    }
+
+    /**
+     * On a shared computer the next person signs in without the one before signing out: the HTTP session gets a new
+     * id, so a copy of its cookie from before, which whoever used the browser then may have kept, holds no sign-in of
+     * the next person.
+     */
+    @Test
+    void aCookieCopiedBeforeTheNextSignInHoldsNoneOfIt() throws Exception {
+        signIn(uniqueId(), "First");
+        String copied = browser.cookie("SESSION");
+
+        signIn(uniqueId(), "Second");
+
+        assertThat(browser.cookie("SESSION")).isNotEqualTo(copied);
+        HttpResponse<String> withTheCopy = HttpClient.newHttpClient().send(browser.request("/api/auth/status")
+                .header("Cookie", "SESSION=" + copied).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(json.readTree(withTheCopy.body()).get("displayName").isNull()).isTrue();
         assertThat(status().get("displayName").asString()).startsWith("Second");
     }
 

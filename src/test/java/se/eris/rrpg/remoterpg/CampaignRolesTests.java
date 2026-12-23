@@ -21,6 +21,8 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -109,56 +111,62 @@ class CampaignRolesTests {
 
     @Test
     void theOwnerMakesASignedInPlayerGm_andBackAgain() {
-        BoardEvent event = members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        BoardEvent event = members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
 
         assertThat(event.type()).isEqualTo(EventType.PARTICIPANT_UPDATED);
         assertThat(event.participant().role()).isEqualTo(Role.GM);
         assertThat(roleOf(alice)).isEqualTo(Role.GM);
 
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.PLAYER);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.PLAYER);
         assertThat(roleOf(alice)).isEqualTo(Role.PLAYER);
     }
 
     @Test
     void onlyTheOwnerChangesRoles_aGuestCannotBeGm_andTheOwnerStaysGm() {
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
 
-        assertThatThrownBy(() -> members.setRole(asGm(alice), campaign.sessionId(), guest.participantId(), Role.GM))
+        assertThatThrownBy(() -> members.setRole(asGm(alice), aliceUser,
+                campaign.sessionId(), guest.participantId(), Role.GM))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> members.setRole(owner, campaign.sessionId(), guest.participantId(), Role.GM))
+        assertThatThrownBy(() -> members.setRole(owner, ownerUser,
+                campaign.sessionId(), guest.participantId(), Role.GM))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
                 .hasMessageContaining("Only someone signed in can be a game master");
-        assertThatThrownBy(() -> members.setRole(owner, campaign.sessionId(), owner.participantId(), Role.PLAYER))
+        assertThatThrownBy(() -> members.setRole(owner, ownerUser,
+                campaign.sessionId(), owner.participantId(), Role.PLAYER))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
     void aGmRemovesPlayers_onlyTheOwnerRemovesGms_andNobodyTheOwner() {
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
         ParticipantPrincipal aliceGm = asGm(alice);
         UUID bobUser = user("bob");
         ParticipantPrincipal bob = principal(
                 members.join(new JoinSessionRequest(campaign.joinCode(), "Bob", null), bobUser).info());
-        members.setRole(owner, campaign.sessionId(), bob.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), bob.participantId(), Role.GM);
 
-        members.removeParticipant(aliceGm, campaign.sessionId(), guest.participantId());
+        members.removeParticipant(aliceGm, aliceUser, campaign.sessionId(), guest.participantId());
         assertThat(participants.existsById(guest.participantId())).isFalse();
-        assertThatThrownBy(() -> members.removeParticipant(aliceGm, campaign.sessionId(), bob.participantId()))
+        assertThatThrownBy(() -> members.removeParticipant(aliceGm, aliceUser,
+                campaign.sessionId(), bob.participantId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> members.removeParticipant(aliceGm, campaign.sessionId(), owner.participantId()))
+        assertThatThrownBy(() -> members.removeParticipant(aliceGm, aliceUser,
+                campaign.sessionId(), owner.participantId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
 
-        members.removeParticipant(owner, campaign.sessionId(), bob.participantId());
+        members.removeParticipant(owner, ownerUser, campaign.sessionId(), bob.participantId());
         assertThat(participants.existsById(bob.participantId())).isFalse();
     }
 
     @Test
     void theOwnerHandsTheCampaignToAnotherSignedInGm() {
-        assertThatThrownBy(() -> members.transferOwnership(owner, campaign.sessionId(), alice.participantId()))
+        assertThatThrownBy(() -> members.transferOwnership(owner, ownerUser,
+                campaign.sessionId(), alice.participantId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
 
-        assertThat(members.transferOwnership(owner, campaign.sessionId(), alice.participantId()))
+        assertThat(members.transferOwnership(owner, ownerUser, campaign.sessionId(), alice.participantId()))
                 .extracting(e -> e.participant().owner()).containsExactly(false, true);
 
         assertThat(sessions.me(asGm(alice)).owner()).isTrue();
@@ -223,6 +231,42 @@ class CampaignRolesTests {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
+    /**
+     * The owner's campaign login alone does not hand the campaign over: on a browser that still holds it, somebody
+     * else signed in there (or nobody) neither makes GMs, removes them, hands the campaign over nor gets a guest's key.
+     */
+    @Test
+    void theOwnersLoginWithSomebodyElseSignedInDoesNothingThatIsTheOwners() {
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
+        for (UUID signedIn : Arrays.asList(aliceUser, null)) {
+            for (Runnable ownersOnly : List.<Runnable>of(
+                    () -> members.setRole(owner, signedIn, campaign.sessionId(), alice.participantId(), Role.PLAYER),
+                    () -> members.removeParticipant(owner, signedIn, campaign.sessionId(), alice.participantId()),
+                    () -> members.transferOwnership(owner, signedIn, campaign.sessionId(), alice.participantId()),
+                    () -> members.rejoinKeyOf(owner, signedIn, campaign.sessionId(), guest.participantId()))) {
+                assertThatThrownBy(ownersOnly::run)
+                        .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+            }
+        }
+        assertThat(roleOf(alice)).isEqualTo(Role.GM);
+        assertThat(sessions.me(owner).owner()).isTrue();
+    }
+
+    /**
+     * A superadmin's switch to a guest's place runs the campaign as them, but does not get their rejoin key, which
+     * would end the link they come back with.
+     */
+    @Test
+    void aSwitchToAGuestsPlaceDoesNotGetTheirKey() {
+        ParticipantPrincipal visit = new ParticipantPrincipal(guest.participantId(), campaign.sessionId(),
+                Role.PLAYER, false, true);
+
+        assertThatThrownBy(() -> members.rejoinKeyOf(visit, UUID.randomUUID(), campaign.sessionId(),
+                guest.participantId())).satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(members.rejoinKeyOf(guest, null, campaign.sessionId(), guest.participantId()).rejoinKey())
+                .isNotBlank();
+    }
+
     @Test
     void aGmWhoEntersAsAPlayerIsOne() {
         SessionInfo asPlayer = sessions.me(new ParticipantPrincipal(owner.participantId(), owner.sessionId(),
@@ -239,7 +283,7 @@ class CampaignRolesTests {
         ParticipantPrincipal gm = principal(open);
         ParticipantPrincipal player = principal(members.join(new JoinSessionRequest(open.joinCode(), "P", null), null).info());
 
-        members.setRole(gm, open.sessionId(), player.participantId(), Role.GM);
+        members.setRole(gm, null, open.sessionId(), player.participantId(), Role.GM);
 
         assertThat(roleOf(player)).isEqualTo(Role.GM);
         assertThat(sessions.ownsOrRuns(gm, open.sessionId())).isTrue();
@@ -247,10 +291,10 @@ class CampaignRolesTests {
 
     @Test
     void aCoGmCannotGetTheOwnersKey_andCannotComeBackAsTheOwnerWithIt() {
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
         ParticipantPrincipal coGm = asGm(alice);
 
-        assertThatThrownBy(() -> members.rejoinKeyOf(coGm, campaign.sessionId(), owner.participantId()))
+        assertThatThrownBy(() -> members.rejoinKeyOf(coGm, aliceUser, campaign.sessionId(), owner.participantId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         // Had they the key anyway, neither as a guest (in a private window) nor signed in as themselves does it work.
         String ownersKey = campaign.rejoinKey();
@@ -267,22 +311,26 @@ class CampaignRolesTests {
 
     @Test
     void theGmGetsAGuestsKey_butNotThatOfSomeoneWithAnAccount() {
-        assertThat(members.rejoinKeyOf(owner, campaign.sessionId(), guest.participantId()).rejoinKey()).isNotBlank();
-        assertThatThrownBy(() -> members.rejoinKeyOf(owner, campaign.sessionId(), alice.participantId()))
+        assertThat(members.rejoinKeyOf(owner, ownerUser, campaign.sessionId(), guest.participantId())
+                .rejoinKey()).isNotBlank();
+        assertThatThrownBy(() -> members.rejoinKeyOf(owner, ownerUser, campaign.sessionId(), alice.participantId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         // Everyone still gets their own.
-        assertThat(members.rejoinKeyOf(alice, campaign.sessionId(), alice.participantId()).rejoinKey()).isNotBlank();
+        assertThat(members.rejoinKeyOf(alice, aliceUser, campaign.sessionId(), alice.participantId())
+                .rejoinKey()).isNotBlank();
     }
 
     @Test
     void aCoGmDoesNotGetAGuestsKey_onlyTheOwnerDoes() {
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
         ParticipantPrincipal coGm = asGm(alice);
 
-        assertThatThrownBy(() -> members.rejoinKeyOf(coGm, campaign.sessionId(), guest.participantId()))
+        assertThatThrownBy(() -> members.rejoinKeyOf(coGm, aliceUser, campaign.sessionId(), guest.participantId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-        assertThat(members.rejoinKeyOf(owner, campaign.sessionId(), guest.participantId()).rejoinKey()).isNotBlank();
-        assertThat(members.rejoinKeyOf(coGm, campaign.sessionId(), alice.participantId()).rejoinKey()).isNotBlank();
+        assertThat(members.rejoinKeyOf(owner, ownerUser, campaign.sessionId(), guest.participantId())
+                .rejoinKey()).isNotBlank();
+        assertThat(members.rejoinKeyOf(coGm, aliceUser, campaign.sessionId(), alice.participantId())
+                .rejoinKey()).isNotBlank();
     }
 
     @Test
@@ -291,10 +339,10 @@ class CampaignRolesTests {
         ParticipantPrincipal gm = principal(open);
         ParticipantPrincipal other = principal(members.join(new JoinSessionRequest(open.joinCode(), "O", null), null).info());
         ParticipantPrincipal player = principal(members.join(new JoinSessionRequest(open.joinCode(), "P", null), null).info());
-        members.setRole(gm, open.sessionId(), other.participantId(), Role.GM);
+        members.setRole(gm, null, open.sessionId(), other.participantId(), Role.GM);
         ParticipantPrincipal coGm = asGm(other);
 
-        assertThat(members.rejoinKeyOf(coGm, open.sessionId(), player.participantId()).rejoinKey()).isNotBlank();
+        assertThat(members.rejoinKeyOf(coGm, null, open.sessionId(), player.participantId()).rejoinKey()).isNotBlank();
     }
 
     @Test
@@ -303,7 +351,7 @@ class CampaignRolesTests {
                 ownerUser).info();
         assertThat(back.participantId()).isEqualTo(owner.participantId());
 
-        String guestKey = members.rejoinKeyOf(guest, campaign.sessionId(), guest.participantId()).rejoinKey();
+        String guestKey = members.rejoinKeyOf(guest, null, campaign.sessionId(), guest.participantId()).rejoinKey();
         SessionInfo guestBack = members.join(new JoinSessionRequest(campaign.joinCode(), "Gus", guestKey), null).info();
         assertThat(guestBack.participantId()).isEqualTo(guest.participantId());
     }

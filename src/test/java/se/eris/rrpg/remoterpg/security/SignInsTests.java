@@ -48,8 +48,10 @@ class SignInsTests {
 
     private final Users users = mock(Users.class);
     private final ParticipantSockets sockets = mock(ParticipantSockets.class);
-    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class),
-            new SessionLogin(mock(UserAccess.class)), sockets);
+    private final UserAccess access = mock(UserAccess.class);
+    private final VisitsEnded visitsEnded = new VisitsEnded();
+    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class), new SessionLogin(access), sockets,
+            visitsEnded);
 
     private final OidcUser google = new DefaultOidcUser(List.of(), new OidcIdToken("token", Instant.now(),
             Instant.now().plusSeconds(60), Map.of("sub", "g-1", "email", "someone@example.com",
@@ -176,6 +178,46 @@ class SignInsTests {
         assertThat(logins.keptWith(browser, own.participantId())).isPresent();
         verify(sockets).close(visit.participantId(), ParticipantSockets.ROLE_CHANGED);
         verifyNoMoreInteractions(sockets);
+    }
+
+    /**
+     * A request or a WebSocket handshake that read the browser's session just before the sign-in still holds the
+     * switch: the sign-in marks when the browser's switches ended, so that a login of one kept before counts no more.
+     * A browser without switches is not remembered.
+     */
+    @Test
+    void aSignInMarksWhenTheBrowsersSwitchesEnded() {
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        new SessionLogin(access).login(new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                true), browser, UserAccess.KeptWith.GUEST);
+        String httpSession = browser.getSession().getId();
+        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+
+        signIns.record(SignInProvider.DISCORD, discord, browser);
+
+        assertThat(visitsEnded.endedSince(httpSession, System.currentTimeMillis() - 1000)).isTrue();
+        signIns.record(SignInProvider.DISCORD, discord, new MockHttpServletRequest());
+        assertThat(visitsEnded.remembered()).isOne();
+    }
+
+    /**
+     * A superadmin's switch to a guest game master's place made before switches were marked says nothing of being
+     * one: while a superadmin is signed in on the browser it counts as one, so the next person who signs in there does
+     * not get it.
+     */
+    @Test
+    void aSwitchFromBeforeSwitchesWereMarkedEndsAtTheNextSignIn() {
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        ParticipantPrincipal unmarked = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        browser.getSession(true).setAttribute(SessionLogin.PREFIX + unmarked.participantId(),
+                new SessionLogin.Kept(unmarked, 1, 0, null, null));
+        when(access.superadmin(browser)).thenReturn(true);
+        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+
+        signIns.record(SignInProvider.DISCORD, discord, browser);
+
+        assertThat(browser.getSession().getAttribute(SessionLogin.PREFIX + unmarked.participantId())).isNull();
+        verify(sockets).close(unmarked.participantId(), ParticipantSockets.ROLE_CHANGED);
     }
 
     /**

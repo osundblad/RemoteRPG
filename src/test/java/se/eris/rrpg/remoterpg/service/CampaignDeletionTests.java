@@ -98,7 +98,7 @@ class CampaignDeletionTests {
 
     @Test
     void aGmWhoDoesNotOwnIt_aPlayer_andTheOwnersPlaceWithoutTheirSignIn_mayNot() {
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
 
         for (Memberships.Member member : List.of(member(alice, aliceUser), member(guest, null), member(owner, null),
                 member(owner, aliceUser))) {
@@ -113,8 +113,8 @@ class CampaignDeletionTests {
     @Test
     void anOwnerWhoHandedItOverMeanwhileIsRefused() {
         Memberships.Member asLetIn = member(owner, ownerUser);
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
-        members.transferOwnership(owner, campaign.sessionId(), alice.participantId());
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.transferOwnership(owner, ownerUser, campaign.sessionId(), alice.participantId());
 
         refused(() -> deletion.delete(asLetIn), HttpStatus.FORBIDDEN, REFUSED);
         assertThat(exists()).isTrue();
@@ -162,7 +162,7 @@ class CampaignDeletionTests {
     /** The home page offers it by this: also to an owner whose browser entered as a player, never to a co-GM. */
     @Test
     void theListOfCampaignsSaysWhoMayDelete() {
-        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
         ParticipantPrincipal ownerAsPlayer =
                 new ParticipantPrincipal(owner.participantId(), owner.sessionId(), Role.GM, true);
         SessionInfo open = sessions.create(new CreateSessionRequest("Open", "Gm"), null);
