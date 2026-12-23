@@ -222,6 +222,43 @@ class StairsTakenTests {
         }
 
         @Test
+        void norByStairsMovedElsewhere_orBehindAWall() {
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+
+            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(foot, GROUND, 1200, 0, true));
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            // Back beside where the PC stood, with a wall between
+            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(foot, GROUND + 30, Y, 0, true));
+            UUID wall = wallCommands.addWall(gm, sessionId, mapId,
+                    Dtos.addWall(GROUND + 15, 0, GROUND + 15, 1400, WallKind.WALL)).getFirst().wall().id();
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            assertThat(token(pc).x()).isEqualTo(FIRST);
+
+            wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, null));
+            undo.restore(player, sessionId, new RestoreCommand(undoId));
+            assertThat(token(pc).x()).isEqualTo(GROUND);
+        }
+
+        @Test
+        void aPcWithADoorClosedOnItDoesNotTakeTheStairsBehindTheDoor() {
+            UUID door = wallCommands.addWall(gm, sessionId, mapId,
+                    Dtos.addWall(GROUND - 35, 0, GROUND - 35, 1400, WallKind.DOOR)).getFirst().wall().id();
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, GROUND - 105, Y, null, true));
+            tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, GROUND - 35, Y, null, true));
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+
+            refused(() -> take(player, pc, foot, StairsWay.UP, null), HttpStatus.CONFLICT, "There is a wall between");
+
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+            take(player, pc, foot, StairsWay.UP, null);
+            assertThat(token(pc).x()).isEqualTo(FIRST);
+        }
+
+        @Test
         void theGmsUndoGoesBackAlsoWhenTheStairsAreGone() {
             UUID undoId = UUID.randomUUID();
             take(gm, pc, foot, StairsWay.UP, undoId);

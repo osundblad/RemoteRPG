@@ -45,8 +45,8 @@ public class StairsCommands {
     /** The color of an object that shows nothing (see {@link MapObject#showsNothing()}). */
     private static final String SEE_THROUGH = "#ffffff00";
 
-    /** How many moves stopped by walls taking stairs, or undoing it, counts as: it looks at the walls many times over. */
-    private static final int MOVES = 3;
+    /** How many moves stopped by walls taking stairs, or undoing it, counts as: it looks at the walls many times. */
+    private static final int MOVES = 4;
 
     private final BoardAccess access;
     private final TokenRepository tokens;
@@ -131,8 +131,8 @@ public class StairsCommands {
 
     /**
      * Puts a token that took stairs back where it stood before, past any walls. Refused when it has moved since, when
-     * the actor may no longer move it, and for a player when the GM has closed the stairs meanwhile (hidden them, or
-     * parted their ends): they would go back by a way that is no longer there.
+     * the actor may no longer move it, and for a player when the GM has closed the stairs meanwhile (hidden or moved
+     * them, parted their ends, or put a wall before them): they would go back by a way that is no longer there.
      */
     BoardEvent putBack(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UndoStash.StairsTaken taken) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
@@ -142,7 +142,7 @@ public class StairsCommands {
             throw Errors.conflict(token.getLabel() + " has moved since, so it stays where it is.");
         }
         pace.require(actor.participantId(), MOVES);
-        if (!actor.isGm() && !areStillOpen(taken, mapId)) {
+        if (!actor.isGm() && !areStillOpen(taken, map, token)) {
             throw Errors.conflict("Those stairs are closed now, so " + token.getLabel() + " stays where it is.");
         }
         boolean knew = fog.playersKnow(map, token);
@@ -150,9 +150,12 @@ public class StairsCommands {
         return BoardEvent.tokenPutDown(mapId, tokenCache.dto(token), knew);
     }
 
-    /** Whether the stairs a token took are still shown to the players, and still lead where it went. */
-    private boolean areStillOpen(UndoStash.StairsTaken taken, UUID mapId) {
-        return objects.findByIdAndMapId(taken.stairsId(), mapId).filter(MapObject::isRevealed)
+    /** Whether the stairs a token took are still shown to the players, where it took them, and lead where it went. */
+    private boolean areStillOpen(UndoStash.StairsTaken taken, GameMap map, Token token) {
+        return objects.findByIdAndMapId(taken.stairsId(), map.getId()).filter(MapObject::isRevealed)
+                .filter(stairs -> StairsSpot.standsOn(stairs, taken.from(), token.getSize()))
+                .filter(stairs -> !map.isWallsStopTokens() || StairsSpot.isWithinReach(stairs, taken.from(),
+                        WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())), null))
                 .map(stairs -> tags.otherEnd(stairs, taken.way()))
                 .filter(end -> end.getId().equals(taken.endId())).isPresent();
     }

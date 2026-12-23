@@ -519,12 +519,12 @@ class UndoStashTests {
     }
 
     @Test
-    void ofTheStairsAParticipantTookOnlyTheLatestAreKept_andNothingOfTheOthers() {
+    void ofTheStairsAParticipantTookOnlyTheLatestAreKept_andTheyPushOutNothingElse() {
         TestClock clock = new TestClock();
         UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, clock);
         ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), session, Role.PLAYER);
-        UUID deletedByTheGm = UUID.randomUUID();
-        stash.entry(deletedByTheGm, session, map, gm).strokes.add(strokeOf(10));
+        List<UUID> deletedByTheGm = Stream.generate(UUID::randomUUID).limit(50).toList();
+        deletedByTheGm.forEach(undoId -> stash.entry(undoId, session, map, gm).strokes.add(strokeOf(10)));
         List<UUID> undoIds = Stream.generate(UUID::randomUUID).limit(60).toList();
 
         for (UUID undoId : undoIds) {
@@ -532,7 +532,8 @@ class UndoStashTests {
             stash.keepStairsTaken(undoId, player, session, map, tookStairs());
         }
 
-        assertThat(stash.peek(deletedByTheGm, session, gm).strokes).hasSize(1);
+        assertThat(deletedByTheGm).allSatisfy(undoId ->
+                assertThat(stash.peek(undoId, session, gm).strokes).hasSize(1));
         assertThat(stash.peek(undoIds.get(50), session, player.participantId()).stairsTaken).isNotNull();
         refused(() -> stash.peek(undoIds.get(49), session, player.participantId()), HttpStatus.NOT_FOUND, "Too late");
     }

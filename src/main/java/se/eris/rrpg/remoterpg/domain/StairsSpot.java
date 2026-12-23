@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
@@ -21,17 +22,17 @@ public final class StairsSpot {
 
     /** How far from the middle of the stairs a token may arrive, in half squares: three squares. */
     private static final int REACH = 6;
-    /** How far apart the spots tried for a way off the stairs lie, in board pixels: a quarter of a square. */
+    /** How far apart the spots tried for a way lie, in board pixels: a quarter of a square. */
     private static final double STEP = SQUARE / 4.0;
     /** How far a way off the stairs is looked for, in steps of {@link #STEP}: three squares. */
     private static final int STEPS = 12;
     /** How many spots are looked at for a way off the stairs. */
     private static final int MAX_LOOKS = 24;
     /**
-     * How many steps all those looks may take together, as each is checked against every wall near: more than the
-     * longest look takes, but far fewer than {@link #MAX_LOOKS} of them.
+     * How many steps a search for ways may take, as each is checked against every wall near: more than the longest way
+     * off the stairs takes, but far fewer than {@link #MAX_LOOKS} of them.
      */
-    private static final int MAX_STEPS = 700;
+    private static final int MAX_STEPS = 500;
     /** How far in from the edge of the stairs a token has to come to be on them, as a part of their width or height. */
     private static final double INSIDE = 0.05;
     /** Tokens side by side touch without standing on each other; this much, in board pixels, is let pass. */
@@ -55,26 +56,44 @@ public final class StairsSpot {
     }
 
     /**
-     * Whether no wall parts a token at {@code at} from the stairs it stands on (see {@link #standsOn}): its center is
-     * on them, or goes straight to their nearest side or their middle. A large token covers what is behind a wall too.
+     * Whether no wall parts a token at {@code at} from the stairs it stands on (see {@link #standsOn}): it can go to
+     * where they are open (see {@link #open}), straight or over the stairs, from beside them straight onto them first.
+     * Stairs may reach past a wall, a large token covers what is behind one, and a door may be closed on a token.
      *
      * @param walls    what stops tokens on the map ({@link WallStop#stopping})
      * @param cameFrom where a token on a wall came from, as {@link WallStop#isClear} takes it
      */
     public static boolean isWithinReach(MapObject stairs, BoardPoint at, List<Segment> walls,
                                         @Nullable BoardPoint cameFrom) {
-        if (covers(stairs, at)) {
+        BoardPoint open = open(stairs, near(walls, new BoardPoint(stairs.getX(), stairs.getY())));
+        if (WallStop.isClear(List.of(at, open), walls, cameFrom)) {
             return true;
         }
+        BoardPoint start = at;
+        BoardPoint before = cameFrom;
+        if (!covers(stairs, at)) {
+            start = nearestOn(stairs, at);
+            before = at;
+            if (!WallStop.isClear(List.of(at, start), walls, cameFrom)) {
+                return false;
+            }
+        }
+        BoardPoint from = start;
+        BoardPoint cameToStart = before;
+        return leads(from, cameToStart, walls, new int[]{MAX_STEPS}, spot -> covers(stairs, spot),
+                spot -> WallStop.isClear(List.of(spot, open), walls, spot.equals(from) ? cameToStart : null));
+    }
+
+    /** The spot of the stairs nearest to one beside them, a little in from their edge. */
+    private static @NonNull BoardPoint nearestOn(MapObject stairs, BoardPoint beside) {
         ObjectFrame frame = ObjectFrame.of(stairs);
-        double[] on = frame.toObject(at.x(), at.y());
+        double[] on = frame.toObject(beside.x(), beside.y());
         double inside = 0.5 - INSIDE;
-        double[] nearest = stairs.isRound()
-                ? new double[]{on[0] * inside / Math.hypot(on[0], on[1]), on[1] * inside / Math.hypot(on[0], on[1])}
+        double out = Math.hypot(on[0], on[1]);
+        double[] nearest = stairs.isRound() ? new double[]{on[0] * inside / out, on[1] * inside / out}
                 : new double[]{Math.clamp(on[0], -inside, inside), Math.clamp(on[1], -inside, inside)};
-        double[] side = frame.toBoard(nearest[0], nearest[1]);
-        return WallStop.isClear(List.of(at, new BoardPoint(side[0], side[1])), walls, cameFrom)
-                || WallStop.isClear(List.of(at, new BoardPoint(stairs.getX(), stairs.getY())), walls, cameFrom);
+        double[] spot = frame.toBoard(nearest[0], nearest[1]);
+        return new BoardPoint(spot[0], spot[1]);
     }
 
     /** Whether the point is on the object, its edge included. */
@@ -86,9 +105,10 @@ public final class StairsSpot {
 
     /**
      * Where a token of {@code size} arrives on the stairs: the spot nearest their middle where it may be put down
-     * ({@code snap} on a grid of {@code shape}, then {@code keep}) that it can leave (not inside the pillar of a
-     * spiral), or, when one of {@code others} stands there, the nearest one free, on the stairs or beside them, with no
-     * wall between. With none free within three squares it shares the first.
+     * ({@code snap} on a grid of {@code shape}, then {@code keep}) with no wall between it and where the stairs are
+     * open (see {@link #open}), or, when one of {@code others} stands there, the nearest one free, on the stairs or
+     * beside them. With none free within three squares it shares the first, and where the walls leave no such spot it
+     * is put where the stairs are open, whatever the grid.
      *
      * @param walls  what stops tokens on the map ({@link WallStop#stopping})
      * @param others the tokens that make a spot taken: only those the players may know of, or a token put beside an
@@ -99,28 +119,47 @@ public final class StairsSpot {
                                               UnaryOperator<BoardPoint> keep) {
         BoardPoint middle = new BoardPoint(stairs.getX(), stairs.getY());
         List<Segment> near = near(walls, middle);
-        List<BoardPoint> spots = spots(middle, shape, snap, size, keep);
+        BoardPoint open = open(stairs, near);
+        List<BoardPoint> spots = spots(middle, shape, snap, size, keep).stream()
+                .filter(spot -> spot.equals(open)
+                        || !WallStop.onAny(near, spot) && WallStop.isClear(List.of(open, spot), near, null)).toList();
+        if (spots.isEmpty()) {
+            return keep.apply(open);
+        }
+        BoardPoint first = spots.stream().filter(spot -> covers(stairs, spot)).findFirst().orElse(spots.getFirst());
+        return spots.stream()
+                .sorted(Comparator.comparingDouble(first::distanceTo))
+                .filter(spot -> isFree(spot, size, others))
+                .findFirst().orElse(first);
+    }
+
+    /**
+     * Where the stairs are open: their middle, or the nearest spot of them that a token can leave (not inside the
+     * pillar of a spiral, nor on a wall); their middle when there is none. It is the same for every token, whatever its
+     * size and the grid, so that it tells which side of the walls near them the stairs are on.
+     */
+    private static @NonNull BoardPoint open(MapObject stairs, List<Segment> near) {
+        BoardPoint middle = new BoardPoint(stairs.getX(), stairs.getY());
+        if (near.isEmpty()) {
+            return middle;
+        }
         int[] stepsLeft = {MAX_STEPS};
         List<BoardPoint> shutIn = new ArrayList<>();
-        BoardPoint first = spots.getFirst();
+        List<BoardPoint> spots = spots(middle, GridShape.SQUARES, TokenSnap.FREE, 1, UnaryOperator.identity());
         for (BoardPoint spot : spots.stream().filter(spot -> covers(stairs, spot)).limit(MAX_LOOKS).toList()) {
             // On a wall it could not leave; in plain sight of a spot with no way off, it has none either
             if (WallStop.onAny(near, spot)
                     || shutIn.stream().anyMatch(other -> WallStop.isClear(List.of(other, spot), near, null))) {
                 continue;
             }
-            if (mayLeave(stairs, spot, near, stepsLeft)) {
-                first = spot;
-                break;
+            double far = STEPS * STEP;
+            if (leads(spot, null, near, stepsLeft, _ -> true, to -> Math.abs(to.x() - spot.x()) >= far
+                    || Math.abs(to.y() - spot.y()) >= far || !covers(stairs, to))) {
+                return spot;
             }
             shutIn.add(spot);
         }
-        BoardPoint wanted = first;
-        return spots.stream()
-                .sorted(Comparator.comparingDouble(wanted::distanceTo))
-                .filter(spot -> isFree(spot, size, others))
-                .filter(spot -> spot.equals(wanted) || WallStop.isClear(List.of(wanted, spot), near, null))
-                .findFirst().orElse(wanted);
+        return middle;
     }
 
     /** The spots where the token may be put down within reach of the middle, the nearest first. */
@@ -150,30 +189,34 @@ public final class StairsSpot {
     }
 
     /**
-     * Whether a token can go from the spot to somewhere off the stairs, or three squares away on large ones, past no
-     * wall. Each step counts {@code stepsLeft} down; a way not found when none are left is taken for none.
+     * Whether a token can go from {@code start}, where it came to from {@code cameFrom}, past no wall and by spots that
+     * are {@code within} to one that is {@code there}. Each step counts {@code stepsLeft} down; a way not found when
+     * none are left is taken for none.
      */
-    private static boolean mayLeave(MapObject stairs, BoardPoint spot, List<Segment> walls, int[] stepsLeft) {
-        if (walls.isEmpty()) {
-            return true;
-        }
+    private static boolean leads(BoardPoint start, @Nullable BoardPoint cameFrom, List<Segment> walls, int[] stepsLeft,
+                                 Predicate<BoardPoint> within, Predicate<BoardPoint> there) {
         record Step(int i, int j) {
+
+            BoardPoint from(BoardPoint start) {
+                return i == 0 && j == 0 ? start : new BoardPoint(start.x() + i * STEP, start.y() + j * STEP);
+            }
         }
         Set<Step> seen = new HashSet<>();
         Deque<Step> next = new ArrayDeque<>();
-        Step start = new Step(0, 0);
-        seen.add(start);
-        next.add(start);
+        Step first = new Step(0, 0);
+        seen.add(first);
+        next.add(first);
         while (!next.isEmpty() && stepsLeft[0]-- > 0) {
             Step at = next.poll();
-            BoardPoint from = new BoardPoint(spot.x() + at.i() * STEP, spot.y() + at.j() * STEP);
-            if (Math.abs(at.i()) >= STEPS || Math.abs(at.j()) >= STEPS || !covers(stairs, from)) {
+            BoardPoint from = at.from(start);
+            if (there.test(from)) {
                 return true;
             }
             for (Step to : List.of(new Step(at.i() + 1, at.j()), new Step(at.i() - 1, at.j()),
                     new Step(at.i(), at.j() + 1), new Step(at.i(), at.j() - 1))) {
-                if (!seen.contains(to) && WallStop.isClear(List.of(from,
-                        new BoardPoint(spot.x() + to.i() * STEP, spot.y() + to.j() * STEP)), walls, null)) {
+                BoardPoint spot = to.from(start);
+                if (!seen.contains(to) && within.test(spot)
+                        && WallStop.isClear(List.of(from, spot), walls, at.equals(first) ? cameFrom : null)) {
                     seen.add(to);
                     next.add(to);
                 }

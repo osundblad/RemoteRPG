@@ -295,12 +295,19 @@ public class UndoStash {
 
     /**
      * Keeps that a token took stairs, for the actor to take it back. An undo id already in use is refused:
-     * each move is undone on its own. Only the actor's latest {@value #MAX_STAIRS_TAKEN} are kept, so that going up and
-     * down does not push out what the others deleted.
+     * each move is undone on its own. Only the actor's latest {@value #MAX_STAIRS_TAKEN} are kept, beside what the
+     * campaign's participants deleted, which going up and down never pushes out.
      */
     synchronized void keepStairsTaken(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                       StairsTaken taken) {
-        keepAlone(undoId, actor, sessionId, mapId, kept -> kept.stairsTaken = taken);
+        requireUnused(undoId);
+        if (undoId == null) {
+            return;
+        }
+        Deleted kept = new Deleted(sessionId, mapId, actor.participantId(), clock.instant());
+        kept.stairsTaken = taken;
+        byUndoId.put(undoId, kept);
+        trim(kept);
         byUndoId.entrySet().stream()
                 .filter(e -> e.getValue().stairsTaken != null && e.getValue().sessionId.equals(sessionId)
                         && e.getValue().actorId.equals(actor.participantId()))
@@ -317,13 +324,17 @@ public class UndoStash {
     /** Keeps what is undone on its own (see {@link Deleted#isAlone}) under an undo id that nothing has. */
     private void keepAlone(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                            Consumer<Deleted> add) {
-        if (undoId != null && byUndoId.containsKey(undoId)) {
-            throw Errors.badRequest("That undo id is in use");
-        }
+        requireUnused(undoId);
         Deleted kept = entry(undoId, sessionId, mapId, actor.participantId());
         if (kept != null) {
             add.accept(kept);
             trim(kept);
+        }
+    }
+
+    private void requireUnused(@Nullable UUID undoId) {
+        if (undoId != null && byUndoId.containsKey(undoId)) {
+            throw Errors.badRequest("That undo id is in use");
         }
     }
 
@@ -535,10 +546,10 @@ public class UndoStash {
         return size;
     }
 
-    /** Keeps the campaign's newest {@link #maxPerSession}. */
+    /** Keeps the campaign's newest {@link #maxPerSession}, the stairs taken aside, which have a limit of their own. */
     private void dropOldest(UUID sessionId) {
         List<Map.Entry<UUID, Deleted>> ofSession = byUndoId.entrySet().stream()
-                .filter(e -> e.getValue().sessionId.equals(sessionId))
+                .filter(e -> e.getValue().sessionId.equals(sessionId) && e.getValue().stairsTaken == null)
                 .sorted(Comparator.comparing((Map.Entry<UUID, Deleted> e) -> e.getValue().at))
                 .toList();
         for (int i = 0; i < ofSession.size() - maxPerSession; i++) {

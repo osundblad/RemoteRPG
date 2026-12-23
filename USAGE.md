@@ -1212,7 +1212,7 @@ made on the same map comes without its tags; stairs pasted or added to another m
 tag already, which a notice tells you.
 
 Players never move stairs, whatever else you let them do with the object, and where walls stop their tokens they cannot
-take stairs on the other side of a wall. They are never told the tags, where stairs lead, or that a match is missing (a
+take stairs from the other side of a wall. They are never told the tags, where stairs lead, or that a match is missing (a
 tag the generator wrote on the stairs is part of the picture and the name, though): that you see alone, as a grayed
 button beside your PC or NPC. When a player takes the stairs you get a notice, with **Show** to look there, **Update
 FoW** where the fog waits for you, or **Show them** when the stairs back are hidden.

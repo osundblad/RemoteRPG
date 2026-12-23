@@ -138,15 +138,15 @@ export interface ObjectPictureFile {
       </label>
       <label
         class="field check"
-        [title]="o.stairs ? 'Players never move stairs: take the tags away to let them' : ''"
+        [title]="o.stairs ? 'Players never move stairs: this counts once the tags are gone' : ''"
       >
         <input
           type="checkbox"
-          [checked]="o.playersCanMove && !o.stairs"
+          [checked]="o.playersCanMove"
           [disabled]="!!o.stairs"
           (change)="actions.updateObject(command(o, { playersCanMove: checkedOf($event) }))"
         />
-        Players can move and turn it
+        Players can move and turn it{{ o.stairs ? ' (not while it is stairs)' : '' }}
       </label>
       <label class="field check">
         <input

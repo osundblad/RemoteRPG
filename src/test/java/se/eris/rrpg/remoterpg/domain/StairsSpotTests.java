@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayList;
@@ -101,8 +102,34 @@ class StairsSpotTests {
         }
 
         @Test
-        void aTokenOnThemIs_whateverWallsTheyHave() {
-            assertThat(within(stairs(350, 350, 3, 3), 300, 350, new Segment(325, 0, 325, 700))).isTrue();
+        void soHasATokenOnAPartOfThemThatReachesPastAWall() {
+            assertThat(within(stairs(350, 350, 3, 3), 300, 350, new Segment(325, 0, 325, 700))).isFalse();
+            assertThat(within(stairs(350, 350, 3, 3), 340, 350, new Segment(325, 0, 325, 700))).isTrue();
+        }
+
+        @Test
+        void aTokenOnThemGoesRoundTheirOwnWalls() {
+            MapObject spiral = stairs(350, 350, 3, 3);
+            spiral.setRound(true);
+            List<Segment> walls = new ArrayList<>(ring(350, 350, 20));
+            walls.add(new Segment(370, 350, 455, 350)); // from the pillar to the rim
+
+            assertThat(StairsSpot.isWithinReach(spiral, new BoardPoint(420, 380), walls, null)).isTrue();
+            assertThat(StairsSpot.isWithinReach(spiral, new BoardPoint(420, 320), walls, null)).isTrue();
+            assertThat(StairsSpot.isWithinReach(spiral, new BoardPoint(350, 352), walls, null))
+                    .as("shut in the pillar").isFalse();
+        }
+
+        @Test
+        void aTokenADoorWasClosedOnGoesOnlyBackWhereItCameFrom() {
+            Segment door = new Segment(315, 300, 315, 400); // along the side of the stairs
+
+            assertThat(StairsSpot.isWithinReach(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
+                    new BoardPoint(245, 350))).isFalse();
+            assertThat(StairsSpot.isWithinReach(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
+                    new BoardPoint(350, 350))).isTrue();
+            assertThat(StairsSpot.isWithinReach(stairs(350, 350, 1, 1), new BoardPoint(315, 350), List.of(door),
+                    null)).as("nobody knows from where").isFalse();
         }
 
         @Test
@@ -181,6 +208,26 @@ class StairsSpotTests {
                     new StairsSpot.Standing(350, 350, 1));
 
             assertThat(at).isEqualTo(new BoardPoint(350, 350));
+        }
+
+        @ParameterizedTest(name = "a token {0} across")
+        @ValueSource(doubles = {0.5, 1, 2, 3, 4})
+        void onTheSideOfAWallWhereTheirMiddleIs_whateverTheTokensSize(double size) {
+            for (TokenSnap snap : TokenSnap.values()) {
+                assertThat(arrival(stairs(385, 385, 1, 1), snap, size, List.of(new Segment(370, 0, 370, 900))).x())
+                        .as("%s, a wall to the left", snap).isGreaterThan(370);
+                assertThat(arrival(stairs(355, 385, 1, 1), snap, size, List.of(new Segment(365, 0, 365, 900))).x())
+                        .as("%s, a wall to the right", snap).isLessThan(365);
+            }
+        }
+
+        @Test
+        void onTheirMiddle_whereEverySpotOfTheGridIsOnAWall() {
+            // A corridor one square wide: a token two squares across lands on corners, all of them on its walls
+            List<Segment> corridor = List.of(new Segment(0, 350, 900, 350), new Segment(0, 420, 900, 420));
+
+            assertThat(arrival(stairs(385, 385, 1, 1), TokenSnap.GRID, 2, corridor))
+                    .isEqualTo(new BoardPoint(385, 385));
         }
 
         @Test
