@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * The repository of things kept on a map (tokens, walls, objects, floors, notes, drawings): those whose kind groups
@@ -38,5 +39,17 @@ public abstract class MapPlayRepository<E> extends PlayRepository<E> {
     public long countByMapId(UUID mapId) {
         CampaignRows rows = state.current(campaignOfMap(mapId), Set.of(kind));
         return rows == null ? 0 : rows.group(kind, mapId).size();
+    }
+
+    /**
+     * How many on the map have a row like this now, as {@link #countByMapId}: counted on the rows as they are kept, so
+     * the transaction gets no copy of each thing on the map to look after only to count them.
+     *
+     * @param <R> the kind's row
+     */
+    protected <R extends Record> long countOnMap(UUID mapId, Class<R> row, Predicate<R> counted) {
+        CampaignRows rows = state.current(campaignOfMap(mapId), Set.of(kind));
+        return rows == null ? 0
+                : rows.group(kind, mapId).stream().filter(stored -> counted.test(row.cast(stored.row()))).count();
     }
 }
