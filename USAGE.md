@@ -1442,8 +1442,9 @@ means.
 
 A shield after a name marks an admin of this server. A name alone, such as "Admin", proves nothing, and nobody from
 the server will ask you in a game for your rejoin link, invitation code or sign-in. The shield comes from the account,
-never from the name (names hold no emoji, and the dice log leaves them out of what it shows beside the shield); it also
-follows an admin's name on their lines in the dice log, and when an admin joins a campaign, the GM's notice says so.
+never from the name (names hold no emoji, and the dice log leaves them out of what it shows beside the shield, the
+names of PCs and tokens too); it also follows the name of whoever is an admin when a line in the dice log is written,
+and when an admin joins a campaign, the GM's notice says so.
 
 - The owner makes a signed-in player a GM (**Make GM**) and back (**Make player**), removes GMs who have gone, and can
   give the campaign to another GM (**Make owner**). A guest who joined without signing in can only be a player.
@@ -1896,8 +1897,9 @@ distances:
 The **Dice** section of the right-hand panel rolls dice for everybody to see. Type dice in the field and press
 **Roll** (or Enter), or click one of the buttons from **d4** to **d100** to roll a single die. The field keeps what you
 typed, so you can roll it again. The GM can press **+** next to **Roll** to keep what is typed as a button of its own
-below the others (up to 20, remembered in your browser). Hold the **End line or wall / hold to erase** key (Space unless
-you changed it in the settings) and click such a button to remove it.
+below the others (up to 20, remembered in your browser; dice with emoji, which cannot be rolled, are not kept). Hold
+the **End line or wall / hold to erase** key (Space unless you changed it in the settings) and click such a button to
+remove it.
 
 Dice are written like `2d6+1`, `d20` or `3T6-2` (`T` is the Swedish way of writing `d`), with `+` and `-` between
 dice and numbers; at most 100 dice at once, of 1 to 1000 sides. Dice without a sign between them are separate rolls,

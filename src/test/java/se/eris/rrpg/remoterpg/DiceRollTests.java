@@ -229,6 +229,19 @@ class DiceRollTests {
         assertThat(twice.pcs()).allSatisfy(pc -> assertThat(pc.results()).hasSize(2));
     }
 
+    /** The PCs' names on a roll for every PC lose their emoji, as the other names in the dice log do. */
+    @Test
+    void aRollForEveryPcNamesThePcsWithoutEmoji() {
+        UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
+        UUID ada = token(mapId, TokenType.PC, "Ada \uD83D\uDEE1\uFE0F");
+        UUID shield = token(mapId, TokenType.PC, "\uD83D\uDEE1\uFE0F");
+
+        RollDto roll = dice.roll(gm, sessionId, forEachPc("d20", false, mapId));
+
+        assertThat(roll.pcs()).extracting(RollDto.PcRoll::tokenId, RollDto.PcRoll::name)
+                .containsExactlyInAnyOrder(tuple(ada, "Ada"), tuple(shield, "Token"));
+    }
+
     @Test
     void onlyTheGmRollsForAllPcsAndOnlyWhereThereArePcs() {
         UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();

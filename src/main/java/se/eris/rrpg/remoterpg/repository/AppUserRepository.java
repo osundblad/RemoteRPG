@@ -38,4 +38,13 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     /** Which of the keys ({@code DisplayNames.key}) users' display names have, read at once. */
     @Query("select u.displayNameKey from AppUser u where u.displayNameKey in :keys")
     List<String> takenDisplayNameKeys(@Param("keys") Collection<String> keys);
+
+    /** Every user's display name with the key stored for it, by id, the users not read. */
+    @Query("select new se.eris.rrpg.remoterpg.repository.AppUserRepository$StoredName(u.id, u.displayName,"
+            + " u.displayNameKey) from AppUser u order by u.id")
+    List<StoredName> storedNames();
+
+    /** A user's display name and the key ({@code DisplayNames.key}) stored with it. */
+    record StoredName(UUID id, String displayName, String displayNameKey) {
+    }
 }
