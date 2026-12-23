@@ -111,6 +111,31 @@ class SessionLoginTests {
     }
 
     /**
+     * A login of a superadmin's switch to a campaign works only while a superadmin is signed in on the browser, and is
+     * passed over for a request that names none; its connections close as the browser signs out all the same.
+     */
+    @Test
+    void aSwitchsLoginIsListedOnlyWhileASuperadminIsSignedIn() {
+        ParticipantPrincipal own = login();
+        ParticipantPrincipal visit = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                true);
+        when(access.workingInTrash(any())).thenAnswer(call -> call.<Map<UUID, UserAccess.KeptWith>>getArgument(0)
+                .keySet());
+        logins.login(own, request);
+        logins.login(visit, request);
+
+        assertThat(logins.all(request)).containsExactly(own);
+        assertThat(logins.inTrash(request)).containsExactly(own);
+        assertThat(logins.selected(request).map(SessionLogin.Kept::login)).contains(own);
+        assertThat(logins.toSignOut(request)).containsExactly(visit, own);
+
+        when(access.superadmin(request)).thenReturn(true);
+        assertThat(logins.all(request)).containsExactly(visit, own);
+        assertThat(logins.inTrash(request)).containsExactly(visit, own);
+        assertThat(logins.selected(request).map(SessionLogin.Kept::login)).contains(visit);
+    }
+
+    /**
      * Whose place the browser's login of a participant was when it was made, and how many times that user had been
      * blocked then, as kept: what a request let in with it was let in with; nothing for a participant the browser has
      * no login of.

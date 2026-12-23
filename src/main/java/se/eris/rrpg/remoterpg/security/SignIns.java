@@ -14,6 +14,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.UUID;
 
@@ -30,16 +31,21 @@ public class SignIns {
 
     private final Users users;
     private final SignInLinking linking;
+    private final SessionLogin logins;
+    private final ParticipantSockets sockets;
 
-    public SignIns(Users users, SignInLinking linking) {
+    public SignIns(Users users, SignInLinking linking, SessionLogin logins, ParticipantSockets sockets) {
         this.users = users;
         this.linking = linking;
+        this.logins = logins;
+        this.sockets = sockets;
     }
 
     /**
      * Records the sign-in of the user the provider gave, made on the browser of {@code request} (null for none): when
      * the user signed in there asked for it, it becomes another way to sign in to their account (see
-     * {@link SignInLinking}); otherwise it is an account of its own.
+     * {@link SignInLinking}); otherwise it is an account of its own. What a superadmin signed in there before had
+     * switched to ends, also in tabs still open: it is not the next user's.
      *
      * @throws OAuth2AuthenticationException ({@code blocked}) when the user is blocked
      */
@@ -53,6 +59,7 @@ public class SignIns {
         if (request != null) {
             // Kept with the sign-in, which counts only until its user is blocked next (see UserAccess)
             UserAccess.keepSignIn(request.getSession(true), account, recorded.timesBlocked());
+            logins.endVisits(request).forEach(visited -> sockets.close(visited, ParticipantSockets.ROLE_CHANGED));
         }
     }
 

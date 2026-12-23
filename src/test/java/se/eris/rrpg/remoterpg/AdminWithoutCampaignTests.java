@@ -97,8 +97,17 @@ class AdminWithoutCampaignTests {
 
     /** A request from a browser signed in with Google as the user. */
     private static MockHttpServletRequest browserOf(AppUser user) {
+        return browserOf(user, user.getEmail());
+    }
+
+    /** As {@link #browserOf(AppUser)}, with Google's word that the user has the email of the test's superadmin. */
+    private static MockHttpServletRequest superadminsBrowser(AppUser user) {
+        return browserOf(user, "superadmin@example.com");
+    }
+
+    private static MockHttpServletRequest browserOf(AppUser user, String email) {
         DefaultOAuth2User google = new DefaultOAuth2User(List.of(),
-                Map.of("sub", user.getId().toString(), "email", user.getEmail(), "email_verified", true), "sub");
+                Map.of("sub", user.getId().toString(), "email", email, "email_verified", true), "sub");
         MockHttpSession session = new MockHttpSession();
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
                 new SecurityContextImpl(new OAuth2AuthenticationToken(google, List.of(), "google")));
@@ -251,7 +260,7 @@ class AdminWithoutCampaignTests {
     void aSuperadminWhoSwitchedToACampaignDeletesItAsAnAdmin() {
         SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
         for (UUID id : List.of(campaign.sessionId(), open.sessionId())) {
-            MockHttpServletRequest browser = browserOf(approvedUser("root"));
+            MockHttpServletRequest browser = superadminsBrowser(approvedUser("root"));
             Principal superadmin = switched(browser, id);
 
             admin.delete(id, superadmin, browser);
@@ -259,6 +268,51 @@ class AdminWithoutCampaignTests {
             assertThat(admin.trash(superadmin)).filteredOn(row -> row.id().equals(id)).singleElement()
                     .satisfies(row -> assertThat(row.byAdmin()).isTrue());
         }
+    }
+
+    /**
+     * The same browser, its user a superadmin no more, or somebody else signed in there: what the superadmin switched
+     * to, an owner's place or a guest's, is in none of its lists and is not entered again.
+     */
+    @Test
+    void whatASuperadminSwitchedToEndsWithBeingOne() {
+        SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
+        AppUser root = approvedUser("root");
+        MockHttpServletRequest browser = superadminsBrowser(root);
+        switched(browser, campaign.sessionId());
+        switched(browser, open.sessionId());
+        assertThat(sessionController.logins(browser)).hasSize(2);
+
+        for (AppUser now : List.of(root, approvedUser("next"))) {
+            browser.getSession().setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                    browserOf(now).getSession().getAttribute(
+                            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+
+            assertThat(logins.all(browser)).isEmpty();
+            assertThat(sessionController.logins(browser)).isEmpty();
+            for (SessionInfo visited : List.of(campaign, open)) {
+                assertThatThrownBy(() -> sessionController.enter(visited.participantId(), false, browser))
+                        .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+            }
+        }
+    }
+
+    /** The login to the owner's place deletes nothing on a browser signed in as somebody else, nor tells of it. */
+    @Test
+    void theOwnersLoginAloneDoesNotDeleteTheirCampaign() {
+        UUID id = campaign.sessionId();
+        Principal gm = UsernamePasswordAuthenticationToken.authenticated(
+                new ParticipantPrincipal(campaign.participantId(), id, Role.GM), null, List.of());
+        MockHttpServletRequest others = browserOf(approvedUser("other"));
+
+        assertThatThrownBy(() -> admin.deletion(id, gm, others))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> admin.delete(id, gm, others))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(campaigns.existsById(id)).isTrue();
+
+        admin.delete(id, gm, browserOf(owner));
+        assertThat(campaigns.existsById(id)).isFalse();
     }
 
     /** A guest GM who is an admin too, in a campaign nobody owns, deletes it as its GM. */
@@ -287,7 +341,7 @@ class AdminWithoutCampaignTests {
                 second.participantId(), Role.GM);
         for (SessionInfo visited : List.of(campaign, open)) {
             AppUser root = approvedUser("root");
-            MockHttpServletRequest browser = browserOf(root);
+            MockHttpServletRequest browser = superadminsBrowser(root);
             switched(browser, visited.sessionId());
             sessionController.enter(visited.participantId(), true, browser);
             Memberships.Member visitor = memberships.of(logins.all(browser), root.getId(), visited.participantId());
@@ -302,7 +356,7 @@ class AdminWithoutCampaignTests {
             assertThatThrownBy(() -> deletion.delete(visitor))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         }
-        MockHttpServletRequest browser = browserOf(approvedUser("root"));
+        MockHttpServletRequest browser = superadminsBrowser(approvedUser("root"));
         switched(browser, open.sessionId());
         assertThatThrownBy(() -> members.leave(memberships.of(logins.all(browser), null, open.participantId()),
                 _ -> {
@@ -313,7 +367,7 @@ class AdminWithoutCampaignTests {
     @Test
     void aSuperadminSwitchesToAndDownloadsAnyCampaign() throws Exception {
         Principal superadmin = signedIn("GM_ALLOWED", "ADMIN", "SUPERADMIN");
-        MockHttpServletRequest browser = browserOf(approvedUser("root"));
+        MockHttpServletRequest browser = superadminsBrowser(approvedUser("root"));
 
         assertThat(admin.list(superadmin, Principals.find(superadmin), browser))
                 .filteredOn(s -> s.id().equals(campaign.sessionId()))
@@ -464,7 +518,7 @@ class AdminWithoutCampaignTests {
         campaigns.save(stored);
 
         SessionInfo entered = admin.enter(old.sessionId(), signedIn("GM_ALLOWED", "ADMIN", "SUPERADMIN"),
-                Optional.empty(), browserOf(root));
+                Optional.empty(), superadminsBrowser(root));
 
         assertThat(entered.participantId()).isEqualTo(old.participantId());
         assertThat(participants.findBySessionIdOrderByCreatedAt(old.sessionId())).hasSize(1);

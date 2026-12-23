@@ -16,12 +16,15 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -38,7 +42,9 @@ import static org.mockito.Mockito.when;
 class SignInsTests {
 
     private final Users users = mock(Users.class);
-    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class));
+    private final ParticipantSockets sockets = mock(ParticipantSockets.class);
+    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class),
+            new SessionLogin(mock(UserAccess.class)), sockets);
 
     private final OidcUser google = new DefaultOidcUser(List.of(), new OidcIdToken("token", Instant.now(),
             Instant.now().plusSeconds(60), Map.of("sub", "g-1", "email", "someone@example.com",
@@ -111,6 +117,29 @@ class SignInsTests {
                 .isInstanceOfSatisfying(OAuth2AuthenticationException.class, refused ->
                         assertThat(refused.getError().getErrorCode()).isEqualTo("blocked"))
                 .hasMessage("This account is blocked");
+    }
+
+    /**
+     * Somebody signing in where a superadmin was signed in, without signing out, does not take over what that one had
+     * switched to: those logins end, with the connections of tabs still open. The browser's own logins stay.
+     */
+    @Test
+    void aSignInEndsWhatASuperadminBeforeItHadSwitchedTo_andNoOtherLogin() {
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        SessionLogin logins = new SessionLogin(mock(UserAccess.class));
+        ParticipantPrincipal visit = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                true);
+        ParticipantPrincipal own = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+        logins.login(visit, browser, UserAccess.KeptWith.GUEST);
+        logins.login(own, browser, UserAccess.KeptWith.GUEST);
+        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+
+        signIns.record(SignInProvider.DISCORD, discord, browser);
+
+        assertThat(logins.keptWith(browser, visit.participantId())).isEmpty();
+        assertThat(logins.keptWith(browser, own.participantId())).isPresent();
+        verify(sockets).close(visit.participantId(), ParticipantSockets.ROLE_CHANGED);
+        verifyNoMoreInteractions(sockets);
     }
 
     /**
