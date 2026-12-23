@@ -112,10 +112,82 @@ class FogChangeTests {
         assertThat(change).isEqualTo(asked(things, before, after, known, id));
     }
 
+    /**
+     * The drawings asked ({@link FogService#foggedStrokes}) give what asking every one of the GM's gives; returns
+     * how many were asked.
+     */
+    private static int assertSameStrokeChange(List<StrokeDto> strokes, FogContext before, FogContext after) {
+        FogContext.Explored explored = after.exploredSince(before);
+        List<StrokeDto> fogged = FogService.foggedStrokes(strokes, before, after, explored);
+        List<StrokeDto> gms = strokes.stream().filter(stroke -> !stroke.playerDrawn()).toList();
+
+        assertThat(gms).containsAll(fogged);
+        assertThat(FogService.change(fogged, before, after, STROKE_KNOWN, UnaryOperator.identity(), StrokeDto::id,
+                explored)).isEqualTo(asked(gms, before, after, STROKE_KNOWN, StrokeDto::id));
+        return fogged.size();
+    }
+
     private static void assertSameChanges(Random random, FogContext before, FogContext after) {
+        assertSameStrokeChange(strokes(random), before, after);
         assertSameChange(strokes(random), before, after, STROKE_KNOWN, StrokeDto::id);
         assertSameChange(objects(random), before, after, FogContext::objectVisible, MapObjectDto::id);
         assertSameChange(floors(random), before, after, FogContext::floorVisible, FloorDto::id);
+    }
+
+    /**
+     * One small room more explored on a board of many drawings: only the drawings that come near it are asked, and the
+     * players gain the same as when every drawing is.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = {31, 32, 33, 34, 35, 36})
+    void whenARoomMoreIsExplored_onlyTheDrawingsNearItAreAsked_withTheSameGained(long seed) {
+        Random random = new Random(seed);
+        FogGrid explored = FogGrid.empty(0, 0, SIZE, SIZE);
+        explore(explored, random, 3);
+        FogContext before = fog(explored.copy());
+        double x = 100 + random.nextInt(SIZE - 400);
+        double y = 100 + random.nextInt(SIZE - 400);
+        explored.addPolygon(new double[]{x, y, x + 150, y, x + 150, y + 150, x, y + 150}, x + 75, y + 75, 400);
+        FogContext after = fog(explored);
+        List<StrokeDto> strokes = new ArrayList<>(strokes(random));
+        strokes.addAll(strokes(random));
+        strokes.add(new StrokeDto(UUID.randomUUID(), "#000000", 3, new double[]{x + 75, y + 75}, true, null));
+        // Across the whole board through the room, both ends far from it.
+        StrokeDto across = new StrokeDto(UUID.randomUUID(), "#000000", 3,
+                new double[]{-50, y + 75, SIZE + 50, y + 75}, false, null);
+        strokes.add(across);
+
+        int asked = assertSameStrokeChange(strokes, before, after);
+
+        if (after.exploredSince(before) == FogContext.Explored.MORE) {
+            assertThat(asked).as("of %s drawings", strokes.size()).isBetween(1, strokes.size() / 3);
+            assertThat(FogService.foggedStrokes(strokes, before, after, FogContext.Explored.MORE)).contains(across)
+                    .noneMatch(StrokeDto::playerDrawn);
+        } else {
+            assertThat(asked).as("the room was explored already").isZero();
+        }
+    }
+
+    @Test
+    void theDrawingsAskedAreNoneWithTheSameExplored_andAllTheGmsWhenItIsNotOnlyMore() {
+        Random random = new Random(41);
+        FogGrid explored = FogGrid.empty(0, 0, SIZE, SIZE);
+        explore(explored, random, 3);
+        FogContext before = fog(explored.copy());
+        FogGrid elsewhere = FogGrid.empty(0, 0, SIZE, SIZE);
+        explore(elsewhere, random, 3);
+        FogContext other = fog(elsewhere);
+        List<StrokeDto> strokes = new ArrayList<>(strokes(random));
+        strokes.add(new StrokeDto(UUID.randomUUID(), "#000000", 3, new double[]{10, 10, 20, 20}, true, null));
+
+        assertThat(FogService.foggedStrokes(strokes, before, fog(explored.copy()), FogContext.Explored.SAME))
+                .isEmpty();
+        assertThat(other.exploredSince(before)).isEqualTo(FogContext.Explored.OTHER);
+        assertThat(FogService.foggedStrokes(strokes, before, other, FogContext.Explored.OTHER))
+                .hasSize(strokes.size() - 1).noneMatch(StrokeDto::playerDrawn);
+        assertSameStrokeChange(strokes, before, other);
+        assertSameStrokeChange(strokes, before, FogContext.disabled());
+        assertSameStrokeChange(strokes, FogContext.disabled(), before);
     }
 
     @ParameterizedTest

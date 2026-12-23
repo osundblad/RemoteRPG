@@ -57,6 +57,31 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
     }
 
     /**
+     * Where more is explored here than in {@code before}, when {@link #exploredSince} says {@link Explored#MORE}: the
+     * box around it, a fog cell wider on every side (see {@link FogGrid#moreThan}).
+     */
+    public @NonNull Box moreExploredSince(FogContext before) {
+        return explored.moreThan(before.explored);
+    }
+
+    /**
+     * Whether a drawing through these points comes into {@code more} at all, with any of what {@link #strokeVisible}
+     * looks at. When more was explored only there (see {@link #moreExploredSince}), a drawing that does not is known
+     * to the players as it was before, without asking.
+     */
+    public static boolean strokeReaches(double[] points, Box more) {
+        if (points.length >= 2 && !more.misses(points[0], points[1], points[0], points[1])) {
+            return true;
+        }
+        for (int i = 0; i + 3 < points.length; i += 2) {
+            if (!more.misses(points[i], points[i + 1], points[i + 2], points[i + 3])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * PC tokens are always known to the players. NPC tokens only once the GM has revealed them, and with fog of war
      * on only while the middle of a square or hex of their footprint (see {@link TokenSize#anyCellCentre}) is in the
      * visible area: for a token of one square or hex, its own center.

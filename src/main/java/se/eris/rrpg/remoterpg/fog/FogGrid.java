@@ -161,6 +161,33 @@ public final class FogGrid {
         return missing.isEmpty();
     }
 
+    /**
+     * The box around the cells set here that are not set in {@code before}, a cell wider on every side; the box around
+     * nothing (see {@link Box}) when there is no such cell. Both cover the same board with the same cells.
+     */
+    public @NonNull Box moreThan(FogGrid before) {
+        if (!sameCells(before)) {
+            throw new IllegalArgumentException("The grids are of different boards");
+        }
+        BitSet more = (BitSet) bits.clone();
+        more.andNot(before.bits);
+        int first = more.nextSetBit(0);
+        if (first < 0) {
+            return Box.of(new double[0]);
+        }
+        int minCol = cols;
+        int maxCol = -1;
+        for (int i = first; i >= 0; i = more.nextSetBit(i + 1)) {
+            int col = i % cols;
+            minCol = Math.min(minCol, col);
+            maxCol = Math.max(maxCol, col);
+        }
+        int minRow = first / cols;
+        int maxRow = (more.length() - 1) / cols;
+        return new Box(originX + (minCol - 1.0) * cell, originY + (minRow - 1.0) * cell,
+                originX + (maxCol + 2.0) * cell, originY + (maxRow + 2.0) * cell);
+    }
+
     private boolean sameCells(FogGrid other) {
         return originX == other.originX && originY == other.originY && cell == other.cell && cols == other.cols
                 && rows == other.rows;

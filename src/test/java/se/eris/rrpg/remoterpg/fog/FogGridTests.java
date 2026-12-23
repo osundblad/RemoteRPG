@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class FogGridTests {
 
@@ -439,6 +440,51 @@ class FogGridTests {
         assertThat(room.covers(both)).isFalse();
         assertThat(room.covers(other)).isFalse();
         assertThat(room.covers(room.emptied())).isTrue();
+    }
+
+    /** Cells of 14 px: the room added spans x 420 to 560 and y 280 to 350, and the box is a cell wider on every side. */
+    @Test
+    void theBoxAroundWhatIsSetAndWasNotIsACellWiderThanThoseCells_andAroundNothingWhenNoneIs() {
+        FogGrid before = FogGrid.empty(0, 0, 700, 700);
+        before.addPolygon(new double[]{140, 140, 280, 140, 280, 280, 140, 280}, 210, 210, 300);
+        FogGrid after = before.copy();
+        after.addPolygon(new double[]{420, 280, 560, 280, 560, 350, 420, 350}, 490, 315, 300);
+        assertThat(after.cell()).isEqualTo(14);
+
+        Box more = after.moreThan(before);
+
+        assertThat(more).isEqualTo(new Box(420 - 14, 280 - 14, 560 + 14, 350 + 14));
+        for (int x = 7; x < 700; x += 14) {
+            for (int y = 7; y < 700; y += 14) {
+                if (after.at(x, y) && !before.at(x, y)) {
+                    assertThat(more.misses(x, y, x, y)).as("the new cell at %s, %s", x, y).isFalse();
+                }
+            }
+        }
+        Box nothing = after.moreThan(after.copy());
+        assertThat(nothing.misses(490, 315, 490, 315)).isTrue();
+        assertThat(nothing.overlaps(new Box(0, 0, 700, 700))).isFalse();
+        assertThat(before.moreThan(after).overlaps(new Box(0, 0, 700, 700))).as("less, not more").isFalse();
+    }
+
+    /** A board that starts elsewhere than at 0, 0: the box is in the board's own coordinates. */
+    @Test
+    void theBoxAroundWhatIsNewIsWhereTheBoardIs() {
+        FogGrid before = FogGrid.empty(-280, 140, 700, 700);
+        FogGrid after = before.copy();
+        after.addPolygon(new double[]{-140, 280, -70, 280, -70, 420, -140, 420}, -105, 350, 300);
+
+        assertThat(after.moreThan(before)).isEqualTo(new Box(-140 - 14, 280 - 14, -70 + 14, 420 + 14));
+    }
+
+    @Test
+    void whatIsNewIsNotAskedOfGridsOfDifferentBoards() {
+        FogGrid grid = FogGrid.empty(0, 0, 700, 700);
+
+        assertThatThrownBy(() -> grid.moreThan(FogGrid.empty(14, 0, 700, 700)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> grid.moreThan(FogGrid.empty(0, 0, 9000, 9000)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     /** The same bits mean other cells on a board that starts elsewhere or has other cells. */

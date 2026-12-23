@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.fog.Box;
 import se.eris.rrpg.remoterpg.fog.FogCalculator;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.FogGrid;
@@ -762,9 +763,7 @@ public class FogService {
         // What is known of drawings, objects and floors is told by what is explored alone: a PC moving about where the
         // PCs have been before changes none of it, and one that explores more hides none of it.
         FogContext.Explored explored = after.exploredSince(before);
-        // The players' own drawings are seen whatever the fog: nothing to tell.
-        List<StrokeDto> fogged = explored == FogContext.Explored.SAME ? List.of()
-                : board.strokes().stream().filter(stroke -> !stroke.playerDrawn()).toList();
+        List<StrokeDto> fogged = foggedStrokes(board.strokes(), before, after, explored);
         Change<StrokeDto> strokeChange = change(fogged, before, after,
                 (fog, stroke) -> fog.strokeVisible(stroke.playerDrawn(), stroke.points()), UnaryOperator.identity(),
                 StrokeDto::id, explored);
@@ -776,6 +775,26 @@ public class FogService {
         return new FogUpdate(dto, tokenChange.revealed(), tokenChange.hidden(), strokeChange.revealed(),
                 strokeChange.hidden(), wallChange.revealed(), wallChange.hidden(), objectChange.revealed(),
                 objectChange.hidden(), floorChange.revealed(), floorChange.hidden());
+    }
+
+    /**
+     * The drawings of which the players may know more or less going from one fog to the other, where what is explored
+     * is as {@code explored} says since before: never the players' own, which are seen whatever the fog; none when the
+     * same is explored; and when more is, only those that come where more is explored (see
+     * {@link FogContext#strokeReaches}), so that a map's other drawings are not gone along again.
+     */
+    static @NonNull List<StrokeDto> foggedStrokes(List<StrokeDto> strokes, FogContext before, FogContext after,
+                                                  FogContext.Explored explored) {
+        if (explored == FogContext.Explored.SAME) {
+            return List.of();
+        }
+        if (explored == FogContext.Explored.MORE) {
+            Box more = after.moreExploredSince(before);
+            return strokes.stream()
+                    .filter(stroke -> !stroke.playerDrawn() && FogContext.strokeReaches(stroke.points(), more))
+                    .toList();
+        }
+        return strokes.stream().filter(stroke -> !stroke.playerDrawn()).toList();
     }
 
     /**
