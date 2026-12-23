@@ -213,6 +213,23 @@ class BlockingHttpTests {
         assertThat(role(racing)).as("signed in again").isEqualTo("USER");
     }
 
+    /** As the Users page asks it: the status its list showed comes with the one chosen. */
+    @Test
+    void approvingFromAListThatIsOutOfDateLetsInNobodyBlockedMeanwhile() throws Exception {
+        long ullaId = uniqueId();
+        signIn(new HttpTestClient(port), ullaId, "Ulla");
+        UUID ulla = userOf(ullaId).getId(); // waiting for approval, as the list shows her
+        HttpTestClient admin = admin();
+        assertThat(setStatus(admin, ulla, UserStatus.BLOCKED)).isEqualTo(200);
+
+        HttpResponse<String> approved = admin.send("PATCH", "/api/admin/users/" + ulla,
+                "{\"status\":\"APPROVED\",\"shownStatus\":\"PENDING\"}");
+
+        assertThat(approved.statusCode()).isEqualTo(409);
+        assertThat(HttpTestClient.json(approved).get("message").asString()).contains("has been blocked meanwhile");
+        assertThat(userOf(ullaId).getStatus()).isEqualTo(UserStatus.BLOCKED);
+    }
+
     /**
      * Ulla signs in on her laptop, makes a campaign (a GM login of hers in the laptop's session) and plans a session;
      * then the laptop signs in with another account, so blocking her cannot end the laptop's session. Her campaign

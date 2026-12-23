@@ -174,7 +174,7 @@ class DisplayNameTests {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         String name = "Meriadoc " + tag();
         assertThat(users.update(new Actor(ServerRole.SUPERADMIN, null), merry.getId(),
-                new UpdateUserRequest(null, null, name)).displayName()).isEqualTo(name);
+                new UpdateUserRequest(null, null, name, null)).displayName()).isEqualTo(name);
     }
 
     @Test
@@ -189,14 +189,14 @@ class DisplayNameTests {
         Actor admin = new Actor(ServerRole.ADMIN, null);
 
         String renamed = "Shipwright " + tag();
-        assertThat(users.update(admin, otherAdmin.getId(), new UpdateUserRequest(null, null, renamed)).displayName())
+        assertThat(users.update(admin, otherAdmin.getId(), new UpdateUserRequest(null, null, renamed, null)).displayName())
                 .isEqualTo(renamed);
         String headName = "The Head " + tag();
-        assertThat(users.update(admin, superadmin.getId(), new UpdateUserRequest(null, null, headName))
+        assertThat(users.update(admin, superadmin.getId(), new UpdateUserRequest(null, null, headName, null))
                 .displayName()).isEqualTo(headName);
         // Their status, though, stays out of an admin's reach.
         assertThatThrownBy(() -> users.update(admin, superadmin.getId(),
-                new UpdateUserRequest(UserStatus.BLOCKED, null, null)))
+                new UpdateUserRequest(UserStatus.BLOCKED, null, null, null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 

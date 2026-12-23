@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
@@ -184,7 +185,10 @@ describe('AdminUsersPage', () => {
     await press('gone@example.com', 'Unblock gone@example.com');
 
     expect(ask).not.toHaveBeenCalled();
-    expect(updateUser).toHaveBeenCalledWith('gone@example.com', { status: 'APPROVED' });
+    expect(updateUser).toHaveBeenCalledWith('gone@example.com', {
+      status: 'APPROVED',
+      shownStatus: 'BLOCKED',
+    });
   });
 
   it.each([
@@ -213,7 +217,7 @@ describe('AdminUsersPage', () => {
 
       for (const [name, signsIn] of [
         ['Erik', 'Signs in as erik@example.com (Google, Discord).'],
-        ['Er\u0456k', 'Signs in with Telegram.'],
+        ['Er\u0456k', 'Signs in with Telegram, first on '],
       ]) {
         ask.mockResolvedValueOnce(false);
         root.querySelector<HTMLButtonElement>(`[aria-label="${label} ${name}"]`)!.click();
@@ -231,7 +235,8 @@ describe('AdminUsersPage', () => {
 
     expect(ask.mock.lastCall![0].message).toBe(
       'Signs in as player@example.com (Google). Admins can approve, rename, block and delete users, see, delete ' +
-        'and hand over every campaign (to themselves too), and put up notices.',
+        "and hand over every campaign (to themselves too), change every campaign's pictures and the image library, " +
+        'and put up notices.',
     );
   });
 
@@ -241,7 +246,11 @@ describe('AdminUsersPage', () => {
       'player@example.com',
       'Unblocking later does not bring back an admin role or the extra ways to sign in they added.',
     ],
-    ['new@example.com', 'New Person', 'Unblocking later approves them.'],
+    [
+      'new@example.com',
+      'New Person',
+      'Unblocking later approves them, but does not bring back the extra ways to sign in they added.',
+    ],
   ])('says before blocking %s (%s) what unblocking will do', async (email, name, unblocking) => {
     const { press, ask } = await render('ADMIN');
 
@@ -250,6 +259,68 @@ describe('AdminUsersPage', () => {
     expect(ask.mock.lastCall![0].message).toBe(
       `Signs in as ${email} (Google). They are signed out everywhere at once. ${unblocking}`,
     );
+  });
+
+  it('tells two users without an email and with names that look the same by when they first signed in', async () => {
+    const known = '2026-03-01T10:15:00Z';
+    const lookalike = '2026-12-22T21:40:00Z';
+    const telegram = { email: null, methods: ['TELEGRAM' as const] };
+    const { root, ask } = await render('SUPERADMIN', [
+      user('tg1', { ...telegram, displayName: 'Erik', createdAt: known }),
+      user('tg2', { ...telegram, displayName: 'Er\u0456k', createdAt: lookalike }),
+    ]);
+
+    for (const [name, createdAt] of [
+      ['Erik', known],
+      ['Er\u0456k', lookalike],
+    ]) {
+      ask.mockResolvedValueOnce(false);
+      root.querySelector<HTMLButtonElement>(`[aria-label="Block ${name}"]`)!.click();
+      const first = formatDate(createdAt, 'yyyy-MM-dd HH:mm', 'en-US');
+      expect(ask.mock.lastCall![0].message).toContain(`Signs in with Telegram, first on ${first}.`);
+    }
+  });
+
+  it('says that a user another admin has blocked meanwhile was not approved, and shows them blocked', async () => {
+    const blocked = users.map((u) =>
+      u.status === 'PENDING' ? { ...u, status: 'BLOCKED' as const } : u,
+    );
+    const adminUsers = vi.fn(() => of(users));
+    const { root, press, buttons, updateUser } = await render('ADMIN', users, adminUsers);
+    const message = 'New Person has been blocked meanwhile, and stays blocked';
+    updateUser.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { message } })),
+    );
+    adminUsers.mockReturnValueOnce(of(blocked));
+
+    await press('new@example.com', 'Approve New Person');
+
+    expect(updateUser).toHaveBeenCalledWith('new@example.com', {
+      status: 'APPROVED',
+      shownStatus: 'PENDING',
+    });
+    expect(root.querySelector('.problem')?.textContent).toContain(message);
+    expect(buttons('new@example.com')).toEqual(['Unblock', 'Delete']);
+  });
+
+  it('says on the page why a rename failed when the user is gone, as their row goes', async () => {
+    const adminUsers = vi.fn(() => of(users));
+    const { fixture, root, updateUser } = await render('SUPERADMIN', users, adminUsers);
+    updateUser.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 404, error: { message: 'No such user' } })),
+    );
+    adminUsers.mockReturnValueOnce(of(users.filter((u) => u.id !== 'player@example.com')));
+
+    root.querySelector<HTMLButtonElement>('[aria-label="Rename player@example.com"]')!.click();
+    fixture.detectChanges();
+    root
+      .querySelector('app-inline-edit form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(root.querySelector('tbody')!.textContent).not.toContain('player@example.com');
+    expect(root.querySelector('.problem')?.textContent).toContain('No such user');
   });
 
   it.each([400, 404])(
@@ -377,7 +448,10 @@ describe('AdminUsersPage', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
 
-    expect(updateUser).toHaveBeenCalledWith('new@example.com', { status: 'APPROVED' });
+    expect(updateUser).toHaveBeenCalledWith('new@example.com', {
+      status: 'APPROVED',
+      shownStatus: 'PENDING',
+    });
     expect(row('new@example.com').textContent).toContain('Approved');
   });
 

@@ -369,7 +369,7 @@ public class Users {
      * Changes a user's status, admin flag or display name (see AccessControl.md). Admins approve, block and unblock
      * users; only a superadmin changes an admin, or makes or unmakes admins. Nobody changes a superadmin's status (they
      * are named in the configuration) or their own, so nobody can lock themselves out. Admins rename anyone. Takes
-     * effect on the user's next request.
+     * effect on the user's next request. A status chosen from a list that was out of date is refused (409).
      */
     public AdminUserDto update(Actor actor, UUID userId, UpdateUserRequest request) {
         requireAdmin(actor);
@@ -422,6 +422,7 @@ public class Users {
             throw Errors.forbidden("Only a superadmin can make or unmake admins");
         }
         if (request.status() != null) {
+            requireStillAsShown(user, request);
             user.setStatus(request.status());
             if (request.status() == UserStatus.BLOCKED) {
                 // Every sign-in and campaign login of theirs made before stops counting, also once they are let back in
@@ -439,6 +440,20 @@ public class Users {
             user.setAdmin(false); // an admin who is blocked or unapproved is no admin
         }
         users.save(user);
+    }
+
+    /**
+     * Refuses a change of status chosen for a user whose status is no longer the one shown then, unless it already is
+     * the one asked for: another admin has changed it meanwhile, and the caller looks again first.
+     */
+    private static void requireStillAsShown(AppUser user, UpdateUserRequest request) {
+        UserStatus now = user.getStatus();
+        if (request.shownStatus() == null || now == request.shownStatus() || now == request.status()) {
+            return;
+        }
+        throw Errors.conflict(now == UserStatus.BLOCKED
+                ? user.getDisplayName() + " has been blocked meanwhile, and stays blocked"
+                : "The status of " + user.getDisplayName() + " has changed meanwhile, and stays as it is now");
     }
 
     /**

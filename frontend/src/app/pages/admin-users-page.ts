@@ -1,6 +1,14 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, formatDate } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal, WritableSignal } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  LOCALE_ID,
+  OnInit,
+  signal,
+  WritableSignal,
+} from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
 import { errorText } from '../core/api-error';
@@ -114,7 +122,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                             class="small"
                             [disabled]="busy()"
                             [attr.aria-label]="'Approve ' + label(user)"
-                            (click)="update(user, { status: 'APPROVED' })"
+                            (click)="letIn(user)"
                           >
                             Approve
                           </button>
@@ -138,7 +146,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                             class="small"
                             [disabled]="busy()"
                             [attr.aria-label]="'Unblock ' + label(user)"
-                            (click)="update(user, { status: 'APPROVED' })"
+                            (click)="letIn(user)"
                           >
                             Unblock
                           </button>
@@ -220,6 +228,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 export class AdminUsersPage implements OnInit {
   private readonly adminApi = inject(AdminApiService);
   private readonly confirm = inject(ConfirmService);
+  private readonly locale = inject(LOCALE_ID);
   protected readonly auth = inject(AuthService);
 
   protected readonly statusLabels = STATUS_LABELS;
@@ -283,6 +292,14 @@ export class AdminUsersPage implements OnInit {
   }
 
   /**
+   * Approves or unblocks the user, unless another admin has changed their status since the list was loaded: one just
+   * blocked is not let in again.
+   */
+  protected async letIn(user: AdminUser): Promise<void> {
+    await this.update(user, { status: 'APPROVED', shownStatus: user.status });
+  }
+
+  /**
    * Makes the user an admin, once the superadmin has confirmed it: the button stands where Approve was until the user
    * was approved, so a second click there must not do it.
    */
@@ -292,7 +309,7 @@ export class AdminUsersPage implements OnInit {
       message:
         this.signsInAs(user) +
         ' Admins can approve, rename, block and delete users, see, delete and hand over every campaign ' +
-        '(to themselves too), and put up notices.',
+        "(to themselves too), change every campaign's pictures and the image library, and put up notices.",
       confirmLabel: 'Make admin',
     });
     if (sure) {
@@ -307,7 +324,7 @@ export class AdminUsersPage implements OnInit {
       message:
         `${this.signsInAs(user)} They are signed out everywhere at once. ` +
         (user.status === 'PENDING'
-          ? 'Unblocking later approves them.'
+          ? 'Unblocking later approves them, but does not bring back the extra ways to sign in they added.'
           : 'Unblocking later does not bring back an admin role or the extra ways to sign in they added.'),
       confirmLabel: 'Block',
     });
@@ -350,11 +367,14 @@ export class AdminUsersPage implements OnInit {
     }
   }
 
-  /** Tells the user from one of a name that looks the same, in a question about them. */
+  /**
+   * Tells the user from one of a name that looks the same, in a question about them: by their email or, without one,
+   * by when they first signed in, which they cannot choose.
+   */
   private signsInAs(user: AdminUser): string {
     return user.email
       ? `Signs in as ${user.email} (${this.methodsText(user)}).`
-      : `Signs in with ${this.methodsText(user)}.`;
+      : `Signs in with ${this.methodsText(user)}, first on ${formatDate(user.createdAt, 'yyyy-MM-dd HH:mm', this.locale)}.`;
   }
 
   protected methodsText(user: AdminUser): string {
@@ -369,22 +389,33 @@ export class AdminUsersPage implements OnInit {
     return !!viewer.userId && user.id === viewer.userId;
   }
 
-  /** Changes the user as asked; says whether it worked, and why not in {@code failed} (the page's error line). */
+  /**
+   * Changes the user as asked; says whether it worked, and why not in {@code failed} (the page's error line). That the
+   * user is gone is said in the page's error line whatever was asked, as their row goes.
+   */
   protected async update(
     user: AdminUser,
-    change: { status?: UserStatus; admin?: boolean; displayName?: string },
+    change: {
+      status?: UserStatus;
+      admin?: boolean;
+      displayName?: string;
+      shownStatus?: UserStatus;
+    },
     failed: WritableSignal<string | null> = this.error,
   ): Promise<boolean> {
     this.busy.set(true);
+    this.error.set(null);
     failed.set(null);
     try {
       const updated = await firstValueFrom(this.adminApi.updateUser(user.id, change));
       this.users.update((users) => users.map((u) => (u.id === updated.id ? updated : u)));
       return true;
     } catch (e) {
-      failed.set(errorText(e, `Could not change ${this.label(user)}.`));
+      const status = e instanceof HttpErrorResponse ? e.status : 0;
+      const shownIn = status === GONE ? this.error : failed;
+      shownIn.set(errorText(e, `Could not change ${this.label(user)}.`));
       const stale = change.displayName === undefined ? STALE_ANSWERS : STALE_ANSWERS_TO_NAMES;
-      if (e instanceof HttpErrorResponse && stale.includes(e.status)) {
+      if (stale.includes(status)) {
         await this.reload();
       }
       return false;
@@ -406,7 +437,9 @@ export class AdminUsersPage implements OnInit {
   }
 }
 
+/** The answer that there is no such user any more. */
+const GONE = 404;
 /** The answers to a new name that mean the list shown was out of date: refused (403), gone (404), in conflict (409). */
-const STALE_ANSWERS_TO_NAMES = [403, 404, 409];
+const STALE_ANSWERS_TO_NAMES = [403, GONE, 409];
 /** Those to any other change: also one the user's status does not allow (400), which for a name is the name's fault. */
 const STALE_ANSWERS = [400, ...STALE_ANSWERS_TO_NAMES];

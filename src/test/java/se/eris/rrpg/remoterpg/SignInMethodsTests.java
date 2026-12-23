@@ -124,7 +124,7 @@ class SignInMethodsTests {
             Users.Actor admin = new Users.Actor(ServerRole.ADMIN, UUID.randomUUID());
 
             assertThatThrownBy(() -> users.update(admin, chief.getId(),
-                    new UpdateUserRequest(UserStatus.BLOCKED, null, null)))
+                    new UpdateUserRequest(UserStatus.BLOCKED, null, null, null)))
                     .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                             .isEqualTo(HttpStatus.BAD_REQUEST));
             assertThatThrownBy(() -> users.requireMayDelete(admin, chief.getId(), false))
@@ -172,16 +172,16 @@ class SignInMethodsTests {
         UUID id = userOf(viaGoogle).getId();
         Users.Actor admin = new Users.Actor(ServerRole.ADMIN, UUID.randomUUID());
 
-        users.update(admin, id, new UpdateUserRequest(UserStatus.BLOCKED, null, null));
+        users.update(admin, id, new UpdateUserRequest(UserStatus.BLOCKED, null, null, null));
         assertThat(users.timesBlocked(List.of(id))).containsExactly(Map.entry(id, Users.NEVER_COUNTS));
         assertThat(users.record(viaGoogle, null).role()).isEqualTo(ServerRole.BLOCKED);
 
-        users.update(admin, id, new UpdateUserRequest(UserStatus.APPROVED, null, null));
+        users.update(admin, id, new UpdateUserRequest(UserStatus.APPROVED, null, null, null));
         assertThat(users.timesBlocked(List.of(id))).containsExactly(Map.entry(id, 1));
         assertThat(users.record(viaGoogle, null)).isEqualTo(new Users.Recorded(ServerRole.USER, 1));
 
-        users.update(admin, id, new UpdateUserRequest(UserStatus.BLOCKED, null, null));
-        users.update(admin, id, new UpdateUserRequest(UserStatus.PENDING, null, null));
+        users.update(admin, id, new UpdateUserRequest(UserStatus.BLOCKED, null, null, null));
+        users.update(admin, id, new UpdateUserRequest(UserStatus.PENDING, null, null, null));
         assertThat(users.timesBlocked(List.of(id, UUID.randomUUID()))).containsExactly(Map.entry(id, 2));
         assertThat(users.timesBlocked(List.of())).isEmpty();
     }
