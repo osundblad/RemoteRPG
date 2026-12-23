@@ -181,6 +181,9 @@ class RestoreDbScriptTests {
             "CREATE DOMAIN extra AS text[] DEFAULT ARRAY[current_setting('port')]",
             "CREATE TYPE extra AS ENUM ('one')",
             "CREATE COLLATION extra FROM \"C\"",
+            "CREATE TABLE \"Extra\" (one int)",
+            "ALTER TABLE backup_state ADD COLUMN \"-extra one\" int",
+            "ALTER TABLE app_user ADD CONSTRAINT \"extra one\" UNIQUE (email, status)",
             "CREATE CONVERSION extra FOR 'LATIN1' TO 'UTF8' FROM iso8859_1_to_utf8",
             "CREATE TEXT SEARCH CONFIGURATION extra (COPY = simple)",
             "CREATE TEXT SEARCH DICTIONARY extra (TEMPLATE = simple)",
@@ -250,6 +253,33 @@ class RestoreDbScriptTests {
 
         assertThat(swap.getExitCode()).isNotZero();
         assertThat(databases()).containsExactlyInAnyOrder("remoterpg", "remoterpg_restore");
+    }
+
+    /** Only the live database's columns with plain names are copied, where the kept database has them too. */
+    @Test
+    void howTheBackupsWentIsCarriedOverByPlainNames() throws Exception {
+        String live = "UPDATE backup_state SET destination = 'LOCAL'";
+        backupWith();
+        execute("remoterpg", live, "ALTER TABLE backup_state ADD COLUMN \"-extra one\" int, ADD COLUMN extra int");
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+
+        ExecResult swap = script("swap", "remoterpg_restore");
+
+        assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();
+        assertThat(value("remoterpg", "SELECT destination FROM backup_state")).isEqualTo("LOCAL");
+    }
+
+    /** A dropped column is no column, though the catalog of a kept database still knows it. */
+    @Test
+    void aKeptDatabaseWithADroppedColumnIsPutBack() throws Exception {
+        migrated("remoterpg", "latest");
+        migrated("remoterpg_before_20261120_120000", "latest");
+        execute("remoterpg_before_20261120_120000", "ALTER TABLE app_user ADD COLUMN extra int",
+                "ALTER TABLE app_user DROP COLUMN extra");
+
+        ExecResult swap = script("swap", "remoterpg_before_20261120_120000");
+
+        assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();
     }
 
     @Test
@@ -348,6 +378,7 @@ class RestoreDbScriptTests {
     void findsAndListsOnlyBackupsNamedAsTheBackupServiceNamesThem() throws Exception {
         String odd = "remoterpg-9\033]0;title\007.dump";
         inContainer("touch", "/backups/google-drive/" + odd, "/backups/google-drive/remoterpg-9 9.dump",
+                "/backups/google-drive/remoterpg-9999.dump",
                 "/backups/local/remoterpg-2026-11-19-0400.dump");
 
         assertThat(found("newest")).isEqualTo("/backups/local/remoterpg-2026-11-19-0400.dump");

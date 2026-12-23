@@ -29,7 +29,7 @@ die() {
     exit 1
 }
 
-# Plain printable text only, so that nothing in it is a command to the terminal.
+# Plain printable text only.
 plain() {
     LC_ALL=C tr -cd ' -~\n'
 }
@@ -65,7 +65,8 @@ version() {
 }
 
 # What the database holds that RemoteRPG's has not, or nothing: anything but tables, their indexes and sequences (and the
-# row and array types Postgres makes for a table), and any function but these in a default, a check or an index. A
+# row and array types Postgres makes for a table), all with plain names (lower-case letters, digits and underscores, not
+# starting with a digit), and any function but these in a default, a check or an index. A
 # migration that brings something new adds it here (RestoreDbScriptTests restores the newest schema). Asks Postgres's own
 # catalog only, never the database's tables.
 foreign_to_us() {
@@ -79,6 +80,10 @@ with expressions(tree) as (
     union all select typdefaultbin::text from pg_type where typdefaultbin is not null and oid >= 16384
 ), found(what) as (
     select 'views or the like' from pg_class where oid >= 16384 and relkind not in ('r', 'i', 'S', 't')
+    union all select 'other names' from pg_class where oid >= 16384 and relname !~ '^[a-z_][a-z0-9_]*$'
+    union all select 'other names' from pg_attribute
+        where attrelid >= 16384 and not attisdropped and attname !~ '^[a-z_][a-z0-9_]*$'
+    union all select 'other names' from pg_constraint where oid >= 16384 and conname !~ '^[a-z_][a-z0-9_]*$'
     union all select 'functions' from pg_proc where oid >= 16384
     union all select 'triggers' from pg_trigger where not tgisinternal
     union all select 'event triggers' from pg_event_trigger
@@ -114,11 +119,15 @@ describe() {
     echo "schema version ${2:-none}, campaigns: $(count "$1" game_session), users: $(count "$1" app_user)"
 }
 
-# The backups in the folders as "<file name> <folder>", newest first: only names such as the backup service gives.
+# The backups in the folders as "<file name> <folder>", newest first: those named as the backup service names
+# them, remoterpg-YYYY-MM-DD-HHMM.dump.
 backups() {
     for dir in $FOLDERS; do
         for file in "$dir"/remoterpg-*.dump; do
-            case "${file#"$dir"/}" in *[!A-Za-z0-9._-]*) continue ;; esac
+            case "${file#"$dir"/}" in
+                remoterpg-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9].dump) ;;
+                *) continue ;;
+            esac
             if [ -f "$file" ]; then echo "$(basename "$file") $(basename "$dir")"; fi
         done
     done | sort -r
@@ -169,10 +178,9 @@ load() {
     echo "create role $RESTORER login nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls
               password '$password';
           create database $STAGING;" | q postgres
-    # Not the database's owner, who could change its settings: the role makes its tables in it, and no more
+    # The role makes its tables in the database, which is not its own
     echo "grant create on schema public to $RESTORER;" | q "$STAGING"
-    # Signed in as the role, not "set role", which the backup's SQL could undo. One transaction, so a damaged file
-    # leaves nothing half restored behind.
+    # Signed in as the role itself. One transaction, so a damaged file leaves nothing half restored behind.
     if ! PGUSER="$RESTORER" PGPASSWORD="$password" pg_restore -d "$STAGING" --no-owner --no-acl --single-transaction \
             --exit-on-error "$1"; then
         discard
@@ -233,10 +241,11 @@ check() {
 copy_backup_state() {
     if [ -z "$(table "$1" backup_state)" ] || [ -z "$(table "$LIVE" backup_state)" ]; then return 0; fi
     columns="select column_name from information_schema.columns where table_schema = 'public'
-             and table_name = 'backup_state' order by ordinal_position;"
-    live_columns=$(echo "$columns" | q)
-    shared=$(echo "$columns" | q "$1" | while read -r column; do
-        if echo "$live_columns" | grep -Fqx "$column"; then echo "$column"; fi
+             and table_name = 'backup_state' and column_name ~ '^[a-z_][a-z0-9_]*\$' order by ordinal_position;"
+    # The live database's columns, those of them the other has too
+    restored_columns=$(echo "$columns" | q "$1")
+    shared=$(echo "$columns" | q | while read -r column; do
+        if echo "$restored_columns" | grep -Fqx -e "$column"; then echo "$column"; fi
     done | tr '\n' ',' | sed 's/,$//')
     row=$(psql -X -q -v ON_ERROR_STOP=1 -d "$LIVE" -c "copy (select $shared from backup_state) to stdout")
     if [ -z "$row" ]; then return 0; fi
