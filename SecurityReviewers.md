@@ -583,20 +583,22 @@ lets them.
   the whole diff and as the rules for running the change's code allow (above): the image without the CI's cache, and
   the e2e test when the fix changes something it covers, against a server with a new database of its own, never with
   `spring-boot:test-run`, which here opens the development database and deletes from it as it starts. A library's
-  update in the fix's branch is its authors' code, whoever signed the commit: it is made with `npm install
-  --package-lock-only --ignore-scripts`, the expert reads what the new versions change in the packages as published
-  (`npm diff --diff=NAME@OLD --diff=NAME@NEW`, not the release notes alone), install scripts included, and until then
-  none of it is installed or run here. `CodeQL`, and what differs on the CI's computers, is seen only after the push:
-  a check that fails then is dealt with before anything else, and the owner is told at once.
+  update, or a new library, in any pull request of the owner's is its authors' code, whoever signed the commit: it is
+  made with `npm install --package-lock-only --ignore-scripts`, the expert reads what the new versions change in the
+  packages as published (`npm diff --diff=NAME@OLD --diff=NAME@NEW`, not the release notes alone; all of a package
+  that is new, from `npm pack NAME@NEW --ignore-scripts`), install scripts included, and until then none of it is
+  installed or run here. `CodeQL`, and what differs on the CI's computers, is seen only after the push: a check that
+  fails then is dealt with before anything else, and the owner is told at once.
 - What fails because of the fix is put right in its branch, whatever its size. What fails on MAIN too is put right
   there when it is small (a library's update in the lock file, say), otherwise in a pull request of its own that is
   merged first while the fix stays unpushed. Such a pull request, whether or not a fix waits, goes ahead of the
-  owner's open one, which is made a draft for it, and waits only for a pushed fix whose checks do not need it; it
-  holds nothing that comes from the fix and says neither that one waits nor why it is in a hurry. When the cause
-  cannot be put right in about the time a review takes (a library's hole with no fixed version, a registry that is
-  down), or at once when the hole is critical, high or being exploited, the owner is told and decides in the session:
-  wait, make the check pass another way in the fix's branch (the library replaced or taken out, or an exception for
-  that one advisory, reviewed like any change), or limit the hole meanwhile (the feature turned off, the server
+  owner's open one, which is made a draft for it, and waits only for a pushed fix that nothing holds back and whose
+  checks do not need it; it holds nothing that comes from the fix and says neither that one waits nor why it is in a
+  hurry. When the cause cannot be put right in about the time a review takes (a library's hole with no fixed version,
+  a registry that is down), or at once when the hole is critical, high or being exploited, the owner is told and
+  decides in the session: wait, make the check pass another way in the fix's branch (the library replaced or taken
+  out, or an exception for that one advisory, by its id, with every other still failing the check, taken out once a
+  fixed version exists; reviewed like any change), or limit the hole meanwhile (the feature turned off, the server
   stopped). The fix is pushed only when the failing check can pass: GitHub merges nothing, for the owner either, while
   a required check fails. A run of `main` that fails is looked into and put right when it fails, whether or not a fix
   waits, so that doing so says nothing of one.
