@@ -59,8 +59,8 @@ table() {
     fi
 }
 
-# A swap cut short (stopped between shutting the databases and renaming them) leaves them refusing connections: load and
-# swap open RemoteRPG's databases again first. check does not, and fails on one it cannot read.
+# A swap cut short (stopped between shutting the databases and renaming them) leaves them refusing connections: load,
+# check and swap open RemoteRPG's databases again first, so that putting a database back after it works as ever.
 reopen() {
     q postgres >/dev/null <<SQL
 do \$\$ declare found name; begin
@@ -201,8 +201,9 @@ load() {
     password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
     if [ "${#password}" != 48 ]; then die "No random password to restore with"; fi
     discard
-    # Temporary files (sorts while indexes are made) capped, so that a crafted backup cannot fill the disk with them;
-    # a table's own size has no such limit
+    # Temporary files (sorts while indexes are made) capped at 4 GB for each of its processes: a crafted backup has
+    # less room to fill the disk with them, not none, as each parallel worker has a cap of its own and a table's own
+    # size has no limit
     echo "create role $RESTORER login nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls
               password '$password';
           alter role $RESTORER set temp_file_limit = '4GB';
@@ -256,6 +257,7 @@ not_newer() {
 }
 
 check() {
+    reopen
     candidate "$1"
     from=$(version "$1") || exit 1
     to=$(version "$LIVE") || exit 1
@@ -308,6 +310,10 @@ swap() {
         n=$((n + 1))
         kept="${base}_$n"
     done
+    # Whether there is a live database to keep, asked before the renames: once they are made, the swap has happened
+    # whatever Postgres answers after
+    had_live=""
+    if exists "$LIVE"; then had_live=yes; fi
     copy_backup_state "$1"
     end_sign_ins "$1"
     # Nobody may connect while the names change (a database tool, say); the renames are one transaction, so either
@@ -335,7 +341,7 @@ SQL
         reopen || true
         die "The swap did not go through, so nothing changed"
     fi
-    if exists "$kept"; then echo "$kept"; fi
+    if [ -n "$had_live" ]; then echo "$kept"; fi
 }
 
 run() {

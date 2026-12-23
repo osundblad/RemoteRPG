@@ -308,7 +308,7 @@ class RestoreDbScriptTests {
 
     /** A swap stopped between shutting the databases and renaming them leaves them refusing connections. */
     @Test
-    void aDatabaseLeftShutByASwapCutShort_isNotReadAsEmpty_andIsOpenedAgain() throws Exception {
+    void aDatabaseLeftShutByASwapCutShort_isOpenedAgain_andReadAsItIs() throws Exception {
         liveWithAnOlderBackup();
         execute("postgres", "ALTER DATABASE remoterpg WITH ALLOW_CONNECTIONS false");
 
@@ -317,13 +317,15 @@ class RestoreDbScriptTests {
             assertThat(live.isValid(5)).as("opened again by load").isTrue();
         }
 
-        execute("postgres", "ALTER DATABASE remoterpg WITH ALLOW_CONNECTIONS false");
+        // As restore.sh puts a database back: check, then swap, with no new backup loaded
+        execute("postgres", "ALTER DATABASE remoterpg WITH ALLOW_CONNECTIONS false",
+                "ALTER DATABASE remoterpg_restore WITH ALLOW_CONNECTIONS false");
         ExecResult check = script("check", "remoterpg_restore");
-        assertThat(check.getExitCode()).isNotZero();
-        assertThat(check.getStderr()).contains("remoterpg could not be read");
-        assertThat(check.getStdout()).doesNotContain("Live now");
+        assertThat(check.getExitCode()).as(check.getStderr()).isZero();
+        assertThat(check.getStdout()).contains("remoterpg (schema version", "campaigns: 1, users: 2)");
 
-        execute("postgres", "ALTER DATABASE remoterpg_restore WITH ALLOW_CONNECTIONS false");
+        execute("postgres", "ALTER DATABASE remoterpg WITH ALLOW_CONNECTIONS false",
+                "ALTER DATABASE remoterpg_restore WITH ALLOW_CONNECTIONS false");
         ExecResult swap = script("swap", "remoterpg_restore");
         assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();
         assertThat(users("remoterpg")).containsExactly("Ann");
@@ -337,13 +339,7 @@ class RestoreDbScriptTests {
     void aQueryThatFails_stopsTheSwap_andTheLiveDatabaseStaysAsItWas(String failing) throws Exception {
         liveWithAnOlderBackup();
         assertThat(script("load", BACKUP).getExitCode()).isZero();
-        String real = postgres.execInContainer("sh", "-c", "command -v psql").getStdout().strip();
-        postgres.copyFileToContainer(Transferable.of("""
-                #!/bin/sh
-                input=$(cat)
-                case "$input" in *"%s"*) echo "psql: connection lost" >&2; exit 2 ;; esac
-                printf '%%s\\n' "$input" | exec %s "$@"
-                """.formatted(failing, real).getBytes(StandardCharsets.UTF_8), 0755), "/failing/psql");
+        failing(failing, 1);
 
         ExecResult swap = postgres.execInContainer("sh", "-c", "PATH=/failing:$PATH PGHOST=$(hostname -i) PGPASSWORD="
                 + postgres.getPassword() + " exec sh " + SCRIPT + " swap remoterpg_restore");
@@ -353,6 +349,24 @@ class RestoreDbScriptTests {
         assertThat(swap.getStderr()).contains("connection lost");
         assertThat(databases()).containsExactlyInAnyOrder("remoterpg", "remoterpg_restore");
         assertThat(users("remoterpg")).containsExactlyInAnyOrder("Ann", "Bob");
+    }
+
+    /** Once the renames are made the swap has happened, whatever Postgres answers after: it names the kept database. */
+    @Test
+    void aQueryThatFailsAfterTheRenames_stillTellsOfTheSwap() throws Exception {
+        liveWithAnOlderBackup();
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+        failing("datname = 'remoterpg_before_", 2);
+
+        ExecResult swap = postgres.execInContainer("sh", "-c", "PATH=/failing:$PATH PGHOST=$(hostname -i) PGPASSWORD="
+                + postgres.getPassword() + " exec sh " + SCRIPT + " swap remoterpg_restore");
+        inContainer("rm", "-rf", "/failing");
+
+        assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();
+        String kept = swap.getStdout().strip();
+        assertThat(kept).matches("remoterpg_before_\\d{8}_\\d{6}");
+        assertThat(users("remoterpg")).containsExactly("Ann");
+        assertThat(users(kept)).containsExactlyInAnyOrder("Ann", "Bob");
     }
 
     @Test
@@ -522,6 +536,24 @@ class RestoreDbScriptTests {
         execute("remoterpg", statements);
         inContainer("pg_dump", "-Fc", "-f", BACKUP);
         migrated("remoterpg", "latest");
+    }
+
+    /**
+     * A psql first on the PATH (/failing, for the script to put there) that fails, as a lost connection does, for the
+     * {@code nth} query holding the text and every one after it, and runs the others.
+     */
+    private static void failing(String text, int nth) throws Exception {
+        String real = postgres.execInContainer("sh", "-c", "command -v psql").getStdout().strip();
+        inContainer("sh", "-c", "mkdir -p /failing && rm -f /failing/count");
+        postgres.copyFileToContainer(Transferable.of("""
+                #!/bin/sh
+                input=$(cat)
+                case "$input" in *"%s"*)
+                    echo x >> /failing/count
+                    if [ "$(wc -l < /failing/count)" -ge %d ]; then echo "psql: connection lost" >&2; exit 2; fi ;;
+                esac
+                printf '%%s\\n' "$input" | exec %s "$@"
+                """.formatted(text, nth, real).getBytes(StandardCharsets.UTF_8), 0755), "/failing/psql");
     }
 
     private static List<String> roles() throws SQLException {
