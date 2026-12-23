@@ -57,4 +57,18 @@ public abstract class MapItemsCache<E, D> {
         return rows.groupView(kind, mapId, RECORDS, things -> things.stream().map(kind.toEntity())
                 .sorted(order).map(record).toList());
     }
+
+    /**
+     * Something else worked out from a map's things, kept under {@code key} as the records are: {@code make} gets them
+     * in the board's order, as copies nothing else holds, and what it makes is never to be changed. {@code none} for a
+     * map or campaign there is none of.
+     */
+    protected <T> T view(UUID sessionId, @Nullable UUID mapId, String key, Function<List<E>, T> make, T none) {
+        CampaignRows rows = state.current(sessionId, reads);
+        if (rows == null || mapId == null) {
+            return none;
+        }
+        return rows.groupView(kind, mapId, key, things -> make.apply(things.stream().map(kind.toEntity())
+                .sorted(order).toList()));
+    }
 }
