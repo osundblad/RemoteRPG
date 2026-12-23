@@ -84,7 +84,7 @@ function sameWall(a: WallTime, b: WallTime): boolean {
           <button
             type="button"
             class="link"
-            title="The clock the date and start are in: the game's, for everybody's calendar"
+            title="The clock the date and start are in: the campaign's, for everybody's calendar"
             (click)="changingZone.set(true)"
           >
             Change

@@ -23,11 +23,13 @@ import se.eris.rrpg.remoterpg.dto.InviteInfo;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.TrashedCampaign;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -57,14 +59,15 @@ public class SessionController {
     private final ParticipantSockets sockets;
     private final CampaignPicture campaignPicture;
     private final ImageResponses imageResponses;
+    private final CampaignTrash trash;
 
     public SessionController(SessionService sessions, CampaignMembers members, SessionLogin login,
                              BoardEventPublisher publisher, JoinThrottle joinThrottle, UserAccess users,
                              Users userService, ParticipantSockets sockets, CampaignPicture campaignPicture,
-                             ImageResponses imageResponses) {
+                             ImageResponses imageResponses, CampaignTrash trash) {
+        this.trash = trash;
         this.campaignPicture = campaignPicture;
         this.imageResponses = imageResponses;
-
         this.sessions = sessions;
         this.members = members;
         this.login = login;
@@ -149,6 +152,15 @@ public class SessionController {
     }
 
     /**
+     * The deleted campaigns of {@link #logins} that wait in the trash, for whoever may delete them: open to everybody
+     * as that is, a guest's too.
+     */
+    @GetMapping("/me/trash")
+    public List<TrashedCampaign> trash(HttpServletRequest request) {
+        return trash.of(login.inTrash(request), users.currentUserId(request).orElse(null));
+    }
+
+    /**
      * The picture of one of the campaigns of {@link #logins} (see {@link CampaignPicture#of}); with {@code size}, a
      * small copy (its shorter side about that many pixels). For the home page, which is in none of them.
      */
@@ -197,19 +209,21 @@ public class SessionController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not your campaign"));
         // The role is checked again on every request; asPlayer makes a GM act as a player (see AccessControl.md).
         ParticipantPrincipal principal = new ParticipantPrincipal(known.participantId(), known.sessionId(),
-                known.role(), asPlayer);
+                known.role(), asPlayer, known.visiting());
         SessionInfo info = sessions.me(principal);
         login.login(principal, request, letInWith);
         return info;
     }
 
-    /** Logs the tab's campaign login out; the browser's other campaigns stay logged in. */
+    /**
+     * Logs the tab's campaign login out; the browser's other campaigns stay logged in. One that lets the browser in
+     * nowhere now goes too, as it could again: to a campaign in the trash, which may be restored.
+     */
     @PostMapping("/logout")
-    public void logout(ParticipantPrincipal actor, HttpServletRequest request) {
-        UUID participantId = actor.participantId();
-        login.logout(participantId, request);
+    public void logout(Optional<ParticipantPrincipal> actor, HttpServletRequest request) {
+        login.named(request).ifPresent(participantId -> login.logout(participantId, request));
         // The tab's connection ends with its login; the participant's other devices reconnect by themselves
-        sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
+        actor.ifPresent(working -> sockets.close(working.participantId(), ParticipantSockets.ROLE_CHANGED));
     }
 
     /**

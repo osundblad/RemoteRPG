@@ -293,7 +293,15 @@ public class UserAccess {
      * read into memory for this.
      */
     public @NonNull Set<UUID> working(Map<UUID, KeptWith> logins) {
-        Map<UUID, Participant> found = participants.findCommitted(logins.keySet());
+        return working(logins, participants.findCommitted(logins.keySet()));
+    }
+
+    /** {@link #working(Map)}, of the logins to campaigns in the trash, which let nobody in while they are there. */
+    public @NonNull Set<UUID> workingInTrash(Map<UUID, KeptWith> logins) {
+        return working(logins, participants.findCommittedInTrash(logins.keySet()));
+    }
+
+    private Set<UUID> working(Map<UUID, KeptWith> logins, Map<UUID, Participant> found) {
         Map<UUID, Integer> timesBlocked = users.timesBlocked(found.values().stream().map(Participant::getUserId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));
         return found.values().stream()

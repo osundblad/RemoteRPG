@@ -23,8 +23,8 @@ import { Modal, ModalActions } from '../ui/modal';
         <p>
           {{
             f.kind === 'ACCOUNT'
-              ? "All your games' sessions, kept up to date in your calendar."
-              : "This game's sessions, kept up to date in your calendar."
+              ? "All your campaigns' sessions, kept up to date in your calendar."
+              : "This campaign's sessions, kept up to date in your calendar."
           }}
         </p>
         <div class="address">
@@ -46,8 +46,8 @@ import { Modal, ModalActions } from '../ui/modal';
         </div>
         <p class="hint">
           Personal to you: it shows
-          {{ f.kind === 'ACCOUNT' ? "your games' names" : "the game's name" }}, times and notes.
-          Don't post it; the other players get their own from the game.
+          {{ f.kind === 'ACCOUNT' ? "your campaigns' names" : "the campaign's name" }}, times and
+          notes. Don't post it; the other players get their own from the game.
         </p>
         <p class="hint checked" role="status">{{ checked() }}</p>
         @if (renewing()) {

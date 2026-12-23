@@ -20,6 +20,7 @@ import { discordSettings } from '../../testing/discord';
 
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
+import { ConfirmService } from '../ui/confirm';
 import { CreatureSaving } from '../board/creature-saving';
 import { SettingsService } from '../core/settings.service';
 import { BoardEvent, BoardSnapshot, Handout, SessionInfo } from '../core/models';
@@ -229,6 +230,7 @@ async function setup(api: object = {}, map: object = {}, me: SessionInfo = gm) {
     providers: [
       { provide: BoardSocketService, useValue: socket },
       ...provideApi({
+        authStatus: () => of({ loginRequired: false, canHost: true, email: null }),
         board: () => of({ ...snapshot, maps: [{ ...snapshot.maps[0], ...map }] }),
         ...api,
       }),
@@ -1084,12 +1086,30 @@ describe('BoardPage wiring', () => {
     expect(await banner()).toContain('error: Could not go back to being GM.');
   });
 
-  it('leaves the campaign for the home page', async () => {
+  it('forgets a guest on this computer only once they are sure', async () => {
+    const { fixture, child } = await setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const forget = vi.spyOn(TestBed.inject(BoardStore), 'forgetMe').mockResolvedValue();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+
+    child(BoardHeader).forgetMe.emit();
+    await fixture.whenStable();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(forget).not.toHaveBeenCalled();
+
+    ask.mockResolvedValueOnce(true);
+    child(BoardHeader).forgetMe.emit();
+    await fixture.whenStable();
+    expect(forget).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith(['/']);
+  });
+
+  it('goes off the board to the home page', async () => {
     const { fixture, child, socket } = await setup();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const disconnect = vi.spyOn(socket, 'disconnect');
 
-    child(BoardHeader).leave.emit();
+    child(BoardHeader).goHome.emit();
     await fixture.whenStable();
 
     expect(disconnect).toHaveBeenCalled();

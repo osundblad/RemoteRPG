@@ -4,9 +4,11 @@ import { Observable } from 'rxjs';
 import {
   AccountDeletionPreview,
   AdminSession,
+  AdminTrashedCampaign,
   AdminUser,
   BackupDestination,
   BackupStatus,
+  CampaignDeletionPreview,
   CampaignPictures,
   ImageImportResult,
   ImageInfo,
@@ -79,9 +81,29 @@ export class AdminApiService {
     return this.http.post<BackupStatus>('/api/admin/backup/now', null);
   }
 
-  /** Permanently removes a campaign and everything belonging to it. */
+  /** What deleting a campaign would take with it. */
+  sessionDeletion(sessionId: string): Observable<CampaignDeletionPreview> {
+    return this.http.get<CampaignDeletionPreview>(`/api/admin/sessions/${sessionId}/deletion`);
+  }
+
+  /** Moves a campaign to the trash, closing it for everybody in it. */
   deleteAdminSession(sessionId: string): Observable<void> {
     return this.http.delete<void>(`/api/admin/sessions/${sessionId}`);
+  }
+
+  /** Admin: every campaign in the trash, the latest deleted first. */
+  trashedSessions(): Observable<AdminTrashedCampaign[]> {
+    return this.http.get<AdminTrashedCampaign[]>('/api/admin/sessions/trash');
+  }
+
+  /** Admin: restores a campaign from the trash, with everything and everybody in it. */
+  restoreSession(sessionId: string): Observable<void> {
+    return this.http.post<void>(`/api/admin/sessions/${sessionId}/restore`, null);
+  }
+
+  /** Admin: permanently removes a campaign in the trash and everything belonging to it. */
+  deleteSessionForGood(sessionId: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/sessions/${sessionId}/for-good`);
   }
 
   /**

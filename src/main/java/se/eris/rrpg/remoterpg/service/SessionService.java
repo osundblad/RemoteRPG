@@ -219,7 +219,8 @@ public class SessionService {
      * who was in it, whose connections the caller closes once it is gone.
      */
     public List<UUID> deleteCampaign(UUID sessionId) {
-        GameSession session = sessions.require(sessionId);
+        GameSession session = sessions.findAlsoInTrash(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
         List<UUID> inIt = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).toList();
         List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId).toList();
@@ -337,10 +338,13 @@ public class SessionService {
                 .getOwnerUserId();
     }
 
-    /** Whether the caller owns the campaign, or (for a campaign nobody owns) is one of its GMs. */
+    /**
+     * Whether the caller owns the campaign, or (for a campaign nobody owns) is one of its GMs; not a superadmin who
+     * switched to such a place.
+     */
     @Transactional(readOnly = true)
     public boolean ownsOrRuns(ParticipantPrincipal actor, UUID sessionId) {
-        return actor.isGm() && actor.sessionId().equals(sessionId) && sessions.findById(sessionId)
+        return actor.isGm() && !actor.visiting() && actor.sessionId().equals(sessionId) && sessions.findById(sessionId)
                 .map(session -> session.getOwnerUserId() == null || participants.findById(actor.participantId())
                         .map(session::isOwnedBy).orElse(false))
                 .orElse(false);
@@ -373,7 +377,11 @@ public class SessionService {
                 session.isOwnedBy(participant),
                 asPlayer && participant.getRole() == Role.GM,
                 session.getRules().campaignImageId(),
-                null);
+                null,
+                false,
+                false,
+                false,
+                participant.getArchivedAt() != null);
     }
 
     /** A join code no session uses yet. */

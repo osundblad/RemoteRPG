@@ -12,6 +12,8 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.CampaignDeletion;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.ImageService;
@@ -37,7 +39,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Switching to a campaign from the Game sessions page (see the HTTP tests for the rest): the game master login made
+ * Switching to a campaign from the All campaigns page (see the HTTP tests for the rest): the game master login made
  * keeps, for the caller's own place, the sign-in as it let the request in, not the count as it is when the login is
  * kept; for another's place (a superadmin's switch), the place as it is now. Anyone else is refused another's place,
  * which they are given only when the campaign changed owner after they were let in.
@@ -53,11 +55,11 @@ class AdminSessionControllerEnterTests {
             mock(CampaignMembers.class), mock(ImageService.class), mock(CampaignPictures.class),
             mock(ArchiveService.class), mock(VttCampaigns.class), mock(ImageResponses.class), authorization,
             users, mock(Users.class), logins, publisher, mock(ParticipantSockets.class),
-            mock(ExportDownloads.class));
+            mock(ExportDownloads.class), mock(CampaignDeletion.class), mock(CampaignTrash.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID sessionId = UUID.randomUUID();
     private final SessionInfo gm = new SessionInfo(sessionId, "Campaign", "CODE", UUID.randomUUID(), "GM", Role.GM,
-            "key", true, false, null, null);
+            "key", true, false, null, null, false, false, false, false);
     private final Principal principal = () -> "someone";
 
     AdminSessionControllerEnterTests() {
@@ -74,6 +76,7 @@ class AdminSessionControllerEnterTests {
     @Test
     void theRequestsOwnLoginsPlaceIsKeptWithWhatThatLoginWasKeptWith() {
         ParticipantPrincipal own = new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM);
+        when(logins.all(request)).thenReturn(List.of(own));
         when(logins.keptWith(request, gm.participantId())).thenReturn(Optional.of(UserAccess.KeptWith.GUEST));
         when(users.keptWithFor(gm.participantId())).thenReturn(new UserAccess.KeptWith(UUID.randomUUID(), 0));
 
@@ -104,7 +107,23 @@ class AdminSessionControllerEnterTests {
 
         controller.enter(sessionId, principal, Optional.empty(), request);
 
-        verify(logins).login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request, theirs);
+        // Marked as a visit: what is that person's own to do stays theirs
+        verify(logins).login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM, false, true), request,
+                theirs);
+    }
+
+    /** A superadmin who is a guest game master there already comes in as themselves, not on a visit. */
+    @Test
+    void aPlaceTheBrowserIsLoggedInToAsItsOwnIsNoVisit() {
+        signedIn(0);
+        when(authorization.superadmin(principal)).thenReturn(true);
+        when(users.keptWithFor(gm.participantId())).thenReturn(UserAccess.KeptWith.GUEST);
+        ParticipantPrincipal own = new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM);
+        when(logins.all(request)).thenReturn(List.of(own));
+
+        controller.enter(sessionId, principal, Optional.empty(), request);
+
+        verify(logins).login(own, request, UserAccess.KeptWith.GUEST);
     }
 
     /**

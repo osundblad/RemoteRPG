@@ -101,7 +101,7 @@ describe('CampaignCommands', () => {
       saveHitPoints: vi.fn(() => of({ enabled: true })),
     };
     const { store } = await boardSession({ api });
-    await store.leave();
+    store.goHome();
     const campaign = TestBed.inject(CampaignCommands);
 
     await expect(campaign.saveCampaignStates([])).rejects.toThrow('Not in a session');

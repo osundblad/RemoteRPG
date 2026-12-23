@@ -118,7 +118,14 @@ class SecurityConfig {
                             .requestMatchers(HttpMethod.POST, "/api/sessions/join").permitAll()
                             // The campaign's name for an invite link, before joining; throttled like joining
                             .requestMatchers(HttpMethod.GET, "/api/sessions/invite").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/api/me/logins").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/me/logins", "/api/me/trash").permitAll()
+                            // A guest whose only campaign is in the trash has no login that lets them in; the handler
+                            // asks for the browser's login to that campaign (see CampaignTrash)
+                            .requestMatchers(HttpMethod.POST, "/api/me/logins/*/campaign/restore").permitAll()
+                            .requestMatchers(HttpMethod.DELETE, "/api/me/logins/*/campaign/for-good").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/me/logins/*/campaign/trash-export").permitAll()
+                            // Forgets a login that lets the browser in nowhere now too (to a campaign in the trash)
+                            .requestMatchers(HttpMethod.POST, "/api/logout").permitAll()
                             // The home page's planned sessions, as its list of campaigns (empty without any)
                             .requestMatchers(HttpMethod.GET, "/api/me/schedules").permitAll()
                             // Calendar feeds are fetched by calendars, which sign in nowhere: the secret is the key

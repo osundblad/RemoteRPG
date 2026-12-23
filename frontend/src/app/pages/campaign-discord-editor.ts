@@ -142,8 +142,8 @@ function timeOf(iso: string): string {
         </label>
         <p class="example">⚔️ <strong>Vasana</strong>'s turn (round 2): Alice &#64;alice_d</p>
         <p class="hint">
-          A session you plan, move or cancel (in the People box, or on the game's row of the home
-          page): you choose as you save it.
+          A session you plan, move or cancel (in the People box, or on the campaign's row of the
+          home page): you choose as you save it.
         </p>
         <label class="reminders">
           Before a planned session

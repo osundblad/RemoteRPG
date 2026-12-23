@@ -266,7 +266,7 @@ describe('SessionSchedule', () => {
         );
 
       expect(guest.root.querySelector('.menu-heading')?.textContent).toBe(
-        "This game's sessions, kept up to date",
+        "This campaign's sessions, kept up to date",
       );
       expect(items()).toEqual([
         'Add to Google Calendar',
@@ -278,7 +278,7 @@ describe('SessionSchedule', () => {
 
       const user = create(schedule({ account: true }));
       expect(user.root.querySelector('.menu-heading')?.textContent).toBe(
-        "All your games' sessions, kept up to date",
+        "All your campaigns' sessions, kept up to date",
       );
     });
 
