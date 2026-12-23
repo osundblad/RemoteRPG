@@ -386,7 +386,8 @@ export class BoardUndo {
       if (!toParty) {
         this.tokenCommands.setVision(pc.id, 0);
       }
-      this.tokenCommands.moveToken(pc.id, to.x, to.y, rotation, true, map.id);
+      // Put there rather than walked: nothing is explored on the way.
+      this.tokenCommands.moveToken(pc.id, to.x, to.y, rotation, true, map.id, [], { placed: true });
       if (toParty) {
         this.tokenCommands.setVision(pc.id, pc.visionRadius);
       }

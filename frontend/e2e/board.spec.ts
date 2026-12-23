@@ -2579,6 +2579,8 @@ test('new PCs join the party without the corner being explored, and the GM away 
   await gm.getByRole('checkbox', { name: 'Fog of war', exact: true }).check();
   await gm.getByRole('button', { name: 'Unfold Fog of war' }).click();
   await gm.getByRole('checkbox', { name: 'Auto Update FoW' }).check();
+  // PCs explore what they pass too, but being brought to the party is no walk.
+  await expect(gm.getByRole('checkbox', { name: 'Explore along the way' })).toBeChecked();
   const fogBox = gm.getByRole('group', { name: 'Fog of war' });
   await expect(fogBox.getByRole('status')).toContainText('Drag them to where they start first');
   await expect(fogBox.getByRole('button', { name: 'Activate here (6 squares)' })).toBeVisible();

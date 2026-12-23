@@ -818,7 +818,8 @@ describe('BoardUndo', () => {
         ...m,
         tokens: names.map((n) => ({ id: n, label: n, ...corner, rotation: 90 }) as Token),
       }));
-      view.store.moveToken.mockImplementation((id, x, y) => {
+      view.store.moveToken.mockImplementation((id, x, y, _rotation, _done, _mapId, _way, how) => {
+        expect(how).toEqual({ placed: true }); // nothing is explored on the way
         sent.push(['move', id, x, y]);
         place(id, x, y);
       });
