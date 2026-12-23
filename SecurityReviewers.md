@@ -113,20 +113,20 @@ lets them.
   whose code is done and that no advisory holds back gets `main` (Update branch) and is made ready (`gh pr ready N`),
   and its review starts. The fix of a hole already deployed (below) waits only for the fix of another such hole that
   is already pushed and that nothing holds back (no advisory, no open critical or high finding, no check failing
-  because of it), which is merged and deployed first; it stays unpushed meanwhile, never a draft, which would show the
-  hole. Of several such fixes not pushed yet, the one for the more severe hole goes first, then the one whose review
-  finished first; when in doubt the owner decides in the session. Another pull request the owner calls urgent in the
-  session waits only for such a fix that is pushed, or reviewed and about to be, and for another urgent one already
-  open, and gives way to the fix of a hole. As the owner's fix of a deployed hole, or the pull request they called
-  urgent in the session, is pushed, never before (it would point at the hole), the open one is made a draft (`gh pr
-  ready N --undo`) and it is opened ready in its place, without another review of the commit reviewed before it was
-  pushed. Anyone else's pull requests, Dependabot's too, stand outside all this: they are reviewed once their checks
-  pass, and no other waits for them. Anything changed after the review, the fixes included, is reviewed again by fresh
-  sub-agents: the changed part only, counted from the last commit whose review both reviewers finished, never from one
-  whose review a later push cut short; the whole change when there is none, when whoever runs the review does not have
-  both reports of it (`pending` does not tell a finished review from one cut short), when the reviewed commit's status
-  was withdrawn or when an advisory blocks the pull request (both below). What an earlier review found stays open
-  until it is dealt with.
+  because of it), which is merged and deployed first, and for a pull request that puts `main`'s checks right (below);
+  it stays unpushed meanwhile, never a draft, which would show the hole. Of several such fixes not pushed yet, the one
+  for the more severe hole goes first, then the one whose review finished first; when in doubt the owner decides in
+  the session. Another pull request the owner calls urgent in the session waits only for such a fix that is pushed, or
+  reviewed and about to be, and for another urgent one already open, and gives way to the fix of a hole. As the
+  owner's fix of a deployed hole, or the pull request they called urgent in the session, is pushed, never before (it
+  would point at the hole), the open one is made a draft (`gh pr ready N --undo`) and it is opened ready in its place,
+  without another review of the commit reviewed before it was pushed. Anyone else's pull requests, Dependabot's too,
+  stand outside all this: they are reviewed once their checks pass, and no other waits for them. Anything changed
+  after the review, the fixes included, is reviewed again by fresh sub-agents: the changed part only, counted from the
+  last commit whose review both reviewers finished, never from one whose review a later push cut short; the whole
+  change when there is none, when whoever runs the review does not have both reports of it (`pending` does not tell a
+  finished review from one cut short), when the reviewed commit's status was withdrawn or when an advisory blocks the
+  pull request (both below). What an earlier review found stays open until it is dealt with.
 - Which commit: one, its sha read once before the review starts (`gh pr view N --json headRefOid`) and fetched
   without being checked out (`git fetch origin`, then `git fetch origin pull/N/head`, after which
   `git rev-parse FETCH_HEAD`, read right after that fetch since every later `git fetch` writes FETCH_HEAD anew,
@@ -568,6 +568,40 @@ lets them.
   `main` that matches `origin/main`, and the commit is tagged from the owner's machine); then the advisory is published
   or closed. It is not deployed before its pull request is merged, and never merged from the advisory's temporary
   private fork: that skips the ruleset and CI.
+- A check that fails once such a fix is pushed keeps the hole open while its fix is public, so what can be known of
+  its checks is known before that. Before its review starts, and again just before it is pushed, MAIN is read anew
+  (above) and is an ancestor of the fix's commit (`git merge-base --is-ancestor MAIN SHA`; otherwise `main` is brought
+  in here and how the two meet is reviewed), and `main`'s latest CI run is looked at: `gh run list --branch main
+  --workflow ci.yml --event push --limit 1 --json headSha,status,conclusion,attempt` gives MAIN, `completed` and
+  `success`. A run under way is waited for; one canceled, or whose log shows a cause that is not the code's, is run
+  again, and the owner is told which job it was and why. One that failed for a cause the fix's branch puts right does
+  not hold up the review, and counts as passed before the push once the step that failed passes on the fix's commit
+  here, run only after the expert has read the whole diff. Any other answer (`[]`, another sha, a failure) is not a
+  pass. `npm audit --package-lock-only --audit-level=high`, which runs none of the change's code, passes on the fix's
+  lock file at both times too: it can start to fail without any change, when a library's hole becomes known.
+- What else `.github/workflows/ci.yml` runs passes on the fix's commit here before the push, once the expert has read
+  the whole diff and as the rules for running the change's code allow (above): the image without the CI's cache, and
+  the e2e test when the fix changes something it covers, against a server with a new database of its own, never with
+  `spring-boot:test-run`, which here opens the development database and deletes from it as it starts. A library's
+  update, or a new library, in any pull request of the owner's is its authors' code, whoever signed the commit: it is
+  made with `npm install --package-lock-only --ignore-scripts`, the expert reads what the new versions change in the
+  packages as published (`npm diff --diff=NAME@OLD --diff=NAME@NEW`, not the release notes alone; all of a package
+  that is new, from `npm pack NAME@NEW --ignore-scripts`), install scripts included, and until then none of it is
+  installed or run here. `CodeQL`, and what differs on the CI's computers, is seen only after the push: a check that
+  fails then is dealt with before anything else, and the owner is told at once.
+- What fails because of the fix is put right in its branch, whatever its size. What fails on MAIN too is put right
+  there when it is small (a library's update in the lock file, say), otherwise in a pull request of its own that is
+  merged first while the fix stays unpushed. Such a pull request, whether or not a fix waits, goes ahead of the
+  owner's open one, which is made a draft for it, and waits only for a pushed fix that nothing holds back and whose
+  checks do not need it; it holds nothing that comes from the fix and says neither that one waits nor why it is in a
+  hurry. When the cause cannot be put right in about the time a review takes (a library's hole with no fixed version,
+  a registry that is down), or at once when the hole is critical, high or being exploited, the owner is told and
+  decides in the session: wait, make the check pass another way in the fix's branch (the library replaced or taken
+  out, or an exception for that one advisory, by its id, with every other still failing the check, taken out once a
+  fixed version exists; reviewed like any change), or limit the hole meanwhile (the feature turned off, the server
+  stopped). The fix is pushed only when the failing check can pass: GitHub merges nothing, for the owner either, while
+  a required check fails. A run of `main` that fails is looked into and put right when it fails, whether or not a fix
+  waits, so that doing so says nothing of one.
 - Code that runs on stage counts as deployed too: stage holds a copy of production's data, and `deploy-stage.sh`
   takes any branch, uncommitted changes included, and its image is built from files git ignores too (the
   Dockerfile copies `frontend/` and `src/` as they lie). So while stage holds that copy, it runs only a clean

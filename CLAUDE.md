@@ -98,16 +98,21 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   stage too, which, while it holds a copy of production's data, runs only a clean checkout of `main` or of a commit
   with the owner's `success` that nothing holds back, and is moved off it first) is fixed so that its fix is public
   for the shortest time: reviewed before it is pushed, pushed only when it can be deployed at once, then merged and
-  deployed as soon as the checks pass.
-- One pull request of the owner's at a time is on its way into `main`: while one that is not a draft is open, a new one
-  is opened as a draft, and made ready once that one is merged, closed or made a draft again. The fix of a hole already
-  deployed waits only for the fix of another such hole that is already pushed and that nothing holds back, and is
-  itself not pushed at all while it waits, not as a draft either; of several not pushed yet, the one for the more
-  severe hole goes first, then the one whose review finished first, and when in doubt the owner decides in the
-  session. One the owner calls urgent in the session waits only for such a fix that is pushed, or reviewed and about
-  to be, and for another urgent one already open. As the owner's fix of a deployed hole, or the pull request they
-  called urgent in the session, is pushed, the open one is made a draft and it goes in its place. Anyone else's,
-  Dependabot's too, stand outside this: no pull request waits for them.
+  deployed as soon as the checks pass. Before it is pushed, `main`'s latest CI run has passed, or failed for a cause
+  the fix's branch puts right, and what the CI runs has passed on the fix's commit here, once the expert has read it
+  (`npm audit` included; the e2e test only as `SecurityReviewers.md` says, never on the development database). What
+  fails on `main` too and is not small to put right is merged first, saying nothing of the fix; what cannot be put
+  right soon, the owner decides on.
+- One pull request of the owner's at a time is on its way into `main`: while one that is not a draft is open, a new
+  one is opened as a draft, and made ready once that one is merged, closed or made a draft again. The fix of a hole
+  already deployed waits only for the fix of another such hole that is already pushed and that nothing holds back, and
+  for one that puts `main`'s checks right, and is itself not pushed at all while it waits, not as a draft either; of
+  several not pushed yet, the one for the more severe hole goes first, then the one whose review finished first, and
+  when in doubt the owner decides in the session. One the owner calls urgent in the session waits only for such a fix
+  that is pushed, or reviewed and about to be, and for another urgent one already open. As the owner's fix of a
+  deployed hole, one that puts `main`'s checks right, or the pull request they called urgent in the session, is
+  pushed, the open one is made a draft and it goes in its place. Anyone else's, Dependabot's too, stand outside this:
+  no pull request waits for them.
 - Everything reaches `main` through a pull request: the repository's ruleset "main via PRs" blocks pushing to it,
   force pushes and deleting it, for everyone, and requires the CI's checks, the `security-review` status and a branch
   up to date with `main`, and the ruleset "signed commits" refuses an unverified commit on any branch, and "lowercase
