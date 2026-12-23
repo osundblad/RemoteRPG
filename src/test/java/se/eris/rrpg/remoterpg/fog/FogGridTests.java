@@ -5,6 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
@@ -328,5 +329,94 @@ class FogGridTests {
                 assertThat(grid.get(col, row)).as("cell %d, %d", col, row).isEqualTo(expected);
             }
         }
+    }
+
+    /**
+     * As above for any outline, not only a field of vision: its edges crossing each other, lying along rows of cell
+     * centers, ending on them, running far off the board either way and, in one of three, with a corner that is no
+     * number or lies at infinity (where a crossing may be no number either, and counts as beyond every cell); on
+     * boards that start anywhere, with base cells and with larger ones. Each edge is looked at for the rows it reaches
+     * only, which must find every crossing that looking at every edge for every row finds.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24})
+    void anyOutlineSetsTheCellsWhoseCenterIsInsideItAndTheCircle(long seed) {
+        Random random = new Random(seed);
+        int originX = random.nextInt(2000) - 1000;
+        int originY = random.nextInt(2000) - 1000;
+        int size = seed % 4 == 0 ? 9000 : 400 + random.nextInt(900); // 9000: cells larger than the base cell
+        FogGrid grid = FogGrid.empty(originX, originY, size, size);
+        int cell = grid.cell();
+        int corners = 3 + random.nextInt(seed % 2 == 0 ? 8 : 300);
+        double[] polygon = new double[corners * 2];
+        for (int i = 0; i < corners; i++) {
+            double x = originX + random.nextDouble() * size * 1.4 - size * 0.2;
+            double y = switch (random.nextInt(6)) {
+                case 0 -> originY + (random.nextInt(size / cell) + 0.5) * cell; // on a row of cell centers
+                case 1 -> i > 0 ? polygon[2 * i - 1] : originY; // an edge along the board
+                case 2 -> originY + (random.nextDouble() * 40 - 20) * size; // far off the board
+                default -> originY + random.nextDouble() * size * 1.4 - size * 0.2;
+            };
+            polygon[2 * i] = x;
+            polygon[2 * i + 1] = y;
+        }
+        if (seed % 3 == 0) {
+            polygon[2 * random.nextInt(corners) + 1] = List.of(Double.NaN, Double.POSITIVE_INFINITY,
+                    Double.NEGATIVE_INFINITY, 1e300, -1e300).get(random.nextInt(5));
+        }
+        double ox = originX + random.nextDouble() * size;
+        double oy = originY + random.nextDouble() * size;
+        double radius = size * (0.2 + random.nextDouble());
+
+        grid.addPolygon(polygon, ox, oy, radius);
+
+        boolean numbers = Arrays.stream(polygon).allMatch(Double::isFinite);
+        int set = 0;
+        for (int row = 0; row < grid.rows(); row++) {
+            double cy = originY + (row + 0.5) * cell;
+            double[] crossings = everyEdgesCrossings(polygon, cy);
+            for (int col = 0; col < grid.cols(); col++) {
+                double cx = originX + (col + 0.5) * cell;
+                long beyond = Arrays.stream(crossings).filter(x -> !(x <= cx)).count();
+                boolean expected = beyond % 2 == 1
+                        && (cx - ox) * (cx - ox) + (cy - oy) * (cy - oy) <= radius * radius
+                        || cell == FogGrid.BASE_CELL && col == (int) Math.floor((ox - originX) / cell)
+                        && row == (int) Math.floor((oy - originY) / cell);
+                assertThat(grid.get(col, row)).as("cell %d, %d", col, row).isEqualTo(expected);
+                if (numbers) {
+                    // The same as asking for each cell by itself
+                    assertThat(beyond % 2 == 1).as("cell %d, %d", col, row)
+                            .isEqualTo(Polygon.contains(polygon, cx, cy));
+                }
+                set += expected ? 1 : 0;
+            }
+        }
+        assertThat(grid.cardinality()).isEqualTo(set);
+    }
+
+    /** Where the line at {@code y} crosses the outline's edges, every edge asked: as the fill found them before. */
+    private static double[] everyEdgesCrossings(double[] polygon, double y) {
+        int corners = polygon.length / 2;
+        double[] crossings = new double[corners];
+        int count = 0;
+        for (int i = 0, j = corners - 1; i < corners; j = i++) {
+            if (Polygon.crosses(polygon, i, j, y)) {
+                crossings[count++] = Polygon.crossingX(polygon, i, j, y);
+            }
+        }
+        return Arrays.copyOf(crossings, count);
+    }
+
+    @Test
+    void anOutlineWithoutCornersOrBesideTheBoardSetsNothing() {
+        FogGrid grid = FogGrid.empty(0, 0, 700, 700);
+
+        grid.addPolygon(new double[0], 5000, 5000, 100);
+        grid.addPolygon(new double[]{-500, -500, -400, -500, -400, -400}, -450, -450, 100);
+        grid.addPolygon(new double[]{100, 2000, 200, 2000, 200, 2100}, 150, 2050, 100);
+
+        assertThat(grid.cardinality()).isZero();
+        assertThat(grid.touches(new double[0])).isFalse();
+        assertThat(grid.touches(new double[]{100, 2000, 200, 2000, 200, 2100})).isFalse();
     }
 }

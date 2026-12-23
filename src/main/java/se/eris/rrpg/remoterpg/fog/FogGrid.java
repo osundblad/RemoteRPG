@@ -176,19 +176,19 @@ public final class FogGrid {
         int maxCol = Math.min(cols - 1, (int) Math.floor((ox + radius - originX) / cell));
         int minRow = Math.max(0, (int) Math.floor((oy - radius - originY) / cell));
         int maxRow = Math.min(rows - 1, (int) Math.floor((oy + radius - originY) / cell));
-        double[] crossings = new double[polygon.length / 2];
+        RowCrossings crossings = new RowCrossings(polygon, minRow, maxRow);
         for (int row = minRow; row <= maxRow; row++) {
             double cy = originY + (row + 0.5) * cell;
-            int count = crossings(polygon, cy, crossings);
-            int passed = 0; // the crossings at or before the cell's center
+            int passed = crossings.from(row); // the crossings at or before the cell's center are before it
+            int end = crossings.to(row);
             for (int col = minCol; col <= maxCol; col++) {
                 double cx = originX + (col + 0.5) * cell;
-                while (passed < count && crossings[passed] <= cx) {
+                while (passed < end && crossings.xs[passed] <= cx) {
                     passed++;
                 }
                 double dx = cx - ox;
                 double dy = cy - oy;
-                if (((count - passed) & 1) == 1 && dx * dx + dy * dy <= radius * radius) {
+                if (((end - passed) & 1) == 1 && dx * dx + dy * dy <= radius * radius) {
                     set(col, row);
                 }
             }
@@ -211,21 +211,21 @@ public final class FogGrid {
         int maxRow = Math.min(rows - 1, (int) Math.floor((box.maxY() - originY) / cell));
         int minCol = Math.max(0, (int) Math.floor((box.minX() - originX) / cell));
         int maxCol = Math.min(cols - 1, (int) Math.floor((box.maxX() - originX) / cell));
-        double[] crossings = new double[corners];
+        RowCrossings crossings = new RowCrossings(polygon, minRow, maxRow);
         List<Segment> edges = Polygon.edges(polygon);
         boolean anyInside = false;
         boolean anyWellInside = false;
         boolean insideSet = false;
         for (int row = minRow; row <= maxRow; row++) {
             double cy = originY + (row + 0.5) * cell;
-            int count = crossings(polygon, cy, crossings);
-            int passed = 0;
+            int passed = crossings.from(row);
+            int end = crossings.to(row);
             for (int col = minCol; col <= maxCol; col++) {
                 double cx = originX + (col + 0.5) * cell;
-                while (passed < count && crossings[passed] <= cx) {
+                while (passed < end && crossings.xs[passed] <= cx) {
                     passed++;
                 }
-                if (((count - passed) & 1) == 0) {
+                if (((end - passed) & 1) == 0) {
                     continue;
                 }
                 anyInside = true;
@@ -279,17 +279,87 @@ public final class FogGrid {
         return false;
     }
 
-    /** Where the line at {@code y} crosses the polygon's edges, sorted, into {@code crossings}; how many there are. */
-    private static int crossings(double[] polygon, double y, double[] crossings) {
-        int count = 0;
-        int corners = polygon.length / 2;
-        for (int i = 0, j = corners - 1; i < corners; j = i++) {
-            if (Polygon.crosses(polygon, i, j, y)) {
-                crossings[count++] = Polygon.crossingX(polygon, i, j, y); // as Polygon.contains has it
+    /**
+     * Where the center line of each row from {@code minRow} to {@code maxRow} crosses the polygon's edges, each row's
+     * sorted: as {@link Polygon#contains} has them, but each edge is looked at for the rows it reaches only, not for
+     * every row. A field of vision has six corners for every wall near, most of its edges a hair long, so that every
+     * edge for every row was most of the work of adding one.
+     */
+    private final class RowCrossings {
+
+        private final int minRow;
+        /** Where each row's crossings start in {@link #xs}, and after the last row's, where they end. */
+        private final int[] starts;
+        /** The crossings' x, row after row. */
+        private final double[] xs;
+
+        RowCrossings(double[] polygon, int minRow, int maxRow) {
+            this.minRow = minRow;
+            int corners = polygon.length / 2;
+            int rowCount = Math.max(0, maxRow - minRow + 1);
+            starts = new int[rowCount + 1];
+            if (rowCount == 0) {
+                xs = new double[0];
+                return;
+            }
+            // Counted first, so that every row's crossings lie together
+            for (int i = 0, j = corners - 1; i < corners; j = i++) {
+                int last = lastRow(polygon, i, j, maxRow);
+                for (int row = firstRow(polygon, i, j, minRow); row <= last; row++) {
+                    if (Polygon.crosses(polygon, i, j, originY + (row + 0.5) * cell)) {
+                        starts[row - minRow + 1]++;
+                    }
+                }
+            }
+            for (int row = 0; row < rowCount; row++) {
+                starts[row + 1] += starts[row];
+            }
+            xs = new double[starts[rowCount]];
+            int[] next = Arrays.copyOf(starts, rowCount);
+            for (int i = 0, j = corners - 1; i < corners; j = i++) {
+                int last = lastRow(polygon, i, j, maxRow);
+                for (int row = firstRow(polygon, i, j, minRow); row <= last; row++) {
+                    double y = originY + (row + 0.5) * cell;
+                    if (Polygon.crosses(polygon, i, j, y)) {
+                        xs[next[row - minRow]++] = Polygon.crossingX(polygon, i, j, y);
+                    }
+                }
+            }
+            for (int row = 0; row < rowCount; row++) {
+                Arrays.sort(xs, starts[row], starts[row + 1]);
             }
         }
-        Arrays.sort(crossings, 0, count);
-        return count;
+
+        /** The first of the row's crossings in {@link #xs}. */
+        int from(int row) {
+            return starts[row - minRow];
+        }
+
+        /** After the last of the row's crossings in {@link #xs}. */
+        int to(int row) {
+            return starts[row - minRow + 1];
+        }
+
+        /**
+         * The first row, from {@code minRow}, whose center line the edge may cross: a row before those it reaches, as
+         * {@link Polygon#crosses} says for each which it does cross. Every row for an edge with a corner that is no
+         * number.
+         */
+        private int firstRow(double[] polygon, int i, int j, int minRow) {
+            double top = Math.min(polygon[2 * i + 1], polygon[2 * j + 1]);
+            return Double.isNaN(top) ? minRow : (int) Math.max(minRow, Math.floor(rowOf(top)) - 1);
+        }
+
+        /** The last row, to {@code maxRow}, whose center line the edge may cross: a row after those it reaches. */
+        private int lastRow(double[] polygon, int i, int j, int maxRow) {
+            double bottom = Math.max(polygon[2 * i + 1], polygon[2 * j + 1]);
+            return Double.isNaN(bottom) ? maxRow : (int) Math.min(maxRow, Math.ceil(rowOf(bottom)) + 1);
+        }
+
+        /** The row whose center line is at {@code y}, as a number between the rows for a line between theirs. */
+        private double rowOf(double y) {
+            return (y - originY) / cell - 0.5;
+        }
     }
 
     public byte[] toBytes() {
