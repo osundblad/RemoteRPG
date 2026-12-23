@@ -221,7 +221,8 @@ class MapArchive {
                 map.getDeepestBelow(),
                 map.getGridShape(),
                 map.isWallsStopTokens(),
-                map.isWallsRouteTokens());
+                map.isWallsRouteTokens(),
+                map.isExploreAlongWay());
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -360,6 +361,7 @@ class MapArchive {
         map.setGridShape(entry.gridShape() == null ? GridShape.SQUARES : entry.gridShape());
         map.setWallsStopTokens(Boolean.TRUE.equals(entry.wallsStopTokens()));
         map.setWallsRouteTokens(!Boolean.FALSE.equals(entry.wallsRouteTokens()));
+        map.setExploreAlongWay(!Boolean.FALSE.equals(entry.exploreAlongWay()));
         map.setAmbientSight(entry.ambientSight() == null ? GameMap.DEFAULT_AMBIENT_SIGHT
                 : MapService.ambientSight(entry.ambientSight()));
         map.setFogEnabled(entry.fogEnabled());

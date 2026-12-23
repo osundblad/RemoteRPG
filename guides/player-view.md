@@ -23,7 +23,7 @@ Look at the board through the players' eyes before the game, and find what would
 On a map with rooms and fog, draw a ![](icon/secret-door) **Secret door** in a wall and open the player view: does
 anything tell it from the wall? Then, on a map you have not shown the players, open a door to the next room and take the
 Preview PC in to see what is waiting there. The door is open for the players too, so close it again. Do this with
-**Auto update** (in the Fog of war box) off, as it starts: with it on, a PC who can see near the door explores the next
+**Auto update** (in the Fog of war box) off, as it starts: with it on, a PC who sees or passes the door explores the next
 room, and closing the door does not take that back.
 
 ## More in the help

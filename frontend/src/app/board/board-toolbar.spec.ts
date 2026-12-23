@@ -1183,6 +1183,35 @@ describe('BoardToolbar', () => {
     ).toBe(false);
   });
 
+  it("has whether walls stop the GM's drags before it, on a map with walls, remembered in the browser", () => {
+    expect(labeled(create(true, true).buttons, 'Walls stop my drags')).toBeUndefined();
+    const { fixture } = create(true, true);
+    fixture.componentRef.setInput('hasWalls', true);
+    fixture.detectChanges();
+    const row = (fixture.nativeElement as HTMLElement).querySelector('.content .play-row')!;
+    const buttons = [...row.querySelectorAll('button')];
+    expect(buttons.map((b) => b.getAttribute('aria-label')).slice(-2)).toEqual([
+      'Walls stop my drags',
+      'Update FoW',
+    ]);
+    const button = labeled(buttons, 'Walls stop my drags')!;
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.title).toContain('Hold Shift while dragging for the opposite.');
+
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(TestBed.inject(SettingsService).wallsStopMyDrags()).toBe(true);
+    TestBed.inject(SettingsService).setWallsStopMyDrags(false);
+
+    const player = create(false, true).fixture;
+    player.componentRef.setInput('hasWalls', true);
+    player.detectChanges();
+    expect(
+      (player.nativeElement as HTMLElement).querySelector('[aria-label="Walls stop my drags"]'),
+    ).toBeNull();
+  });
+
   it('is hidden without fog of war or with auto update, and asks for a recalculation when pressed', () => {
     expect(labeled(create(true, false).buttons, 'Update FoW')).toBeUndefined();
     const auto = create(true, true).fixture;

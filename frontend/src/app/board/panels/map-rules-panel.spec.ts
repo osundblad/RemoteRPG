@@ -55,6 +55,27 @@ describe('MapRulesPanel', () => {
     expect(auto().checked).toBe(false);
   });
 
+  it('offers exploring along the way under auto update while that is on, itself on unless turned off', () => {
+    const actions = provideBoardActions();
+    const fixture = TestBed.createComponent(MapRulesPanel);
+    const box = (shown: MapInfo) => {
+      fixture.componentRef.setInput('map', shown);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '[aria-label="Explore along the way"]',
+      );
+    };
+    expect(box(map(true))).toBeNull();
+    expect(box(map(false, true))).toBeNull();
+    expect(box({ ...map(true, true), exploreAlongWay: false })!.checked).toBe(false);
+    const on = box(map(true, true))!;
+    expect(on.checked).toBe(true);
+
+    on.checked = false;
+    on.dispatchEvent(new Event('change'));
+    expect(actions.setExploreAlongWay).toHaveBeenCalledWith(false);
+  });
+
   it('configures fog per map, after which comes light', () => {
     const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);

@@ -72,6 +72,12 @@ public class GameMap {
     /** GM option: recalculate the field of vision and explored areas whenever the PCs or walls change. */
     private boolean autoRecalculateFog;
 
+    /**
+     * GM option: while the fog follows the PCs by itself, the players also explore what a PC could see on its way to
+     * where it was moved, not only from there; a way through a wall explores nothing but its end.
+     */
+    private boolean exploreAlongWay = true;
+
     /** Vision, in squares, a PC gets when its vision is activated without choosing a range. */
     private int defaultVisionRadius = DEFAULT_VISION_RADIUS;
 

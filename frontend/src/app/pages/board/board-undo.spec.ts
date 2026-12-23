@@ -243,7 +243,7 @@ describe('BoardUndo', () => {
 
     expect(undo.undoLast()).toBe(true);
     expect(store.eraseStroke).not.toHaveBeenCalled();
-    expect(store.moveToken).toHaveBeenCalledWith('pip', 0, 0, 0, true);
+    expect(store.moveToken).toHaveBeenCalledWith('pip', 0, 0, 0, true, 'm1', [], { placed: true });
 
     undo.moving(at(0));
     undo.moved(at(3));
@@ -492,7 +492,9 @@ describe('BoardUndo', () => {
 
       undo.undoLast();
       expect(undo.redoLast()).toBe(true);
-      expect(store.moveToken).toHaveBeenLastCalledWith('pip', 9, 0, 90, true);
+      expect(store.moveToken).toHaveBeenLastCalledWith('pip', 9, 0, 90, true, 'm1', [], {
+        placed: true,
+      });
     });
 
     it('puts a PC/NPC as high as it was before the undo, unless it is gone', () => {

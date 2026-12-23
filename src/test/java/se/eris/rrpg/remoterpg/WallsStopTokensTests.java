@@ -150,6 +150,24 @@ class WallsStopTokensTests {
     }
 
     @Test
+    void wallsStopTheGmsDragOnlyWhenTheGmAsksForIt_whateverTheMapSays() {
+        wallAt210(WallKind.WALL);
+        maps.setWallsStopTokens(gm, sessionId, mapId, new MapWallsStopCommand(false, null));
+
+        assertThat(tokenCommands.moveToken(gm, sessionId, mapId,
+                new MoveTokenCommand(pc, 385, 105, null, true, null, true, null)).token().x()).isEqualTo(175);
+        assertThat(dropped(gm, 385, 105).x()).isEqualTo(385);
+    }
+
+    @Test
+    void aPlayerCannotAskForWallsNotToStopTheirToken() {
+        wallAt210(WallKind.WALL);
+
+        assertThat(tokenCommands.moveToken(player, sessionId, mapId,
+                new MoveTokenCommand(pc, 385, 105, null, true, null, false, true)).token().x()).isEqualTo(175);
+    }
+
+    @Test
     void aClosedDoorStopsTheToken_andOnceOpenedLetsItThrough() {
         UUID door = wallAt210(WallKind.DOOR);
         assertThat(dropped(player, 385, 105)).extracting(TokenDto::x).isEqualTo(175.0);

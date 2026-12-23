@@ -345,14 +345,22 @@ public class SessionLogin {
                 kept -> kept.login().participantId(), Kept::keptWith, (first, _) -> first)));
     }
 
-    /** Only from the query string: reading request parameters would parse a form or multipart body too early. */
+    /**
+     * Only from the query string: reading request parameters would parse a form or multipart body too early. One that
+     * cannot be decoded is given as it was sent, which is no participant's id: it names a login, though none there is.
+     */
     private static @Nullable String queryParameter(@Nullable String query) {
         if (query == null) {
             return null;
         }
         for (String pair : query.split("&")) {
             if (pair.startsWith(PARAM + "=")) {
-                return URLDecoder.decode(pair.substring(PARAM.length() + 1), StandardCharsets.UTF_8);
+                String sent = pair.substring(PARAM.length() + 1);
+                try {
+                    return URLDecoder.decode(sent, StandardCharsets.UTF_8);
+                } catch (IllegalArgumentException e) {
+                    return sent;
+                }
             }
         }
         return null;

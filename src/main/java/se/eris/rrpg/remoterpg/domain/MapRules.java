@@ -47,6 +47,8 @@ import org.jspecify.annotations.NonNull;
  *                            from before the option; a new map has it on, see {@link GameMap})
  * @param wallsRouteTokens    where walls stop the players' tokens, a token dragged past one goes round the walls the
  *                            player knows of by the shortest way (default true)
+ * @param exploreAlongWay     while the fog is worked out by itself, what a PC sees on its way to where it is moved is
+ *                            explored too (default true)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX, Integer imageOffsetY,
@@ -56,12 +58,13 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                        PlacementArea npcArea, PlacementArea objectArea, Boolean dark, String ambientLight,
                        Integer ambientSight, Boolean bakedLighting, Boolean hatching, String hatchingColor,
                        SquareScale scale, TokenSnap tokenSnap, Integer highestAbove, Integer deepestBelow,
-                       GridShape gridShape, Boolean wallsStopTokens, Boolean wallsRouteTokens) {
+                       GridShape gridShape, Boolean wallsStopTokens, Boolean wallsRouteTokens,
+                       Boolean exploreAlongWay) {
 
     /** A map's options before the GM changed any. */
     public static final MapRules DEFAULT = new MapRules(null, null, null, null, null, null, null, null, null, null,
             null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            null);
+            null, null);
 
     public MapRules {
         showGrid = showGrid == null || showGrid;
@@ -87,6 +90,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         gridShape = gridShape == null ? GridShape.SQUARES : gridShape;
         wallsStopTokens = wallsStopTokens != null && wallsStopTokens;
         wallsRouteTokens = wallsRouteTokens == null || wallsRouteTokens;
+        exploreAlongWay = exploreAlongWay == null || exploreAlongWay;
     }
 
     /** The options of the map as it is now. */
@@ -97,7 +101,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                 m.isStateTurnsGmOnly(), m.getPcArea(), m.getNpcArea(), m.getObjectArea(), m.isDark(),
                 m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(), m.getHatchingColor(),
                 m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(), m.getGridShape(),
-                m.isWallsStopTokens(), m.isWallsRouteTokens());
+                m.isWallsStopTokens(), m.isWallsRouteTokens(), m.isExploreAlongWay());
     }
 
     /** Gives the map these options. */
@@ -131,5 +135,6 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         m.setGridShape(gridShape);
         m.setWallsStopTokens(wallsStopTokens);
         m.setWallsRouteTokens(wallsRouteTokens);
+        m.setExploreAlongWay(exploreAlongWay);
     }
 }

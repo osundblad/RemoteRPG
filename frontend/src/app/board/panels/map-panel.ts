@@ -80,7 +80,7 @@ export const MIN_OPACITY_PERCENT = 5;
         </div>
         <label
           class="field check"
-          title="Players' tokens stop at walls, closed doors and windows when dragged across them. You can always move tokens through."
+          title="Players' tokens stop at walls, closed doors and windows when dragged across them. Your own drags pass, unless you turn on Walls stop my drags in Play."
         >
           <input
             type="checkbox"

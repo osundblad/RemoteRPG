@@ -55,6 +55,7 @@ class FakeCanvas {
   readonly pingOnHold = input<unknown>();
   readonly fadedNameOpacity = input<number>();
   readonly moveDistances = input<string>();
+  readonly wallsStopMyDrags = input<boolean>();
   readonly eraseColors = input<unknown>();
   readonly selectedTokenId = input<unknown>();
   readonly selectedFloorId = input<string | null>(null);
@@ -535,6 +536,14 @@ describe('BoardPage wiring', () => {
     TestBed.inject(SettingsService).setMoveDistances('ALL');
     fixture.detectChanges();
     expect(canvas.moveDistances()).toBe('ALL');
+  });
+
+  it("tells the board whether walls stop the GM's drags, as the GM chose: not at first", async () => {
+    const { fixture, canvas } = await setup();
+    expect(canvas.wallsStopMyDrags()).toBe(false);
+    TestBed.inject(SettingsService).setWallsStopMyDrags(true);
+    fixture.detectChanges();
+    expect(canvas.wallsStopMyDrags()).toBe(true);
   });
 
   it('tells the board how strongly partly covered names show, as the user chose', async () => {

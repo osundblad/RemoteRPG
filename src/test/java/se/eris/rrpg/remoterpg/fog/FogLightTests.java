@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -345,5 +346,87 @@ class FogLightTests {
             }
         }
         return false;
+    }
+
+    @Test
+    void waysGoneAreLitByEveryLampButTheOneThePcCarriesNow() {
+        lamp(10, 10, 2);
+        lamp(10, 10, 2); // another just like it
+        lamp(3, 10, 2);
+        eye(4, 10, 12, 0);
+
+        // The PC carries the lamp at (3, 10) where it stands now, and carried none on its way.
+        explore(new FogCalculator.Walk(eyes, null, lamps.get(2)));
+        assertThat(sees(3, 10)).isFalse();
+        assertThat(sees(10, 10)).isTrue();
+
+        // Only one of two lamps alike is left out, and only for the PC that carries it.
+        explore(new FogCalculator.Walk(eyes, null, lamps.getFirst()));
+        assertThat(sees(3, 10)).isTrue();
+        assertThat(sees(10, 10)).isTrue();
+
+        // What it carried goes with it.
+        lamps.clear();
+        explore(new FogCalculator.Walk(eyes, new Lamp(0, 0, 70, true), null));
+        assertThat(sees(4.5, 10)).isTrue();
+        assertThat(sees(6, 10)).isFalse();
+    }
+
+    private void explore(FogCalculator.Walk walk) {
+        visible = FogGrid.empty(0, 0, SIZE, SIZE);
+        FogCalculator.explore(walls, objects, List.of(walk), lamps, visible, SeenWalls.none(), Duration.ofMinutes(1));
+    }
+
+    /**
+     * The light carried shines from where the eye is, so what it shows is in view and lit without asking: no less than
+     * a lamp standing there shows, and no wall that would not be in view on a map that is not dark.
+     */
+    @Test
+    void theLightCarriedShowsWhatALampStandingThereWould_andNoWallOutOfView() {
+        Random random = new Random(11);
+        for (int round = 0; round < 40; round++) {
+            walls.clear();
+            for (int i = 0; i < 40; i++) {
+                double x = random.nextDouble() * 20;
+                double y = random.nextDouble() * 20;
+                double angle = random.nextDouble() * Math.PI;
+                wall(x, y, x + Math.cos(angle) * 2, y + Math.sin(angle) * 2);
+            }
+            Lamp lamp = new Lamp(700, 700, 280, true);
+            FogCalculator.Eye eye = new FogCalculator.Eye(700, 700, 8, 0);
+            FogGrid standing = FogGrid.empty(0, 0, SIZE, SIZE);
+            SeenWalls byStanding = SeenWalls.none();
+            FogCalculator.see(walls, List.of(), List.of(eye), List.of(lamp), standing, byStanding);
+            SeenWalls inView = SeenWalls.none();
+            FogCalculator.see(walls, List.of(), List.of(eye), null, FogGrid.empty(0, 0, SIZE, SIZE), inView);
+            FogGrid carried = FogGrid.empty(0, 0, SIZE, SIZE);
+            SeenWalls byCarried = SeenWalls.none();
+
+            FogCalculator.explore(walls, List.of(), List.of(new FogCalculator.Walk(List.of(eye), lamp, null)),
+                    List.of(), carried, byCarried, Duration.ofMinutes(1));
+
+            assertThat(carried.toBytes()).isEqualTo(standing.toBytes());
+            for (WallDto wall : walls) {
+                for (double at = SeenWalls.PIECE / 2; at < wall.length(); at += SeenWalls.PIECE) {
+                    double along = at / wall.length();
+                    boolean seen = byCarried.seenAt(wall.id(), wall.length(), along);
+                    assertThat(seen || !byStanding.seenAt(wall.id(), wall.length(), along)).isTrue();
+                    assertThat(!seen || inView.seenAt(wall.id(), wall.length(), along)).isTrue();
+                }
+            }
+        }
+    }
+
+    @Test
+    void pastItsTimeNothingMoreOfTheWaysIsExplored() {
+        FogGrid explored = FogGrid.empty(0, 0, 1_400, 1_400);
+        byte[] nothing = explored.toBytes();
+        FogCalculator.Walk walk = new FogCalculator.Walk(List.of(new FogCalculator.Eye(700, 700, 8, 0)), null, null);
+
+        long[] took = FogCalculator.explore(List.of(), List.of(), List.of(walk, walk), null, explored,
+                SeenWalls.none(), Duration.ZERO);
+
+        assertThat(took).containsExactly(0, 0);
+        assertThat(explored.toBytes()).isEqualTo(nothing);
     }
 }

@@ -161,6 +161,10 @@ export class BoardTokens {
       move.done,
       mapId,
       move.waypoints,
+      {
+        ...(move.wallsStop ? { wallsStop: true } : {}),
+        ...(move.placed ? { placed: true } : {}),
+      },
     );
     if (mapId && move.done) {
       this.undo.moved({

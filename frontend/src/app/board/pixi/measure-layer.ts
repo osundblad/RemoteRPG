@@ -65,6 +65,10 @@ export interface TokenMoveLine {
   lands: BoardPoint;
   /** The token's size in squares across (missing: 1): one of more than a square shows its outline where it started. */
   size?: number;
+  /** Only the line is drawn, without where it started and how far it went. */
+  lineOnly?: boolean;
+  /** The line is dashed: the way goes through a wall, so nothing is explored along it. */
+  dashed?: boolean;
 }
 
 /** What drawing the measures takes from the board at the time it is drawn. */
@@ -88,6 +92,8 @@ export interface BlockedDrag {
   pointer: BoardPoint;
   /** The token's size in squares across, for its radius. */
   size: number;
+  /** The viewer gets it through by holding Shift. */
+  passWithShift?: boolean;
 }
 
 interface MeasureView extends MeasureShown {
@@ -370,6 +376,12 @@ export class MeasureLayer {
       const size = move.size ?? 1;
       const radius = tokenRadius(size) * this.view.scale;
       const way = () => {
+        if (move.dashed) {
+          points.slice(1).forEach((p, i) => {
+            dashedLine(view.graphics, points[i].x, points[i].y, p.x, p.y);
+          });
+          return view.graphics;
+        }
         view.graphics.moveTo(a.x, a.y);
         points.slice(1).forEach((p) => view.graphics.lineTo(p.x, p.y));
         return view.graphics;
@@ -377,6 +389,12 @@ export class MeasureLayer {
       view.graphics.clear();
       way().stroke({ width: 4, color: CASING, alpha: 0.4, cap: 'round', join: 'round' });
       way().stroke({ width: 2, color: MOVE_COLOR, alpha: 0.9, cap: 'round', join: 'round' });
+      if (move.lineOnly) {
+        view.graphics.visible = true;
+        view.plate.container.visible = false;
+        view.legs.forEach((plate) => (plate.container.visible = false));
+        continue;
+      }
       if (size > 1) {
         view.graphics
           .circle(a.x, a.y, radius)
@@ -475,7 +493,8 @@ export class MeasureLayer {
         .lineTo(wall.x - STOP_MARK, wall.y + STOP_MARK);
     cross().stroke({ width: 6, color: CASING, alpha: 0.7, cap: 'round' });
     cross().stroke({ width: 3, color: STOP_COLOR, cap: 'round' });
-    this.stopPlate.update({ length: 'Stops here', squares: null }, { name: '', eye: 'none' });
+    const text = blocked.passWithShift ? 'Stops here · Shift to go through' : 'Stops here';
+    this.stopPlate.update({ length: text, squares: null }, { name: '', eye: 'none' });
     const radius = tokenRadius(blocked.size) * this.view.scale;
     this.stopPlate.placeAt(stop.x, stop.y + radius + 6, 0.5, 0);
   }
