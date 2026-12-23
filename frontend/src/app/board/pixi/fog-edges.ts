@@ -51,15 +51,15 @@ export class FogPainter {
     color: number;
     walls: readonly Wall[];
     alphas: Uint8ClampedArray;
-    nearby: (col: number, row: number) => readonly Segment[];
+    nearby: WallsNearCells;
     picture: FogPicture;
   } | null = null;
 
   /**
-   * The picture for these shades, and whether it is another than the one before. On the same board, in the same color
-   * and among the same walls, only the cells near one whose shade changed are worked out again (see {@link REACH}),
-   * and nothing when none did. The picture's bytes are the painter's own, written over by the next picture: they are
-   * copied (onto a canvas) before that.
+   * The picture for these shades, and whether it is another than the one before. On the same board and in the same
+   * color, only the cells near one whose shade changed (see {@link REACH}) and those with other walls near them are
+   * worked out again, as when players explore and come to know more walls; nothing when there are none. The picture's
+   * bytes are the painter's own, written over by the next picture: they are copied (onto a canvas) before that.
    */
   paint(
     fog: Fog,
@@ -69,19 +69,20 @@ export class FogPainter {
   ): { picture: FogPicture; changed: boolean } {
     const blocking = walls.filter(blocksView);
     const last = this.last;
-    if (
-      !last ||
-      !sameCells(last.fog, fog) ||
-      last.color !== color ||
-      !sameWalls(last.walls, blocking)
-    ) {
+    if (!last || !sameCells(last.fog, fog) || last.color !== color) {
       const picture = blankPicture(fog, color);
       const nearby = wallsNearCells(fog, blocking);
       paintCells(picture, fog, alphas, nearby, null);
       this.last = { fog, color, walls: blocking, alphas: alphas.slice(), nearby, picture };
       return { picture, changed: true };
     }
-    const changed = cellsNearChanges(last.alphas, alphas, fog.cols, fog.rows);
+    let changed = cellsNearChanges(last.alphas, alphas, fog.cols, fog.rows);
+    if (!sameWalls(last.walls, blocking)) {
+      const nearby = wallsNearCells(fog, blocking);
+      changed = cellsWithOtherWalls(last.nearby, nearby, changed, alphas.length);
+      last.walls = blocking;
+      last.nearby = nearby;
+    }
     if (changed) {
       paintCells(last.picture, fog, alphas, last.nearby, changed);
       last.alphas.set(alphas);
@@ -144,6 +145,34 @@ function cellsNearChanges(
   return near;
 }
 
+/**
+ * {@code marked} (see {@link cellsNearChanges}) with the cells that have other walls near them after than before,
+ * whose pixels may see other cells; null when there are none and nothing was marked.
+ */
+function cellsWithOtherWalls(
+  before: WallsNearCells,
+  after: WallsNearCells,
+  marked: Uint8Array | null,
+  cells: number,
+): Uint8Array | null {
+  let near = marked;
+  const mark = (cell: number) => {
+    near ??= new Uint8Array(cells);
+    near[cell] = 1;
+  };
+  for (const [cell, lines] of after) {
+    if (!sameWalls(lines, before.get(cell) ?? NO_WALLS)) {
+      mark(cell);
+    }
+  }
+  for (const cell of before.keys()) {
+    if (!after.has(cell)) {
+      mark(cell);
+    }
+  }
+  return near;
+}
+
 /** A picture of the fog's size in the color, with no shade yet. */
 function blankPicture(fog: Fog, color: number): FogPicture {
   const { cols, rows, cellSize } = fog;
@@ -168,7 +197,7 @@ function paintCells(
   picture: FogPicture,
   fog: Fog,
   alphas: Uint8ClampedArray,
-  nearby: (col: number, row: number) => readonly Segment[],
+  nearby: WallsNearCells,
   only: Uint8Array | null,
 ): void {
   const { cols, rows } = fog;
@@ -189,7 +218,7 @@ function paintCells(
           uniform = alphaAt(col + dc, row + dr) === own;
         }
       }
-      const lines = uniform ? null : nearby(col, row);
+      const lines = uniform ? null : nearby.get(row * cols + col);
       for (let sy = 0; sy < perCell; sy++) {
         for (let sx = 0; sx < perCell; sx++) {
           const px = col * perCell + sx;
@@ -222,38 +251,46 @@ function blend(fx: number, fy: number, alphaAt: (col: number, row: number) => nu
   );
 }
 
-/** As {@link blend}, of the cells whose centers the point sees past the walls; else the nearest it sees. */
+/**
+ * As {@link blend}, of the cells whose centers the point sees past the walls; else the nearest it sees. It runs for
+ * every pixel of every cell at an edge near a wall, so it makes no lists or functions of its own.
+ */
 function seenBlend(
   fog: Fog,
   fx: number,
   fy: number,
-  lines: readonly Segment[],
+  lines: readonly Wall[],
   alphaAt: (col: number, row: number) => number,
 ): number {
   const { cellSize, originX, originY } = fog;
   const x = originX + (fx + 0.5) * cellSize;
   const y = originY + (fy + 0.5) * cellSize;
-  const sees = (col: number, row: number) => {
-    const cx = originX + (col + 0.5) * cellSize;
-    const cy = originY + (row + 0.5) * cellSize;
-    return lines.every((l) => !crosses(x, y, cx, cy, l));
-  };
   const c = Math.floor(fx);
   const r = Math.floor(fy);
   const tx = fx - c;
   const ty = fy - r;
   let sum = 0;
   let weight = 0;
-  for (const [dc, dr, w] of [
-    [0, 0, (1 - tx) * (1 - ty)],
-    [1, 0, tx * (1 - ty)],
-    [0, 1, (1 - tx) * ty],
-    [1, 1, tx * ty],
-  ]) {
-    if (w > 0 && sees(c + dc, r + dr)) {
-      sum += alphaAt(c + dc, r + dr) * w;
-      weight += w;
-    }
+  // The four cells around the point, each weighed by its nearness, in this order (the sums round by it).
+  let w = (1 - tx) * (1 - ty);
+  if (w > 0 && sees(fog, x, y, c, r, lines)) {
+    sum += alphaAt(c, r) * w;
+    weight += w;
+  }
+  w = tx * (1 - ty);
+  if (w > 0 && sees(fog, x, y, c + 1, r, lines)) {
+    sum += alphaAt(c + 1, r) * w;
+    weight += w;
+  }
+  w = (1 - tx) * ty;
+  if (w > 0 && sees(fog, x, y, c, r + 1, lines)) {
+    sum += alphaAt(c, r + 1) * w;
+    weight += w;
+  }
+  w = tx * ty;
+  if (w > 0 && sees(fog, x, y, c + 1, r + 1, lines)) {
+    sum += alphaAt(c + 1, r + 1) * w;
+    weight += w;
   }
   if (weight > 1e-6) {
     return sum / weight;
@@ -263,13 +300,32 @@ function seenBlend(
   for (let dr = -1; dr <= 2; dr++) {
     for (let dc = -1; dc <= 2; dc++) {
       const distance = (c + dc - fx) ** 2 + (r + dr - fy) ** 2;
-      if (distance < nearest && sees(c + dc, r + dr)) {
+      if (distance < nearest && sees(fog, x, y, c + dc, r + dr, lines)) {
         nearest = distance;
         alpha = alphaAt(c + dc, r + dr);
       }
     }
   }
   return alpha;
+}
+
+/** Whether the point (x, y) sees the center of a cell past the walls. */
+function sees(
+  fog: Fog,
+  x: number,
+  y: number,
+  col: number,
+  row: number,
+  lines: readonly Wall[],
+): boolean {
+  const cx = fog.originX + (col + 0.5) * fog.cellSize;
+  const cy = fog.originY + (row + 0.5) * fog.cellSize;
+  for (const line of lines) {
+    if (crosses(x, y, cx, cy, line)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -279,9 +335,9 @@ function seenBlend(
 function crosses(x: number, y: number, cx: number, cy: number, l: Segment): boolean {
   const ex = l.x2 - l.x1;
   const ey = l.y2 - l.y1;
-  const side = (px: number, py: number) => ex * (py - l.y1) - ey * (px - l.x1);
-  const a = side(x, y);
-  const b = side(cx, cy);
+  // Which side of the wall each end of the line is on.
+  const a = ex * (y - l.y1) - ey * (x - l.x1);
+  const b = ex * (cy - l.y1) - ey * (cx - l.x1);
   if ((a > 0 && b > 0) || (a < 0 && b < 0)) {
     return false;
   }
@@ -292,13 +348,15 @@ function crosses(x: number, y: number, cx: number, cy: number, l: Segment): bool
   return !((c > 0 && d > 0) || (c < 0 && d < 0));
 }
 
-/** The walls near each cell, within the two cells a pixel there may take from. */
-function wallsNearCells(
-  fog: Fog,
-  walls: readonly Wall[],
-): (col: number, row: number) => readonly Segment[] {
+/** The walls near each cell that has any, by the cell's place in the rows ({@code row * cols + col}). */
+type WallsNearCells = ReadonlyMap<number, readonly Wall[]>;
+
+const NO_WALLS: readonly Wall[] = [];
+
+/** The walls near each cell, within the two cells a pixel there may take from, in the walls' order. */
+function wallsNearCells(fog: Fog, walls: readonly Wall[]): WallsNearCells {
   const { cols, rows, cellSize, originX, originY } = fog;
-  const buckets = new Map<number, Segment[]>();
+  const buckets = new Map<number, Wall[]>();
   for (const wall of walls) {
     const length = Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1);
     const steps = Math.max(1, Math.ceil((2 * length) / cellSize));
@@ -325,5 +383,5 @@ function wallsNearCells(
       }
     }
   }
-  return (col, row) => buckets.get(row * cols + col) ?? [];
+  return buckets;
 }

@@ -205,6 +205,41 @@ describe('FogPainter', () => {
     },
   );
 
+  /** A number that differs for pictures that differ, all but surely. */
+  function checksum(data: Uint8ClampedArray): number {
+    let sum = 0;
+    for (const byte of data) {
+      sum = (Math.imul(sum, 31) + byte) >>> 0;
+    }
+    return sum;
+  }
+
+  it.each([
+    [11, 2981569267],
+    [12, 381417794],
+    [13, 714278810],
+  ])('makes the pictures it always made, to the byte (seed %i)', (seed, expected) => {
+    const random = randomOf(seed);
+    // Walls from one random point to another near it: no sines, which may round otherwise elsewhere.
+    const walls = Array.from({ length: 80 }, (_, i) => {
+      const x = 28 + random() * COLS * 14;
+      const y = -14 + random() * ROWS * 14;
+      return wall({
+        id: `w${i}`,
+        x1: x,
+        y1: y,
+        x2: x + random() * 160 - 80,
+        y2: y + random() * 160 - 80,
+      });
+    });
+    const alphas = new Uint8ClampedArray(COLS * ROWS).fill(255);
+    for (let room = 0; room < 14; room++) {
+      explore(alphas, random);
+    }
+
+    expect(checksum(fogPicture(board, alphas, 0x08080c, walls).data)).toBe(expected);
+  });
+
   it('says that nothing changed for the same shades, and gives the same picture', () => {
     const painter = new FogPainter();
     const { fog, alphas } = fogOf(5);
@@ -248,22 +283,76 @@ describe('FogPainter', () => {
     expect(firstDifference(after.data, fogPicture(fog, alphas, 0, []).data)).toBe(-1);
   });
 
-  it('starts from nothing on another board, in another color and among other walls', () => {
+  it.each([21, 22, 23, 24])(
+    'makes each picture as one made from nothing as walls come and go, with what is explored (seed %i)',
+    (seed) => {
+      const random = randomOf(seed);
+      const all = wallsOf(random, 90);
+      // The players know some walls, and come to know more with what they explore.
+      let known = all.slice(0, 30);
+      const painter = new FogPainter();
+      const alphas = new Uint8ClampedArray(COLS * ROWS).fill(255);
+      explore(alphas, random);
+      painter.paint(board, alphas, 0, known);
+
+      for (let step = 0; step < 14; step++) {
+        if (step % 3 !== 2) {
+          explore(alphas, random);
+        }
+        if (step % 4 === 3) {
+          // A wall deleted, a door opened (it no longer stops the view) and one closed again.
+          known = known
+            .filter((_, i) => i !== step)
+            .map((w, i) =>
+              i === 2 * step ? { ...w, kind: 'DOOR' as const, doorOpen: step % 8 === 3 } : w,
+            );
+        } else {
+          known = [...known, ...all.slice(30 + 4 * step, 34 + 4 * step)];
+        }
+
+        const { picture } = painter.paint(board, alphas, 0, known);
+
+        expect(firstDifference(picture.data, fogPicture(board, alphas, 0, known).data)).toBe(-1);
+      }
+    },
+  );
+
+  it('works out the cells near a wall that came or went, and nothing for one that is nowhere near', () => {
     const painter = new FogPainter();
     const { fog, alphas } = fogOf(5);
     const between = wall({ id: 'w', x1: 70, y1: -14, x2: 70, y2: 70 });
     const first = painter.paint(fog, alphas, 0, []).picture;
+    expect(at(first, fog, 72, 20)).toBeLessThan(255);
 
     const walled = painter.paint(fog, alphas, 0, [between]);
     expect(walled.changed).toBe(true);
-    expect(walled.picture).not.toBe(first);
+    expect(walled.picture).toBe(first); // the picture it had, with the cells by the wall done again
     expect(at(walled.picture, fog, 72, 20)).toBe(255);
-    // The same wall as another object, and a door that is open, are the same walls.
+    expect(firstDifference(walled.picture.data, fogPicture(fog, alphas, 0, [between]).data)).toBe(
+      -1,
+    );
+
+    // The same wall as another object, a door that is open, and a wall far off the board change nothing.
     const open = wall({ id: 'd', kind: 'DOOR', doorOpen: true, x1: 0, y1: 0, x2: 140, y2: 56 });
     expect(painter.paint(fog, alphas, 0, [{ ...between }, open]).changed).toBe(false);
+    const far = wall({ id: 'f', x1: 900, y1: 900, x2: 990, y2: 900 });
+    expect(painter.paint(fog, alphas, 0, [between, far]).changed).toBe(false);
+    expect(painter.paint(fog, alphas, 0, [between]).changed).toBe(false);
+
+    const gone = painter.paint(fog, alphas, 0, []);
+    expect(gone.changed).toBe(true);
+    expect(firstDifference(gone.picture.data, fogPicture(fog, alphas, 0, []).data)).toBe(-1);
+  });
+
+  it('starts from nothing on another board and in another color', () => {
+    const painter = new FogPainter();
+    const { fog, alphas } = fogOf(5);
+    const between = wall({ id: 'w', x1: 70, y1: -14, x2: 70, y2: 70 });
+    const first = painter.paint(fog, alphas, 0, [between]).picture;
 
     const colored = painter.paint(fog, alphas, 0x08080c, [between]);
     expect(colored.changed).toBe(true);
+    expect(colored.picture).not.toBe(first);
     expect([...colored.picture.data.slice(0, 4)]).toEqual([8, 8, 12, 60]);
 
     const moved = painter.paint({ ...fog, originX: 14 }, alphas, 0x08080c, [between]);
