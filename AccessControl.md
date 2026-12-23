@@ -43,9 +43,10 @@ All five phases below are built.
   lines in the dice log, the GM's notice when they join), from their account, sent with each participant and kept
   with each dice log line when it is written; making, unmaking, approving or blocking an admin reaches open boards at
   once. No name holds an emoji, a check mark or a shield drawn as text, nor does a roll typed in the dice field, and a
-  dice log line leaves them out of its roll's label, of what was rolled, of what came of it (a playing card keeps its
-  suit), of what it says when it is no roll and of the token's name on a roll from a sheet, so nothing beside the
-  shield passes for it; the name rule above is the second line, for players who never look at it.
+  dice log line leaves them out of its roll's label, of what was rolled, of what came of it (but for the four suits of
+  playing cards, kept wherever they stand there, as a card drawn for the initiative shows one), of what it says when
+  it is no roll and of the token's name on a roll from a sheet, so nothing beside the shield passes for it (the name
+  row holds none of what came of a roll); the name rule above is the second line, for players who never look at it.
 
 ## Server roles (RBAC)
 
@@ -152,9 +153,10 @@ All five phases below are built.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at
   once as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20
-  minutes or below a set pace, and each stopped once the login that started it no longer counts as it did). Admins
-  upload, rename and delete
-  pictures and add, rename and delete labels, several pictures at once too; without the sign-in gate, any GM may. A
+  minutes or below a set pace, and each stopped once the login that started it no longer counts as it did; without
+  the gate nobody has a user, so each browser counts on its own and one person with several can hold every place).
+  Admins upload, rename and delete pictures and add, rename and delete labels, several pictures at once too; without
+  the sign-in gate, any GM may. A
   deleted picture waits in the trash for 7 days, where only those who may change the library see it, get it served
   and restore it or delete it for good; then it is deleted. Using a picture in a campaign copies it among the
   campaign's images (reused when used again): a GM for objects, tokens and backgrounds, a player for their token,

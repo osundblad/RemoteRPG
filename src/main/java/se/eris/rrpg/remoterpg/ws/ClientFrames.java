@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -24,6 +25,12 @@ import java.util.List;
  * looked at: the DISCONNECT the handler makes when a connection closes is never read here, so the commands a closing
  * tab sent before its close are still handled.
  * <p>
+ * A frame the decoder cannot read (an unknown command, such as a lower-case {@code connect}, or a malformed header)
+ * ends the message and marks the connection out of order too, with one line in the log, at WARN and in plain printable
+ * text: the STOMP handler would log an ERROR with a stack trace for it, beginning with the frame's first characters as
+ * they came, line ends and all. A message over the handler's buffer is refused before it reaches this decoder, and
+ * logged by the handler still.
+ * <p>
  * A message whose reading was stopped for too much waiting ({@link WaitingFrames.TooMuchWaiting}) holds no frames here,
  * rather than being one the handler cannot read, which it logs as an error: the connection is closed for it all the
  * same (see {@link ParticipantSockets}).
@@ -31,8 +38,12 @@ import java.util.List;
  * The frames dropped here never reach the channel, and {@link WaitingFrames} counts them out once their message has
  * been read.
  */
+@Slf4j
 @Component
 public class ClientFrames extends StompDecoder {
+
+    /** The most of an error's text that goes into the log. */
+    private static final int LOGGED = 200;
 
     /** The order of the connection whose message is being read on this thread. */
     private static final ThreadLocal<Order> READING = new ThreadLocal<>();
@@ -101,8 +112,24 @@ public class ClientFrames extends StompDecoder {
             frames = super.decode(byteBuffer, partialMessageHeaders);
         } catch (WaitingFrames.TooMuchWaiting stopped) {
             return List.of();
+        } catch (RuntimeException unreadable) {
+            Order order = READING.get();
+            if (order == null) {
+                throw unreadable;
+            }
+            order.outOfOrder = true;
+            log.warn("A client sent a STOMP frame that cannot be read, so its connection is closed: {}",
+                    plain(unreadable));
+            return List.of();
         }
         Order order = READING.get();
         return order == null ? frames : order.keep(frames);
+    }
+
+    /** What the error says, in printable ASCII alone (anything else as ?) and at most {@link #LOGGED} characters. */
+    static String plain(RuntimeException error) {
+        String text = error.getClass().getSimpleName() + ": " + error.getMessage();
+        String shown = text.length() > LOGGED ? text.substring(0, LOGGED) + "..." : text;
+        return shown.replaceAll("[^ -~]", "?");
     }
 }

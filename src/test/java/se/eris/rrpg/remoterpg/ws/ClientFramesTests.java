@@ -1,8 +1,11 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -15,8 +18,10 @@ import java.util.List;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The order {@link ClientFrames} keeps a connection's frames to, message by message. */
+@ExtendWith(OutputCaptureExtension.class)
 class ClientFramesTests {
 
     private static final String CONNECT = "CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0";
@@ -63,6 +68,38 @@ class ClientFramesTests {
         assertThat(order.outOfOrder()).isTrue();
 
         assertThat(read(CONNECT + SEND)).isEmpty();
+    }
+
+    /**
+     * The STOMP handler would log an ERROR with a stack trace for each, beginning with the frame's first characters as
+     * they came: here one WARN line in plain text, and the connection is closed.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"connect\naccept-version:1.2\n\n\0", "SEND\ndestination\n\n\0",
+            "CONNECT\u001b]0;x\u0007\n\n\0"})
+    void aFrameThatCannotBeRead_endsTheMessage_withOneLineInPlainText(String unreadable, CapturedOutput output)
+            throws Exception {
+        assertThat(read(CONNECT)).containsExactly(StompCommand.CONNECT);
+
+        assertThat(read(SEND + unreadable + SEND)).isEmpty();
+
+        assertThat(order.outOfOrder()).isTrue();
+        assertThat(read(SEND)).isEmpty();
+        assertThat(output.getAll()).containsOnlyOnce("cannot be read, so its connection is closed")
+                .doesNotContain("\u001b", "\u0007").doesNotContain("Exception\n\tat ");
+    }
+
+    @Test
+    void anUnreadableFrameOutsideAConnectionsReading_isLeftToTheHandler() {
+        assertThatThrownBy(() -> frames.decode(ByteBuffer.wrap("connect\n\n\0".getBytes(StandardCharsets.UTF_8))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void anErrorsTextIsLoggedPlain_andShort() {
+        assertThat(ClientFrames.plain(new IllegalStateException("a\u001b[2Jb\nc"))).isEqualTo(
+                "IllegalStateException: a?[2Jb?c");
+        assertThat(ClientFrames.plain(new IllegalStateException("x".repeat(500)))).hasSize(203).endsWith("...");
     }
 
     @Test

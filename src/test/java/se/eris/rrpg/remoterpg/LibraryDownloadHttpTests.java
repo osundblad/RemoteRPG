@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -74,6 +75,21 @@ class LibraryDownloadHttpTests {
             status = status(player);
         }
         assertThat(status).as("a download once the first has ended").isEqualTo(200);
+    }
+
+    /** HEAD would read every picture from the database to send none of them. */
+    @Test
+    void head_isRefused() throws Exception {
+        HttpTestClient player = campaignWithPictures();
+        player.participant(join(player, "Eve"));
+
+        HttpResponse<Void> head = player.send(player.request(path)
+                .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.discarding());
+
+        assertThat(head.statusCode()).isEqualTo(405);
+        assertThat(head.headers().firstValue("Allow")).hasValue("GET");
+        assertThat(status(player)).as("GET still downloads").isEqualTo(200);
     }
 
     /** A campaign with a player's browser in it (not yet joined) and the library's pictures to download. */
