@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -51,6 +52,7 @@ import java.util.stream.Collectors;
  * else, for good. A login that a superadmin's switch to a campaign made ({@link ParticipantPrincipal#visiting}) works
  * only while a superadmin is signed in on the browser: it ends with being one, and is not the next person's to use.
  */
+@Slf4j
 @Component
 public class SessionLogin {
 
@@ -162,7 +164,17 @@ public class SessionLogin {
         if (before != null) {
             Map<String, Object> held = new LinkedHashMap<>();
             for (String name : Collections.list(before.getAttributeNames())) {
-                held.put(name, before.getAttribute(name));
+                try {
+                    Object value = before.getAttribute(name);
+                    if (value != null) {
+                        held.put(name, value);
+                    }
+                } catch (RuntimeException unreadable) {
+                    // One the app can no longer read (a class a later version dropped, say) is left behind, rather
+                    // than every sign-in on the browser failing until the session runs out
+                    log.warn("A session attribute could not be read at a sign-in, so it is left out: {}",
+                            unreadable.getMessage());
+                }
             }
             before.invalidate();
             HttpSession after = request.getSession(true);

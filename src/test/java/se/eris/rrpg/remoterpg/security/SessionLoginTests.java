@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.core.serializer.support.SerializationFailedException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContextImpl;
@@ -295,6 +296,29 @@ class SessionLoginTests {
 
         assertThat(before.isInvalid()).isTrue();
         assertThat(request.getSession().getAttribute("kept")).isEqualTo("a value");
+    }
+
+    /** An attribute the app can no longer read is left behind, rather than the sign-in failing. */
+    @Test
+    void aSignInLeavesBehindAnAttributeThatCannotBeRead() {
+        MockHttpSession before = new MockHttpSession() {
+            @Override
+            public Object getAttribute(String name) {
+                if (name.equals("dropped")) {
+                    throw new SerializationFailedException("a class this version does not have");
+                }
+                return super.getAttribute(name);
+            }
+        };
+        before.setAttribute("kept", "a value");
+        before.setAttribute("dropped", "anything");
+        request.setSession(before);
+
+        SessionLogin.prepareForSignIn(request);
+
+        assertThat(before.isInvalid()).isTrue();
+        assertThat(request.getSession().getAttribute("kept")).isEqualTo("a value");
+        assertThat(request.getSession().getAttribute("dropped")).isNull();
     }
 
     @Test

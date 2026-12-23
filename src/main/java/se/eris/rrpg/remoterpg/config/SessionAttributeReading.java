@@ -18,6 +18,7 @@ import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -27,8 +28,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Reads an HTTP session's attribute from the database, where Spring Session JDBC keeps it as Java serialization,
  * through a filter: only the kinds the app's sessions hold (plain Java values and collections, Spring Security's
- * sign-in objects, the app's own records) are made, at most 16 levels deep and 10,000 objects (a sign-in's are under 12
- * deep), and none whose hashing would take long ({@link Weighing}), nor one holding itself. The rows come from the app only (a restore leaves them
+ * sign-in objects, the app's own records) are made, at most 16 levels deep and 3,000 objects and references (a sign-in's
+ * are under 12 deep and a few hundred), and none whose hashing would take long ({@link Weighing}), nor one holding itself. The rows come from the app only (a restore leaves them
  * out), so this guards against a row written some other way, which unfiltered reading would let make any class the
  * server has, with its side effects. An attribute the filter refuses reads as none, so its browser is signed out
  * rather than every request of it failing until the session runs out.
@@ -37,12 +38,19 @@ import java.util.concurrent.ConcurrentHashMap;
 final class SessionAttributeReading implements Converter<byte @NonNull [], @Nullable Object> {
 
     /**
+     * The most objects, and references to them, an attribute may list: a sign-in lists a few hundred. Each may be
+     * hashed once as it is listed (a set listing one set over and over hashes it each time), so this times
+     * {@link #MAX_WEIGHT} bounds the hashing reading one may take.
+     */
+    static final int MAX_REFERENCES = 3_000;
+
+    /**
      * What may be made: java.lang, java.util (collections, Locale, UUID), java.time and java.math values, Spring
      * Security's and the app's own types. java.net (a URL looks its host up when hashed), java.rmi, javax and the rest
      * are not: an OpenID token's issuer is kept as text ({@code SignIns.google}).
      */
     static final ObjectInputFilter FILTER = ObjectInputFilter.Config.createFilter(
-            "maxdepth=16;maxrefs=10000;maxarray=10000;maxbytes=1048576;"
+            "maxdepth=16;maxrefs=" + MAX_REFERENCES + ";maxarray=10000;maxbytes=1048576;"
                     + "java.lang.*;java.util.*;java.time.*;java.math.*;"
                     + "org.springframework.security.**;se.eris.rrpg.remoterpg.**;!*");
 
@@ -50,7 +58,7 @@ final class SessionAttributeReading implements Converter<byte @NonNull [], @Null
      * The most an object read may weigh ({@link Weighing}): far above a sign-in's (a few hundred), far below what takes
      * a noticeable time to hash.
      */
-    static final long MAX_WEIGHT = 20_000;
+    static final long MAX_WEIGHT = 3_000;
 
     /**
      * The most all the objects of one attribute may weigh together: what hashing them all, each by every holder, may
@@ -124,11 +132,13 @@ final class SessionAttributeReading implements Converter<byte @NonNull [], @Null
 
         /**
          * One, and the weight of each thing it holds (a collection's elements, a map's or an entry's keys and values,
-         * fields); a big number one for each 32 bits, as its hash goes through them all.
+         * fields); a big number one for each 32 bits, and a bit set one for each 64, as its hash goes through them all.
          */
         private long weigh(Object object) {
             long weight = 1;
-            if (object instanceof BigInteger number) {
+            if (object instanceof BitSet bits) {
+                weight = capped(weight + bits.size() / 64);
+            } else if (object instanceof BigInteger number) {
                 weight = capped(weight + number.bitLength() / 32);
             } else if (object instanceof BigDecimal number) {
                 weight = capped(weight + number.unscaledValue().bitLength() / 32);

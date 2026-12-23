@@ -27,6 +27,10 @@ import org.springframework.util.LinkedMultiValueMap;
 import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.OutputStream;
 import java.io.Serializable;
 import java.net.URI;
 import java.time.Instant;
@@ -34,6 +38,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -245,7 +250,8 @@ class SessionAttributeReadingTests {
 
         Counted.HASHED.set(0);
         assertThat(reading.convert(bytes)).isNull();
-        assertThat(Counted.HASHED.get()).isLessThan(SessionAttributeReading.MAX_TOTAL_WEIGHT);
+        // Reading the sets inside takes some 40,000 hashes; each set holding the one around it, 20,000 more (5.7 million)
+        assertThat(Counted.HASHED.get()).isLessThan(100_000);
     }
 
     /**
@@ -300,6 +306,61 @@ class SessionAttributeReadingTests {
 
         assertThat(roundTrip(big)).isEqualTo(big);
         assertThat(roundTrip(new BigDecimal(big, 2))).isEqualTo(new BigDecimal(big, 2));
+        assertThat(roundTrip(many)).isNull();
+    }
+
+    /** Writes each "#..." placeholder as the target: after the first, as a reference back to it. */
+    private static final class Repeating extends ObjectOutputStream {
+        private final Object target;
+
+        Repeating(OutputStream out, Object target) throws IOException {
+            super(out);
+            this.target = target;
+            enableReplaceObject(true);
+        }
+
+        @Override
+        protected Object replaceObject(Object object) {
+            return object instanceof String text && text.startsWith("#") ? target : object;
+        }
+    }
+
+    /**
+     * A set listing one set over and over hashes it each time, though the copies count once in its weight: the
+     * references an attribute may list bound that.
+     */
+    @Test
+    void aSetListingOneSetOverAndOver_isRefused() throws IOException {
+        Set<Object> heavy = new HashSet<>();
+        for (int i = 0; i < 64; i++) {
+            heavy.add(new Counted(i));
+        }
+        Set<Object> listing = new HashSet<>(16, 1000f);
+        for (int i = 0; i < 5_000; i++) {
+            listing.add("#" + i);
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new Repeating(bytes, heavy)) {
+            out.writeObject(listing);
+        }
+
+        Counted.HASHED.set(0);
+        assertThat(reading.convert(bytes.toByteArray())).isNull();
+        assertThat(Counted.HASHED.get())
+                .isLessThan(SessionAttributeReading.MAX_REFERENCES * SessionAttributeReading.MAX_WEIGHT);
+    }
+
+    /** A bit set's hash goes through all its words, as a big number's does. */
+    @Test
+    void bitSetsWeighByTheirSize() {
+        BitSet big = new BitSet();
+        big.set(150_000);
+        List<Object> many = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            many.add(new HashSet<>(Set.of(big, i)));
+        }
+
+        assertThat(roundTrip(big)).isEqualTo(big);
         assertThat(roundTrip(many)).isNull();
     }
 

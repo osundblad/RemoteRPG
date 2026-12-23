@@ -39,11 +39,12 @@ jobs:
           node-version: "26"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
       # Known vulnerabilities in the dependencies, high or worse: asked of npm's own registry, dev dependencies
-      # included; a .npmrc anywhere in the repository, which could still send it through a proxy, fails the CI
-      - run: test -z "$(git ls-files -- ':/*.npmrc')"
-      - run: npm audit --registry=https://registry.npmjs.org/ --include=dev --audit-level=high
+      # included, from the lock file before anything is installed (whose scripts could change what npm reads); a
+      # .npmrc anywhere in the repository, which could still send it through a proxy, fails the CI
+      - run: files=$(git ls-files -- ':/*.npmrc') && test -z "$files"
+      - run: npm audit --package-lock-only --registry=https://registry.npmjs.org/ --include=dev --audit-level=high
+      - run: npm ci
       - run: npx prettier --check .
       - run: npx ng lint
       - run: npx tsc --noEmit -p tsconfig.app.json
