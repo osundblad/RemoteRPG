@@ -44,6 +44,9 @@ public class DiceRolls {
     static final int MAX_LABEL = 80;
     /** What a roll from a sheet is named after when its token's name is nothing but emoji. */
     static final String UNNAMED_TOKEN = "Token";
+
+    /** What a line that is no roll says when it said nothing but emoji, so that it does not show as a roll. */
+    static final String UNNAMED_NOTE = "(no name)";
     /** How soon a participant's next change of the same thing goes on the line of the last (see {@link #note}). */
     static final Duration NOTE_JOIN = Duration.ofSeconds(10);
 
@@ -155,18 +158,31 @@ public class DiceRolls {
                 label.isEmpty() ? null : label, line.namedAfterItsMaker() && isAdmin(line.participantId()));
     }
 
-    /** What came of the rolls, without emoji in what it says. */
+    /**
+     * What came of the rolls, without emoji in what it says; a formula's text or a test's level of nothing but emoji is
+     * none, so that the total shows in its place.
+     */
     private static @Nullable List<DiceNotation.RolledRoll> withoutEmoji(
             @Nullable List<DiceNotation.RolledRoll> rolls) {
         return rolls == null ? null : rolls.stream().map(roll -> new DiceNotation.RolledRoll(roll.parts().stream()
                 .map(part -> new DiceNotation.RolledPart(withoutEmoji(part.label()), part.terms(), part.total(),
                         part.compared(), part.formula()))
-                .toList(), roll.total(), roll.success(), withoutEmoji(roll.text()), withoutEmoji(roll.level())))
+                .toList(), roll.total(), roll.success(), orNone(withoutEmoji(roll.text())),
+                orNone(withoutEmoji(roll.level()))))
                 .toList();
     }
 
+    private static @Nullable String orNone(@Nullable String text) {
+        return text == null || text.isEmpty() ? null : text;
+    }
+
     private static @Nullable String withoutEmoji(@Nullable String text) {
-        return text == null ? null : DisplayNames.withoutEmoji(text);
+        return text == null ? null : DisplayNames.withoutEmoji(text, DiceRolls::suit);
+    }
+
+    /** A playing card's suit, which a card drawn for the initiative shows ("K\u2660"): no emoji there. */
+    private static boolean suit(int cp) {
+        return cp == 0x2660 || cp == 0x2663 || cp == 0x2665 || cp == 0x2666;
     }
 
     /** Whether the participant's user (none: a guest, or the participant is gone) is an admin of the server now. */
@@ -224,10 +240,8 @@ public class DiceRolls {
     public @NonNull NoteLine note(UUID sessionId, Noted noted, @Nullable String key, int from, int to,
                                   BiFunction<Integer, Integer, String> said) {
         BiFunction<Integer, Integer, String> text = (before, after) -> {
-            String told = said.apply(before, after);
-            String shown = DisplayNames.withoutEmoji(told);
-            // Nothing but emoji: as it was, before the name, rather than a line that would show as a roll
-            return shown.isEmpty() ? told : shown;
+            String shown = DisplayNames.withoutEmoji(said.apply(before, after));
+            return shown.isEmpty() ? UNNAMED_NOTE : shown;
         };
         String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
         boolean admin = isAdmin(noted.participantId()); // read before the log is held: it may ask the database

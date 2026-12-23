@@ -176,18 +176,20 @@ class AdminMarkTests {
         assertThat(typed.results().getFirst().text()).isEqualTo("Admin");
         assertThat(keptLine(typed.id()).results().getFirst().text()).isEqualTo("Admin");
         assertThat(fromSheet.results().getFirst().parts().getFirst().label()).isEmpty();
+        assertThat(dice.roll(guest, sessionId, new RollCommand("1 ? '\uD83D' + '\uDEE1' : 0", false, null, false,
+                null, null, null)).results().getFirst().text()).as("nothing but emoji: the total shows").isNull();
     }
 
     /**
      * A line that is no roll says what it says without emoji: the names of tokens and clocks in it. One that is nothing
-     * but emoji keeps them, before the name, rather than show as a roll.
+     * but emoji says it has no name, rather than show as a roll or keep them before the name.
      */
     @Test
-    void aNoteOfNothingButEmojiKeepsThem() {
+    void aNoteOfNothingButEmojiSaysItHasNoName() {
         RollDto note = dice.note(sessionId, new DiceRolls.Noted(guest.participantId(), null, false), null, 1, 2,
-                (from, to) -> "❤️").roll();
+                (from, to) -> "🛡️").roll();
 
-        assertThat(note.note()).isEqualTo("❤️");
+        assertThat(note.note()).isEqualTo("(no name)");
     }
 
     /** A line that is no roll says what it says without emoji: the names of tokens and clocks in it. */

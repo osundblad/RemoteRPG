@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.util.function.IntPredicate;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -509,9 +510,14 @@ public final class DisplayNames {
      * them go too, as {@link #tidied} keeps them only with an emoji. Empty when nothing else is left.
      */
     public static @NonNull String withoutEmoji(@Nullable String name) {
-        StringBuilder kept = new StringBuilder();
-        tidied(name).codePoints().filter(cp -> !isEmoji(cp)).forEach(kept::appendCodePoint);
-        return tidied(kept.toString());
+        return withoutEmoji(name, _ -> false);
+    }
+
+    /** The text {@linkplain #withoutEmoji(String) without its emoji}, but for the signs {@code kept} keeps. */
+    public static @NonNull String withoutEmoji(@Nullable String text, IntPredicate kept) {
+        StringBuilder left = new StringBuilder();
+        tidied(text).codePoints().filter(cp -> kept.test(cp) || !isEmoji(cp)).forEach(left::appendCodePoint);
+        return tidied(left.toString());
     }
 
     private static boolean isEmoji(int cp) {
