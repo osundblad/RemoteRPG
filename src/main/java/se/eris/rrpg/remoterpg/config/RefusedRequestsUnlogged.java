@@ -33,19 +33,20 @@ import java.util.Collections;
  * an invite's code or a calendar's key.
  * <p>
  * Three that Spring leaves unanswered are refused here as well, since Tomcat would log them with their stack trace: a
- * parameter that cannot be decoded, a WebSocket's handshake with a header that cannot be read, and an upload that
- * cannot be read as parts (read before there is a handler, so ApiErrors never hears of it). One that failed on the
- * server's side, on a full disk say, is left to Tomcat, which logs it (see {@link ServerFault}).
+ * parameter that cannot be decoded, a WebSocket's handshake with a header or parameter that cannot be read, and an
+ * upload that cannot be read as parts (read before there is a handler, so ApiErrors never hears of it). One that
+ * failed on the server's side, on a full disk say, is left to Tomcat, which logs it (see {@link ServerFault}).
  */
 class RefusedRequestsUnlogged extends DefaultHandlerExceptionResolver {
 
     @Override
     protected @Nullable ModelAndView doResolveException(HttpServletRequest request, HttpServletResponse response,
                                                         @Nullable Object handler, Exception e) {
-        if ((e instanceof InvalidParameterException || e instanceof MultipartException) && ServerFault.in(e)) {
+        InvalidParameterException parameter = unreadableParameter(e);
+        if ((parameter != null || e instanceof MultipartException) && ServerFault.in(e)) {
             return null;
         }
-        if (e instanceof InvalidParameterException parameter) {
+        if (parameter != null) {
             return refuse(response, parameter.getErrorCode(), "A parameter could not be read");
         }
         if (e instanceof MultipartException && !(e instanceof ErrorResponse)) {
@@ -55,6 +56,15 @@ class RefusedRequestsUnlogged extends DefaultHandlerExceptionResolver {
             return refuse(response, HttpStatus.BAD_REQUEST.value(), "The WebSocket handshake could not be read");
         }
         return super.doResolveException(request, response, handler, e);
+    }
+
+    /** Why the parameters could not be read, by itself or as why a WebSocket's handshake failed; null if they could. */
+    private static @Nullable InvalidParameterException unreadableParameter(Exception e) {
+        if (e instanceof InvalidParameterException parameter) {
+            return parameter;
+        }
+        return e instanceof HandshakeFailureException && e.getCause() instanceof InvalidParameterException parameter
+                ? parameter : null;
     }
 
     /**
@@ -105,7 +115,7 @@ class RefusedRequestsUnlogged extends DefaultHandlerExceptionResolver {
         return switch (e) {
             case ErrorResponse answer -> answer.getStatusCode().is4xxClientError();
             case HttpMessageNotReadableException _, InvalidParameterException _, MultipartException _ -> true;
-            case HandshakeFailureException _ -> malformedHandshake(e, request);
+            case HandshakeFailureException _ -> unreadableParameter(e) != null || malformedHandshake(e, request);
             case ConversionNotSupportedException _ -> false;
             case TypeMismatchException _ -> true;
             default -> false;
