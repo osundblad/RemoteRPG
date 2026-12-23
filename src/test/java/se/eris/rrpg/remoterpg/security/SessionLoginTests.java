@@ -276,10 +276,25 @@ class SessionLoginTests {
 
         assertThat(signedIn).isNotEqualTo(before);
         assertThat(request.getSession().getId()).isNotEqualTo(signedIn);
+        assertThat(request.getSession().getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY))
+                .as("what the session before held").isNotNull();
+        assertThat(logins.all(request)).as("the logins too").isNotEmpty();
         assertThat(request.getSession().getMaxInactiveInterval()).isEqualTo(12 * 60 * 60);
         MockHttpServletRequest first = new MockHttpServletRequest();
         SessionLogin.prepareForSignIn(first);
         assertThat(first.getSession(false)).as("a session made for the first").isNotNull();
+    }
+
+    /** The session before ends: what a request of it under way saves as it ends then writes nothing back. */
+    @Test
+    void aSignInEndsTheSessionBefore() {
+        MockHttpSession before = (MockHttpSession) request.getSession(true);
+        before.setAttribute("kept", "a value");
+
+        SessionLogin.prepareForSignIn(request);
+
+        assertThat(before.isInvalid()).isTrue();
+        assertThat(request.getSession().getAttribute("kept")).isEqualTo("a value");
     }
 
     @Test

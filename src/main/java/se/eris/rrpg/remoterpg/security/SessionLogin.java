@@ -41,10 +41,10 @@ import java.util.stream.Collectors;
  * session somebody else planted once it holds their login (a guest's, say) to whoever logs in on it later; so in
  * production its cookie is named {@code __Host-SESSION} (see docker-compose.yaml), which browsers take only from this
  * host itself over HTTPS, for every path and no other domain: neither a sibling subdomain nor a plain-HTTP response can
- * plant one. A sign-in (Google, Discord or Telegram) gives it a new id every time ({@link #prepareForSignIn}): the
- * session's id from before, which whoever used the browser then may have copied, does not hold the next person's
- * sign-in. That a request of another tab under way just then may write the old id back, signing the browser out, is
- * rare, and signing in again puts it right.
+ * plant one. A sign-in (Google, Discord or Telegram) moves the browser to a new session every time
+ * ({@link #prepareForSignIn}): the session from before, whose id whoever used the browser then may have copied, ends,
+ * and a request of it still under way writes nothing back as it ends, so that id holds none of the next person's
+ * sign-in.
  * <p>
  * Each login is kept with how many times its participant's user had been blocked then, and works only while that is
  * still so (see {@link UserAccess}): blocking a user ends their logins on every browser, also one signed in as somebody
@@ -151,14 +151,22 @@ public class SessionLogin {
     }
 
     /**
-     * Readies the browser's HTTP session for a sign-in (Google, Discord or Telegram) about to be kept in it: a new id
-     * every time, also when somebody is signed in there or it holds campaign logins already, so that an id from before
-     * (which whoever used the browser then may have kept) does not hold this sign-in; and kept {@link #KEPT_LOGGED_IN}
-     * while unused.
+     * Readies the browser's HTTP session for a sign-in (Google, Discord or Telegram) about to be kept in it: a new
+     * session every time, with what the one before held, also when somebody is signed in there or it holds campaign
+     * logins already; and kept {@link #KEPT_LOGGED_IN} while unused. The one before ends, rather than taking a new id:
+     * a request of it under way would write the old id back as it ends (Spring Session keeps a session's id with its
+     * data), and an id from before, which whoever used the browser then may have kept, would hold this sign-in.
      */
     public static void prepareForSignIn(HttpServletRequest request) {
-        if (request.getSession(false) != null) {
-            request.changeSessionId();
+        HttpSession before = request.getSession(false);
+        if (before != null) {
+            Map<String, Object> held = new LinkedHashMap<>();
+            for (String name : Collections.list(before.getAttributeNames())) {
+                held.put(name, before.getAttribute(name));
+            }
+            before.invalidate();
+            HttpSession after = request.getSession(true);
+            held.forEach(after::setAttribute);
         }
         request.getSession(true).setMaxInactiveInterval((int) KEPT_LOGGED_IN.toSeconds());
     }

@@ -30,14 +30,19 @@ import se.eris.rrpg.remoterpg.security.UserAccess;
 import java.io.Serializable;
 import java.net.URI;
 import java.time.Instant;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -202,6 +207,100 @@ class SessionAttributeReadingTests {
             above = below;
         }
         assertThat(roundTrip(root)).isNull();
+    }
+
+    /** Counts how often it is hashed. */
+    record Counted(int id) implements Serializable {
+        static final AtomicLong HASHED = new AtomicLong();
+
+        @Override
+        public int hashCode() {
+            HASHED.incrementAndGet();
+            return id;
+        }
+    }
+
+    /**
+     * Sets read inside the set they are in hash it half made, with all it holds so far, while it weighs nothing yet:
+     * refused at the first, so the hashing stays within what the weight allows.
+     */
+    @Test
+    void setsHashingTheSetStillBeingReadAroundThem_areRefusedAtTheFirst() {
+        Set<Object> heavy = new LinkedHashSet<>();
+        for (int i = 0; i < 64; i++) {
+            heavy.add(new Counted(i));
+        }
+        Set<Object> around = new LinkedHashSet<>();
+        Object[] hashers = new Object[300];
+        for (int j = 0; j < hashers.length; j++) {
+            Set<Object> hasher = new HashSet<>();
+            hasher.add(around);
+            hashers[j] = hasher;
+        }
+        for (int i = 0; i < 300; i++) {
+            around.add(new LinkedHashSet<>(List.of(heavy, i)));
+        }
+        around.add(hashers);
+        byte[] bytes = writing.convert(around);
+
+        Counted.HASHED.set(0);
+        assertThat(reading.convert(bytes)).isNull();
+        assertThat(Counted.HASHED.get()).isLessThan(SessionAttributeReading.MAX_TOTAL_WEIGHT);
+    }
+
+    /**
+     * A set holding the list that holds it, which fails as it is read (sets holding each other would hash without end,
+     * a stack overflow): it reads as none rather than failing every request of the browser, while a list held twice
+     * reads as it was written.
+     */
+    @Test
+    void anObjectHoldingWhatHoldsIt_readsAsNone() {
+        List<Object> holder = new ArrayList<>();
+        Set<Object> set = new HashSet<>();
+        set.add(holder);
+        holder.add(set);
+        List<Object> shared = new ArrayList<>(List.of("x"));
+        List<Object> twice = new ArrayList<>(List.of(shared, new HashSet<>(Set.of(shared))));
+
+        assertThat(roundTrip(holder)).isNull();
+        assertThat(roundTrip(twice)).isEqualTo(twice);
+    }
+
+    /** Map entries hash their key and value: sets nested wide through them weigh as much as through sets. */
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void setsNestedWideThroughMapEntries_areRefusedAtOnce() {
+        Set<Object> root = new HashSet<>();
+        List<Set<Object>> above = List.of(root);
+        for (int level = 0; level < 7; level++) {
+            List<Set<Object>> below = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                Set<Object> set = new HashSet<>();
+                set.add(level + "-" + i);
+                below.add(set);
+            }
+            for (Set<Object> set : above) {
+                for (Set<Object> inner : below) {
+                    set.add(new AbstractMap.SimpleEntry<>(inner.iterator().next(), inner));
+                }
+            }
+            above = below;
+        }
+        assertThat(roundTrip(root)).isNull();
+    }
+
+    /** A big number's hash goes through all of it: one of 8,750 bytes weighs as much as 2,200 objects. */
+    @Test
+    void bigNumbersWeighByTheirSize() {
+        BigInteger big = BigInteger.ONE.shiftLeft(70_000);
+        List<Object> many = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            many.add(new HashSet<>(Set.of(big, i)));
+        }
+
+        assertThat(roundTrip(big)).isEqualTo(big);
+        assertThat(roundTrip(new BigDecimal(big, 2))).isEqualTo(new BigDecimal(big, 2));
+        assertThat(roundTrip(many)).isNull();
     }
 
     /** Not one of the kinds a session holds, though serializable and in the app's own package: still read. */

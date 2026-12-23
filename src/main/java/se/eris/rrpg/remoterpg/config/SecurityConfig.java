@@ -188,9 +188,9 @@ class SecurityConfig {
     }
 
     /**
-     * Gives the session a new id at a Google or Discord sign-in, as at Telegram's, and keeps it as long as a login
+     * Moves the browser to a new session at a Google or Discord sign-in, as at Telegram's, kept as long as a login
      * (see {@link SessionLogin#prepareForSignIn}). It takes the place of Spring Security's own, which gives a new id at
-     * every sign-in too, where Spring Security makes that; set so, rather than as the session management's own
+     * every sign-in, where Spring Security makes that; set so, rather than as the session management's own
      * strategy, as that would add a filter reading the session for every request, the app's files too.
      */
     static final ObjectPostProcessor<SessionAuthenticationStrategy> RENEW_ID_AT_SIGN_IN =

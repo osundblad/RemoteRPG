@@ -79,6 +79,10 @@ public class SignIns {
             visited.forEach(participantId -> sockets.close(participantId, ParticipantSockets.ROLE_CHANGED));
             // Kept with the sign-in, which counts only until its user is blocked next (see UserAccess)
             UserAccess.keepSignIn(request.getSession(true), account, recorded.timesBlocked());
+            // The browser's open connections were let in with whoever was signed in before, which the owner's rights
+            // go by: they open again, with this sign-in
+            logins.toSignOut(request).forEach(login ->
+                    sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         }
     }
 

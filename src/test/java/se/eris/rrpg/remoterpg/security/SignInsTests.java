@@ -201,6 +201,24 @@ class SignInsTests {
     }
 
     /**
+     * The browser's open connections were let in with whoever was signed in before, whose rights the owner's commands
+     * go by: a sign-in closes them, so that they open again with it.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aSignInClosesTheBrowsersConnections_toOpenAgainWithIt() {
+        MockHttpServletRequest browser = new MockHttpServletRequest();
+        ParticipantPrincipal owners = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        new SessionLogin(access).login(owners, browser, new UserAccess.KeptWith(UUID.randomUUID(), 0));
+        when(access.working(any())).thenAnswer(call -> ((Map<UUID, ?>) call.getArgument(0)).keySet());
+        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+
+        signIns.record(SignInProvider.DISCORD, discord, browser);
+
+        verify(sockets).close(owners.participantId(), ParticipantSockets.ROLE_CHANGED);
+    }
+
+    /**
      * A superadmin's switch to a guest game master's place made before switches were marked says nothing of being
      * one: while a superadmin is signed in on the browser it counts as one, so the next person who signs in there does
      * not get it.

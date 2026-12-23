@@ -41,7 +41,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       # Known vulnerabilities in the dependencies, high or worse: asked of npm's own registry, dev dependencies
-      # included, whatever a .npmrc says
+      # included; a .npmrc anywhere in the repository, which could still send it through a proxy, fails the CI
+      - run: test -z "$(git ls-files -- ':/*.npmrc')"
       - run: npm audit --registry=https://registry.npmjs.org/ --include=dev --audit-level=high
       - run: npx prettier --check .
       - run: npx ng lint

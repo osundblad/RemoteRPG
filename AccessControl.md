@@ -18,8 +18,9 @@ All five phases below are built.
   their email back to the one the first gave (none, unless a provider verified it), so a way added by whoever held a
   sign-in of theirs is gone too: once let back in, they add the others again (a Google or Discord account with the
   first one's verified email is theirs again by itself). **Sign out** (in the same menu) ends the browser's sign-in and every
-  campaign login on it. Every sign-in gives the browser's session a new id, also when somebody was signed in there
-  already, so a copy of its cookie from before holds no sign-in of the next person. A sign-in with Telegram counts only on the browser
+  campaign login on it. Every sign-in moves the browser to a new session, also when somebody was signed in there
+  already, and ends the one before, so a copy of its cookie from before holds no sign-in of the next person (not even
+  through a request of it still under way); the browser's open board connections open again with the new sign-in. A sign-in with Telegram counts only on the browser
   tab that started it from the home page, so a link carrying somebody else's Telegram sign-in cannot add their Telegram
   account to whoever opens it. A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
   they then sign in.
