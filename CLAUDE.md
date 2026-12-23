@@ -101,7 +101,7 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   deployed as soon as the checks pass.
 - One pull request of the owner's at a time is on its way into `main`: while one that is not a draft is open, a new one
   is opened as a draft, and made ready once that one is merged, closed or made a draft again. The fix of a hole already
-  deployed waits only for the fix of another such hole that is already pushed and that no advisory holds back, and is
+  deployed waits only for the fix of another such hole that is already pushed and that nothing holds back, and is
   itself not pushed at all while it waits, not as a draft either; of several not pushed yet, the one for the more
   severe hole goes first, then the one whose review finished first, and when in doubt the owner decides in the
   session. One the owner calls urgent in the session waits only for such a fix that is pushed, or reviewed and about

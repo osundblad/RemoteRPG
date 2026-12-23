@@ -4,11 +4,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.scheduling.config.FixedDelayTask;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
 import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.web.ExportDownloads;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -45,6 +50,8 @@ class ExportDownloadHttpTests {
     StoredImageRepository images;
     @Autowired
     ImageDataRepository imageData;
+    @Autowired
+    ScheduledTaskHolder scheduled;
 
     private final List<StoredImage> saved = new ArrayList<>();
 
@@ -90,6 +97,15 @@ class ExportDownloadHttpTests {
             left = archivesSince(before);
         }
         assertThat(left).as("archives left on the server's disk").isEmpty();
+    }
+
+    @Test
+    void archivesLeftBehindAreLookedForEveryHour() {
+        assertThat(scheduled.getScheduledTasks()).filteredOn(task -> task.toString()
+                        .equals(ExportDownloads.class.getName() + ".deleteLeftBehind"))
+                .singleElement().extracting(ScheduledTask::getTask)
+                .isInstanceOfSatisfying(FixedDelayTask.class, task ->
+                        assertThat(task.getIntervalDuration()).isEqualTo(Duration.ofHours(1)));
     }
 
     /** Pictures of random bytes in the campaign, which the archive cannot make smaller. */

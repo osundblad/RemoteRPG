@@ -10,6 +10,7 @@ import javax.imageio.ImageReadParam;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -133,7 +134,8 @@ public class Thumbnails {
             remember(key, kept);
             mine.complete(kept);
             return kept;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // An Error too: those waiting would wait for good
             mine.completeExceptionally(e);
             throw e;
         } finally {
@@ -262,7 +264,8 @@ public class Thumbnails {
 
     /**
      * Where a copy is written: once it is more than {@link #MAX_COPY_BYTES} it is no small copy, and writing it stops
-     * there (the writers hand on their bytes as they encode) rather than going on to a copy that is thrown away.
+     * there (the PNG writer hands on its bytes as it encodes; for a JPEG see {@link SmallCopyStream}) rather than going
+     * on to a copy that is thrown away.
      */
     static final class SmallCopy extends ByteArrayOutputStream {
 
@@ -279,9 +282,36 @@ public class Thumbnails {
         }
 
         private void room(int more) {
-            if ((long) count + more > MAX_COPY_BYTES) {
-                throw new UncheckedIOException(new IOException("The copy is not small"));
-            }
+            requireSmall((long) count + more);
+        }
+    }
+
+    /**
+     * What the JPEG writer writes to: it keeps all it is given in memory until the end, so it stops the writing itself
+     * once the copy is no small one.
+     */
+    static final class SmallCopyStream extends MemoryCacheImageOutputStream {
+
+        SmallCopyStream(SmallCopy out) {
+            super(out);
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            requireSmall(getStreamPosition() + 1);
+            super.write(b);
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            requireSmall(getStreamPosition() + len);
+            super.write(b, off, len);
+        }
+    }
+
+    private static void requireSmall(long bytes) {
+        if (bytes > MAX_COPY_BYTES) {
+            throw new UncheckedIOException(new IOException("The copy is not small"));
         }
     }
 
@@ -294,7 +324,7 @@ public class Thumbnails {
     static byte[] writeJpeg(BufferedImage image) throws IOException {
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         SmallCopy out = new SmallCopy();
-        try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
+        try (ImageOutputStream stream = new SmallCopyStream(out)) {
             writer.setOutput(stream);
             ImageWriteParam param = writer.getDefaultWriteParam();
             param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);

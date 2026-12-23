@@ -99,20 +99,22 @@ lets them.
   check until this section is brought up to date. It judges only the error output: the command's exit status still
   counts, and one other than 0 counts against the change whatever the file holds.
 - When: the pull request's code is done and its checks pass. When it is the owner's only open pull request into `main`
-  that is not a draft (`gh pr list --state open --base main --author osundblad --limit 1000 --json number,isDraft,author
-  --jq '[.[] | select((.isDraft | not) and .author.login == "osundblad") | .number]'` gives `[N]`; any other output, or
-  none, means it is not), the review starts right after each push to it instead (opening it, making a draft ready and
-  Update branch count as pushes too), beside the checks: no other pull request of the owner's is on its way to move
-  `main`, which would call for another review. Its status is set to `success` only once the checks of that commit have
-  passed too (below), and the checks before merging are made after that; a check that fails is run again when the change
-  is not the cause, and the owner is told which one it was and why before the status is set; otherwise it is fixed in a
-  new commit, reviewed as such. While any of the owner's that is not a draft is open, or when that command fails, a new
-  one of the owner's is opened as a draft (`gh pr create --draft`), so that one at a time is on its way into `main`;
-  once the open one is merged, closed or made a draft again, the owner's next draft whose code is done and that no
-  advisory holds back gets `main` (Update branch) and is made ready (`gh pr ready N`), and its review starts. The fix of
-  a hole already deployed (below) waits only for the fix of another such hole that is already pushed and that no
-  advisory holds back, which is merged and deployed first; it stays unpushed meanwhile, never a draft, which would show
-  the hole. Of several such fixes not pushed yet, the one for the more severe hole goes first, then the one whose review
+  that is not a draft (`gh pr list --state open --base main --limit 1000 --json number,isDraft,author --jq 'if length
+  < 1000 then [.[] | select((.isDraft | not) and .author.login == "osundblad") | .number] else error("list cut off")
+  end'` gives `[N]`; any other output, or none, means it is not; without `--author`, which asks GitHub's search, where
+  one opened a moment ago may be missing), the review starts right after each push to it instead (opening it, making a
+  draft ready and Update branch count as pushes too), beside the checks: no other pull request of the owner's is on
+  its way to move `main`, which would call for another review. Its status is set to `success` only once the checks of
+  that commit have passed too (below), and the checks before merging are made after that; a check that fails is run
+  again when the change is not the cause, and the owner is told which one it was and why before the status is set;
+  otherwise it is fixed in a new commit, reviewed as such. While any of the owner's that is not a draft is open, or
+  when that command fails, a new one of the owner's is opened as a draft (`gh pr create --draft`), so that one at a
+  time is on its way into `main`; once the open one is merged, closed or made a draft again, the owner's next draft
+  whose code is done and that no advisory holds back gets `main` (Update branch) and is made ready (`gh pr ready N`),
+  and its review starts. The fix of a hole already deployed (below) waits only for the fix of another such hole that
+  is already pushed and that nothing holds back (no advisory, no open critical or high finding, no check failing
+  because of it), which is merged and deployed first; it stays unpushed meanwhile, never a draft, which would show the
+  hole. Of several such fixes not pushed yet, the one for the more severe hole goes first, then the one whose review
   finished first; when in doubt the owner decides in the session. Another pull request the owner calls urgent in the
   session waits only for such a fix that is pushed, or reviewed and about to be, and for another urgent one already
   open, and gives way to the fix of a hole. As the owner's fix of a deployed hole, or the pull request they called
@@ -217,15 +219,14 @@ lets them.
   changed since. Every git command in this section that takes a path, `git show SHA:path` above included, runs as
   `git -c core.precomposeunicode=false`, so that the path is the one the change has.
 - A `.gitattributes`, in any folder and any letter case (`git -c core.quotepath=false ls-tree -r -z --name-only
-  MAIN | command grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, `command` so that an agent's shell runs the
-  system's grep, whose `-z` reads names ended by NUL, and no other program by that name, each read with `git show
-  MAIN:PATH`, and the same for SHA), holds no line but comments, blank lines and the two that `main`'s has now, `/mvnw
-  text eol=lf` and `*.cmd text eol=crlf`: any other line (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
+  MAIN | /usr/bin/grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, the system's grep by its path, whose `-z` reads
+  names ended by NUL, as an agent's shell may run another program by that name, each read with `git show MAIN:PATH`,
+  and the same for SHA), holds no line but comments, blank lines and the two that `main`'s has now, `/mvnw text
+  eol=lf` and `*.cmd text eol=crlf`: any other line (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
   `working-tree-encoding`, `crlf`, `-text`, a macro, or `eol=` on another pattern) can make git show a text file as
   binary, out of the text check's sight, or change it on the way in or out (a script given `eol=crlf` runs
-  differently), so that the file on disk is not the text the reviewers read. One in the
-  change is a finding unless the owner explains it in the session; one on `main` stops the review until it is taken
-  out there.
+  differently), so that the file on disk is not the text the reviewers read. One in the change is a finding unless the
+  owner explains it in the session; one on `main` stops the review until it is taken out there.
 - A file that diff calls binary (`git diff --numstat -z --no-renames MAIN...SHA` gives `-` for it; git calls a
   file binary when a NUL stands in its first 8000 bytes, and one further on is left to the check above) is one of
   three:
@@ -279,9 +280,9 @@ lets them.
   MAIN is above; the check also makes sure that `~/.ssh/git_signing.pub` is F, that the allowed signers file holds one
   line, a principal (the owner's address; the check does not compare it, only the key counts), then at most the option
   `namespaces="git"` written so, then the key F, with no quote or backslash elsewhere and nothing after it, not even a
-  comment, and nothing else but blank lines and comments, in plain printable ASCII, spaces and tabs only and lines that
-  end in a line feed alone, so that no other option, quoted principal or line git reads but the check skips can hide
-  another key; the file is written exactly so (the option with one space on each side), and one written otherwise,
+  comment, and nothing else but blank lines and comments, in plain printable ASCII, spaces and tabs only, with no
+  carriage return, so that no other option, quoted principal or line git reads but the check skips can hide another key;
+  the file is written exactly so (the option with one space on each side), and one written otherwise,
   harmless or not, fails the check. It reads the file with `awk` and `tr`, not `grep`, which an agent's shell may run as
   another program that reads text otherwise, a byte order mark dropped):
 

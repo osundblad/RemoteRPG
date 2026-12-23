@@ -2279,6 +2279,8 @@ test('the GM gives the players a handout: revealed it waits in their Handouts, o
   await editor
     .getByLabel('Choose handout picture')
     .setInputFiles({ name: 'letter.png', mimeType: 'image/png', buffer: pngOf(400, 300) });
+  // Uploaded, the picture is the handout's: only then do the players get it with the rest.
+  await expect(editor.locator('.preview-picture')).toBeVisible();
   await editor.getByLabel('Text for players').fill('Meet me at **midnight**');
   await editor.getByLabel('Only for you (GM)').fill('Forged by the duke');
   await editor.getByLabel('Revealed to players').check();
