@@ -131,10 +131,10 @@ public class AdminSessionController {
         // Only the owner deletes a campaign, or an admin (see AccessControl.md).
         Predicate<ParticipantPrincipal> ownsOrRuns = actor -> sessions.ownsOrRuns(actor, sessionId);
         authorization.requireMayDelete(principal, ownsOrRuns);
-        boolean theirs = Principals.find(principal).map(ownsOrRuns::test).orElse(false)
-                || users.currentUserId(request).filter(user -> user.equals(sessions.ownerOf(sessionId))).isPresent();
+        boolean byAdmin = authorization.deletesAsAdmin(principal, ownsOrRuns, users.currentUserId(request),
+                sessions.ownerOf(sessionId));
         // Everybody in it is cut off at once; their apps say the campaign was deleted
-        deletion.delete(sessionId, !theirs)
+        deletion.delete(sessionId, byAdmin)
                 .forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED));
     }
 
@@ -196,7 +196,12 @@ public class AdminSessionController {
                 .or(() -> Optional.of(place).filter(_ -> authorization.superadmin(principal)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Only the campaign's owner or a superadmin can switch to it"));
-        logins.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request, letInWith);
+        // Another's place, unless it is the signed-in user's or the browser is logged in to it as its own already
+        boolean own = users.currentUserId(request).filter(me -> me.equals(place.userId())).isPresent()
+                || logins.all(request).stream()
+                .anyMatch(kept -> kept.participantId().equals(gm.participantId()) && !kept.visiting());
+        logins.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM, false, !own), request,
+                letInWith);
         return gm;
     }
 

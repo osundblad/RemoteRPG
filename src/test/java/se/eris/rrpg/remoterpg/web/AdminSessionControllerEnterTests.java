@@ -59,7 +59,7 @@ class AdminSessionControllerEnterTests {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID sessionId = UUID.randomUUID();
     private final SessionInfo gm = new SessionInfo(sessionId, "Campaign", "CODE", UUID.randomUUID(), "GM", Role.GM,
-            "key", true, false, null, null, false, false, false);
+            "key", true, false, null, null, false, false, false, false);
     private final Principal principal = () -> "someone";
 
     AdminSessionControllerEnterTests() {
@@ -76,6 +76,7 @@ class AdminSessionControllerEnterTests {
     @Test
     void theRequestsOwnLoginsPlaceIsKeptWithWhatThatLoginWasKeptWith() {
         ParticipantPrincipal own = new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM);
+        when(logins.all(request)).thenReturn(List.of(own));
         when(logins.keptWith(request, gm.participantId())).thenReturn(Optional.of(UserAccess.KeptWith.GUEST));
         when(users.keptWithFor(gm.participantId())).thenReturn(new UserAccess.KeptWith(UUID.randomUUID(), 0));
 
@@ -106,7 +107,23 @@ class AdminSessionControllerEnterTests {
 
         controller.enter(sessionId, principal, Optional.empty(), request);
 
-        verify(logins).login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request, theirs);
+        // Marked as a visit: what is that person's own to do stays theirs
+        verify(logins).login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM, false, true), request,
+                theirs);
+    }
+
+    /** A superadmin who is a guest game master there already comes in as themselves, not on a visit. */
+    @Test
+    void aPlaceTheBrowserIsLoggedInToAsItsOwnIsNoVisit() {
+        signedIn(0);
+        when(authorization.superadmin(principal)).thenReturn(true);
+        when(users.keptWithFor(gm.participantId())).thenReturn(UserAccess.KeptWith.GUEST);
+        ParticipantPrincipal own = new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM);
+        when(logins.all(request)).thenReturn(List.of(own));
+
+        controller.enter(sessionId, principal, Optional.empty(), request);
+
+        verify(logins).login(own, request, UserAccess.KeptWith.GUEST);
     }
 
     /**

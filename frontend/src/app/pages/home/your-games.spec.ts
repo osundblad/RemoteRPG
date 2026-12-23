@@ -15,6 +15,7 @@ const game = (fields: Partial<SessionInfo>): SessionInfo =>
     role: 'PLAYER',
     joinCode: null,
     rejoinKey: null,
+    mayArchive: true,
     ...fields,
   }) as SessionInfo;
 
@@ -171,6 +172,13 @@ describe('YourGames', () => {
       'More: archive or leave the campaign',
       'More: archive the campaign',
     ]);
+  });
+
+  it('has no menu for a campaign with nothing to do from here: one a superadmin only looks into', () => {
+    const { rows } = create([game({ role: 'GM', mayArchive: false })]);
+
+    expect(rows()[0].querySelector('app-menu.more')).toBeNull();
+    expect(rows()[0].querySelector('button.enter')).not.toBeNull();
   });
 
   it('passes on what is chosen in the menu: the download itself, the rest to the page', () => {

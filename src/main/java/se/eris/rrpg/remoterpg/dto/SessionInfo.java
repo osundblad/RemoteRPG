@@ -15,22 +15,23 @@ import java.util.UUID;
  * they are a GM of it, else the first GM), only filled in the list of the caller's campaigns and null elsewhere.
  * {@code mayDelete}: in that list too (false elsewhere), whether the caller may delete the campaign and download it from
  * there, also when they entered it as a player (see AccessControl.md); {@code mayLeave}, there too, whether they may
- * leave it. {@code archived}: whether the caller moved it out of the way on their home page, which nobody else is told.
+ * leave it, and {@code mayArchive}, whether they may move it out of the way there: anyone in a place of their own.
+ * {@code archived}: whether they did, which nobody else is told.
  */
 public record SessionInfo(UUID sessionId, String sessionName, String joinCode, UUID participantId,
                           String displayName, Role role, String rejoinKey, boolean owner, boolean asPlayer,
                           UUID imageId, String gmName, boolean mayDelete, boolean mayLeave,
-                          boolean archived) {
+                          boolean mayArchive, boolean archived) {
 
     /** The same, naming the campaign's game master. */
     public @NonNull SessionInfo withGmName(String name) {
         return new SessionInfo(sessionId, sessionName, joinCode, participantId, displayName, role, rejoinKey, owner,
-                asPlayer, imageId, name, mayDelete, mayLeave, archived);
+                asPlayer, imageId, name, mayDelete, mayLeave, mayArchive, archived);
     }
 
-    /** The same, saying whether the caller may delete the campaign, and whether they may leave it. */
-    public @NonNull SessionInfo withMay(boolean delete, boolean leave) {
+    /** The same, saying whether the caller may delete the campaign, leave it, and archive it. */
+    public @NonNull SessionInfo withMay(boolean delete, boolean leave, boolean archive) {
         return new SessionInfo(sessionId, sessionName, joinCode, participantId, displayName, role, rejoinKey, owner,
-                asPlayer, imageId, gmName, delete, leave, archived);
+                asPlayer, imageId, gmName, delete, leave, archive, archived);
     }
 }

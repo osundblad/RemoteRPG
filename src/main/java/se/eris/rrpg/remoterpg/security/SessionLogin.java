@@ -178,6 +178,14 @@ public class SessionLogin {
                 .toList();
     }
 
+    /**
+     * The participant of the browser's login that the request names (or the latest, when it names none), whether or not
+     * it still works: one to a campaign in the trash works again once that is restored. Empty when it has no such login.
+     */
+    public Optional<UUID> named(HttpServletRequest request) {
+        return selected(request).map(kept -> kept.login().participantId());
+    }
+
     /** What the browser's campaign login of the participant was kept with (as it is kept); empty when it has none. */
     public Optional<UserAccess.KeptWith> keptWith(HttpServletRequest request, UUID participantId) {
         HttpSession session = request.getSession(false);

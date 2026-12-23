@@ -643,6 +643,26 @@ describe('BoardStore', () => {
       expect(keys.get('CODE1234')).toBeNull();
     });
 
+    it('says so when the server could not forget the viewer', async () => {
+      const { api, store, connected } = setup(withBo);
+      Object.assign(api, { logout: vi.fn(() => throwError(() => new Error('offline'))) });
+      await connected();
+
+      await store.forgetMe();
+
+      expect(
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => [n.kind, n.text]),
+      ).toEqual([
+        [
+          'error',
+          'This computer may still remember you here. Enter the campaign and choose Forget me again.',
+        ],
+      ]);
+      expect(tabParticipant()).toBeNull();
+    });
+
     it('tells the GM who left the campaign, and whose the characters are now', async () => {
       const { connected, event } = setup(withBo);
       await connected();

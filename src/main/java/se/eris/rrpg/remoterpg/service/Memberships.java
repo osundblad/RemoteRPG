@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -35,18 +36,29 @@ public class Memberships {
      * @param userId the signed-in user, when the place is theirs; null for a guest's, and for one of a user that the
      *               browser reaches with a campaign login only (it then acts as a guest's: a campaign login of a user's
      *               place reaches none of their other campaigns, nor their calendar of all of them)
+     * @param own    whether it is the caller's own place: the signed-in user's, or a guest's; not that of a user who is
+     *               not signed in on the browser, nor one a superadmin switched to
+     * @param visiting whether a superadmin switched to it ({@link ParticipantPrincipal#visiting})
      */
-    public record Member(UUID participantId, UUID sessionId, Role role, UUID userId, String name) {
+    public record Member(UUID participantId, UUID sessionId, Role role, UUID userId, String name, boolean own,
+                         boolean visiting) {
+
+        /** A guest's place, or one of a user who is signed in ({@code userId}). */
+        public Member(UUID participantId, UUID sessionId, Role role, UUID userId, String name) {
+            this(participantId, sessionId, role, userId, name, true, false);
+        }
+
         public boolean gm() {
             return role == Role.GM;
         }
 
         /**
          * Whether they may delete the campaign and download it from the home page (see AccessControl.md): its owner,
-         * signed in, or any GM of a campaign nobody owns ({@code ownerUserId} null).
+         * signed in, or any GM of a campaign nobody owns ({@code ownerUserId} null). A superadmin who switched to the
+         * place deletes the campaign as an admin, on the All campaigns page.
          */
         public boolean mayDelete(@Nullable UUID ownerUserId) {
-            return gm() && (ownerUserId == null || ownerUserId.equals(userId));
+            return gm() && !visiting && (ownerUserId == null || ownerUserId.equals(userId));
         }
     }
 
@@ -62,14 +74,15 @@ public class Memberships {
 
     private static @NonNull Member of(List<ParticipantPrincipal> logins, @Nullable UUID userId,
                                       @Nullable Participant participant) {
-        boolean mine = participant != null && (logins.stream().anyMatch(login ->
-                login.participantId().equals(participant.getId())
+        Optional<ParticipantPrincipal> logged = participant == null ? Optional.empty() : logins.stream()
+                .filter(login -> login.participantId().equals(participant.getId())
                         && login.sessionId().equals(participant.getSessionId()))
-                || userId != null && userId.equals(participant.getUserId()));
-        if (!mine) {
+                .findFirst();
+        if (participant == null
+                || logged.isEmpty() && (userId == null || !userId.equals(participant.getUserId()))) {
             throw Errors.notFound("Not your campaign");
         }
-        return member(participant, userId);
+        return member(participant, userId, logged.map(ParticipantPrincipal::visiting).orElse(false));
     }
 
     /** Every place of the browser's logins and the user's, each once. */
@@ -94,27 +107,31 @@ public class Memberships {
         logins.forEach(login -> {
             Participant participant = logged.get(login.participantId());
             if (participant != null && participant.getSessionId().equals(login.sessionId())) {
-                found.putIfAbsent(participant.getId(), member(participant, userId));
+                found.putIfAbsent(participant.getId(), member(participant, userId, login.visiting()));
             }
         });
-        theirs.forEach(participant -> found.putIfAbsent(participant.getId(), member(participant, userId)));
+        theirs.forEach(participant -> found.putIfAbsent(participant.getId(),
+                member(participant, userId, false)));
         return List.copyOf(found.values());
     }
 
     /**
-     * Whether the participant may leave the campaign from the home page of a browser signed in as {@code signedIn}
-     * (null: as nobody): anyone but its owner, whose place is a guest's or their own. A browser that is only logged in
-     * to a user's place cannot give it up for them.
+     * Whether the member may leave the campaign from the home page: anyone but its owner, whose place is their own
+     * ({@link Member#own}). A browser that is only logged in to a user's place cannot give it up for them.
      */
-    static boolean mayLeave(GameSession campaign, Participant participant, @Nullable UUID signedIn) {
-        return !campaign.isOwnedBy(participant)
-                && (participant.getUserId() == null || participant.getUserId().equals(signedIn));
+    static boolean mayLeave(GameSession campaign, Participant participant, Member member) {
+        return !campaign.isOwnedBy(participant) && member.own();
     }
 
-    /** The place as the browser signed in as the user ({@code null} for none) acts as it. */
-    static @NonNull Member member(Participant participant, @Nullable UUID signedIn) {
+    /**
+     * The place as the browser signed in as the user ({@code null} for none) acts as it; {@code visiting}: as its login
+     * says, a superadmin's switch to it (which a place of their own never is).
+     */
+    static @NonNull Member member(Participant participant, @Nullable UUID signedIn, boolean visiting) {
         UUID theirs = signedIn != null && signedIn.equals(participant.getUserId()) ? signedIn : null;
+        boolean visitor = visiting && theirs == null;
         return new Member(participant.getId(), participant.getSessionId(), participant.getRole(), theirs,
-                participant.getDisplayName());
+                participant.getDisplayName(), !visitor && (theirs != null || participant.getUserId() == null),
+                visitor);
     }
 }

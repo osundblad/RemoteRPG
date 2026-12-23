@@ -34,7 +34,9 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.service.CampaignDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.Memberships;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
@@ -79,6 +81,10 @@ class AdminWithoutCampaignTests {
     SessionController sessionController;
     @Autowired
     PlayState state;
+    @Autowired
+    Memberships memberships;
+    @Autowired
+    CampaignDeletion deletion;
 
     AppUser owner;
     SessionInfo campaign;
@@ -230,6 +236,78 @@ class AdminWithoutCampaignTests {
 
         admin.deleteForGood(id, adminUser);
         assertThat(campaigns.findAlsoInTrash(id)).isEmpty();
+    }
+
+    /** The browser as {@link #browserOf} in the campaign its superadmin has switched to: their roles, and that login. */
+    private Principal switched(MockHttpServletRequest browser, UUID campaignId) {
+        Principal superadmin = signedIn("GM_ALLOWED", "ADMIN", "SUPERADMIN");
+        admin.enter(campaignId, superadmin, Optional.empty(), browser);
+        return UsernamePasswordAuthenticationToken.authenticated(logins.all(browser).getFirst(), null,
+                ((UsernamePasswordAuthenticationToken) superadmin).getAuthorities());
+    }
+
+    /** Looking into a campaign first does not make a superadmin's deletion of it its owner's, or its GM's, own. */
+    @Test
+    void aSuperadminWhoSwitchedToACampaignDeletesItAsAnAdmin() {
+        SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
+        for (UUID id : List.of(campaign.sessionId(), open.sessionId())) {
+            MockHttpServletRequest browser = browserOf(approvedUser("root"));
+            Principal superadmin = switched(browser, id);
+
+            admin.delete(id, superadmin, browser);
+
+            assertThat(admin.trash(superadmin)).filteredOn(row -> row.id().equals(id)).singleElement()
+                    .satisfies(row -> assertThat(row.byAdmin()).isTrue());
+        }
+    }
+
+    /** A guest GM who is an admin too, in a campaign nobody owns, deletes it as its GM. */
+    @Test
+    void anAdminDeletesACampaignNobodyOwnsAsItsGm() {
+        SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
+        Principal gm = UsernamePasswordAuthenticationToken.authenticated(
+                new ParticipantPrincipal(open.participantId(), open.sessionId(), Role.GM), null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+
+        admin.delete(open.sessionId(), gm, browserOf(approvedUser("admin")));
+
+        assertThat(admin.trash(gm)).filteredOn(row -> row.id().equals(open.sessionId())).singleElement()
+                .satisfies(row -> assertThat(row.byAdmin()).isFalse());
+    }
+
+    /**
+     * A superadmin who switched to somebody's place, a user's or a guest's, neither archives the campaign on that
+     * person's list, nor leaves it or deletes it for them; also when they enter it again from the home page.
+     */
+    @Test
+    void aSuperadminOnAVisitDoesNothingThatIsThatPersonsOwn() {
+        SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
+        SessionInfo second = members.join(new JoinSessionRequest(open.joinCode(), "Second", null), null).info();
+        members.setRole(new ParticipantPrincipal(open.participantId(), open.sessionId(), Role.GM), open.sessionId(),
+                second.participantId(), Role.GM);
+        for (SessionInfo visited : List.of(campaign, open)) {
+            AppUser root = approvedUser("root");
+            MockHttpServletRequest browser = browserOf(root);
+            switched(browser, visited.sessionId());
+            sessionController.enter(visited.participantId(), true, browser);
+            Memberships.Member visitor = memberships.of(logins.all(browser), root.getId(), visited.participantId());
+
+            assertThat(sessionController.logins(browser)).singleElement().satisfies(row -> {
+                assertThat(row.mayArchive()).isFalse();
+                assertThat(row.mayLeave()).isFalse();
+                assertThat(row.mayDelete()).isFalse();
+            });
+            assertThatThrownBy(() -> members.archive(visitor, true))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+            assertThatThrownBy(() -> deletion.delete(visitor))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+        MockHttpServletRequest browser = browserOf(approvedUser("root"));
+        switched(browser, open.sessionId());
+        assertThatThrownBy(() -> members.leave(memberships.of(logins.all(browser), null, open.participantId()),
+                _ -> {
+                })).satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(participants.findById(open.participantId())).isPresent();
     }
 
     @Test

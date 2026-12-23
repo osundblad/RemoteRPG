@@ -585,6 +585,7 @@ Environment variables used by the app:
 | `RRPG_JOIN_MAXFAILURESKNOWNTOTAL`          | `300`                                        | Wrong join codes the whole server takes per window from guests with a campaign login, which the others' do not stop |
 | `RRPG_JOIN_SHARED_ADDRESSES`               | (empty; Compose: `192.168.65.1`)             | Addresses of many people, not counted on their own: behind Docker Desktop on a Mac every player arrives from its gateway, and behind a router's NAT loopback every player at home from the router (e.g. `192.168.1.1`) |
 | `RRPG_JOIN_WINDOW`                         | `10m`                                        | That window                                            |
+| `RRPG_LEAVE_MAXPERHOUR`                    | `20`                                         | How many may leave one campaign within an hour          |
 | `RRPG_MAXBODY`                            | `6MB`                                        | Largest request body other than a file upload (JSON)   |
 | `RRPG_MAXOPENBODY`                         | `16KB`                                       | Largest request body of the routes open to anybody (signing in, creating and joining a campaign) |
 | `RRPG_MAXBUFFERED`                         | `256MB`                                      | Request bodies held in memory at once by changes waiting for their campaign's turn; past it, 503 |

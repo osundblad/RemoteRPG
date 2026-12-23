@@ -61,8 +61,7 @@ public class RequestBodyLimit extends OncePerRequestFilter {
     /** The paths open to anybody besides signing in and invites (see {@link #isOpen}). */
     private static final Set<String> OPEN_PATHS =
             Set.of("/api/sessions", "/api/sessions/join", "/api/sessions/invite", "/api/me/logins",
-                    "/api/me/trash",
-                    "/api/me/schedules", "/api/calendar.ics");
+                    "/api/me/trash", "/api/logout", "/api/me/schedules", "/api/calendar.ics");
     /** Restoring a campaign from the trash, downloading it or deleting it for good, by the place in it; open too. */
     private static final Pattern OPEN_TRASH =
             Pattern.compile("/api/me/logins/[^/]+/campaign/(restore|for-good|trash-export)");

@@ -311,9 +311,8 @@ public class CampaignMembers {
         return memberships.stream().filter(participant -> found.containsKey(participant.getSessionId()))
                 .map(participant -> {
                     GameSession campaign = found.get(participant.getSessionId());
-                    return SessionService.info(campaign, participant).withMay(
-                            Memberships.member(participant, userId).mayDelete(campaign.getOwnerUserId()),
-                            Memberships.mayLeave(campaign, participant, userId));
+                    return withMay(SessionService.info(campaign, participant), campaign, participant,
+                            Memberships.member(participant, userId, false));
                 })
                 .toList();
     }
@@ -336,8 +335,15 @@ public class CampaignMembers {
                 .forEach(gm -> names.putIfAbsent(gm.getSessionId(), gm.getDisplayName()));
         return infos.stream().map(info -> info.withGmName(names.get(info.sessionId())))
                 .map(info -> info.withMay(info.mayDelete(), info.mayLeave()
-                        && !Set.of(info.participantId()).equals(gmsOf.get(info.sessionId()))))
+                        && !Set.of(info.participantId()).equals(gmsOf.get(info.sessionId())), info.mayArchive()))
                 .toList();
+    }
+
+    /** The campaign's row on the home page, with what the member may do with it from there. */
+    private static @NonNull SessionInfo withMay(SessionInfo info, GameSession campaign, Participant participant,
+                                                Memberships.Member member) {
+        return info.withMay(member.mayDelete(campaign.getOwnerUserId()),
+                Memberships.mayLeave(campaign, participant, member), member.own());
     }
 
     /**
@@ -363,9 +369,8 @@ public class CampaignMembers {
                 continue;
             }
             GameSession campaign = campaigns.get(login.sessionId());
-            infos.add(SessionService.info(campaign, participant, login.asPlayer()).withMay(
-                    Memberships.member(participant, userId).mayDelete(campaign.getOwnerUserId()),
-                    Memberships.mayLeave(campaign, participant, userId)));
+            infos.add(withMay(SessionService.info(campaign, participant, login.asPlayer()), campaign, participant,
+                    Memberships.member(participant, userId, login.visiting())));
             listed.add(participant.getId());
         }
         if (userId != null) {
@@ -471,7 +476,8 @@ public class CampaignMembers {
             if (session.isOwnedBy(participant)) {
                 throw Errors.badRequest("The campaign's owner cannot leave it: make another GM its owner first");
             }
-            if (!Memberships.mayLeave(session, participant, member.userId())) {
+            if (!Memberships.mayLeave(session, participant,
+                    Memberships.member(participant, member.userId(), member.visiting()))) {
                 throw Errors.forbidden("Sign in to leave the campaign");
             }
             if (participant.getRole() == Role.GM && participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
@@ -486,13 +492,16 @@ public class CampaignMembers {
 
     /**
      * Moves the campaign out of the way on the member's own home page, or back among their campaigns there. Changes
-     * nothing else, and nobody else is told.
+     * nothing else, and nobody else is told. Only for a place of their own, as leaving it.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void archive(Memberships.Member member, boolean archived) {
         state.inCampaignTurn(member.sessionId(), () -> {
             sessions.require(member.sessionId());
             Participant participant = member(member.sessionId(), member.participantId());
+            if (!Memberships.member(participant, member.userId(), member.visiting()).own()) {
+                throw Errors.forbidden("Sign in to archive the campaign");
+            }
             participant.setArchivedAt(archived ? Instant.now() : null);
             return participant;
         }, _ -> {

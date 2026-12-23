@@ -175,6 +175,22 @@ class OwnCampaignHttpTests {
         assertThat(gm.get(campaignOf(first) + "/deletion").statusCode()).isEqualTo(200);
     }
 
+    /**
+     * A guest who has a shared computer forget them, after the campaign was deleted: the next person there does not come
+     * back as them when it is restored.
+     */
+    @Test
+    void aBrowserForgetsAGuestOfACampaignInTheTrash() throws Exception {
+        player.participant(joined.get("participantId").asString());
+        gm.send("DELETE", campaignOf(first), null);
+
+        assertThat(player.post("/api/logout", "").statusCode()).isEqualTo(200);
+
+        gm.send("POST", campaignOf(first) + "/restore", null);
+        assertThat(namesOf(gm)).contains("Kryptan");
+        assertThat(namesOf(player)).isEmpty();
+    }
+
     /** What the player's board is closed with once {@code change} was answered with 200. */
     private String closeReasonOfTheBoard(Callable<HttpResponse<String>> change) throws Exception {
         CompletableFuture<String> closed = new CompletableFuture<>();

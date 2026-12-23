@@ -39,6 +39,8 @@ export interface SessionInfo {
   mayDelete?: boolean;
   /** Whether the caller may leave the campaign, from the home page's list (missing elsewhere): not its owner. */
   mayLeave?: boolean;
+  /** Whether the caller may archive the campaign, from the home page's list (missing elsewhere): their own place. */
+  mayArchive?: boolean;
   /** Whether the caller moved the campaign out of the way on their home page, which nobody else is told. */
   archived?: boolean;
 }

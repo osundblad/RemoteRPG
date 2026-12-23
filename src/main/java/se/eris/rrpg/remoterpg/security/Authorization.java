@@ -200,6 +200,21 @@ public class Authorization {
     }
 
     /**
+     * Whether a caller who may delete the campaign ({@link #requireMayDelete}) does so as an admin of the server, which
+     * its owner cannot undo, rather than as its owner: {@code user}, the user signed in on this browser, is not
+     * {@code ownerUserId}. An admin's campaign login does not make them the owner, as a superadmin may have switched to
+     * the owner's place; in a campaign nobody owns, one of their own place as a GM does ({@code ownsOrRuns}).
+     */
+    public boolean deletesAsAdmin(Principal principal, Predicate<ParticipantPrincipal> ownsOrRuns,
+                                  Optional<UUID> user, @Nullable UUID ownerUserId) {
+        if (!serverAdmin(principal)) {
+            return false;
+        }
+        return ownerUserId == null ? !Principals.find(principal).map(ownsOrRuns::test).orElse(false)
+                : !user.map(ownerUserId::equals).orElse(false);
+    }
+
+    /**
      * Whether the caller may switch to the campaign or download it from the admin page: a superadmin, or its owner
      * ({@code user}, the user signed in on this browser, is {@code ownerUserId}). A campaign nobody owns is its own
      * GMs' ({@code login}, the caller's campaign login, is one of them); without the gate nobody signs in, so that is

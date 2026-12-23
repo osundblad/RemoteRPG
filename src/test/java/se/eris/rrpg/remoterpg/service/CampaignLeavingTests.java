@@ -130,6 +130,21 @@ class CampaignLeavingTests {
         assertThat(published).isEmpty();
     }
 
+    /** Nor does it move the campaign on their list. */
+    @Test
+    void aUsersListTakesTheirSignIn() {
+        refused(() -> members.archive(member(alice, null), true), HttpStatus.FORBIDDEN, "Sign in");
+
+        assertThat(members.loginsOf(List.of(alice), null)).singleElement()
+                .satisfies(info -> assertThat(info.mayArchive()).isFalse());
+        assertThat(members.loginsOf(List.of(alice), aliceUser)).singleElement().satisfies(info -> {
+            assertThat(info.mayArchive()).isTrue();
+            assertThat(info.archived()).isFalse();
+        });
+        assertThat(members.loginsOf(List.of(guest), null)).singleElement()
+                .satisfies(info -> assertThat(info.mayArchive()).isTrue());
+    }
+
     @Test
     void theListSaysWhoMayLeave() {
         assertThat(members.loginsOf(List.of(owner), ownerUser)).singleElement()

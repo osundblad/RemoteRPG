@@ -193,47 +193,51 @@ export interface EnterGame {
         </div>
         <span class="actions">
           <span class="main">
-            <app-menu
-              class="more"
-              [label]="'More for ' + login.sessionName"
-              icon="more"
-              [title]="moreTitle(login)"
-              [iconOnly]="true"
-            >
-              @if (login.mayDelete) {
-                <button
-                  appMenuItem
-                  title="Everything in the campaign, its pictures too, as one file"
-                  (click)="download(login)"
-                >
-                  <app-icon name="export" [size]="16" /> Download campaign
-                </button>
-              }
-              <button
-                appMenuItem
-                title="For you only: nobody else sees a difference"
-                (click)="archive.emit({ login, archived: !login.archived })"
+            @if (login.mayArchive || login.mayDelete) {
+              <app-menu
+                class="more"
+                [label]="'More for ' + login.sessionName"
+                icon="more"
+                [title]="moreTitle(login)"
+                [iconOnly]="true"
               >
-                @if (login.archived) {
-                  <app-icon name="revert" [size]="16" /> Move back to your campaigns
-                } @else {
-                  <app-icon name="archive" [size]="16" /> Archive campaign
+                @if (login.mayDelete) {
+                  <button
+                    appMenuItem
+                    title="Everything in the campaign, its pictures too, as one file"
+                    (click)="download(login)"
+                  >
+                    <app-icon name="export" [size]="16" /> Download campaign
+                  </button>
                 }
-              </button>
-              @if (login.mayLeave || login.mayDelete) {
-                <div role="separator"></div>
-              }
-              @if (login.mayLeave) {
-                <button appMenuItem (click)="leave.emit(login)">
-                  <app-icon name="leave" [size]="16" /> Leave campaign...
-                </button>
-              }
-              @if (login.mayDelete) {
-                <button appMenuItem (click)="delete.emit(login)">
-                  <app-icon name="trash" [size]="16" /> Delete campaign...
-                </button>
-              }
-            </app-menu>
+                @if (login.mayArchive) {
+                  <button
+                    appMenuItem
+                    title="For you only: nobody else sees a difference"
+                    (click)="archive.emit({ login, archived: !login.archived })"
+                  >
+                    @if (login.archived) {
+                      <app-icon name="revert" [size]="16" /> Move back to your campaigns
+                    } @else {
+                      <app-icon name="archive" [size]="16" /> Archive campaign
+                    }
+                  </button>
+                }
+                @if (login.mayLeave || login.mayDelete) {
+                  <div role="separator"></div>
+                }
+                @if (login.mayLeave) {
+                  <button appMenuItem (click)="leave.emit(login)">
+                    <app-icon name="leave" [size]="16" /> Leave campaign...
+                  </button>
+                }
+                @if (login.mayDelete) {
+                  <button appMenuItem (click)="delete.emit(login)">
+                    <app-icon name="trash" [size]="16" /> Delete campaign...
+                  </button>
+                }
+              </app-menu>
+            }
             <button
               type="button"
               class="primary enter"

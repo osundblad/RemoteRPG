@@ -209,19 +209,21 @@ public class SessionController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not your campaign"));
         // The role is checked again on every request; asPlayer makes a GM act as a player (see AccessControl.md).
         ParticipantPrincipal principal = new ParticipantPrincipal(known.participantId(), known.sessionId(),
-                known.role(), asPlayer);
+                known.role(), asPlayer, known.visiting());
         SessionInfo info = sessions.me(principal);
         login.login(principal, request, letInWith);
         return info;
     }
 
-    /** Logs the tab's campaign login out; the browser's other campaigns stay logged in. */
+    /**
+     * Logs the tab's campaign login out; the browser's other campaigns stay logged in. One that lets the browser in
+     * nowhere now goes too, as it could again: to a campaign in the trash, which may be restored.
+     */
     @PostMapping("/logout")
-    public void logout(ParticipantPrincipal actor, HttpServletRequest request) {
-        UUID participantId = actor.participantId();
-        login.logout(participantId, request);
+    public void logout(Optional<ParticipantPrincipal> actor, HttpServletRequest request) {
+        login.named(request).ifPresent(participantId -> login.logout(participantId, request));
         // The tab's connection ends with its login; the participant's other devices reconnect by themselves
-        sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
+        actor.ifPresent(working -> sockets.close(working.participantId(), ParticipantSockets.ROLE_CHANGED));
     }
 
     /**

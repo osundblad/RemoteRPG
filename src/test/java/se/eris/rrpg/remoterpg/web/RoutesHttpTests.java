@@ -283,6 +283,7 @@ class RoutesHttpTests {
             "GET /api/me/logins",
             "GET /api/me/schedules",
             "GET /api/me/trash",
+            "POST /api/logout",
             "POST /api/me/logins/{participantId}/campaign/restore",
             "DELETE /api/me/logins/{participantId}/campaign/for-good",
             "GET /api/me/logins/{participantId}/campaign/trash-export",

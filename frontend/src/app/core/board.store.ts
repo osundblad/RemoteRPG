@@ -407,7 +407,9 @@ export class BoardStore {
     try {
       await firstValueFrom(this.authApi.logout());
     } catch {
-      // The local state is already cleared; the server session simply expires.
+      this.notices.error(
+        'This computer may still remember you here. Enter the campaign and choose Forget me again.',
+      );
     }
     setTabParticipant(null);
   }

@@ -1256,6 +1256,7 @@ describe('HomePage games of this browser', () => {
       participantId,
       displayName: 'Olle',
       role,
+      mayArchive: true,
     }) as SessionInfo;
   const open = { loginRequired: false, canHost: true, email: null };
 

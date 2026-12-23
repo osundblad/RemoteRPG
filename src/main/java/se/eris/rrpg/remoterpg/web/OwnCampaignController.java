@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.CampaignDeletionPreview;
+import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
@@ -19,17 +20,23 @@ import se.eris.rrpg.remoterpg.service.CampaignDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.Memberships;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 /**
  * What somebody does with a whole campaign from its row on the home page, without entering it: its owner downloads,
- * deletes and restores it, any other member leaves it, and anyone archives it for themselves. The home page is in no campaign, so the campaign is named by the caller's place in it, one the
- * browser is logged in to or one of the signed-in user's (404 for any other), as its planned sessions are
- * ({@link ScheduleController}).
+ * deletes and restores it, any other member leaves it, and anyone archives it for themselves. The home page is in no
+ * campaign, so the campaign is named by the caller's place in it, one the browser is logged in to or one of the
+ * signed-in user's (404 for any other), as its planned sessions are ({@link ScheduleController}).
+ * <p>
+ * As the path does not name the campaign, {@link CampaignOrderFilter} takes no turn for these: each change takes it here
+ * and is checked again once it has it ({@link #inTurn}).
  */
 @RestController
 @RequestMapping("/api/me/logins/{participantId}/campaign")
@@ -45,11 +52,18 @@ public class OwnCampaignController {
     private final CampaignTrash trash;
     private final CampaignMembers members;
     private final BoardEventPublisher publisher;
+    private final LeaveThrottle leaving;
+    private final CampaignOrder order;
+    private final LetIn letIn;
 
     public OwnCampaignController(SessionLogin login, UserAccess users, Memberships memberships,
                                  CampaignDeletion deletion, ArchiveService archives, ExportDownloads exports,
                                  ParticipantSockets sockets, CampaignTrash trash, CampaignMembers members,
-                                 BoardEventPublisher publisher) {
+                                 BoardEventPublisher publisher, LeaveThrottle leaving, CampaignOrder order,
+                                 LetIn letIn) {
+        this.leaving = leaving;
+        this.order = order;
+        this.letIn = letIn;
         this.trash = trash;
         this.members = members;
         this.publisher = publisher;
@@ -74,8 +88,8 @@ public class OwnCampaignController {
      */
     @DeleteMapping
     public void delete(@PathVariable UUID participantId, HttpServletRequest request) {
-        deletion.delete(member(participantId, request))
-                .forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED));
+        inTurn(participantId, request, this::member, member -> deletion.delete(member)
+                .forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED)));
     }
 
     /** Downloads the campaign as a ZIP archive, as {@link AdminSessionController} does. */
@@ -92,7 +106,7 @@ public class OwnCampaignController {
     /** Restores the campaign from the trash, with everything and everybody in it. */
     @PostMapping("/restore")
     public void restore(@PathVariable UUID participantId, HttpServletRequest request) {
-        trash.restore(memberInTrash(participantId, request));
+        inTurn(participantId, request, this::memberInTrash, trash::restore);
     }
 
     /** Downloads the campaign from the trash, before it is deleted for good. */
@@ -108,35 +122,57 @@ public class OwnCampaignController {
     /** Deletes the campaign, in the trash already, for good with everything in it. */
     @DeleteMapping("/for-good")
     public void deleteForGood(@PathVariable UUID participantId, HttpServletRequest request) {
-        trash.deleteForGood(memberInTrash(participantId, request));
+        inTurn(participantId, request, this::memberInTrash, trash::deleteForGood);
         login.logout(participantId, request);
     }
 
     /** Moves the campaign out of the way on the caller's own home page ({@code archived}), or back; for any member. */
     @PutMapping("/archived")
     public void archive(@PathVariable UUID participantId, @RequestParam boolean archived, HttpServletRequest request) {
-        members.archive(member(participantId, request), archived);
+        inTurn(participantId, request, this::member, member -> members.archive(member, archived));
     }
 
     /**
      * Leaves the campaign, for any member but its owner (see {@link CampaignMembers#leave}): the others are told, the
-     * caller's connections closed, and this browser logged out of it.
+     * caller's connections closed, and this browser logged out of it. Refused with 429 when many have left it lately
+     * ({@link LeaveThrottle}).
      */
     @PostMapping("/leave")
     public void leave(@PathVariable UUID participantId, HttpServletRequest request) {
-        Memberships.Member member = member(participantId, request);
-        try {
-            members.leave(member, publisher.to(member.sessionId()));
-        } catch (ResponseStatusException refused) {
-            throw refused;
-        } catch (RuntimeException e) {
-            // Closed even if announcing it failed: they have left, and an open connection would go on (one that has
-            // not left is let in again)
+        inTurn(participantId, request, this::member, member -> {
+            leaving.require(member.sessionId());
+            try {
+                members.leave(member, publisher.to(member.sessionId()));
+            } catch (ResponseStatusException refused) {
+                throw refused;
+            } catch (RuntimeException e) {
+                // Closed even if announcing it failed: they have left, and an open connection would go on (one that has
+                // not left is let in again)
+                sockets.close(participantId, ParticipantSockets.LEFT);
+                throw e;
+            }
+            leaving.left(member.sessionId());
             sockets.close(participantId, ParticipantSockets.LEFT);
-            throw e;
-        }
-        sockets.close(participantId, ParticipantSockets.LEFT);
+        });
         login.logout(participantId, request);
+    }
+
+    /**
+     * Makes the change in the campaign's turn, once the request is found to count still: it may have waited for the turn
+     * while its sender was blocked, signed out or lost the place. {@code find} gives the caller's place, before the turn
+     * (which campaign it is) and again in it.
+     */
+    private void inTurn(UUID participantId, HttpServletRequest request,
+                        BiFunction<UUID, HttpServletRequest, Memberships.Member> find,
+                        Consumer<Memberships.Member> change) {
+        UUID sessionId = find.apply(participantId, request).sessionId();
+        order.lock(sessionId);
+        try {
+            letIn.require(request);
+            change.accept(find.apply(participantId, request));
+        } finally {
+            order.unlock(sessionId);
+        }
     }
 
     private Memberships.Member memberInTrash(UUID participantId, HttpServletRequest request) {
