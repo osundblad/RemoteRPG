@@ -406,7 +406,8 @@ campaign and user with the backup's, so whatever changed since the backup was ma
 ```
 
 It first restores the backup into a database of its own, `remoterpg_restore`, while the app keeps running, so a damaged
-file changes nothing. It shows that database next to the live one (schema version, campaigns, users) and asks you to
+file changes nothing. The backup's SQL runs as a role that may only make tables in that database, and a backup that
+holds more than RemoteRPG's tables (a function, a trigger, a view) is refused. It shows that database next to the live one (schema version, campaigns, users) and asks you to
 type `restore`. Only then does it stop the app and the backup service, swap the two databases by renaming them, and
 start both again, which takes about a minute. As it starts, the app migrates an older backup to its own schema version,
 and players' pages reconnect. A backup made by a newer RemoteRPG than the one running is refused: deploy that version

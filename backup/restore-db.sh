@@ -8,6 +8,11 @@
 # restore is undone by swapping that one back. The swap needs the app stopped (restore.sh does that); when it starts
 # again, the app migrates the restored database to its own schema version.
 #
+# The backup may come from another computer (./stage-refresh.sh), so its SQL runs as a role of its own that may only
+# make tables in that one database, and the database is looked through before anything reads it as the superuser the app
+# and this script are: it may hold the tables, indexes and sequences RemoteRPG has, and nothing that runs code. What it
+# makes Postgres or this script say reaches the terminal as plain printable text only.
+#
 #   restore-db.sh list              the backups in the folders, and the databases kept by earlier restores
 #   restore-db.sh find <backup>     the path of a backup: a file name, local/<name>, google-drive/<name>, or newest
 #   restore-db.sh load <file>       restores the backup file into <live>_restore, replacing one left from before
@@ -17,11 +22,17 @@ set -eu
 
 LIVE="${PGDATABASE:?set PGDATABASE}"
 STAGING="${LIVE}_restore"
+RESTORER="${LIVE}_restorer"
 FOLDERS="/backups/local /backups/google-drive"
 
 die() {
     echo "$*" >&2
     exit 1
+}
+
+# Plain printable text only, so that nothing in it is a command to the terminal.
+plain() {
+    LC_ALL=C tr -cd ' -~\n'
 }
 
 case "$LIVE" in *[!a-z0-9_]*) die "Unexpected database name: $LIVE" ;; esac
@@ -46,9 +57,45 @@ table() {
 # The schema version Flyway last brought the database to, or nothing when it has none.
 version() {
     if [ -n "$(table "$1" flyway_schema_history)" ]; then
-        echo "select version from flyway_schema_history where success and version is not null
-              order by installed_rank desc limit 1;" | q "$1"
+        found=$(echo "select version from flyway_schema_history where success and version is not null
+                      order by installed_rank desc limit 1;" | q "$1")
+        case "$found" in *[!0-9.]*) die "$1 has a schema version that is not a number" ;; esac
+        echo "$found"
     fi
+}
+
+# What the database holds that RemoteRPG's has not and that could run code when somebody reads or writes it, or nothing:
+# anything but tables, their indexes and sequences, and any function but these in a default, a check or an index. A
+# migration that brings something new adds it here (RestoreDbScriptTests restores the newest schema). Asks Postgres's own
+# catalog only, never the database's tables.
+foreign_to_us() {
+    q "$1" <<'SQL'
+set search_path = pg_catalog;
+with expressions(tree) as (
+    select adbin::text from pg_attrdef
+    union all select conbin::text from pg_constraint where conbin is not null
+    union all select indexprs::text from pg_index where indexprs is not null
+    union all select indpred::text from pg_index where indpred is not null
+), found(what) as (
+    select 'views or the like' from pg_class where oid >= 16384 and relkind not in ('r', 'i', 'S', 't')
+    union all select 'functions' from pg_proc where oid >= 16384
+    union all select 'triggers' from pg_trigger where not tgisinternal
+    union all select 'event triggers' from pg_event_trigger
+    union all select 'rules' from pg_rewrite where oid >= 16384
+    union all select 'policies' from pg_policy
+    union all select 'operators' from pg_operator where oid >= 16384
+    union all select 'casts' from pg_cast where oid >= 16384
+    union all select 'types' from pg_type where oid >= 16384 and typtype <> 'c' and typcategory <> 'A'
+    union all select 'extensions' from pg_extension where oid >= 16384
+    union all select 'statistics' from pg_statistic_ext
+    union all select 'functions in defaults, checks or indexes'
+        from expressions, regexp_matches(tree, ':funcid (\d+)', 'g') as called
+        where not exists (select 1 from pg_proc where pg_proc.oid = called[1]::oid and proname in ('nextval', 'now',
+            'gen_random_uuid', 'lower', 'upper', 'length', 'varchar', 'text', 'int4', 'int8', 'float8', 'numeric',
+            'timestamp', 'timestamptz'))
+)
+select string_agg(distinct what, ', ') from found;
+SQL
 }
 
 # The rows of a table, 0 when the database has no such table.
@@ -107,12 +154,32 @@ find_backup() {
 
 load() {
     if [ ! -r "$1" ]; then die "Cannot read $1"; fi
-    echo "drop database if exists $STAGING with (force); create database $STAGING;" | q postgres
-    # One transaction, so a damaged file leaves nothing half restored behind
-    if ! pg_restore -d "$STAGING" --no-owner --single-transaction --exit-on-error "$1"; then
-        echo "drop database if exists $STAGING;" | q postgres
+    # A password for this once: the database asks for one from another container
+    password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+    if [ "${#password}" != 48 ]; then die "No random password to restore with"; fi
+    discard
+    echo "create role $RESTORER login nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls
+              password '$password';
+          create database $STAGING;" | q postgres
+    # Not the database's owner, who could change its settings: the role makes its tables in it, and no more
+    echo "grant create on schema public to $RESTORER;" | q "$STAGING"
+    # Signed in as the role, not "set role", which the backup's SQL could undo. One transaction, so a damaged file
+    # leaves nothing half restored behind.
+    if ! PGUSER="$RESTORER" PGPASSWORD="$password" pg_restore -d "$STAGING" --no-owner --no-acl --single-transaction \
+            --exit-on-error "$1"; then
+        discard
         die "The backup could not be restored, so nothing changed"
     fi
+    if ! foreign=$(foreign_to_us "$STAGING") || [ -n "$foreign" ]; then
+        discard
+        die "The backup holds what no RemoteRPG backup has (${foreign:-unknown}), so nothing changed"
+    fi
+    echo "reassign owned by $RESTORER to current_user; drop owned by $RESTORER; drop role $RESTORER;" | q "$STAGING"
+}
+
+# Removes the database a backup was restored into and the role that did it, as far as they are there.
+discard() {
+    echo "drop database if exists $STAGING with (force); drop role if exists $RESTORER;" | q postgres
 }
 
 # Only the database a backup was just restored into, or one kept by an earlier restore, is swapped in.
@@ -123,6 +190,12 @@ candidate() {
         *) die "Not a database to restore: $1 (give $STAGING, or one of the ${LIVE}_before_ ones ./restore.sh lists)" ;;
     esac
     if ! exists "$1"; then die "There is no database $1 (./restore.sh lists them)"; fi
+    # The role goes last, once what it restored was looked through
+    if [ "$1" = "$STAGING" ] && [ "$(echo "select 1 from pg_roles where rolname = '$RESTORER';" | q postgres)" = 1 ]; then
+        die "The restore into $1 was cut short: restore the backup again"
+    fi
+    foreign=$(foreign_to_us "$1")
+    if [ -n "$foreign" ]; then die "$1 holds what no RemoteRPG database has ($foreign)"; fi
     if [ -z "$(table "$1" flyway_schema_history)" ]; then die "$1 holds no RemoteRPG data (it has no schema version)"; fi
 }
 
@@ -204,11 +277,18 @@ SQL
     if exists "$kept"; then echo "$kept"; fi
 }
 
-case "${1:-}" in
-    list) list ;;
-    find) find_backup "${2:?give a backup}" ;;
-    load) load "${2:?give a file}" ;;
-    check) check "${2:?give a database}" ;;
-    swap) swap "${2:?give a database}" ;;
-    *) die "Usage: restore-db.sh list | find <backup> | load <file> | check <database> | swap <database>" ;;
-esac
+run() {
+    case "${1:-}" in
+        list) list | plain ;;
+        find) find_backup "${2:?give a backup}" ;;
+        load) load "${2:?give a file}" ;;
+        check) check "${2:?give a database}" ;;
+        swap) swap "${2:?give a database}" ;;
+        *) die "Usage: restore-db.sh list | find <backup> | load <file> | check <database> | swap <database>" ;;
+    esac
+}
+
+# Errors quote the backup's SQL and names: they go through plain, everything else straight on. With pipefail, the exit
+# status is that of run.
+set -o pipefail
+{ run "$@" 2>&1 >&3 | plain >&2; } 3>&1

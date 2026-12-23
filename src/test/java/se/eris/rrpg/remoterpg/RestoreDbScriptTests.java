@@ -157,6 +157,98 @@ class RestoreDbScriptTests {
         assertThat(users("remoterpg")).containsExactly("Ann");
     }
 
+    @Test
+    void theRestoredTablesAreTheAppsOwn_andTheRoleThatMadeThemIsGone() throws Exception {
+        backupWith();
+
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+
+        assertThat(values("remoterpg_restore", "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public'"))
+                .containsExactly(postgres.getUsername());
+        assertThat(users("remoterpg_restore")).containsExactly("Ann");
+        assertThat(roles()).isEmpty();
+    }
+
+    /** The extra SQL goes into the backup, which then holds more than RemoteRPG's tables. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "CREATE FUNCTION extra() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+            "CREATE VIEW extra AS SELECT 1 AS one",
+            "CREATE MATERIALIZED VIEW extra AS SELECT 1 AS one",
+            "CREATE RULE extra AS ON INSERT TO app_user DO ALSO SELECT 1",
+            "CREATE DOMAIN extra AS int CHECK (VALUE > 0)",
+            "CREATE TYPE extra AS ENUM ('one')",
+            "CREATE TABLE extra (one text DEFAULT current_setting('port'))",
+            "CREATE TABLE extra (one text CHECK (current_setting(one) <> ''))",
+            "CREATE INDEX extra ON app_user (md5(display_name))",
+            "CREATE POLICY extra ON app_user USING (true)",
+            "CREATE STATISTICS extra ON status, email FROM app_user"})
+    void aBackupWithMoreThanTablesIsRefused(String extra) throws Exception {
+        backupWith(extra);
+
+        ExecResult load = script("load", BACKUP);
+
+        assertThat(load.getExitCode()).isNotZero();
+        assertThat(load.getStderr()).contains("holds what no RemoteRPG backup has");
+        assertThat(databases()).containsExactly("remoterpg");
+        assertThat(roles()).isEmpty();
+    }
+
+    /** What needs more rights than making tables: it fails as it is restored, and nothing of it stays. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "CREATE EXTENSION file_fdw",
+            "CREATE SCHEMA extra",
+            "CREATE FUNCTION extra() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END';"
+                    + " CREATE EVENT TRIGGER extra ON ddl_command_end EXECUTE FUNCTION extra()"})
+    void aBackupIsRestoredWithoutTheRightsOfTheApp(String extra) throws Exception {
+        backupWith(extra);
+
+        ExecResult load = script("load", BACKUP);
+
+        assertThat(load.getExitCode()).isNotZero();
+        assertThat(load.getStderr()).contains("permission denied", "could not be restored, so nothing changed");
+        assertThat(databases()).containsExactly("remoterpg");
+        assertThat(roles()).isEmpty();
+    }
+
+    @Test
+    void whatABackupSaysIsPrintedAsPlainText() throws Exception {
+        backupWith("INSERT INTO flyway_schema_history (installed_rank, version, description, type, script, installed_by,"
+                + " execution_time, success) VALUES (99999, E'\\033]0;title\\0071', 'x', 'SQL', 'x', 'x', 1, true)");
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+
+        ExecResult check = script("check", "remoterpg_restore");
+
+        assertThat(check.getExitCode()).isNotZero();
+        assertThat(check.getStderr()).contains("schema version that is not a number");
+        assertThat(check.getStdout() + check.getStderr()).matches("[ -~\\n]*");
+
+        backupWith("CREATE TABLE \"extra\033[2J\" (one xml)", "CREATE SCHEMA \"extra\033[2J\"");
+
+        ExecResult load = script("load", BACKUP);
+
+        assertThat(load.getExitCode()).isNotZero();
+        assertThat(load.getStderr()).contains("extra[2J").matches("[ -~\\n]*");
+    }
+
+    /** Stopped after the backup was restored and before it was looked through. */
+    @Test
+    void aRestoreCutShortIsNotSwappedIn_andTheNextOneStartsAnew() throws Exception {
+        backupWith();
+        migrated("remoterpg_restore", "latest");
+        execute("postgres", "CREATE ROLE remoterpg_restorer");
+        execute("remoterpg_restore", "ALTER TABLE app_user OWNER TO remoterpg_restorer");
+
+        ExecResult swap = script("swap", "remoterpg_restore");
+
+        assertThat(swap.getExitCode()).isNotZero();
+        assertThat(swap.getStderr()).contains("was cut short");
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+        assertThat(script("check", "remoterpg_restore").getExitCode()).isZero();
+        assertThat(roles()).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"remoterpg", "postgres", "template1", "other", "remoterpg_before_X",
             "remoterpg_before_1;drop", "remoterpg_before_20990101_000000"})
@@ -255,8 +347,24 @@ class RestoreDbScriptTests {
         return find.getStdout().strip();
     }
 
+    /** Over the network with a password, as from the backup service's container. */
     private static ExecResult script(String... args) throws Exception {
-        return postgres.execInContainer(Stream.concat(Stream.of("sh", SCRIPT), Stream.of(args)).toArray(String[]::new));
+        return postgres.execInContainer(Stream.concat(Stream.of("sh", "-c",
+                "PGHOST=$(hostname -i) PGPASSWORD=" + postgres.getPassword() + " exec sh " + SCRIPT + " \"$@\"", "sh"),
+                Stream.of(args)).toArray(String[]::new));
+    }
+
+    /** A backup of a database at the newest schema with Ann, changed by the statements before it is made. */
+    private static void backupWith(String... statements) throws Exception {
+        migrated("remoterpg", "latest");
+        execute("remoterpg", insertLatestUser("Ann"));
+        execute("remoterpg", statements);
+        inContainer("pg_dump", "-Fc", "-f", BACKUP);
+        migrated("remoterpg", "latest");
+    }
+
+    private static List<String> roles() throws SQLException {
+        return values("postgres", "SELECT rolname FROM pg_roles WHERE rolname LIKE 'remoterpg%'");
     }
 
     private static void inContainer(String... command) throws Exception {
