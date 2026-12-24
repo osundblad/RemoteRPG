@@ -17,13 +17,14 @@ import { ColorPicker } from '../color-picker';
 import { namesText } from '../pc-arrival';
 import { ConfirmDialog } from '../confirm-dialog';
 import { brightness } from '../color';
-import { DEFAULT_AMBIENT_SIGHT } from '../dark-sight';
 import { InfoTip } from '../../ui/info-tip';
 import { checkedOf } from '../../ui/dom-events';
 import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
 
 /** What a dark map looks like where nothing lights it, until the GM chooses (as the server's default). */
 const DEFAULT_AMBIENT_LIGHT = '#1c1e2c';
+/** How bright it must be for the PCs to see without lights, in percent, until the GM chooses (the same). */
+const DEFAULT_AMBIENT_SIGHT = 25;
 /** Pitch dark, a cave, night, moonlight, dusk and a dim room. */
 const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '#8c8478'];
 

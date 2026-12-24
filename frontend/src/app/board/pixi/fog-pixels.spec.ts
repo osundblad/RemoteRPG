@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FogMask } from '../fog-mask';
-import { fogAlphas, visibleAlphas } from './fog-pixels';
+import { cellAlphas, fogAlphas } from './fog-pixels';
 
 /** 4 x 2 cells; visible: (1,0) and (3,1); explored: the whole top row plus (3,1). */
 const fog = {
@@ -24,8 +24,9 @@ describe('fogAlphas', () => {
   });
 });
 
-describe('visibleAlphas', () => {
-  it('is opaque where the PCs see, and clear elsewhere', () => {
-    expect([...visibleAlphas(fog, mask)]).toEqual([0, 255, 0, 0, 0, 0, 0, 255]);
+describe('cellAlphas', () => {
+  it('is opaque at the cells set, and clear elsewhere', () => {
+    expect([...cellAlphas(fog.visible, 8)]).toEqual([0, 255, 0, 0, 0, 0, 0, 255]);
+    expect([...cellAlphas('', 2)]).toEqual([0, 0]);
   });
 });

@@ -40,6 +40,9 @@ export class GlowPictures {
 
   /** The picture of the cells the lamp lights; null without a canvas. One at a time, as all may not fit in memory. */
   of(glow: Glow): Placed | null {
+    if (!glow.cells) {
+      return null; // from a server gone back to an older version, until this tab is loaded again
+    }
     const key = [glow.left, glow.top, glow.cellSize, glow.cols, glow.rows, glow.cells].join();
     const kept = this.kept.get(key);
     if (kept !== undefined) {

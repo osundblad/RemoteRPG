@@ -104,17 +104,17 @@ public class FogService {
      * The bitmaps of a map's fog state, as they are when a change of it takes the campaign's turn; also as kept for
      * the undo of a picture change (see {@link #kept}).
      */
-    record Bitmaps(byte[] visible, byte[] explored, byte[] seenWalls) {
+    record Bitmaps(byte[] visible, byte[] explored, byte @Nullable [] dim, byte[] seenWalls) {
 
         /** Whether every bitmap holds what the other's does. */
         boolean sameAs(Bitmaps other) {
             return Arrays.equals(visible, other.visible) && Arrays.equals(explored, other.explored)
-                    && Arrays.equals(seenWalls, other.seenWalls);
+                    && Arrays.equals(dim, other.dim) && Arrays.equals(seenWalls, other.seenWalls);
         }
 
         /** About how much memory the bitmaps take, in bytes. */
         long size() {
-            return length(visible) + length(explored) + length(seenWalls);
+            return length(visible) + length(explored) + length(dim) + length(seenWalls);
         }
 
         private static long length(byte @Nullable [] bitmap) {
@@ -123,7 +123,7 @@ public class FogService {
 
         /** A copy, so that what is kept stays as it is whatever happens to the fog state it came from. */
         @NonNull Bitmaps copy() {
-            return new Bitmaps(clone(visible), clone(explored), clone(seenWalls));
+            return new Bitmaps(clone(visible), clone(explored), clone(dim), clone(seenWalls));
         }
 
         private static byte @Nullable [] clone(byte @Nullable [] bitmap) {
@@ -520,10 +520,10 @@ public class FogService {
         int width = map.getWorldWidth();
         int height = map.getWorldHeight();
         FogGrid nothingInView = FogGrid.empty(originX, originY, width, height);
-        write(map.getId(), new Bitmaps(nothingInView.toBytes(), kept.explored(), kept.seenWalls()));
+        write(map.getId(), new Bitmaps(nothingInView.toBytes(), kept.explored(), null, kept.seenWalls()));
         if (map.isFogEnabled()) {
             publish(map, before, new FogContext(true, nothingInView,
-                    FogGrid.fromBytes(originX, originY, width, height, kept.explored()),
+                    FogGrid.fromBytes(originX, originY, width, height, kept.explored()), null,
                     SeenWalls.fromBytes(kept.seenWalls()), map.getGridShape()), null);
         }
     }
@@ -587,11 +587,14 @@ public class FogService {
                 .movedTo(originX, originY, width, height);
         FogGrid explored = FogGrid.fromBytes(oldOriginX, oldOriginY, oldWidth, oldHeight, state.explored())
                 .movedTo(originX, originY, width, height);
-        write(id, new Bitmaps(visible.toBytes(), explored.toBytes(), state.seenWalls()));
+        FogGrid dim = state.dim() == null ? null
+                : FogGrid.fromBytes(oldOriginX, oldOriginY, oldWidth, oldHeight, state.dim())
+                        .movedTo(originX, originY, width, height);
+        write(id, new Bitmaps(visible.toBytes(), explored.toBytes(), bytes(dim), state.seenWalls()));
         if (!map.isFogEnabled()) {
             return;
         }
-        FogContext after = new FogContext(true, visible, explored, SeenWalls.fromBytes(state.seenWalls()),
+        FogContext after = new FogContext(true, visible, explored, dim, SeenWalls.fromBytes(state.seenWalls()),
                 map.getGridShape());
         publish(map, before, after, null);
     }
@@ -621,6 +624,7 @@ public class FogService {
         FogGrid explored = state == null ? FogGrid.empty(originX, originY, width, height)
                 : FogGrid.fromBytes(originX, originY, width, height, state.explored());
         FogGrid visible = FogGrid.empty(originX, originY, width, height);
+        FogGrid dim = map.isDark() ? visible.emptied() : null;
         SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.seenWalls());
 
         // The board is read once, for the calculation and for what the players gain or lose by it.
@@ -638,7 +642,7 @@ public class FogService {
         List<Lamp> lamps = map.isDark() ? lamps(board.objects(), board.tokens()) : null;
         // The PCs that stand where they stood, and the lamps, see and light what they did: kept with the walls.
         FogCalculator.Memo memo = caches.walls().committedFogMemo(sessionId, id);
-        FogCalculator.see(board.walls(), board.objects(), eyes, lamps, visible, seenWalls, memo);
+        FogCalculator.see(board.walls(), board.objects(), eyes, lamps, visible, dim, seenWalls, memo);
         explored.or(visible);
         long[] took = FogCalculator.explore(board.walls(), board.objects(),
                 ways.stream().map(way -> walk(map, board, way)).toList(), lamps, explored, seenWalls, MOST_EXPLORING,
@@ -647,13 +651,13 @@ public class FogService {
             passed.took(ways.get(i), took[i]);
         }
 
-        Bitmaps now = new Bitmaps(visible.toBytes(), explored.toBytes(), seenWalls.toBytes());
+        Bitmaps now = new Bitmaps(visible.toBytes(), explored.toBytes(), bytes(dim), seenWalls.toBytes());
         if (state != null && skipUnchanged && before.enabled() && state.sameAs(now)) {
             return;
         }
         write(id, now);
 
-        FogContext after = new FogContext(true, visible, explored, seenWalls, map.getGridShape());
+        FogContext after = new FogContext(true, visible, explored, dim, seenWalls, map.getGridShape());
         publish(map, before, after, board);
     }
 
@@ -706,11 +710,13 @@ public class FogService {
         List<MapObjectDto> mapObjects = caches.objects().onMap(sessionId, mapId);
         GameMap map = maps.findById(mapId).orElse(null);
         boolean dark = map != null && map.isDark();
+        FogGrid dim = !dark ? null : base.dim() == null ? visible.copy() : base.dim().copy();
         FogCalculator.see(caches.walls().onMap(sessionId, mapId), mapObjects,
                 List.of(new FogCalculator.Eye(x, y, radius, dark ? map.ambientVision(radius) : 0)),
-                dark ? lamps(mapObjects, tokenCache.onMap(sessionId, mapId)) : null, visible, seenWalls);
+                dark ? lamps(mapObjects, tokenCache.onMap(sessionId, mapId)) : null, visible, dim, seenWalls,
+                new FogCalculator.Memo());
         explored.or(visible);
-        return new FogContext(true, visible, explored, seenWalls, base.shape());
+        return new FogContext(true, visible, explored, dim, seenWalls, base.shape());
     }
 
     /** The lights that are lit on a map: the objects that shine and the lights tokens carry. */
@@ -855,18 +861,23 @@ public class FogService {
         int height = map.getWorldHeight();
         if (fog == null) {
             return new FogContext(true, FogGrid.empty(x, y, width, height), FogGrid.empty(x, y, width, height),
-                    SeenWalls.none(), map.getGridShape());
+                    null, SeenWalls.none(), map.getGridShape());
         }
         FogStateRow row = (FogStateRow) fog.row();
         return new FogContext(true, FogGrid.fromBytes(x, y, width, height, row.visible()),
-                FogGrid.fromBytes(x, y, width, height, row.explored()), SeenWalls.fromBytes(row.seenWalls()),
-                map.getGridShape());
+                FogGrid.fromBytes(x, y, width, height, row.explored()),
+                row.dim() == null ? null : FogGrid.fromBytes(x, y, width, height, row.dim()),
+                SeenWalls.fromBytes(row.seenWalls()), map.getGridShape());
+    }
+
+    private static byte @Nullable [] bytes(@Nullable FogGrid grid) {
+        return grid == null ? null : grid.toBytes();
     }
 
     /** The bitmaps of the map's fog state, as this transaction has them; null when there are none. */
     private @Nullable Bitmaps stored(UUID mapId) {
         return states.findById(mapId)
-                .map(s -> new Bitmaps(s.getVisible(), s.getExplored(), s.getSeenWalls()))
+                .map(s -> new Bitmaps(s.getVisible(), s.getExplored(), s.getDim(), s.getSeenWalls()))
                 .orElse(null);
     }
 
@@ -874,11 +885,12 @@ public class FogService {
     private void write(UUID mapId, Bitmaps now) {
         FogState fog = states.findById(mapId).orElse(null);
         if (fog == null) {
-            states.save(new FogState(mapId, now.visible(), now.explored(), now.seenWalls()));
+            states.save(new FogState(mapId, now.visible(), now.explored(), now.dim(), now.seenWalls()));
             return;
         }
         fog.setVisible(now.visible());
         fog.setExplored(now.explored());
+        fog.setDim(now.dim());
         fog.setSeenWalls(now.seenWalls());
         fog.setUpdatedAt(Instant.now());
     }

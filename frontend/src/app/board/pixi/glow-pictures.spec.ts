@@ -112,6 +112,12 @@ describe('GlowPictures', () => {
     expect(put, 'not kept').toHaveLength(111);
   });
 
+  it('has none of a lamp from an older server, which does not say what it lights', () => {
+    const pictures = new GlowPictures();
+    pictures.begin([]);
+    expect(pictures.of({ ...lamp, cells: undefined as unknown as string })).toBeNull();
+  });
+
   it('has none without a canvas', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const pictures = new GlowPictures();

@@ -1,12 +1,10 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Fog, Glow, Wall } from '../../core/models';
 import { blocksView } from '../../core/walls';
-import { DarkSight, darkSights } from '../dark-sight';
-import { FogMask } from '../fog-mask';
 import { colorNumber, parseColor, withAlphaByte } from '../color';
 import type { RenderState } from './board-api';
 import { canvasOf, FogPainter, sameWalls } from './fog-edges';
-import { visibleAlphas } from './fog-pixels';
+import { cellAlphas } from './fog-pixels';
 import { GlowPictures, Placed } from './glow-pictures';
 
 /** Longest side, in texture pixels, of the light's picture: light is soft, so a smaller one than the fog's will do. */
@@ -34,6 +32,8 @@ export class LightLayer {
   private shown: LightScene | null = null;
   /** Makes the pictures of what the PCs see, each from the one before. */
   private readonly painter = new FogPainter();
+  /** The last of them, for as long as they see the same. */
+  private seenCells: HTMLCanvasElement | null = null;
   private readonly lit = new GlowPictures();
 
   constructor() {
@@ -80,11 +80,13 @@ export class LightLayer {
     this.lit.end();
   }
 
-  /** The cells the PCs see, in the color of what they see without light, soft but stopping at the walls. */
+  /** The cells the PCs see without light, in the color of what they see so, soft but stopping at the walls. */
   private seen(fog: Fog, walls: readonly Wall[]): Placed | null {
-    const alphas = visibleAlphas(fog, new FogMask(fog));
+    const alphas = cellAlphas(dimCells(fog), fog.cols * fog.rows);
     const color = colorNumber(DARK_SIGHT_COLOR);
-    const canvas = canvasOf(this.painter.paint(fog, alphas, color, walls).picture);
+    const { picture, changed } = this.painter.paint(fog, alphas, color, walls);
+    const canvas = changed || !this.seenCells ? canvasOf(picture) : this.seenCells;
+    this.seenCells = canvas;
     return (
       canvas && {
         canvas,
@@ -105,6 +107,7 @@ export class LightLayer {
   /** Lets go of what is kept to make the next picture from. */
   private forget(): void {
     this.painter.forget();
+    this.seenCells = null;
     this.lit.forget();
   }
 
@@ -149,9 +152,7 @@ export interface LightScene {
   /** As #rrggbb: what it looks like where nothing shines. */
   ambient: string;
   glows: readonly Glow[];
-  /** How far each PC sees without light: what they see there is shown dim rather than dark. */
-  sights: readonly DarkSight[];
-  /** The fog that says what the PCs see; null when nobody sees without light. */
+  /** The fog that says what the PCs see without light, shown dim rather than dark; null when that is nothing. */
   fog: Fog | null;
   /** The walls the light stops at. */
   walls: readonly Wall[];
@@ -161,18 +162,18 @@ export interface LightScene {
 
 /** Pictures of the cells that are seen and lit. */
 export interface LitCells {
-  /** What the PCs see, lit or not; null when nobody sees without light. */
+  /** What the PCs see without light; null when that is nothing. */
   seen: Placed | null;
   /** What a lamp lights; null when it cannot be drawn. */
   lit(glow: Glow): Placed | null;
 }
 
+/** The cells the PCs see without light, bits as {@link Fog.visible}: all they see where the fog does not say. */
+function dimCells(fog: Fog): string {
+  return fog.dim ?? fog.visible;
+}
+
 function sceneOf(state: RenderState): LightScene {
-  // The game master sees in the dark anyway.
-  const sights =
-    state.isGm || !state.fog
-      ? []
-      : darkSights(state.tokens, state.ambientLight, state.ambientSight);
   return {
     originX: state.originX,
     originY: state.originY,
@@ -180,8 +181,8 @@ function sceneOf(state: RenderState): LightScene {
     height: state.worldHeight,
     ambient: state.isGm ? lightened(state.ambientLight, 1 - GM_DARKNESS) : state.ambientLight,
     glows: state.glows,
-    sights,
-    fog: sights.length ? state.fog : null,
+    // The game master sees in the dark anyway.
+    fog: !state.isGm && state.fog && dimCells(state.fog) ? state.fog : null,
     walls: state.walls.filter(blocksView),
     roofs: state.objects.some((o) => o.overheadImageId),
   };
@@ -193,17 +194,21 @@ function sameScene(a: LightScene | null, b: LightScene | null): boolean {
     (!!a &&
       !!b &&
       sameWalls(a.walls, b.walls) &&
-      sameSights(a.sights, b.sights) &&
+      sameDim(a.fog, b.fog) &&
       (Object.keys(a) as (keyof LightScene)[]).every(
-        (key) => key === 'walls' || key === 'sights' || a[key] === b[key],
+        (key) => key === 'walls' || key === 'fog' || a[key] === b[key],
       ))
   );
 }
 
-function sameSights(a: readonly DarkSight[], b: readonly DarkSight[]): boolean {
+/** Whether the PCs see the same cells without light. */
+function sameDim(a: Fog | null, b: Fog | null): boolean {
   return (
-    a.length === b.length &&
-    a.every((s, i) => s.x === b[i].x && s.y === b[i].y && s.radius === b[i].radius)
+    a === b ||
+    (!!a &&
+      !!b &&
+      dimCells(a) === dimCells(b) &&
+      (['originX', 'originY', 'cellSize', 'cols', 'rows'] as const).every((k) => a[k] === b[k]))
   );
 }
 
@@ -231,7 +236,7 @@ export function paintLight(
   ctx.fillStyle = scene.ambient;
   ctx.fillRect(scene.originX, scene.originY, scene.width, scene.height);
   ctx.globalCompositeOperation = 'lighten'; // so it is never darker than it was
-  drawDarkSight(ctx, scene, cells);
+  drawDarkSight(ctx, cells);
   // Two lights on the same spot add up, but never to more than full light.
   ctx.globalCompositeOperation = 'screen';
   drawGlows(ctx, scene, cells, (glow) => glow.color);
@@ -253,30 +258,17 @@ export function paintShade(
   const dim = 1 - brightest(DARK_SIGHT_COLOR);
   if (dark > dim) {
     ctx.globalAlpha = 1 - dim / dark;
-    drawDarkSight(ctx, scene, cells);
+    drawDarkSight(ctx, cells);
     ctx.globalAlpha = 1;
   }
   drawGlows(ctx, scene, cells, () => '#ffffff');
 }
 
-/** Draws what the PCs see without light: the cells they see within the circles of their dark sight. */
-function drawDarkSight(
-  ctx: CanvasRenderingContext2D,
-  { sights }: LightScene,
-  { seen }: LitCells,
-): void {
-  if (!seen) {
-    return;
+/** Draws what the PCs see without light. */
+function drawDarkSight(ctx: CanvasRenderingContext2D, { seen }: LitCells): void {
+  if (seen) {
+    ctx.drawImage(seen.canvas, seen.left, seen.top, seen.width, seen.height);
   }
-  ctx.save();
-  ctx.beginPath();
-  for (const { x, y, radius } of sights) {
-    ctx.moveTo(x + radius, y);
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-  }
-  ctx.clip();
-  ctx.drawImage(seen.canvas, seen.left, seen.top, seen.width, seen.height);
-  ctx.restore();
 }
 
 /** Draws each lamp's light in the color given on the cells it lights, fading out to where it ends. */

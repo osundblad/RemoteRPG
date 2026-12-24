@@ -25,7 +25,6 @@ const scene: LightScene = {
   height: 350,
   ambient: '#101010',
   glows: [torch],
-  sights: [],
   fog: null,
   walls: [],
   roofs: false,
@@ -161,22 +160,13 @@ describe('LightLayer', () => {
   it('shows what the PCs see without light dim rather than dark, on the ground and on roofs', () => {
     const canvas = document.createElement('canvas');
     const seen = { canvas, left: -70, top: 0, width: 700, height: 350 };
-    const sights = [
-      { x: 100, y: 100, radius: 50 },
-      { x: 300, y: 100, radius: 70 },
-    ];
     const calls = (paint: typeof paintLight, ambient: string) => {
       const recorded = recordingContext(1, 1);
-      paint(recorded.ctx, { ...scene, glows: [], ambient, sights }, { seen, lit: () => null }, 1);
+      paint(recorded.ctx, { ...scene, glows: [], ambient }, { seen, lit: () => null }, 1);
       return recorded.calls;
     };
     const ground = calls(paintLight, '#000000');
     const named = (list: typeof ground, name: string) => list.filter((c) => c.name === name);
-    expect(named(ground, 'arc').map((c) => c.args.slice(0, 3))).toEqual([
-      [100, 100, 50],
-      [300, 100, 70],
-    ]);
-    expect(named(ground, 'clip'), 'within all the circles at once').toHaveLength(1);
     expect(named(ground, 'drawImage').map((c) => c.args)).toEqual([[canvas, -70, 0, 700, 350]]);
 
     const roofs = calls(paintShade, '#000000');
@@ -188,9 +178,9 @@ describe('LightLayer', () => {
 
   it('draws the light again for the players when what they see without light changes', () => {
     recorded();
+    const fog = { ...blankFog, visible: 'Aw==', dim: 'AQ==' };
     const glows = [torch];
-    const pc = token({ id: 'pc', type: 'PC', visionRadius: 5, darkSight: 2, x: 35, y: 35 });
-    const base = { dark: true, isGm: false, glows, fog: blankFog, tokens: [pc] };
+    const base = { dark: true, isGm: false, glows, fog };
     const drawsAgain = (from: Parameters<typeof renderState>[0], to: typeof from) => {
       const layer = new LightLayer();
       layer.sync(renderState({ ...base, ...from }));
@@ -199,16 +189,50 @@ describe('LightLayer', () => {
       layer.sync(renderState({ ...base, ...to }));
       return layer.picture !== first;
     };
-    expect(drawsAgain({}, { tokens: [{ ...pc }] }), 'the same').toBe(false);
-    expect(drawsAgain({}, { tokens: [{ ...pc, x: 70 }] })).toBe(true);
-    expect(drawsAgain({}, { tokens: [{ ...pc, darkSight: 3 }] })).toBe(true);
-    expect(drawsAgain({}, { fog: { ...blankFog, visible: 'AQ==' } })).toBe(true);
+    expect(drawsAgain({}, { fog: { ...fog } }), 'the same').toBe(false);
+    expect(drawsAgain({}, { fog: { ...fog, dim: 'Ag==' } })).toBe(true);
+    expect(drawsAgain({}, { fog: { ...fog, originX: 70 } })).toBe(true);
     expect(drawsAgain({}, { walls: [wall({ id: 'w' })] })).toBe(true);
-    // A PC that sees nothing without light: where the others are seen changes nothing.
-    const none = { tokens: [{ ...pc, darkSight: 0 }] };
-    expect(drawsAgain(none, { ...none, fog: { ...blankFog, visible: 'AQ==' } })).toBe(false);
+    // What they see because it is lit is the lamps' to show.
+    const more = { visible: 'Bw==', explored: 'Bw==' };
+    expect(drawsAgain({}, { fog: { ...fog, ...more } })).toBe(false);
+    // Nobody sees without light.
+    const none = { ...fog, dim: '' };
+    expect(drawsAgain({ fog: none }, { fog: { ...none, ...more } })).toBe(false);
+    // The fog does not say what they see without light: it may be all they see.
+    const unsaid = { ...fog, dim: null };
+    expect(drawsAgain({ fog: unsaid }, { fog: { ...unsaid, ...more } })).toBe(true);
     // The GM sees in the dark anyway.
-    expect(drawsAgain({ isGm: true }, { isGm: true, tokens: [{ ...pc, x: 70 }] })).toBe(false);
+    expect(drawsAgain({ isGm: true }, { isGm: true, fog: { ...fog, dim: 'Ag==' } })).toBe(false);
+  });
+
+  it('stays as it is wherever the PCs are moved, until the fog says they see something else', () => {
+    recorded();
+    const fog = { ...blankFog, visible: 'AQ==', dim: 'AQ==' };
+    const pc = token({ id: 'pc', type: 'PC', visionRadius: 5, darkSight: 2, x: 35, y: 35 });
+    const state = { dark: true, isGm: false, fog, glows: [torch] };
+    const layer = new LightLayer();
+    layer.sync(renderState({ ...state, tokens: [pc] }));
+    const first = layer.picture;
+    layer.sync(renderState({ ...state, tokens: [{ ...pc, x: 700 }] }));
+    expect(layer.picture).toBe(first);
+  });
+
+  it('keeps the picture of what the PCs see for as long as they see the same', () => {
+    const canvases = recorded();
+    const state = { dark: true, isGm: false, fog: { ...blankFog, visible: 'AQ==' } };
+    const layer = new LightLayer();
+    layer.sync(renderState(state));
+    expect(canvases, 'what they see, and the light').toHaveLength(2);
+
+    layer.sync(renderState({ ...state, ambientLight: '#101010' }));
+    expect(canvases, 'the light').toHaveLength(3);
+    layer.sync(renderState({ ...state, fog: { ...state.fog, dim: 'Ag==', cols: 2 } }));
+    expect(canvases, 'both').toHaveLength(5);
+
+    layer.sync(renderState({ ...state, dark: false }));
+    layer.sync(renderState(state));
+    expect(canvases, 'both, after a map that is not dark').toHaveLength(7);
   });
 
   it('lets the GM see in the dark', () => {

@@ -12,7 +12,7 @@ class FogContextStrokeTests {
     private static FogContext corridor() {
         FogGrid explored = FogGrid.empty(0, 0, 1400, 1400);
         explored.addPolygon(new double[]{600, 0, 700, 0, 700, 1400, 600, 1400}, 650, 700, 5_000);
-        return new FogContext(true, FogGrid.empty(0, 0, 1400, 1400), explored, SeenWalls.none(),
+        return new FogContext(true, FogGrid.empty(0, 0, 1400, 1400), explored, null, SeenWalls.none(),
                 GridShape.SQUARES);
     }
 
@@ -40,10 +40,10 @@ class FogContextStrokeTests {
     void whereMoreIsExploredIsTheBoxAroundTheNewCells() {
         FogGrid room = FogGrid.empty(0, 0, 1400, 1400);
         room.addPolygon(new double[]{100, 100, 300, 100, 300, 300, 100, 300}, 200, 200, 5_000);
-        FogContext before = new FogContext(true, room.emptied(), room, SeenWalls.none(), GridShape.SQUARES);
+        FogContext before = new FogContext(true, room.emptied(), room, null, SeenWalls.none(), GridShape.SQUARES);
         FogGrid both = room.copy();
         both.or(corridor().explored());
-        FogContext after = new FogContext(true, room.emptied(), both, SeenWalls.none(), GridShape.SQUARES);
+        FogContext after = new FogContext(true, room.emptied(), both, null, SeenWalls.none(), GridShape.SQUARES);
         assertThat(after.exploredSince(before)).isEqualTo(FogContext.Explored.MORE);
 
         Box more = after.moreExploredSince(before);

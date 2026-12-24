@@ -38,9 +38,9 @@ class FogContextWallKindTests {
         SeenWalls looked = SeenWalls.none();
         looked.mark(wall.id(), wall.length(), 0, 1);
 
-        WallDto unseen = new FogContext(true, explored.emptied(), explored, SeenWalls.none(),
+        WallDto unseen = new FogContext(true, explored.emptied(), explored, null, SeenWalls.none(),
                 GridShape.SQUARES).playerView(wall, List.of(wall));
-        WallDto seen = new FogContext(true, explored.emptied(), explored, looked, GridShape.SQUARES)
+        WallDto seen = new FogContext(true, explored.emptied(), explored, null, looked, GridShape.SQUARES)
                 .playerView(wall, List.of(wall));
 
         assertThat(unseen).isNull();

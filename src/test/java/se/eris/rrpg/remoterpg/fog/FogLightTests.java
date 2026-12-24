@@ -67,6 +67,23 @@ class FogLightTests {
     }
 
     @Test
+    void whatIsSeenWithoutLightIsToldApart_andSeenAsEver() {
+        lamp(10, 10, 2);
+        eye(3, 10, 10, 2);
+        look();
+        FogGrid dim = visible.emptied();
+        FogGrid both = visible.emptied();
+
+        FogCalculator.see(walls, objects, eyes, lamps, both, dim, SeenWalls.none(), new FogCalculator.Memo());
+
+        assertThat(both.toBase64()).isEqualTo(visible.toBase64());
+        assertThat(dim.at(4 * 70, 10 * 70)).isTrue();
+        assertThat(dim.at(10 * 70, 10 * 70)).as("lit").isFalse();
+        assertThat(both.at(10 * 70, 10 * 70)).isTrue();
+        assertThat(both.covers(dim)).isTrue();
+    }
+
+    @Test
     void aLitPlaceIsSeenFromTheDark_asFarAsVisionReaches() {
         lamp(10, 10, 2);
         eye(3, 10, 10, 0);

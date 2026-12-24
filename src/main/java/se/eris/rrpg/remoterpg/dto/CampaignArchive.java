@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -434,6 +435,6 @@ public record CampaignArchive(
      * their {@link WallEntry#id()}. Older archives hold the PCs' exact fields of vision too ({@code sight} and
      * {@code litSight}), which are left out when they are read.
      */
-    public record FogEntry(String visible, String explored, String seenWalls) {
+    public record FogEntry(String visible, String explored, @Nullable String dim, String seenWalls) {
     }
 }

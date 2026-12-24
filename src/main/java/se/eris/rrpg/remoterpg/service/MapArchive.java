@@ -185,7 +185,7 @@ class MapArchive {
                         .toList(),
                 fogStates.findById(mapId)
                         .map(f -> new FogEntry(base64(f.getVisible()), base64(f.getExplored()),
-                                base64(f.getSeenWalls())))
+                                f.getDim() == null ? null : base64(f.getDim()), base64(f.getSeenWalls())))
                         .orElse(null),
                 objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream()
                         .map(o -> new ObjectEntry(o.getName(), o.getImageId(), o.getX(), o.getY(), o.getWidth(),
@@ -702,8 +702,9 @@ class MapArchive {
     private void importFog(UUID mapId, FogEntry entry, Map<UUID, UUID> wallIds) {
         byte[] visible = decode(entry.visible(), MAX_FOG_BITMAP_BYTES);
         byte[] explored = decode(entry.explored(), MAX_FOG_BITMAP_BYTES);
+        byte[] dim = entry.dim() == null ? null : decode(entry.dim(), MAX_FOG_BITMAP_BYTES);
         byte[] seenWalls = SeenWalls.fromBytes(decode(entry.seenWalls(), MAX_FOG_BYTES)).renamed(wallIds).toBytes();
-        fogStates.save(new FogState(mapId, visible, explored, seenWalls));
+        fogStates.save(new FogState(mapId, visible, explored, dim, seenWalls));
     }
 
     private static @Nullable UUID imageId(@Nullable UUID archived, Map<UUID, UUID> imageIds) {

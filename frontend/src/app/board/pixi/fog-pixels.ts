@@ -1,5 +1,5 @@
 import { Fog } from '../../core/models';
-import { FogMask } from '../fog-mask';
+import { bitAt, decodeBits, FogMask } from '../fog-mask';
 
 /** The darkness of the fog of war. */
 export const FOG_COLOR = 0x08080c;
@@ -25,11 +25,8 @@ export function fogAlphas(fog: Fog, mask: FogMask, isGm: boolean): Uint8ClampedA
   return alphas;
 }
 
-/** The cells seen now, opaque (255), and all others clear (0), one per cell, row by row. */
-export function visibleAlphas(fog: Fog, mask: FogMask): Uint8ClampedArray {
-  const alphas = new Uint8ClampedArray(fog.cols * fog.rows);
-  for (let i = 0; i < alphas.length; i++) {
-    alphas[i] = mask.isVisibleCell(i % fog.cols, Math.floor(i / fog.cols)) ? 255 : 0;
-  }
-  return alphas;
+/** The cells set in {@code cells}, bits as {@link Fog.visible}, opaque (255), and all others clear (0). */
+export function cellAlphas(cells: string, count: number): Uint8ClampedArray {
+  const bits = decodeBits(cells);
+  return new Uint8ClampedArray(count).map((_, i) => (bitAt(bits, i) ? 255 : 0));
 }

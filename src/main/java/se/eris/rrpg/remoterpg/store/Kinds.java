@@ -570,11 +570,11 @@ public final class Kinds {
             RowTable.of("fog_state", FogStateRow.class, "map_id"), List.of(), Policy.DELAYED, null, "map_id",
             FogState::getMapId, FogState::getMapId, FogState::getMapId,
             f -> Stored.of(new FogStateRow(f.getMapId(), copy(f.getVisible()), copy(f.getExplored()),
-                    copy(f.getSeenWalls()), micros(f.getUpdatedAt()))),
+                    copy(f.getDim()), copy(f.getSeenWalls()), micros(f.getUpdatedAt()))),
             stored -> {
                 FogStateRow row = (FogStateRow) stored.row();
                 FogState f = new FogState(row.mapId(), copy(row.visible()), copy(row.explored()),
-                        copy(row.seenWalls()));
+                        copy(row.dim()), copy(row.seenWalls()));
                 f.setUpdatedAt(row.updatedAt());
                 return f;
             });

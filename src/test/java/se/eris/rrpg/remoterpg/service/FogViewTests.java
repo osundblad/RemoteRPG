@@ -51,7 +51,7 @@ class FogViewTests {
         pc.setVisionRadius(3);
         FogGrid explored = FogGrid.empty(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight());
         explored.addPolygon(new double[]{0, 0, 100, 0, 100, 100, 0, 100}, 0, 0, 1_000);
-        FogState stored = new FogState(map.getId(), explored.toBytes(), explored.toBytes(), new byte[0]);
+        FogState stored = new FogState(map.getId(), explored.toBytes(), explored.toBytes(), null, new byte[0]);
         play.campaign(campaign, session, map, dark, pc, stored);
         BoardCaches caches = new BoardCaches(new TokenCache(play.state()), new WallCache(play.state()),
                 new ObjectCache(play.state()), new StrokeCache(play.state()), new NoteCache(play.state()),
@@ -104,7 +104,7 @@ class FogViewTests {
     @Test
     void anExplorationStartedOver_isForgottenFromTheMapsPicturesKeptForUndo() {
         UUID gm = UUID.randomUUID();
-        FogService.Bitmaps explored = new FogService.Bitmaps(new byte[1], new byte[1], null);
+        FogService.Bitmaps explored = new FogService.Bitmaps(new byte[1], new byte[1], null, null);
         UndoStash.Picture picture = new UndoStash.Picture(null, 1, 0, 0,
                 new UndoStash.Board(0, 0, 700, 700, explored,
                         new UndoStash.Left(UUID.randomUUID(), 700, 700, "shown")));

@@ -168,21 +168,25 @@ public final class FogCalculator {
      */
     public static void see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
                            @Nullable List<Lamp> lamps, FogGrid visible, SeenWalls seenWalls) {
-        see(walls, objects, eyes, lamps, visible, seenWalls, new Memo());
+        see(walls, objects, eyes, lamps, visible, null, seenWalls, new Memo());
     }
 
     /**
      * {@link #see(List, List, List, List, FogGrid, SeenWalls)}, with what was worked out of the same walls and objects
      * before taken from {@code memo}, and what is worked out now kept in it: the eyes' and the lamps' fields of
-     * vision.
+     * vision. What the eyes see of a dark map without light is added to {@code dim} too, unless that is null.
      */
     public static void see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
-                           @Nullable List<Lamp> lamps, FogGrid visible, SeenWalls seenWalls, Memo memo) {
+                           @Nullable List<Lamp> lamps, FogGrid visible, @Nullable FogGrid dim, SeenWalls seenWalls,
+                           Memo memo) {
         Scene scene = memo.scene(walls, objects);
         Set<Integer> seenObjects = new LinkedHashSet<>();
         Lit lit = lamps == null ? null : lit(scene, lamps, visible);
         for (Eye eye : eyes) {
-            look(scene, eye, lit, visible, seenWalls, seenObjects, true);
+            look(scene, eye, lit, visible, dim == null ? visible : dim, seenWalls, seenObjects, true);
+        }
+        if (dim != null) {
+            visible.or(dim);
         }
         seeObjects(scene, seenObjects, visible);
     }
@@ -242,7 +246,7 @@ public final class FogCalculator {
                     Lamp here = new Lamp(eye.x(), eye.y(), walk.carried().radius(), walk.carried().shadows());
                     lit = lit.withCarried(new Lit.Shining(here, shine(scene, here, false)));
                 }
-                look(scene, eye, lit, explored, seenWalls, seenObjects, false);
+                look(scene, eye, lit, explored, explored, seenWalls, seenObjects, false);
             }
             long now = System.nanoTime();
             took[i] = now - from;
@@ -274,12 +278,13 @@ public final class FogCalculator {
     }
 
     /**
-     * What the eye sees, on a map lit by {@code lit}, or not dark at all when that is null: see the other looks. Its
+     * What the eye sees, on a map lit by {@code lit}, or not dark at all when that is null: see the other looks. What
+     * it sees of a dark map without light goes into {@code dim}, the rest into {@code visible}. Its
      * field of vision is kept with the scene when {@code keep} says so, for an eye that may well look from the same spot
      * again.
      */
-    private static void look(Scene scene, Eye eye, @Nullable Lit lit, FogGrid visible, SeenWalls seenWalls,
-                             Set<Integer> seenObjects, boolean keep) {
+    private static void look(Scene scene, Eye eye, @Nullable Lit lit, FogGrid visible, FogGrid dim,
+                             SeenWalls seenWalls, Set<Integer> seenObjects, boolean keep) {
         if (eye.radiusSquares() <= 0) {
             // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
             return;
@@ -291,7 +296,7 @@ public final class FogCalculator {
         }
         double dark = Math.min(radius, eye.darkSquares() * SQUARE);
         if (dark > 0) {
-            look(scene, eye.x(), eye.y(), dark, visible, seenWalls, seenObjects, keep);
+            look(scene, eye.x(), eye.y(), dark, dim, seenWalls, seenObjects, keep);
         }
         lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, keep);
     }

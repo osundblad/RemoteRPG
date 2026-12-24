@@ -216,6 +216,13 @@ class ArchiveImportLimitsTests {
         assertThat(fog.get("explored").asString()).isEqualTo("Dw==");
         assertThat(fog.has("sight")).isFalse();
         assertThat(fog.has("litSight")).isFalse();
+        assertThat(fog.path("dim").isString()).as("not said by the old archive, so not here either").isFalse();
+    }
+
+    @Test
+    void whatIsSeenWithoutLightMustBeCells() throws IOException {
+        refused(changed(c -> map(c).putObject("fog").put("visible", "").put("explored", "").put("seenWalls", "")
+                .put("dim", "!!!")), "Invalid fog of war");
     }
 
     @Test

@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
@@ -334,6 +335,45 @@ class LightTests {
         }
     }
 
+    /** The cell of a fog's bitmap at ({@code x}, {@code y}), in squares. */
+    private static boolean at(FogDto fog, String cells, double x, double y) {
+        int cell = (int) ((y * 70 - fog.originY()) / fog.cellSize()) * fog.cols()
+                + (int) ((x * 70 - fog.originX()) / fog.cellSize());
+        return BitSet.valueOf(Base64.getDecoder().decode(cells)).get(cell);
+    }
+
+    @Test
+    void theFogTellsWhatIsSeenWithoutLight_andKeepsItWithWhatIsSeen() {
+        lamp(9, 5, TORCH);
+        UUID pc = pc(2, 5, 12);
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 12, 2));
+        foggy();
+        assertThat(map(player).fog().dim()).as("not a dark map").isNull();
+        dark(true);
+
+        FogDto fog = map(player).fog();
+
+        assertThat(at(fog, fog.dim(), 3, 5)).isTrue();
+        assertThat(at(fog, fog.dim(), 9, 5)).as("lit").isFalse();
+        assertThat(at(fog, fog.visible(), 9, 5)).isTrue();
+
+        // The GM works the fog out by hand: a PC that moves changes neither what is seen nor how.
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
+        tokens.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 2 * 70, 9 * 70, null, true));
+        FogDto after = map(player).fog();
+        assertThat(after.visible()).isEqualTo(fog.visible());
+        assertThat(after.dim()).isEqualTo(fog.dim());
+        MapBoardDto preview = snapshots.previewMap(gm, sessionId, mapId, 9 * 70, 5 * 70);
+        assertThat(at(preview.fog(), preview.fog().dim(), 3, 5)).isTrue();
+
+        // Both stay where they are on the board when it grows.
+        maps.resizeMap(gm, sessionId, mapId, new ResizeMapCommand(2, 1, 0, 0));
+        FogDto larger = map(player).fog();
+        assertThat(at(larger, larger.dim(), 3, 5)).isTrue();
+        assertThat(at(larger, larger.dim(), 9, 5)).isFalse();
+        assertThat(at(larger, larger.visible(), 9, 5)).isTrue();
+    }
+
     @Test
     void thePreviewPcSeesWhatIsLit_andNothingIsKept() {
         lamp(9, 5, TORCH);
@@ -489,6 +529,7 @@ class LightTests {
         foggy();
         dark(true);
         String visible = map(gm).fog().visible();
+        String dim = map(gm).fog().dim();
         List<GlowDto> glows = map(gm).glows();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         archives.export(sessionId, out);
@@ -506,6 +547,7 @@ class LightTests {
             assertThat(token.darkSight()).isEqualTo(3);
         });
         assertThat(map.fog().visible()).isEqualTo(visible).isNotEmpty();
+        assertThat(map.fog().dim()).isEqualTo(dim).isNotEmpty().isNotEqualTo(visible);
         assertThat(map.glows()).isEqualTo(glows).hasSize(2);
     }
 

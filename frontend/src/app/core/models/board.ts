@@ -478,6 +478,8 @@ export interface Fog {
   rows: number;
   visible: string;
   explored: string;
+  /** Those of the visible cells the PCs see without light; null where that was not worked out: any of them may be. */
+  dim?: string | null;
   /** GM only: what the players know of the map's walls, which a PC the GM drags finds its way round. */
   knownWalls?: readonly KnownWall[] | null;
 }

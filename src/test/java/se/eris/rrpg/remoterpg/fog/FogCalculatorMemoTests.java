@@ -77,7 +77,7 @@ class FogCalculatorMemoTests {
         if (memo == null) {
             FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls);
         } else {
-            FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls, memo);
+            FogCalculator.see(walls, objects, eyes, lamps, visible, null, seenWalls, memo);
         }
         return new Result(visible.toBytes(), seenWalls.toBytes());
     }
