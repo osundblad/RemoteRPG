@@ -14,7 +14,7 @@ import type { MoveChoices } from '../../core/commands/token-commands';
 import type { MoveDistances } from '../../core/settings.service';
 import { hexCorners, hexFootprint, isHexes } from '../../core/hexes';
 import { footprintCenters, footprintSquares, sizeOf } from '../../core/token-size';
-import { isClosedDoor, stopsTokens } from '../../core/walls';
+import { isClosedDoor, knownStretches, stopsTokens } from '../../core/walls';
 import { IconName, iconSvg } from '../../ui/icons';
 import type { SquareScale } from '../../core/models/distances';
 import { elevationMark, elevationOf } from '../elevation';
@@ -1096,15 +1096,7 @@ export class TokenLayer {
       return walls;
     }
     if (this.knownWalls?.of !== walls || this.knownWalls.known !== known) {
-      const parts = new Map(known.map((part) => [part.id, part]));
-      this.knownWalls = {
-        of: walls,
-        known,
-        walls: walls.flatMap((wall) => {
-          const part = parts.get(wall.id);
-          return part ? [stretchOf(wall, part)] : [];
-        }),
-      };
+      this.knownWalls = { of: walls, known, walls: knownStretches(walls, known) };
     }
     return this.knownWalls.walls;
   }
@@ -1546,19 +1538,6 @@ function insetHex(corners: readonly { x: number; y: number }[]): number[] {
     const keep = away > 0 ? (away - 1.5) / away : 1;
     return [middle.x + (c.x - middle.x) * keep, middle.y + (c.y - middle.y) * keep];
   });
-}
-
-/** The stretch of the wall the players know. */
-function stretchOf(wall: Wall, { from, to }: KnownWall): Wall {
-  const dx = wall.x2 - wall.x1;
-  const dy = wall.y2 - wall.y1;
-  return {
-    ...wall,
-    x1: wall.x1 + dx * from,
-    y1: wall.y1 + dy * from,
-    x2: wall.x1 + dx * to,
-    y2: wall.y1 + dy * to,
-  };
 }
 
 /** The waypoints a move of the drag sends: a copy, or nothing at all for a straight drag, whose moves say no more. */
