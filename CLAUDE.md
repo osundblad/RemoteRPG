@@ -153,8 +153,12 @@ Running more would need a STOMP broker relay, a shared store and lock, and a clu
 The play state (campaigns, members, maps, settings, sheets, tokens, walls, objects, drawings, notes, fog) is read from
 the database once per campaign and changed in memory by the repositories in `repository/` (`PlayRepository`), within
 the transaction's `UnitOfWork`, which holds the campaign's turn and may change one campaign only (several: one
-transaction each, `PlayState.inNewTransaction`). Campaigns, members, maps and settings are written in the committing
-transaction; the rest `rrpg.store.flush-delay` later (5 s; 0 in the tests), and a planned stop writes everything.
+transaction each, `PlayState.inNewTransaction`). What play changes waits `rrpg.store.flush-delay` (30 s; 0 in the
+tests) and is written all of a campaign at once, a campaign's game time and rules and a map's turn, fight and options
+too. A commit with a change that is written at once (`Kind.atOnce`: a new or deleted campaign or map, a campaign's
+name, code, owner or trash, members, the Campaign page's lists) writes all its changes in its own transaction, with
+what waited of the campaign; a planned stop writes everything. Who reads a play table in the database rather than in
+memory has what waits written first (`PlayState.fromDatabase`, `PlayState.writeForReader`).
 
 ## Development data
 

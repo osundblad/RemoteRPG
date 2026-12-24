@@ -66,6 +66,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
@@ -80,7 +81,7 @@ public final class Kinds {
     }
 
     public static final Kind<GameSession> GAME_SESSION = new Kind<>("campaign", GameSession.class,
-            RowTable.of("game_session", GameSessionRow.class, "id"), List.of(), Policy.IMMEDIATE, "id", "id",
+            RowTable.of("game_session", GameSessionRow.class, "id"), List.of(), Policy.STRUCTURE, "id", "id",
             GameSession::getId, GameSession::getId, GameSession::getId,
             s -> Stored.of(new GameSessionRow(s.getId(), s.getName(), s.getJoinCode(),
                     JsonColumn.RULES.write(s.getRules()), JsonColumn.LAYOUT.write(s.getSheetLayout()),
@@ -102,7 +103,11 @@ public final class Kinds {
                 s.setTrashedAt(row.trashedAt());
                 s.setTrashedByAdmin(row.trashedByAdmin());
                 return s;
-            });
+            },
+            // What the database checks (a name's length, a code no other campaign has, an owner there is) and what
+            // campaigns are found by in the database (the home page's lists, the trash). The rules, the sheet's
+            // layouts and the game time, which play changes, wait.
+            Set.of("name", "join_code", "created_at", "owner_user_id", "trashed_at", "trashed_by_admin"));
 
     public static final Kind<Participant> PARTICIPANT = new Kind<>("participant", Participant.class,
             RowTable.of("participant", ParticipantRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
@@ -123,8 +128,9 @@ public final class Kinds {
                 return p;
             });
 
+    /** A map, with its turn and its fight: written at once only when it is made or deleted. */
     public static final Kind<GameMap> GAME_MAP = new Kind<>("map", GameMap.class,
-            RowTable.of("game_map", GameMapRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id", "session_id",
+            RowTable.of("game_map", GameMapRow.class, "id"), List.of(), Policy.STRUCTURE, "session_id", "session_id",
             GameMap::getId, GameMap::getSessionId, GameMap::getSessionId,
             m -> Stored.of(new GameMapRow(m.getId(), m.getSessionId(), m.getName(), m.getMapImageId(),
                     m.getWorldWidth(), m.getWorldHeight(), m.getOriginX(), m.getOriginY(), m.getTurn(),

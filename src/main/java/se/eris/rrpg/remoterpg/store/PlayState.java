@@ -161,18 +161,30 @@ public class PlayState {
     }
 
     /**
-     * Things of a kind written at once (campaigns, participants, maps) straight from the database, for questions about
-     * all campaigns: {@code condition} is SQL on the kind's table as {@code t}. What the transaction under way changed
-     * is not in them yet.
+     * Things of a kind the database always has (campaigns, participants, maps: a new one is written as it commits)
+     * straight from the database, for questions about all campaigns: {@code condition} is SQL on the kind's table as
+     * {@code t}. What waits to be written of the kind (a campaign's game time, a map's turn) is written first, so they
+     * are as committed; what the transaction under way changed is not in them yet.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public <E> List<E> fromDatabase(Kind<E> kind, String condition, Object... args) {
-        if (kind.policy() != Kind.Policy.IMMEDIATE) {
+        if (kind.policy() == Kind.Policy.DELAYED) {
             throw new IllegalArgumentException("The " + kind + " is written later: the database may not have it yet");
+        }
+        if (kind.policy() == Kind.Policy.STRUCTURE) {
+            delayed.writeWaiting(kind);
         }
         RowTable table = kind.table();
         return jdbc.query("select " + table.selectList("t") + " from " + table.name() + " t where " + condition,
                 (rs, _) -> kind.toEntity().apply(Stored.of(table.read(rs))), args);
+    }
+
+    /**
+     * Writes what waits of the campaign now, for somebody about to read its rows in the database rather than here
+     * (a query that memory cannot answer without reading the whole campaign into it).
+     */
+    public void writeForReader(UUID campaignId) {
+        delayed.writeForReader(campaignId);
     }
 
     /** Runs {@code work} once the transaction under way commits (at once without one). */

@@ -31,8 +31,8 @@ public class RowWriter {
 
     /**
      * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten: with
-     * {@code strict} that throws (the transaction rolls back), otherwise it is logged and left out, with its child rows
-     * (which are the other campaign's). Nor is it deleted.
+     * {@code strict} that throws (the transaction rolls back) for a kind that is not {@link Kind.Policy#DELAYED};
+     * otherwise it is logged and left out, with its child rows (which are the other campaign's). Nor is it deleted.
      */
     public void write(UUID campaign, Collection<Change> changes, boolean strict) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -78,7 +78,7 @@ public class RowWriter {
         }
         if (!refused.isEmpty()) {
             String message = "Another campaign has the " + kind + " with the id of " + refused;
-            if (strict) {
+            if (strict && kind.policy() != Kind.Policy.DELAYED) {
                 throw new IllegalStateException(message);
             }
             LOG.error("{}: left out", message);

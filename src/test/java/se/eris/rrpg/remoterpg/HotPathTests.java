@@ -8,7 +8,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -18,20 +21,27 @@ import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SafetyCardKind;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
+import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateShape;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
@@ -45,9 +55,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
- * What a board in play does all the time (moving tokens, drawing, notes, hit points) needs no database: the changes are
- * made in memory and written a while later, many at once. Nor does what only reads the play state (a measure, a ping,
- * an area template, a read of the board): its read-only transaction takes no connection from the pool.
+ * What a board in play does all the time (moving tokens, drawing, notes, hit points, turns, the game time) needs no
+ * database: the changes are made in memory and written a while later, all of a campaign at once, or with a change that
+ * is written as it commits (a new map). Nor does what only reads the play state (a measure, a ping, an area template,
+ * a read of the board): its read-only transaction takes no connection from the pool.
  */
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
@@ -68,6 +79,14 @@ class HotPathTests {
     CharacterSheets sheets;
     @Autowired
     SafetyCards safetyCards;
+    @Autowired
+    TurnTracker turns;
+    @Autowired
+    TimeKeeper time;
+    @Autowired
+    MapService maps;
+    @Autowired
+    GameSessionRepository campaigns;
     @Autowired
     PlayState state;
     @Autowired
@@ -189,6 +208,62 @@ class HotPathTests {
     @Test
     void aLookAtTheMapAsThePlayersSeeIt() {
         withoutTheDatabase(() -> assertThat(snapshots.previewMap(gm, sessionId, mapId, 35, 35)).isNotNull());
+    }
+
+    @Test
+    void theNextTurn_andATurnSetByHand() {
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+
+        withoutTheDatabase(() -> turns.nextTurn(gm, sessionId, mapId));
+        withoutTheDatabase(() -> turns.setTurn(gm, sessionId, mapId, new SetTurnCommand(7)));
+
+        assertThat(map().turn()).isEqualTo(7);
+        assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId))
+                .as("in the database, until it is written").isNotEqualTo(7);
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(7);
+    }
+
+    @Test
+    void aMapHiddenFromThePlayers() {
+        withoutTheDatabase(() -> maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false)));
+
+        assertThat(map().revealed()).isFalse();
+    }
+
+    @Test
+    void theGameTimeKept() {
+        withoutTheDatabase(() -> time.update(gm, sessionId, GameTime.DEFAULT.withKept(true).withNow(3_600L)));
+
+        assertThat(board(snapshots, gm, sessionId).settings().time().now()).isEqualTo(3_600L);
+    }
+
+    @Test
+    void aNewMapIsWrittenAsItIsMade_withWhatWaitedOfTheCampaign() {
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(orc, 280, 70, null, true));
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turns.setTurn(gm, sessionId, mapId, new SetTurnCommand(3));
+        sql.clear();
+
+        maps.addMap(gm, sessionId, new AddMapCommand("Cellar"));
+
+        assertThat(sql.connections()).as("one transaction writes it all").isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from game_map where session_id = ?", Integer.class, sessionId))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("select x from token where id = ?", Double.class, orc)).isEqualTo(280);
+        assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(3);
+        assertThat(delayed.hasUnwritten(sessionId)).isFalse();
+    }
+
+    @Test
+    void whoReadsTheCampaignsInTheDatabaseGetsWhatWaitedOfThem() {
+        time.update(gm, sessionId, GameTime.DEFAULT.withKept(true).withNow(7_200L));
+        assertThat(delayed.hasUnwritten(sessionId)).isTrue();
+
+        GameSession read = campaigns.findCommitted(List.of(sessionId)).get(sessionId);
+
+        assertThat(read.getTime().now()).isEqualTo(7_200L);
+        assertThat(delayed.hasUnwritten(sessionId)).isFalse();
     }
 
     @Test

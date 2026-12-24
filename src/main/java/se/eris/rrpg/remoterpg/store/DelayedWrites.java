@@ -28,15 +28,22 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
+import java.util.stream.Stream;
 
 /**
- * The changes of the kinds written later ({@link Kind.Policy#DELAYED}: tokens, walls, objects, floors, drawings, notes,
- * sheets, fog) wait here, per campaign, until the oldest has waited {@link StoreProperties#flushDelay()}; then all of the
- * campaign's are written in one transaction, each thing once with what it is now (a token moved fifty times is one
- * update). What fails to be written waits again and is tried again a little later, so a campaign never goes from
- * memory with anything unwritten. After {@link #ISOLATE_AFTER} failures in a row the campaign's changes are written
- * one by one, each in its own transaction, so that one the database refuses keeps waiting (and is logged) while the
- * rest are written. With no delay, changes are written once they commit.
+ * The changes written later (see {@link Kind#atOnce}: tokens, walls, objects, floors, drawings, notes, sheets, fog, and
+ * what play changes of a map and of the campaign itself, as the turn, the fight and the game time) wait here, per
+ * campaign, until the oldest has waited {@link StoreProperties#flushDelay()}; then all of the campaign's are written in
+ * one transaction, each thing once with what it is now (a token moved fifty times is one update). So what the database
+ * has of a campaign is the campaign as it was at one moment. A commit that writes something at once takes what waits
+ * with it, into its own transaction ({@link #intoCommit}), for the same reason, and so that a row that waited is
+ * never written after a newer one of the commit's.
+ *
+ * <p>What fails to be written waits again and is tried again a little later, so a campaign never goes from memory with
+ * anything unwritten. After {@link #ISOLATE_AFTER} failures in a row the campaign's changes are written one by one,
+ * each in its own transaction, so that one the database refuses keeps waiting (and is logged) while the rest are
+ * written; not while the database cannot be reached ({@link DatabaseAway}), when all of them wait until it can.
+ * With no delay, changes are written once they commit.
  *
  * <p>When the server stops (after the requests under way, see {@link #getPhase()}) everything is written; what still
  * cannot be is saved as JSON in {@link StoreProperties#unwrittenDir()}. A crash loses what waits: at most the delay.
@@ -52,6 +59,12 @@ public class DelayedWrites implements SmartLifecycle {
     private static final long STOP_TRIES_MS = 15_000;
     /** After this many failures in a row a campaign's changes are written one by one, to find the one that fails. */
     static final int ISOLATE_AFTER = 3;
+    /**
+     * How long a reader of the database waits for a campaign's changes that are being written, to have them in what
+     * it reads ({@link #writeWaiting}, {@link #writeForReader}). Not for as long as it takes: the commit that writes
+     * them may itself wait for a row the reader's transaction has locked.
+     */
+    static final long READER_WAITS_MS = 500;
 
     /** A thing of a campaign: what waits once per thing. */
     private record Key(Kind<?> kind, UUID id) {
@@ -66,7 +79,11 @@ public class DelayedWrites implements SmartLifecycle {
         private Map<Key, Change> writingNow = Map.of();
         /** When the oldest change of {@link #changes} came. */
         private long since;
+        /** When the oldest change of {@link #writingNow} came, while a commit writes it (see {@link #intoCommit}). */
+        private long writingSince;
         private int failures;
+        /** Whether the last failure was the database not being reached, rather than refusing something. */
+        private boolean away;
         private long retryAt;
         private boolean deleted;
     }
@@ -129,10 +146,105 @@ public class DelayedWrites implements SmartLifecycle {
         }
     }
 
+    /**
+     * What waits of the campaign, taken to be written in the transaction that is committing {@code changes} to it,
+     * some of them at once: what waited first, then the commit's, each thing once with what it is now. The caller
+     * holds the campaign's turn, and tells how the transaction ended with {@link #committed} or {@link #notCommitted},
+     * on this thread: until then nothing else writes the campaign's changes.
+     */
+    List<Change> intoCommit(UUID campaignId, List<Change> changes) {
+        Waiting w = waiting.computeIfAbsent(campaignId, _ -> new Waiting());
+        w.writing.lock();
+        Map<Key, Change> all;
+        synchronized (w) {
+            all = new LinkedHashMap<>(w.changes);
+            w.writingNow = w.changes;
+            w.writingSince = w.since;
+            w.changes = new LinkedHashMap<>();
+        }
+        for (Change change : changes) {
+            all.merge(new Key(change.kind(), change.id()), change, Change::then);
+        }
+        return List.copyOf(all.values());
+    }
+
+    /** The transaction that took what waited of the campaign {@link #intoCommit} has committed: it is written. */
+    void committed(UUID campaignId) {
+        Waiting w = waiting.get(campaignId);
+        if (w != null && w.writing.isHeldByCurrentThread()) {
+            written(campaignId, w);
+            w.writing.unlock();
+        }
+    }
+
+    /**
+     * The transaction that took what waited of the campaign {@link #intoCommit} did not commit: it waits again, as
+     * long as it had.
+     */
+    void notCommitted(UUID campaignId) {
+        Waiting w = waiting.get(campaignId);
+        if (w == null || !w.writing.isHeldByCurrentThread()) {
+            return;
+        }
+        synchronized (w) {
+            if (!w.writingNow.isEmpty() && !w.deleted) {
+                Map<Key, Change> back = new LinkedHashMap<>(w.writingNow);
+                w.changes.forEach((key, change) -> back.merge(key, change, Change::then));
+                w.changes = back;
+                w.since = w.writingSince;
+            }
+            w.writingNow = Map.of();
+        }
+        w.writing.unlock();
+    }
+
     /** Writes what waits of the campaign now, whatever the delay; false when it failed (it waits again then). */
     boolean writeNow(UUID campaignId) {
         Waiting w = waiting.get(campaignId);
         return w == null || write(campaignId, w);
+    }
+
+    /**
+     * Writes what waits of the campaign now, for somebody about to read its rows in the database. What is being
+     * written just then is waited for, but only for {@link #READER_WAITS_MS}.
+     */
+    void writeForReader(UUID campaignId) {
+        Waiting w = waiting.get(campaignId);
+        if (w != null) {
+            writeWithin(campaignId, w, READER_WAITS_MS);
+        }
+    }
+
+    /**
+     * Writes what waits of the campaigns that have a change of the kind waiting, for somebody about to read the
+     * kind's rows of all campaigns in the database (see {@link #writeForReader}).
+     */
+    void writeWaiting(Kind<?> kind) {
+        waiting.forEach((campaignId, w) -> {
+            boolean has;
+            synchronized (w) {
+                has = Stream.concat(w.changes.keySet().stream(), w.writingNow.keySet().stream())
+                        .anyMatch(key -> key.kind() == kind);
+            }
+            if (has) {
+                writeWithin(campaignId, w, READER_WAITS_MS);
+            }
+        });
+    }
+
+    /** Writes what waits of the campaign, unless somebody else is still writing it after {@code waitMillis}. */
+    private void writeWithin(UUID campaignId, Waiting w, long waitMillis) {
+        try {
+            if (w.writing.tryLock(waitMillis, TimeUnit.MILLISECONDS)) {
+                try {
+                    write(campaignId, w);
+                } finally {
+                    w.writing.unlock();
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** Whether anything of the campaign waits to be written, or is being written. */
@@ -182,7 +294,7 @@ public class DelayedWrites implements SmartLifecycle {
                 }
                 batch = w.changes;
                 batchSince = w.since;
-                isolate = w.failures >= ISOLATE_AFTER;
+                isolate = w.failures >= ISOLATE_AFTER && !w.away;
                 w.changes = new LinkedHashMap<>();
                 w.writingNow = batch;
             }
@@ -191,13 +303,22 @@ public class DelayedWrites implements SmartLifecycle {
             }
             try {
                 transaction.executeWithoutResult(_ -> writer.write(campaignId, batch.values(), false));
-                written(w);
+                written(campaignId, w);
                 return true;
             } catch (RuntimeException e) {
+                boolean away = DatabaseAway.is(e);
                 synchronized (w) {
-                    if (waitAgain(w, batch, batchSince)) {
+                    boolean wasAway = w.away;
+                    if (!waitAgain(w, batch, batchSince, away)) {
+                        return false;
+                    }
+                    if (!away) {
                         LOG.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
                                 batch.size(), campaignId, w.failures, e);
+                    } else if (!wasAway) {
+                        // Once per time it is away, and without the trace: every campaign in play says the same.
+                        LOG.warn("The database cannot be reached: the changes of campaign {} wait, and are tried "
+                                + "again until it can ({})", campaignId, e.toString());
                     }
                 }
                 return false;
@@ -224,11 +345,11 @@ public class DelayedWrites implements SmartLifecycle {
             }
         }
         if (failed.isEmpty()) {
-            written(w);
+            written(campaignId, w);
             return true;
         }
         synchronized (w) {
-            if (waitAgain(w, failed, batchSince)) {
+            if (waitAgain(w, failed, batchSince, false)) {
                 LOG.warn("{} of {} changes of campaign {} failed ({} times in a row); tried again later",
                         failed.size(), batch.size(), campaignId, w.failures);
             }
@@ -252,18 +373,25 @@ public class DelayedWrites implements SmartLifecycle {
     }
 
     /** What was being written is. */
-    private static void written(Waiting w) {
+    private static void written(UUID campaignId, Waiting w) {
+        boolean wasAway;
         synchronized (w) {
+            wasAway = w.away;
             w.writingNow = Map.of();
             w.failures = 0;
+            w.away = false;
+        }
+        if (wasAway) {
+            LOG.info("The database can be reached again: the changes of campaign {} are written", campaignId);
         }
     }
 
     /**
      * What failed to be written waits again, in front of what came meanwhile, which is newer; false when the campaign
-     * was deleted meanwhile, which drops it. Called holding {@code w}.
+     * was deleted meanwhile, which drops it. {@code away}: the database could not be reached. Called holding
+     * {@code w}.
      */
-    private boolean waitAgain(Waiting w, Map<Key, Change> unwritten, long since) {
+    private boolean waitAgain(Waiting w, Map<Key, Change> unwritten, long since, boolean away) {
         w.writingNow = Map.of();
         if (w.deleted) {
             return false;
@@ -273,6 +401,7 @@ public class DelayedWrites implements SmartLifecycle {
         w.changes = back;
         w.since = since;
         w.failures++;
+        w.away = away;
         w.retryAt = clock.getAsLong() + Math.min(60_000, 500L << Math.min(w.failures, 7));
         return true;
     }
@@ -286,8 +415,14 @@ public class DelayedWrites implements SmartLifecycle {
             synchronized (w) {
                 due = !w.changes.isEmpty() && now - w.since >= delay && now >= w.retryAt;
             }
-            if (due) {
-                write(campaignId, w);
+            // Not while a commit writes the campaign's changes itself (see intoCommit): it may take its time, and the
+            // other campaigns' are due too. The next tick looks again.
+            if (due && w.writing.tryLock()) {
+                try {
+                    write(campaignId, w);
+                } finally {
+                    w.writing.unlock();
+                }
             }
         });
         if (now - forgotAt >= FORGET_EVERY_MS) {

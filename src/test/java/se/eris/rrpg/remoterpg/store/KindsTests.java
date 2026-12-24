@@ -1,5 +1,9 @@
 package se.eris.rrpg.remoterpg.store;
 
+import java.util.Set;
+import java.util.List;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
@@ -16,6 +20,7 @@ import se.eris.rrpg.remoterpg.store.Rows.HitLocationTableRow;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The boxes of hit locations and the placement areas of maps are kept in four columns each, all null for none. */
@@ -122,5 +127,64 @@ class KindsTests {
         assertThat(read.getTokenSnap()).isEqualTo(TokenSnap.HALF);
         assertThat(Kinds.GAME_MAP.toStored().apply(read).row()).extracting(r -> ((GameMapRow) r).rules()).asString()
                 .contains("\"tokenSnap\":\"HALF\"");
+    }
+
+    @Test
+    void aCampaignIsWrittenAtOnceWhenMadeOrDeleted_orWhenWhatItIsFoundByChanges_andLaterWhenPlayChangesIt() {
+        GameSession session = new GameSession("Campaign", "JOIN1");
+        Stored before = Kinds.GAME_SESSION.toStored().apply(session);
+        session.setTime(session.getTime().withWaiting(UUID.randomUUID(), 60));
+        Stored played = Kinds.GAME_SESSION.toStored().apply(session);
+        session.setName("Renamed");
+        Stored renamed = Kinds.GAME_SESSION.toStored().apply(session);
+
+        assertThat(Kinds.GAME_SESSION.atOnce(null, before)).as("made").isTrue();
+        assertThat(Kinds.GAME_SESSION.atOnce(before, null)).as("deleted").isTrue();
+        assertThat(Kinds.GAME_SESSION.atOnce(before, played)).as("the game time").isFalse();
+        assertThat(Kinds.GAME_SESSION.atOnce(played, renamed)).as("its name").isTrue();
+        assertThat(Kinds.GAME_SESSION.atOnceColumns()).contains("join_code", "owner_user_id", "trashed_at");
+    }
+
+    @Test
+    void aMapIsWrittenAtOnceOnlyWhenMadeOrDeleted() {
+        GameMap map = new GameMap(campaign, "Map", 0, true);
+        Stored before = Kinds.GAME_MAP.toStored().apply(map);
+        map.setTurn(7);
+        map.setName("Renamed");
+        map.setRevealed(false);
+        Stored after = Kinds.GAME_MAP.toStored().apply(map);
+
+        assertThat(Kinds.GAME_MAP.atOnce(null, before)).isTrue();
+        assertThat(Kinds.GAME_MAP.atOnce(before, null)).isTrue();
+        assertThat(Kinds.GAME_MAP.atOnce(before, after)).isFalse();
+    }
+
+    @Test
+    void membersAndSettingsAreAlwaysWrittenAtOnce_andWhatIsOnAMapAlwaysLater() {
+        Stored any = Kinds.GAME_MAP.toStored().apply(new GameMap(campaign, "Map", 0, true));
+
+        assertThat(List.of(Kinds.PARTICIPANT, Kinds.CAMPAIGN_STATE, Kinds.CAMPAIGN_SKILL, Kinds.CAMPAIGN_STAT,
+                Kinds.CAMPAIGN_GEAR, Kinds.CAMPAIGN_CREATURE, Kinds.HIT_LOCATION_TABLE, Kinds.HIT_LOCATION))
+                .allMatch(kind -> kind.atOnce(any, any));
+        assertThat(Kinds.ALL).filteredOn(kind -> !kind.atOnce(null, any) && !kind.atOnce(any, null))
+                .extracting(Kind::policy).isNotEmpty().containsOnly(Kind.Policy.DELAYED);
+        assertThat(Kinds.ALL).filteredOn(kind -> kind.policy() == Kind.Policy.STRUCTURE)
+                .containsExactly(Kinds.GAME_SESSION, Kinds.GAME_MAP);
+    }
+
+    @Test
+    void onlyAKindWrittenPartlyAtOnceNamesColumns_andOnlyColumnsOfItsTable() {
+        assertThatThrownBy(() -> wallsWrittenAtOnce(Kind.Policy.DELAYED, "x1"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("STRUCTURE");
+        assertThatThrownBy(() -> wallsWrittenAtOnce(Kind.Policy.STRUCTURE, "no_such_column"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no_such_column");
+        assertThat(wallsWrittenAtOnce(Kind.Policy.STRUCTURE, "x1").atOnceColumns()).containsExactly("x1");
+    }
+
+    private static Kind<Wall> wallsWrittenAtOnce(Kind.Policy policy, String column) {
+        Kind<Wall> walls = Kinds.WALL;
+        return new Kind<>("wall", Wall.class, walls.table(), List.of(), policy, walls.campaignColumn(),
+                walls.groupColumn(), walls.idOf(), walls.scopeOf(), walls.groupOf(), walls.toStored(),
+                walls.toEntity(), Set.of(column));
     }
 }
