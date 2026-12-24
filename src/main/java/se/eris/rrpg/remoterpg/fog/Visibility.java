@@ -11,6 +11,9 @@ import java.util.List;
  * Field of vision by angular sweep: cast a ray through every wall endpoint (and a hair to either side of it)
  * and keep the nearest hit. Joining the hit points in angle order gives the polygon the origin can see. Rays that
  * run into {@link Darkness} end a fixed distance inside it.
+ * <p>
+ * Nothing beyond the radius counts, and the polygon has a corner only where the view itself turns (see
+ * {@link #turns}): it is the same polygon whatever lies out of view.
  */
 public final class Visibility {
 
@@ -19,9 +22,12 @@ public final class Visibility {
     private static final double MIN_SEEN_LENGTH = 1;
     /**
      * Angle between the extra rays cast across darkness: where the view ends inside darkness is a curve, not a
-     * straight wall, so it is followed ray by ray.
+     * straight wall, so it is followed ray by ray. The rays go in fixed directions, the same from every origin and
+     * for every darkness: so many times this angle.
      */
     private static final double DARKNESS_STEP = Math.toRadians(0.5);
+    /** How many such directions there are all the way round. */
+    private static final int DARKNESS_STEPS = 720;
     /**
      * How far outside the directions of a wall's ends rays are still tried against it, so that rounding never loses a hit;
      * far more than it takes.
@@ -29,8 +35,15 @@ public final class Visibility {
     private static final double BESIDE_WALL = 1e-4;
     /** A wall nearer the origin than this many board pixels is tried against all rays. */
     private static final double CLOSE = 1;
-    /** Marks a ray that ended inside darkness rather than at a wall. */
-    private static final int IN_DARKNESS = -1;
+    /** How far to the side of a ray (as an angle) a crossing of two walls still counts as on it. */
+    private static final double BESIDE_RAY = 1e-9;
+    /** How much further round than a crossing of two walls (as an angle) the wall beyond it is looked for. */
+    private static final double PAST = 1e-7;
+    /**
+     * How much nearer than an end of a wall (board pixels) a ray cast at it may have ended for the end to count as
+     * in view; and how near each other two corners of a view are one corner.
+     */
+    private static final double AT = 1e-6;
 
     private Visibility() {
     }
@@ -38,8 +51,9 @@ public final class Visibility {
     /**
      * What the origin sees: the visible polygon, and which parts of the walls it actually looked at.
      *
-     * @param polygon  flat list x0, y0, x1, y1, ... clipped to the square around the origin with the given radius
-     *                 (callers also apply the circle)
+     * @param polygon  flat list x0, y0, x1, y1, ... of the corners of the view, in the order of their directions. Past
+     *                 the radius it goes on to the square around the origin, half as large again, as if nothing stood
+     *                 there: callers apply the circle
      * @param glimpses the stretches of wall face in view, within the radius. A wall that only touches the view at a
      *                 point, like one running away behind a corner, is not seen at all.
      */
@@ -80,8 +94,7 @@ public final class Visibility {
 
     /**
      * {@link #sight(double, double, double, List, List)}, with {@code everyRay} the polygon as the rays gave it: a
-     * corner where each ended, those along a wall too, which {@link #corners} otherwise leaves out. The tests compare
-     * the two.
+     * corner where each ended, which {@link #turns} otherwise picks from. The tests compare the two.
      */
     static @NonNull Sight sight(double ox, double oy, double radius, List<Segment> walls, List<Darkness> darkness,
                                 boolean everyRay) {
@@ -89,20 +102,29 @@ public final class Visibility {
             // The box would shrink to a point, and the rays would end at infinity.
             return new Sight(new double[0], List.of());
         }
-        // The box guarantees every ray hits something. Walls are cut off at it, so a ray also passes where a wall
-        // leaves the box: otherwise the nearest hit could switch from the wall to the box between two rays.
+        // The box guarantees every ray hits something. Walls are cut off at the circle of the radius, so a ray also
+        // passes where a wall leaves it: otherwise the nearest hit could switch from the wall to the box between two
+        // rays.
         double r = radius * 1.5;
         Box box = new Box(ox - r, oy - r, ox + r, oy + r);
+        Box reach = new Box(ox - radius, oy - radius, ox + radius, oy + radius);
         List<Segment> segments = new ArrayList<>();
         List<Integer> wallIndexes = new ArrayList<>();
-        clipToBox(walls, box, segments, wallIndexes);
+        clipToCircle(walls, ox, oy, radius, reach, segments, wallIndexes);
+        int inReach = segments.size();
+        segments.add(new Segment(box.minX(), box.minY(), box.maxX(), box.minY()));
+        segments.add(new Segment(box.maxX(), box.minY(), box.maxX(), box.maxY()));
+        segments.add(new Segment(box.maxX(), box.maxY(), box.minX(), box.maxY()));
+        segments.add(new Segment(box.minX(), box.maxY(), box.minX(), box.minY()));
 
         List<Darkness> near = new ArrayList<>();
         List<Boolean> inside = new ArrayList<>();
+        int sides = 0;
         for (Darkness area : darkness) {
-            if (Box.of(area.outline()).overlaps(box)) {
+            if (Box.of(area.outline()).overlaps(reach)) {
                 near.add(area);
                 inside.add(Polygon.contains(area.outline(), ox, oy));
+                sides = Math.max(sides, area.outline().length / 2);
             }
         }
 
@@ -116,80 +138,245 @@ public final class Visibility {
         }
         double[] polygon = new double[n * 2];
         int[] hit = rays.hit;
+        int[] entered = new int[1];
         for (int i = 0; i < n; i++) {
             double dx = rays.dx[i];
             double dy = rays.dy[i];
             double nearest = rays.nearest[i];
             for (int d = 0; d < near.size(); d++) {
-                double t = darknessStop(ox, oy, dx, dy, near.get(d), inside.get(d));
-                if (t < nearest) {
+                double t = darknessStop(ox, oy, dx, dy, near.get(d), inside.get(d), entered);
+                if (t < nearest && t < radius) {
                     nearest = t;
-                    hit[i] = IN_DARKNESS;
+                    // Which darkness, and the side of it the ray went in by: the curve the view ends on turns where
+                    // either changes.
+                    hit[i] = -1 - (d * (sides + 1) + entered[0]);
                 }
             }
+            rays.nearest[i] = nearest;
             polygon[2 * i] = ox + dx * nearest;
             polygon[2 * i + 1] = oy + dy * nearest;
         }
 
         List<Glimpse> glimpses = glimpses(walls, wallIndexes, polygon, hit, n, ox, oy, radius);
-        return new Sight(everyRay ? polygon : corners(polygon, hit, n), glimpses);
+        return new Sight(everyRay ? polygon : turns(rays, polygon, segments, inReach, ends, near, radius), glimpses);
     }
 
     /**
-     * The polygon without the points that are no corners of it: where a ray ended on the same wall (or side of the
-     * box) as the rays before and after it, between their ends on that wall's line. Rays are cast by every end of
-     * every wall around, six a wall, and most end on a wall far in front of the one they were cast by: among some
-     * hundred walls nine corners of ten are such points. The shape is the same without them, and everything that
-     * walks its outline (the fog's cells, what is in view, the browsers that draw it) has that much less to walk.
-     * Where the view ends inside a darkness it is a curve, followed ray by ray: those points all stay.
+     * The corners of the view, of all the points where a ray ended ({@code polygon}): those where the view turns.
+     * Rays are cast by every end of every wall and every corner of every darkness around, three each, and most end
+     * on something in front of what they were cast by, or short of it: on the outline of the view, but at no corner
+     * of it. A corner is
+     * <ul>
+     * <li>where a ray cast by an end of a wall (or a corner of a darkness) got that far, and the rays a hair to
+     * either side of it ended on different things: the end is in view, and the view turns at it;</li>
+     * <li>where two walls in view cross, which no ray is cast by;</li>
+     * <li>along the curve the view ends on inside a darkness: where a ray in one of the fixed directions
+     * ({@link #DARKNESS_STEP}) ended in it, and the next such ray to either side, for where the curve begins and
+     * ends.</li>
+     * </ul>
+     * So the polygon is made of what is in view alone: a wall behind another, beyond the radius or further into a
+     * darkness than the view goes changes no corner of it. Among some hundred walls nine of ten points are no
+     * corners, and everything that walks the outline (the fog's cells, what is in view, the browsers that draw it)
+     * has that much less to walk.
+     *
+     * @param inReach how many of the segments are walls: the four after them are the sides of the box
      */
-    private static double[] corners(double[] polygon, int[] hit, int n) {
-        double[] corners = new double[2 * n];
-        int kept = 0;
-        for (int i = 0; i < n; i++) {
-            int at = hit[i];
-            if (at != IN_DARKNESS && at == hit[(i + n - 1) % n] && at == hit[(i + 1) % n]) {
-                continue;
-            }
-            corners[kept++] = polygon[2 * i];
-            corners[kept++] = polygon[2 * i + 1];
+    private static double[] turns(Rays rays, double[] polygon, List<Segment> segments, int inReach, double[] ends,
+                                  List<Darkness> near, double radius) {
+        int n = rays.count;
+        boolean[] turn = new boolean[n];
+        for (int s = 0; s < segments.size(); s++) {
+            Segment segment = segments.get(s);
+            // A corner of the box lies beyond the radius, as it is meant to
+            double within = s < inReach ? radius : Double.POSITIVE_INFINITY;
+            double a1 = ends[2 * s];
+            double a2 = ends[2 * s + 1];
+            rays.turnAt(turn, a1, a1 - EPSILON, a1 + EPSILON, segment.x1(), segment.y1(), within);
+            rays.turnAt(turn, a2, a2 - EPSILON, a2 + EPSILON, segment.x2(), segment.y2(), within);
         }
-        return kept == corners.length ? polygon : Arrays.copyOf(corners, kept);
+        for (Darkness area : near) {
+            double[] outline = area.outline();
+            for (int corner = 0; corner < outline.length / 2; corner++) {
+                double x = outline[2 * corner];
+                double y = outline[2 * corner + 1];
+                double a = Math.atan2(y - rays.oy, x - rays.ox);
+                rays.turnAt(turn, a, normalize(a - EPSILON), normalize(a + EPSILON), x, y, radius);
+            }
+        }
+        if (!near.isEmpty()) {
+            rays.turnsInDarkness(turn);
+        }
+
+        int[] hit = rays.hit;
+        Corners corners = new Corners(n);
+        for (int i = 0; i < n; i++) {
+            if (turn[i]) {
+                corners.add(polygon[2 * i], polygon[2 * i + 1]);
+            }
+            int j = (i + 1) % n;
+            // Two rays of the three by one end have that end between them, and nothing more
+            if (hit[i] != hit[j] && hit[i] >= 0 && hit[i] < inReach && hit[j] >= 0 && hit[j] < inReach
+                    && !(turn[i] && turn[j] && rays.angles[j] - rays.angles[i] <= 2 * EPSILON)) {
+                crossings(corners, rays, i, j, segments, inReach);
+            }
+        }
+        return corners.closed();
+    }
+
+    /** The corners of a view as they are found, in order: x0, y0, x1, y1, ... */
+    private static final class Corners {
+
+        private double[] numbers;
+        private int count;
+
+        Corners(int room) {
+            numbers = new double[2 * Math.max(4, room)];
+        }
+
+        /** Adds the corner, unless it is the one before it. */
+        void add(double x, double y) {
+            if (count > 0 && same(numbers[count - 2], numbers[count - 1], x, y)) {
+                return;
+            }
+            if (count == numbers.length) {
+                numbers = Arrays.copyOf(numbers, 2 * count);
+            }
+            numbers[count++] = x;
+            numbers[count++] = y;
+        }
+
+        /** The polygon: the last corner left out when it is the first one again. */
+        double[] closed() {
+            int end = count > 2 && same(numbers[0], numbers[1], numbers[count - 2], numbers[count - 1])
+                    ? count - 2 : count;
+            return Arrays.copyOf(numbers, end);
+        }
+    }
+
+    /** Whether the two points are one corner. */
+    private static boolean same(double x1, double y1, double x2, double y2) {
+        return Math.abs(x1 - x2) <= AT && Math.abs(y1 - y2) <= AT;
     }
 
     /**
-     * The walls that reach into the box around the origin, cut off at it, and the box's own four sides after them;
-     * with the index in {@code walls} of each wall kept.
+     * Adds the corners of the view between two neighboring rays that ended on different walls with no end of a wall
+     * in view between them: where the nearest wall is crossed by the next, from the wall the first ray ended on to the
+     * one the second did.
      */
-    private static void clipToBox(List<Segment> walls, Box box, List<Segment> segments, List<Integer> wallIndexes) {
+    private static void crossings(Corners corners, Rays rays, int i, int j, List<Segment> segments, int inReach) {
+        int[] hit = rays.hit;
+        int current = hit[i];
+        double fromX = rays.dx[i];
+        double fromY = rays.dy[i];
+        double toX = rays.dx[j];
+        double toY = rays.dy[j];
+        // Each wall is the nearest once at most between two rays: no more crossings than walls
+        for (int step = 0; step < inReach && current != hit[j]; step++) {
+            Segment wall = segments.get(current);
+            double minX = Math.min(wall.x1(), wall.x2());
+            double maxX = Math.max(wall.x1(), wall.x2());
+            double minY = Math.min(wall.y1(), wall.y2());
+            double maxY = Math.max(wall.y1(), wall.y2());
+            double[] first = null;
+            double firstX = 0;
+            double firstY = 0;
+            for (int s = 0; s < inReach; s++) {
+                Segment other = segments.get(s);
+                // Most walls lie wholly to one side of this one's box: cheaper to tell than to work out a crossing
+                if (s == current || Math.max(other.x1(), other.x2()) < minX || Math.min(other.x1(), other.x2()) > maxX
+                        || Math.max(other.y1(), other.y2()) < minY || Math.min(other.y1(), other.y2()) > maxY) {
+                    continue;
+                }
+                double[] crossing = crossing(wall, other);
+                if (crossing == null) {
+                    continue;
+                }
+                double vx = crossing[0] - rays.ox;
+                double vy = crossing[1] - rays.oy;
+                double beside = BESIDE_RAY * Math.hypot(vx, vy);
+                // From where the view is now on, not beyond the second ray, and before any found so far
+                if (fromX * vy - fromY * vx < -beside || vx * toY - vy * toX < -beside
+                        || (first != null && vx * firstY - vy * firstX <= 0)) {
+                    continue;
+                }
+                first = crossing;
+                firstX = vx;
+                firstY = vy;
+            }
+            double length = Math.hypot(firstX, firstY);
+            if (first == null || rays.nearest(firstX / length, firstY / length, segments, inReach) < length - AT) {
+                break; // none, or one behind another wall: nothing the view turns at
+            }
+            corners.add(first[0], first[1]);
+            // What is nearest a little further round is what the view goes on along
+            fromX = firstX / length - firstY / length * PAST;
+            fromY = firstY / length + firstX / length * PAST;
+            if (fromX * toY - fromY * toX <= 0) {
+                break; // the second ray comes first, and it tells
+            }
+            current = rays.nearestWall(fromX, fromY, segments, inReach);
+            if (current < 0) {
+                break;
+            }
+        }
+    }
+
+    /**
+     * Where the two segments cross, each at least {@link #AT} from its ends; null when they do not, or only touch:
+     * a wall that ends on another is in view by its end, as every end is.
+     */
+    private static double @Nullable [] crossing(Segment a, Segment b) {
+        double ax = a.x2() - a.x1();
+        double ay = a.y2() - a.y1();
+        double bx = b.x2() - b.x1();
+        double by = b.y2() - b.y1();
+        double denominator = ax * by - ay * bx;
+        if (Math.abs(denominator) < 1e-12) {
+            return null; // parallel
+        }
+        double px = b.x1() - a.x1();
+        double py = b.y1() - a.y1();
+        double t = (px * by - py * bx) / denominator;
+        double u = (px * ay - py * ax) / denominator;
+        double marginA = AT / Math.hypot(ax, ay);
+        double marginB = AT / Math.hypot(bx, by);
+        if (t < marginA || t > 1 - marginA || u < marginB || u > 1 - marginB) {
+            return null;
+        }
+        return new double[]{a.x1() + ax * t, a.y1() + ay * t};
+    }
+
+    /**
+     * The walls that reach into the circle of the radius around the origin, cut off at it; with the index in
+     * {@code walls} of each wall kept. {@code reach} is the square around the circle.
+     */
+    private static void clipToCircle(List<Segment> walls, double ox, double oy, double radius, Box reach,
+                                     List<Segment> segments, List<Integer> wallIndexes) {
         for (int i = 0; i < walls.size(); i++) {
             Segment wall = walls.get(i);
-            // Most walls lie beyond one of the box's sides: cheaper to tell than to clip them.
-            if (box.misses(wall)) {
+            // Most walls lie beyond one of the square's sides: cheaper to tell than to clip them.
+            if (reach.misses(wall)) {
                 continue;
             }
-            Segment clipped = clip(wall, box);
-            if (clipped != null) {
-                segments.add(clipped);
+            double[] inside = wall.insideCircle(ox, oy, radius);
+            if (inside != null && inside[0] < inside[1]) {
+                segments.add(wall.between(inside[0], inside[1]));
                 wallIndexes.add(i);
             }
         }
-        segments.add(new Segment(box.minX(), box.minY(), box.maxX(), box.minY()));
-        segments.add(new Segment(box.maxX(), box.minY(), box.maxX(), box.maxY()));
-        segments.add(new Segment(box.maxX(), box.maxY(), box.minX(), box.maxY()));
-        segments.add(new Segment(box.minX(), box.maxY(), box.minX(), box.minY()));
     }
 
     /**
-     * The angles to cast rays at, the first {@code count} of {@code values}, sorted; and the angles of the segments'
-     * ends, {@code ends}: each segment's first end, then its second.
+     * The angles to cast rays at, the first {@code count} of {@code values}, sorted, each once; and the angles of the
+     * segments' ends, {@code ends}: each segment's first end, then its second.
      */
     private record Angles(double[] values, int count, double[] ends) {
     }
 
     /**
-     * The angles to cast rays at: at both ends of every segment and just beside them, and at the corners of the
-     * darknesses near, sorted.
+     * The angles to cast rays at: at both ends of every segment and just beside them, at the corners of the
+     * darknesses near and just beside them, and across each darkness in the fixed directions; sorted, each once (walls
+     * that meet share an end).
      */
     private static @NonNull Angles rayAngles(List<Segment> segments, List<Darkness> near, List<Boolean> inside,
                                              double ox, double oy) {
@@ -203,19 +390,42 @@ public final class Visibility {
         Arrays.sort(sorted);
         double[] angles = withNeighbors(sorted);
         int n = angles.length;
-        if (near.isEmpty()) {
-            return new Angles(angles, n, ends);
-        }
-        for (int d = 0; d < near.size(); d++) {
-            double[] extra = darknessAngles(near.get(d).outline(), inside.get(d), ox, oy);
-            if (n + extra.length > angles.length) {
-                angles = Arrays.copyOf(angles, Math.max(2 * angles.length, n + extra.length));
+        if (!near.isEmpty()) {
+            boolean[] steps = new boolean[DARKNESS_STEPS];
+            int corners = 0;
+            for (int d = 0; d < near.size(); d++) {
+                corners += near.get(d).outline().length / 2;
+                across(near.get(d).outline(), inside.get(d), ox, oy, steps);
             }
-            System.arraycopy(extra, 0, angles, n, extra.length);
-            n += extra.length;
+            angles = Arrays.copyOf(angles, n + 3 * corners + DARKNESS_STEPS);
+            for (Darkness area : near) {
+                double[] outline = area.outline();
+                for (int corner = 0; corner < outline.length / 2; corner++) {
+                    double a = Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox);
+                    angles[n++] = normalize(a - EPSILON);
+                    angles[n++] = a;
+                    angles[n++] = normalize(a + EPSILON);
+                }
+            }
+            for (int step = 0; step < DARKNESS_STEPS; step++) {
+                if (steps[step]) {
+                    angles[n++] = direction(step);
+                }
+            }
+            Arrays.sort(angles, 0, n);
         }
-        Arrays.sort(angles, 0, n);
-        return new Angles(angles, n, ends);
+        int count = 0;
+        for (int i = 0; i < n; i++) {
+            if (count == 0 || angles[i] != angles[count - 1]) {
+                angles[count++] = angles[i];
+            }
+        }
+        return new Angles(angles, count, ends);
+    }
+
+    /** The fixed direction of that number, of {@link #DARKNESS_STEPS}: from -pi (inclusive) to pi (exclusive). */
+    private static double direction(int step) {
+        return (step - DARKNESS_STEPS / 2) * DARKNESS_STEP;
     }
 
     /**
@@ -268,7 +478,7 @@ public final class Visibility {
         List<Glimpse> glimpses = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             int j = (i + 1) % n;
-            if (hit[i] != hit[j] || hit[i] == IN_DARKNESS || hit[i] >= wallIndexes.size()) {
+            if (hit[i] != hit[j] || hit[i] < 0 || hit[i] >= wallIndexes.size()) {
                 continue;
             }
             // Most neighbors are a hair apart, three rays to an end of a wall: nothing of a wall is seen between them.
@@ -363,6 +573,75 @@ public final class Visibility {
             }
         }
 
+        /** How far a ray in the direction (of unit length) gets among the first {@code walls} segments. */
+        double nearest(double x, double y, List<Segment> segments, int walls) {
+            double least = Double.POSITIVE_INFINITY;
+            for (int s = 0; s < walls; s++) {
+                least = Math.min(least, rayHit(ox, oy, x, y, segments.get(s)));
+            }
+            return least;
+        }
+
+        /** Which of the first {@code walls} segments a ray in the direction ends on, or -1 when on none. */
+        int nearestWall(double x, double y, List<Segment> segments, int walls) {
+            double least = Double.POSITIVE_INFINITY;
+            int wall = -1;
+            for (int s = 0; s < walls; s++) {
+                double t = rayHit(ox, oy, x, y, segments.get(s));
+                if (t < least) {
+                    least = t;
+                    wall = s;
+                }
+            }
+            return wall;
+        }
+
+        /** The ray at exactly that angle, or -1 when none is. */
+        private int at(double angle) {
+            int i = firstFrom(angle);
+            return i < count && angles[i] == angle ? i : -1;
+        }
+
+        /**
+         * Marks the three rays cast by a point, at the angle {@code at} and a hair {@code before} and {@code after}
+         * it, when the view turns there: the point is within {@code within} of the origin, the ray at it got as far
+         * as the point, and the rays to either side of it ended on different things.
+         */
+        void turnAt(boolean[] turn, double at, double before, double after, double x, double y, double within) {
+            int middle = at(at);
+            int first = at(before);
+            int last = at(after);
+            if (middle < 0 || first < 0 || last < 0 || hit[first] == hit[last]) {
+                return;
+            }
+            double distance = Math.hypot(x - ox, y - oy);
+            if (distance > within + AT || nearest[middle] < distance - AT) {
+                return;
+            }
+            turn[first] = true;
+            turn[middle] = true;
+            turn[last] = true;
+        }
+
+        /**
+         * Marks the rays in the fixed directions ({@link #direction}) that ended inside a darkness, and the next such
+         * ray to either side of each: between them the curve the view ends on begins or ends.
+         */
+        void turnsInDarkness(boolean[] turn) {
+            int[] ray = new int[DARKNESS_STEPS];
+            boolean[] ended = new boolean[DARKNESS_STEPS];
+            for (int step = 0; step < DARKNESS_STEPS; step++) {
+                ray[step] = at(direction(step));
+                ended[step] = ray[step] >= 0 && hit[ray[step]] < 0;
+            }
+            for (int step = 0; step < DARKNESS_STEPS; step++) {
+                if (ray[step] >= 0 && (ended[step] || ended[(step + 1) % DARKNESS_STEPS]
+                        || ended[(step + DARKNESS_STEPS - 1) % DARKNESS_STEPS])) {
+                    turn[ray[step]] = true;
+                }
+            }
+        }
+
         /** The first ray at the angle or beyond it. */
         private int firstFrom(double angle) {
             int low = 0;
@@ -380,42 +659,31 @@ public final class Visibility {
     }
 
     /**
-     * The directions of the rays cast across a darkness, normalized to -pi..pi: through each corner (and a hair to
-     * either side) and evenly spaced between, all the way round when the origin is inside it.
+     * Marks in {@code steps} the fixed directions ({@link #direction}) of the rays cast across a darkness: those
+     * between its corners as the origin sees them and one more to either side, all of them when the origin is inside
+     * it.
      */
-    private static double[] darknessAngles(double[] outline, boolean originInside, double ox, double oy) {
-        int corners = outline.length / 2;
-        double from;
-        double to;
-        double center = 0;
+    private static void across(double[] outline, boolean originInside, double ox, double oy, boolean[] steps) {
         if (originInside) {
-            from = -Math.PI;
-            to = Math.PI;
-        } else {
-            double[] mean = Polygon.center(outline);
-            // A convex area seen from outside spans less than half a turn: measure the corners from its center.
-            center = Math.atan2(mean[1] - oy, mean[0] - ox);
-            from = 0;
-            to = 0;
-            for (int corner = 0; corner < corners; corner++) {
-                double a = normalize(Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox) - center);
-                from = Math.min(from, a);
-                to = Math.max(to, a);
-            }
+            Arrays.fill(steps, true);
+            return;
         }
-        int steps = (int) Math.ceil((to - from) / DARKNESS_STEP);
-        double[] angles = new double[steps + 1 + 3 * corners];
-        int n = 0;
-        for (int i = 0; i <= steps; i++) {
-            angles[n++] = normalize(center + from + (to - from) * i / steps);
-        }
+        int corners = outline.length / 2;
+        double[] mean = Polygon.center(outline);
+        // A convex area seen from outside spans less than half a turn: measure the corners from its center.
+        double center = Math.atan2(mean[1] - oy, mean[0] - ox);
+        double from = 0;
+        double to = 0;
         for (int corner = 0; corner < corners; corner++) {
-            double a = Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox);
-            angles[n++] = normalize(a - EPSILON);
-            angles[n++] = a;
-            angles[n++] = normalize(a + EPSILON);
+            double a = normalize(Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox) - center);
+            from = Math.min(from, a);
+            to = Math.max(to, a);
         }
-        return angles;
+        int first = (int) Math.floor((center + from) / DARKNESS_STEP) - 1;
+        int last = (int) Math.ceil((center + to) / DARKNESS_STEP) + 1;
+        for (int step = first; step <= last; step++) {
+            steps[Math.floorMod(step + DARKNESS_STEPS / 2, DARKNESS_STEPS)] = true;
+        }
     }
 
     /** The angle as -pi (inclusive) to pi (exclusive). */
@@ -427,16 +695,22 @@ public final class Visibility {
     /**
      * How far along the ray (unit direction) the view ends in the darkness, or infinity when the ray misses it or
      * crosses less than its depth of it. The area is convex, so the ray is in it over a single stretch.
+     * {@code entered[0]} is set to the side the ray goes in by, counted from the outline's first; to the number of
+     * sides for an origin inside it.
      */
     private static double darknessStop(double ox, double oy, double dx, double dy, Darkness area,
-                                       boolean originInside) {
+                                       boolean originInside, int[] entered) {
         double[] outline = area.outline();
         int corners = outline.length / 2;
         double enter = Double.POSITIVE_INFINITY;
         double leave = 0;
+        entered[0] = corners;
         for (int corner = 0; corner < corners; corner++) {
             double t = rayHit(ox, oy, dx, dy, Polygon.edge(outline, corner));
             if (t != Double.POSITIVE_INFINITY) {
+                if (t < enter && !originInside) {
+                    entered[0] = corner;
+                }
                 enter = Math.min(enter, t);
                 leave = Math.max(leave, t);
             }
@@ -477,11 +751,5 @@ public final class Visibility {
             return Double.POSITIVE_INFINITY;
         }
         return t;
-    }
-
-    /** The part of the segment inside the box, or null if none of it is. */
-    private static @Nullable Segment clip(Segment s, Box box) {
-        double[] inside = s.insideBox(box.minX(), box.minY(), box.maxX(), box.maxY());
-        return inside == null ? null : s.between(inside[0], inside[1]);
     }
 }

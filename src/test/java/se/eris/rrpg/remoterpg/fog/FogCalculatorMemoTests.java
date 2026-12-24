@@ -287,7 +287,73 @@ class FogCalculatorMemoTests {
         assertThat(memo.workedOut()).isEqualTo(301);
     }
 
-    /** Darknesses of 30 by 30 squares, each a little beside the last, in all of which the eyes below stand. */
+    /**
+     * Short walls side by side all the way round (700, 665), {@code radius} away and each {@code length} long: every
+     * one of them in view from the eyes below, which see 30 squares.
+     */
+    private static List<WallDto> fence(int count, double radius, double length) {
+        List<WallDto> walls = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            double angle = 2 * Math.PI * i / count;
+            double x = 700 + radius * Math.cos(angle);
+            double y = 665 + radius * Math.sin(angle);
+            walls.add(wall(x, y, x - length * Math.sin(angle), y + length * Math.cos(angle)));
+        }
+        return List.copyOf(walls);
+    }
+
+    /** What a map may keep of fields of vision, in the numbers they hold: about a megabyte. */
+    private static final int MOST_NUMBERS = 1 << 17;
+
+    @Test
+    void whatIsKeptOfAMapFullOfWallsHoldsNoMoreThanAMapMay_theLastAskedForStaying() {
+        // A corner at both ends of every wall, and the stretch seen of it: tens of thousands of numbers a field of vision
+        List<WallDto> walls = fence(2000, 1500, 3);
+        FogCalculator.Memo memo = new FogCalculator.Memo();
+
+        for (int spot = 0; spot < 8; spot++) {
+            List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(455 + 70 * spot, 665, 30, 0));
+            assertThat(see(walls, List.of(), eyes, null, memo)).as("spot %d", spot)
+                    .isEqualTo(see(walls, List.of(), eyes, null, null));
+            assertThat(memo.keptNumbers()).as("after spot %d", spot).isPositive().isLessThanOrEqualTo(MOST_NUMBERS);
+        }
+
+        assertThat(memo.kept()).as("kept of the eight").isBetween(1, 7);
+        // The last asked for is among those kept: asked again, it is not worked out again.
+        see(walls, List.of(), List.of(new FogCalculator.Eye(455 + 70 * 7, 665, 30, 0)), null, memo);
+        assertThat(memo.workedOut()).isEqualTo(8);
+    }
+
+    @Test
+    void aFieldOfVisionThatHoldsMoreThanAMapMayKeepIsWorkedOutEveryTime() {
+        List<WallDto> walls = fence(9000, 2000, 1.15);
+        List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(700, 665, 30, 0));
+        FogCalculator.Memo memo = new FogCalculator.Memo();
+
+        Result first = see(walls, List.of(), eyes, null, memo);
+        assertThat(see(walls, List.of(), eyes, null, memo)).isEqualTo(first).isEqualTo(see(walls, List.of(), eyes, null,
+                null));
+
+        assertThat(memo.kept()).isZero();
+        assertThat(memo.keptNumbers()).isZero();
+        assertThat(memo.workedOut()).isEqualTo(2);
+    }
+
+    @Test
+    void aFieldOfVisionAmongManyDarknessesHoldsNoMoreThanAmongOne() {
+        // The view into a darkness is followed in the same directions for all of them: a ray each, however many
+        FogCalculator.Memo one = new FogCalculator.Memo();
+        FogCalculator.Memo many = new FogCalculator.Memo();
+        List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(665, 665, 30, 0));
+
+        see(List.of(), darknesses(1), eyes, null, one);
+        see(List.of(), darknesses(130), eyes, null, many);
+
+        assertThat(many.kept()).isEqualTo(1);
+        assertThat(many.keptNumbers()).isPositive().isLessThanOrEqualTo(2 * one.keptNumbers());
+    }
+
+    /** Darknesses of 30 by 30 squares, each a little beside the last, in all of which the eye above stands. */
     private static List<MapObjectDto> darknesses(int count) {
         List<MapObjectDto> objects = new ArrayList<>();
         for (int i = 0; i < count; i++) {
@@ -296,44 +362,5 @@ class FogCalculatorMemoTests {
             objects.add(MapObjectDto.from(dark));
         }
         return List.copyOf(objects);
-    }
-
-    /** What a map may keep of fields of vision, in the numbers they hold: about a megabyte. */
-    private static final int MOST_NUMBERS = 1 << 17;
-
-    @Test
-    void whatIsKeptOfAMapFullOfDarknessHoldsNoMoreThanAMapMay_theLastAskedForStaying() {
-        // Each darkness adds a ray every half degree: a field of vision among twenty holds tens of thousands of numbers.
-        List<MapObjectDto> objects = darknesses(20);
-        List<WallDto> walls = List.of();
-        FogCalculator.Memo memo = new FogCalculator.Memo();
-
-        for (int spot = 0; spot < 8; spot++) {
-            List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(455 + 70 * spot, 665, 30, 0));
-            assertThat(see(walls, objects, eyes, null, memo)).as("spot %d", spot)
-                    .isEqualTo(see(walls, objects, eyes, null, null));
-            assertThat(memo.keptNumbers()).as("after spot %d", spot).isPositive().isLessThanOrEqualTo(MOST_NUMBERS);
-        }
-
-        assertThat(memo.kept()).as("kept of the eight").isBetween(1, 7);
-        // The last asked for is among those kept: asked again, it is not worked out again.
-        see(walls, objects, List.of(new FogCalculator.Eye(455 + 70 * 7, 665, 30, 0)), null, memo);
-        assertThat(memo.workedOut()).isEqualTo(8);
-    }
-
-    @Test
-    void aFieldOfVisionThatHoldsMoreThanAMapMayKeepIsWorkedOutEveryTime() {
-        List<MapObjectDto> objects = darknesses(130);
-        List<WallDto> walls = List.of();
-        List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(665, 665, 30, 0));
-        FogCalculator.Memo memo = new FogCalculator.Memo();
-
-        Result first = see(walls, objects, eyes, null, memo);
-        assertThat(see(walls, objects, eyes, null, memo)).isEqualTo(first).isEqualTo(see(walls, objects, eyes, null,
-                null));
-
-        assertThat(memo.kept()).isZero();
-        assertThat(memo.keptNumbers()).isZero();
-        assertThat(memo.workedOut()).isEqualTo(2);
     }
 }
