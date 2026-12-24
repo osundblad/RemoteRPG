@@ -56,7 +56,7 @@ public class AccountController {
     @DeleteMapping
     public void delete(HttpServletRequest request) {
         Users.Actor me = me(request);
-        deletion.delete(me, me.userId(), true, publisher::publish, publisher::publishSheet).forEach(sockets::close);
+        deletion.delete(me, me.userId(), true, publisher::publish, publisher::publishSheet, sockets::close);
         logins.toSignOut(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         HttpSession session = request.getSession(false);
         if (session != null) {

@@ -74,6 +74,7 @@ class AccountDeletionTests {
     JdbcIndexedSessionRepository httpSessions;
 
     private final List<CampaignEvent> published = new ArrayList<>();
+    private final List<UUID> cutOff = new ArrayList<>();
     private final Consumer<CharacterSheets.Change> noSheets = _ -> {
     };
 
@@ -139,7 +140,7 @@ class AccountDeletionTests {
         assertThat(preview.otherCampaigns()).containsExactly("Theirs " + tag);
         assertThat(preview.tableProjects()).containsExactly("Tables " + tag);
 
-        List<UUID> cutOff = deletion.delete(own(leaving), leaving.getId(), true, published::add, noSheets);
+        deletion.delete(own(leaving), leaving.getId(), true, published::add, noSheets, cutOff::add);
 
         assertThat(users.findById(leaving.getId())).isEmpty();
         assertThat(identities.findByUserIdIn(List.of(leaving.getId()))).isEmpty();
@@ -169,9 +170,33 @@ class AccountDeletionTests {
         // As if a deletion had deleted the campaign before it failed
         sessions.deleteCampaign(owned.sessionId());
 
-        assertThat(deletion.delete(own(leaving), leaving.getId(), true, published::add, noSheets)).isEmpty();
+        deletion.delete(own(leaving), leaving.getId(), true, published::add, noSheets, cutOff::add);
 
+        assertThat(cutOff).isEmpty();
         assertThat(users.findById(leaving.getId())).isEmpty();
+    }
+
+    /** Whom a step took away is cut off as it is done, not at the end: a later step may fail, or take long. */
+    @Test
+    void aDeletionThatFailsHalfwayStillCutsOffWhomItTookAway() {
+        AppUser leaving = user("Halfway", false);
+        AppUser other = user("Other", false);
+        SessionInfo owned = sessions.create(new CreateSessionRequest("Owned " + tag, null), leaving.getId());
+        SessionInfo guest = members.join(new JoinSessionRequest(owned.joinCode(), "Guest", null), null).info();
+        SessionInfo theirs = sessions.create(new CreateSessionRequest("Theirs " + tag, null), other.getId());
+        SessionInfo played = members.join(new JoinSessionRequest(theirs.joinCode(), null, null), leaving.getId())
+                .info();
+        Consumer<CampaignEvent> failing = _ -> {
+            throw new IllegalStateException("not announced");
+        };
+
+        assertThatThrownBy(() -> deletion.delete(own(leaving), leaving.getId(), true, failing, noSheets, cutOff::add))
+                .hasMessage("not announced");
+
+        assertThat(campaigns.findById(owned.sessionId())).isEmpty();
+        assertThat(cutOff).containsExactlyInAnyOrder(owned.participantId(), guest.participantId(),
+                played.participantId());
+        assertThat(users.findById(leaving.getId())).as("the user, whom the last step deletes").isPresent();
     }
 
     @Nested
@@ -200,7 +225,7 @@ class AccountDeletionTests {
 
             assertThatThrownBy(() -> deletion.preview(own(admin), admin.getId(), false))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-            deletion.delete(own(admin), user.getId(), false, published::add, noSheets);
+            deletion.delete(own(admin), user.getId(), false, published::add, noSheets, cutOff::add);
 
             assertThat(users.findById(user.getId())).isEmpty();
         }
@@ -210,7 +235,8 @@ class AccountDeletionTests {
             AppUser user = user("Plain", false);
             AppUser other = user("Victim", false);
 
-            assertThatThrownBy(() -> deletion.delete(own(user), other.getId(), false, published::add, noSheets))
+            assertThatThrownBy(() -> deletion.delete(own(user), other.getId(), false, published::add, noSheets,
+                    cutOff::add))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
             assertThat(users.findById(other.getId())).isPresent();
         }
@@ -223,7 +249,7 @@ class AccountDeletionTests {
 
             assertThatThrownBy(() -> deletion.preview(own(admin), otherAdmin.getId(), false))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-            deletion.delete(superadmin, otherAdmin.getId(), false, published::add, noSheets);
+            deletion.delete(superadmin, otherAdmin.getId(), false, published::add, noSheets, cutOff::add);
 
             assertThat(users.findById(otherAdmin.getId())).isEmpty();
         }

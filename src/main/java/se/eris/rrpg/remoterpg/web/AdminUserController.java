@@ -78,9 +78,14 @@ public class AdminUserController {
         AdminUserDto updated = users.update(actor(authentication, request), userId, body);
         if (body.status() == UserStatus.BLOCKED) {
             // Only when this blocks them: a change of anything else leaves their browsers be
-            // The connections first: should ending the sign-ins fail, the block holds (it is saved) and they are cut
-            members.participantIdsOf(userId).forEach(sockets::close);
-            signIns.endAll(ways);
+            // The block is saved, so they are cut off whatever fails from here on: first the connections open as them,
+            // which takes no database, then any other of their places, and their sign-ins also when that fails
+            try {
+                sockets.closeUser(userId);
+                members.participantIdsOf(userId).forEach(sockets::close);
+            } finally {
+                signIns.endAll(ways);
+            }
         }
         if (body.displayName() != null) {
             // Their name in every campaign they are in changes too, and its players see it at once.
@@ -107,8 +112,8 @@ public class AdminUserController {
      */
     @DeleteMapping("/{userId}")
     public void delete(@PathVariable UUID userId, Authentication authentication, HttpServletRequest request) {
-        deletion.delete(actor(authentication, request), userId, false, publisher::publish, publisher::publishSheet)
-                .forEach(sockets::close);
+        deletion.delete(actor(authentication, request), userId, false, publisher::publish, publisher::publishSheet,
+                sockets::close);
     }
 
     /** The caller's role, from what the request was authenticated with this time, and their own user id. */
