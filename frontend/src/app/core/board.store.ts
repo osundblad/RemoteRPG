@@ -22,6 +22,7 @@ import {
 } from './board-socket.service';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
+import { steadyInterval } from './steady-timer';
 import { setTabParticipant } from './tab-login';
 import { NoticeService } from '../ui/notices';
 import {
@@ -293,7 +294,8 @@ export class BoardStore {
 
   /** How often the browser tells the server it is still here, so others see a live presence indicator. */
   private static readonly PING_INTERVAL_MS = 5000;
-  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  /** Stops the heartbeat, while there is one. */
+  private stopPinging: (() => void) | null = null;
 
   constructor() {
     if (typeof document !== 'undefined') {
@@ -547,7 +549,7 @@ export class BoardStore {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.pingTimer = setInterval(() => this.heartbeat(), BoardStore.PING_INTERVAL_MS);
+    this.stopPinging = steadyInterval(() => this.heartbeat(), BoardStore.PING_INTERVAL_MS);
   }
 
   /**
@@ -560,16 +562,14 @@ export class BoardStore {
 
   /** A board shown or hidden tells the server at once, rather than with the next heartbeat. */
   private readonly visibilityChanged = (): void => {
-    if (this.pingTimer) {
+    if (this.stopPinging) {
       this.heartbeat();
     }
   };
 
   private stopHeartbeat(): void {
-    if (this.pingTimer) {
-      clearInterval(this.pingTimer);
-      this.pingTimer = null;
-    }
+    this.stopPinging?.();
+    this.stopPinging = null;
   }
 
   // ---- dice ----

@@ -1,5 +1,11 @@
 import { Injectable, signal } from '@angular/core';
-import { Client, IMessage, ReconnectionTimeMode, StompSubscription } from '@stomp/stompjs';
+import {
+  Client,
+  IMessage,
+  ReconnectionTimeMode,
+  StompSubscription,
+  TickerStrategy,
+} from '@stomp/stompjs';
 import { AddedReply, BoardEvent, ServerError } from './models';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
@@ -64,6 +70,9 @@ export class BoardSocketService {
       maxReconnectDelay: MAX_RECONNECT_DELAY_MS,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
+      // By a worker's timer: the browser slows a hidden page's own down to once a minute, and the server closes a
+      // connection it has heard nothing on for 30 seconds.
+      heartbeatStrategy: TickerStrategy.Worker,
     });
 
     client.onConnect = () => {

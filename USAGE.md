@@ -139,7 +139,7 @@ and Dice. Play, Map, PCs/NPCs and Dice are always there; the others are the camp
 [tools on the board](#tools-on-the-board-gm), there while the GM has them on.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 with a gold hand while hands are up, and opens a box with everybody in the game, each with a dot for their connection
-(green while connected, gray once gone), a moon by those who said they are away and each raised hand with its place
+(green while connected, also with the board in a tab behind others, gray once gone), a moon by those who said they are away and each raised hand with its place
 in line, and for the GM the invite link and invitation code above them (and, once the campaign has a Discord channel,
 **Announce on Discord** with **Set up** beside it: see [Discord](#discord-gm)). Escape or a click elsewhere closes it.
 Beside People, a player's hand and everybody's safety card: see [Safety tools](#safety-tools).

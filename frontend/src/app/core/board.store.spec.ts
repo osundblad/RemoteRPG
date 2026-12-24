@@ -1580,6 +1580,37 @@ describe('BoardStore', () => {
       expect(socket.bodies.at(-1)).toEqual({ hidden: true });
     });
 
+    it("keeps its pace by a worker's timer, which the browser does not slow down in a hidden tab", async () => {
+      const workers: { onmessage: (() => void) | null; ended: boolean }[] = [];
+      vi.stubGlobal(
+        'Worker',
+        class {
+          onmessage: (() => void) | null = null;
+          onerror: (() => void) | null = null;
+          ended = false;
+          constructor() {
+            workers.push(this);
+          }
+          readonly postMessage = vi.fn();
+          terminate(): void {
+            this.ended = true;
+          }
+        },
+      );
+      try {
+        const { store, socket, connected } = setup(withPlayers);
+        await connected();
+        const sent = socket.sent.length;
+        workers.at(-1)!.onmessage!();
+        expect(socket.sent.slice(sent)).toEqual(['ping']);
+
+        store.goHome();
+        expect(workers.every((worker) => worker.ended)).toBe(true);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('says nothing of the board shown or hidden once the campaign is left', async () => {
       const { store, socket, connected } = setup(withPlayers);
       await connected();
