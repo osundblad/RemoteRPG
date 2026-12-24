@@ -323,6 +323,7 @@ class CampaignTrashTests {
         accounts.delete(aliceSelf, aliceUser, true, _ -> {
         }, _ -> {
         }, _ -> {
+        }, _ -> {
         });
         assertThat(participants.findCommittedInTrash(List.of(alice.participantId(), guest.participantId())))
                 .containsOnlyKeys(guest.participantId());
@@ -331,6 +332,7 @@ class CampaignTrashTests {
         assertThat(preview.ownedCampaigns()).isEmpty();
         assertThat(preview.trashedCampaigns()).containsExactly(campaign.sessionName());
         accounts.delete(ownerSelf, ownerUser, true, _ -> {
+        }, _ -> {
         }, _ -> {
         }, _ -> {
         });

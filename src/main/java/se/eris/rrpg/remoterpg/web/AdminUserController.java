@@ -113,7 +113,7 @@ public class AdminUserController {
     @DeleteMapping("/{userId}")
     public void delete(@PathVariable UUID userId, Authentication authentication, HttpServletRequest request) {
         deletion.delete(actor(authentication, request), userId, false, publisher::publish, publisher::publishSheet,
-                sockets::close);
+                sockets::closeUser, sockets::close);
     }
 
     /** The caller's role, from what the request was authenticated with this time, and their own user id. */
