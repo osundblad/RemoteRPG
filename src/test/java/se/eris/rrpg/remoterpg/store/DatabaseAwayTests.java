@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -51,11 +52,27 @@ class DatabaseAwayTests {
     @MethodSource("away")
     void theDatabaseCouldNotBeReached(Throwable failure) {
         assertThat(DatabaseAway.is(failure)).isTrue();
+        assertThat(DatabaseAway.orBusy(failure)).isTrue();
+    }
+
+    static Stream<Throwable> busy() {
+        return Stream.of(
+                new CannotAcquireLockException("locked"),
+                new UncategorizedSQLException("write", "insert", new SQLException("lock timeout", "55P03")),
+                new IllegalStateException(new SQLException("deadlock detected", "40P01")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("busy")
+    void theDatabaseWasOnlyBusy(Throwable failure) {
+        assertThat(DatabaseAway.is(failure)).isFalse();
+        assertThat(DatabaseAway.orBusy(failure)).isTrue();
     }
 
     @ParameterizedTest
     @MethodSource("refused")
     void theDatabaseRefusedSomething_orSomethingElseFailed(Throwable failure) {
         assertThat(DatabaseAway.is(failure)).isFalse();
+        assertThat(DatabaseAway.orBusy(failure)).isFalse();
     }
 }

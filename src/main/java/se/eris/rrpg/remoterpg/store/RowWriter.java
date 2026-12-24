@@ -2,10 +2,15 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.Savepoint;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,6 +28,9 @@ public class RowWriter {
 
     private static final Logger LOG = LoggerFactory.getLogger(RowWriter.class);
 
+    /** How long a transaction that writes the play state waits for a row another transaction has locked. */
+    static final long LOCK_WAITS_MS = 2_000;
+
     private final JdbcTemplate jdbc;
 
     public RowWriter(JdbcTemplate jdbc) {
@@ -31,8 +39,8 @@ public class RowWriter {
 
     /**
      * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten: with
-     * {@code strict} that throws (the transaction rolls back) for a kind that is not {@link Kind.Policy#DELAYED};
-     * otherwise it is logged and left out, with its child rows (which are the other campaign's). Nor is it deleted.
+     * {@code strict} that throws (the transaction rolls back), otherwise it is logged and left out, with its child rows
+     * (which are the other campaign's). Nor is it deleted.
      */
     public void write(UUID campaign, Collection<Change> changes, boolean strict) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -64,6 +72,37 @@ public class RowWriter {
         }
     }
 
+    /**
+     * {@link #write}, not strictly, in the middle of the caller's transaction, which goes on when the database refuses
+     * them: then none of these changes is written, and this throws what it said. When the database cannot be reached
+     * the transaction is lost too.
+     */
+    public void writeOrLeave(UUID campaign, Collection<Change> changes) {
+        Savepoint before = jdbc.execute((ConnectionCallback<Savepoint>) Connection::setSavepoint);
+        try {
+            write(campaign, changes, false);
+        } catch (RuntimeException e) {
+            jdbc.execute((ConnectionCallback<Void>) connection -> {
+                connection.rollback(before);
+                return null;
+            });
+            throw e;
+        }
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            connection.releaseSavepoint(before);
+            return null;
+        });
+    }
+
+    /**
+     * From here on the transaction under way waits for a row another has locked only for {@link #LOCK_WAITS_MS}, then
+     * it fails: the caller holds up others meanwhile (its campaign's writing, or its turn).
+     */
+    public void waitBrieflyForLocks() {
+        jdbc.execute("set local lock_timeout = " + LOCK_WAITS_MS,
+                (PreparedStatementCallback<Boolean>) PreparedStatement::execute);
+    }
+
     /** Upserts the rows; the ids of those another campaign has, which were not written. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Set<UUID> upsert(Kind<?> kind, List<Change> saved, boolean strict) {
@@ -78,7 +117,7 @@ public class RowWriter {
         }
         if (!refused.isEmpty()) {
             String message = "Another campaign has the " + kind + " with the id of " + refused;
-            if (strict && kind.policy() != Kind.Policy.DELAYED) {
+            if (strict) {
                 throw new IllegalStateException(message);
             }
             LOG.error("{}: left out", message);

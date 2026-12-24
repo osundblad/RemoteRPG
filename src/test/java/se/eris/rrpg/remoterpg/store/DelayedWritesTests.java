@@ -1,15 +1,19 @@
 package se.eris.rrpg.remoterpg.store;
 
-import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.domain.Wall;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
@@ -23,15 +27,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -304,35 +315,87 @@ class DelayedWritesTests {
     }
 
     @Test
-    void aCommitTakesWhatWaitsWithIt_whatWaitedFirst_eachThingOnceWithWhatItIsNow() {
+    void aCommitWritesWhatWaitsAfterItsOwn_eachThingOnceWithWhatItIsNow() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(30));
         Token other = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Orc", 0, 0, "#000", null, null);
-        Change others = new Change(Kinds.TOKEN, other.getId(), Kinds.TOKEN.toStored().apply(other), false);
+        Participant member = new Participant(campaign, "Player", Role.PLAYER);
+        Change joined = new Change(Kinds.PARTICIPANT, member.getId(), Kinds.PARTICIPANT.toStored().apply(member), false);
         delayed.changed(campaign, List.of(moved(1, true)));
 
-        List<Change> all = delayed.intoCommit(campaign, List.of(others, moved(2, false)));
+        delayed.startCommit(campaign);
+        delayed.writeInCommit(campaign, List.of(joined), List.of(npc(other), moved(2, false)));
 
-        assertThat(all).extracting(Change::id).containsExactly(token.getId(), other.getId());
-        assertThat(((Rows.TokenRow) all.getFirst().now().row()).x()).isEqualTo(2);
-        assertThat(all.getFirst().childrenChanged()).isTrue();
+        InOrder inOrder = inOrder(writer);
+        inOrder.verify(writer).waitBrieflyForLocks();
+        inOrder.verify(writer).write(campaign, List.of(joined), true);
+        inOrder.verify(writer).writeOrLeave(eq(campaign), any());
+        List<Change> rest = triedInCommits(1).getFirst();
+        assertThat(rest).extracting(Change::id).containsExactly(token.getId(), other.getId());
+        assertThat(((Rows.TokenRow) rest.getFirst().now().row()).x()).isEqualTo(2);
+        assertThat(rest.getFirst().childrenChanged()).isTrue();
         assertThat(delayed.hasUnwritten(campaign)).as("until the commit is through").isTrue();
-        now.addAndGet(60_000);
-        delayed.tick();
 
         delayed.committed(campaign);
 
-        assertThat(delayed.hasUnwritten(campaign)).isFalse();
         assertThat(delayed.unwritten()).isZero();
-        verify(writer, never()).write(any(), any(), anyBoolean());
+        now.addAndGet(60_000);
+        delayed.tick();
+        written(0);
     }
 
     @Test
-    void whatACommitTookWaitsAgainWhenItDidNotCommit_asLongAsItHad() {
+    void whatWaitedOfAThingACommitWritesAtOnceIsWrittenWithIt() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        GameMap map = new GameMap(campaign, "Map", 0, true);
+        map.setTurn(4);
+        delayed.changed(campaign, List.of(change(map)));
+        map.setRevealed(false);
+
+        delayed.startCommit(campaign);
+        delayed.writeInCommit(campaign, List.of(change(map)), List.of());
+        delayed.committed(campaign);
+
+        verify(writer).write(campaign, List.of(change(map)), true);
+        verify(writer, never()).writeOrLeave(any(), any());
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    /** Else whoever leaves something in a campaign that cannot be written keeps everybody from changing it. */
+    @Test
+    void whatTheDatabaseRefusesIsLeftOutOfTheCommit_andWaits_andTheNextCommitDoesNotTryItAgain() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        Token bad = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Bad", 0, 0, "#000", null, null);
+        refuseInCommits(bad.getId(), new IllegalStateException("refused"));
+        delayed.changed(campaign, List.of(npc(bad), moved(1, false)));
+
+        delayed.startCommit(campaign);
+        delayed.writeInCommit(campaign, List.of(), List.of());
+        delayed.committed(campaign);
+
+        assertThat(triedInCommits(3)).extracting(List::size).containsExactly(2, 1, 1);
+        assertThat(delayed.unwritten()).as("the refused one").isEqualTo(1);
+        delayed.startCommit(campaign);
+        delayed.writeInCommit(campaign, List.of(), List.of(moved(2, false)));
+        delayed.committed(campaign);
+        assertThat(triedInCommits(4).getLast()).extracting(Change::id).containsExactly(token.getId());
+
+        // Gone, it is nothing the database could refuse
+        delayed.startCommit(campaign);
+        delayed.writeInCommit(campaign, List.of(), List.of(new Change(Kinds.TOKEN, bad.getId(), null, false)));
+        delayed.committed(campaign);
+        assertThat(triedInCommits(6)).isNotEmpty();
+    }
+
+    @Test
+    void whenTheDatabaseCannotBeReachedTheCommitFails_andWhatItTookWaitsAgain_asLongAsItHad() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(30));
         delayed.changed(campaign, List.of(moved(1, false)));
         now.addAndGet(20_000);
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer).writeOrLeave(any(), any());
 
-        delayed.intoCommit(campaign, List.of(moved(2, false)));
+        delayed.startCommit(campaign);
+        assertThatThrownBy(() -> delayed.writeInCommit(campaign, List.of(), List.of(moved(2, false))))
+                .isInstanceOf(DataAccessResourceFailureException.class);
         delayed.notCommitted(campaign);
 
         assertThat(delayed.unwritten()).isEqualTo(1);
@@ -343,7 +406,7 @@ class DelayedWritesTests {
     }
 
     @Test
-    void theEndOfACommitThatTookNothingIsNothing() {
+    void theEndOfACommitThatWasNotStartedIsNothing() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(30));
         delayed.committed(campaign);
         delayed.notCommitted(campaign);
@@ -356,56 +419,194 @@ class DelayedWritesTests {
     }
 
     @Test
-    void whileACommitWritesACampaignsChanges_theWriterLeavesThemToIt_andAReaderWaitsOnlyBriefly() throws Exception {
+    void whileACommitWritesACampaignsChanges_theWriterLeavesThemToIt() throws Exception {
         DelayedWrites delayed = delayed(Duration.ofSeconds(5));
         delayed.changed(campaign, List.of(moved(1, false)));
-        CountDownLatch taken = new CountDownLatch(1);
-        CountDownLatch end = new CountDownLatch(1);
-        Thread commit = Thread.ofVirtual().start(() -> {
-            delayed.intoCommit(campaign, List.of());
-            taken.countDown();
-            try {
-                end.await();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            delayed.notCommitted(campaign);
-        });
-        taken.await();
-        delayed.changed(campaign, List.of(moved(2, false)));
-        now.addAndGet(5_000);
 
-        delayed.tick();
-        delayed.writeForReader(campaign);
-        delayed.writeWaiting(Kinds.TOKEN);
+        whileCommitting(delayed, () -> {
+            delayed.changed(campaign, List.of(moved(2, false)));
+            now.addAndGet(5_000);
+            delayed.tick();
+            written(0);
+        }, () -> delayed.notCommitted(campaign));
 
-        verify(writer, never()).write(any(), any(), anyBoolean());
-        end.countDown();
-        commit.join();
         delayed.tick();
         assertThat(((Rows.TokenRow) written(1).getFirst().getFirst().now().row()).x()).isEqualTo(2);
     }
 
+    /** A write that began to wait before the campaign went would else put its rows back, once they are gone. */
     @Test
-    void aReaderOfAKindsRowsHasTheCampaignsWrittenThatHaveOneWaiting() {
-        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
-        UUID withWall = UUID.randomUUID();
-        Wall wall = new Wall(withWall, UUID.randomUUID(), 0, 0, 10, 0, WallKind.WALL);
+    void aCampaignBeingDeletedIsNotWritten_neitherMeanwhileNorAfterwards() throws Exception {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
         delayed.changed(campaign, List.of(moved(1, false)));
-        delayed.changed(withWall, List.of(new Change(Kinds.WALL, wall.getId(), Kinds.WALL.toStored().apply(wall),
-                false)));
+        AtomicReference<Thread> write = new AtomicReference<>();
 
-        delayed.writeWaiting(Kinds.TOKEN);
+        whileCommitting(delayed, () -> {
+            write.set(Thread.ofPlatform().start(() -> delayed.writeNow(campaign)));
+            await(() -> write.get().getState() == Thread.State.WAITING);
+            written(0);
+        }, () -> delayed.deleted(campaign));
 
-        verify(writer).write(eq(campaign), any(), eq(false));
-        verify(writer, never()).write(eq(withWall), any(), anyBoolean());
-        assertThat(delayed.hasUnwritten(withWall)).isTrue();
-
-        delayed.writeForReader(withWall);
-        delayed.writeForReader(UUID.randomUUID()); // a campaign nothing waits of
-
-        verify(writer).write(eq(withWall), any(), eq(false));
+        write.get().join();
+        written(0);
         assertThat(delayed.unwritten()).isZero();
+    }
+
+    @Test
+    void whatIsOnlyBusyWaitsTogether_andIsNotLookedForOneByOne() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        Token other = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Orc", 0, 0, "#000", null, null);
+        doThrow(new CannotAcquireLockException("locked")).when(writer).write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false), npc(other)));
+
+        for (int i = 0; i < DelayedWrites.ISOLATE_AFTER + 1; i++) {
+            assertThat(delayed.writeNow(campaign)).isFalse();
+        }
+
+        assertThat(written(DelayedWrites.ISOLATE_AFTER + 1)).allMatch(batch -> batch.size() == 2);
+    }
+
+    /** The commit holds the campaign's turn, so it waits for a lock once, not once for each thing. */
+    @Test
+    void whenAnotherTransactionHasARow_theCommitLeavesOutTheRestAtOnce() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        doThrow(new CannotAcquireLockException("locked")).when(writer).writeOrLeave(any(), any());
+        List<Change> later = IntStream.range(0, 5).mapToObj(i -> npc(new Token(campaign, UUID.randomUUID(),
+                TokenType.NPC, "Orc " + i, 0, 0, "#000", null, null))).toList();
+
+        delayed.startCommit(campaign);
+        delayed.writeInCommit(campaign, List.of(), later);
+        delayed.committed(campaign);
+
+        assertThat(triedInCommits(1)).hasSize(1);
+        assertThat(delayed.unwritten()).isEqualTo(5);
+    }
+
+    @Test
+    void stoppingWhileOneCampaignIsBusy_theOthersAreWritten() {
+        UUID busy = UUID.randomUUID();
+        doAnswer(invocation -> {
+            now.addAndGet(2_000);
+            if (busy.equals(invocation.getArgument(0))) {
+                throw new CannotAcquireLockException("locked");
+            }
+            return null;
+        }).when(writer).write(any(), any(), anyBoolean());
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        delayed.changed(busy, List.of(moved(0, false)));
+        List<UUID> others = Stream.generate(UUID::randomUUID).limit(4).toList();
+        others.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+
+        delayed.stop();
+
+        assertThat(others).noneMatch(delayed::hasUnwritten);
+        assertThat(delayed.hasUnwritten(busy)).isTrue();
+    }
+
+    @Test
+    void whenTheDatabaseGoesAwayWhileChangesAreWrittenOneByOne_theRestIsNotTried() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        Token other = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Orc", 0, 0, "#000", null, null);
+        doThrow(new IllegalStateException("refused")).when(writer).write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false), npc(other)));
+        for (int i = 0; i < DelayedWrites.ISOLATE_AFTER; i++) {
+            delayed.writeNow(campaign);
+        }
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+
+        assertThat(delayed.writeNow(campaign)).isFalse();
+
+        assertThat(written(DelayedWrites.ISOLATE_AFTER + 1).getLast()).hasSize(1);
+        assertThat(delayed.unwritten()).isEqualTo(2);
+    }
+
+    /** Each try takes as long as the wait for a connection: one for every campaign would outlast the time to stop in. */
+    @Test
+    void stoppingWhileTheDatabaseIsAway_onlyOneCampaignIsTriedAtATime_andAllAreSaved() throws IOException {
+        doAnswer(_ -> {
+            now.addAndGet(3_000);
+            throw new DataAccessResourceFailureException("no connection");
+        }).when(writer).write(any(), any(), anyBoolean());
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        for (int i = 0; i < 20; i++) {
+            delayed.changed(UUID.randomUUID(), List.of(moved(i, false)));
+        }
+        long began = now.get();
+
+        delayed.stop();
+
+        assertThat(now.get() - began).isLessThan(20_000);
+        try (var files = Files.list(unwrittenDir)) {
+            assertThat(Files.readString(files.findFirst().orElseThrow()).split("\"campaign\"")).hasSize(21);
+        }
+        doNothing().when(writer).write(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void aCampaignThatWasNotMadeAfterAllLeavesNothingBehind() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        delayed.startCommit(campaign);
+        delayed.notCommitted(campaign);
+
+        assertThat(delayed).extracting("waiting").asInstanceOf(InstanceOfAssertFactories.MAP).isEmpty();
+    }
+
+    private static Change npc(Token token) {
+        return new Change(Kinds.TOKEN, token.getId(), Kinds.TOKEN.toStored().apply(token), false);
+    }
+
+    private static Change change(GameMap map) {
+        return new Change(Kinds.GAME_MAP, map.getId(), Kinds.GAME_MAP.toStored().apply(map), false);
+    }
+
+    /** What commits tried to write of what need not be written with them, each time. */
+    @SuppressWarnings("unchecked")
+    private List<List<Change>> triedInCommits(int times) {
+        ArgumentCaptor<Collection<Change>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(writer, times(times)).writeOrLeave(any(), captor.capture());
+        return captor.getAllValues().stream().map(c -> (List<Change>) new ArrayList<>(c)).toList();
+    }
+
+    private void refuseInCommits(UUID id, RuntimeException why) {
+        doAnswer(invocation -> {
+            Collection<Change> changes = invocation.getArgument(1);
+            if (changes.stream().anyMatch(c -> c.id().equals(id))) {
+                throw why;
+            }
+            return null;
+        }).when(writer).writeOrLeave(any(), any());
+    }
+
+    /** Runs {@code meanwhile} while another thread commits to the campaign, which then ends with {@code end}. */
+    private void whileCommitting(DelayedWrites delayed, Runnable meanwhile, Runnable end) throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch over = new CountDownLatch(1);
+        Thread commit = Thread.ofVirtual().start(() -> {
+            delayed.startCommit(campaign);
+            started.countDown();
+            try {
+                over.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            end.run();
+        });
+        started.await();
+        try {
+            meanwhile.run();
+        } finally {
+            over.countDown();
+            commit.join();
+        }
+    }
+
+    private static void await(BooleanSupplier condition) {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!condition.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("waited too long").isLessThan(until);
+            Thread.onSpinWait();
+        }
     }
 
     @Test

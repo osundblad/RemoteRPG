@@ -1,7 +1,5 @@
 package se.eris.rrpg.remoterpg.store;
 
-import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.Participant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,7 +12,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -80,21 +77,5 @@ class RowWriterTests {
         verify(jdbc).batchUpdate(eq(Kinds.WALL.table().deleteInCampaign()),
                 argThat((List<Object[]> rows) -> rows.size() == 1 && Arrays.equals(rows.getFirst(),
                         new Object[]{wall, campaign})), any(int[].class));
-    }
-
-    @Test
-    void strictly_aRowOfAnotherCampaignIsRefused_unlessItsKindIsWrittenLater() {
-        UUID campaign = UUID.randomUUID();
-        Token token = new Token(campaign, UUID.randomUUID(), TokenType.PC, "Hero", 0, 0, "#fff", null, null);
-        Participant member = new Participant(campaign, "Player", Role.PLAYER);
-        when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenReturn(new int[]{0});
-
-        writer.write(campaign, List.of(new Change(Kinds.TOKEN, token.getId(), Kinds.TOKEN.toStored().apply(token),
-                false)), true);
-
-        Change joined = new Change(Kinds.PARTICIPANT, member.getId(), Kinds.PARTICIPANT.toStored().apply(member),
-                false);
-        assertThatThrownBy(() -> writer.write(campaign, List.of(joined), true))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Another campaign has the participant");
     }
 }

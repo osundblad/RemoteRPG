@@ -440,8 +440,10 @@ class SheetLayoutTests {
 
         sheetLayouts.update(gm, sessionId, layout(), null);
 
-        // The campaign's row, written once: nothing else.
-        assertThat(sql.statements()).singleElement().asString().startsWith("insert into game_session ");
+        // How long it waits for a lock, and the campaign's row, written once: nothing else.
+        assertThat(sql.statements()).satisfiesExactly(
+                wait -> assertThat(wait).startsWith("set local lock_timeout"),
+                insert -> assertThat(insert).startsWith("insert into game_session "));
         GameSession after = sessionRepository.findById(sessionId).orElseThrow();
         assertThat(after.getRules()).isEqualTo(before.getRules());
         assertThat(after.getName()).isEqualTo(before.getName());

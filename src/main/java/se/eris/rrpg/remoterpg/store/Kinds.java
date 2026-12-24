@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.Handout;
@@ -66,7 +67,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
@@ -104,10 +104,14 @@ public final class Kinds {
                 s.setTrashedByAdmin(row.trashedByAdmin());
                 return s;
             },
-            // What the database checks (a name's length, a code no other campaign has, an owner there is) and what
-            // campaigns are found by in the database (the home page's lists, the trash). The rules, the sheet's
-            // layouts and the game time, which play changes, wait.
-            Set.of("name", "join_code", "created_at", "owner_user_id", "trashed_at", "trashed_by_admin"));
+            // Play moves the time on; the rest of the game time is settings (whether the players see it, say)
+            row -> {
+                GameSessionRow s = (GameSessionRow) row;
+                GameTime time = JsonColumn.GAME_TIME.read(s.gameTime());
+                return List.of(new GameSessionRow(s.id(), s.name(), s.joinCode(), s.rules(), s.sheetLayout(),
+                        s.sheetPanelLayout(), s.createdAt(), s.ownerUserId(), null, s.trashedAt(), s.trashedByAdmin()),
+                        time == null ? GameTime.DEFAULT : time.withNow(null).withoutWaiting());
+            });
 
     public static final Kind<Participant> PARTICIPANT = new Kind<>("participant", Participant.class,
             RowTable.of("participant", ParticipantRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
@@ -128,7 +132,7 @@ public final class Kinds {
                 return p;
             });
 
-    /** A map, with its turn and its fight: written at once only when it is made or deleted. */
+    /** A map, with its turn and its fight, which play changes: only they wait to be written. */
     public static final Kind<GameMap> GAME_MAP = new Kind<>("map", GameMap.class,
             RowTable.of("game_map", GameMapRow.class, "id"), List.of(), Policy.STRUCTURE, "session_id", "session_id",
             GameMap::getId, GameMap::getSessionId, GameMap::getSessionId,
@@ -154,6 +158,11 @@ public final class Kinds {
                 m.setCreatedAt(row.createdAt());
                 m.setCombat(JsonColumn.COMBAT.read(row.combat()));
                 return m;
+            },
+            row -> {
+                GameMapRow m = (GameMapRow) row;
+                return new GameMapRow(m.id(), m.sessionId(), m.name(), m.mapImageId(), m.worldWidth(), m.worldHeight(),
+                        m.originX(), m.originY(), 0, m.revealed(), m.sortOrder(), m.rules(), m.createdAt(), null);
             });
 
     public static final Kind<CampaignState> CAMPAIGN_STATE = new Kind<>("state", CampaignState.class,

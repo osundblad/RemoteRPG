@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.transaction.CannotCreateTransactionException;
 
@@ -22,6 +23,9 @@ final class DatabaseAway {
     /** Postgres' states of a server that is shutting down, or cannot take connections now. */
     private static final Set<String> SHUTTING_DOWN = Set.of("57P01", "57P02", "57P03");
 
+    /** Postgres' states of a transaction given up over a row another has: not had in time, a deadlock, a conflict. */
+    private static final Set<String> LOCKED = Set.of("55P03", "40P01", "40001");
+
     private DatabaseAway() {
     }
 
@@ -35,6 +39,25 @@ final class DatabaseAway {
                     || cause instanceof SQLNonTransientConnectionException
                     || cause instanceof SocketException
                     || cause instanceof SQLException sql && connectionState(sql.getSQLState())) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+        return false;
+    }
+
+    /**
+     * Whether a failure to write says nothing against what was written, so that the same may be written a little later:
+     * the database could not be reached, or another transaction held a row for too long.
+     */
+    static boolean orBusy(Throwable failure) {
+        if (is(failure)) {
+            return true;
+        }
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < DEPTH; depth++) {
+            if (cause instanceof PessimisticLockingFailureException
+                    || cause instanceof SQLException sql && LOCKED.contains(String.valueOf(sql.getSQLState()))) {
                 return true;
             }
             cause = cause.getCause();

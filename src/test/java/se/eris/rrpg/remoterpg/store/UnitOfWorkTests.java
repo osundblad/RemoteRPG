@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -7,9 +8,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -38,8 +42,12 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -63,7 +71,8 @@ class UnitOfWorkTests {
     /** What waits is never due here: it is written only by a commit that takes it along. */
     private final DelayedWrites delayed = spy(new DelayedWrites(writer, transactions, store, order,
             new StoreProperties(Duration.ofHours(1), null, null), System::currentTimeMillis));
-    private final PlayState state = new PlayState(store, order, writer, delayed, mock(EntityManagerFactory.class),
+    private final EntityManagerFactory entityManagers = mock(EntityManagerFactory.class);
+    private final PlayState state = new PlayState(store, order, writer, delayed, entityManagers,
             transactions, mock(JdbcTemplate.class));
 
     private final GameSession campaign = new GameSession("Campaign", "JOIN1");
@@ -202,7 +211,8 @@ class UnitOfWorkTests {
                     tuple(Kinds.PARTICIPANT, joined.getId()), tuple(Kinds.WALL, wall.getId()));
             assertThat(written).filteredOn(change -> change.kind() == Kinds.TOKEN).singleElement()
                     .matches(change -> change.now().equals(Kinds.TOKEN.toStored().apply(committedToken())), "as it is");
-            verify(writer, times(1)).write(any(), any(), anyBoolean());
+            verify(writer).write(any(), argThat(own -> own.size() == 1), eq(true)); // the member; the rest may wait
+            verify(writer).writeOrLeave(any(), any());
             verify(delayed, times(1)).changed(any(), any()); // the first commit's only
             assertThat(delayed.unwritten()).isZero();
         }
@@ -222,6 +232,30 @@ class UnitOfWorkTests {
 
             assertThat(writtenAtOnce()).extracting(Change::kind).containsExactly(Kinds.GAME_SESSION);
             verify(delayed, never()).changed(any(), any());
+        }
+
+        /** Whoever writes the campaign's changes then may need a row this commit writes, and would wait for it. */
+        @ParameterizedTest(name = "deleting the campaign: {0}")
+        @ValueSource(booleans = {false, true})
+        void theCampaignsWritingIsTakenBeforeTheCommitWritesAnything(boolean deleting) {
+            EntityManager jpa = mock(EntityManager.class);
+            TransactionSynchronizationManager.bindResource(entityManagers, new EntityManagerHolder(jpa));
+            try {
+                transactions.inTransaction(() -> {
+                    if (deleting) {
+                        state.delete(Kinds.GAME_SESSION, campaign.getId(), campaign.getId());
+                    } else {
+                        state.save(Kinds.PARTICIPANT, new Participant(campaign.getId(), "Player", Role.PLAYER));
+                    }
+                });
+            } finally {
+                TransactionSynchronizationManager.unbindResource(entityManagers);
+            }
+
+            InOrder inOrder = inOrder(delayed, jpa, writer);
+            inOrder.verify(delayed).startCommit(campaign.getId());
+            inOrder.verify(jpa).flush();
+            inOrder.verify(writer).write(eq(campaign.getId()), any(), eq(true));
         }
 
         @Test
@@ -438,17 +472,22 @@ class UnitOfWorkTests {
         }
     }
 
+    /** What the last commit wrote: what it had to, and the rest with it. */
     @SuppressWarnings("unchecked")
     private List<Change> writtenAtOnce() {
         ArgumentCaptor<Collection<Change>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(writer, org.mockito.Mockito.atLeastOnce()).write(any(), captor.capture(), eq(true));
-        return new ArrayList<>(captor.getValue());
+        verify(writer, atLeastOnce()).write(any(), captor.capture(), eq(true));
+        List<Change> written = new ArrayList<>(captor.getValue());
+        ArgumentCaptor<Collection<Change>> rest = ArgumentCaptor.forClass(Collection.class);
+        verify(writer, atLeast(0)).writeOrLeave(any(), rest.capture());
+        rest.getAllValues().stream().skip(Math.max(0, rest.getAllValues().size() - 1)).forEach(written::addAll);
+        return written;
     }
 
     @SuppressWarnings("unchecked")
     private List<Change> handedOn() {
         ArgumentCaptor<List<Change>> captor = ArgumentCaptor.forClass(List.class);
-        verify(delayed, org.mockito.Mockito.atLeastOnce()).changed(eq(campaign.getId()), captor.capture());
+        verify(delayed, atLeastOnce()).changed(eq(campaign.getId()), captor.capture());
         return captor.getValue();
     }
 }

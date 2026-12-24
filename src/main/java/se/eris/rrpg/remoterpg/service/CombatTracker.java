@@ -985,7 +985,7 @@ public class CombatTracker {
 
         /**
          * Puts back what a turn change did: the fight and the round as they were, and the states and acted marks of
-         * the tokens that are as it left them.
+         * the tokens that are as it left them; not a state the campaign has deleted since, which nothing may have.
          */
         void undo(FightHistory.Step step) {
             Combat before = step.before();
@@ -1001,8 +1001,9 @@ public class CombatTracker {
             step.tokensBefore().forEach((id, was) -> {
                 Token token = onMap.get(id);
                 if (token != null && snap(token).equals(step.tokensAfter().get(id)) && !snap(token).equals(was)) {
-                    token.setStates(new ArrayList<>(was.states().stream().map(FightHistory.StateSnap::state)
-                            .toList()));
+                    token.setStates(new ArrayList<>(was.states().stream()
+                            .filter(state -> states().containsKey(state.stateId()))
+                            .map(FightHistory.StateSnap::state).toList()));
                     token.setActed(was.acted());
                     tokens.save(token);
                     touched.add(id);

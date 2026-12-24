@@ -228,9 +228,9 @@ fights, the game time) reaches the database up to half a minute later (`RRPG_STO
 campaign at once, so the database has each campaign as it was at one moment. A planned stop (`down`, a deployment,
 `restore.sh`) writes everything first; a crash, or running out of memory, loses at most that half minute of play. What
 could not be written when the app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and
-the log says where. A new campaign, map or member, and a change to the campaign's settings, are written at once, with
-what waited of the campaign. A game in play goes on while the database cannot be reached: its changes wait, and are
-written when it can be again.
+the log says where. A new campaign, map or member, and a change to the settings of the campaign or a map (what the
+players may do, whether they see the map), are written at once, with what waited of the campaign. A game in play goes
+on while the database cannot be reached: its changes wait, and are written when it can be again.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 

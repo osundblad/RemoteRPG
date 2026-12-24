@@ -154,11 +154,12 @@ The play state (campaigns, members, maps, settings, sheets, tokens, walls, objec
 the database once per campaign and changed in memory by the repositories in `repository/` (`PlayRepository`), within
 the transaction's `UnitOfWork`, which holds the campaign's turn and may change one campaign only (several: one
 transaction each, `PlayState.inNewTransaction`). What play changes waits `rrpg.store.flush-delay` (30 s; 0 in the
-tests) and is written all of a campaign at once, a campaign's game time and rules and a map's turn, fight and options
-too. A commit with a change that is written at once (`Kind.atOnce`: a new or deleted campaign or map, a campaign's
-name, code, owner or trash, members, the Campaign page's lists) writes all its changes in its own transaction, with
-what waited of the campaign; a planned stop writes everything. Who reads a play table in the database rather than in
-memory has what waits written first (`PlayState.fromDatabase`, `PlayState.writeForReader`).
+tests) and is written all of a campaign at once; of a campaign's row and a map's, only what play itself changes (the
+time, the turn and the fight). A commit with a change that is written at once (`Kind.atOnce`: anything else of a
+campaign or a map, members, the Campaign page's lists) writes all its changes in its own transaction, with what waited
+of the campaign; what of the rest the database refuses waits, and never fails the commit. A planned stop writes
+everything. Who reads a play table in the database rather than in memory takes what waits from memory and writes
+nothing (`PlayState.fromDatabase`, `PlayState.ifInMemory`).
 
 ## Development data
 
