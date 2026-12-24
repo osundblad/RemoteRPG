@@ -9,21 +9,28 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.security.GeneratorOwner;
+import se.eris.rrpg.remoterpg.service.AccountDeletion;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.Memberships;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
@@ -66,6 +73,10 @@ class RefusedChangesTests {
     DataSource dataSource;
     @Autowired
     PlatformTransactionManager transactions;
+    @Autowired
+    AppUserRepository users;
+    @Autowired
+    AccountDeletion accounts;
 
     TestCampaign campaign;
     UUID sessionId;
@@ -137,6 +148,43 @@ class RefusedChangesTests {
         assertThat(jdbc.queryForObject("select revealed from game_map where id = ?", Boolean.class, campaign.mapId()))
                 .isFalse();
         assertThat(delayed.unwritten()).as("the orc").isEqualTo(1);
+    }
+
+    /** A user's account is deleted only when the database has nothing of theirs left. */
+    @Test
+    void whoseCampaignItIsAndWhoIsInItIsKnownInTheDatabaseAtOnce() {
+        AppUser owner = user("Olga");
+        AppUser member = user("Mats");
+        refuseTheOrc();
+
+        members.join(new JoinSessionRequest(campaign.joinCode(), null, null), member.getId());
+        sessions.setOwner(sessionId, owner.getId());
+
+        assertThat(hasAnythingLeft(member)).isTrue();
+        assertThat(jdbc.queryForObject("select owner_user_id from game_session where id = ?", UUID.class, sessionId))
+                .isEqualTo(owner.getId());
+        delete(member);
+        assertThat(users.findById(member.getId())).isEmpty();
+        assertThat(count("participant")).as("Alice and the two game masters").isEqualTo(3);
+        delete(owner);
+        assertThat(users.findById(owner.getId())).isEmpty();
+        assertThat(sessions.exists(sessionId)).as("deleted with its owner's account").isFalse();
+    }
+
+    private AppUser user(String name) {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        AppUser user = new AppUser(name + "-" + tag + "@example.com", name, name + " " + tag);
+        user.setStatus(UserStatus.APPROVED);
+        return users.save(user);
+    }
+
+    private boolean hasAnythingLeft(AppUser user) {
+        return users.hasAnythingLeft(user.getId(), GeneratorOwner.ofUser(user.getId()));
+    }
+
+    private void delete(AppUser user) {
+        accounts.delete(new Users.Actor(Users.ServerRole.USER, user.getId()), user.getId(), true, _ -> { }, _ -> { },
+                _ -> { }, _ -> { });
     }
 
     @Test
