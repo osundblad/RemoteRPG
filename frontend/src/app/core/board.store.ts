@@ -43,6 +43,8 @@ import {
   SafetyCardChange,
   ServerError,
   SessionInfo,
+  StairsTaken,
+  Token,
 } from './models';
 
 /** How long incoming in-flight updates of a token are ignored after the local user stopped dragging it. */
@@ -190,6 +192,15 @@ export class BoardStore {
   /** Each word of a measure with the ruler on any map, as it comes (the viewer's own too); the page shows the others'. */
   readonly incomingMeasure: Observable<{ mapId: string; measure: Measure }> =
     this.measures.asObservable();
+  private readonly settled = new Subject<SettledMove>();
+  /**
+   * Each PC or NPC put down on any map, once the board has it there: those the viewer let go of too, when the server has
+   * said where they landed.
+   */
+  readonly settledMoves: Observable<SettledMove> = this.settled.asObservable();
+  private readonly untagged = new Subject<UntaggedStairs>();
+  /** GM: each time stairs come onto a map without a tag that others there have already. */
+  readonly untaggedStairs: Observable<UntaggedStairs> = this.untagged.asObservable();
   private readonly templates = new Subject<{ mapId: string; template: AreaTemplate }>();
   /** Each word of an area template on any map, as it comes (the viewer's own too); the page shows the others'. */
   readonly incomingTemplate: Observable<{ mapId: string; template: AreaTemplate }> =
@@ -897,6 +908,12 @@ export class BoardStore {
     this.noteStatesEnded(event, board);
     this.noteOthersDrag(event, board);
     this.updateBoard((current) => applyEvent(current, event));
+    if (event.type === 'TOKEN_MOVED' && event.settled) {
+      this.settled.next({ mapId: event.mapId, token: event.token, stairs: event.stairs ?? null });
+    }
+    if (event.type === 'OBJECT_ADDED' && event.takenTags?.length) {
+      this.untagged.next({ name: event.object.name ?? 'Stairs', tags: event.takenTags });
+    }
   }
 
   /**
@@ -1231,6 +1248,19 @@ export class BoardStore {
     }
     return sessionId;
   }
+}
+
+/** A PC or NPC put down where {@code token} says; {@code stairs} when it took stairs there. */
+export interface SettledMove {
+  mapId: string;
+  token: Token;
+  stairs: StairsTaken | null;
+}
+
+/** Stairs (by their name) that came onto a map without these tags. */
+export interface UntaggedStairs {
+  name: string;
+  tags: readonly string[];
 }
 
 /** A destination sent to at most every so often; see {@code BoardStore.sendThrottled}. */

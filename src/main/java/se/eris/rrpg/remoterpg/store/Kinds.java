@@ -404,7 +404,7 @@ public final class Kinds {
                     o.getWidth(), o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isLocked(),
                     o.isRevealed(), o.isBlocksVision(), o.getVisionLimit(),
                     JsonColumn.LIGHT.write(o.getLight()), o.getOpacity(), o.isRound(), o.getStackOrder(),
-                    micros(o.getCreatedAt()))),
+                    micros(o.getCreatedAt()), JsonColumn.OBJECT_ATTRIBUTES.write(o.getAttributes()))),
             stored -> {
                 MapObjectRow row = (MapObjectRow) stored.row();
                 MapObject o = new MapObject();
@@ -430,6 +430,7 @@ public final class Kinds {
                 o.setOpacity(row.opacity());
                 o.setRound(row.round());
                 o.setStackOrder(row.stackOrder());
+                o.setAttributes(JsonColumn.OBJECT_ATTRIBUTES.read(row.attributes()));
                 o.setCreatedAt(row.createdAt());
                 return o;
             });

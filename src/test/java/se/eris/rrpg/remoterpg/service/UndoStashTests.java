@@ -2,9 +2,12 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -16,10 +19,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -512,5 +517,60 @@ class UndoStashTests {
         assertThat(wall.affectsVision()).isTrue();
         assertThat(erasedInPart.affectsVision()).isTrue();
         assertThat(boulder.affectsVision()).isTrue();
+    }
+
+    @Test
+    void ofTheStairsAParticipantTookOnlyTheLatestAreKept_andTheyPushOutNothingElse() {
+        TestClock clock = new TestClock();
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, clock);
+        ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), session, Role.PLAYER);
+        List<UUID> deletedByTheGm = Stream.generate(UUID::randomUUID).limit(50).toList();
+        deletedByTheGm.forEach(undoId -> stash.entry(undoId, session, map, gm).strokes.add(strokeOf(10)));
+        List<UUID> undoIds = Stream.generate(UUID::randomUUID).limit(60).toList();
+
+        for (UUID undoId : undoIds) {
+            clock.now = clock.now.plusMillis(100);
+            stash.keepStairsTaken(undoId, player, session, map, tookStairs());
+        }
+
+        assertThat(deletedByTheGm).allSatisfy(undoId ->
+                assertThat(stash.peek(undoId, session, gm).strokes).hasSize(1));
+        assertThat(stash.peek(undoIds.get(50), session, player.participantId()).stairsTaken).isNotNull();
+        refused(() -> stash.peek(undoIds.get(49), session, player.participantId()), HttpStatus.NOT_FOUND, "Too late");
+    }
+
+    @Test
+    void stairsTakenPushOutNothingElse_whereTheCampaignKeepsAsMuchAsItMay() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, 1_000, 10_000, new TestClock());
+        UUID deletedByTheGm = UUID.randomUUID();
+        stash.entry(deletedByTheGm, session, map, gm).strokes.add(strokeOf(890));
+        ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), session, Role.PLAYER);
+
+        for (int i = 0; i < 20; i++) {
+            stash.keepStairsTaken(UUID.randomUUID(), player, session, map, tookStairs());
+        }
+        stash.sweep();
+
+        assertThat(stash.peek(deletedByTheGm, session, gm).strokes).hasSize(1);
+    }
+
+    @Test
+    void stairsTakenAreUndoneOnTheirOwn_underAnUndoIdNothingElseHas() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        ParticipantPrincipal actor = new ParticipantPrincipal(gm, session, Role.GM);
+        UUID undoId = UUID.randomUUID();
+        stash.keepStairsTaken(undoId, actor, session, map, tookStairs());
+
+        refused(() -> stash.keepStairsTaken(undoId, actor, session, map, tookStairs()), HttpStatus.BAD_REQUEST,
+                "in use");
+        refused(() -> stash.keepStairsMade(undoId, actor, session, map, List.of()), HttpStatus.BAD_REQUEST, "in use");
+        refused(() -> stash.entry(undoId, session, map, gm), HttpStatus.BAD_REQUEST, "in use");
+        stash.keepStairsTaken(null, actor, session, map, tookStairs()); // nothing to undo it by: not kept
+    }
+
+    private static UndoStash.StairsTaken tookStairs() {
+        return new UndoStash.StairsTaken(UUID.randomUUID(), UUID.randomUUID(),
+                new ObjectFrame(0, 0, 0, 1, 1), StairsWay.UP, UUID.randomUUID(),
+                new ObjectFrame(700, 0, 0, 1, 1), true, new BoardPoint(0, 0), new BoardPoint(700, 0));
     }
 }

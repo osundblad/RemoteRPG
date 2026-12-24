@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.ObjectFrame;
+import se.eris.rrpg.remoterpg.domain.Stairs;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallCap;
@@ -59,11 +60,12 @@ public class ObjectImportService {
     /**
      * One object of {@value #OBJECTS_FILE}; only the name and size are required. {@code image} and
      * {@code overheadImage} (the picture drawn over the tokens) are paths of files in the archive. {@code walls} are
-     * map walls that belong to the object, such as a house's walls, door and windows.
+     * map walls that belong to the object, such as a house's walls, door and windows. {@code stairs} are the tags of a
+     * flight of stairs.
      */
     public record ObjectEntry(String name, String description, Double width, Double height, Boolean round,
                               String color, Double opacity, Boolean blocksVision, Integer visionLimit, String image,
-                              String overheadImage, List<ObjectWall> walls, Light light) {
+                              String overheadImage, List<ObjectWall> walls, Light light, Stairs stairs) {
     }
 
     /**
@@ -87,9 +89,12 @@ public class ObjectImportService {
     private final FogService fog;
     private final JsonMapper json;
     private final MapRoom room;
+    private final StairsTags tags;
 
     public ObjectImportService(GameMapRepository maps, MapObjectRepository objects, ImageService images,
-                               WallRepository walls, FogService fog, JsonMapper json, MapRoom room) {
+                               WallRepository walls, FogService fog, JsonMapper json, MapRoom room,
+                               StairsTags tags) {
+        this.tags = tags;
         this.maps = maps;
         this.room = room;
         this.objects = objects;
@@ -184,10 +189,17 @@ public class ObjectImportService {
         }
         List<BoardEvent> events = new ArrayList<>();
         boolean affectsVision = false;
-        for (MapObject object : objects.saveAll(placed)) {
+        List<BoardEvent> othersChanged = new ArrayList<>();
+        for (MapObject object : placed) {
+            // One after another, so that of three flights with the same tag in one archive the last comes without it
+            StairsTags.Fitting fitting = tags.fitting(mapId, object.getId(), object.getStairs());
+            object.setStairs(fitting.stairs());
+            objects.save(object);
             affectsVision |= object.affectsVision();
-            events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
+            events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object), fitting.takenTags()));
+            othersChanged.addAll(tags.othersChanged(mapId, object.getId(), Stairs.NONE, object.getStairs()));
         }
+        events.addAll(othersChanged);
         for (Wall wall : walls.saveAll(objectWalls)) {
             affectsVision = true;
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
@@ -222,6 +234,7 @@ public class ObjectImportService {
         object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
         object.setVisionLimit(BoardValidation.visionLimit(entry.visionLimit()));
         object.setLight(object.isDarkness() ? null : BoardValidation.objectLight(entry.light()));
+        object.setStairs(StairsTags.checked(entry.stairs()));
         return object;
     }
 

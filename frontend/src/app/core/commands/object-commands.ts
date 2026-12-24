@@ -31,6 +31,13 @@ export function objectCommand(
   };
 }
 
+/** One end of stairs being made: an object of the map, or with a place a new one there that shows nothing. */
+export interface StairsEnd {
+  objectId: string;
+  x?: number;
+  y?: number;
+}
+
 /**
  * Objects on the shown map: placing, moving, editing, restacking and removing them, and importing generated
  * ones.
@@ -106,6 +113,14 @@ export class ObjectCommands {
       objects.map((o) => (o.id === objectId ? { ...o, ...fields } : o)),
     );
     this.store.sendToMap('object/update', command);
+  }
+
+  /**
+   * GM only: joins two places of the shown map with stairs of the tag, the foot going up and the top down. The server
+   * keeps what it changed under {@code undoId} for {@link TableCommands.restoreDeleted}.
+   */
+  makeStairs(foot: StairsEnd, top: StairsEnd, tag: string, undoId: string): void {
+    this.store.sendToMap('stairs/make', { foot, top, tag, undoId });
   }
 
   /** GM only: restacks the shown map's objects; {@code topFirst} lists every one, the top one first. */

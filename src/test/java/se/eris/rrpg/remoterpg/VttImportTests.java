@@ -11,7 +11,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.MakeStairsCommand;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.StairsCommands;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
@@ -71,6 +73,8 @@ class VttImportTests {
 
     private static final Options ALL = new Options(true, false, null);
 
+    @Autowired
+    StairsCommands stairs;
     @Autowired
     SessionService sessions;
 
@@ -429,6 +433,18 @@ class VttImportTests {
             assertThat(map().objects()).extracting(MapObjectDto::name).containsExactlyInAnyOrder("Fire", "Light");
             importMap(lit("ff000000", TORCH), new Options(true, false, null, true, true));
             assertThat(map().objects()).hasSize(3);
+        }
+
+        @Test
+        void stayWhenTheGmMadeThemStairs() {
+            importMap(lit("ff000000", TORCH), ALL);
+            UUID light = map().objects().getFirst().id();
+            stairs.make(gm, sessionId, mapId, new MakeStairsCommand(new MakeStairsCommand.End(light, null, null),
+                    new MakeStairsCommand.End(UUID.randomUUID(), 100.0, 100.0), "A", null));
+
+            importMap(lit("ff000000", TORCH), ALL);
+
+            assertThat(map().objects()).hasSize(3).extracting(MapObjectDto::id).contains(light);
         }
 
         @Test

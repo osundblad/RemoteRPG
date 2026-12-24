@@ -47,15 +47,21 @@ public class WallStopPace {
 
     /** Refuses the participant's move stopped by walls with 429 when they have made too many lately. */
     public void require(UUID participantId) {
+        require(participantId, 1);
+    }
+
+    /** As {@link #require(UUID)}, for what looks at the walls as {@code moves} such moves do. */
+    public void require(UUID participantId, int moves) {
+        long owed = moves * INTERVAL_MS;
         long now = clock.getAsLong();
         boolean[] allowed = {false};
         paidAt.compute(participantId, (_, paid) -> {
             long from = paid == null ? now : Math.max(paid, now);
-            if (from + INTERVAL_MS - now > BURST * INTERVAL_MS) {
+            if (from + owed - now > BURST * INTERVAL_MS) {
                 return paid;
             }
             allowed[0] = true;
-            return from + INTERVAL_MS;
+            return from + owed;
         });
         if (!allowed[0]) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Moving too fast, wait a moment");

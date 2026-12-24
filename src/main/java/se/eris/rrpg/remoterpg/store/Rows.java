@@ -107,7 +107,7 @@ public final class Rows {
                                UUID overheadImageId, String color, double x, double y, double width, double height,
                                double rotation, boolean playersCanMove, boolean locked, boolean revealed,
                                boolean blocksVision, Integer visionLimit, String light, double opacity, boolean round,
-                               int stackOrder, Instant createdAt) {
+                               int stackOrder, Instant createdAt, String attributes) {
     }
 
     public record MapFloorRow(UUID id, UUID sessionId, UUID mapId, String name, String points, UUID imageId,

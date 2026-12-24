@@ -193,6 +193,13 @@ public class FogService {
         return context(mapId).playerView(wall, walls);
     }
 
+    /** An object the players see on the map, as they get it (see {@link MapObjectDto#forPlayers}). */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public MapObjectDto playerView(UUID mapId, MapObjectDto object) {
+        UUID sessionId = object.stairs() == null ? null : state.campaignOf(Kinds.GAME_MAP, mapId);
+        return object.forPlayers(sessionId == null ? List.of() : caches.objects().onMap(sessionId, mapId));
+    }
+
     /**
      * The events of walls of the map about to be deleted, in the same order, each saying whether the players know the
      * wall: worked out while all of them are there, for a hidden secret door looks like the wall it lies in.
@@ -767,7 +774,7 @@ public class FogService {
                 StrokeDto::id);
         Change<WallDto> wallChange = wallChange(board.walls(), before, after);
         Change<MapObjectDto> objectChange = change(board.objects(), before, after, FogContext::objectVisible,
-                UnaryOperator.identity(), MapObjectDto::id);
+                object -> object.forPlayers(board.objects()), MapObjectDto::id);
         Change<FloorDto> floorChange = change(board.floors(), before, after, FogContext::floorVisible,
                 UnaryOperator.identity(), FloorDto::id);
         return new FogUpdate(dto, tokenChange.revealed(), tokenChange.hidden(), strokeChange.revealed(),
