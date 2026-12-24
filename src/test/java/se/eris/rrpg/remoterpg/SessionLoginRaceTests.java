@@ -6,7 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -40,7 +40,7 @@ class SessionLoginRaceTests {
     @Autowired
     CampaignOrder order;
     @Autowired
-    JdbcIndexedSessionRepository sessionsInDatabase;
+    FindByIndexNameSessionRepository<? extends Session> sessionsInDatabase;
 
     private final ObjectMapper json = new ObjectMapper();
 

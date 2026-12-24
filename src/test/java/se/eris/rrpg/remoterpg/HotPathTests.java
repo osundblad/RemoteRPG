@@ -1,5 +1,23 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.security.SessionLogin;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.session.web.http.SessionRepositoryFilter;
+import org.springframework.session.Session;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.http.MediaType;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.jspecify.annotations.Nullable;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Cookie;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -94,6 +112,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  */
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
+@AutoConfigureMockMvc
 class HotPathTests {
 
     @Autowired
@@ -155,6 +174,12 @@ class HotPathTests {
     CountedSql.Counter sql;
     @Autowired
     DataSource dataSource;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    FindByIndexNameSessionRepository<? extends Session> httpSessions;
+    @Autowired
+    SessionLogin logins;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -504,6 +529,84 @@ class HotPathTests {
                 null)));
         withoutTheDatabase(() -> assertThat(board(snapshots, gm, sessionId).participants())
                 .filteredOn(ParticipantDto::admin).hasSize(1));
+    }
+
+    /** A browser's HTTP session as saved when the request that logged it in ended; the cookie that names it. */
+    private Cookie browserOf(@Nullable SecurityContext signIn, ParticipantPrincipal... loggedInAs) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new SessionRepositoryFilter<>(httpSessions).doFilter(new MockHttpServletRequest(), response, (request, _) -> {
+            HttpServletRequest http = (HttpServletRequest) request;
+            if (signIn != null) {
+                http.getSession().setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                        signIn);
+            }
+            for (ParticipantPrincipal login : loggedInAs) {
+                logins.login(login, http);
+            }
+        });
+        Cookie made = response.getCookie("SESSION");
+        assertThat(made).isNotNull();
+        return new Cookie("SESSION", made.getValue());
+    }
+
+    /** Sets the orc's hit points over HTTP, as the browser logged in as the GM; the answer's status. */
+    private int hpOverHttp(Cookie browser, int hp) {
+        try {
+            return mvc.perform(MockMvcRequestBuilders.put("/api/sessions/{campaign}/tokens/{token}/sheet/hp",
+                            sessionId, orc).cookie(browser).header("X-Participant-Id", gm.participantId())
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"locationId\":null,\"current\":" + hp + "}")
+                    .with(MockMvcCsrf.xsrfToken())).andReturn().getResponse().getStatus();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private int getOverHttp(Cookie browser, ParticipantPrincipal as, String path) {
+        try {
+            return mvc.perform(MockMvcRequestBuilders.get(path).cookie(browser)
+                    .header("X-Participant-Id", as.participantId())).andReturn().getResponse().getStatus();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A request of a browser in play, from its HTTP session to its answer: the session, with its campaign login, was
+     * read by the browser's first request after the server started, and when it was used waits to be written.
+     */
+    @Test
+    void aRequestOfABrowserLoggedInToTheCampaign_afterItsFirst() throws Exception {
+        Cookie browser = browserOf(null, gm);
+        assertThat(hpOverHttp(browser, 12)).as("the first request, which reads the session").isEqualTo(200);
+
+        withoutTheDatabase(() -> assertThat(hpOverHttp(browser, 9)).isEqualTo(200));
+        withoutTheDatabase(() -> assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(200));
+
+        assertThat(sheets.get(gm, sessionId, orc).total().current()).isEqualTo(9);
+    }
+
+    /** As above, of a browser that is signed in too: who is signed in is read from the session on every request. */
+    @Test
+    void aRequestOfASignedInBrowser_afterItsFirst() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        String email = "hot-" + subject + "@example.com";
+        Users.Account account = Users.Account.google(subject, email, true, "Hot");
+        users.signedIn(account, null);
+        AppUser user = users.userOf(account).orElseThrow();
+        user.setStatus(UserStatus.APPROVED);
+        appUsers.save(user);
+        ParticipantDto joined = members.join(new JoinSessionRequest(joinCode, null, null), user.getId())
+                .participant();
+        ParticipantPrincipal player = new ParticipantPrincipal(joined.id(), sessionId, joined.role());
+        DefaultOAuth2User google = new DefaultOAuth2User(List.of(),
+                Map.of("sub", subject, "email", email, "email_verified", true, "name", "Hot"), "sub");
+        Cookie browser = browserOf(new SecurityContextImpl(new OAuth2AuthenticationToken(google, List.of(), "google")),
+                player, gm);
+        assertThat(getOverHttp(browser, player, "/api/me")).as("the first request").isEqualTo(200);
+
+        withoutTheDatabase(() -> assertThat(getOverHttp(browser, player, "/api/me")).isEqualTo(200));
+        withoutTheDatabase(() -> assertThat(hpOverHttp(browser, 8)).as("as the GM, logged in there too")
+                .isEqualTo(200));
     }
 
     private static AddStrokeCommand stroke(UUID id) {

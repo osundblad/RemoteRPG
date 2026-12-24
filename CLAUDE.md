@@ -175,6 +175,16 @@ database is asked while a transaction that changes a user is under way, and all 
 blocking acts on the request it acted on before. A statement of a repository's own or SQL that changes those tables
 would tell nobody (`UserWritersTests` refuses both); neither may anything outside the app change them while it runs.
 
+The HTTP sessions that hold a sign-in or a campaign login are kept read in memory as well
+(`security/KeptSessionRepository`, in front of Spring Session's own in the database; `rrpg.sessions.in-memory=false`
+switches it off), so that a request of a browser in play reads and writes none. What a session holds is in the
+database before it counts: a change of an attribute, of its id or of how long it is kept, and its end, are written as
+the request ends, and let go of the kept session before the write and after it (`KeptSessions.changed`), so the next
+request reads it again. Only when a session was last used waits (`rrpg.store.flush-delay`, and a planned stop). A
+session without a login or sign-in, which anybody can make, is never kept. Sessions are written only through that
+repository: SQL that changes `spring_session` would tell nobody, and rows are deleted by hand only with the app
+stopped.
+
 ## Development data
 
 `./mvnw spring-boot:test-run` keeps campaigns and table projects whose names start with "stable" between restarts and

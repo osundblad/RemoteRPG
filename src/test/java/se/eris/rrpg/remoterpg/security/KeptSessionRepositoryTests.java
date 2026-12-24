@@ -1,0 +1,546 @@
+package se.eris.rrpg.remoterpg.security;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.MapSession;
+import org.springframework.session.Session;
+import org.springframework.transaction.support.TransactionOperations;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * The sessions in front of the ones in the database, over a database made up here (what it holds, what it was asked,
+ * and when it fails): which sessions are kept, that a kept one's requests ask nothing, that every change is in the
+ * database as its request ends, and that a failure opens nothing.
+ */
+class KeptSessionRepositoryTests {
+
+    private static final String LOGIN = SessionLogin.PREFIX + "11111111-1111-1111-1111-111111111111";
+    private static final String OTHER_LOGIN = SessionLogin.PREFIX + "22222222-2222-2222-2222-222222222222";
+    private static final Duration HALF_A_DAY = Duration.ofHours(12);
+
+    /** The sessions as a database holds them: each read hands out a copy, and a save stores one. */
+    private static class InDatabase implements FindByIndexNameSessionRepository<MapSession> {
+
+        private final Map<String, MapSession> stored = new HashMap<>();
+        private final List<String> asked = new ArrayList<>();
+        private final NextSessionId ids;
+        private @Nullable RuntimeException failure;
+
+        InDatabase(NextSessionId ids) {
+            this.ids = ids;
+        }
+
+        private void ask(String what) {
+            asked.add(what);
+            if (failure != null) {
+                throw failure;
+            }
+        }
+
+        @Override
+        public MapSession createSession() {
+            return new MapSession(ids);
+        }
+
+        @Override
+        public void save(MapSession session) {
+            ask("save " + session.getId());
+            if (!session.getId().equals(session.getOriginalId())) {
+                stored.remove(session.getOriginalId());
+            }
+            MapSession copy = new MapSession(session);
+            copy.setSessionIdGenerator(ids);
+            stored.put(copy.getId(), copy);
+        }
+
+        @Override
+        public @Nullable MapSession findById(String id) {
+            ask("find " + id);
+            MapSession found = stored.get(id);
+            if (found == null) {
+                return null;
+            }
+            MapSession copy = new MapSession(found);
+            copy.setSessionIdGenerator(ids);
+            return copy;
+        }
+
+        @Override
+        public void deleteById(String id) {
+            ask("delete " + id);
+            stored.remove(id);
+        }
+
+        @Override
+        public Map<String, MapSession> findByIndexNameAndIndexValue(String indexName, String indexValue) {
+            ask("index " + indexValue);
+            Map<String, MapSession> found = new HashMap<>();
+            stored.forEach((id, session) -> {
+                if (indexValue.equals(session.getAttribute("principal"))) {
+                    found.put(id, new MapSession(session));
+                }
+            });
+            return found;
+        }
+    }
+
+    /** In whole milliseconds, as a session's times are stored. */
+    private final AtomicReference<Instant> now = new AtomicReference<>(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+    private final Clock clock = new Clock() {
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now.get();
+        }
+    };
+    private final JdbcOperations jdbc = mock(JdbcOperations.class);
+    private final NextSessionId ids = new NextSessionId();
+    private final InDatabase database = new InDatabase(ids);
+    private final KeptSessions kept = keeping(3);
+    private final KeptSessionRepository<MapSession> sessions = front(kept);
+
+    private KeptSessions keeping(int most) {
+        when(jdbc.batchUpdate(anyString(), anyList())).thenAnswer(call -> {
+            List<Object[]> rows = call.getArgument(1);
+            return rows.stream().mapToInt(_ -> 1).toArray();
+        });
+        return new KeptSessions(jdbc, TransactionOperations.withoutTransaction(), true, most, Duration.ofSeconds(30),
+                clock);
+    }
+
+    private KeptSessionRepository<MapSession> front(KeptSessions keptIn) {
+        return new KeptSessionRepository<>(database, keptIn, ids,
+                value -> value.toString().getBytes(StandardCharsets.UTF_8),
+                bytes -> new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    /** A session as stored after a campaign login; its id. Nothing of it is kept, and nothing counts as asked. */
+    private String loggedIn() {
+        String id = stored(LOGIN, "Ann");
+        database.asked.clear();
+        return id;
+    }
+
+    private String stored(String attribute, String value) {
+        MapSession session = database.createSession();
+        session.setAttribute(attribute, value);
+        session.setMaxInactiveInterval(HALF_A_DAY);
+        session.setLastAccessedTime(now.get());
+        database.save(session);
+        return session.getId();
+    }
+
+    /** A request of the session that changes nothing of it, from its read to its end. */
+    private KeptSessionRepository.Copy request(String id) {
+        KeptSessionRepository.Copy copy = sessions.findById(id);
+        assertThat(copy).isNotNull();
+        copy.setLastAccessedTime(now.get());
+        sessions.save(copy);
+        return copy;
+    }
+
+    @Nested
+    class WhichAreKept {
+
+        @Test
+        void aSessionWithALoginIsReadOnce_andItsRequestsAskNothingAfterThat() {
+            String id = loggedIn();
+
+            KeptSessionRepository.Copy first = sessions.findById(id);
+            database.asked.clear();
+            now.set(now.get().plusSeconds(60));
+            KeptSessionRepository.Copy second = request(id);
+
+            assertThat(KeptSessionRepository.isKept(first)).isTrue();
+            assertThat(KeptSessionRepository.isKept(second)).isTrue();
+            assertThat(database.asked).isEmpty();
+            assertThat(second.<String>getAttribute(LOGIN)).isEqualTo("Ann");
+            assertThat(second.getAttributeNames()).containsExactly(LOGIN);
+            assertThat(second.getId()).isEqualTo(id);
+            assertThat(second.getMaxInactiveInterval()).isEqualTo(HALF_A_DAY);
+            assertThat(second.getCreationTime()).isEqualTo(database.stored.get(id).getCreationTime());
+            assertThat(second.isExpired()).isFalse();
+            assertThat(sessions.findById(id).getLastAccessedTime()).as("used, as the next request sees it")
+                    .isEqualTo(now.get());
+        }
+
+        @Test
+        void aSessionWithASignInIsKeptToo() {
+            String id = stored("SPRING_SECURITY_CONTEXT", "Ann, signed in");
+
+            assertThat(KeptSessionRepository.isKept(sessions.findById(id))).isTrue();
+        }
+
+        /** Anybody can make one, by asking for a page: its requests are read and written as Spring Session does. */
+        @Test
+        void aSessionWithoutALoginOrSignInIsNeverKept() {
+            String id = stored("nonce", "a sign-in being started");
+            database.asked.clear();
+
+            KeptSessionRepository.Copy copy = request(id);
+            request(id);
+
+            assertThat(KeptSessionRepository.isKept(copy)).isFalse();
+            assertThat(kept.size()).isZero();
+            assertThat(database.asked).containsExactly("find " + id, "save " + id, "find " + id, "save " + id);
+        }
+
+        @Test
+        void aNewSessionIsNotKeptUntilARequestReadsItFromTheDatabase() {
+            KeptSessionRepository.Copy made = sessions.createSession();
+            made.setAttribute(LOGIN, "Ann");
+            made.setMaxInactiveInterval(HALF_A_DAY);
+            sessions.save(made);
+
+            assertThat(KeptSessionRepository.isKept(made)).isFalse();
+            assertThat(kept.size()).isZero();
+            assertThat(KeptSessionRepository.isKept(sessions.findById(made.getId()))).isTrue();
+        }
+
+        @Test
+        void pastTheMostKeptSessionsWorkAsBeforeAnyWere() {
+            KeptSessionRepository<MapSession> one = front(keeping(1));
+            String first = loggedIn();
+            String second = loggedIn();
+
+            assertThat(KeptSessionRepository.isKept(one.findById(first))).isTrue();
+            KeptSessionRepository.Copy past = one.findById(second);
+            past.setAttribute(OTHER_LOGIN, "Bo");
+            one.save(past);
+
+            assertThat(KeptSessionRepository.isKept(past)).isFalse();
+            assertThat(database.stored.get(second).<String>getAttribute(OTHER_LOGIN)).isEqualTo("Bo");
+        }
+
+        @Test
+        void aSessionThatHasRunOutIsLeftToTheDatabase_whichEndsIt() {
+            String id = loggedIn();
+            request(id);
+            now.set(now.get().plus(HALF_A_DAY));
+            database.stored.remove(id); // as Spring Session does with one it finds run out
+            database.asked.clear();
+
+            assertThat(sessions.findById(id)).isNull();
+            assertThat(database.asked).containsExactly("find " + id);
+            assertThat(kept.size()).isZero();
+        }
+
+        @Test
+        void theSessionsOfASignInAreAlwaysAskedOfTheDatabase_andNoneIsKeptByIt() {
+            String id = stored("principal", "ann");
+            stored("principal", "bo");
+
+            Map<String, KeptSessionRepository.Copy> found = sessions.findByIndexNameAndIndexValue(
+                    FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, "ann");
+
+            assertThat(found).containsOnlyKeys(id);
+            assertThat(KeptSessionRepository.isKept(found.get(id))).isFalse();
+            assertThat(kept.size()).isZero();
+        }
+    }
+
+    @Nested
+    class Changes {
+
+        @Test
+        void aChangedAttributeIsInTheDatabaseAsTheRequestEnds_andTheNextRequestReadsTheSessionAgain() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+
+            copy.setAttribute(OTHER_LOGIN, "Bo");
+            assertThat(copy.<String>getAttribute(OTHER_LOGIN)).as("to the request itself").isEqualTo("Bo");
+            assertThat(copy.getAttributeNames()).containsExactlyInAnyOrder(LOGIN, OTHER_LOGIN);
+            sessions.save(copy);
+
+            assertThat(database.stored.get(id).getAttributeNames()).containsExactlyInAnyOrder(LOGIN, OTHER_LOGIN);
+            assertThat(kept.kept(id)).as("kept after the write").isNull();
+            KeptSessionRepository.Copy next = sessions.findById(id);
+            assertThat(KeptSessionRepository.isKept(next)).isTrue();
+            assertThat(next.<String>getAttribute(OTHER_LOGIN)).isEqualTo("Bo");
+        }
+
+        @Test
+        void aRemovedAttributeIsGoneFromTheDatabase() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+
+            copy.removeAttribute(LOGIN);
+            assertThat(copy.<String>getAttribute(LOGIN)).isNull();
+            assertThat(copy.getAttributeNames()).isEmpty();
+            sessions.save(copy);
+
+            assertThat(database.stored.get(id).getAttributeNames()).isEmpty();
+            assertThat(KeptSessionRepository.isKept(sessions.findById(id))).as("without a login").isFalse();
+        }
+
+        @Test
+        void whatIsSetToWhatItWas_orRemovedThoughNotThere_isNoChange() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+            database.asked.clear();
+
+            copy.setAttribute(LOGIN, "Ann");
+            copy.removeAttribute(OTHER_LOGIN);
+            copy.setMaxInactiveInterval(HALF_A_DAY);
+            sessions.save(copy);
+
+            assertThat(database.asked).isEmpty();
+            assertThat(kept.kept(id)).isNotNull();
+        }
+
+        @Test
+        void howLongTheSessionIsKeptIsWrittenToo() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+
+            copy.setMaxInactiveInterval(Duration.ofHours(1));
+            sessions.save(copy);
+
+            assertThat(database.stored.get(id).getMaxInactiveInterval()).isEqualTo(Duration.ofHours(1));
+            assertThat(sessions.findById(id).getMaxInactiveInterval()).isEqualTo(Duration.ofHours(1));
+        }
+
+        /** Each writes what it changed alone, to the session as the database has it then. */
+        @Test
+        void twoRequestsAtOnceBothHaveTheirChangesWritten() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy one = sessions.findById(id);
+            KeptSessionRepository.Copy other = sessions.findById(id);
+
+            one.setAttribute(OTHER_LOGIN, "Bo");
+            other.setAttribute("joined", "a third thing");
+            sessions.save(one);
+            sessions.save(other);
+
+            assertThat(database.stored.get(id).getAttributeNames())
+                    .containsExactlyInAnyOrder(LOGIN, OTHER_LOGIN, "joined");
+        }
+
+        @Test
+        void aRequestsOwnObjectsAreNotAnotherRequests() {
+            KeptSessionRepository<MapSession> lists = new KeptSessionRepository<>(database, kept, ids,
+                    value -> value.toString().getBytes(StandardCharsets.UTF_8),
+                    bytes -> new ArrayList<>(List.of(new String(bytes, StandardCharsets.UTF_8))));
+            String id = loggedIn();
+
+            List<String> one = lists.findById(id).getAttribute(LOGIN);
+            KeptSessionRepository.Copy copy = lists.findById(id);
+            List<String> other = copy.getAttribute(LOGIN);
+
+            assertThat(one).isEqualTo(other).isNotSameAs(other);
+            assertThat(copy.<List<String>>getAttribute(LOGIN)).as("the same request's").isSameAs(other);
+        }
+    }
+
+    @Nested
+    class Ended {
+
+        @Test
+        void anEndedSessionIsDeletedInTheDatabase_andNoLongerKept() {
+            String id = loggedIn();
+            request(id);
+
+            sessions.deleteById(id);
+
+            assertThat(database.stored).doesNotContainKey(id);
+            assertThat(sessions.findById(id)).isNull();
+        }
+
+        @Test
+        void aRequestOfASessionEndedMeanwhileWritesNothingOfIt() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy underWay = sessions.findById(id);
+            sessions.deleteById(id);
+
+            underWay.setAttribute(OTHER_LOGIN, "Bo");
+            sessions.save(underWay);
+
+            assertThat(database.stored).isEmpty();
+            assertThat(sessions.findById(id)).isNull();
+        }
+    }
+
+    @Nested
+    class NewIds {
+
+        @Test
+        void aKeptSessionGivenANewIdHasItInTheDatabase_andTheOldIdOpensNothing() {
+            String old = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(old);
+
+            String told = copy.changeSessionId();
+            assertThat(copy.getId()).as("what the browser is given").isEqualTo(told).isNotEqualTo(old);
+            sessions.save(copy);
+
+            assertThat(database.stored).containsOnlyKeys(told);
+            assertThat(sessions.findById(old)).isNull();
+            assertThat(sessions.findById(told).<String>getAttribute(LOGIN)).isEqualTo("Ann");
+        }
+
+        @Test
+        void aSessionThatWasNotKeptGivenANewIdIsReadAgainUnderIt() {
+            String old = stored("nonce", "a sign-in being started");
+            KeptSessionRepository.Copy login = sessions.findById(old);
+            login.setAttribute(LOGIN, "Ann");
+            String given = login.changeSessionId();
+            sessions.save(login);
+
+            assertThat(database.stored).containsOnlyKeys(given);
+            assertThat(sessions.findById(old)).isNull();
+            KeptSessionRepository.Copy next = sessions.findById(given);
+            assertThat(KeptSessionRepository.isKept(next)).isTrue();
+            assertThat(next.getAttributeNames()).containsExactlyInAnyOrder("nonce", LOGIN);
+        }
+
+        @Test
+        void aNewIdThatCouldNotBeWrittenLeavesTheOldOneInUse() {
+            String old = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(old);
+            copy.changeSessionId();
+            database.failure = new IllegalStateException("The database is away");
+            assertThatThrownBy(() -> sessions.save(copy)).hasMessage("The database is away");
+            database.failure = null;
+
+            assertThat(database.stored).containsOnlyKeys(old);
+            assertThat(sessions.findById(old).<String>getAttribute(LOGIN)).isEqualTo("Ann");
+        }
+    }
+
+    @Nested
+    class WhenTheDatabaseFails {
+
+        private final RuntimeException away = new IllegalStateException("The database is away");
+
+        @Test
+        void aKeptSessionsRequestsGoOn() {
+            String id = loggedIn();
+            request(id);
+            database.failure = away;
+
+            KeptSessionRepository.Copy copy = request(id);
+
+            assertThat(copy.<String>getAttribute(LOGIN)).isEqualTo("Ann");
+        }
+
+        /** "No session" would log the browser out, and have it ask for a new one. */
+        @Test
+        void aSessionThatIsNotKeptIsNotCalledMissing() {
+            String id = loggedIn();
+            database.failure = away;
+
+            assertThatThrownBy(() -> sessions.findById(id)).isSameAs(away);
+            assertThat(kept.size()).isZero();
+        }
+
+        @Test
+        void aChangeThatCouldNotBeWrittenFails_andTheDatabaseDecidesWhatTheSessionHolds() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+            copy.setAttribute(OTHER_LOGIN, "Bo");
+            database.failure = away;
+
+            assertThatThrownBy(() -> sessions.save(copy)).isSameAs(away);
+
+            assertThat(kept.kept(id)).as("kept after the failure").isNull();
+            database.failure = null;
+            assertThat(sessions.findById(id).getAttributeNames()).containsExactly(LOGIN);
+        }
+
+        @Test
+        void anEndThatCouldNotBeWrittenFails_andTheDatabaseDecidesWhetherItIsThere() {
+            String id = loggedIn();
+            request(id);
+            database.failure = away;
+
+            assertThatThrownBy(() -> sessions.deleteById(id)).isSameAs(away);
+
+            assertThat(kept.kept(id)).as("kept after the failure").isNull();
+            assertThatThrownBy(() -> sessions.findById(id)).as("while it is away").isSameAs(away);
+            database.failure = null;
+            assertThat(sessions.findById(id)).as("still there: the end was not written").isNotNull();
+        }
+    }
+
+    @Test
+    void aSessionReadWhileAnotherRequestWritesItIsNotKeptAsItWasBefore() {
+        String id = loggedIn();
+        KeptSessions watched = keeping(3);
+        InDatabase slow = new InDatabase(ids) {
+            @Override
+            public void save(MapSession session) {
+                // Another request reads the session, as it still is, while this one writes it
+                MapSession before = database.findById(session.getId());
+                assertThat(before).isNotNull();
+                long stamp = watched.stamp(session.getId());
+                database.save(session);
+                assertThat(watched.keep(session.getId(), stamp, () -> new KeptSessions.Entry(before.getId(),
+                        before.getCreationTime(), before.getLastAccessedTime(), before.getMaxInactiveInterval(),
+                        Map.of()))).as("kept as read before the write, by a reader that finished first").isNotNull();
+            }
+
+            @Override
+            public @Nullable MapSession findById(String sessionId) {
+                return database.findById(sessionId);
+            }
+        };
+        KeptSessionRepository<MapSession> writing = new KeptSessionRepository<>(slow, watched, ids,
+                value -> value.toString().getBytes(StandardCharsets.UTF_8),
+                bytes -> new String(bytes, StandardCharsets.UTF_8));
+        KeptSessionRepository.Copy copy = writing.findById(id);
+        copy.setAttribute(OTHER_LOGIN, "Bo");
+
+        writing.save(copy);
+
+        assertThat(watched.kept(id)).as("what was kept while the write was under way").isNull();
+        assertThat(writing.findById(id).getAttributeNames()).containsExactlyInAnyOrder(LOGIN, OTHER_LOGIN);
+    }
+
+    @Test
+    void theIdOfASessionReadAgainToBeWrittenIsTheOneItsRequestWasTold() {
+        assertThat(ids.being("told", ids::generate)).isEqualTo("told");
+        assertThat(ids.generate()).isNotEqualTo("told").hasSize(36);
+        Session made = sessions.createSession();
+        assertThat(made.getId()).hasSize(36);
+        assertThat(made.changeSessionId()).isEqualTo(made.getId()).hasSize(36);
+        assertThat(made.getCreationTime()).isNotNull();
+        assertThat(made.getLastAccessedTime()).isNotNull();
+        assertThat(made.isExpired()).isFalse();
+        made.setAttribute("a", "value");
+        assertThat(made.getAttributeNames()).containsExactly("a");
+        made.removeAttribute("a");
+        assertThat(made.<String>getAttribute("a")).isNull();
+        made.setMaxInactiveInterval(HALF_A_DAY);
+        assertThat(made.getMaxInactiveInterval()).isEqualTo(HALF_A_DAY);
+    }
+}
