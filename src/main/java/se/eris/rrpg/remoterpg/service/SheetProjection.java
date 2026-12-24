@@ -174,7 +174,9 @@ public class SheetProjection {
             String name = DerivedValues.fillIn(g.name(), values);
             WeaponStats weapon = g.weapon();
             if (weapon != null) {
-                weapon = new WeaponStats(DerivedValues.fillIn(weapon.damage(), values), weapon.skill(),
+                String damage = RollSize.cut(DerivedValues.fillIn(weapon.damage(), values),
+                        DerivedValues.MAX_FILLED_IN);
+                weapon = new WeaponStats(damage, weapon.skill(),
                         weapon.durabilityMax(), weapon.durability(), weapon.type());
             }
             return new TokenWeapon(name.length() > MAX_TOKEN_WEAPON_NAME

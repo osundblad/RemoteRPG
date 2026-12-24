@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Savepoint;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,10 +36,34 @@ public class RowWriter {
         this.jdbc = jdbc;
     }
 
+    /** Sends the statements, in their order, in the transaction under way: those alike that follow each other as one. */
+    public void send(Collection<LaterWrite> statements) {
+        List<Object[]> values = new ArrayList<>();
+        String sql = null;
+        for (LaterWrite statement : statements) {
+            if (sql != null && !sql.equals(statement.sql())) {
+                jdbc.batchUpdate(sql, values);
+                values = new ArrayList<>();
+            }
+            sql = statement.sql();
+            values.add(statement.args().toArray());
+        }
+        if (sql != null) {
+            jdbc.batchUpdate(sql, values);
+        }
+    }
+
+    /** {@link #send}, as {@link #writeOrLeave}: the caller's transaction goes on when the database refuses one. */
+    public void sendOrLeave(Collection<LaterWrite> statements) {
+        orLeave(() -> send(statements));
+    }
+
     /**
      * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten: with
      * {@code strict} that throws (the transaction rolls back), otherwise it is logged and left out, with its child rows
-     * (which are the other campaign's). Nor is it deleted.
+     * (which are the other campaign's). Nor is it deleted. Without {@code strict} a campaign or a map (the policy
+     * {@link Kind.Policy#STRUCTURE}) is only updated, as it was written when it was made: one the database has no
+     * longer is not put back.
      */
     public void write(UUID campaign, Collection<Change> changes, boolean strict) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -76,9 +101,13 @@ public class RowWriter {
      * the transaction is lost too.
      */
     public void writeOrLeave(UUID campaign, Collection<Change> changes) {
+        orLeave(() -> write(campaign, changes, false));
+    }
+
+    private void orLeave(Runnable work) {
         Savepoint before = jdbc.execute((ConnectionCallback<Savepoint>) Connection::setSavepoint);
         try {
-            write(campaign, changes, false);
+            work.run();
         } catch (RuntimeException e) {
             jdbc.execute((ConnectionCallback<Void>) connection -> {
                 connection.rollback(before);
@@ -101,12 +130,26 @@ public class RowWriter {
                 (PreparedStatementCallback<Boolean>) PreparedStatement::execute);
     }
 
+    /**
+     * From here on the transaction under way fails when the database has not answered a statement after so long, as
+     * one that hangs never would. The pool sets the connection back when the transaction ends.
+     */
+    public void waitForAnswers(int millis) {
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            connection.setNetworkTimeout(Runnable::run, millis);
+            return null;
+        });
+    }
+
     /** Upserts the rows; the ids of those another campaign has, which were not written. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Set<UUID> upsert(Kind<?> kind, List<Change> saved, boolean strict) {
         RowTable table = kind.table();
-        List<Object[]> values = saved.stream().map(c -> table.values(c.now().row())).toList();
-        int[] counts = jdbc.batchUpdate(table.upsert(), values, table.sqlTypes());
+        boolean update = !strict && kind.policy() == Kind.Policy.STRUCTURE;
+        List<Object[]> values = saved.stream()
+                .map(c -> update ? table.updateValues(c.now().row()) : table.values(c.now().row())).toList();
+        int[] counts = update ? jdbc.batchUpdate(table.update(), values, table.updateTypes())
+                : jdbc.batchUpdate(table.upsert(), values, table.sqlTypes());
         Set<UUID> refused = new LinkedHashSet<>();
         for (int i = 0; i < counts.length; i++) {
             if (counts[i] == 0) {
@@ -114,7 +157,8 @@ public class RowWriter {
             }
         }
         if (!refused.isEmpty()) {
-            String message = "Another campaign has the " + kind + " with the id of " + refused;
+            String message = (update ? "The database has no longer the " : "Another campaign has the ") + kind
+                    + " with the id of " + refused;
             if (strict) {
                 throw new IllegalStateException(message);
             }

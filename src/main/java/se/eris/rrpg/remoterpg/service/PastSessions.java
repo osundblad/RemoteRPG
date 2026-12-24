@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.repository.HandoutRepository;
 import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.service.PastSessionGroups.Group;
 import se.eris.rrpg.remoterpg.service.PastSessionGroups.Happened;
 import se.eris.rrpg.remoterpg.service.PastSessionGroups.Planned;
@@ -51,19 +52,28 @@ import java.util.stream.Stream;
 @Service
 public class PastSessions {
 
+    /** How many bytes of JSON the rolls in one past session's log may take, about ten thousand ordinary ones. */
+    static final long MAX_LOG_BYTES = 5_000_000;
+    /** How many of them one participant's may take, so that nobody's many rolls keep the others' out. */
+    static final long MAX_LOG_BYTES_EACH = 1_500_000;
+    /** The most lines of its fights' logs, some hundred for each long fight. */
+    static final int MAX_FIGHT_LINES = 10_000;
+
     private final DiceRollLogRepository rolls;
     private final FightLogRepository fights;
     private final PlannedSessionRepository planned;
     private final GameMapRepository maps;
     private final HandoutRepository handouts;
     private final DiceRolls diceRolls;
+    private final PlayState state;
     private final ApplicationEventPublisher events;
     private final Duration keep;
     private final Duration undoKeep;
 
     public PastSessions(DiceRollLogRepository rolls, FightLogRepository fights, PlannedSessionRepository planned,
                         GameMapRepository maps, HandoutRepository handouts, DiceRolls diceRolls,
-                        ApplicationEventPublisher events, @Value("${rrpg.logs.keep:365d}") Duration keep,
+                        PlayState state, ApplicationEventPublisher events,
+                        @Value("${rrpg.logs.keep:365d}") Duration keep,
                         @Value("${rrpg.undo.keep:30m}") Duration undoKeep) {
         this.rolls = rolls;
         this.fights = fights;
@@ -71,6 +81,7 @@ public class PastSessions {
         this.maps = maps;
         this.handouts = handouts;
         this.diceRolls = diceRolls;
+        this.state = state;
         this.events = events;
         this.keep = keep;
         this.undoKeep = undoKeep;
@@ -98,7 +109,7 @@ public class PastSessions {
                 happened.add(roll);
             }
         });
-        List<FightLogRepository.Fight> fought = fights.fights(sessionId, since);
+        List<FightLogRepository.Fight> fought = fights.fights(sessionId, since, null);
         fought.forEach(f -> {
             all.add(new Happened(f.startedAt(), true));
             if (actor.isGm() || f.seen()) {
@@ -187,7 +198,7 @@ public class PastSessions {
                 shown.add(m.at());
             }
         });
-        List<FightLogRepository.Fight> fought = fights.fights(sessionId, since);
+        List<FightLogRepository.Fight> fought = fights.fights(sessionId, since, null);
         fought.forEach(f -> all.add(new Happened(f.startedAt(), true)));
         return new RecapDates(wholes(plannedSince(sessionId, since, now), all, fought), shown);
     }
@@ -247,25 +258,26 @@ public class PastSessions {
 
     /**
      * The log of the past session from {@code from} up to {@code to} as the viewer may see it: its rolls, and the
-     * fights that started in it with all their lines. A player gets the fights the players saw a line of, from the
-     * first such line to the last, for they may not know of what came before or after (on a map hidden from them), the
-     * map named only when they can see it now.
+     * fights that started in it with their lines, the first {@link #MAX_FIGHT_LINES}. A player gets the fights the
+     * players saw a line of, from the first such line to the last, for they may not know of what came before or after
+     * (on a map hidden from them), the map named only when they can see it now.
      */
     @Transactional(readOnly = true)
     public @NonNull PastSessionLogDto log(ParticipantPrincipal actor, UUID sessionId, Instant from, Instant to) {
         Authorization.requireMember(actor, sessionId);
         requireSpan(from, to);
-        List<RollDto> seen = rolls.between(sessionId, from, to).stream()
+        List<RollDto> seen = rolls.between(sessionId, from, to, actor.isGm() ? null : actor.participantId(),
+                        MAX_LOG_BYTES_EACH, MAX_LOG_BYTES).stream()
+                .map(r -> RollSize.shortened(r, DiceRolls.MAX_IN_LINE))
                 .filter(r -> DiceRolls.visible(r, actor, false))
                 .toList();
         List<FightLogRepository.Fight> inIt = fightsIn(actor, sessionId, from, to);
         Map<UUID, List<PastSessionLogDto.Line>> linesByFight = new LinkedHashMap<>();
-        for (FightLogRepository.Line line : fights.lines(inIt.stream().map(FightLogRepository.Fight::id).toList())) {
-            if (actor.isGm() || !line.line().gmOnly()) {
-                linesByFight.computeIfAbsent(line.fightId(), _ -> new ArrayList<>())
-                        .add(new PastSessionLogDto.Line(line.line().at(), line.line().round(), line.line().text(),
-                                line.line().gmOnly()));
-            }
+        for (FightLogRepository.Line line : fights.lines(inIt.stream().map(FightLogRepository.Fight::id).toList(),
+                actor.isGm(), MAX_FIGHT_LINES)) {
+            linesByFight.computeIfAbsent(line.fightId(), _ -> new ArrayList<>())
+                    .add(new PastSessionLogDto.Line(line.line().at(), line.line().round(), line.line().text(),
+                            line.line().gmOnly()));
         }
         Map<UUID, GameMap> byId = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .collect(Collectors.toMap(GameMap::getId, Function.identity()));
@@ -284,11 +296,17 @@ public class PastSessions {
     /**
      * GM: deletes the log of the past session from {@code from} up to {@code to}: its rolls, and the fights that started
      * in it but the one going on. A recap stays. Undo ({@link #restore}) puts them back for a while.
+     *
+     * @throws org.springframework.web.server.ResponseStatusException 503 when the latest of the log cannot be written
+     *                                                                now, as it would come back once it was
      */
     @Transactional(readOnly = true)
     public @NonNull DeletedLogDto delete(ParticipantPrincipal actor, UUID sessionId, DeleteLogRequest request) {
         Authorization.requireGm(actor, sessionId);
         requireSpan(request.from(), request.to());
+        if (!state.sendAllLogs(sessionId)) {
+            throw Errors.unavailable("The log is still being saved. Try again in a moment");
+        }
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Map<UUID, GameMap> byId = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .collect(Collectors.toMap(GameMap::getId, Function.identity()));
@@ -345,7 +363,7 @@ public class PastSessions {
                                                              Instant from, Instant to) {
         // One a player saw from some time in the span on may have started before it.
         Instant since = viewer.isGm() ? from : Instant.now().minus(keep);
-        return fights.fights(sessionId, since).stream()
+        return fights.fights(sessionId, since, viewer.isGm() ? to : null).stream()
                 .filter(f -> viewer.isGm() || f.seen())
                 .filter(f -> !startedAt(f, viewer).isBefore(from) && startedAt(f, viewer).isBefore(to))
                 .toList();

@@ -5,6 +5,9 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Transactions without a database: Spring's own handling of them (synchronizations, read-only, propagation), so the
  * store's units of work run as in the server. Counts the commits and rollbacks.
@@ -13,6 +16,8 @@ final class FakeTransactions extends AbstractPlatformTransactionManager {
 
     int commits;
     int rollbacks;
+    /** How long each transaction could take, in seconds; -1 for as long as it needs. */
+    final List<Integer> timeouts = new ArrayList<>();
     /** Whether this thread is in a transaction. */
     private final ThreadLocal<Boolean> active = ThreadLocal.withInitial(() -> false);
 
@@ -28,6 +33,7 @@ final class FakeTransactions extends AbstractPlatformTransactionManager {
 
     @Override
     protected void doBegin(Object transaction, TransactionDefinition definition) {
+        timeouts.add(definition.getTimeout());
         active.set(true);
     }
 

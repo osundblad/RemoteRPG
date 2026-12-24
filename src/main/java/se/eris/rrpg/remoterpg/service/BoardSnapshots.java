@@ -230,6 +230,6 @@ public class BoardSnapshots {
                         .filter(f -> seesAll || known.floorVisible(f))
                         .toList(),
                 combat == null || seesAll ? combat : combat.forPlayers(known),
-                combat == null ? List.of() : fightLog.lines(mapId, seesAll));
+                combat == null ? List.of() : fightLog.lines(map.getSessionId(), mapId, seesAll));
     }
 }

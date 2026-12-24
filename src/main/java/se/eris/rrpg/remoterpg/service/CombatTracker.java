@@ -136,6 +136,12 @@ public class CombatTracker {
         this.state = state;
     }
 
+    /** Maps that are gone: what is kept in memory of the fights on them goes too. */
+    void forgetMaps(Collection<UUID> mapIds) {
+        history.forget(mapIds);
+        fightLog.forget(mapIds);
+    }
+
     /**
      * What a command did: the events to send, in order (the map, the tokens whose acted marks or states changed, the
      * fight, the states that ran out, the lines added to the fight's log), and the rolls it made, for the dice log; a
@@ -1571,7 +1577,7 @@ public class CombatTracker {
                     fightLog.add(sessionId, mapId, lines);
                 }
                 if (over) {
-                    fightLog.end(mapId, now);
+                    fightLog.end(sessionId, mapId, now);
                 }
                 if (step != null) {
                     history.push(mapId, step);

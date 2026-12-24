@@ -4,14 +4,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.service.Pace;
 
 import java.util.UUID;
 import java.util.function.LongSupplier;
 
 /**
- * How often a participant may ping a map, measure with the ruler, place area templates and roll dice, so holding a
- * key or clicking fast
- * cannot flood the table or the dice log. Kept in this server's memory (see "One instance" in CLAUDE.md).
+ * How often a participant may ping a map, measure with the ruler, place area templates, roll dice and do what adds a
+ * line to the campaign's logs, so holding a key or clicking fast cannot flood the table or the logs. Kept in this
+ * server's memory (see "One instance" in CLAUDE.md).
  */
 @Component
 public class CommandThrottles {
@@ -27,6 +28,10 @@ public class CommandThrottles {
     static final long MEASURE_INTERVAL_MS = 30;
     /** A participant's ended or taken away measure goes out at most this often. */
     static final long MEASURE_END_INTERVAL_MS = 100;
+    /** How many commands that add to the campaign's logs a participant may give at once, */
+    static final int LOGGED_BURST = 30;
+    /** and how long it takes, in milliseconds, before one more may be given: far more than anybody plays. */
+    static final long LOGGED_INTERVAL_MS = 100;
     /** How long a participant's last ping or roll is remembered. */
     static final long FORGET_AFTER_MS = 60_000;
 
@@ -42,6 +47,8 @@ public class CommandThrottles {
     private final MinInterval<UUID> templates;
     /** When each participant's placed or taken away area template last went out (a GM's taking away another's too). */
     private final MinInterval<UUID> templateEnds;
+    /** The participants' commands that add to the logs: a fight's, and changes of clocks, resources and the time. */
+    private final Pace logged;
 
     public CommandThrottles() {
         this(System::currentTimeMillis);
@@ -54,6 +61,7 @@ public class CommandThrottles {
         this.measureEnds = new MinInterval<>(MEASURE_END_INTERVAL_MS, clock);
         this.templates = new MinInterval<>(MEASURE_INTERVAL_MS, clock);
         this.templateEnds = new MinInterval<>(MEASURE_END_INTERVAL_MS, clock);
+        this.logged = new Pace(LOGGED_BURST, LOGGED_INTERVAL_MS, clock);
     }
 
     /** Whether the participant's ping goes out: not sooner than {@link #PING_INTERVAL_MS} after the last. */
@@ -87,6 +95,16 @@ public class CommandThrottles {
     }
 
     /**
+     * Refuses with 429 the participant's command that adds a line to the campaign's logs, a fight's or a change of a
+     * clock, a resource or the time, when they gave too many lately: each line is kept until it is written.
+     */
+    public void logged(UUID participantId) {
+        if (!logged.allow(participantId, 1)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many changes, wait a moment");
+        }
+    }
+
+    /**
      * Forgets the times of pings and rolls older than a minute, so the maps do not keep an entry for every participant
      * there has ever been. Only the last few hundred milliseconds matter.
      */
@@ -98,11 +116,12 @@ public class CommandThrottles {
         measureEnds.forgetOlderThan(FORGET_AFTER_MS);
         templates.forgetOlderThan(FORGET_AFTER_MS);
         templateEnds.forgetOlderThan(FORGET_AFTER_MS);
+        logged.forget();
     }
 
     /** How many participants are remembered, for tests. */
     int remembered() {
         return pings.size() + rolls.size() + measures.size() + measureEnds.size() + templates.size()
-                + templateEnds.size();
+                + templateEnds.size() + logged.kept();
     }
 }

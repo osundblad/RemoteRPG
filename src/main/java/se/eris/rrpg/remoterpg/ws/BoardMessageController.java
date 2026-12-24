@@ -845,13 +845,13 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/start")
     public void startCombat(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                             @Payload CombatEntriesCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.start(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.start(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/end")
     public void endCombat(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                           ParticipantPrincipal actor) {
-        publish(sessionId, combats.end(actor, sessionId, mapId));
+        fight(sessionId, actor, () -> combats.end(actor, sessionId, mapId));
     }
 
     /**
@@ -864,99 +864,105 @@ public class BoardMessageController {
         if (!actor.isGm()) {
             throttles.roll(actor.participantId());
         }
-        publish(sessionId, combats.roll(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.roll(actor, sessionId, mapId, cmd));
         back(sessionId, actor);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/value")
     public void setInitiative(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                               @Payload SetInitiativeCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.setValue(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.setValue(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/begin")
     public void beginRound(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                            ParticipantPrincipal actor) {
-        publish(sessionId, combats.begin(actor, sessionId, mapId));
+        fight(sessionId, actor, () -> combats.begin(actor, sessionId, mapId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/next")
     public void nextCombatTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload CombatEntryCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.next(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.next(actor, sessionId, mapId, cmd));
         back(sessionId, actor);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/previous")
     public void previousCombatTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                    ParticipantPrincipal actor) {
-        publish(sessionId, combats.previous(actor, sessionId, mapId));
+        fight(sessionId, actor, () -> combats.previous(actor, sessionId, mapId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/new-round")
     public void newCombatRound(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                ParticipantPrincipal actor) {
-        publish(sessionId, combats.newRound(actor, sessionId, mapId));
+        fight(sessionId, actor, () -> combats.newRound(actor, sessionId, mapId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/move")
     public void moveCombatEntry(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                 @Payload MoveEntryCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.move(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.move(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/hold")
     public void holdTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                          @Payload CombatEntryCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.hold(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.hold(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/act-now")
     public void actNow(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                        @Payload ActNowCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.actNow(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.actNow(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/add")
     public void addCombatEntries(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                  @Payload CombatEntriesCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.add(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.add(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/remove")
     public void removeCombatEntry(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                   @Payload CombatEntryCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.remove(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.remove(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/group")
     public void groupCombatEntries(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                    @Payload GroupEntriesCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.group(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.group(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/split")
     public void splitCombatEntry(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                  @Payload SplitEntryCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.split(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.split(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/swap")
     public void swapCombatEntries(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                   @Payload SwapEntriesCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.swap(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.swap(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/card")
     public void chooseCombatCard(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                  @Payload ChooseCardCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.chooseCard(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.chooseCard(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/keep-card")
     public void keepCombatCard(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload KeepCardCommand cmd, ParticipantPrincipal actor) {
-        publish(sessionId, combats.keepCard(actor, sessionId, mapId, cmd));
+        fight(sessionId, actor, () -> combats.keepCard(actor, sessionId, mapId, cmd));
+    }
+
+    /** Does a fight's command, unless the participant gives them too fast (each adds to its log), and sends it. */
+    private void fight(UUID sessionId, ParticipantPrincipal actor, Supplier<CombatTracker.Change> command) {
+        throttles.logged(actor.participantId());
+        publish(sessionId, command.get());
     }
 
     /**

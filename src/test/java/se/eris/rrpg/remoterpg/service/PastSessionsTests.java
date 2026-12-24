@@ -4,6 +4,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.BrokerMessageRecorder;
@@ -35,6 +38,7 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -77,6 +81,10 @@ class PastSessionsTests {
     SessionSchedule schedule;
     @Autowired
     BrokerMessageRecorder broker;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    PlatformTransactionManager transactions;
 
     UUID sessionId;
     UUID mapId;
@@ -118,6 +126,31 @@ class PastSessionsTests {
 
     @Nested
     class Kept {
+
+        @Test
+        void onlyAsMuchIsReadBackAsThereIsRoomFor() {
+            RollDto first = rolled(alice, hours(3), false);
+            RollDto second = rolled(alice, hours(2), false);
+            RollDto last = rolled(alice, hours(1), false);
+            long room = 600; // for two of the three, each some 250 bytes of JSON
+
+            assertThat(rollLog.latest(sessionId, 200, room).rolls()).containsExactly(second, last);
+            assertThat(rollLog.latest(sessionId, 200, 1).rolls()).containsExactly(last);
+            assertThat(rollLog.latest(sessionId, 1, room).rolls()).containsExactly(last);
+            assertThat(rollLog.latest(sessionId, 200, 1_000_000).rolls()).containsExactly(first, second, last);
+
+            Instant from = now.minus(hours(4));
+            RollDto bobs = rolled(bob, hours(0.5), true);
+            assertThat(rollLog.between(sessionId, from, now, null, room, 1_000_000))
+                    .containsExactly(first, second, bobs);
+            assertThat(rollLog.between(sessionId, from, now, null, room, room)).containsExactly(first, second);
+            assertThat(rollLog.between(sessionId, from, now, null, 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last, bobs);
+            assertThat(rollLog.between(sessionId, from, now, alice.participantId(), 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last);
+            assertThat(rollLog.between(sessionId, from, now, bob.participantId(), 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last, bobs);
+        }
 
         @Test
         void rollsAreKept_andReadBackAfterARestart_asTheyWere() {
@@ -173,12 +206,12 @@ class PastSessionsTests {
 
             fights.add(sessionId, map, List.of(line(at, 3, "Round 3", false)));
 
-            assertThat(fightLog.going(map)).isPresent();
-            assertThat(new FightLog(fightLog).lines(map, false)).extracting(CombatLogLine::text)
+            assertThat(fightLog.going(sessionId, map)).isPresent();
+            assertThat(new FightLog(fightLog).lines(sessionId, map, false)).extracting(CombatLogLine::text)
                     .containsExactly("Round 3");
-            fights.end(map, now);
-            assertThat(fightLog.going(map)).isEmpty();
-            assertThat(new FightLog(fightLog).lines(map, true)).isEmpty();
+            fights.end(sessionId, map, now);
+            assertThat(fightLog.going(sessionId, map)).isEmpty();
+            assertThat(new FightLog(fightLog).lines(sessionId, map, true)).isEmpty();
         }
 
         @Test
@@ -188,7 +221,8 @@ class PastSessionsTests {
 
             fights.start(sessionId, map, now.minus(hours(1)));
 
-            assertThat(fightLog.fights(sessionId, now.minus(hours(4)))).extracting(FightLogRepository.Fight::endedAt)
+            assertThat(fightLog.fights(sessionId, now.minus(hours(4)), null))
+                    .extracting(FightLogRepository.Fight::endedAt)
                     .containsExactly(now.minus(hours(1)), null);
         }
     }
@@ -242,7 +276,7 @@ class PastSessionsTests {
             Instant at = now.minus(Duration.ofDays(1));
             fights.start(sessionId, map, at);
             fights.add(sessionId, map, List.of(line(at, 1, "Ghost's turn", true)));
-            fights.end(map, at.plusSeconds(60));
+            fights.end(sessionId, map, at.plusSeconds(60));
 
             assertThat(pastSessions.list(gm, sessionId)).singleElement()
                     .satisfies(s -> assertThat(s.fights()).isEqualTo(1));
@@ -261,6 +295,58 @@ class PastSessionsTests {
     class Reading {
 
         @Test
+        void aPastSessionsLogHasTheFirstLinesOfItsFights_theGmsNotCountedForAPlayer() {
+            Instant start = now.minus(hours(2));
+            fights.start(sessionId, mapId, start);
+            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", false)));
+            for (int i = 0; i < 10; i++) {
+                fights.add(sessionId, mapId, Collections.nCopies(PastSessions.MAX_FIGHT_LINES / 10,
+                        line(start, 1, "Ghost", true)));
+                fightLog.fights(sessionId, start, null); // sends them: so many do not wait together
+            }
+            fights.add(sessionId, mapId, List.of(line(start, 2, "Round 2", false)));
+            fights.end(sessionId, mapId, start.plusSeconds(600));
+
+            assertThat(pastSessions.log(gm, sessionId, start, now).fights().getFirst().lines())
+                    .hasSize(PastSessions.MAX_FIGHT_LINES)
+                    .first().extracting(PastSessionLogDto.Line::text).isEqualTo("Round 1");
+            assertThat(pastSessions.log(alice, sessionId, start, now).fights().getFirst().lines())
+                    .extracting(PastSessionLogDto.Line::text).containsExactly("Round 1", "Round 2");
+        }
+
+        @Test
+        void theLatestFightsOfManyAreRead_theEarliestOfThemFirst() {
+            manyFights(FightLogRepository.MAX_FIGHTS + 1);
+
+            List<FightLogRepository.Fight> read = fightLog.fights(sessionId, now.minus(Duration.ofDays(1)), null);
+
+            assertThat(read).hasSize(FightLogRepository.MAX_FIGHTS);
+            assertThat(read.getFirst().startedAt()).isEqualTo(now.minusSeconds(FightLogRepository.MAX_FIGHTS));
+            assertThat(read.getLast().startedAt()).isEqualTo(now.minusSeconds(1));
+        }
+
+        @Test
+        void anEarlierPastSessionIsReadAndDeleted_howeverManyFightsCameLater() {
+            Instant early = now.minus(Duration.ofDays(30));
+            fights.start(sessionId, mapId, early);
+            fights.add(sessionId, mapId, List.of(line(early, 1, "Round 1", false)));
+            fights.end(sessionId, mapId, early.plusSeconds(600));
+            manyFights(FightLogRepository.MAX_FIGHTS);
+            Instant to = early.plus(hours(4));
+
+            assertThat(pastSessions.log(gm, sessionId, early, to).fights()).hasSize(1);
+            assertThat(pastSessions.delete(gm, sessionId, new DeleteLogRequest(early, to)).fights()).isEqualTo(1);
+        }
+
+        /** So many fights that ended, one started each second until now. */
+        private void manyFights(int count) {
+            new TransactionTemplate(transactions).executeWithoutResult(_ -> jdbc.update("insert into fight (id,"
+                            + " session_id, map_id, started_at, ended_at) select gen_random_uuid(), ?, ?,"
+                            + " ?::timestamptz - make_interval(secs => n), ?::timestamptz from generate_series(1, ?) n",
+                    sessionId, mapId, now.toString(), now.toString(), count));
+        }
+
+        @Test
         void aPastSessionsLogHasItsRollsAndFightsAsTheViewerMaySeeThem() {
             Instant start = now.minus(Duration.ofDays(1));
             RollDto open = rolled(alice, Duration.ofDays(1).minus(hours(1)), false);
@@ -268,7 +354,7 @@ class PastSessionsTests {
             fights.start(sessionId, mapId, start);
             fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", false),
                     line(start.plusSeconds(1), 1, "Ghost's turn", true)));
-            fights.end(mapId, start.plusSeconds(600));
+            fights.end(sessionId, mapId, start.plusSeconds(600));
             PastSessionDto session = pastSessions.list(gm, sessionId).getFirst();
 
             PastSessionLogDto forGm = pastSessions.log(gm, sessionId, session.from(), session.to());
@@ -305,7 +391,7 @@ class PastSessionsTests {
             fights.start(sessionId, mapId, start);
             fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true), line(first, 2, "Round 2", false),
                     line(last, 3, "Round 3", false), line(last.plus(hours(1)), 4, "Round 4", true)));
-            fights.end(mapId, last.plus(hours(1)));
+            fights.end(sessionId, mapId, last.plus(hours(1)));
 
             PastSessionDto gms = pastSessions.list(gm, sessionId).getFirst();
             PastSessionDto bobs = pastSessions.list(bob, sessionId).getFirst();
@@ -371,7 +457,7 @@ class PastSessionsTests {
             RollDto old = rolled(alice, Duration.ofDays(2), false);
             UUID map = UUID.randomUUID();
             fights.start(sessionId, map, now.minus(Duration.ofDays(2)));
-            fights.end(map, now.minus(Duration.ofDays(2)).plusSeconds(60));
+            fights.end(sessionId, map, now.minus(Duration.ofDays(2)).plusSeconds(60));
             RollDto today = roll(alice, "d6", false);
             PastSessionDto past = pastSessions.list(gm, sessionId).get(1);
 
@@ -442,8 +528,9 @@ class PastSessionsTests {
 
             pastSessions.purge(now.plus(Duration.ofMinutes(31)));
 
-            assertThat(rollLog.between(sessionId, now.minus(Duration.ofDays(400)), now)).containsExactly(recent);
-            assertThat(fightLog.fights(sessionId, now.minus(Duration.ofDays(400)))).isEmpty();
+            assertThat(rollLog.between(sessionId, now.minus(Duration.ofDays(400)), now, null, 1_000_000,
+                    1_000_000)).containsExactly(recent);
+            assertThat(fightLog.fights(sessionId, now.minus(Duration.ofDays(400)), null)).isEmpty();
             refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(deleted.deletedAt())),
                     HttpStatus.NOT_FOUND, "too late");
         }

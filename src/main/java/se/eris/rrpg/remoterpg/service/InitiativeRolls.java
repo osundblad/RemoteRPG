@@ -34,6 +34,8 @@ class InitiativeRolls {
 
     /** The values an entry may have, either way from 0. */
     static final int MAX_VALUE = 9_999;
+    /** The longest problem kept with an entry: it may tell what a formula gave instead of a number. */
+    static final int MAX_PROBLEM = 200;
     /** The numbers drawn for the rule "roll again", from 1 to this. */
     private static final int TIE_ROLL = 1_000_000;
 
@@ -135,7 +137,8 @@ class InitiativeRolls {
         for (String tie : rules.ties()) {
             Double value;
             try {
-                value = Double.parseDouble(DiceExpression.evaluate(tie, random, variables.child()).strip());
+                value = Double.parseDouble(DiceExpression.evaluate(tie, new SheetFormulas.Dice(random),
+                        variables.child()).strip());
             } catch (IllegalArgumentException | IllegalStateException e) {
                 value = null;
             }
@@ -144,8 +147,12 @@ class InitiativeRolls {
         return ties;
     }
 
-    /** What working out a formula gave: a value with its dice, or the problem. */
+    /** What working out a formula gave: a value with its dice, or the problem, cut to {@link #MAX_PROBLEM}. */
     private record Attempt(Integer value, String problem, DiceNotation.RolledRoll dice) {
+
+        private Attempt {
+            problem = RollSize.cut(problem, MAX_PROBLEM);
+        }
     }
 
     private @NonNull Attempt attempt(String formula, VariableContext variables) {

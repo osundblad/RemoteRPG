@@ -480,6 +480,7 @@ public class ImageService {
     private void remove(StoredImage image) {
         UUID sessionId = image.getSessionId();
         UUID imageId = image.getId();
+        state.writeAtCommit(sessionId); // what showed it until just now may still wait to be written
         references.release(sessionId, imageId);
         images.delete(image);
         entityManager.flush(); // the picture gone first, so its bytes are seen as unused
@@ -519,6 +520,7 @@ public class ImageService {
         if (merged.isEmpty()) {
             return new MergedImages(0, List.of());
         }
+        state.writeAtCommit(sessionId); // so that the database never has a thing whose picture is gone
         List<BoardEvent> events = references.replace(sessionId, replaced);
         images.deleteAll(merged);
         state.afterCommit(() -> undo.replaceImages(sessionId, replaced));

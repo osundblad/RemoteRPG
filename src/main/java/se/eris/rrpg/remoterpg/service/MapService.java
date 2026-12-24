@@ -76,11 +76,14 @@ public class MapService {
     private final ImageDimensions dimensions;
     /** The in-game time, some of which may wait for a map to be shown. */
     private final TimeKeeper time;
+    /** What is kept of the fight on a map, forgotten with it. */
+    private final CombatTracker combats;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
                       LightChanges lights, LightService light, PlayState state, UndoStash undo,
                       StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches,
-                      TimeKeeper time) {
+                      TimeKeeper time, CombatTracker combats) {
+        this.combats = combats;
         this.time = time;
         this.approaches = approaches;
         this.undo = undo;
@@ -584,6 +587,7 @@ public class MapService {
         state.afterCommit(() -> {
             light.forget(List.of(mapId));
             approaches.forgetMaps(List.of(mapId));
+            combats.forgetMaps(List.of(mapId));
         });
         return BoardEvent.mapRemoved(mapId, revealed);
     }

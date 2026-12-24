@@ -46,6 +46,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -217,6 +218,28 @@ class UnitOfWorkTests {
             assertThat(delayed.unwritten()).isZero();
         }
 
+        @Test
+        void aCommitWithAChangeWrittenAtOnceSendsTheLogsStatementsThatWaitedFirst_andTheyWaitAgainWhenItFails() {
+            LaterWrite line = LaterWrite.of("insert into fight_log_line (fight_id, round) values (?, ?)", null, 1);
+            delayed.later(campaign.getId(), line);
+            doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
+
+            assertThatThrownBy(() -> transactions.inTransaction(() -> state.save(Kinds.PARTICIPANT,
+                    new Participant(campaign.getId(), "Player", Role.PLAYER))))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(delayed.unwritten()).as("the line waits again").isEqualTo(1);
+
+            doNothing().when(writer).write(any(), any(), anyBoolean());
+            transactions.inTransaction(() -> state.save(Kinds.PARTICIPANT,
+                    new Participant(campaign.getId(), "Player", Role.PLAYER)));
+
+            InOrder order = inOrder(writer);
+            order.verify(writer).sendOrLeave(List.of(line));
+            order.verify(writer).write(eq(campaign.getId()), any(), eq(true));
+            verify(writer, times(2)).sendOrLeave(List.of(line));
+            assertThat(delayed.unwritten()).isZero();
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"name", "joinCode", "ownerUserId", "trashedAt"})
         void aChangeToWhatTheDatabaseChecksOrFindsACampaignByIsWrittenAtOnce(String changed) {
@@ -254,8 +277,32 @@ class UnitOfWorkTests {
 
             InOrder inOrder = inOrder(delayed, jpa, writer);
             inOrder.verify(delayed).startCommit(campaign.getId());
+            if (deleting) {
+                inOrder.verify(writer).waitBrieflyForLocks();
+            }
             inOrder.verify(jpa).flush();
             inOrder.verify(writer).write(eq(campaign.getId()), any(), eq(true));
+        }
+
+        @Test
+        void aCommitAskedToWriteEverythingDoes_withoutAChangeThatIsWrittenAtOnce() {
+            delayed.later(campaign.getId(), LaterWrite.of("update fight set ended_at = now()"));
+            transactions.inTransaction(() -> {
+                state.writeAtCommit(campaign.getId());
+                Token mine = state.find(Kinds.TOKEN, campaign.getId(), token.getId()).orElseThrow();
+                mine.setX(77);
+            });
+
+            verify(writer).writeOrLeave(eq(campaign.getId()), any());
+            assertThat(delayed.unwritten()).isZero();
+            assertThat(state.find(Kinds.TOKEN, campaign.getId(), token.getId())).get().extracting(Token::getX)
+                    .isEqualTo(77.0);
+
+            delayed.later(campaign.getId(), LaterWrite.of("update fight set ended_at = now()"));
+            transactions.inTransaction(() -> state.writeAtCommit(campaign.getId()));
+            assertThat(delayed.unwritten()).as("nor with any change at all").isZero();
+
+            assertThatThrownBy(() -> state.writeAtCommit(campaign.getId())).isInstanceOf(IllegalStateException.class);
         }
 
         @Test

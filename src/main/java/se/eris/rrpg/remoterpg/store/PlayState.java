@@ -199,6 +199,55 @@ public class PlayState {
         return rows == null ? Optional.empty() : Optional.of(rows.all(kind).map(kind.toEntity()).toList());
     }
 
+    /**
+     * The commit of the transaction under way writes everything that waits of the campaign, its own changes too: for
+     * one that deletes something the campaign's things pointed at until just now, so that the database never has them
+     * without it. Asked for before the transaction writes anything.
+     */
+    public void writeAtCommit(UUID campaignId) {
+        UnitOfWork unit = unit();
+        if (unit == null) {
+            throw new IllegalStateException("There is no transaction to write the campaign in");
+        }
+        unit.writeAtCommit(campaignId);
+    }
+
+    /**
+     * A statement that adds to a campaign's logs in the database (a roll, a line of a fight's log), sent with the
+     * campaign's next save, after those given before it (see {@link DelayedWrites#later}): not as it is made, so
+     * that play sends the database nothing between the saves. Who reads those logs in the database calls
+     * {@link #sendLogs} first. False when it is not kept, as too many wait already.
+     */
+    public boolean later(UUID campaignId, String sql, @Nullable Object... args) {
+        return delayed.later(campaignId, LaterWrite.of(sql, args));
+    }
+
+    /** {@link #later}, for a roll: when many wait, it leaves room for the campaign's fights. */
+    public boolean laterRoll(UUID campaignId, String sql, @Nullable Object... args) {
+        return delayed.laterRoll(campaignId, LaterWrite.of(sql, args));
+    }
+
+    /**
+     * Sends the statements of the campaign's logs that wait ({@link #later}), for somebody about to read the logs in
+     * the database. False when that does not go within a moment: the reader gets them without the latest lines.
+     */
+    public boolean sendLogs(UUID campaignId) {
+        return delayed.sendLogs(campaignId);
+    }
+
+    /** Whether some of the campaign's logs wait to be sent ({@link #later}), or are being sent. */
+    public boolean logsWait(UUID campaignId) {
+        return delayed.logsWait(campaignId);
+    }
+
+    /**
+     * {@link #sendLogs}, for somebody about to change the logs in the database (delete some of them): false when they
+     * could not all be sent, and those that wait would miss the change.
+     */
+    public boolean sendAllLogs(UUID campaignId) {
+        return delayed.sendAllLogs(campaignId);
+    }
+
     /** Runs {@code work} once the transaction under way commits (at once without one). */
     public void afterCommit(Runnable work) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {

@@ -6,26 +6,38 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GameTime;
+import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
+import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.HomeRecapDto;
-import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
+import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
+import se.eris.rrpg.remoterpg.dto.PastSessionDto;
+import se.eris.rrpg.remoterpg.dto.PastSessionLogDto;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.RollCommand;
+import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.SafetyCardKind;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
@@ -36,15 +48,22 @@ import se.eris.rrpg.remoterpg.dto.TimeMove;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
+import se.eris.rrpg.remoterpg.repository.FightLogRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.HomeRecapRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.CombatTracker;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.HandoutCommands;
+import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
-import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.PastSessions;
 import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TimeKeeper;
@@ -54,21 +73,24 @@ import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
-import javax.sql.DataSource;
+import java.nio.ByteBuffer;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
- * What a board in play does all the time (moving tokens, drawing, notes, hit points, turns, the game time) needs no
- * database: the changes are made in memory and written a while later, all of a campaign at once, or with a change that
- * is written as it commits (a new map). Nor does what only reads the play state (a measure, a ping, an area template,
- * a read of the board): its read-only transaction takes no connection from the pool.
+ * What a board in play does all the time (moving tokens, drawing, notes, hit points, turns, the game time, rolls,
+ * fights) needs no database: the changes are made in memory and written a while later, all of a campaign at once, or
+ * with a change that is written as it commits (a new map). Nor does what only reads the play state (a measure, a ping,
+ * an area template, a read of the board): its read-only transaction takes no connection from the pool.
  */
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
@@ -98,6 +120,16 @@ class HotPathTests {
     @Autowired
     GameSessionRepository campaigns;
     @Autowired
+    DiceRolls dice;
+    @Autowired
+    CombatTracker combats;
+    @Autowired
+    CampaignInitiative initiative;
+    @Autowired
+    PastSessions pastSessions;
+    @Autowired
+    FightLogRepository fightLogs;
+    @Autowired
     PlayState state;
     @Autowired
     DelayedWrites delayed;
@@ -113,6 +145,10 @@ class HotPathTests {
     HandoutCommands handouts;
     @Autowired
     HomeRecapRepository recaps;
+    @Autowired
+    ImageService images;
+    @Autowired
+    TokenRepository tokens;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -130,6 +166,8 @@ class HotPathTests {
         sheets.replace(gm, sessionId, orc, Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(15, Map.of())));
         StoreProbe.writeNow(state, sessionId);
     }
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
 
     /** Runs the work, which must take no connection and send no statement. */
     private void withoutTheDatabase(Runnable work) {
@@ -312,6 +350,212 @@ class HotPathTests {
 
         withoutTheDatabase(() -> assertThat(recaps.latestFor(sessionId, UUID.randomUUID(), false,
                 Instant.now().minusSeconds(3_600))).get().extracting(HomeRecapDto::id).isEqualTo(recap));
+    }
+
+    @Test
+    void aRoll_andAHiddenOneShown() {
+        map(); // the first read of the board reads the campaign's dice log
+        withoutTheDatabase(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null,
+                null)));
+        RollDto hidden = dice.roll(gm, sessionId, new RollCommand("d6", true, null, false, null, null, null));
+
+        withoutTheDatabase(() -> dice.reveal(gm, sessionId, hidden.id()));
+
+        assertThat(delayed.hasUnwritten(sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from dice_roll where session_id = ?", Integer.class,
+                sessionId)).as("in the database, until the campaign is saved").isZero();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForList("select hidden from dice_roll where session_id = ? order by at, id",
+                Boolean.class, sessionId)).containsExactly(false, false);
+    }
+
+    @Test
+    void aFight_fromItsStartToItsEnd() {
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true)); // else the fight does, a setting
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        map();
+        CombatEntriesCommand theOrc = new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null)));
+
+        withoutTheDatabase(() -> combats.start(gm, sessionId, mapId, theOrc));
+        withoutTheDatabase(() -> combats.next(gm, sessionId, mapId, new CombatEntryCommand(null)));
+        withoutTheDatabase(this::map);
+        withoutTheDatabase(() -> combats.end(gm, sessionId, mapId));
+
+        assertThat(jdbc.queryForObject("select count(*) from fight where session_id = ?", Integer.class, sessionId))
+                .isZero();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from fight where session_id = ? and ended_at is not null",
+                Integer.class, sessionId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from fight_log_line l join fight f on f.id = l.fight_id"
+                + " where f.session_id = ?", Integer.class, sessionId)).isPositive();
+    }
+
+    @Test
+    void whoReadsThePastSessionsGetsTheRollsAndFightsThatWaited() {
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        map();
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+        combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null))));
+        combats.end(gm, sessionId, mapId);
+        assertThat(delayed.hasUnwritten(sessionId)).isTrue();
+
+        PastSessionDto today = pastSessions.list(gm, sessionId).getFirst();
+
+        assertThat(today.rolls()).isPositive();
+        assertThat(today.fights()).isEqualTo(1);
+        assertThat(delayed.hasUnwritten(sessionId)).as("the map with its turn: only the logs are sent").isTrue();
+    }
+
+    /** As in an outage: the start finds no room, and the fight's lines would have no fight. */
+    @Test
+    void aFightStartedWhileTooMuchOfTheLogsWaitsIsKeptOnceThereIsRoom() throws InterruptedException {
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        map();
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        StoreProbe.whileNothingIsWritten(state, sessionId, () -> {
+            for (int length = 100_000; length > 0; length /= 10) {
+                String filling = "x".repeat(length);
+                boolean kept = true;
+                while (kept) {
+                    kept = state.later(sessionId, "update fight set map_id = map_id where ? = ''", filling);
+                }
+            }
+            combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(
+                    new CombatEntriesCommand.NewEntry(List.of(), "Orc", 10, null, false),
+                    new CombatEntriesCommand.NewEntry(List.of(), "Goblin", 5, null, false))));
+        });
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+
+        combats.next(gm, sessionId, mapId, new CombatEntryCommand(null));
+
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from fight_log_line l join fight f on f.id = l.fight_id"
+                + " where f.session_id = ? and f.map_id = ?", Integer.class, sessionId, mapId)).isPositive();
+    }
+
+    /** The log is forgotten in play too, when all campaigns' take too much memory. */
+    @Test
+    void aLogForgottenWhileItsRollsWaitHasThemAgain() throws InterruptedException {
+        map();
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        UUID waits = dice.roll(gm, sessionId, new RollCommand("d6", true, null, false, null, null, null)).id();
+        AtomicReference<UUID> meanwhile = new AtomicReference<>();
+        StoreProbe.whileNothingIsWritten(state, sessionId, () -> {
+            dice.forget(sessionId);
+            assertThat(dice.visibleTo(gm, sessionId, false)).as("all the database has").hasSize(1);
+            meanwhile.set(dice.roll(gm, sessionId, new RollCommand("d8", false, null, false, null, null, null)).id());
+        });
+
+        assertThat(dice.visibleTo(gm, sessionId, false)).hasSize(3).extracting(RollDto::id)
+                .endsWith(waits, meanwhile.get());
+        dice.forget(sessionId);
+        assertThat(dice.reveal(gm, sessionId, waits).hidden()).isFalse();
+        dice.forget(sessionId);
+        assertThat(dice.visibleTo(gm, sessionId, false)).as("the change of a roll waits too")
+                .extracting(RollDto::hidden).containsExactly(false, false, false);
+    }
+
+    @Test
+    void theLogOfAPastSessionHasTheRollsThatWaited() {
+        map();
+        UUID roll = dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null)).id();
+
+        assertThat(pastSessions.log(gm, sessionId, Instant.now().minusSeconds(3_600), Instant.now().plusSeconds(60))
+                .rolls()).extracting(RollDto::id).containsExactly(roll);
+    }
+
+    /** The fights of a map outlive it in the database: only the board's log of them goes with it. */
+    @Test
+    void theLinesThatWaitOfAFightAreKeptWhenItsMapIsDeleted() {
+        maps.addMap(gm, sessionId, new AddMapCommand("Cellar"));
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null))));
+        combats.next(gm, sessionId, mapId, new CombatEntryCommand(null));
+        assertThat(state.logsWait(sessionId)).isTrue();
+
+        maps.removeMap(gm, sessionId, mapId);
+
+        assertThat(pastSessions.log(gm, sessionId, Instant.now().minusSeconds(3_600), Instant.now().plusSeconds(60))
+                .fights()).singleElement().satisfies(fight -> assertThat(fight.lines())
+                .extracting(PastSessionLogDto.Line::text).startsWith("The fight starts", "Round 1")
+                .endsWith("Round 1 is over"));
+    }
+
+    @Test
+    void whoReadsTheFightsAloneGetsThoseThatWaitedWithTheirLines() {
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        map();
+        combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null))));
+
+        assertThat(fightLogs.fights(sessionId, Instant.now().minusSeconds(3_600), null)).singleElement()
+                .satisfies(fight -> assertThat(fightLogs.lines(List.of(fight.id()), true, 10)).isNotEmpty());
+    }
+
+    /** What is sent after the deletion would be there again. */
+    @Test
+    void aPastSessionIsNotDeletedWhileItsLatestRollsCannotBeWritten() throws InterruptedException {
+        map();
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+        DeleteLogRequest today = new DeleteLogRequest(Instant.now().minusSeconds(3_600), Instant.now().plusSeconds(60));
+        StoreProbe.whileNothingIsWritten(state, sessionId, () -> assertThatThrownBy(() ->
+                pastSessions.delete(gm, sessionId, today)).isInstanceOfSatisfying(ResponseStatusException.class, e ->
+                        assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)));
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+
+        assertThat(pastSessions.delete(gm, sessionId, today).rolls()).isEqualTo(2);
+
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from dice_roll where session_id = ? and deleted_at is null",
+                Integer.class, sessionId)).isZero();
+    }
+
+    /** None of the things that show a picture has a foreign key to it: nothing else would put them right. */
+    @Test
+    void whatShowedAPictureIsWrittenWithItsDeletion() {
+        UUID first = picture("first.png", 1);
+        UUID second = picture("second.png", 2);
+        show(first);
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        show(second);
+        assertThat(shownInTheDatabase()).isEqualTo(first);
+
+        images.delete(sessionId, first);
+
+        assertThat(shownInTheDatabase()).isEqualTo(second);
+        assertThat(delayed.hasUnwritten(sessionId)).isFalse();
+    }
+
+    @Test
+    void whatShowsAPictureTwiceThereIsWrittenAsTheTwoBecomeOne() {
+        UUID kept = picture("goblin.png", 1);
+        UUID again = picture("goblin again.png", 1);
+        images.rename(sessionId, again, "goblin");
+        show(again);
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+
+        assertThat(images.mergeDuplicates(sessionId).merged()).isEqualTo(1);
+
+        assertThat(shownInTheDatabase()).isEqualTo(kept);
+    }
+
+    private UUID picture(String filename, int which) {
+        return images.store(gm, sessionId, new MockMultipartFile("file", filename, "image/png",
+                ByteBuffer.allocate(PNG.length + 4).put(PNG).putInt(which).array()), ImageType.TOKEN);
+    }
+
+    /** The orc shows the picture from now on. */
+    private void show(UUID imageId) {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> tokens.findBySessionId(sessionId).stream()
+                .filter(t -> t.getId().equals(orc)).findFirst().orElseThrow().setImageId(imageId));
+    }
+
+    private UUID shownInTheDatabase() {
+        return jdbc.queryForObject("select image_id from token where id = ?", UUID.class, orc);
     }
 
     @Test

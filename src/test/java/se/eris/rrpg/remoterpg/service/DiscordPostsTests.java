@@ -3,9 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
-import se.eris.rrpg.remoterpg.domain.DiscordLink;
 import se.eris.rrpg.remoterpg.domain.DiscordWebhook;
-import se.eris.rrpg.remoterpg.repository.DiscordLinkRepository;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -21,7 +19,6 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -41,7 +38,7 @@ class DiscordPostsTests {
     private static final DiscordClient.Message HELLO = new DiscordClient.Message("Hello", null, null, null);
 
     private final DiscordClient client = mock(DiscordClient.class);
-    private final DiscordLinkRepository links = mock(DiscordLinkRepository.class);
+    private final DiscordChannels channels = mock(DiscordChannels.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final MovingClock clock = new MovingClock();
     private final List<Duration> paused = new ArrayList<>();
@@ -69,15 +66,11 @@ class DiscordPostsTests {
 
     @BeforeEach
     void setUp() {
-        posts = new DiscordPosts(client, links, events, clock, duration -> {
+        posts = new DiscordPosts(client, channels, events, clock, duration -> {
             paused.add(duration);
             clock.now = clock.now.plus(duration);
         }, Runnable::run);
-        when(links.findById(CAMPAIGN)).thenReturn(Optional.of(link(WEBHOOK)));
-    }
-
-    private static DiscordLink link(DiscordWebhook webhook) {
-        return new DiscordLink(CAMPAIGN, webhook, "Hook", Instant.EPOCH);
+        when(channels.takingMessages(CAMPAIGN)).thenReturn(Optional.of(WEBHOOK));
     }
 
     private DiscordPosts.Outcome post(DiscordPosts.Patience patience) {
@@ -90,14 +83,14 @@ class DiscordPostsTests {
 
         assertThat(post(DiscordPosts.Patience.NOW)).isEqualTo(new DiscordPosts.Outcome(true, null));
 
-        verify(links).posted(CAMPAIGN, "123", "token-of-twenty-chars-x", Instant.parse("2026-12-11T20:00:00.123456Z"));
+        verify(channels).posted(CAMPAIGN, WEBHOOK, Instant.parse("2026-12-11T20:00:00.123456Z"));
         assertThat(paused).isEmpty();
     }
 
     @Test
     void aWebhookThatIsGoneStopsThePosting_andTheGmsAreToldOnce() {
         when(client.post(WEBHOOK, HELLO)).thenReturn(new DiscordClient.Gone());
-        when(links.stopped(eq(CAMPAIGN), eq("123"), anyString(), any(), eq(DiscordPosts.GONE))).thenReturn(1, 0);
+        when(channels.stopped(eq(CAMPAIGN), eq(WEBHOOK), any(), eq(DiscordPosts.GONE))).thenReturn(true, false);
 
         assertThat(post(DiscordPosts.Patience.LATER)).isEqualTo(new DiscordPosts.Outcome(false, DiscordPosts.GONE));
         assertThat(post(DiscordPosts.Patience.LATER).posted()).isFalse();
@@ -112,7 +105,7 @@ class DiscordPostsTests {
         assertThat(post(DiscordPosts.Patience.LATER)).isEqualTo(new DiscordPosts.Outcome(false, "A forum."));
 
         verify(client).post(WEBHOOK, HELLO);
-        verify(links).failed(eq(CAMPAIGN), eq("123"), anyString(), any(), eq("A forum."));
+        verify(channels).failed(eq(CAMPAIGN), eq(WEBHOOK), any(), eq("A forum."));
     }
 
     @Test
@@ -133,7 +126,7 @@ class DiscordPostsTests {
                 DiscordPosts.NO_ANSWER));
 
         assertThat(paused).isEmpty();
-        verify(links).failed(eq(CAMPAIGN), eq("123"), anyString(), any(), eq(DiscordPosts.NO_ANSWER));
+        verify(channels).failed(eq(CAMPAIGN), eq(WEBHOOK), any(), eq(DiscordPosts.NO_ANSWER));
     }
 
     @Test
@@ -162,26 +155,21 @@ class DiscordPostsTests {
 
     @Test
     void aMessageForAChannelDisconnectedOrChangedOnItsWayIsDropped() {
-        when(links.findById(CAMPAIGN)).thenReturn(Optional.empty());
+        when(channels.takingMessages(CAMPAIGN)).thenReturn(Optional.empty());
         assertThat(post(DiscordPosts.Patience.LATER)).isEqualTo(new DiscordPosts.Outcome(false,
                 DiscordPosts.NOT_CONNECTED));
 
-        when(links.findById(CAMPAIGN)).thenReturn(Optional.of(link(new DiscordWebhook("123", "another-token-0000000",
-                null))));
-        assertThat(post(DiscordPosts.Patience.LATER).posted()).isFalse();
-
-        DiscordLink stopped = link(WEBHOOK);
-        stopped.setStoppedAt(Instant.EPOCH);
-        when(links.findById(CAMPAIGN)).thenReturn(Optional.of(stopped));
+        when(channels.takingMessages(CAMPAIGN)).thenReturn(Optional.of(new DiscordWebhook("123",
+                "another-token-0000000", null)));
         assertThat(post(DiscordPosts.Patience.LATER).posted()).isFalse();
 
         verifyNoInteractions(client);
-        verify(links, never()).failed(any(), any(), any(), any(), any());
+        verify(channels, never()).failed(any(), any(), any(), any());
     }
 
     @Test
     void aCampaignsMessagesGoOneAfterAnother() throws Exception {
-        DiscordPosts threaded = new DiscordPosts(client, links, events, clock, _ -> { },
+        DiscordPosts threaded = new DiscordPosts(client, channels, events, clock, _ -> { },
                 command -> Thread.ofVirtual().start(command));
         CountDownLatch firstAsked = new CountDownLatch(1);
         CountDownLatch firstMayGo = new CountDownLatch(1);

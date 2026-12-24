@@ -23,23 +23,38 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
 /**
  * Dice rolled at the table, rolled here so nobody can fake a result. Every roll is kept in the database for a year
- * (see {@link DiceRollLogRepository}; not those made in the player view, which only the GMs saw), where the past
- * sessions are read from; each campaign's last {@value #MAX_LOG} are in memory too, read back from the database after a
- * restart. Rolls are not part of archives.
+ * (see {@link DiceRollLogRepository}; not those made in the player view, which only the GMs saw), written with the
+ * campaign's next save, where the past sessions are read from; each campaign's last {@value #MAX_LOG} are in memory too
+ * (fewer when they are very large), read back from the database after a restart, or when the campaigns' logs took too
+ * much memory together and this one had not been used for the longest time. Rolls are not part of archives.
  */
 @Service
 public class DiceRolls {
 
     static final int MAX_LOG = 200;
+    /** About how many bytes of memory a campaign's log may take ({@link RollSize}); the oldest lines go first. */
+    static final long MAX_LOG_BYTES = 2_000_000;
+    /** About how many bytes all campaigns' logs may take, before those used longest ago are forgotten. */
+    static final long MAX_ALL_BYTES = 64_000_000;
+    /**
+     * The most dice and numbers in one line. A roll for all PCs that comes to more is refused; another line, such as a
+     * fight's initiative, has only the totals of what does not fit ({@link RollSize#shortened}).
+     */
+    static final int MAX_IN_LINE = 2_000;
     /** The longest label a roll may have. */
     static final int MAX_LABEL = 80;
     /** What a roll from a sheet is named after when its token's name is nothing but emoji. */
@@ -55,11 +70,13 @@ public class DiceRolls {
     private final DiceRollLogRepository kept;
     private final Users users;
     private final IntUnaryOperator random;
-    private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, Log> logs = new ConcurrentHashMap<>();
     /** By campaign, the line of its log that another change can go on (see {@link #note}). */
     private final ConcurrentMap<UUID, Joinable> joinable = new ConcurrentHashMap<>();
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    /** Counts the uses of the logs, to tell which was used last. */
+    private final AtomicLong uses = new AtomicLong();
 
     public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenCache tokenCache,
                      DiceRollLogRepository kept, Users users) {
@@ -77,8 +94,8 @@ public class DiceRolls {
      * for each PC token on the given map.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 when the dice cannot be read or there are no
-     *                                                                PCs to roll for, 403 when a player rolls for all
-     *                                                                PCs
+     *                                                                PCs to roll for, or too much is rolled for them,
+     *                                                                403 when a player rolls for all PCs
      */
     public RollDto roll(ParticipantPrincipal actor, UUID sessionId, RollCommand cmd) {
         Authorization.requireMember(actor, sessionId);
@@ -97,9 +114,7 @@ public class DiceRolls {
         List<RollDto.PcRoll> pcs = List.of();
         try {
             if (cmd.rollsForPcs()) {
-                pcs = pcsOn(actor, sessionId, cmd.mapId()).stream()
-                        .map(token -> new RollDto.PcRoll(token.id(), token.label(), dice.roll(random).rolls()))
-                        .toList();
+                pcs = rolledFor(pcsOn(actor, sessionId, cmd.mapId()), dice);
             } else {
                 results = dice.roll(random).rolls();
             }
@@ -113,17 +128,39 @@ public class DiceRolls {
         }
         // A roll in the player view tries out the players' dice: only game masters see it.
         boolean preview = cmd.inPreview() && actor.isGm();
-        RollDto roll = stamped(new RollDto(cmd.id() == null ? UUID.randomUUID() : cmd.id(), actor.participantId(),
-                name, cmd.notation().strip(), results, cmd.hidden() || preview, Instant.now(), pcs, preview, label));
-        Deque<RollDto> log = logOf(sessionId);
-        synchronized (log) {
-            if (cmd.id() != null && log.stream().anyMatch(r -> r.id().equals(cmd.id()))) {
-                throw Errors.badRequest("There is already a roll with that id");
+        RollDto roll = stamped(RollSize.shortened(new RollDto(cmd.id() == null ? UUID.randomUUID() : cmd.id(),
+                actor.participantId(), name, cmd.notation().strip(), results, cmd.hidden() || preview, Instant.now(),
+                pcs, preview, label), MAX_IN_LINE));
+        return writing(sessionId, log -> {
+            synchronized (log) {
+                if (cmd.id() != null && log.lines.stream().anyMatch(r -> r.id().equals(cmd.id()))) {
+                    throw Errors.badRequest("There is already a roll with that id");
+                }
+                log.add(roll);
             }
-            add(log, roll);
+            kept.insert(sessionId, roll);
+            return roll;
+        });
+    }
+
+    /**
+     * The dice rolled once for each of the PCs; refused when they come to more than {@link #MAX_IN_LINE} dice and
+     * numbers in all.
+     */
+    private List<RollDto.PcRoll> rolledFor(List<TokenDto> pcs, DiceNotation dice) {
+        List<RollDto.PcRoll> rolled = new ArrayList<>(pcs.size());
+        int count = 0;
+        for (TokenDto pc : pcs) {
+            List<DiceNotation.RolledRoll> results = dice.roll(random).rolls();
+            count += RollSize.count(results);
+            if (count > MAX_IN_LINE) {
+                throw Errors.badRequest(String.format(Locale.US,
+                        "That is too many dice for %d PCs: roll at most %,d for all of them together", pcs.size(),
+                        MAX_IN_LINE));
+            }
+            rolled.add(new RollDto.PcRoll(pc.id(), pc.label(), results));
         }
-        kept.insert(sessionId, roll);
-        return roll;
+        return List.copyOf(rolled);
     }
 
     /**
@@ -132,13 +169,14 @@ public class DiceRolls {
      * it, {@linkplain #stamped stamped} with whether its maker is an admin, to send to the players.
      */
     public @NonNull RollDto log(UUID sessionId, RollDto roll) {
-        RollDto logged = stamped(roll);
-        Deque<RollDto> log = logOf(sessionId);
-        synchronized (log) {
-            add(log, logged);
-        }
-        kept.insert(sessionId, logged);
-        return logged;
+        RollDto logged = stamped(RollSize.shortened(roll, MAX_IN_LINE));
+        return writing(sessionId, log -> {
+            synchronized (log) {
+                log.add(logged);
+            }
+            kept.insert(sessionId, logged);
+            return logged;
+        });
     }
 
     /**
@@ -221,28 +259,33 @@ public class DiceRolls {
         if (id == null) {
             throw Errors.notFound("Roll not found");
         }
-        Deque<RollDto> log = logOf(sessionId);
-        RollDto shown = null;
+        return writing(sessionId, log -> {
+            RollDto shown = shown(log, id);
+            if (shown == null) {
+                throw Errors.notFound("Roll not found");
+            }
+            kept.update(sessionId, shown);
+            return shown;
+        });
+    }
+
+    /** Shows the hidden roll of that id in the log to everybody; null when the log has none. */
+    private static @Nullable RollDto shown(Log log, UUID id) {
         synchronized (log) {
-            List<RollDto> rolls = new ArrayList<>(log);
+            List<RollDto> rolls = new ArrayList<>(log.lines);
             for (int i = 0; i < rolls.size(); i++) {
                 RollDto roll = rolls.get(i);
                 if (roll.id().equals(id) && roll.hidden() && !roll.preview()) {
-                    shown = new RollDto(roll.id(), roll.participantId(), roll.name(), roll.notation(),
+                    RollDto shown = new RollDto(roll.id(), roll.participantId(), roll.name(), roll.notation(),
                             roll.results(), false, roll.at(), roll.pcs(), false, roll.label(), roll.tokenId(),
                             roll.note(), roll.undone(), roll.admin());
                     rolls.set(i, shown);
-                    log.clear();
-                    log.addAll(rolls);
-                    break;
+                    log.replace(rolls);
+                    return shown;
                 }
             }
         }
-        if (shown == null) {
-            throw Errors.notFound("Roll not found");
-        }
-        kept.update(sessionId, shown);
-        return shown;
+        return null;
     }
 
     /**
@@ -264,13 +307,18 @@ public class DiceRolls {
         };
         String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
         boolean admin = isAdmin(noted.participantId()); // read before the log is held: it may ask the database
-        Deque<RollDto> log = logOf(sessionId);
+        return writing(sessionId, log -> noted(sessionId, log, noted, key, from, to, text, name, admin));
+    }
+
+    /** {@link #note} on the campaign's log, by somebody of that name who is an admin or not. */
+    private @NonNull NoteLine noted(UUID sessionId, Log log, Noted noted, @Nullable String key, int from, int to,
+                                    BiFunction<Integer, Integer, String> text, String name, boolean admin) {
         RollDto line;
         int start = from;
         boolean joined = false;
         synchronized (log) {
             Joinable last = joinable.get(sessionId);
-            RollDto previous = log.peekLast();
+            RollDto previous = log.lines.peekLast();
             Instant now = Instant.now();
             if (last != null && previous != null && previous.id().equals(last.id())
                     && !previous.undone() && last.key().equals(key)
@@ -279,15 +327,14 @@ public class DiceRolls {
                 start = last.from();
                 // The line is written again, with whether its person is an admin now: they may have been unmade since
                 line = withNote(previous, text.apply(start, to), false, admin);
-                log.removeLast();
-                log.addLast(line);
+                log.replaceLast(line);
                 joinable.put(sessionId, new Joinable(line.id(), key, last.from(), now));
                 joined = true;
             } else {
                 line = new RollDto(noted.id() == null ? UUID.randomUUID() : noted.id(), noted.participantId(), name,
                         "", List.of(), noted.hidden(), now, namedWithoutEmoji(noted.pcs()), false, null,
                         noted.tokenId(), text.apply(from, to), false, admin);
-                add(log, line);
+                log.add(line);
                 if (key == null) {
                     joinable.remove(sessionId);
                 } else {
@@ -324,18 +371,27 @@ public class DiceRolls {
      * it; the line as it is now, or empty when the log no longer has such a line of theirs (or it is struck through).
      */
     public @NonNull Optional<RollDto> undo(UUID sessionId, UUID participantId, UUID id) {
-        Deque<RollDto> log = logOf(sessionId);
+        return writing(sessionId, log -> {
+            RollDto undone = undone(sessionId, log, participantId, id);
+            if (undone != null) {
+                kept.update(sessionId, undone);
+            }
+            return Optional.ofNullable(undone);
+        });
+    }
+
+    /** Strikes the participant's line of that id through in the log (see {@link #undo}); null when it has none. */
+    private @Nullable RollDto undone(UUID sessionId, Log log, UUID participantId, UUID id) {
         RollDto undone = null;
         synchronized (log) {
-            List<RollDto> lines = new ArrayList<>(log);
+            List<RollDto> lines = new ArrayList<>(log.lines);
             for (int i = 0; i < lines.size(); i++) {
                 RollDto line = lines.get(i);
                 if (line.id().equals(id) && line.note() != null && !line.undone()
                         && line.participantId().equals(participantId)) {
                     undone = withNote(line, line.note(), true);
                     lines.set(i, undone);
-                    log.clear();
-                    log.addAll(lines);
+                    log.replace(lines);
                     break;
                 }
             }
@@ -344,11 +400,7 @@ public class DiceRolls {
                 joinable.remove(sessionId);
             }
         }
-        if (undone == null) {
-            return Optional.empty();
-        }
-        kept.update(sessionId, undone);
-        return Optional.of(undone);
+        return undone;
     }
 
     private static @NonNull RollDto withNote(RollDto line, String note, boolean undone) {
@@ -366,16 +418,132 @@ public class DiceRolls {
     private record Joinable(UUID id, String key, int from, Instant at) {
     }
 
-    /** The campaign's log in memory: read from the database the first time it is needed (after a restart). */
-    private Deque<RollDto> logOf(UUID sessionId) {
-        return logs.computeIfAbsent(sessionId, id -> new ArrayDeque<>(kept.latest(id, MAX_LOG)));
+    /**
+     * A campaign's log in memory. Whoever reads or changes its {@code lines} holds it ({@code synchronized}).
+     */
+    private static final class Log {
+
+        /** Not when rolls that waited to be written were missing as it was read: then it is soon read again. */
+        private final boolean whole;
+        private final Deque<RollDto> lines = new ArrayDeque<>();
+        /** About how many bytes the lines take. */
+        private volatile long bytes;
+        /** When it was used last, as {@link #uses} counts. */
+        private volatile long used;
+        /** How many are changing it, or keeping their change in the database: it is not forgotten meanwhile. */
+        private final AtomicInteger writers = new AtomicInteger();
+
+        private Log(boolean whole) {
+            this.whole = whole;
+        }
+
+        /** Adds the line, and drops the oldest while there are too many or they take too much; never the last one. */
+        private void add(RollDto line) {
+            lines.addLast(line);
+            long size = bytes + RollSize.bytes(line);
+            while (lines.size() > MAX_LOG || size > MAX_LOG_BYTES && lines.size() > 1) {
+                size -= RollSize.bytes(lines.removeFirst());
+            }
+            bytes = size;
+        }
+
+        /** Puts the line in the place of the last. */
+        private void replaceLast(RollDto line) {
+            bytes = bytes - RollSize.bytes(lines.removeLast());
+            add(line);
+        }
+
+        /** The same lines, one of them changed. */
+        private void replace(List<RollDto> changed) {
+            lines.clear();
+            lines.addAll(changed);
+        }
     }
 
-    private static void add(Deque<RollDto> log, RollDto roll) {
-        log.addLast(roll);
-        while (log.size() > MAX_LOG) {
-            log.removeFirst();
+    /** The campaign's log as the database has it: after a restart, or once it was forgotten. */
+    private @NonNull Log read(UUID sessionId) {
+        DiceRollLogRepository.Latest latest = kept.latest(sessionId, MAX_LOG, MAX_LOG_BYTES);
+        Log log = new Log(latest.whole());
+        latest.rolls().forEach(line -> log.add(RollSize.shortened(line, MAX_IN_LINE)));
+        return log;
+    }
+
+    /** The campaign's log, to look at: one that is not whole stays in memory only while somebody changes it. */
+    private @NonNull Log logOf(UUID sessionId) {
+        Log there = logs.get(sessionId);
+        if (there != null) {
+            return there;
         }
+        AtomicReference<Log> read = new AtomicReference<>();
+        Log log = logs.computeIfAbsent(sessionId, id -> {
+            read.set(read(id));
+            return read.get().whole ? read.get() : null;
+        });
+        return log == null ? read.get() : log;
+    }
+
+    /**
+     * Has {@code write} change the campaign's log and keep the change in the database, before anybody may read the log
+     * from there again.
+     */
+    private <T> T writing(UUID sessionId, Function<Log, T> write) {
+        Log log = logs.compute(sessionId, (id, there) -> {
+            Log its = there == null ? read(id) : there;
+            its.writers.incrementAndGet();
+            return its;
+        });
+        try {
+            log.used = uses.incrementAndGet();
+            return write.apply(log);
+        } finally {
+            log.writers.decrementAndGet();
+            if (logs.get(sessionId) != log) {
+                logs.remove(sessionId); // forgotten meanwhile (see #forget), and maybe read again without the change
+            } else if (!log.whole) {
+                logs.computeIfPresent(sessionId,
+                        (_, there) -> there == log && log.writers.get() == 0 ? null : there);
+            }
+            forgetLeastUsed(sessionId);
+        }
+    }
+
+    /**
+     * Forgets the logs used longest ago while all together take more than {@link #MAX_ALL_BYTES}, but for the
+     * campaign's own and those being written; first those of which nothing waits to be written, as another could be
+     * read back without it (see {@link Log#whole}). They are read from the database when next needed, but for the rolls
+     * made in the player view, which are not kept there.
+     */
+    private void forgetLeastUsed(UUID own) {
+        if (allBytes() <= MAX_ALL_BYTES) {
+            return;
+        }
+        synchronized (uses) { // one at a time, or two would forget twice as many as needed
+            long all = allBytes();
+            List<Used> byUse = logs.entrySet().stream()
+                    .filter(entry -> !entry.getKey().equals(own))
+                    .map(entry -> new Used(entry.getKey(), kept.waits(entry.getKey()), entry.getValue().used))
+                    .sorted(Comparator.comparing(Used::waits).thenComparingLong(Used::at))
+                    .toList();
+            for (Used entry : byUse) {
+                if (all <= MAX_ALL_BYTES) {
+                    return;
+                }
+                Log log = logs.get(entry.sessionId());
+                if (log != null && logs.computeIfPresent(entry.sessionId(),
+                        (_, there) -> there.writers.get() > 0 ? there : null) == null) {
+                    joinable.remove(entry.sessionId());
+                    all -= log.bytes;
+                }
+            }
+        }
+    }
+
+    /** When a campaign's log was used last, as {@link #uses} counts, and whether some of it waits to be written. */
+    private record Used(UUID sessionId, boolean waits, long at) {
+    }
+
+    private long allBytes() {
+        return logs.values().stream().mapToLong(log -> log.bytes).sum();
     }
 
     /** The PC tokens on a map of the campaign, sorted by name; only the GM rolls for them all. */
@@ -399,9 +567,11 @@ public class DiceRolls {
      * players all see.
      */
     public @NonNull List<RollDto> visibleTo(ParticipantPrincipal viewer, UUID sessionId, boolean asPlayers) {
-        Deque<RollDto> log = logOf(sessionId);
+        Log log = logOf(sessionId);
+        log.used = uses.incrementAndGet();
+        forgetLeastUsed(sessionId);
         synchronized (log) {
-            return log.stream().filter(roll -> visible(roll, viewer, asPlayers)).toList();
+            return log.lines.stream().filter(roll -> visible(roll, viewer, asPlayers)).toList();
         }
     }
 

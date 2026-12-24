@@ -229,6 +229,22 @@ class DiceRollTests {
         assertThat(twice.pcs()).allSatisfy(pc -> assertThat(pc.results()).hasSize(2));
     }
 
+    @Test
+    void aRollForAllPcsIsLimitedForAllOfThemTogether() {
+        UUID mapId = board(snapshots, gm, sessionId).maps().getFirst().id();
+        for (int i = 0; i < 21; i++) {
+            token(mapId, TokenType.PC, "PC " + i);
+        }
+
+        refused(() -> dice.roll(gm, sessionId, forEachPc("100d6", false, mapId)), HttpStatus.BAD_REQUEST,
+                "too many dice for 21 PCs: roll at most 2,000");
+        refused(() -> dice.roll(gm, sessionId, forEachPc("1<1 ".repeat(49), false, mapId)), HttpStatus.BAD_REQUEST,
+                "too many dice for 21 PCs");
+        assertThat(rollsSeenBy(gm)).isEmpty();
+
+        assertThat(dice.roll(gm, sessionId, forEachPc("10d6+5 d20", false, mapId)).pcs()).hasSize(21);
+    }
+
     /** The PCs' names on a roll for every PC lose their emoji, as the other names in the dice log do. */
     @Test
     void aRollForEveryPcNamesThePcsWithoutEmoji() {

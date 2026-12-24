@@ -3,20 +3,26 @@ package se.eris.rrpg.remoterpg.store;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -77,5 +83,49 @@ class RowWriterTests {
         verify(jdbc).batchUpdate(eq(Kinds.WALL.table().deleteInCampaign()),
                 argThat((List<Object[]> rows) -> rows.size() == 1 && Arrays.equals(rows.getFirst(),
                         new Object[]{wall, campaign})), any(int[].class));
+    }
+
+    /** Else a campaign deleted just before, of which something still waited to be written, would come back empty. */
+    @Test
+    void whatWaitedOfAMapIsOnlyUpdated_andLeftOutWhenTheMapIsGone() {
+        UUID campaign = UUID.randomUUID();
+        GameMap map = new GameMap(campaign, "Map", 0, true);
+        Change turn = new Change(Kinds.GAME_MAP, map.getId(), Kinds.GAME_MAP.toStored().apply(map), true);
+        when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenReturn(new int[]{0});
+
+        writer.write(campaign, List.of(turn), false);
+
+        verify(jdbc).batchUpdate(eq(Kinds.GAME_MAP.table().update()), anyList(), any(int[].class));
+        verify(jdbc, never()).batchUpdate(eq(Kinds.GAME_MAP.table().upsert()), anyList(), any(int[].class));
+
+        when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenReturn(new int[]{1});
+        writer.write(campaign, List.of(turn), true);
+        verify(jdbc).batchUpdate(eq(Kinds.GAME_MAP.table().upsert()), anyList(), any(int[].class));
+    }
+
+    private static List<Object[]> rows(Object[]... expected) {
+        return argThat(rows -> rows != null && Arrays.deepEquals(rows.toArray(), expected));
+    }
+
+    @Test
+    void theLogsStatementsAreSentInTheirOrder_withTheirValues() {
+        List<Object> values = new ArrayList<>(Arrays.asList("a-roll", null));
+        LaterWrite first = new LaterWrite("insert into dice_roll (id, roll) values (?, ?)", values, 506);
+        values.clear(); // the statement keeps its own
+
+        LaterWrite second = LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "another", "d6");
+        writer.send(List.of(first, second, LaterWrite.of("update fight set ended_at = now()"), second));
+
+        InOrder order = inOrder(jdbc);
+        order.verify(jdbc).batchUpdate(eq(first.sql()), rows(new Object[]{"a-roll", null}, new Object[]{"another", "d6"}));
+        order.verify(jdbc).batchUpdate(eq("update fight set ended_at = now()"), rows(new Object[0]));
+        order.verify(jdbc).batchUpdate(eq(first.sql()), rows(new Object[]{"another", "d6"}));
+        writer.send(List.of());
+        order.verifyNoMoreInteractions();
+        assertThat(second.toString()).contains("dice_roll").doesNotContain("another");
+        assertThat(second.bytes()).isBetween(500, 600);
+        assertThat(LaterWrite.of("x", "\u20ac".repeat(1_000)).bytes()).as("two bytes a character").isEqualTo(2_500);
+        assertThatThrownBy(() -> first.args().add("more")).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(first).isEqualTo(LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
     }
 }

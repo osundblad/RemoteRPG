@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ClockCommands;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 import java.util.UUID;
 
 /**
@@ -27,11 +28,14 @@ public class ClockController {
     private final BoardEventPublisher publisher;
     private final ClockCommands clocks;
     private final DiceRolls dice;
+    private final CommandThrottles throttles;
 
-    public ClockController(BoardEventPublisher publisher, ClockCommands clocks, DiceRolls dice) {
+    public ClockController(BoardEventPublisher publisher, ClockCommands clocks, DiceRolls dice,
+                           CommandThrottles throttles) {
         this.publisher = publisher;
         this.clocks = clocks;
         this.dice = dice;
+        this.throttles = throttles;
     }
 
     /**
@@ -41,6 +45,7 @@ public class ClockController {
     @PutMapping("/sessions/{sessionId}/clocks/{clockId}/filled")
     public @NonNull ClockFilledDto fill(@PathVariable UUID sessionId, @PathVariable UUID clockId,
                                         @RequestBody FillClockRequest request, ParticipantPrincipal actor) {
+        throttles.logged(actor.participantId());
         ClockCommands.Filled filled = clocks.fill(actor, sessionId, clockId, request);
         publisher.publish(sessionId, filled.event());
         if (request.undo() != null) {

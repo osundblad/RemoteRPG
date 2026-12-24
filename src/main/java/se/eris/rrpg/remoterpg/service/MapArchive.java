@@ -397,9 +397,10 @@ class MapArchive {
     /**
      * The fight of an archive, checked as the commands check what they bring, with its tokens' new ids
      * ({@code tokenIds}: archived id to new one): ids of tokens the map does not have are left out, and so are the
-     * entries left with none, and the extra turns of entries left out. Its entries get new ids; an extra turn has its
-     * own entry's PCs/NPCs. A card is kept when it is a card of a deck and no other entry holds it; the deck keeps the
-     * cards of its kind that no entry holds. {@code entryIds} gets the entries' new ids by their archived ones.
+     * entries left with none, the extra turns of entries left out, and those past the most turns the rules allow. Its
+     * entries get new ids; an extra turn has its own entry's PCs/NPCs. A card is kept when it is a card of a deck and no
+     * other entry holds it; the deck keeps the cards of its kind that no entry holds. {@code entryIds} gets the entries'
+     * new ids by their archived ones.
      */
     static Combat importedCombat(Combat archived, Map<UUID, UUID> tokenIds, Map<UUID, UUID> entryIds) {
         List<CombatEntry> entries = ArchiveFile.listOf(archived.getEntries());
@@ -433,13 +434,15 @@ class MapArchive {
             }
         }
         Set<Integer> cards = new HashSet<>();
+        Map<CombatEntry, Integer> turns = new IdentityHashMap<>();
         for (CombatEntry e : entries) {
             CombatEntry entry;
             if (e.getExtraOf() == null) {
                 entry = made.get(e);
             } else {
                 CombatEntry of = own.get(e.getExtraOf());
-                entry = of == null || of.isFree() ? null : new CombatEntry(of.getTokens(), null);
+                entry = of == null || of.isFree() || turns.merge(of, 1, Integer::sum) >= InitiativeRules.MAX_TURNS
+                        ? null : new CombatEntry(of.getTokens(), null);
                 if (entry != null) {
                     entry.setExtraOf(of.getId());
                     entry.setSurprised(of.isSurprised());

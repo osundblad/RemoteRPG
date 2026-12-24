@@ -36,11 +36,14 @@ public record Kind<E>(String name, Class<E> type, RowTable<?> table, List<RowTab
     public enum Policy {
         /** In the transaction that commits them: what changes rarely, in the campaign's settings and its members. */
         IMMEDIATE,
-        /** Some seconds later, many changes at once (see {@link DelayedWrites}): what changes all the time. */
+        /**
+         * Up to half a minute later, many changes at once (see {@link DelayedWrites}): what changes all the time. Who
+         * controls a token, and whether the players see a note, a wall, an object or a clock, too.
+         */
         DELAYED,
         /**
          * What other rows point at and play changes a part of all the time (a campaign with its game time, a map with
-         * its turn and its fight). Only that part is written some seconds later, as {@link #DELAYED}: a new one, a
+         * its turn and its fight). Only that part is written later, as {@link #DELAYED}: a new one, a
          * deleted one and any other change (see {@link Kind#settled()}: who may do what, what the players may see, what
          * the database checks or finds rows by) in the transaction that commits it.
          */
@@ -64,7 +67,7 @@ public record Kind<E>(String name, Class<E> type, RowTable<?> table, List<RowTab
 
     /**
      * Whether the change of a thing from {@code before} to {@code now} (either null: made, or gone) is written in the
-     * transaction that commits it, rather than some seconds later.
+     * transaction that commits it, rather than later.
      */
     public boolean atOnce(@Nullable Stored before, @Nullable Stored now) {
         return switch (policy) {
