@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.ws;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -44,7 +43,6 @@ public class CommandThrottles {
     /** When each participant's placed or taken away area template last went out (a GM's taking away another's too). */
     private final MinInterval<UUID> templateEnds;
 
-    @Autowired
     public CommandThrottles() {
         this(System::currentTimeMillis);
     }

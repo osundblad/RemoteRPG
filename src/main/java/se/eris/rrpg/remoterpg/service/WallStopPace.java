@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.service;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -36,7 +35,6 @@ public class WallStopPace {
     private final ConcurrentMap<UUID, Long> paidAt = new ConcurrentHashMap<>();
     private final LongSupplier clock;
 
-    @Autowired
     public WallStopPace() {
         this(System::currentTimeMillis);
     }

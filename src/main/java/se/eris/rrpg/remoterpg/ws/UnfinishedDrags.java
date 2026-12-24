@@ -2,7 +2,6 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.service.DragKey;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
@@ -30,7 +29,6 @@ public class UnfinishedDrags {
     private final ConcurrentMap<DragKey, Drag> drags = new ConcurrentHashMap<>();
     private final LongSupplier clock;
 
-    @Autowired
     public UnfinishedDrags() {
         this(System::currentTimeMillis);
     }
