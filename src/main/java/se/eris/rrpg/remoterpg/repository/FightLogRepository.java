@@ -126,10 +126,10 @@ public class FightLogRepository {
 
     /**
      * Deletes the campaign's fights with these ids, as at {@code now}, with their lines: put back by {@link #restore}
-     * with the same time, until {@link #purge}. Gives how many.
+     * with the same time, until {@link #purge}. Gives how many. The caller
+     * has had all of the logs sent first ({@link PlayState#sendAllLogs}).
      */
     public int delete(UUID sessionId, Collection<UUID> fightIds, Instant now) {
-        state.sendLogs(sessionId);
         int[] counts = own.execute(_ -> jdbc.batchUpdate("update fight set deleted_at = ?"
                         + " where id = ? and session_id = ? and deleted_at is null",
                 fightIds.stream().map(id -> new Object[]{time(now), id, sessionId}).toList()));
@@ -138,7 +138,6 @@ public class FightLogRepository {
 
     /** Puts back the campaign's fights deleted at {@code deletedAt}. Gives how many. */
     public int restore(UUID sessionId, Instant deletedAt) {
-        state.sendLogs(sessionId);
         return own.execute(_ -> jdbc.update("update fight set deleted_at = null where session_id = ? and deleted_at = ?",
                 sessionId, time(deletedAt)));
     }

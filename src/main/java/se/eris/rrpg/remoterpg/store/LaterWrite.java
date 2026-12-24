@@ -21,6 +21,21 @@ public record LaterWrite(String sql, List<@Nullable Object> args) {
         args = Collections.unmodifiableList(new ArrayList<>(args));
     }
 
+    /** About how many bytes it takes in memory: its texts, and as much again as anything else needs. */
+    int bytes() {
+        int bytes = 200;
+        for (Object arg : args) {
+            bytes += arg instanceof String text ? text.length() : 0;
+        }
+        return bytes;
+    }
+
+    /** Without the values, which are the players' own: it may end up in a log. */
+    @Override
+    public String toString() {
+        return "LaterWrite[" + sql + "]";
+    }
+
     /** The statement with these values. */
     public static LaterWrite of(String sql, @Nullable Object... args) {
         return new LaterWrite(sql, Arrays.asList(args));

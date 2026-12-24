@@ -11,6 +11,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Savepoint;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -37,10 +38,20 @@ public class RowWriter {
         this.jdbc = jdbc;
     }
 
-    /** Sends the statements, in their order, in the transaction under way. */
+    /** Sends the statements, in their order, in the transaction under way: those alike that follow each other as one. */
     public void send(Collection<LaterWrite> statements) {
+        List<Object[]> values = new ArrayList<>();
+        String sql = null;
         for (LaterWrite statement : statements) {
-            jdbc.update(statement.sql(), statement.args().toArray());
+            if (sql != null && !sql.equals(statement.sql())) {
+                jdbc.batchUpdate(sql, values);
+                values = new ArrayList<>();
+            }
+            sql = statement.sql();
+            values.add(statement.args().toArray());
+        }
+        if (sql != null) {
+            jdbc.batchUpdate(sql, values);
         }
     }
 

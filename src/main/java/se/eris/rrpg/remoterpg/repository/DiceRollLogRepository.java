@@ -103,10 +103,10 @@ public class DiceRollLogRepository {
 
     /**
      * Deletes the campaign's rolls from {@code from} up to {@code to}, as at {@code now}: they are put
-     * back by {@link #restore} with the same time, until {@link #purge} removes them for good. Gives how many.
+     * back by {@link #restore} with the same time, until {@link #purge} removes them for good. Gives how many. The caller
+     * has had all of the logs sent first ({@link PlayState#sendAllLogs}).
      */
     public int delete(UUID sessionId, Instant from, Instant to, Instant now) {
-        state.sendLogs(sessionId);
         return own.execute(_ -> jdbc.update("update dice_roll set deleted_at = ?"
                 + " where session_id = ? and deleted_at is null and at >= ? and at < ?", time(now), sessionId,
                 time(from), time(to)));
@@ -114,7 +114,6 @@ public class DiceRollLogRepository {
 
     /** Puts back the campaign's rolls deleted at {@code deletedAt}. Gives how many. */
     public int restore(UUID sessionId, Instant deletedAt) {
-        state.sendLogs(sessionId);
         return own.execute(_ -> jdbc.update("update dice_roll set deleted_at = null where session_id = ? and deleted_at = ?",
                 sessionId, time(deletedAt)));
     }

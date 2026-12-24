@@ -24,6 +24,12 @@ import java.util.concurrent.ConcurrentMap;
 @Component
 class DiscordChannels {
 
+    /**
+     * The campaign's row as it was when a message was posted: another webhook connected since has its own. Without the
+     * webhook's token, as what waits may end up in a file (see {@code DelayedWrites}).
+     */
+    private static final String ROW = " where session_id = ? and webhook_id = ? and connected_at <= ?";
+
     private final DiscordLinkRepository links;
     private final PlayState state;
     private final ConcurrentMap<UUID, Optional<DiscordWebhook>> taking = new ConcurrentHashMap<>();
@@ -42,7 +48,7 @@ class DiscordChannels {
 
     /**
      * The campaign's row changed, or went: it is read again when next asked about, once the change is committed (so
-     * that nobody keeps the row as it was before).
+     * that nobody keeps the row as it was before). Told too when the change failed: it may have been made all the same.
      */
     void changed(UUID sessionId) {
         state.afterCommit(() -> taking.remove(sessionId));
@@ -61,16 +67,14 @@ class DiscordChannels {
 
     /** A message was posted to the campaign's webhook at the time. */
     void posted(UUID sessionId, DiscordWebhook webhook, Instant at) {
-        state.later(sessionId, "update discord_link set last_posted_at = ?"
-                + " where session_id = ? and webhook_id = ? and webhook_token = ?", time(at), sessionId, webhook.id(),
-                webhook.token());
+        state.later(sessionId, "update discord_link set last_posted_at = ?" + ROW, time(at), sessionId, webhook.id(),
+                time(at));
     }
 
     /** A message to the campaign's webhook failed at the time, for the reason. */
     void failed(UUID sessionId, DiscordWebhook webhook, Instant at, String why) {
-        state.later(sessionId, "update discord_link set last_failed_at = ?, last_failure = ?"
-                + " where session_id = ? and webhook_id = ? and webhook_token = ?", time(at), why, sessionId,
-                webhook.id(), webhook.token());
+        state.later(sessionId, "update discord_link set last_failed_at = ?, last_failure = ?" + ROW, time(at), why,
+                sessionId, webhook.id(), time(at));
     }
 
     /**
@@ -78,9 +82,11 @@ class DiscordChannels {
      * when it was stopped already, or is the campaign's no more.
      */
     boolean stopped(UUID sessionId, DiscordWebhook webhook, Instant at, String why) {
-        boolean stopped = links.stopped(sessionId, webhook.id(), webhook.token(), at, why) > 0;
-        changed(sessionId);
-        return stopped;
+        try {
+            return links.stopped(sessionId, webhook.id(), webhook.token(), at, why) > 0;
+        } finally {
+            changed(sessionId);
+        }
     }
 
     /** An instant as Postgres takes it, to the microsecond it keeps. */

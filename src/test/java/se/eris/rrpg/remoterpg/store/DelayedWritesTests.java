@@ -24,6 +24,8 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -683,8 +685,13 @@ class DelayedWritesTests {
             delayed.stop();
 
             try (var files = Files.list(unwrittenDir)) {
-                assertThat(Files.readString(files.findFirst().orElseThrow())).contains(token.getId().toString())
+                Path saved = files.findFirst().orElseThrow();
+                assertThat(Files.readString(saved)).contains(token.getId().toString())
                         .contains("insert into fight_log_line");
+                if (Files.getFileStore(saved).supportsFileAttributeView(PosixFileAttributeView.class)) {
+                    assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(saved)))
+                            .isEqualTo("rw-------");
+                }
             }
         } finally {
             answered.countDown();
@@ -700,8 +707,8 @@ class DelayedWritesTests {
         delayed.writeNow(campaign);
 
         InOrder limits = inOrder(writer);
-        limits.verify(writer).waitBrieflyForLocks();
         limits.verify(writer).waitForAnswers(DelayedWrites.ANSWER_WAITS_MS);
+        limits.verify(writer).waitBrieflyForLocks();
         limits.verify(writer).write(any(), any(), anyBoolean());
     }
 
@@ -991,6 +998,111 @@ class DelayedWritesTests {
         delayed.tick();
         written(1);
         verify(writer, never()).send(any());
+    }
+
+    /** Who deletes some of the logs in the database misses what is sent later: it would be there again. */
+    @Test
+    void whoChangesTheLogsIsToldWhetherAllOfThemWereSent() throws Exception {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        assertThat(delayed.sendAllLogs(campaign)).as("nothing waits").isTrue();
+        delayed.later(campaign, line(1));
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer).sendOrLeave(any());
+        assertThat(delayed.sendAllLogs(campaign)).isFalse();
+        delayed.startCommit(campaign);
+        assertThat(delayed.sendAllLogs(campaign)).as("a commit under way here may not be through").isFalse();
+        delayed.notCommitted(campaign);
+
+        doNothing().when(writer).sendOrLeave(any());
+        assertThat(delayed.sendAllLogs(campaign)).as("at once, however lately it failed").isTrue();
+        verify(writer, times(2)).sendOrLeave(List.of(line(1)));
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    @Test
+    void manyStatementsAreSentInSeveralTransactions_andTheChangesWithTheFirst() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        int count = DelayedWrites.STATEMENTS_AT_ONCE * 2 + 1;
+        IntStream.range(0, count).forEach(n -> delayed.later(campaign, line(n)));
+        delayed.changed(campaign, List.of(moved(1, false)));
+
+        assertThat(delayed.writeNow(campaign)).isTrue();
+
+        assertThat(sent(3)).extracting(List::size).containsExactly(DelayedWrites.STATEMENTS_AT_ONCE,
+                DelayedWrites.STATEMENTS_AT_ONCE, 1);
+        assertThat(sent(3).stream().flatMap(List::stream)).containsExactlyElementsOf(
+                IntStream.range(0, count).mapToObj(DelayedWritesTests::line).toList());
+        written(1);
+        assertThat(transactions.commits).isEqualTo(3);
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    /** It holds the campaign's turn: the writer sends the rest afterwards. */
+    @Test
+    void aCommitSendsOnlyAsManyStatementsAsGoAtOnce() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        IntStream.rangeClosed(0, DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+
+        commit(delayed, moved(1, false));
+
+        assertThat(delayed.unwritten()).isEqualTo(1);
+        now.addAndGet(30_000);
+        delayed.tick();
+        assertThat(sent(1).getFirst()).containsExactly(line(DelayedWrites.STATEMENTS_AT_ONCE));
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    @Test
+    void ofTheLogsOnlySoMuchIsKept_ofOneCampaignAndOfAll_untilItIsSent() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
+        int ofOne = (int) (DelayedWrites.LOGS_OF_ONE / big.bytes());
+        int ofAll = (int) (DelayedWrites.LOGS_OF_ALL / big.bytes());
+        IntStream.range(0, ofOne + 5).forEach(_ -> delayed.later(campaign, big));
+        assertThat(delayed.unwritten()).isEqualTo(ofOne);
+
+        for (int i = 0; i < 20; i++) {
+            UUID other = UUID.randomUUID();
+            IntStream.range(0, ofOne).forEach(_ -> delayed.later(other, big));
+        }
+        assertThat(delayed.unwritten()).isEqualTo(ofAll);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        assertThat(delayed.unwritten()).as("the play state is always kept").isEqualTo(ofAll + 1);
+
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        delayed.later(campaign, big);
+        assertThat(delayed.unwritten()).isEqualTo(ofAll - ofOne + 1);
+        delayed.deleted(campaign);
+        UUID another = UUID.randomUUID();
+        IntStream.range(0, ofOne + 5).forEach(_ -> delayed.later(another, big));
+        assertThat(delayed.unwritten()).as("a deleted campaign's do not count").isEqualTo(ofAll);
+    }
+
+    /** A member who reads the logs again and again does not keep the writer from its work. */
+    @Test
+    void whileTheRefusedAreLookedFor_aReaderOfTheLogsWaits() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        Token bad = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Bad", 0, 0, "#000", null, null);
+        refuse(bad.getId(), new IllegalStateException("refused"));
+        delayed.changed(campaign, List.of(npc(bad), moved(1, false)));
+        for (int i = 0; i < DelayedWrites.ISOLATE_AFTER; i++) {
+            delayed.writeNow(campaign);
+        }
+        AtomicReference<Thread> reader = new AtomicReference<>();
+        doAnswer(invocation -> {
+            if (reader.get() == null) {
+                delayed.later(campaign, line(1));
+                reader.set(Thread.ofPlatform().start(() -> delayed.sendAllLogs(campaign)));
+                await(() -> reader.get().getState() == Thread.State.TIMED_WAITING);
+            }
+            if (invocation.<Collection<Change>>getArgument(1).stream().anyMatch(c -> c.id().equals(bad.getId()))) {
+                throw new IllegalStateException("refused");
+            }
+            return null;
+        }).when(writer).writeOrLeave(any(), any());
+
+        delayed.writeNow(campaign);
+
+        assertThat(tried(3)).extracting(List::size).containsExactly(2, 1, 1);
     }
 
     @Test

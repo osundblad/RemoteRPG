@@ -233,7 +233,8 @@ taken away, and for a note, wall, object or clock hidden from the players, too. 
 app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says where. A new
 campaign, map or member, and a change to the settings of the campaign or a map (what the players may do, whether they
 see the map), are written at once, with what waited of the campaign. A game in play goes on while the database cannot
-be reached: its changes wait, and are written when it can be again.
+be reached: its changes wait, and are written when it can be again (of the logs about 4 MB a campaign; what comes after
+that is not kept).
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -603,7 +604,7 @@ Environment variables used by the app:
 | `RRPG_MAXOPENBODY`                         | `16KB`                                       | Largest request body of the routes open to anybody (signing in, creating and joining a campaign) |
 | `RRPG_MAXBUFFERED`                         | `256MB`                                      | Request bodies held in memory at once by changes waiting for their campaign's turn; past it, 503 |
 | `RRPG_REQUESTSINFLIGHT`                    | `16`                                         | Requests one browser (or address without a session) has handled at once; more wait, then 429 |
-| `RRPG_STORE_FLUSHDELAY`                    | `30s`                                        | How long what play changes (moves, drawings, notes, sheets, fog, turns, fights, the game time) waits in memory before it is written, all of a campaign at once; a crash loses at most this much |
+| `RRPG_STORE_FLUSHDELAY`                    | `30s`                                        | How long what play changes (moves, drawings, notes, sheets, fog, turns, fights, the game time, the dice and fight logs) waits in memory before it is written, all of a campaign at once; a crash loses about this much |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |
 

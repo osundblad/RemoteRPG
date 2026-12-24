@@ -145,8 +145,8 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 The server keeps state in its own memory: the campaigns' play state, the source of truth (`store/`: `CampaignStore`,
 with the changes not yet written in `DelayedWrites`), the STOMP simple broker and its subscriptions, undo, dice logs,
 presence, the throttles (`WallStopPace` too), the drags under way (`DragSnapshots`, `UnfinishedDrags`), the side
-each token on a wall line came from (`TokenApproaches`), the open sockets and the per-campaign ordering
-(`CampaignOrder`). So only one instance may run against a database, and nothing else may write
+each token on a wall line came from (`TokenApproaches`), the campaigns' Discord channels (`DiscordChannels`), the
+open sockets and the per-campaign ordering (`CampaignOrder`). So only one instance may run against a database, and nothing else may write
 the play state's tables; all of that but the play state starts empty after a restart (clients reconnect and reload).
 Running more would need a STOMP broker relay, a shared store and lock, and a cluster-wide signal for closing sockets.
 

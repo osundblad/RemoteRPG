@@ -6,11 +6,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -22,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
+import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.HomeRecapDto;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
@@ -74,9 +77,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -397,6 +402,41 @@ class HotPathTests {
         assertThat(today.rolls()).isPositive();
         assertThat(today.fights()).isEqualTo(1);
         assertThat(delayed.hasUnwritten(sessionId)).as("the map with its turn: only the logs are sent").isTrue();
+    }
+
+    /** What is sent after the deletion would be there again. */
+    @Test
+    void aPastSessionIsNotDeletedWhileItsLatestRollsCannotBeWritten() throws InterruptedException {
+        map();
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+        DeleteLogRequest today = new DeleteLogRequest(Instant.now().minusSeconds(3_600), Instant.now().plusSeconds(60));
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch over = new CountDownLatch(1);
+        Thread commit = Thread.ofPlatform().start(() -> new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+            state.writeAtCommit(sessionId);
+            writing.countDown();
+            try {
+                over.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        writing.await();
+        try {
+            assertThatThrownBy(() -> pastSessions.delete(gm, sessionId, today))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, e ->
+                            assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        } finally {
+            over.countDown();
+            commit.join();
+        }
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+
+        assertThat(pastSessions.delete(gm, sessionId, today).rolls()).isEqualTo(2);
+
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from dice_roll where session_id = ? and deleted_at is null",
+                Integer.class, sessionId)).isZero();
     }
 
     /** None of the things that show a picture has a foreign key to it: nothing else would put them right. */

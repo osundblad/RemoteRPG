@@ -230,6 +230,14 @@ public class PlayState {
         delayed.sendLogs(campaignId);
     }
 
+    /**
+     * {@link #sendLogs}, for somebody about to change the logs in the database (delete some of them): false when they
+     * could not all be sent, and those that wait would miss the change.
+     */
+    public boolean sendAllLogs(UUID campaignId) {
+        return delayed.sendAllLogs(campaignId);
+    }
+
     /** Runs {@code work} once the transaction under way commits (at once without one). */
     public void afterCommit(Runnable work) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {

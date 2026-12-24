@@ -213,9 +213,12 @@ public class CampaignDiscord {
         return CompletableFuture.supplyAsync(() -> switch (client.lookUp(webhook)) {
             case DiscordClient.Taken taken -> {
                 String name = taken.webhookName().strip();
-                links.save(new DiscordLink(sessionId, webhook, name.length() > 100 ? name.substring(0, 100) : name,
-                        now()));
-                channels.changed(sessionId);
+                try {
+                    links.save(new DiscordLink(sessionId, webhook,
+                            name.length() > 100 ? name.substring(0, 100) : name, now()));
+                } finally {
+                    channels.changed(sessionId);
+                }
                 log.info("Campaign {} connected to a Discord channel", sessionId);
                 events.publishEvent(new DiscordChanged(sessionId));
                 yield settingsOf(sessionId);
@@ -230,8 +233,11 @@ public class CampaignDiscord {
     public DiscordSettingsDto disconnect(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
         if (links.existsById(sessionId)) {
-            links.deleteById(sessionId);
-            channels.changed(sessionId);
+            try {
+                links.deleteById(sessionId);
+            } finally {
+                channels.changed(sessionId);
+            }
             log.info("Campaign {} disconnected its Discord channel", sessionId);
             events.publishEvent(new DiscordChanged(sessionId));
         }

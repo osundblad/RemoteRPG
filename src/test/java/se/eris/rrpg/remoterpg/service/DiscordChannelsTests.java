@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -113,13 +115,10 @@ class DiscordChannelsTests {
         channels.failed(CAMPAIGN, WEBHOOK, AT, "A forum.");
 
         verify(state).later(CAMPAIGN, "update discord_link set last_posted_at = ?"
-                + " where session_id = ? and webhook_id = ? and webhook_token = ?", KEPT, CAMPAIGN, "123",
-                "token-of-twenty-chars-x");
+                + " where session_id = ? and webhook_id = ? and connected_at <= ?", KEPT, CAMPAIGN, "123", KEPT);
         verify(state).later(CAMPAIGN, "update discord_link set last_failed_at = ?, last_failure = ?"
-                + " where session_id = ? and webhook_id = ? and webhook_token = ?", KEPT, "A forum.", CAMPAIGN, "123",
-                "token-of-twenty-chars-x");
-        verify(links, never()).posted(any(), any(), any(), any());
-        verify(links, never()).failed(any(), any(), any(), any(), any());
+                + " where session_id = ? and webhook_id = ? and connected_at <= ?", KEPT, "A forum.", CAMPAIGN, "123", KEPT);
+        verifyNoInteractions(links);
     }
 
     @Test
@@ -134,6 +133,20 @@ class DiscordChannelsTests {
         assertThat(channels.stopped(CAMPAIGN, WEBHOOK, AT, "Gone")).isTrue();
         assertThat(channels.takingMessages(CAMPAIGN)).isEmpty();
         assertThat(channels.stopped(CAMPAIGN, WEBHOOK, AT, "Gone")).as("stopped already").isFalse();
+    }
+
+    /** The answer may be lost after the database made the change: nobody posts to the old channel on the chance. */
+    @Test
+    void whenItIsNotKnownWhetherAChannelWasStopped_itIsReadAgain() {
+        when(links.findById(CAMPAIGN)).thenReturn(Optional.of(link()));
+        assertThat(channels.takingMessages(CAMPAIGN)).contains(WEBHOOK);
+        when(links.findById(CAMPAIGN)).thenReturn(Optional.empty());
+        when(links.stopped(any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("no answer"));
+
+        assertThatThrownBy(() -> channels.stopped(CAMPAIGN, WEBHOOK, AT, "Gone"))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(channels.takingMessages(CAMPAIGN)).isEmpty();
     }
 
     @Test

@@ -103,17 +103,27 @@ class RowWriterTests {
         verify(jdbc).batchUpdate(eq(Kinds.GAME_MAP.table().upsert()), anyList(), any(int[].class));
     }
 
+    private static List<Object[]> rows(Object[]... expected) {
+        return argThat(rows -> rows != null && Arrays.deepEquals(rows.toArray(), expected));
+    }
+
     @Test
     void theLogsStatementsAreSentInTheirOrder_withTheirValues() {
         List<Object> values = new ArrayList<>(Arrays.asList("a-roll", null));
         LaterWrite first = new LaterWrite("insert into dice_roll (id, roll) values (?, ?)", values);
         values.clear(); // the statement keeps its own
 
-        writer.send(List.of(first, LaterWrite.of("update fight set ended_at = now()")));
+        LaterWrite second = LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "another", "d6");
+        writer.send(List.of(first, second, LaterWrite.of("update fight set ended_at = now()"), second));
 
         InOrder order = inOrder(jdbc);
-        order.verify(jdbc).update("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null);
-        order.verify(jdbc).update("update fight set ended_at = now()", new Object[0]);
+        order.verify(jdbc).batchUpdate(eq(first.sql()), rows(new Object[]{"a-roll", null}, new Object[]{"another", "d6"}));
+        order.verify(jdbc).batchUpdate(eq("update fight set ended_at = now()"), rows(new Object[0]));
+        order.verify(jdbc).batchUpdate(eq(first.sql()), rows(new Object[]{"another", "d6"}));
+        writer.send(List.of());
+        order.verifyNoMoreInteractions();
+        assertThat(second.toString()).contains("dice_roll").doesNotContain("another");
+        assertThat(second.bytes()).isBetween(200, 300);
         assertThatThrownBy(() -> first.args().add("more")).isInstanceOf(UnsupportedOperationException.class);
         assertThat(first).isEqualTo(LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
     }
