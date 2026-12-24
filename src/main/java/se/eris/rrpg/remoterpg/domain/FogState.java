@@ -20,7 +20,10 @@ public class FogState {
 
     private byte[] explored;
 
-    /** Those of the visible cells that the PCs see without light; null where that was not worked out. */
+    /**
+     * Those of the visible cells that the PCs see without light, with all of the blocking objects in view; null where
+     * that was not worked out.
+     */
     private byte @Nullable [] dim;
 
     /** Which parts of which walls the PCs have looked at, see {@code SeenWalls}. */

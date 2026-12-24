@@ -10,8 +10,9 @@ import java.util.List;
  * whether that cell is visible right now, or has been explored. Cell (0, 0) starts at the board's top left corner
  * {@code (originX, originY)}. The clients draw the edge of the view from these cells and the walls they know: the exact
  * fields of vision are sent to nobody, since their corners tell where walls the PCs have not seen end.
- * {@code dim} holds those of the visible cells that the PCs see without light, which a dark map shows dim rather than
- * dark; null where that was not worked out: then any of the visible ones may be.
+ * {@code dim} holds those of the visible cells that the PCs see without light, with all of the blocking objects in
+ * view, which a dark map shows dim rather than dark; null where that was not worked out: then any of the visible ones
+ * may be.
  * {@code knownWalls} is what the players know of the walls: only the GM gets it, and it is null for the players, whom it
  * would tell the ids of hidden secret doors.
  */

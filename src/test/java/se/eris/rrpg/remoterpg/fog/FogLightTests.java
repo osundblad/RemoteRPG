@@ -101,6 +101,24 @@ class FogLightTests {
     }
 
     @Test
+    void aBlockingObjectSeenByALampsLightIsDimAtTheLeastToo() {
+        MapObject pillar = new MapObject(SESSION, MAP, "Pillar", null, 10 * 70, 10 * 70, 2, 2, 1);
+        pillar.setBlocksVision(true);
+        objects.add(MapObjectDto.from(pillar));
+        eye(4, 10, 20, 0);
+        lamp(7, 10, 2.5);
+        visible = FogGrid.empty(0, 0, SIZE, SIZE);
+        FogGrid dim = visible.emptied();
+
+        FogCalculator.see(walls, objects, eyes, lamps, visible, dim, SeenWalls.none(), new FogCalculator.Memo());
+
+        assertThat(dim.at(10 * 70, 10 * 70)).as("the pillar").isTrue();
+        assertThat(dim.at(7 * 70, 10 * 70)).as("the lit floor").isFalse();
+        assertThat(visible.at(7 * 70, 10 * 70)).isTrue();
+        assertThat(visible.covers(dim)).isTrue();
+    }
+
+    @Test
     void aLitPlaceIsSeenFromTheDark_asFarAsVisionReaches() {
         lamp(10, 10, 2);
         eye(3, 10, 10, 0);

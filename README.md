@@ -269,7 +269,9 @@ keeps, and every request of a browser signed in or logged in to a campaign would
 An older version also needs the two columns that V132 dropped: as you go back past it, add them again, empty, before the
 older version starts:
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c "ALTER TABLE fog_state ADD COLUMN IF NOT
-EXISTS sight BYTEA NOT NULL DEFAULT ''::bytea, ADD COLUMN IF NOT EXISTS lit_sight BYTEA"`. Reload the boards that are open.
+EXISTS sight BYTEA NOT NULL DEFAULT ''::bytea, ADD COLUMN IF NOT EXISTS lit_sight BYTEA" -c "UPDATE fog_state SET
+sight = ''::bytea, lit_sight = NULL"` (the second part empties them when they are left from an earlier time). Reload the
+boards that are open.
 When you go on to the newer version again, forget what the older one did not keep up, just before you deploy:
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'UPDATE fog_state SET dim = NULL'`. Leave
 the two columns until the newer version runs, for the older one needs them until it stops; the newer one does not use them.
