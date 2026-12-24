@@ -1611,6 +1611,53 @@ describe('BoardStore', () => {
       }
     });
 
+    it('uses the login once an hour, which would end when nothing but the connection is used', async () => {
+      const { store, api, connected } = setup(withPlayers);
+      await connected();
+      api.me.mockClear();
+      await vi.advanceTimersByTimeAsync(59 * 60_000);
+      expect(api.me).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(api.me).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(api.me).toHaveBeenCalledTimes(2);
+      expect(store.stayingError()).toBeNull();
+
+      store.goHome();
+      await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+      expect(api.me).toHaveBeenCalledTimes(2);
+    });
+
+    it('ends the board when the login is gone, but not when the server cannot say', async () => {
+      const { store, api, socket, connected } = setup(withPlayers);
+      const disconnect = vi.spyOn(socket, 'disconnect');
+      await connected();
+      api.me.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+      await vi.advanceTimersByTimeAsync(61 * 60_000);
+      expect(store.stayingError()).toBeNull();
+      expect(disconnect).not.toHaveBeenCalled();
+
+      api.me.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(store.stayingError()).toContain('no longer in this campaign');
+      const sent = socket.sent.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(socket.sent.length).toBe(sent);
+    });
+
+    it('leaves the campaign entered meanwhile alone when the login of the one before was gone', async () => {
+      const { store, api, connected } = setup(withPlayers);
+      await connected();
+      const answer = new Subject<SessionInfo>();
+      api.me.mockReturnValue(answer);
+      await vi.advanceTimersByTimeAsync(61 * 60_000);
+      store.enter({ ...gm, sessionId: 'another' });
+      answer.error(new HttpErrorResponse({ status: 401 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.stayingError()).toBeNull();
+    });
+
     it('says nothing of the board shown or hidden once the campaign is left', async () => {
       const { store, socket, connected } = setup(withPlayers);
       await connected();

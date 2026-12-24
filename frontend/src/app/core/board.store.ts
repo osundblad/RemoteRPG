@@ -297,6 +297,14 @@ export class BoardStore {
   /** Stops the heartbeat, while there is one. */
   private stopPinging: (() => void) | null = null;
 
+  /**
+   * How often an open board uses the browser's login, which ends after 12 hours unused: what goes over the connection
+   * does not count, so without this the board would stay connected with a login that no longer is.
+   */
+  private static readonly LOGIN_INTERVAL_MS = 60 * 60_000;
+  /** When this board used the login last (entering counts). */
+  private loginUsedAt = 0;
+
   constructor() {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.visibilityChanged);
@@ -374,6 +382,11 @@ export class BoardStore {
       this.showError(message);
       return;
     }
+    this.noLongerIn(message);
+  }
+
+  /** Ends the board of a tab that is no longer in the campaign, and says why. */
+  private noLongerIn(message: string | null): void {
     this.stopHeartbeat();
     this.socket.disconnect();
     this.showLastingError(
@@ -549,7 +562,27 @@ export class BoardStore {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.stopPinging = steadyInterval(() => this.heartbeat(), BoardStore.PING_INTERVAL_MS);
+    this.loginUsedAt = Date.now();
+    this.stopPinging = steadyInterval(() => {
+      this.heartbeat();
+      if (Date.now() - this.loginUsedAt >= BoardStore.LOGIN_INTERVAL_MS) {
+        void this.useLogin();
+      }
+    }, BoardStore.PING_INTERVAL_MS);
+  }
+
+  /** Uses the browser's login, so that it lasts while a board is open; ends the board when it is gone. */
+  private async useLogin(): Promise<void> {
+    this.loginUsedAt = Date.now();
+    const sessionId = this.me()?.sessionId;
+    try {
+      await firstValueFrom(this.authApi.me());
+    } catch (e) {
+      // Any other failure says nothing of the login: it is asked for again in an hour
+      if (apiError(e)?.status === 401 && this.stopPinging && this.me()?.sessionId === sessionId) {
+        this.noLongerIn(null);
+      }
+    }
   }
 
   /**
