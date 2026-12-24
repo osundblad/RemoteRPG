@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.NonNull;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,7 +25,7 @@ import java.util.UUID;
 public class ImageData extends NewEntity {
 
     @Id
-    private UUID id;
+    private @NonNull UUID id;
 
     @Column(nullable = false)
     private UUID sessionId;

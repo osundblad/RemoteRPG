@@ -12,6 +12,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.DynamicUpdate;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.service.DisplayNames;
 
@@ -36,13 +37,14 @@ import java.util.UUID;
 public class AppUser extends NewEntity {
 
     @Id
-    private UUID id;
+    @Setter(AccessLevel.NONE)
+    private @NonNull UUID id;
 
     /** The email a provider last verified; null when none has. */
     private @Nullable String email;
 
-    /** The name a provider last gave. */
-    private String name;
+    /** The name a provider last gave; null when it gave none. */
+    private @Nullable String name;
 
     /**
      * The name the user is shown by: no other user's has the same {@link #displayNameKey}; changed by them or an admin
@@ -95,7 +97,7 @@ public class AppUser extends NewEntity {
         this.displayNameKey = DisplayNames.key(displayName);
     }
 
-    public AppUser(@Nullable String email, String name, String displayName) {
+    public AppUser(@Nullable String email, @Nullable String name, String displayName) {
         this.id = UUID.randomUUID();
         this.displayName = displayName;
         this.displayNameKey = DisplayNames.key(displayName);

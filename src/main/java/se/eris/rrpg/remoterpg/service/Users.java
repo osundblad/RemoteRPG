@@ -518,7 +518,8 @@ public class Users {
         user.setStatus(UserStatus.BLOCKED);
         user.setTimesBlocked(user.getTimesBlocked() + 1);
         users.save(user);
-        return new DeletionStarted(own, before, user.getTimesBlocked(), identities.findByUserIdIn(List.of(userId)));
+        return new DeletionStarted(own, before, user.getTimesBlocked(),
+                identities.findByUserIdIn(List.of(user.getId())));
     }
 
     /**

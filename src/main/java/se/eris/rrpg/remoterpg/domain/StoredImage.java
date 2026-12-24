@@ -10,6 +10,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -28,7 +29,8 @@ import java.util.UUID;
 public class StoredImage extends NewEntity {
 
     @Id
-    private UUID id;
+    @Setter(AccessLevel.NONE)
+    private @NonNull UUID id;
 
     @Column(nullable = false)
     private UUID sessionId;
