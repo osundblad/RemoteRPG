@@ -76,6 +76,9 @@ public class MapObject {
     /** The light it gives; null for none. It shines whether the object is revealed or not, as darkness darkens. */
     private @Nullable Light light;
 
+    /** What only some objects have, such as where stairs lead. */
+    private ObjectAttributes attributes = ObjectAttributes.NONE;
+
     /** How opaque the object is drawn, from 0.1 (faint) to 1 (solid); its image too, if it has one. */
     private double opacity = 1;
 
@@ -100,6 +103,16 @@ public class MapObject {
         this.height = height;
         this.stackOrder = stackOrder;
         this.createdAt = Instant.now();
+    }
+
+    /** Where it leads up and down; {@link Stairs#NONE} for an object that is no stairs. */
+    public Stairs getStairs() {
+        return attributes.stairs() == null ? Stairs.NONE : attributes.stairs();
+    }
+
+    /** Makes it stairs that lead there, or ({@link Stairs#NONE}) no stairs. */
+    public void setStairs(Stairs stairs) {
+        attributes = stairs.goNowhere() ? ObjectAttributes.NONE : new ObjectAttributes(stairs);
     }
 
     /** Whether the object is darkness, see {@link #visionLimit}. */

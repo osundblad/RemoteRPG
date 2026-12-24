@@ -8,6 +8,7 @@ import {
   wallsOf,
 } from './objects-archive';
 import { unzip } from '../../testing/zip';
+import { STAIRS } from './stairs';
 import { addOpening, addWall, designText, rectangle } from './building-design';
 
 const item = (id: string, extra: Partial<SetItem> = {}): SetItem => ({
@@ -45,6 +46,16 @@ describe('objects archive', () => {
       overheadImage: null,
     });
     expect(file.objects[3]).toMatchObject({ image: null, visionLimit: 0, color: '#000000' });
+  });
+
+  it("writes stairs' tags, for the map to join them by", () => {
+    const { file } = describeSet([
+      item('s', { generator: 'stairs', settings: { ...STAIRS.defaults, going: 'up', tag: 'A' } }),
+      item('t', { generator: 'stairs', settings: STAIRS.defaults }),
+    ]);
+
+    expect(file.objects[0].stairs).toEqual({ up: { tag: 'A' } });
+    expect(file.objects[1]).not.toHaveProperty('stairs');
   });
 
   it("falls back to the generator's name for an item without one", () => {

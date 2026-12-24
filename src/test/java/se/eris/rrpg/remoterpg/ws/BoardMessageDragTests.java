@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.StairsCommands;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
@@ -63,7 +64,7 @@ class BoardMessageDragTests {
     private long now = 1_000_000;
     private final DragRelays drags = new DragRelays(() -> now);
     private final BoardMessageController controller = new BoardMessageController(tokens, mock(BoardSettings.class),
-            mock(TurnTracker.class), notes, objects, mock(FloorCommands.class), mock(WallCommands.class),
+            mock(TurnTracker.class), notes, objects, mock(StairsCommands.class), mock(FloorCommands.class), mock(WallCommands.class),
             mock(DrawingCommands.class), mock(UndoService.class), mock(MapService.class), mock(CampaignMembers.class),
             mock(PresenceService.class), publisher, mock(DiceRolls.class), mock(ParticipantSockets.class),
             drags, snapshots, unfinished, mock(GmViewRequests.class),

@@ -25,6 +25,7 @@ import { scrollToSelected } from '../../ui/scroll-into-list';
 import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { solidColor } from '../color';
+import { MAX_STAIRS_TAG, stairsName } from '../stairs-ways';
 import { ObjectMenu, ObjectMenuChoice, stackEnds } from '../object-menu';
 import { CARD_CORNER_STYLES } from './card-corner-styles';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
@@ -112,7 +113,7 @@ export type { NewObject } from './object/new-object-form';
             <button
               type="button"
               class="pick"
-              [attr.aria-label]="'Select ' + o.name"
+              [attr.aria-label]="'Select ' + label(o)"
               [title]="centerTitle(o.name ?? '', centerKey())"
               [attr.aria-keyshortcuts]="centerKeys(centerKey())"
               (click)="pick($event, o)"
@@ -133,7 +134,7 @@ export type { NewObject } from './object/new-object-form';
                   [style.--color-solid]="solidColor(o.color)"
                 ></span>
               }
-              <span class="name">{{ o.name }}</span>
+              <span class="name">{{ label(o) }}</span>
             </button>
             @if (!readOnly()) {
               <span class="extra">
@@ -222,6 +223,16 @@ export type { NewObject } from './object/new-object-form';
         <button
           type="button"
           class="small"
+          [class.active]="!!actions.stairsInHand()"
+          [attr.aria-pressed]="!!actions.stairsInHand()"
+          title="Join two places on the map, so that PCs and NPCs can go from one to the other"
+          (click)="actions.takeStairsInHand(!actions.stairsInHand())"
+        >
+          + Stairs
+        </button>
+        <button
+          type="button"
+          class="small"
           appFileButton
           accept=".zip,application/zip"
           fileInputName="importFile"
@@ -231,6 +242,27 @@ export type { NewObject } from './object/new-object-form';
           Import objects (zip)
         </button>
       </div>
+      @if (actions.stairsInHand(); as stairs) {
+        <div class="stairs">
+          <p class="hint" aria-live="polite">
+            @if (stairs.foot) {
+              Now click the top.
+            } @else {
+              Click the foot of the stairs, then the top. Escape cancels.
+            }
+          </p>
+          <label title="The two get the same tag, which joins them"
+            >Tag
+            <input
+              name="stairsTag"
+              autocomplete="off"
+              [attr.maxlength]="maxTag"
+              [value]="actions.nextStairsTag()"
+              (change)="setTag($event)"
+            />
+          </label>
+        </div>
+      }
       <p class="make">
         <a href="#/objects">Make objects</a> on the object generator page, or find pictures in the
         <a href="#/library">image library</a>.
@@ -265,7 +297,7 @@ export type { NewObject } from './object/new-object-form';
           <app-description-view [text]="o.description" />
         </fieldset>
       } @else {
-        <app-object-editor [object]="o" (done)="done.emit()" />
+        <app-object-editor [object]="o" [objects]="objects()" (done)="done.emit()" />
       }
     }
 
@@ -298,10 +330,28 @@ export type { NewObject } from './object/new-object-form';
       }
       .new {
         display: flex;
+        flex-wrap: wrap;
         gap: var(--space-xs);
       }
       .new button {
         flex: 1;
+        white-space: nowrap;
+      }
+      .stairs {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      .stairs p {
+        flex: 1;
+      }
+      .stairs label {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+      }
+      .stairs input {
+        width: 4rem;
       }
       .make {
         margin: var(--space-xs) 0 0;
@@ -400,6 +450,20 @@ export class ObjectPanel {
   protected readonly start = signal<ObjectDraft | null>(null);
   /** The form for placing a new object is open; the side panel folds a pinned Dice away below it. */
   readonly adding = model(false);
+
+  /** An object's name in the list: for the GM stairs' with where they go, as those made on the map are all "Stairs". */
+  protected label(object: MapObject): string {
+    return this.readOnly() ? (object.name ?? '') : stairsName(object);
+  }
+
+  protected readonly maxTag = MAX_STAIRS_TAG;
+
+  /** The tag for the next stairs; a cleared field gets the next free letter back. */
+  protected setTag(event: Event): void {
+    const field = event.target as HTMLInputElement;
+    this.actions.setNextStairsTag(field.value);
+    field.value = this.actions.nextStairsTag();
+  }
 
   protected onImport(files: File[]): void {
     const [file] = files;

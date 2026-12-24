@@ -7,11 +7,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.ObjectFrame;
+import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -74,6 +77,10 @@ public class UndoStash {
         final List<Handout> handouts = new CopyOnWriteArrayList<>();
         /** Clocks, which are on no map either. */
         final List<se.eris.rrpg.remoterpg.domain.Clock> clocks = new CopyOnWriteArrayList<>();
+        /** The PC or NPC that took stairs; null for anything else. */
+        volatile @Nullable StairsTaken stairsTaken;
+        /** The ends of stairs the GM made; empty for a deletion. */
+        final List<StairsMade> stairsMade = new CopyOnWriteArrayList<>();
         /** The map's picture as it was before the GM replaced or removed it; null when it was not changed. */
         volatile @Nullable Picture picture;
 
@@ -90,7 +97,8 @@ public class UndoStash {
 
         /**
          * About how much memory it holds, in characters: the texts it keeps (drawings' points, notes, descriptions,
-         * imported sheets) and a fixed amount for each thing besides.
+         * imported sheets) and a fixed amount for each thing besides. Stairs taken count nothing: they are small, and
+         * have a limit of their own.
          */
         long size() {
             long size = 0;
@@ -120,8 +128,8 @@ public class UndoStash {
             if (kept != null) {
                 size += kept.size();
             }
-            return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
-                    + 50L * addedStrokes.size();
+            return size + 200L * stairsMade.size() + 300L * objects.size()
+                    + 100L * walls.size() + 50L * addedWalls.size() + 50L * addedStrokes.size();
         }
 
         private static long length(@Nullable String text) {
@@ -132,7 +140,13 @@ public class UndoStash {
         boolean isEmpty() {
             return tokens.isEmpty() && sheets.isEmpty() && objects.isEmpty() && floors.isEmpty() && notes.isEmpty()
                     && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty()
-                    && handouts.isEmpty() && clocks.isEmpty() && picture == null;
+                    && handouts.isEmpty() && clocks.isEmpty() && stairsTaken == null
+                    && stairsMade.isEmpty() && picture == null;
+        }
+
+        /** Whether it is undone on its own, so that nothing more is kept under its undo id. */
+        boolean isAlone() {
+            return picture != null || stairsTaken != null || !stairsMade.isEmpty();
         }
 
         /** Whether putting it back can change what the PCs see: PCs, lights, walls and such objects. */
@@ -141,6 +155,19 @@ public class UndoStash {
                     || !walls.isEmpty() || !addedWalls.isEmpty()
                     || objects.stream().anyMatch(MapObject::affectsVision);
         }
+    }
+
+    /**
+     * A token that took stairs: which, to which other end, where the two lay, where it stood and where it arrived.
+     *
+     * @param endRevealed whether the other end was shown to the players then
+     */
+    record StairsTaken(UUID tokenId, UUID stairsId, ObjectFrame stairsAt, StairsWay way, UUID endId, ObjectFrame endAt,
+                       boolean endRevealed, BoardPoint from, BoardPoint to) {
+    }
+
+    /** An end of stairs the GM made: the way and tag the object got, and whether it was made for them. */
+    record StairsMade(UUID objectId, StairsWay goes, String tag, boolean isNew) {
     }
 
     /**
@@ -219,6 +246,8 @@ public class UndoStash {
         }
     }
 
+    /** How many stairs moves are kept for a participant: anybody with a PC makes them, and each takes up a place. */
+    static final int MAX_STAIRS_TAKEN = 10;
     static final long MAX_SESSION_SIZE = 5_000_000;
     static final long MAX_TOTAL_SIZE = 50_000_000;
 
@@ -268,13 +297,51 @@ public class UndoStash {
      */
     synchronized void keepPicture(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                   Picture picture) {
-        if (undoId != null && byUndoId.containsKey(undoId)) {
-            throw Errors.badRequest("That undo id is in use");
+        keepAlone(undoId, actor, sessionId, mapId, kept -> kept.picture = picture);
+    }
+
+    /**
+     * Keeps that a token took stairs, for the actor to take it back. An undo id already in use is refused:
+     * each move is undone on its own. Only the actor's latest {@value #MAX_STAIRS_TAKEN} are kept, beside what the
+     * campaign's participants deleted, which going up and down never pushes out.
+     */
+    synchronized void keepStairsTaken(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                      StairsTaken taken) {
+        requireUnused(undoId);
+        if (undoId == null) {
+            return;
         }
+        Deleted kept = new Deleted(sessionId, mapId, actor.participantId(), clock.instant());
+        kept.stairsTaken = taken;
+        byUndoId.put(undoId, kept);
+        byUndoId.entrySet().stream()
+                .filter(e -> e.getValue().stairsTaken != null && e.getValue().sessionId.equals(sessionId)
+                        && e.getValue().actorId.equals(actor.participantId()))
+                .sorted(Comparator.comparing((Map.Entry<UUID, Deleted> e) -> e.getValue().at).reversed())
+                .skip(MAX_STAIRS_TAKEN).map(Map.Entry::getKey).toList().forEach(byUndoId::remove);
+    }
+
+    /** Keeps the stairs the GM made, to take away again. An undo id already in use is refused. */
+    synchronized void keepStairsMade(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                     List<StairsMade> made) {
+        keepAlone(undoId, actor, sessionId, mapId, kept -> kept.stairsMade.addAll(made));
+    }
+
+    /** Keeps what is undone on its own (see {@link Deleted#isAlone}) under an undo id that nothing has. */
+    private void keepAlone(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                           Consumer<Deleted> add) {
+        requireUnused(undoId);
         Deleted kept = entry(undoId, sessionId, mapId, actor.participantId());
         if (kept != null) {
-            kept.picture = picture;
+            add.accept(kept);
             trim(kept);
+        }
+    }
+
+    /** Refuses an undo id that something is kept under already. */
+    synchronized void requireUnused(@Nullable UUID undoId) {
+        if (undoId != null && byUndoId.containsKey(undoId)) {
+            throw Errors.badRequest("That undo id is in use");
         }
     }
 
@@ -295,7 +362,7 @@ public class UndoStash {
     /**
      * Where to keep what a deletion with {@code undoId} deletes: the entry already kept under it (a further deletion
      * of the same undo, by the same participant on the same map), or a new one; null without an undo id, when nothing
-     * is kept. An undo id already used for something else, or for a map picture's change, is refused.
+     * is kept. An undo id already used for something else, or for what is undone on its own, is refused.
      */
     synchronized @Nullable Deleted entry(@Nullable UUID undoId, UUID sessionId, UUID mapId, UUID actorId) {
         if (undoId == null) {
@@ -303,9 +370,8 @@ public class UndoStash {
         }
         Deleted existing = byUndoId.get(undoId);
         if (existing != null) {
-            // A map picture's change is undone on its own (see keepPicture)
             if (!existing.sessionId.equals(sessionId) || !Objects.equals(existing.mapId, mapId)
-                    || !existing.actorId.equals(actorId) || existing.picture != null) {
+                    || !existing.actorId.equals(actorId) || existing.isAlone()) {
                 throw Errors.badRequest("That undo id is in use");
             }
             existing.at = clock.instant();
@@ -449,7 +515,7 @@ public class UndoStash {
             sizes.put(e.getKey(), size);
             perSession.merge(deleted.sessionId, size, Long::sum);
             total += size;
-            if (deleted != current) {
+            if (deleted != current && deleted.stairsTaken == null) {
                 mayGo.computeIfAbsent(deleted.sessionId, _ -> new ArrayDeque<>()).add(e);
             }
         }
@@ -487,10 +553,10 @@ public class UndoStash {
         return size;
     }
 
-    /** Keeps the campaign's newest {@link #maxPerSession}. */
+    /** Keeps the campaign's newest {@link #maxPerSession}, the stairs taken aside, which have a limit of their own. */
     private void dropOldest(UUID sessionId) {
         List<Map.Entry<UUID, Deleted>> ofSession = byUndoId.entrySet().stream()
-                .filter(e -> e.getValue().sessionId.equals(sessionId))
+                .filter(e -> e.getValue().sessionId.equals(sessionId) && e.getValue().stairsTaken == null)
                 .sorted(Comparator.comparing((Map.Entry<UUID, Deleted> e) -> e.getValue().at))
                 .toList();
         for (int i = 0; i < ofSession.size() - maxPerSession; i++) {

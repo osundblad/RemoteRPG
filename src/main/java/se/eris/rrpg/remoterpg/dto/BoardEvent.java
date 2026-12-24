@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -44,6 +45,8 @@ import java.util.UUID;
  * {@code signals} are who said they are away and whose hands are up, and {@code safetyCard} a safety card played or
  * got, which never says who played it. {@code lightsOut} are the lights tokens carried that burnt out as the in-game
  * time moved on, on any of the campaign's maps. {@code waypoints} are those of a player's drag of a token under way.
+ * {@code stairs} says that a token which moved took stairs. {@code takenTags} are the tags that stairs added to a map
+ * lost because two others there have them; only the GMs get those.
  */
 @Builder(toBuilder = true)
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -63,7 +66,10 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          SheetLayoutNode sheetPanelLayout, HandoutDto handout, UUID handoutId,
                          List<Resource> resources, List<Rest> rests, TableSignalsDto signals,
                          SafetyCardDto safetyCard, ClockDto clock, UUID clockId, List<LightOutDto> lightsOut,
-                         List<BoardPoint> waypoints, @JsonIgnore boolean playersKnew, @JsonIgnore boolean gmOnly,
+                         List<BoardPoint> waypoints,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) StairsTakenDto stairs,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) List<String> takenTags,
+                         @JsonIgnore boolean playersKnew, @JsonIgnore boolean gmOnly,
                          @JsonIgnore List<Private> privately) {
 
     /**
@@ -102,6 +108,12 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
      */
     public static @NonNull BoardEvent tokenPutDown(UUID mapId, TokenDto token, boolean playersKnew) {
         return of(EventType.TOKEN_MOVED, mapId).token(token).playersKnew(playersKnew).build();
+    }
+
+    /** The token took stairs: put down where it arrived, as {@link #tokenPutDown}. */
+    public static @NonNull BoardEvent stairsTaken(UUID mapId, TokenDto token, StairsTakenDto stairs,
+                                                  boolean playersKnew) {
+        return of(EventType.TOKEN_MOVED, mapId).token(token).stairs(stairs).playersKnew(playersKnew).build();
     }
 
     /**
@@ -275,6 +287,12 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static @NonNull BoardEvent objectAdded(UUID mapId, MapObjectDto object) {
         return of(EventType.OBJECT_ADDED, mapId).object(object).build();
+    }
+
+    /** The object was added; its stairs lost {@code takenTags} (empty: none), which two others on the map have. */
+    public static @NonNull BoardEvent objectAdded(UUID mapId, MapObjectDto object, List<String> takenTags) {
+        return of(EventType.OBJECT_ADDED, mapId).object(object).takenTags(takenTags.isEmpty() ? null : takenTags)
+                .build();
     }
 
     public static @NonNull BoardEvent objectMoved(UUID mapId, MapObjectDto object, boolean settled) {
