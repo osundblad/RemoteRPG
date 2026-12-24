@@ -8,35 +8,55 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.HomeRecapDto;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SafetyCardKind;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
+import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateShape;
+import se.eris.rrpg.remoterpg.dto.TimeMove;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.HomeRecapRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.HandoutCommands;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import javax.sql.DataSource;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,9 +65,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
- * What a board in play does all the time (moving tokens, drawing, notes, hit points) needs no database: the changes are
- * made in memory and written a while later, many at once. Nor does what only reads the play state (a measure, a ping,
- * an area template, a read of the board): its read-only transaction takes no connection from the pool.
+ * What a board in play does all the time (moving tokens, drawing, notes, hit points, turns, the game time) needs no
+ * database: the changes are made in memory and written a while later, all of a campaign at once, or with a change that
+ * is written as it commits (a new map). Nor does what only reads the play state (a measure, a ping, an area template,
+ * a read of the board): its read-only transaction takes no connection from the pool.
  */
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
@@ -69,6 +90,14 @@ class HotPathTests {
     @Autowired
     SafetyCards safetyCards;
     @Autowired
+    TurnTracker turns;
+    @Autowired
+    TimeKeeper time;
+    @Autowired
+    MapService maps;
+    @Autowired
+    GameSessionRepository campaigns;
+    @Autowired
     PlayState state;
     @Autowired
     DelayedWrites delayed;
@@ -78,6 +107,12 @@ class HotPathTests {
     CountedSql.Counter sql;
     @Autowired
     DataSource dataSource;
+    @Autowired
+    PlatformTransactionManager transactions;
+    @Autowired
+    HandoutCommands handouts;
+    @Autowired
+    HomeRecapRepository recaps;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -155,6 +190,15 @@ class HotPathTests {
                 lazy -> assertThat(lazy.getTargetDataSource()).isNotInstanceOf(HikariDataSource.class));
     }
 
+    /** Asking whether an idle connection still works is a part of the wait for one, so it is given up on sooner. */
+    @Test
+    void whetherAConnectionWorksIsToldWithinTheWaitForOne() throws SQLException {
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+
+        assertThat(pool.getConnectionTimeout()).isEqualTo(3000);
+        assertThat(pool.getValidationTimeout()).isEqualTo(1000);
+    }
+
     @Test
     void aMeasureWithTheRuler() {
         withoutTheDatabase(() -> assertThat(drawingCommands.measure(gm, sessionId, mapId,
@@ -189,6 +233,85 @@ class HotPathTests {
     @Test
     void aLookAtTheMapAsThePlayersSeeIt() {
         withoutTheDatabase(() -> assertThat(snapshots.previewMap(gm, sessionId, mapId, 35, 35)).isNotNull());
+    }
+
+    @Test
+    void theNextTurn_andATurnSetByHand() {
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+
+        withoutTheDatabase(() -> turns.nextTurn(gm, sessionId, mapId));
+        withoutTheDatabase(() -> turns.setTurn(gm, sessionId, mapId, new SetTurnCommand(7)));
+
+        assertThat(map().turn()).isEqualTo(7);
+        assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId))
+                .as("in the database, until it is written").isNotEqualTo(7);
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(7);
+    }
+
+    /** What the players may see is a setting, not play: a crash must not show them the map again. */
+    @Test
+    void aMapHiddenFromThePlayersIsWrittenAtOnce() {
+        maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
+
+        assertThat(map().revealed()).isFalse();
+        assertThat(jdbc.queryForObject("select revealed from game_map where id = ?", Boolean.class, mapId)).isFalse();
+    }
+
+    @Test
+    void theGameTimeMoved() {
+        time.update(gm, sessionId, GameTime.DEFAULT.withKept(true).withNow(60L)); // a setting: that it is kept
+
+        withoutTheDatabase(() -> time.move(gm, sessionId, new TimeMove(null, 3_600L)));
+
+        assertThat(board(snapshots, gm, sessionId).settings().time().now()).isEqualTo(3_600L);
+    }
+
+    @Test
+    void aNewMapIsWrittenAsItIsMade_withWhatWaitedOfTheCampaign() {
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(orc, 280, 70, null, true));
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turns.setTurn(gm, sessionId, mapId, new SetTurnCommand(3));
+        sql.clear();
+
+        maps.addMap(gm, sessionId, new AddMapCommand("Cellar"));
+
+        assertThat(sql.connections()).as("one transaction writes it all").isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from game_map where session_id = ?", Integer.class, sessionId))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("select x from token where id = ?", Double.class, orc)).isEqualTo(280);
+        assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(3);
+        assertThat(delayed.hasUnwritten(sessionId)).isFalse();
+    }
+
+    @Test
+    void whoReadsTheCampaignsInTheDatabaseGetsWhatWaitedOfThem() {
+        time.update(gm, sessionId, GameTime.DEFAULT.withKept(true).withNow(60L));
+        time.move(gm, sessionId, new TimeMove(null, 7_200L));
+        assertThat(delayed.hasUnwritten(sessionId)).isTrue();
+
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+            jdbc.queryForObject("select 1", Integer.class);
+            sql.clear(); // it has its connection
+            GameSession read = campaigns.findCommitted(List.of(sessionId)).get(sessionId);
+
+            assertThat(read.getTime().now()).isEqualTo(7_200L);
+            assertThat(sql.connections()).as("beside the reader's own").isZero();
+            assertThat(sql.statements()).singleElement().asString().startsWith("select");
+        });
+
+        assertThat(delayed.hasUnwritten(sessionId)).as("a reader writes nothing").isTrue();
+    }
+
+    @Test
+    void theRecapOfTheHomePageIsTheOneJustShown() {
+        UUID recap = handouts.add(gm, sessionId, new AddHandoutCommand(UUID.randomUUID(), "Recap",
+                Instant.now().minusSeconds(60), false)).handout().id();
+        handouts.update(gm, sessionId, new UpdateHandoutCommand(recap, "Recap", "We found the crypt.", "", null, true,
+                true, List.of()));
+
+        withoutTheDatabase(() -> assertThat(recaps.latestFor(sessionId, UUID.randomUUID(), false,
+                Instant.now().minusSeconds(3_600))).get().extracting(HomeRecapDto::id).isEqualTo(recap));
     }
 
     @Test

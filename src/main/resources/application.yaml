@@ -31,6 +31,9 @@ spring:
       # milliseconds. Short (Hikari's own is 30 s): a change to a campaign that needs the database holds the campaign's
       # turn while it waits (see CampaignOrder), and the campaign's play, which needs none, would wait behind it.
       connection-timeout: 3000
+      # How long the pool waits for the database to answer whether a connection that has been idle still works, before
+      # handing it out, in milliseconds. Shorter than the wait above (Hikari's own is 5 s), which it would outlast.
+      validation-timeout: 1000
       # More than one caller may have requests under way at once (rrpg.requests-in-flight, see RequestsInFlight), so
       # no one caller can take them all. A request holds one only while it reads or writes: a picture is sent a
       # piece at a time, each read in a transaction of its own. Postgres allows 100 unless told otherwise.
@@ -97,9 +100,10 @@ management:
 
 rrpg:
   store:
-    # How long changes of tokens, walls, objects, drawings, notes, sheets and fog wait in memory before they are
-    # written, many at once; a crash loses at most this much. A planned stop writes everything first.
-    flush-delay: 5s
+    # How long what play changes (tokens, walls, objects, drawings, notes, sheets, fog, turns, fights, the game time)
+    # waits in memory before it is written, all of a campaign at once; a crash loses at most this much. A planned stop
+    # writes everything first, and so does a change written at once (a new member or map, a setting), for its campaign.
+    flush-delay: 30s
     # How long a campaign nobody uses stays in memory, once everything of it is written.
     campaign-idle: 30m
   # The address people reach the server at (https://rpg.example.com), for links in messages from the server: the

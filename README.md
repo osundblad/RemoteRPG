@@ -223,11 +223,14 @@ The containers start again by themselves after a crash, and when Docker starts a
 is set to start when you log in), until you stop them with `down`. The app exits when it runs out of memory, so it
 is restarted rather than left running half broken.
 
-The app keeps the campaigns in play in memory: tokens moved, drawings, notes, sheets and fog reach the database a few
-seconds later (`RRPG_STORE_FLUSHDELAY`, 5 s), many changes at once. A planned stop (`down`, a deployment, `restore.sh`)
-writes everything first; a crash, or running out of memory, loses at most those seconds of play. What could not be
-written when the app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says
-where. Campaigns, maps, members and settings are written at once.
+The app keeps the campaigns in play in memory: what play changes (tokens moved, drawings, notes, sheets, fog, turns,
+fights, the game time) reaches the database up to half a minute later (`RRPG_STORE_FLUSHDELAY`, 30 s), all of a
+campaign at once, so the database has each campaign as it was at one moment. A planned stop (`down`, a deployment,
+`restore.sh`) writes everything first; a crash, or running out of memory, loses at most that half minute of play. What
+could not be written when the app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and
+the log says where. A new campaign, map or member, and a change to the settings of the campaign or a map (what the
+players may do, whether they see the map), are written at once, with what waited of the campaign. A game in play goes
+on while the database cannot be reached: its changes wait, and are written when it can be again.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -397,7 +400,7 @@ older ones the newest of each of the last 8 weeks. The nightly one is made at `B
 `BACKUP_TIME_ZONE` (UTC unless set, e.g. `Europe/Stockholm`); `BACKUP_KEEP_DAILY` and `BACKUP_KEEP_WEEKLY` change how
 many are kept. `docker compose logs backup` shows what it did.
 
-A backup has what the app had written by then: a game in play may be a few seconds ahead of it (see
+A backup has what the app had written by then: a game in play may be up to half a minute ahead of it (see
 `RRPG_STORE_FLUSHDELAY`).
 
 ### Restoring a backup
@@ -597,7 +600,7 @@ Environment variables used by the app:
 | `RRPG_MAXOPENBODY`                         | `16KB`                                       | Largest request body of the routes open to anybody (signing in, creating and joining a campaign) |
 | `RRPG_MAXBUFFERED`                         | `256MB`                                      | Request bodies held in memory at once by changes waiting for their campaign's turn; past it, 503 |
 | `RRPG_REQUESTSINFLIGHT`                    | `16`                                         | Requests one browser (or address without a session) has handled at once; more wait, then 429 |
-| `RRPG_STORE_FLUSHDELAY`                    | `5s`                                         | How long moves, drawings, notes, sheets and fog wait in memory before they are written; a crash loses at most this |
+| `RRPG_STORE_FLUSHDELAY`                    | `30s`                                        | How long what play changes (moves, drawings, notes, sheets, fog, turns, fights, the game time) waits in memory before it is written, all of a campaign at once; a crash loses at most this much |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |
 

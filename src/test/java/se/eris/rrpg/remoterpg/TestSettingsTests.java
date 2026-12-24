@@ -31,7 +31,7 @@ class TestSettingsTests {
 
     @Test
     void theDevProfileSetsItsOwnFlushDelay() throws IOException {
-        assertThat(settings("application-dev.yaml")).containsEntry("rrpg.store.flush-delay", "5s");
+        assertThat(settings("application-dev.yaml")).containsEntry("rrpg.store.flush-delay", "30s");
     }
 
     /** The settings of a YAML file on the classpath, by their full names. */

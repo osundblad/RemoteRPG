@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.Handout;
@@ -80,7 +81,7 @@ public final class Kinds {
     }
 
     public static final Kind<GameSession> GAME_SESSION = new Kind<>("campaign", GameSession.class,
-            RowTable.of("game_session", GameSessionRow.class, "id"), List.of(), Policy.IMMEDIATE, "id", "id",
+            RowTable.of("game_session", GameSessionRow.class, "id"), List.of(), Policy.STRUCTURE, "id", "id",
             GameSession::getId, GameSession::getId, GameSession::getId,
             s -> Stored.of(new GameSessionRow(s.getId(), s.getName(), s.getJoinCode(),
                     JsonColumn.RULES.write(s.getRules()), JsonColumn.LAYOUT.write(s.getSheetLayout()),
@@ -102,6 +103,14 @@ public final class Kinds {
                 s.setTrashedAt(row.trashedAt());
                 s.setTrashedByAdmin(row.trashedByAdmin());
                 return s;
+            },
+            // Play moves the time on; the rest of the game time is settings (whether the players see it, say)
+            row -> {
+                GameSessionRow s = (GameSessionRow) row;
+                GameTime time = JsonColumn.GAME_TIME.read(s.gameTime());
+                return List.of(new GameSessionRow(s.id(), s.name(), s.joinCode(), s.rules(), s.sheetLayout(),
+                        s.sheetPanelLayout(), s.createdAt(), s.ownerUserId(), null, s.trashedAt(), s.trashedByAdmin()),
+                        time == null ? GameTime.DEFAULT : time.withNow(null).withoutWaiting());
             });
 
     public static final Kind<Participant> PARTICIPANT = new Kind<>("participant", Participant.class,
@@ -123,8 +132,9 @@ public final class Kinds {
                 return p;
             });
 
+    /** A map, with its turn and its fight, which play changes: only they wait to be written. */
     public static final Kind<GameMap> GAME_MAP = new Kind<>("map", GameMap.class,
-            RowTable.of("game_map", GameMapRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id", "session_id",
+            RowTable.of("game_map", GameMapRow.class, "id"), List.of(), Policy.STRUCTURE, "session_id", "session_id",
             GameMap::getId, GameMap::getSessionId, GameMap::getSessionId,
             m -> Stored.of(new GameMapRow(m.getId(), m.getSessionId(), m.getName(), m.getMapImageId(),
                     m.getWorldWidth(), m.getWorldHeight(), m.getOriginX(), m.getOriginY(), m.getTurn(),
@@ -148,6 +158,11 @@ public final class Kinds {
                 m.setCreatedAt(row.createdAt());
                 m.setCombat(JsonColumn.COMBAT.read(row.combat()));
                 return m;
+            },
+            row -> {
+                GameMapRow m = (GameMapRow) row;
+                return new GameMapRow(m.id(), m.sessionId(), m.name(), m.mapImageId(), m.worldWidth(), m.worldHeight(),
+                        m.originX(), m.originY(), 0, m.revealed(), m.sortOrder(), m.rules(), m.createdAt(), null);
             });
 
     public static final Kind<CampaignState> CAMPAIGN_STATE = new Kind<>("state", CampaignState.class,

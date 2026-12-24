@@ -1,6 +1,12 @@
 package se.eris.rrpg.remoterpg.store;
 
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
+import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.MapRules;
@@ -14,8 +20,13 @@ import se.eris.rrpg.remoterpg.store.Rows.GameMapRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationTableRow;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The boxes of hit locations and the placement areas of maps are kept in four columns each, all null for none. */
@@ -122,5 +133,88 @@ class KindsTests {
         assertThat(read.getTokenSnap()).isEqualTo(TokenSnap.HALF);
         assertThat(Kinds.GAME_MAP.toStored().apply(read).row()).extracting(r -> ((GameMapRow) r).rules()).asString()
                 .contains("\"tokenSnap\":\"HALF\"");
+    }
+
+    @Test
+    void ofACampaignOnlyTheTimeThatMovesWaits() {
+        GameSession session = new GameSession("Campaign", "JOIN1");
+        session.setTime(session.getTime().withKept(true).withNow(60L));
+        Stored before = Kinds.GAME_SESSION.toStored().apply(session);
+        session.setTime(session.getTime().withNow(3_600L).withWaiting(UUID.randomUUID(), 60));
+        Stored played = Kinds.GAME_SESSION.toStored().apply(session);
+
+        assertThat(Kinds.GAME_SESSION.atOnce(null, before)).as("made").isTrue();
+        assertThat(Kinds.GAME_SESSION.atOnce(before, null)).as("deleted").isTrue();
+        assertThat(Kinds.GAME_SESSION.atOnce(before, played)).as("the time moved").isFalse();
+    }
+
+    /** What decides who may do or see what is not lost by a crash, nor is what the database checks or finds rows by. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"name", "joinCode", "owner", "trash", "players may draw", "players frozen",
+            "players see the time", "time kept", "sheet layout"})
+    void anythingElseOfACampaignIsWrittenAtOnce(String changed) {
+        GameSession session = new GameSession("Campaign", "JOIN1");
+        Stored before = Kinds.GAME_SESSION.toStored().apply(session);
+        switch (changed) {
+            case "name" -> session.setName("Renamed");
+            case "joinCode" -> session.setJoinCode("JOIN2");
+            case "owner" -> session.setOwnerUserId(UUID.randomUUID());
+            case "trash" -> session.setTrashedAt(Instant.parse("2026-12-24T10:00:00Z"));
+            case "players may draw" -> session.setRules(session.getRules().withPlayersDraw(false));
+            case "players frozen" -> session.setRules(session.getRules().withPlayersFrozen(true));
+            case "players see the time" -> session.setTime(session.getTime().withPlayersSee(false));
+            case "time kept" -> session.setTime(session.getTime().withKept(true));
+            default -> session.setSheetLayout(SheetLayoutNode.part("hp", "hp"));
+        }
+
+        assertThat(Kinds.GAME_SESSION.atOnce(before, Kinds.GAME_SESSION.toStored().apply(session))).isTrue();
+    }
+
+    @Test
+    void ofAMapOnlyTheTurnAndTheFightWait() {
+        GameMap map = new GameMap(campaign, "Map", 0, true);
+        Stored before = Kinds.GAME_MAP.toStored().apply(map);
+        map.setTurn(7);
+        map.setCombat(new Combat());
+        Stored played = Kinds.GAME_MAP.toStored().apply(map);
+
+        assertThat(Kinds.GAME_MAP.atOnce(null, before)).isTrue();
+        assertThat(Kinds.GAME_MAP.atOnce(before, null)).isTrue();
+        assertThat(Kinds.GAME_MAP.atOnce(before, played)).isFalse();
+        for (Consumer<GameMap> setting : List.<Consumer<GameMap>>of(m -> m.setRevealed(false),
+                m -> m.setFogEnabled(true), m -> m.setName("Renamed"), m -> m.setStateTurnsGmOnly(false))) {
+            GameMap changed = Kinds.GAME_MAP.toEntity().apply(played);
+            setting.accept(changed);
+            assertThat(Kinds.GAME_MAP.atOnce(played, Kinds.GAME_MAP.toStored().apply(changed))).isTrue();
+        }
+    }
+
+    @Test
+    void membersAndSettingsAreAlwaysWrittenAtOnce_andWhatIsOnAMapAlwaysLater() {
+        Stored any = Kinds.GAME_MAP.toStored().apply(new GameMap(campaign, "Map", 0, true));
+
+        assertThat(List.of(Kinds.PARTICIPANT, Kinds.CAMPAIGN_STATE, Kinds.CAMPAIGN_SKILL, Kinds.CAMPAIGN_STAT,
+                Kinds.CAMPAIGN_GEAR, Kinds.CAMPAIGN_CREATURE, Kinds.HIT_LOCATION_TABLE, Kinds.HIT_LOCATION))
+                .allMatch(kind -> kind.atOnce(any, any));
+        assertThat(Kinds.ALL).filteredOn(kind -> !kind.atOnce(null, any) && !kind.atOnce(any, null))
+                .extracting(Kind::policy).isNotEmpty().containsOnly(Kind.Policy.DELAYED);
+        assertThat(Kinds.ALL).filteredOn(kind -> kind.policy() == Kind.Policy.STRUCTURE)
+                .containsExactly(Kinds.GAME_SESSION, Kinds.GAME_MAP);
+    }
+
+    @Test
+    void aKindWrittenPartlyAtOnce_andNoOther_tellsWhatOfItMayWait() {
+        assertThatThrownBy(() -> walls(Kind.Policy.DELAYED, row -> row))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("STRUCTURE");
+        assertThatThrownBy(() -> walls(Kind.Policy.STRUCTURE, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("STRUCTURE");
+        assertThat(walls(Kind.Policy.STRUCTURE, row -> row).settled()).isNotNull();
+    }
+
+    private static Kind<Wall> walls(Kind.Policy policy, Function<Record, Object> settled) {
+        Kind<Wall> walls = Kinds.WALL;
+        return new Kind<>("wall", Wall.class, walls.table(), List.of(), policy, walls.campaignColumn(),
+                walls.groupColumn(), walls.idOf(), walls.scopeOf(), walls.groupOf(), walls.toStored(),
+                walls.toEntity(), settled);
     }
 }

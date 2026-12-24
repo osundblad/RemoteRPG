@@ -161,18 +161,42 @@ public class PlayState {
     }
 
     /**
-     * Things of a kind written at once (campaigns, participants, maps) straight from the database, for questions about
-     * all campaigns: {@code condition} is SQL on the kind's table as {@code t}. What the transaction under way changed
-     * is not in them yet.
+     * Things of a kind the database always has (campaigns, participants, maps: a new one is written as it commits)
+     * straight from the database, for questions about all campaigns: {@code condition} is SQL on the kind's table as
+     * {@code t}. What of them waits to be written (a campaign's game time, a map's turn) is taken from memory, so they
+     * are as committed; nothing is written for it, as a reader may hold a connection already and there may be many.
+     * What the transaction under way changed is not in them yet.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public <E> List<E> fromDatabase(Kind<E> kind, String condition, Object... args) {
-        if (kind.policy() != Kind.Policy.IMMEDIATE) {
+        if (kind.policy() == Kind.Policy.DELAYED) {
             throw new IllegalArgumentException("The " + kind + " is written later: the database may not have it yet");
         }
         RowTable table = kind.table();
         return jdbc.query("select " + table.selectList("t") + " from " + table.name() + " t where " + condition,
-                (rs, _) -> kind.toEntity().apply(Stored.of(table.read(rs))), args);
+                (rs, _) -> kind.toEntity().apply(asCommitted(kind, Stored.of(table.read(rs)))), args);
+    }
+
+    /** What the database gave, with what waits to be written of it when the campaign is in memory. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Stored asCommitted(Kind<?> kind, Stored read) {
+        if (kind.policy() != Kind.Policy.STRUCTURE) {
+            return read;
+        }
+        CampaignRows rows = store.ifLoaded((UUID) ((RowTable) kind.table()).value(read.row(), kind.campaignColumn()));
+        Stored now = rows == null ? null : rows.get(kind, kind.id(read));
+        // What does not wait is as the query found it: a commit since may have changed it
+        return now != null && kind.sameButForPlay(read, now) ? now : read;
+    }
+
+    /**
+     * The things of a kind of a campaign as committed when the campaign is in memory, whose changes may wait to be
+     * written; empty when it is not, and the database has them all. For a reader who would rather ask the database
+     * than have the whole campaign read into memory.
+     */
+    public <E> Optional<List<E>> ifInMemory(Kind<E> kind, UUID campaignId) {
+        CampaignRows rows = store.ifLoaded(campaignId);
+        return rows == null ? Optional.empty() : Optional.of(rows.all(kind).map(kind.toEntity()).toList());
     }
 
     /** Runs {@code work} once the transaction under way commits (at once without one). */

@@ -105,6 +105,15 @@ public class CampaignStore {
         }
     }
 
+    /**
+     * The campaign as last committed when it is in memory, without reading it or keeping it there longer; null
+     * otherwise, when the database has everything of it.
+     */
+    @Nullable CampaignRows ifLoaded(UUID campaignId) {
+        Entry entry = campaigns.get(campaignId);
+        return entry == null || !entry.ready.isDone() ? null : entry.rows;
+    }
+
     /** Whether the campaign is in memory now. */
     public boolean isLoaded(UUID campaignId) {
         Entry entry = campaigns.get(campaignId);
