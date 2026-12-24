@@ -814,7 +814,8 @@ The fight then heads the PC/NPC list in place of the turn bar:
   Shift+N) goes back one turn, also into the round before, and puts back what that turn changed: whose turn it was,
   the round, the states it counted down or ran out and the values dealt or rolled for a new round. A PC/NPC whose
   states or acted mark were changed since keeps them; when the fight itself was changed since (a row dragged, say),
-  or the server has restarted, Previous only goes back within the round.
+  or the server has restarted, Previous only goes back within the round. It goes back fifty turns at most, fewer in a
+  very large fight.
 - **The end of a round.** After the last turn the round is over, and **New round** (GM; by itself when the rules
   say so) starts the next one: the round counts on, the states that last turns count down and nobody has acted.
   Values decided every round are gathered again; else the order is as it was.

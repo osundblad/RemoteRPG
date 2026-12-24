@@ -36,6 +36,8 @@ public class FightLogRepository {
 
     /** The longest line kept; longer ones are cut (names are shorter than this). */
     static final int MAX_TEXT = 400;
+    /** The most fights read of a campaign, a hundred for each week of a year; the latest. */
+    public static final int MAX_FIGHTS = 5_000;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate own;
@@ -113,23 +115,34 @@ public class FightLogRepository {
         return lines;
     }
 
-    /** The campaign's fights that started since {@code since}, the earliest first; not those deleted. */
-    public List<Fight> fights(UUID sessionId, Instant since) {
+    /**
+     * The campaign's fights that started since {@code since}, and before {@code until} when there is one, the earliest
+     * first; not those deleted. Of more than {@link #MAX_FIGHTS}, the latest.
+     */
+    public List<Fight> fights(UUID sessionId, Instant since, @Nullable Instant until) {
         state.sendLogs(sessionId);
-        return jdbc.query("select f.id, f.map_id, f.started_at, f.ended_at, min(l.at), max(l.at) from fight f"
+        OffsetDateTime before = until == null ? null : time(until);
+        return jdbc.query("select f.id, f.map_id, f.started_at, f.ended_at, min(l.at), max(l.at)"
+                        + " from (select id, map_id, started_at, ended_at from fight"
+                        + " where session_id = ? and deleted_at is null and started_at >= ?"
+                        + " and (cast(? as timestamptz) is null or started_at < ?)"
+                        + " order by started_at desc limit " + MAX_FIGHTS + ") f"
                         + " left join fight_log_line l on l.fight_id = f.id and not l.gm_only"
-                        + " where f.session_id = ? and f.deleted_at is null and f.started_at >= ?"
-                        + " group by f.id order by f.started_at",
+                        + " group by f.id, f.map_id, f.started_at, f.ended_at order by f.started_at",
                 (rs, _) -> new Fight(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), instant(rs, 3),
-                        instant(rs, 4), instant(rs, 5), instant(rs, 6)), sessionId, time(since));
+                        instant(rs, 4), instant(rs, 5), instant(rs, 6)), sessionId, time(since), before, before);
     }
 
-    /** The lines of these fights, in the order written; of fights just read ({@link #fights}). */
-    public List<Line> lines(Collection<UUID> fightIds) {
+    /**
+     * The lines of these fights, in the order written: the first {@code max}, and without {@code all} not the GM's. Of
+     * fights just read ({@link #fights}), which has sent the lines that waited.
+     */
+    public List<Line> lines(Collection<UUID> fightIds, boolean all, int max) {
+        // seq + 0: by seq alone the database may walk every campaign's lines in order until it has enough of these
         return jdbc.query("select l.fight_id, l.at, l.round, l.text, l.gm_only from fight_log_line l"
-                        + " where l.fight_id = any (?) order by l.seq",
+                        + " where l.fight_id = any (?) and (? or not l.gm_only) order by l.seq + 0 limit ?",
                 (rs, _) -> new Line(rs.getObject(1, UUID.class), new CombatLogLine(instant(rs, 2), rs.getInt(3),
-                        rs.getString(4), rs.getBoolean(5))), (Object) fightIds.toArray(UUID[]::new));
+                        rs.getString(4), rs.getBoolean(5))), fightIds.toArray(UUID[]::new), all, max);
     }
 
     /**

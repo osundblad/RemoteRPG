@@ -74,6 +74,8 @@ public class SessionService {
     private final TokenApproaches approaches;
     /** The fights as the players last got them, forgotten with the campaign. */
     private final PlayersFights fights;
+    /** What is kept of the fights, forgotten with the campaign's maps. */
+    private final CombatTracker combats;
     /** What drags showed the players, forgotten with the campaign's maps. */
     private final ShownDrags shownDrags;
     private final PlayState state;
@@ -91,7 +93,9 @@ public class SessionService {
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
                           CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
-                          ShownDrags shownDrags, Users accounts, DiscordChannels discordChannels) {
+                          ShownDrags shownDrags, Users accounts, DiscordChannels discordChannels,
+                          CombatTracker combats) {
+        this.combats = combats;
         this.accounts = accounts;
         this.discordChannels = discordChannels;
         this.shownDrags = shownDrags;
@@ -245,6 +249,7 @@ public class SessionService {
             lights.forget(mapIds);
             approaches.forgetMaps(mapIds);
             fights.forget(mapIds);
+            combats.forgetMaps(mapIds);
             shownDrags.forget(mapIds);
             discordChannels.forget(sessionId);
         });

@@ -33,6 +33,7 @@ import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.PastSessionDto;
+import se.eris.rrpg.remoterpg.dto.PastSessionLogDto;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
@@ -47,6 +48,7 @@ import se.eris.rrpg.remoterpg.dto.TimeMove;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
+import se.eris.rrpg.remoterpg.repository.FightLogRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.HomeRecapRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -125,6 +127,8 @@ class HotPathTests {
     CampaignInitiative initiative;
     @Autowired
     PastSessions pastSessions;
+    @Autowired
+    FightLogRepository fightLogs;
     @Autowired
     PlayState state;
     @Autowired
@@ -461,6 +465,35 @@ class HotPathTests {
 
         assertThat(pastSessions.log(gm, sessionId, Instant.now().minusSeconds(3_600), Instant.now().plusSeconds(60))
                 .rolls()).extracting(RollDto::id).containsExactly(roll);
+    }
+
+    /** The fights of a map outlive it in the database: only the board's log of them goes with it. */
+    @Test
+    void theLinesThatWaitOfAFightAreKeptWhenItsMapIsDeleted() {
+        maps.addMap(gm, sessionId, new AddMapCommand("Cellar"));
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null))));
+        combats.next(gm, sessionId, mapId, new CombatEntryCommand(null));
+        assertThat(state.logsWait(sessionId)).isTrue();
+
+        maps.removeMap(gm, sessionId, mapId);
+
+        assertThat(pastSessions.log(gm, sessionId, Instant.now().minusSeconds(3_600), Instant.now().plusSeconds(60))
+                .fights()).singleElement().satisfies(fight -> assertThat(fight.lines())
+                .extracting(PastSessionLogDto.Line::text).startsWith("The fight starts", "Round 1")
+                .endsWith("Round 1 is over"));
+    }
+
+    @Test
+    void whoReadsTheFightsAloneGetsThoseThatWaitedWithTheirLines() {
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        map();
+        combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null))));
+
+        assertThat(fightLogs.fights(sessionId, Instant.now().minusSeconds(3_600), null)).singleElement()
+                .satisfies(fight -> assertThat(fightLogs.lines(List.of(fight.id()), true, 10)).isNotEmpty());
     }
 
     /** What is sent after the deletion would be there again. */
