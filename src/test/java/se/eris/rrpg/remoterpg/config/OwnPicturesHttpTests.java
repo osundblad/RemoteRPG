@@ -61,7 +61,7 @@ class OwnPicturesHttpTests {
         assertThat(sent.getStatus()).isEqualTo(200);
         // The file of that folder, not one of the same name elsewhere
         assertThat(sent.getContentAsString()).startsWith("<svg").contains("<title>" + title);
-        assertThat(sent.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=3600, public");
+        assertThat(sent.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=3600, private");
         assertThat(sent.getHeader(HttpHeaders.ETAG)).matches("\"[0-9a-f]{32}\"");
         // Nothing of Spring Security's "keep nothing", and no date to ask by
         assertThat(sent.getHeader(HttpHeaders.PRAGMA)).isNull();
@@ -95,7 +95,7 @@ class OwnPicturesHttpTests {
 
         assertThat(asked.getStatus()).isEqualTo(304);
         assertThat(asked.getContentAsByteArray()).isEmpty();
-        assertThat(asked.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=3600, public");
+        assertThat(asked.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=3600, private");
     }
 
     @Test

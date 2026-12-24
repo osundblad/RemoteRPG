@@ -97,8 +97,12 @@ class WebMvcConfig implements WebMvcConfigurer {
         }
     }
 
+    /**
+     * Kept by the browser that asked alone ({@code private}): an answer may carry that visitor's first CSRF cookie,
+     * which a cache shared between visitors must not hand on.
+     */
     private static void kept(ResourceHandlerRegistration files, ContentEtags etags) {
-        files.setCacheControl(CacheControl.maxAge(OWN_PICTURES_FRESH).cachePublic())
+        files.setCacheControl(CacheControl.maxAge(OWN_PICTURES_FRESH).cachePrivate())
                 .setUseLastModified(false)
                 .setEtagGenerator(etags::of);
     }
