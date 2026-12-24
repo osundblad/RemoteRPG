@@ -23,9 +23,14 @@ spring:
     username: ${DB_USER:}
     password: ${DB_PASSWORD:}
     hikari:
-      # Connections come with auto-commit off, so a transaction takes one only when it sends SQL: a move, a drawing or
-      # a change of hit points is kept in memory and written later (see rrpg.store), and needs none.
+      # Connections come with auto-commit off, and one is taken from the pool only when a statement is sent on it
+      # (see LazyConnections): a move, a drawing or a change of hit points is kept in memory and written later (see
+      # rrpg.store), and a measure, a ping or a read of the board reads what is in memory; none of them needs one.
       auto-commit: false
+      # How long a request waits for a connection when all are taken, or the database is away, before it fails, in
+      # milliseconds. Short (Hikari's own is 30 s): a change to a campaign that needs the database holds the campaign's
+      # turn while it waits (see CampaignOrder), and the campaign's play, which needs none, would wait behind it.
+      connection-timeout: 3000
       # More than one caller may have requests under way at once (rrpg.requests-in-flight, see RequestsInFlight), so
       # no one caller can take them all. A request holds one only while it reads or writes: a picture is sent a
       # piece at a time, each read in a transaction of its own. Postgres allows 100 unless told otherwise.

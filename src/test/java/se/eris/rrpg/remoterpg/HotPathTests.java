@@ -12,16 +12,22 @@ import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
+import se.eris.rrpg.remoterpg.dto.PingCommand;
+import se.eris.rrpg.remoterpg.dto.SafetyCardKind;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.TemplateCommand;
+import se.eris.rrpg.remoterpg.dto.TemplateShape;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
@@ -37,7 +43,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * What a board in play does all the time (moving tokens, drawing, notes, hit points) needs no database: the changes are
- * made in memory and written a while later, many at once.
+ * made in memory and written a while later, many at once. Nor does what only reads the play state (a measure, a ping,
+ * an area template, a read of the board): its read-only transaction takes no connection from the pool.
  */
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
@@ -56,6 +63,8 @@ class HotPathTests {
     NoteCommands noteCommands;
     @Autowired
     CharacterSheets sheets;
+    @Autowired
+    SafetyCards safetyCards;
     @Autowired
     PlayState state;
     @Autowired
@@ -132,6 +141,42 @@ class HotPathTests {
         withoutTheDatabase(() -> sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(null, 10)));
 
         assertThat(sheets.get(gm, sessionId, orc).total().current()).isEqualTo(10);
+    }
+
+    @Test
+    void aMeasureWithTheRuler() {
+        withoutTheDatabase(() -> assertThat(drawingCommands.measure(gm, sessionId, mapId,
+                new MeasureCommand(35.0, 35.0, 140.0, 70.0, false, true, null, null))).isNotNull());
+    }
+
+    @Test
+    void anAreaTemplate() {
+        withoutTheDatabase(() -> assertThat(drawingCommands.template(gm, sessionId, mapId,
+                new TemplateCommand(TemplateShape.CIRCLE, 70.0, 70.0, null, null, 140.0, 70.0, 2.0, false, true, null,
+                        null))).isNotNull());
+    }
+
+    @Test
+    void aPing() {
+        withoutTheDatabase(() -> assertThat(drawingCommands.ping(gm, sessionId, mapId, new PingCommand(70, 70, false)))
+                .isNotNull());
+    }
+
+    @Test
+    void aSafetyCard() {
+        withoutTheDatabase(() -> assertThat(safetyCards.play(gm, sessionId, SafetyCardKind.PAUSE)).isPresent());
+    }
+
+    @Test
+    void aReadOfTheBoard() {
+        map(); // the first read after a start reads the campaign's dice log
+
+        withoutTheDatabase(() -> assertThat(map().tokens()).extracting(TokenDto::id).containsExactly(orc));
+    }
+
+    @Test
+    void aLookAtTheMapAsThePlayersSeeIt() {
+        withoutTheDatabase(() -> assertThat(snapshots.previewMap(gm, sessionId, mapId, 35, 35)).isNotNull());
     }
 
     @Test

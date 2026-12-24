@@ -4,6 +4,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.test.context.DynamicPropertyRegistrar;
@@ -40,13 +41,26 @@ public class CountedSql {
 
     @Bean
     static BeanPostProcessor countingDataSource(ObjectProvider<Counter> counter) {
-        return new BeanPostProcessor() {
-            @Override
-            public Object postProcessAfterInitialization(Object bean, String name) {
-                return bean instanceof DataSource dataSource && !(bean instanceof Counted)
-                        ? counter.getObject().wrap(dataSource) : bean;
-            }
-        };
+        return new Counting(counter);
+    }
+
+    /**
+     * Counts around the pool itself, before the application puts its own data source around it, which takes a
+     * connection from the pool only when a statement is sent (see {@code LazyConnections}, whose order is the last):
+     * so a connection counted here is one really taken.
+     */
+    private record Counting(ObjectProvider<Counter> counter) implements BeanPostProcessor, Ordered {
+
+        @Override
+        public Object postProcessAfterInitialization(Object bean, String name) {
+            return bean instanceof DataSource dataSource && !(bean instanceof Counted)
+                    ? counter.getObject().wrap(dataSource) : bean;
+        }
+
+        @Override
+        public int getOrder() {
+            return 0;
+        }
     }
 
     /** A data source that counts. */
