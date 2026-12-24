@@ -10,14 +10,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GameTime;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
@@ -44,24 +50,31 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.GeneratorRolls;
+import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
+import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.PastSessions;
 import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
+import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -97,6 +110,16 @@ class HotPathTests {
     MapService maps;
     @Autowired
     GameSessionRepository campaigns;
+    @Autowired
+    WallCommands wallCommands;
+    @Autowired
+    GeneratorService generator;
+    @Autowired
+    ImageService images;
+    @Autowired
+    ObjectCommands objectCommands;
+    @Autowired
+    GeneratorRolls generatorRolls;
     @Autowired
     DiceRolls dice;
     @Autowired
@@ -337,6 +360,100 @@ class HotPathTests {
         assertThat(today.rolls()).isPositive();
         assertThat(today.fights()).isEqualTo(1);
         assertThat(delayed.hasUnwritten(sessionId)).isFalse();
+    }
+
+    @Test
+    void aNewDrawingNoteOrWallWithAnIdTheClientMade() {
+        // The first of a kind reads the kind's ids, once per start of the server.
+        drawingCommands.addStroke(gm, sessionId, mapId, stroke(UUID.randomUUID()));
+        noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Trap", 70, 70));
+        wallCommands.addWall(gm, sessionId, mapId, wall(UUID.randomUUID(), 0));
+        UUID note = UUID.randomUUID();
+
+        withoutTheDatabase(() -> drawingCommands.addStroke(gm, sessionId, mapId, stroke(UUID.randomUUID())));
+        withoutTheDatabase(() -> noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(note, "Pit", 140, 70)));
+        withoutTheDatabase(() -> wallCommands.addWall(gm, sessionId, mapId, wall(UUID.randomUUID(), 70)));
+
+        withoutTheDatabase(() -> assertThatThrownBy(() -> noteCommands.addNote(gm, sessionId, mapId,
+                new AddNoteCommand(note, "Again", 210, 70))).hasMessageContaining("Note already exists"));
+    }
+
+    @Test
+    void anIdTheClientMadeIsRefusedWhenAThingOfACampaignThatIsNotInMemoryHasIt() {
+        UUID theirs = UUID.randomUUID();
+        noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(theirs, "Secret door", 70, 70));
+        TestCampaign another = TestCampaign.create(sessions, snapshots, "Another board");
+        // The notes' ids are read now, the first campaign's among them, in memory still.
+        noteCommands.addNote(another.gm(), another.sessionId(), another.mapId(),
+                new AddNoteCommand(UUID.randomUUID(), "Mine", 1, 1));
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        StoreProbe.forget(state, sessionId);
+        assertThat(StoreProbe.loaded(state, sessionId)).isFalse();
+
+        assertThatThrownBy(() -> noteCommands.addNote(another.gm(), another.sessionId(), another.mapId(),
+                new AddNoteCommand(theirs, "Mine now", 1, 1))).hasMessageContaining("Note already exists");
+
+        assertThat(jdbc.queryForObject("select title from note where id = ?", String.class, theirs))
+                .isEqualTo("Secret door");
+    }
+
+    @Test
+    void theTablesAndFormsOfATablesProject_afterTheirFirstUse_untilTheProjectChanges() {
+        String owner = "tables@example.com";
+        UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Monsters", "", false)).id();
+        generator.upload(gm, owner, project, Map.of(
+                "color.json5", "{table: {name: 'color', entries: [{result: 'brown'}]}}".getBytes(
+                        StandardCharsets.UTF_8),
+                "rat.txt", "A $[color] rat".getBytes(StandardCharsets.UTF_8)), false);
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A brown rat");
+
+        withoutTheDatabase(() -> assertThat(generatorRolls.tablesOf(project)).hasSize(1));
+        withoutTheDatabase(() -> assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null))
+                .containsExactly("A brown rat"));
+
+        generator.saveForm(gm, owner, project, "rat.txt", new GeneratorFormRequest("rat.txt", "A big $[color] rat"));
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A big brown rat");
+        generator.upload(gm, owner, project, Map.of("color.json5",
+                "{table: {name: 'color', entries: [{result: 'gray'}]}}".getBytes(StandardCharsets.UTF_8)), true);
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A big gray rat");
+
+        generator.delete(gm, owner, project);
+        assertThatThrownBy(() -> generatorRolls.rollLinkedForm(project, "rat.txt", null))
+                .hasMessageContaining("No such project");
+        assertThatThrownBy(() -> generatorRolls.tablesOf(project)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** That a campaign has a picture is asked of the database once: the picture never changes while it is there. */
+    @Test
+    void aTokenAndAnObjectWithAPictureTheCampaignWasAskedForBefore_andThePicturesType() {
+        UUID picture = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
+        assertThat(images.contentType(gm, sessionId, picture)).isEqualTo("image/png");
+
+        withoutTheDatabase(() -> tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.NPC, "Guard", "", 0, 0, "#ff0000", null, picture)));
+        withoutTheDatabase(() -> objectCommands.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Table", picture, 0, 0, 0.5, 1.33, false, null, null)));
+        withoutTheDatabase(() -> assertThat(images.contentType(gm, sessionId, picture)).isEqualTo("image/png"));
+
+        // A picture that is none of the campaign's is asked about each time, and one deleted is gone at once.
+        assertThatThrownBy(() -> tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.NPC, "Guard", "", 0, 0, "#ff0000", null, UUID.randomUUID())))
+                .hasMessageContaining("Unknown image");
+        UUID unused = images.store(gm, sessionId, TestImages.png("Chair.png"), ImageType.OBJECT);
+        assertThat(images.contentType(gm, sessionId, unused)).isEqualTo("image/png");
+        images.delete(sessionId, unused);
+        assertThatThrownBy(() -> images.contentType(gm, sessionId, unused)).hasMessageContaining("Image not found");
+        assertThatThrownBy(() -> objectCommands.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Chair", unused, 0, 0, 0.5, 1.33, false, null, null)))
+                .hasMessageContaining("Unknown image");
+    }
+
+    private static AddStrokeCommand stroke(UUID id) {
+        return new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0), null, id);
+    }
+
+    private static AddWallCommand wall(UUID id, double y) {
+        return new AddWallCommand(0, y, 140, y, WallKind.WALL, null, id, null, null, null);
     }
 
     @Test

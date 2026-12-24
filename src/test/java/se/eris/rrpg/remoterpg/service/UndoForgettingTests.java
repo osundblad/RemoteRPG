@@ -102,7 +102,8 @@ class UndoForgettingTests {
                 mock(BackgroundDesignRepository.class), sessions, new HandoutRepository(play.state()),
                 mock(HandoutCommands.class), new CampaignCreatureRepository(play.state()));
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
-                play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class));
+                play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class),
+                new KnownPictures(images));
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
                 imageService, stash, room(), mock(FogService.class));
 

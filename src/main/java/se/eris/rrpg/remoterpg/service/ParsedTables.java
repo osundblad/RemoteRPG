@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.generator.TableJson;
@@ -14,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /** The tables of the projects rolled on lately, read and kept until a project changes (see {@link #models}). */
 final class ParsedTables {
@@ -21,36 +24,93 @@ final class ParsedTables {
     private final GeneratorTableRepository tables;
     /** Reads a stored table. */
     private final Function<GeneratorTable, TableJson> read;
+    private final TableProjectChanges changes;
 
-    ParsedTables(GeneratorTableRepository tables, Function<GeneratorTable, TableJson> read) {
+    ParsedTables(GeneratorTableRepository tables, Function<GeneratorTable, TableJson> read,
+                 TableProjectChanges changes) {
         this.tables = tables;
         this.read = read;
+        this.changes = changes;
     }
 
     /**
+     * The project's tables as kept read, when nothing of the project changed since ({@link TableProjectChanges}):
+     * without asking the database for the project. Null when they are not kept, or no longer current.
+     */
+    @Nullable List<Table> kept(UUID projectId) {
+        Parsed kept;
+        synchronized (parsed) {
+            kept = parsed.get(projectId);
+        }
+        return kept != null && kept.changes() == changes.of(projectId) ? kept.models() : null;
+    }
+
+    /**
+     * A form of the project as kept read, when nothing of the project changed since; else read with {@code read}
+     * (which throws when there is none) and kept, for the {@value #KEPT_FORMS} forms filled in last.
+     */
+    GeneratorForm form(UUID projectId, String name, Supplier<GeneratorForm> read) {
+        FormKey key = new FormKey(projectId, name);
+        long count = changes.of(projectId);
+        KeptForm kept;
+        synchronized (forms) {
+            kept = forms.get(key);
+        }
+        if (kept != null && kept.changes() == count) {
+            return kept.form();
+        }
+        GeneratorForm form = read.get();
+        synchronized (forms) {
+            forms.put(key, new KeptForm(count, form));
+        }
+        return form;
+    }
+
+    private record FormKey(UUID projectId, String name) {
+    }
+
+    /** A form as read when its project had been changed {@code changes} times. */
+    private record KeptForm(long changes, GeneratorForm form) {
+    }
+
+    static final int KEPT_FORMS = 200;
+    private final Map<FormKey, KeptForm> forms = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<FormKey, KeptForm> eldest) {
+            return size() > KEPT_FORMS;
+        }
+    };
+
+    /**
      * The project's tables, ready to roll on. Reading them is costly for a large project, so what was read is kept
-     * until the project changes (every change to its tables marks it, see {@code GeneratorService.touch}), for the
+     * until the project changes (every change to its tables marks it and is counted, see
+     * {@code GeneratorService.touch}), for the
      * {@value #PARSED_PROJECTS} projects rolled on last. The tables do not change once read, so rolls share them.
      */
     List<Table> models(GeneratorProject project) {
+        // Before the tables are read: a change that commits meanwhile makes what is read here not current.
+        long count = changes.of(project.getId());
         Parsed kept;
         synchronized (parsed) {
             kept = parsed.get(project.getId());
         }
-        if (kept != null && kept.updatedAt().equals(project.getUpdatedAt())) {
+        if (kept != null && kept.changes() == count && kept.updatedAt().equals(project.getUpdatedAt())) {
             return kept.models();
         }
         Read read = parse(project.getId());
         if (read.characters() <= MAX_PARSED_CHARS) {
             synchronized (parsed) {
-                parsed.put(project.getId(), new Parsed(project.getUpdatedAt(), read.models()));
+                parsed.put(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models()));
             }
         }
         return read.models();
     }
 
-    /** The tables of a project as read when it was last changed at {@code updatedAt}. */
-    private record Parsed(Instant updatedAt, List<Table> models) {
+    /**
+     * The tables of a project as read when it had been changed {@code changes} times and was last changed at
+     * {@code updatedAt}.
+     */
+    private record Parsed(long changes, Instant updatedAt, List<Table> models) {
     }
 
     static final int PARSED_PROJECTS = 50;

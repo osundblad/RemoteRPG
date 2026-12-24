@@ -78,6 +78,7 @@ public class SessionService {
     private final ShownDrags shownDrags;
     private final PlayState state;
     private final DiscordChannels discordChannels;
+    private final KnownPictures pictures;
     private final CalendarFeedRepository calendarFeeds;
     private final AppUserRepository users;
     /** The campaign's game master is one of its members, named and shown as they are. */
@@ -90,7 +91,8 @@ public class SessionService {
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
                           CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
-                          ShownDrags shownDrags, DiscordChannels discordChannels) {
+                          ShownDrags shownDrags, DiscordChannels discordChannels, KnownPictures pictures) {
+        this.pictures = pictures;
         this.discordChannels = discordChannels;
         this.shownDrags = shownDrags;
         this.approaches = approaches;
@@ -243,6 +245,7 @@ public class SessionService {
             fights.forget(mapIds);
             shownDrags.forget(mapIds);
             discordChannels.forget(sessionId);
+            pictures.deleted(sessionId);
         });
         return inIt;
     }

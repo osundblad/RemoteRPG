@@ -12,7 +12,6 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
-import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -28,14 +27,14 @@ public class BoardAccess {
     private final ParticipantRepository participants;
     private final GameSessionRepository sessions;
     private final GameMapRepository maps;
-    private final StoredImageRepository images;
+    private final KnownPictures pictures;
 
     public BoardAccess(ParticipantRepository participants, GameSessionRepository sessions, GameMapRepository maps,
-                       StoredImageRepository images) {
+                       KnownPictures pictures) {
         this.participants = participants;
         this.sessions = sessions;
         this.maps = maps;
-        this.images = images;
+        this.pictures = pictures;
     }
 
     /**
@@ -118,14 +117,17 @@ public class BoardAccess {
 
     /** Refuses an image id that is none (null) or not one of the campaign's images. */
     void requireImage(UUID sessionId, UUID imageId) {
-        if (!hasImage(sessionId, imageId)) {
+        if (!pictures.has(sessionId, imageId)) {
             throw Errors.badRequest("Unknown image");
         }
     }
 
-    /** Whether the image id is one of the campaign's images (none, null, is not). */
+    /**
+     * Whether the image id is one of the campaign's images (none, null, is not), as the database has it now: for an
+     * undo, which puts a picture back only when it is still there, however it went.
+     */
     boolean hasImage(UUID sessionId, @Nullable UUID imageId) {
-        return imageId != null && images.existsByIdAndSessionId(imageId, sessionId);
+        return pictures.stored(sessionId, imageId);
     }
 
     /**

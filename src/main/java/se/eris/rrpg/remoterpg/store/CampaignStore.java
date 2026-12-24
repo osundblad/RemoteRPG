@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -48,6 +49,10 @@ public class CampaignStore {
      * fog is known by its map's (see {@link Kinds#idKind}).
      */
     private final Map<Kind<?>, ConcurrentMap<UUID, UUID>> index = new HashMap<>();
+    /** The ids of all campaigns' things, in memory or not: says without the database that an id is nobody's. */
+    private final KnownIds ids;
+    /** The set of {@link #ids} for the characters (tokens' and sheets' character ids). */
+    private static final String CHARACTERS = "character";
     /** How many times a campaign was read from the database, for tests. */
     private final AtomicLong loads = new AtomicLong();
 
@@ -59,6 +64,7 @@ public class CampaignStore {
     CampaignStore(CampaignLoader loader, JdbcTemplate jdbc, LongSupplier clock) {
         this.loader = loader;
         this.jdbc = jdbc;
+        this.ids = new KnownIds(jdbc);
         this.clock = clock;
         Kinds.ALL.stream().filter(kind -> Kinds.idKind(kind) == kind)
                 .forEach(kind -> index.put(kind, new ConcurrentHashMap<>()));
@@ -119,6 +125,8 @@ public class CampaignStore {
     /**
      * The campaign a thing belongs to: from memory for the campaigns there, else from the database (where a campaign
      * not in memory has everything written); null when there is no such thing. For the fog, {@code id} is its map's.
+     * The database is asked only about an id that may be somebody's ({@link KnownIds}): not about one a client made
+     * for a new thing, nor about a thing deleted lately.
      */
     public @Nullable UUID campaignOf(Kind<?> kind, @Nullable UUID id) {
         if (id == null) {
@@ -129,9 +137,20 @@ public class CampaignStore {
         if (known != null) {
             return known;
         }
-        String column = owner.campaignColumn();
-        List<UUID> found = jdbc.queryForList("select " + column + " from " + owner.table().name() + " where "
-                + owner.table().keys().getFirst() + " = ?", UUID.class, id);
+        String table = owner.table().name();
+        String key = owner.table().keys().getFirst();
+        ConcurrentMap<UUID, UUID> inMemory = index.get(owner);
+        if (!ids.mayExist(owner.name(), id, "select count(*) from " + table, "select " + key + " from " + table,
+                inMemory::keySet)) {
+            return null;
+        }
+        // Once more: a thing made while the kind's ids were read is in memory by now.
+        known = inMemory.get(id);
+        if (known != null) {
+            return known;
+        }
+        List<UUID> found = jdbc.queryForList("select " + owner.campaignColumn() + " from " + table + " where "
+                + key + " = ?", UUID.class, id);
         return found.isEmpty() ? null : found.getFirst();
     }
 
@@ -152,6 +171,11 @@ public class CampaignStore {
             if (rows != null && rows.hasCharacter(characterId)) {
                 return rows.campaignId();
             }
+        }
+        if (!ids.mayExist(CHARACTERS, characterId, "select (select count(*) from token)"
+                + " + (select count(*) from character_sheet)", "select character_id from token union all"
+                + " select character_id from character_sheet", this::charactersInMemory)) {
+            return null;
         }
         List<UUID> found = jdbc.queryForList("select session_id from token where character_id = ? union "
                 + "select session_id from character_sheet where character_id = ? limit 1", UUID.class, characterId,
@@ -182,10 +206,34 @@ public class CampaignStore {
             }
             if (change.now() == null) {
                 kindIndex.remove(change.id(), campaignId);
+                ids.removed(change.kind().name(), change.id());
             } else {
                 kindIndex.put(change.id(), campaignId);
+                ids.added(change.kind().name(), change.id());
+                character(change.kind(), change.now()).ifPresent(character -> ids.added(CHARACTERS, character));
             }
         }
+    }
+
+    /** The character a token or a sheet is of; none for another kind of thing. */
+    private static Optional<UUID> character(Kind<?> kind, Stored thing) {
+        return switch (thing.row()) {
+            case Rows.TokenRow token when kind == Kinds.TOKEN -> Optional.ofNullable(token.characterId());
+            case Rows.CharacterSheetRow sheet when kind == Kinds.CHARACTER_SHEET -> Optional.of(sheet.characterId());
+            default -> Optional.empty();
+        };
+    }
+
+    /** The characters of the campaigns in memory. */
+    private List<UUID> charactersInMemory() {
+        List<UUID> characters = new ArrayList<>(index.get(Kinds.CHARACTER_SHEET).keySet());
+        for (Entry entry : campaigns.values()) {
+            CampaignRows rows = entry.rows;
+            if (rows != null) {
+                rows.all(Kinds.TOKEN).forEach(token -> character(Kinds.TOKEN, token).ifPresent(characters::add));
+            }
+        }
+        return characters;
     }
 
     /**

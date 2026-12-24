@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -29,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -48,8 +50,9 @@ class ImageResponsesTests {
     private final PicturePieces pieces = mock(PicturePieces.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
     private final AtomicLong now = new AtomicLong();
+    private final WholePictures kept = new WholePictures(1024, now::get);
     private final ImageResponses responses = new ImageResponses(thumbnails, pieces, request, DataSize.ofKilobytes(2),
-            Duration.ofSeconds(30), now::get);
+            Duration.ofSeconds(30), now::get, kept);
     @SuppressWarnings("unchecked")
     private final Supplier<byte[]> whole = mock(Supplier.class);
 
@@ -107,6 +110,45 @@ class ImageResponsesTests {
         HttpHeaders headers = responses.ofCampaign(campaign, id, "image/png", whole, null).getHeaders();
 
         assertThat(headers.getConnection()).isEqualTo(ends ? List.of("close") : List.of());
+    }
+
+    /** The players of a campaign fetch the same pictures: the database is read for the first of them only. */
+    @Test
+    void aCampaignsPictureSentWholeIsServedFromMemoryTheNextTime_alsoItsHeadersAlone() throws IOException {
+        served(responses.ofCampaign(campaign, id, "image/png", whole, null), ORIGINAL, MediaType.IMAGE_PNG);
+        clearInvocations(pieces);
+
+        served(responses.ofCampaign(campaign, id, "image/png", whole, null), ORIGINAL, MediaType.IMAGE_PNG);
+        request.setMethod("HEAD");
+        headersOnly(responses.ofCampaign(campaign, id, "image/png", whole, null), ORIGINAL.length,
+                MediaType.IMAGE_PNG);
+
+        verifyNoInteractions(pieces, whole);
+    }
+
+    /** A campaign's picture never changes while it is there, so a browser that kept it needs no bytes. */
+    @Test
+    void aCampaignsPictureHasATag_andABrowserThatKeepsItIsToldSoWithoutReadingThePicture() {
+        when(thumbnails.of(id, whole, 64)).thenReturn(new Thumbnails.Thumbnail("image/jpeg", SMALL));
+        String tag = responses.ofCampaign(campaign, id, "image/png", whole, null).getHeaders().getETag();
+        String small = responses.ofCampaign(campaign, id, "image/png", whole, 64).getHeaders().getETag();
+        assertThat(tag).isEqualTo("\"" + ImageResponses.TAG_VERSION + "-" + id + "\"");
+        assertThat(small).isEqualTo("\"" + ImageResponses.TAG_VERSION + "-" + id + "-64\"");
+        assertThat(responses.ofLibrary(id, "image/gif", whole, null).getHeaders().getETag()).isNull();
+        clearInvocations(pieces, thumbnails);
+
+        request.addHeader(HttpHeaders.IF_NONE_MATCH, "\"another\", W/" + tag);
+        ResponseEntity<InputStreamResource> same = responses.ofCampaign(campaign, id, "image/png", whole, null);
+
+        assertThat(same.getStatusCode()).isEqualTo(HttpStatus.NOT_MODIFIED);
+        assertThat(same.getBody()).isNull();
+        assertThat(same.getHeaders().getETag()).isEqualTo(tag);
+        assertThat(same.getHeaders().getCacheControl()).isEqualTo(CACHED);
+        verifyNoInteractions(pieces, thumbnails, whole);
+        // The small copy is another picture, and a library picture is answered as before.
+        assertThat(responses.ofCampaign(campaign, id, "image/png", whole, 64).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(responses.ofLibrary(id, "image/gif", whole, null).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     /** A HEAD request is answered with what a GET would be, without its body, and without reading the picture. */

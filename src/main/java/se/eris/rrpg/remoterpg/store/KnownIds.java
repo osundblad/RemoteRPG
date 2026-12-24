@@ -1,0 +1,175 @@
+package se.eris.rrpg.remoterpg.store;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.sql.PreparedStatement;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.function.Supplier;
+
+/**
+ * Which ids the things of a kind have, anywhere: in the campaigns in memory and in the database. It answers one
+ * question without asking the database, that an id is nobody's: the id a client made for a new stroke, wall or note
+ * is free, and a command on a thing that is gone finds nothing. That an id is somebody's it only says as "may be"
+ * (then the database is asked, as before).
+ *
+ * <p>Per kind a set of bits (a Bloom filter), filled the first time the kind is asked about with the kind's ids in
+ * the database (one read of the table's ids, once per start of the server) and those in memory, and with every id
+ * made after that. This holds because nothing else writes the play state's tables. An id is never taken out, so a
+ * deleted thing's stays "may be"; those deleted lately are remembered apart ({@link #gone}).
+ */
+final class KnownIds {
+
+    /** The rows fetched at a time while a table's ids are read. */
+    private static final int FETCH = 10_000;
+    /** The fewest bits of a set: for 32 000 ids at 32 bits each. */
+    private static final long MIN_BITS = 1L << 20;
+    /** The most bits of a set (64 MB): past 16 million ids the answer is "may be" more often. */
+    private static final long MAX_BITS = 1L << 29;
+    /** How many of its bits an id sets. */
+    private static final int HASHES = 8;
+    /** Told apart from zero, which mixes to zero (the golden ratio's bits). */
+    private static final long GOLDEN = 0x9e3779b97f4a7c15L;
+    /** How many deleted ids are remembered per set; past it they are forgotten, and asked about as before. */
+    static final int MAX_GONE = 50_000;
+
+    /** The ids of one kind. */
+    private static final class Ids {
+        private final AtomicLongArray bits;
+        private final long mask;
+        private final Set<UUID> gone = ConcurrentHashMap.newKeySet();
+        /** Whether every id in the database is in: until then, any id may be somebody's. */
+        private volatile boolean complete;
+
+        Ids(long count) {
+            long size = Long.highestOneBit(Math.clamp(count * 32, MIN_BITS, MAX_BITS) - 1) << 1;
+            bits = new AtomicLongArray((int) (size >>> 6));
+            mask = size - 1;
+        }
+
+        void add(UUID id) {
+            long first = first(id);
+            long step = step(first);
+            for (int i = 0; i < HASHES; i++) {
+                long bit = (first + i * step) & mask;
+                bits.accumulateAndGet((int) (bit >>> 6), 1L << (bit & 63), (old, one) -> old | one);
+            }
+            gone.remove(id);
+        }
+
+        boolean mayHold(UUID id) {
+            long first = first(id);
+            long step = step(first);
+            for (int i = 0; i < HASHES; i++) {
+                long bit = (first + i * step) & mask;
+                if ((bits.get((int) (bit >>> 6)) & 1L << (bit & 63)) == 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** Where an id's first bit is: told by all of the id, as a client may choose its ids (alike but for a bit). */
+        private static long first(UUID id) {
+            return mix(id.getLeastSignificantBits() ^ mix(id.getMostSignificantBits() + GOLDEN));
+        }
+
+        /** How far apart an id's bits are: odd, so that they differ. */
+        private static long step(long first) {
+            return mix(first + GOLDEN) | 1;
+        }
+
+        /** Spreads a value over all the bits (the finisher of MurmurHash3). */
+        private static long mix(long value) {
+            long mixed = value;
+            mixed ^= mixed >>> 33;
+            mixed *= 0xff51afd7ed558ccdL;
+            mixed ^= mixed >>> 33;
+            mixed *= 0xc4ceb9fe1a85ec53L;
+            mixed ^= mixed >>> 33;
+            return mixed;
+        }
+    }
+
+    private final JdbcTemplate jdbc;
+    private final ConcurrentMap<String, Ids> sets = new ConcurrentHashMap<>();
+
+    KnownIds(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * Whether an id of the set may be somebody's; false when it is nobody's for sure. The first time a set is asked
+     * about, it is filled: with what {@code inMemory} gives and with the ids {@code idsSql} selects (one column; with
+     * {@code countSql} their number, to size the set by). Whoever asks meanwhile waits.
+     */
+    boolean mayExist(String set, UUID id, String countSql, String idsSql,
+                     Supplier<? extends Collection<UUID>> inMemory) {
+        Ids ids = sets.get(set);
+        if (ids == null || !ids.complete) {
+            ids = filled(set, countSql, idsSql, inMemory);
+        }
+        return !ids.gone.contains(id) && ids.mayHold(id);
+    }
+
+    private synchronized Ids filled(String set, String countSql, String idsSql,
+                                    Supplier<? extends Collection<UUID>> inMemory) {
+        Ids known = sets.get(set);
+        if (known != null && known.complete) {
+            return known;
+        }
+        Long count = jdbc.queryForObject(countSql, Long.class);
+        Ids ids = new Ids(count == null ? 0 : count);
+        // In place before the ids are read, so that one made meanwhile is added to it (see added); those made before
+        // are in memory, or written by now.
+        sets.put(set, ids);
+        try {
+            inMemory.get().forEach(ids::add);
+            jdbc.query(connection -> {
+                PreparedStatement statement = connection.prepareStatement(idsSql);
+                statement.setFetchSize(FETCH);
+                return statement;
+            }, rows -> {
+                UUID id = rows.getObject(1, UUID.class);
+                if (id != null) {
+                    ids.add(id);
+                }
+            });
+        } catch (RuntimeException e) {
+            sets.remove(set, ids);
+            throw e;
+        }
+        ids.complete = true;
+        return ids;
+    }
+
+    /** A thing with the id was made (or is in memory): the id may be somebody's from now on. */
+    void added(String set, UUID id) {
+        Ids ids = sets.get(set);
+        if (ids != null) {
+            ids.add(id);
+        }
+    }
+
+    /** The thing with the id was deleted: the id is nobody's, until one is made with it again. */
+    void removed(String set, UUID id) {
+        Ids ids = sets.get(set);
+        if (ids != null) {
+            if (ids.gone.size() >= MAX_GONE) {
+                ids.gone.clear();
+            }
+            ids.gone.add(id);
+        }
+    }
+
+    /** The ids deleted lately that are remembered of a set, for tests. */
+    Set<UUID> gone(String set) {
+        Ids ids = sets.get(set);
+        return ids == null ? Set.of() : Collections.unmodifiableSet(ids.gone);
+    }
+}
