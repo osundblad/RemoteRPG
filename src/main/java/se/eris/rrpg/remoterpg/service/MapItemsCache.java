@@ -64,7 +64,17 @@ public abstract class MapItemsCache<E, D> {
      * map or campaign there is none of.
      */
     protected <T> T view(UUID sessionId, @Nullable UUID mapId, String key, Function<List<E>, T> make, T none) {
-        CampaignRows rows = state.current(sessionId, reads);
+        return view(state.current(sessionId, reads), mapId, key, make, none);
+    }
+
+    /** As {@link #view}, of the map as last committed, whatever the transaction under way changed. */
+    protected <T> T committedView(UUID sessionId, @Nullable UUID mapId, String key, Function<List<E>, T> make,
+                                  T none) {
+        return view(state.committed(sessionId), mapId, key, make, none);
+    }
+
+    private <T> T view(@Nullable CampaignRows rows, @Nullable UUID mapId, String key, Function<List<E>, T> make,
+                       T none) {
         if (rows == null || mapId == null) {
             return none;
         }

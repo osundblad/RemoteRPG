@@ -632,11 +632,14 @@ public class FogService {
                 .map(token -> eye(token, map))
                 .toList();
         List<Lamp> lamps = map.isDark() ? lamps(board.objects(), board.tokens()) : null;
+        // The PCs that stand where they stood, and the lamps, see and light what they did: kept with the walls.
+        FogCalculator.Memo memo = caches.walls().committedFogMemo(sessionId, id);
         FogCalculator.Seen seen = FogCalculator.see(board.walls(), board.objects(), eyes,
-                lamps, visible, seenWalls);
+                lamps, visible, seenWalls, memo);
         explored.or(visible);
         long[] took = FogCalculator.explore(board.walls(), board.objects(),
-                ways.stream().map(way -> walk(map, board, way)).toList(), lamps, explored, seenWalls, MOST_EXPLORING);
+                ways.stream().map(way -> walk(map, board, way)).toList(), lamps, explored, seenWalls, MOST_EXPLORING,
+                memo);
         for (int i = 0; i < took.length; i++) {
             passed.took(ways.get(i), took[i]);
         }

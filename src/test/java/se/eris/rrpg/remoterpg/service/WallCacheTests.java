@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.fog.FogCalculator;
 import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -142,6 +143,54 @@ class WallCacheTests {
             assertThat(cache.stopping(campaign, map.getId()))
                     .containsExactly(line(4), line(5), line(6), line(9));
             assertThat(cache.stopping(campaign, other.getId())).isSameAs(elsewhereBefore.get());
+        });
+    }
+
+    /**
+     * What the fog keeps of a map's walls lives as long as those walls: a token's move keeps it, a wall's change makes
+     * a new one, of that map only, and the one of the walls as committed is not the one of a change not yet committed.
+     */
+    @Test
+    void whatTheFogKeepsOfTheWallsIsKeptUntilAWallOfTheMapChanges() {
+        AtomicReference<FogCalculator.Memo> first = new AtomicReference<>();
+        AtomicReference<FogCalculator.Memo> elsewhereFirst = new AtomicReference<>();
+        play.readOnly(() -> {
+            first.set(cache.fogMemo(campaign, map.getId()));
+            elsewhereFirst.set(cache.fogMemo(campaign, other.getId()));
+            assertThat(cache.fogMemo(campaign, map.getId())).isSameAs(first.get());
+            assertThat(cache.committedFogMemo(campaign, map.getId())).isSameAs(first.get());
+            assertThat(elsewhereFirst.get()).isNotSameAs(first.get());
+        });
+
+        play.inTransaction(() -> {
+            Token moved = tokens.findById(token.getId()).orElseThrow();
+            moved.setX(50);
+            tokens.save(moved);
+            assertThat(cache.fogMemo(campaign, map.getId())).isSameAs(first.get());
+        });
+        play.readOnly(() -> assertThat(cache.committedFogMemo(campaign, map.getId())).isSameAs(first.get()));
+
+        play.inTransaction(() -> {
+            walls.save(wall(map, 9, WallKind.WALL, false, false));
+            assertThat(cache.fogMemo(campaign, map.getId())).as("of the walls with the new one")
+                    .isNotSameAs(first.get());
+            assertThat(cache.committedFogMemo(campaign, map.getId())).as("of the walls as committed")
+                    .isSameAs(first.get());
+            assertThat(cache.fogMemo(campaign, other.getId())).isSameAs(elsewhereFirst.get());
+        });
+        play.readOnly(() -> {
+            assertThat(cache.committedFogMemo(campaign, map.getId())).isNotSameAs(first.get())
+                    .isSameAs(cache.fogMemo(campaign, map.getId()));
+            assertThat(cache.committedFogMemo(campaign, other.getId())).isSameAs(elsewhereFirst.get());
+        });
+    }
+
+    @Test
+    void aMapThereIsNoneOfHasAMemoOfItsOwnEveryTime() {
+        play.readOnly(() -> {
+            assertThat(cache.fogMemo(campaign, UUID.randomUUID())).isNotNull()
+                    .isNotSameAs(cache.fogMemo(campaign, UUID.randomUUID()));
+            assertThat(cache.committedFogMemo(UUID.randomUUID(), map.getId())).isNotNull();
         });
     }
 
