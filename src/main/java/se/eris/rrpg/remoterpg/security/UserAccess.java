@@ -248,7 +248,8 @@ public class UserAccess {
 
     /**
      * A participant as they are now, and how many times their user has been blocked ({@link Users#timesBlocked}:
-     * {@link Users#NEVER_COUNTS} while blocked; null for a guest, or a user who no longer exists).
+     * {@link Users#NEVER_COUNTS} while blocked; null for a guest, or a user who no longer exists, whose logins do not
+     * count).
      */
     public record ParticipantNow(Participant participant, Integer timesBlocked) {
 
@@ -325,11 +326,11 @@ public class UserAccess {
     /**
      * Whether a login kept with {@code kept} counts, given whose place the participant is now ({@code userNow}; null
      * for a guest's) and how many times that user has been blocked now ({@code timesBlockedNow}; null for a guest, or a
-     * user who no longer exists, whom nothing blocks).
+     * user who no longer exists: a login of theirs ended with them).
      */
     private static boolean counts(UUID userNow, @Nullable Integer timesBlockedNow, KeptWith kept) {
-        return Objects.equals(userNow, kept.userId()) && (timesBlockedNow == null
-                || timesBlockedNow != Users.NEVER_COUNTS && timesBlockedNow == kept.timesBlocked());
+        return Objects.equals(userNow, kept.userId()) && (userNow == null || timesBlockedNow != null
+                && timesBlockedNow != Users.NEVER_COUNTS && timesBlockedNow == kept.timesBlocked());
     }
 
     /**

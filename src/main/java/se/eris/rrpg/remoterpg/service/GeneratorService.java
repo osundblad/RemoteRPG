@@ -29,6 +29,7 @@ import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.databind.json.JsonMapper;
@@ -68,14 +69,17 @@ public class GeneratorService {
     private final JsonMapper json;
     private final JsonMapper json5;
     private final GeneratorUploads uploads;
+    private final Users users;
 
     public GeneratorService(GeneratorProjectRepository projects, GeneratorTableRepository tables,
-                            GeneratorFormRepository forms, ParticipantRepository participants, JsonMapper json) {
+                            GeneratorFormRepository forms, ParticipantRepository participants, JsonMapper json,
+                            Users users) {
         this.projects = projects;
         this.tables = tables;
         this.forms = forms;
         this.participants = participants;
         this.json = json;
+        this.users = users;
         this.json5 = Json5.reader(json);
         this.uploads = new GeneratorUploads(json, json5);
     }
@@ -119,6 +123,8 @@ public class GeneratorService {
         GeneratorProject project = new GeneratorProject(owner, displayName(actor), name);
         project.setDescription(request.description() == null ? "" : request.description().strip());
         project.setPublicProject(request.isPublic());
+        // Last, as it holds the user's row: naming the owner above may wait for the campaign's turn
+        GeneratorOwner.userOf(owner).ifPresent(users::requireMayReceive);
         return toDto(projects.save(project), owner);
     }
 
