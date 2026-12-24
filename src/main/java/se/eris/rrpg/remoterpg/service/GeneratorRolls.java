@@ -71,7 +71,7 @@ public class GeneratorRolls {
         this.forms = forms;
         this.json = json;
         this.evaluator = new BasicEvaluator();
-        this.parsed = new ParsedTables(tables, table -> parse(json, table), changes);
+        this.parsed = new ParsedTables(tables, table -> parse(json, table.name(), table.content()), changes);
     }
 
     /**
@@ -290,7 +290,11 @@ public class GeneratorRolls {
 
     /** A stored table's content, named as the table is. */
     static TableJson parse(JsonMapper json, GeneratorTable table) {
-        return json.readValue(StoredJson.withoutNul(table.getContent()), TableJson.class).withName(table.getName());
+        return parse(json, table.getName(), table.getContent());
+    }
+
+    private static TableJson parse(JsonMapper json, String name, String content) {
+        return json.readValue(StoredJson.withoutNul(content), TableJson.class).withName(name);
     }
 
     /** The table's content, or null when it cannot be read: to be fixed, or saved before it was checked. */

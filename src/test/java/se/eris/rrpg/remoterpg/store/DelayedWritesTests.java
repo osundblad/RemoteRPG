@@ -74,7 +74,7 @@ class DelayedWritesTests {
     private final AtomicLong now = new AtomicLong(1_000_000);
     private final RowWriter writer = mock(RowWriter.class);
     private final CampaignLoader loader = mock(CampaignLoader.class);
-    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class), now::get);
+    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class), now::get, Runnable::run);
     private final CampaignOrder order = new CampaignOrder();
     private final FakeTransactions transactions = new FakeTransactions();
     private final UUID campaign = UUID.randomUUID();
@@ -1305,12 +1305,40 @@ class DelayedWritesTests {
             delayed.tick();
         }
         assertThat(order.getLast()).isEqualTo(large);
-        assertThat(order).as("after those that waited as long").hasSizeBetween(2, 21);
+        assertThat(order).as("after those that waited as long, each followed by one that has not")
+                .hasSizeBetween(2, 42);
 
         delayed.changed(large, many);
         now.addAndGet(5_000);
         delayed.tick();
         assertThat(order.getLast()).as("one that waited for longer").isNotEqualTo(large);
+    }
+
+    /** Many that take long are late all the time; those that take little are not to wait for all of them. */
+    @Test
+    void afterALateCampaignTheOthersGetAsMuchTime() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.tick(); // forgets idle ones not again so soon
+        List<UUID> dear = Stream.generate(UUID::randomUUID).limit(10).toList();
+        List<UUID> quick = Stream.generate(UUID::randomUUID).limit(20).toList();
+        List<UUID> order = new ArrayList<>();
+        doAnswer(invocation -> {
+            now.addAndGet(dear.contains(invocation.<UUID>getArgument(0)) ? 600 : 10);
+            return order.add(invocation.getArgument(0));
+        }).when(writer).write(any(), any(), anyBoolean());
+        dear.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+        now.addAndGet(5_000);
+        quick.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+        now.addAndGet(5_000);
+
+        for (int i = 0; i < 20; i++) {
+            delayed.tick();
+        }
+
+        assertThat(order).hasSize(30);
+        assertThat(order.getFirst()).isIn(dear);
+        assertThat(order.subList(1, 21)).containsExactlyInAnyOrderElementsOf(quick);
+        assertThat(order.subList(21, 30)).as("the rest, as nobody else is due").isSubsetOf(dear);
     }
 
     /** What is left of its logs has waited since then too, and would have it go first each time. */

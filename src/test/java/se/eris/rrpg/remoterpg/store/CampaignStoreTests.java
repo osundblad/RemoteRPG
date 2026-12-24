@@ -38,7 +38,7 @@ class CampaignStoreTests {
 
     private final CampaignLoader loader = mock(CampaignLoader.class);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final CampaignStore store = new CampaignStore(loader, jdbc);
+    private final CampaignStore store = new CampaignStore(loader, jdbc, System::currentTimeMillis, Runnable::run);
 
     private final GameSession session = new GameSession("Made", "JOIN1");
     private final UUID campaign = session.getId();
@@ -215,6 +215,27 @@ class CampaignStoreTests {
 
         assertThat(store.campaignOf(Kinds.TOKEN, token.getId())).isNull();
         verify(jdbc, never()).queryForList(anyString(), eq(UUID.class), any(Object[].class));
+    }
+
+    /** The first campaign's deletion says nothing of the thing the second has made with the id since. */
+    @Test
+    void anIdAnotherCampaignHasTakenIsNotGoneWhenTheFirstDeletesItsThing() {
+        inTheDatabase(token.getId());
+        store.replace(campaign, before, after, changes);
+        assertThat(store.campaignOf(Kinds.TOKEN, UUID.randomUUID())).isNull(); // the tokens' ids are read
+        UUID another = UUID.randomUUID();
+        Stored thing = Kinds.TOKEN.toStored().apply(token);
+        CampaignRows none = CampaignRows.empty(another);
+        store.replace(another, none, none.with(Map.of(Kinds.TOKEN, Map.of(token.getId(), thing))),
+                List.of(Change.of(Kinds.TOKEN, token.getId(), null, thing)));
+
+        store.replace(campaign, after, after.with(Map.of(Kinds.TOKEN, Map.of())),
+                List.of(Change.of(Kinds.TOKEN, token.getId(), thing, null)));
+        assertThat(store.campaignOf(Kinds.TOKEN, token.getId())).isEqualTo(another);
+        store.deleted(another); // from memory: the database is asked from now on
+        when(jdbc.queryForList(anyString(), eq(UUID.class), eq(token.getId()))).thenReturn(List.of(another));
+
+        assertThat(store.campaignOf(Kinds.TOKEN, token.getId())).isEqualTo(another);
     }
 
     @Test

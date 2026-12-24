@@ -22,7 +22,8 @@ public final class TestPlayState {
 
     private final CampaignLoader loader = mock(CampaignLoader.class);
     private final FakeTransactions transactions = new FakeTransactions();
-    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class));
+    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class), System::currentTimeMillis,
+            Runnable::run);
     private final CampaignOrder order = new CampaignOrder();
     private final PlayState state = new PlayState(store, order, mock(RowWriter.class), mock(DelayedWrites.class),
             mock(EntityManagerFactory.class), transactions, mock(JdbcTemplate.class));

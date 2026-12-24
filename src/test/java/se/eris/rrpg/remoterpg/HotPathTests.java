@@ -35,6 +35,7 @@ import se.eris.rrpg.remoterpg.dto.HomeRecapDto;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.PastSessionDto;
@@ -175,6 +176,7 @@ class HotPathTests {
 
     @BeforeEach
     void setUp() {
+        StoreProbe.awaitIds(state);
         TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Busy board");
         sessionId = campaign.sessionId();
         gm = campaign.gm();
@@ -609,6 +611,55 @@ class HotPathTests {
 
         assertThat(jdbc.queryForObject("select title from note where id = ?", String.class, theirs))
                 .isEqualTo("Secret door");
+    }
+
+    /** The first campaign's row is there until its deletion is written: what was made since waits for that. */
+    @Test
+    void aThingMadeWithTheIdOfOneAnotherCampaignJustDeletedIsWrittenOnceThatIs() {
+        TestCampaign another = TestCampaign.create(sessions, snapshots, "Another board");
+        UUID id = UUID.randomUUID();
+        noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(id, "Theirs", 70, 70));
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(id, null));
+        noteCommands.addNote(another.gm(), another.sessionId(), another.mapId(), new AddNoteCommand(id, "Mine", 1, 1));
+
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isFalse();
+        assertThat(delayed.hasUnwritten(another.sessionId())).isTrue();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isTrue();
+
+        assertThat(jdbc.queryForObject("select title from note where id = ? and session_id = ?", String.class, id,
+                another.sessionId())).isEqualTo("Mine");
+    }
+
+    /** As a command that works out the sheets of several characters: what it reads the second time is kept. */
+    @Test
+    void theTablesReadTwiceInATransactionAreThoseTheProjectHasByThen() {
+        String owner = "twice@example.com";
+        UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Twice", "", false)).id();
+        generator.upload(gm, owner, project, Map.of("rat.txt", "A $[color] rat".getBytes(StandardCharsets.UTF_8)),
+                false);
+        generator.upload(gm, owner, project, colorTable("brown"), false);
+        TransactionTemplate reading = new TransactionTemplate(transactions);
+
+        reading.executeWithoutResult(_ -> {
+            generatorRolls.tablesOf(project);
+            Thread changing = Thread.ofPlatform().start(() -> generator.upload(gm, owner, project, colorTable("gray"),
+                    true));
+            try {
+                changing.join();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            generatorRolls.tablesOf(project);
+        });
+
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A gray rat");
+    }
+
+    private static Map<String, byte[]> colorTable(String result) {
+        return Map.of("color.json5", ("{table: {name: 'color', entries: [{result: '" + result + "'}]}}").getBytes(
+                StandardCharsets.UTF_8));
     }
 
     @Test

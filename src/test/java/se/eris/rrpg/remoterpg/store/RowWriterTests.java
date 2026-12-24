@@ -46,13 +46,14 @@ class RowWriterTests {
 
     /** A token whose id another campaign has: its states, wounds and weapons are that campaign's, and stay. */
     @Test
-    void aRowOfAnotherCampaignIsLeftOutWithItsChildRows() {
+    void aRowOfAnotherCampaignIsRefused_andItsChildRowsStay() {
         Token token = new Token(UUID.randomUUID(), UUID.randomUUID(), TokenType.PC, "Hero", 0, 0, "#fff", null, null);
         Change change = new Change(Kinds.TOKEN, token.getId(), Kinds.TOKEN.toStored().apply(token), true);
         when(jdbc.batchUpdate(eq(Kinds.TOKEN.table().upsert()), anyList(), any(int[].class)))
                 .thenReturn(new int[]{0});
 
-        writer.write(token.getSessionId(), List.of(change), false);
+        assertThatThrownBy(() -> writer.write(token.getSessionId(), List.of(change), false))
+                .hasMessageContaining("Another campaign has").hasMessageContaining(token.getId().toString());
 
         for (RowTable<?> child : Kinds.TOKEN.children()) {
             verify(jdbc, never()).batchUpdate(eq(child.deleteByKey()), anyList(), any(int[].class));

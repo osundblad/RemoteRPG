@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.PreparedStatement;
@@ -9,6 +11,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.function.Supplier;
 
@@ -18,13 +24,14 @@ import java.util.function.Supplier;
  * is free, and a command on a thing that is gone finds nothing. That an id is somebody's it only says as "may be"
  * (then the database is asked, as before).
  *
- * <p>Per kind a set of bits (a Bloom filter), filled the first time the kind is asked about with the kind's ids in
- * the database (one read of the table's ids, once per start of the server) and those in memory, and with every id
- * made after that. This holds because nothing else writes the play state's tables. An id is never taken out, so a
- * deleted thing's stays "may be"; those deleted lately are remembered apart ({@link #gone}).
+ * <p>Per kind a set of bits (a Bloom filter), filled in the background once the server has started with the kind's ids
+ * in the database (one read of the table's ids) and those in memory, and with every id made after that. Until it is
+ * filled any id may be somebody's. This holds because nothing else writes the play state's tables. An id is never
+ * taken out, so a deleted thing's stays "may be"; those deleted lately are remembered apart ({@link #gone}).
  */
 final class KnownIds {
 
+    private static final Logger LOG = LoggerFactory.getLogger(KnownIds.class);
     /** The rows fetched at a time while a table's ids are read. */
     private static final int FETCH = 10_000;
     /** The fewest bits of a set: for 32 000 ids at 32 bits each. */
@@ -98,54 +105,86 @@ final class KnownIds {
 
     private final JdbcTemplate jdbc;
     private final ConcurrentMap<String, Ids> sets = new ConcurrentHashMap<>();
+    /** The sets being filled, or about to be. */
+    private final Set<String> filling = ConcurrentHashMap.newKeySet();
+    private final Executor background;
 
-    KnownIds(JdbcTemplate jdbc) {
+    /** With the ids read by {@code background}, one set after another. */
+    KnownIds(JdbcTemplate jdbc, Executor background) {
         this.jdbc = jdbc;
+        this.background = background;
+    }
+
+    /** A thread for the reading, which ends when there is nothing to read. */
+    static Executor aThread() {
+        ThreadPoolExecutor thread = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
+                Thread.ofPlatform().name("known-ids").daemon().factory());
+        thread.allowCoreThreadTimeOut(true);
+        return thread;
     }
 
     /**
-     * Whether an id of the set may be somebody's; false when it is nobody's for sure. The first time a set is asked
-     * about, it is filled: with what {@code inMemory} gives and with the ids {@code idsSql} selects (one column; with
-     * {@code countSql} their number, to size the set by). Whoever asks meanwhile waits.
+     * Whether an id of the set may be somebody's; false when it is nobody's for sure. Until the set is filled any may
+     * be, and whoever asks waits for nobody; one that is not being filled (its ids could not be read) is begun again.
      */
-    boolean mayExist(String set, UUID id, String countSql, String idsSql,
-                     Supplier<? extends Collection<UUID>> inMemory) {
-        Ids ids = sets.get(set);
-        if (ids == null || !ids.complete) {
-            ids = filled(set, countSql, idsSql, inMemory);
+    boolean mayExist(IdSet set, UUID id) {
+        if (!isFilled(set.name())) {
+            fill(set);
         }
-        return !ids.gone.contains(id) && ids.mayHold(id);
+        Ids ids = sets.get(set.name());
+        return ids == null || !ids.complete || !ids.gone.contains(id) && ids.mayHold(id);
     }
 
-    private synchronized Ids filled(String set, String countSql, String idsSql,
-                                    Supplier<? extends Collection<UUID>> inMemory) {
-        Ids known = sets.get(set);
-        if (known != null && known.complete) {
-            return known;
+    /** Whether all the ids of the set are known. */
+    boolean isFilled(String set) {
+        Ids ids = sets.get(set);
+        return ids != null && ids.complete;
+    }
+
+    /**
+     * A set of ids: those {@code inMemory} gives and those {@code idsSql} selects (one column; with {@code countSql}
+     * their number, to size the set by).
+     */
+    record IdSet(String name, String countSql, String idsSql, Supplier<? extends Collection<UUID>> inMemory) {
+    }
+
+    /** Has the set filled in the background, unless it is or is about to be. */
+    void fill(IdSet set) {
+        if (!filling.add(set.name())) {
+            return;
         }
-        Long count = jdbc.queryForObject(countSql, Long.class);
+        background.execute(() -> {
+            try {
+                if (!isFilled(set.name())) {
+                    read(set);
+                }
+            } catch (RuntimeException e) {
+                LOG.warn("The ids of each {} could not be read; the database is asked about each until they are: {}",
+                        set.name(), e.toString());
+            } finally {
+                filling.remove(set.name());
+            }
+        });
+    }
+
+    private void read(IdSet set) {
+        Long count = jdbc.queryForObject(set.countSql(), Long.class);
         Ids ids = new Ids(count == null ? 0 : count);
         // In place before the ids are read, so that one made meanwhile is added to it (see added); those made before
         // are in memory, or written by now.
-        sets.put(set, ids);
-        try {
-            inMemory.get().forEach(ids::add);
-            jdbc.query(connection -> {
-                PreparedStatement statement = connection.prepareStatement(idsSql);
-                statement.setFetchSize(FETCH);
-                return statement;
-            }, rows -> {
-                UUID id = rows.getObject(1, UUID.class);
-                if (id != null) {
-                    ids.add(id);
-                }
-            });
-        } catch (RuntimeException e) {
-            sets.remove(set, ids);
-            throw e;
-        }
+        sets.put(set.name(), ids);
+        set.inMemory().get().forEach(ids::add);
+        jdbc.query(connection -> {
+            PreparedStatement statement = connection.prepareStatement(set.idsSql());
+            statement.setFetchSize(FETCH);
+            return statement;
+        }, rows -> {
+            UUID id = rows.getObject(1, UUID.class);
+            if (id != null) {
+                ids.add(id);
+            }
+        });
         ids.complete = true;
-        return ids;
     }
 
     /** A thing with the id was made (or is in memory): the id may be somebody's from now on. */

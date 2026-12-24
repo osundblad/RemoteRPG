@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -60,11 +61,25 @@ class WholePictures {
         this.nanos = nanos;
     }
 
-    /** The picture's bytes when they are kept; they are not to be changed. */
-    byte @Nullable [] of(UUID imageId) {
+    /** How many bytes the picture is when it is kept; null when it is not. */
+    @Nullable Integer sizeOf(UUID imageId) {
         synchronized (kept) {
-            return kept.get(imageId);
+            byte[] whole = kept.get(imageId);
+            return whole == null ? null : whole.length;
         }
+    }
+
+    /**
+     * A copy of at most {@code length} of the picture's bytes, those after the first {@code from}; null when it is not
+     * kept. An answer takes a piece at a time, as it may be read for long: one that held the picture would keep it in
+     * memory after it was let go here.
+     */
+    byte @Nullable [] piece(UUID imageId, int from, int length) {
+        byte[] whole;
+        synchronized (kept) {
+            whole = kept.get(imageId);
+        }
+        return whole == null ? null : Arrays.copyOfRange(whole, from, Math.min(from + length, whole.length));
     }
 
     /**

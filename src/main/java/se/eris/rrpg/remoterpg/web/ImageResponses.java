@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -98,9 +99,10 @@ public class ImageResponses {
                 return answer(copy.contentType(), copy.data().length, new ByteArrayInputStream(copy.data()));
             }
         }
-        byte[] kept = whole.of(imageId);
+        Integer kept = whole.sizeOf(imageId);
         if (kept != null) {
-            return answer(contentType, kept.length, new ByteArrayInputStream(kept));
+            return answer(contentType, kept, head() ? InputStream.nullInputStream()
+                    : new PictureStream(kept, fromMemory(sessionId, imageId)));
         }
         PicturePieces.Stored picture = pieces.ofCampaign(sessionId, imageId);
         if (head()) {
@@ -109,6 +111,21 @@ public class ImageResponses {
         PictureStream stream = new PictureStream(picture.size(), whole.keeping(imageId, picture.size(),
                 (from, length) -> pieces.piece(picture, from, length)));
         return answer(contentType, stream.size(), stream);
+    }
+
+    /** Reads a picture kept in memory; from the database from when it is no longer kept. */
+    private PictureStream.Pieces fromMemory(UUID sessionId, UUID imageId) {
+        AtomicReference<PicturePieces.Stored> stored = new AtomicReference<>();
+        return (from, length) -> {
+            byte[] piece = whole.piece(imageId, from, length);
+            if (piece != null) {
+                return piece;
+            }
+            if (stored.get() == null) {
+                stored.set(pieces.ofCampaign(sessionId, imageId));
+            }
+            return pieces.piece(stored.get(), from, length);
+        };
     }
 
     /** Whether the browser says it keeps the picture with this tag (its {@code If-None-Match}). */

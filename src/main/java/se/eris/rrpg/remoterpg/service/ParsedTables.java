@@ -4,7 +4,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
-import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
@@ -24,10 +23,10 @@ final class ParsedTables {
 
     private final GeneratorTableRepository tables;
     /** Reads a stored table. */
-    private final Function<GeneratorTable, TableJson> read;
+    private final Function<GeneratorTableRepository.Stored, TableJson> read;
     private final TableProjectChanges changes;
 
-    ParsedTables(GeneratorTableRepository tables, Function<GeneratorTable, TableJson> read,
+    ParsedTables(GeneratorTableRepository tables, Function<GeneratorTableRepository.Stored, TableJson> read,
                  TableProjectChanges changes) {
         this.tables = tables;
         this.read = read;
@@ -145,20 +144,20 @@ final class ParsedTables {
     private @NonNull Read parse(UUID projectId) {
         List<Table> models = new ArrayList<>();
         long characters = 0;
-        for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
-            characters += table.getContent() == null ? 0 : table.getContent().length();
-            if (table.getProblem() != null) {
+        for (GeneratorTableRepository.Stored table : tables.findStoredByProjectId(projectId)) {
+            characters += table.content() == null ? 0 : table.content().length();
+            if (table.problem() != null) {
                 continue; // still to be fixed; rolling it says so
             }
             try {
                 models.add(read.apply(table).toModel());
             } catch (IllegalArgumentException e) {
-                throw Errors.badRequest("Table %s: %s".formatted(table.getName(), e.getMessage()));
+                throw Errors.badRequest("Table %s: %s".formatted(table.name(), e.getMessage()));
             } catch (RuntimeException e) {
                 // Saved before a check that now refuses it (a null in a list, say): the table is at fault, not the
                 // server, and saving it again says what is wrong.
                 throw Errors.badRequest("Table %s cannot be read; open it and save it to see what is wrong"
-                        .formatted(table.getName()));
+                        .formatted(table.name()));
             }
         }
         return new Read(List.copyOf(models), characters);

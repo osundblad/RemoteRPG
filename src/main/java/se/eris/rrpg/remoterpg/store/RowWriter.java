@@ -61,11 +61,11 @@ public class RowWriter {
     }
 
     /**
-     * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten: with
-     * {@code strict} that throws (the transaction rolls back), otherwise it is logged and left out, with its child rows
-     * (which are the other campaign's). Nor is it deleted. Without {@code strict} a campaign or a map (the policy
+     * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten, nor
+     * deleted: this throws then (the transaction rolls back), as when the database refuses a row, since the other
+     * campaign's may only wait to be deleted. Without {@code strict} a campaign or a map (the policy
      * {@link Kind.Policy#STRUCTURE}) is only updated, as it was written when it was made: one the database has no
-     * longer is not put back.
+     * longer is not put back, but logged and left out.
      */
     public void write(UUID campaign, Collection<Change> changes, boolean strict) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -88,9 +88,9 @@ public class RowWriter {
             if (saved.isEmpty()) {
                 continue;
             }
-            Set<UUID> refused = upsert(kind, saved, strict);
+            Set<UUID> gone = upsert(kind, saved, strict);
             List<Change> withChildren = saved.stream()
-                    .filter(c -> c.childrenChanged() && !refused.contains(c.id())).toList();
+                    .filter(c -> c.childrenChanged() && !gone.contains(c.id())).toList();
             for (int i = 0; i < kind.children().size(); i++) {
                 writeChildren(kind.children().get(i), i, withChildren);
             }
@@ -143,7 +143,7 @@ public class RowWriter {
         });
     }
 
-    /** Upserts the rows; the ids of those another campaign has, which were not written. */
+    /** Upserts the rows, or updates them; the ids of those the database has no longer, which were not written. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Set<UUID> upsert(Kind<?> kind, List<Change> saved, boolean strict) {
         RowTable table = kind.table();
@@ -152,21 +152,19 @@ public class RowWriter {
                 .map(c -> update ? table.updateValues(c.now().row()) : table.values(c.now().row())).toList();
         int[] counts = update ? jdbc.batchUpdate(table.update(), values, table.updateTypes())
                 : jdbc.batchUpdate(table.upsert(), values, table.sqlTypes());
-        Set<UUID> refused = new LinkedHashSet<>();
+        Set<UUID> missed = new LinkedHashSet<>();
         for (int i = 0; i < counts.length; i++) {
             if (counts[i] == 0) {
-                refused.add(saved.get(i).id());
+                missed.add(saved.get(i).id());
             }
         }
-        if (!refused.isEmpty()) {
-            String message = (update ? "The database has no longer the " : "Another campaign has the ") + kind
-                    + " with the id of " + refused;
-            if (strict) {
-                throw new IllegalStateException(message);
-            }
-            LOG.error("{}: left out", message);
+        if (!missed.isEmpty() && !update) {
+            throw new IllegalStateException("Another campaign has the " + kind + " with the id of " + missed);
         }
-        return refused;
+        if (!missed.isEmpty()) {
+            LOG.error("The database has no longer the {} with the id of {}: left out", kind, missed);
+        }
+        return missed;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

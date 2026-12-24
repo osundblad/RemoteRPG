@@ -68,7 +68,8 @@ class UnitOfWorkTests {
     private final RowWriter writer = mock(RowWriter.class);
     private final CampaignOrder order = new CampaignOrder();
     private final FakeTransactions transactions = new FakeTransactions();
-    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class));
+    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class), System::currentTimeMillis,
+            Runnable::run);
     /** What waits is never due here: it is written only by a commit that takes it along. */
     private final DelayedWrites delayed = spy(new DelayedWrites(writer, transactions, store, order,
             new StoreProperties(Duration.ofHours(1), null, null), System::currentTimeMillis));
@@ -405,7 +406,8 @@ class UnitOfWorkTests {
 
         @Test
         void whenMemoryCannotTakeACommit_whatIsWrittenLaterStillWaitsToBeWritten() {
-            CampaignStore refusing = spy(new CampaignStore(loader, mock(JdbcTemplate.class)));
+            CampaignStore refusing = spy(new CampaignStore(loader, mock(JdbcTemplate.class),
+                    System::currentTimeMillis, Runnable::run));
             doThrow(new IllegalStateException("changed under a commit")).when(refusing)
                     .replace(any(), any(), any(), any());
             PlayState refusingState = new PlayState(refusing, order, writer, delayed,
