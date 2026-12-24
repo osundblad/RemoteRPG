@@ -36,7 +36,8 @@ public class FightLog {
 
     /**
      * A fight going on on a map: its id in the database (null: none is kept there) and its latest lines; and whether
-     * the database may have another going on there, whose end was not kept.
+     * the database may have another going on there, whose end was not kept, or that
+     * waited to be written as it was read.
      */
     private record Going(@Nullable UUID fightId, Deque<CombatLogLine> lines, boolean another) {
     }
@@ -109,8 +110,16 @@ public class FightLog {
 
     /** The fight going on on the map as in memory, read from the database the first time it is needed. */
     private Going going(UUID sessionId, UUID mapId) {
-        return byMap.computeIfAbsent(mapId, id -> kept.going(sessionId, id)
-                .map(fight -> new Going(fight, new ArrayDeque<>(kept.latest(fight, MAX_LINES)), false))
-                .orElseGet(() -> new Going(null, new ArrayDeque<>(), false)));
+        Going there = byMap.get(mapId);
+        if (there != null) {
+            return there;
+        }
+        FightLogRepository.GoingOn found = kept.going(sessionId, mapId);
+        Deque<CombatLogLine> lines = found.fight().map(fight -> new ArrayDeque<>(kept.latest(fight, MAX_LINES)))
+                .orElseGet(ArrayDeque::new);
+        // One put there meanwhile (a fight that starts, or another who read it) is the one that counts
+        Going read = new Going(found.fight().orElse(null), lines, !found.sure());
+        there = byMap.putIfAbsent(mapId, read);
+        return there == null ? read : there;
     }
 }

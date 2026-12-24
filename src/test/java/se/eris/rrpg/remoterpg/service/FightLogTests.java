@@ -6,10 +6,13 @@ import se.eris.rrpg.remoterpg.repository.FightLogRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -79,5 +82,34 @@ class FightLogTests {
         log.start(sessionId, mapId, start.plusSeconds(2));
 
         verify(kept).endAny(sessionId, mapId, start.plusSeconds(2));
+    }
+
+    /** Its start may wait to be written: a fight started anew beside it would leave two going on. */
+    @Test
+    void whenItIsNotSureWhichFightGoesOn_anyIsEndedBeforeOneIsStartedAnew() {
+        UUID anew = UUID.randomUUID();
+        when(kept.going(sessionId, mapId)).thenReturn(new FightLogRepository.GoingOn(Optional.empty(), false));
+        when(kept.endAny(any(), any(), any())).thenReturn(true);
+        when(kept.start(any(), any(), any())).thenReturn(anew);
+        assertThat(log.lines(sessionId, mapId, true)).isEmpty();
+
+        log.add(sessionId, mapId, List.of(line(1)));
+
+        verify(kept).endAny(sessionId, mapId, line(1).at());
+        verify(kept).add(sessionId, anew, List.of(line(1)));
+    }
+
+    @Test
+    void theFightGoingOnIsReadOnce_withItsLines() {
+        UUID fight = UUID.randomUUID();
+        when(kept.going(sessionId, mapId)).thenReturn(new FightLogRepository.GoingOn(Optional.of(fight), true));
+        when(kept.latest(eq(fight), anyInt())).thenReturn(List.of(line(1)));
+
+        assertThat(log.lines(sessionId, mapId, true)).containsExactly(line(1));
+        log.add(sessionId, mapId, List.of(line(2)));
+
+        assertThat(log.lines(sessionId, mapId, true)).containsExactly(line(1), line(2));
+        verify(kept, times(1)).going(any(), any());
+        verify(kept, never()).endAny(any(), any(), any());
     }
 }

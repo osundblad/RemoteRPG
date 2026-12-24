@@ -30,7 +30,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
@@ -423,19 +422,17 @@ public class DiceRolls {
      */
     private static final class Log {
 
+        /** Whether it is read from the database: by the first who uses it, holding it, so that only they wait. */
+        private boolean read;
         /** Not when rolls that waited to be written were missing as it was read: then it is soon read again. */
-        private final boolean whole;
+        private volatile boolean whole;
         private final Deque<RollDto> lines = new ArrayDeque<>();
         /** About how many bytes the lines take. */
         private volatile long bytes;
         /** When it was used last, as {@link #uses} counts. */
         private volatile long used;
-        /** How many are changing it, or keeping their change in the database: it is not forgotten meanwhile. */
-        private final AtomicInteger writers = new AtomicInteger();
-
-        private Log(boolean whole) {
-            this.whole = whole;
-        }
+        /** How many are using it, or keeping their change in the database: it is not forgotten meanwhile. */
+        private final AtomicInteger users = new AtomicInteger();
 
         /** Adds the line, and drops the oldest while there are too many or they take too much; never the last one. */
         private void add(RollDto line) {
@@ -460,26 +457,16 @@ public class DiceRolls {
         }
     }
 
-    /** The campaign's log as the database has it: after a restart, or once it was forgotten. */
-    private @NonNull Log read(UUID sessionId) {
-        DiceRollLogRepository.Latest latest = kept.latest(sessionId, MAX_LOG, MAX_LOG_BYTES);
-        Log log = new Log(latest.whole());
-        latest.rolls().forEach(line -> log.add(RollSize.shortened(line, MAX_IN_LINE)));
-        return log;
-    }
-
-    /** The campaign's log, to look at: one that is not whole stays in memory only while somebody changes it. */
-    private @NonNull Log logOf(UUID sessionId) {
-        Log there = logs.get(sessionId);
-        if (there != null) {
-            return there;
+    /** Reads the campaign's log from the database when it is not yet: after a restart, or once it was forgotten. */
+    private void read(UUID sessionId, Log log) {
+        synchronized (log) {
+            if (!log.read) {
+                DiceRollLogRepository.Latest latest = kept.latest(sessionId, MAX_LOG, MAX_LOG_BYTES);
+                latest.rolls().forEach(line -> log.add(RollSize.shortened(line, MAX_IN_LINE)));
+                log.whole = latest.whole();
+                log.read = true;
+            }
         }
-        AtomicReference<Log> read = new AtomicReference<>();
-        Log log = logs.computeIfAbsent(sessionId, id -> {
-            read.set(read(id));
-            return read.get().whole ? read.get() : null;
-        });
-        return log == null ? read.get() : log;
     }
 
     /**
@@ -487,21 +474,27 @@ public class DiceRolls {
      * from there again.
      */
     private <T> T writing(UUID sessionId, Function<Log, T> write) {
-        Log log = logs.compute(sessionId, (id, there) -> {
-            Log its = there == null ? read(id) : there;
-            its.writers.incrementAndGet();
+        return using(sessionId, true, write);
+    }
+
+    /** Has {@code work} use the campaign's log. One that is not whole stays in memory only while somebody does. */
+    private <T> T using(UUID sessionId, boolean writes, Function<Log, T> work) {
+        Log log = logs.compute(sessionId, (_, there) -> {
+            Log its = there == null ? new Log() : there;
+            its.users.incrementAndGet();
             return its;
         });
         try {
+            read(sessionId, log); // not in the step above, which can hold up other campaigns
             log.used = uses.incrementAndGet();
-            return write.apply(log);
+            return work.apply(log);
         } finally {
-            log.writers.decrementAndGet();
-            if (logs.get(sessionId) != log) {
+            log.users.decrementAndGet();
+            if (writes && logs.get(sessionId) != log) {
                 logs.remove(sessionId); // forgotten meanwhile (see #forget), and maybe read again without the change
             } else if (!log.whole) {
                 logs.computeIfPresent(sessionId,
-                        (_, there) -> there == log && log.writers.get() == 0 ? null : there);
+                        (_, there) -> there == log && log.users.get() == 0 ? null : there);
             }
             forgetLeastUsed(sessionId);
         }
@@ -509,7 +502,7 @@ public class DiceRolls {
 
     /**
      * Forgets the logs used longest ago while all together take more than {@link #MAX_ALL_BYTES}, but for the
-     * campaign's own and those being written; first those of which nothing waits to be written, as another could be
+     * campaign's own and those being used; first those of which nothing waits to be written, as another could be
      * read back without it (see {@link Log#whole}). They are read from the database when next needed, but for the rolls
      * made in the player view, which are not kept there.
      */
@@ -530,7 +523,7 @@ public class DiceRolls {
                 }
                 Log log = logs.get(entry.sessionId());
                 if (log != null && logs.computeIfPresent(entry.sessionId(),
-                        (_, there) -> there.writers.get() > 0 ? there : null) == null) {
+                        (_, there) -> there.users.get() > 0 ? there : null) == null) {
                     joinable.remove(entry.sessionId());
                     all -= log.bytes;
                 }
@@ -567,12 +560,11 @@ public class DiceRolls {
      * players all see.
      */
     public @NonNull List<RollDto> visibleTo(ParticipantPrincipal viewer, UUID sessionId, boolean asPlayers) {
-        Log log = logOf(sessionId);
-        log.used = uses.incrementAndGet();
-        forgetLeastUsed(sessionId);
-        synchronized (log) {
-            return log.lines.stream().filter(roll -> visible(roll, viewer, asPlayers)).toList();
-        }
+        return using(sessionId, false, log -> {
+            synchronized (log) {
+                return log.lines.stream().filter(roll -> visible(roll, viewer, asPlayers)).toList();
+            }
+        });
     }
 
     /**

@@ -105,6 +105,30 @@ class WholePicturesTests {
         assertThat(pictures.of(id)).containsExactly(1, 2, 3, 4, 5);
     }
 
+    /** Whoever fetches many large pictures slowly does not have the server hold them all. */
+    @Test
+    void onlySoMuchIsCollectedAtATime() {
+        byte[] ten = new byte[10];
+        PictureStream.Pieces plain = of(ten);
+        PictureStream.Pieces first = pictures.keeping(id, ten.length, plain);
+        PictureStream.Pieces second = pictures.keeping(UUID.randomUUID(), ten.length, plain);
+        assertThat(second).isNotSameAs(plain);
+        UUID third = UUID.randomUUID();
+
+        assertThat(pictures.keeping(third, ten.length, plain)).as("half the cache is taken").isSameAs(plain);
+        read(first, ten);
+        assertThat(pictures.of(id)).isNotNull();
+        read(pictures.keeping(third, ten.length, plain), ten);
+        assertThat(pictures.of(third)).as("there is room again").isNotNull();
+
+        UUID left = UUID.randomUUID();
+        assertThat(pictures.keeping(left, ten.length, plain)).isNotSameAs(plain);
+        now.addAndGet(121_000_000_000L); // the readers of the second and of this one are gone
+        read(pictures.keeping(UUID.randomUUID(), ten.length, plain), ten);
+        assertThat(pictures.keeping(left, ten.length, plain)).isNotSameAs(plain);
+        assertThat(pictures.keeping(UUID.randomUUID(), ten.length, plain)).isNotSameAs(plain);
+    }
+
     @Test
     void thePicturesUsedLongestAgoAreLetGoWhenTheCacheIsFull() {
         UUID[] ids = new UUID[5];

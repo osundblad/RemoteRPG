@@ -1282,6 +1282,77 @@ class DelayedWritesTests {
         assertThat(order).hasSize(22).endsWith(large, slow);
     }
 
+    /** Else those that take less could keep it from the writer for as long as they go on. */
+    @Test
+    void aCampaignThatWaitedForTwiceTheDelayGoesFirst_andThenNotAgainBeforeTheOthers() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.tick(); // forgets idle ones not again so soon
+        UUID large = UUID.randomUUID();
+        List<UUID> others = Stream.generate(UUID::randomUUID).limit(20).toList();
+        List<UUID> order = new ArrayList<>();
+        doAnswer(invocation -> {
+            now.addAndGet(600); // so that each tick writes one
+            return order.add(invocation.getArgument(0));
+        }).when(writer).write(any(), any(), anyBoolean());
+        List<Change> many = IntStream.range(0, 100_000).mapToObj(_ -> npc(new Token(campaign, UUID.randomUUID(),
+                TokenType.NPC, "Orc", 0, 0, "#000", null, null))).toList();
+        delayed.changed(large, many);
+        others.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+        now.addAndGet(5_000);
+
+        for (int i = 0; i < 60 && !order.contains(large); i++) {
+            others.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+            delayed.tick();
+        }
+        assertThat(order.getLast()).isEqualTo(large);
+        assertThat(order).as("after those that waited as long").hasSizeBetween(2, 21);
+
+        delayed.changed(large, many);
+        now.addAndGet(5_000);
+        delayed.tick();
+        assertThat(order.getLast()).as("one that waited for longer").isNotEqualTo(large);
+    }
+
+    /** What is left of its logs has waited since then too, and would have it go first each time. */
+    @Test
+    void aCampaignWithMoreLogsThanATurnTakesIsNotLateAgainAfterItsTurn() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.tick(); // forgets idle ones not again so soon
+        UUID talkative = UUID.randomUUID();
+        List<String> order = new ArrayList<>();
+        doAnswer(_ -> {
+            now.addAndGet(600);
+            return order.add("logs");
+        }).when(writer).send(any());
+        doAnswer(_ -> order.add("changes")).when(writer).write(any(), any(), anyBoolean());
+        IntStream.range(0, 500).forEach(n -> delayed.later(talkative, line(n)));
+        now.addAndGet(5_000);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(5_000);
+
+        delayed.tick();
+        delayed.tick();
+
+        assertThat(order).startsWith("logs", "logs", "changes");
+    }
+
+    @Test
+    void atTheStopThoseThatTakeTheLeastGoFirst_howeverLongTheyWaited() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        UUID large = UUID.randomUUID();
+        List<UUID> order = new ArrayList<>();
+        doAnswer(invocation -> order.add(invocation.getArgument(0))).when(writer).write(any(), any(), anyBoolean());
+        delayed.changed(large, IntStream.range(0, 2_000).mapToObj(_ -> npc(new Token(campaign, UUID.randomUUID(),
+                TokenType.NPC, "Orc", 0, 0, "#000", null, null))).toList());
+        now.addAndGet(1);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(20_000);
+
+        delayed.stop();
+
+        assertThat(order).containsExactly(campaign, large);
+    }
+
     /** However many campaigns take long, one that takes little waits for the turn under way only. */
     @Test
     void theWriterLooksAnewWhoseTurnItIsAfterAWhile() {

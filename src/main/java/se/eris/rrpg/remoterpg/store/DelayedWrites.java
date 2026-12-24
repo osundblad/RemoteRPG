@@ -218,6 +218,8 @@ public class DelayedWrites implements SmartLifecycle {
         private long logBytes;
         /** About how long, in milliseconds, its latest turns took: the latest, or half of what it was before. */
         private long took;
+        /** When its latest turn ended. */
+        private long turnAt;
         /** What is being written now: still unwritten, until it is. */
         private Batch now = Batch.NOTHING;
         /** What the commit that writes now left out. */
@@ -1074,11 +1076,16 @@ public class DelayedWrites implements SmartLifecycle {
 
     /**
      * A campaign that is to be written: {@code first} are those whose changes have waited long enough, then come those
-     * with logs only, or whose logs would pile up; and in both those that take the least.
+     * with logs only, or whose logs would pile up; and in both those that take the least. Before all of them come those
+     * that have waited for twice the delay since their latest turn, the longest first ({@code lateSince}): however many
+     * that take less there are, everybody gets a turn. Not at the stop, where as many as can be are to be written.
      */
-    private record Turn(UUID campaignId, Waiting w, boolean first, long cost) {
+    private record Turn(UUID campaignId, Waiting w, long lateSince, boolean first, long cost) {
 
-        private static final Comparator<Turn> ORDER = Comparator.comparing(Turn::first).reversed()
+        /** The {@link #lateSince} of one that is not late. */
+        private static final long NOT_LATE = Long.MAX_VALUE;
+        private static final Comparator<Turn> ORDER = Comparator.comparingLong(Turn::lateSince)
+                .thenComparing(Comparator.comparing(Turn::first).reversed())
                 .thenComparingLong(Turn::cost);
     }
 
@@ -1090,7 +1097,10 @@ public class DelayedWrites implements SmartLifecycle {
         waiting.forEach((campaignId, w) -> {
             synchronized (w) {
                 if (which.test(now, w)) {
-                    turns.add(new Turn(campaignId, w, !w.changes.isEmpty() && now - w.since >= delay, w.cost()));
+                    long waitsSince = Math.max(w.since, w.turnAt);
+                    boolean late = !stopped && now - waitsSince >= 2 * delay;
+                    turns.add(new Turn(campaignId, w, late ? waitsSince : Turn.NOT_LATE,
+                            !w.changes.isEmpty() && now - w.since >= delay, w.cost()));
                 }
             }
         });
@@ -1145,7 +1155,8 @@ public class DelayedWrites implements SmartLifecycle {
             w.writing.unlock();
         }
         synchronized (w) {
-            w.took = Math.max(clock.getAsLong() - from, w.took / 2);
+            w.turnAt = clock.getAsLong();
+            w.took = Math.max(w.turnAt - from, w.took / 2);
         }
     }
 

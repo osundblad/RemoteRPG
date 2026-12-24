@@ -206,11 +206,11 @@ class PastSessionsTests {
 
             fights.add(sessionId, map, List.of(line(at, 3, "Round 3", false)));
 
-            assertThat(fightLog.going(sessionId, map)).isPresent();
+            assertThat(fightLog.going(sessionId, map).fight()).isPresent();
             assertThat(new FightLog(fightLog).lines(sessionId, map, false)).extracting(CombatLogLine::text)
                     .containsExactly("Round 3");
             fights.end(sessionId, map, now);
-            assertThat(fightLog.going(sessionId, map)).isEmpty();
+            assertThat(fightLog.going(sessionId, map).fight()).isEmpty();
             assertThat(new FightLog(fightLog).lines(sessionId, map, true)).isEmpty();
         }
 
