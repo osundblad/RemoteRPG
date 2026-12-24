@@ -2,6 +2,7 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -106,6 +107,11 @@ import { Icon } from '../ui/icon';
     .md ::ng-deep a {
       color: var(--accent-text);
     }
+    .md ::ng-deep a.cut {
+      color: inherit;
+      text-decoration: none;
+      pointer-events: none;
+    }
     .more,
     .close {
       flex: none;
@@ -125,12 +131,26 @@ export class BoardSiteNotices {
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   /** The notices with more than their two lines. */
   protected readonly long = signal<ReadonlySet<string>>(new Set());
+  /** Counts the times the words of a notice changed size, which may break their lines elsewhere. */
+  private readonly resized = signal(0);
 
   constructor() {
+    // Where the browser can tell (jsdom cannot)
+    const sizes =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => this.resized.update((times) => times + 1));
+    inject(DestroyRef).onDestroy(() => sizes?.disconnect());
+    effect(() => {
+      sizes?.disconnect();
+      this.words().forEach(({ nativeElement }) => sizes?.observe(nativeElement));
+    });
     afterRenderEffect(() => {
       this.siteNotices.onBoard();
+      this.resized();
       const open = this.open();
-      const long = new Set(untracked(this.long));
+      // Measured again once a More is there, which leaves less room for the words
+      const long = new Set(this.long());
       this.words().forEach(({ nativeElement: element }) => {
         const id = element.dataset['id']!;
         if (open.has(id)) {
@@ -174,10 +194,18 @@ export class BoardSiteNotices {
   protected readonly level = (notice: SiteNotice) => noticeLevel(notice.level);
 }
 
-/** Leaves the links out of the Tab order that start below {@code bottom}, where they are not seen. */
+/**
+ * Makes plain words of the links cut at {@code bottom}, out of the Tab order too: those that start below it, and those
+ * whose host (see noticeHtml) ends below it, since where a link leads is seen before it can be opened.
+ */
 function setLinks(element: HTMLElement, bottom: number): void {
   element.querySelectorAll('a').forEach((link) => {
-    if (link.getBoundingClientRect().top >= bottom) {
+    const next = link.nextElementSibling;
+    const cut =
+      link.getBoundingClientRect().top >= bottom ||
+      (next?.tagName === 'BDI' && next.getBoundingClientRect().bottom > bottom + 1);
+    link.classList.toggle('cut', cut);
+    if (cut) {
       link.tabIndex = -1;
     } else {
       link.removeAttribute('tabindex');

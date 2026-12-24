@@ -50,11 +50,12 @@ export const MARKDOWN_SANITIZE: Config = {
 
 /**
  * What the Markdown of an admin's notice may turn into: emphasis, links and lists in a few lines. The rest (headings,
- * pictures, tables, code) keeps at most its words, so that a notice stays a notice above what the page is for.
+ * pictures, tables, code) keeps at most its words, so that a notice stays a notice above what the page is for. A link
+ * has no title, whose words could say another address than where it leads (see {@link noticeHtml}).
  */
 export const NOTICE_SANITIZE: Config = {
   ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'ul', 'ol', 'li', 'a'],
-  ALLOWED_ATTR: ['href', 'title', 'start'],
+  ALLOWED_ATTR: ['href', 'start'],
   ...ONLY_LISTED_ATTR,
 };
 
@@ -91,6 +92,58 @@ export function markdownHtml(
   return purify.sanitize(html, { ...allowed, RETURN_TRUSTED_TYPE: false }) as string;
 }
 
+/** The characters that set the direction of the text after them, and could have an address read backwards. */
+const DIRECTION = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/** What takes room but shows nothing: white space, no-break spaces too, and the letters of other scripts that are blank. */
+const BLANKS = /[\s\u115f\u1160\u2800\u3164\uffa0]+/g;
+
+/**
+ * An admin's notice as HTML (see {@link NOTICE_SANITIZE}), with the host after each link that leaves this server:
+ * everybody reads a notice, and a link's words may say anything. It is told as the browser reads the address, the
+ * one it would open, and isolated from the direction of the text around it. A link whose words are an address has it
+ * too: what stands before the link could make them the end of another. A link's words stay on one line of text, so
+ * that its host is not lines below them. What is changed here is only the words: an address stays as DOMPurify let it
+ * through, since one with a character less may be one it would have refused.
+ */
+export function noticeHtml(source: string): string {
+  const page = document.createElement('template');
+  page.innerHTML = markdownHtml(source, NOTICE_SANITIZE);
+  const words = document.createTreeWalker(page.content, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) {
+    const text = words.currentNode as Text;
+    text.data = text.data.replace(DIRECTION, '');
+    if (text.parentElement?.closest('a')) {
+      text.data = text.data.replace(BLANKS, ' '); // which would fill lines
+    }
+  }
+  // A link deep in another, which the parser leaves there, would come between the outer one and its host
+  page.content.querySelectorAll('a a').forEach((inner) => inner.replaceWith(...inner.childNodes));
+  page.content.querySelectorAll('a[href]').forEach((link) => {
+    const host = hostElsewhere(link.getAttribute('href')!);
+    if (host) {
+      link.querySelectorAll('br, p, ul, ol, li').forEach((line) => {
+        line.replaceWith(' ', ...line.childNodes, ' ');
+      });
+      const shown = document.createElement('bdi');
+      shown.dir = 'ltr';
+      shown.textContent = `(${host})`;
+      link.after(' ', shown);
+    }
+  });
+  return page.innerHTML;
+}
+
+/** The host a link leads to, or null when it is the one this page is on, or none (an email address, say). */
+function hostElsewhere(href: string): string | null {
+  try {
+    const { host } = new URL(href, document.baseURI);
+    return host && host !== location.host ? host : null;
+  } catch {
+    return null; // no address, so the link opens nothing
+  }
+}
+
 /**
  * Renders markdown to sanitized HTML for binding with [innerHTML]. The output is cleaned by DOMPurify (see
  * {@link markdownHtml}), so it is safe to trust past Angular's own sanitizer (which would otherwise strip some valid
@@ -105,20 +158,20 @@ export class MarkdownPipe implements PipeTransform {
   }
 }
 
-/** Renders an admin's notice, of which less is kept (see {@link NOTICE_SANITIZE}); otherwise as {@link MarkdownPipe}. */
+/** Renders an admin's notice (see {@link noticeHtml}); otherwise as {@link MarkdownPipe}. */
 @Pipe({ name: 'noticeMarkdown' })
 export class NoticeMarkdownPipe implements PipeTransform {
   private readonly sanitizer = inject(DomSanitizer);
 
   transform(source: string): SafeHtml {
-    return this.sanitizer.bypassSecurityTrustHtml(markdownHtml(source, NOTICE_SANITIZE));
+    return this.sanitizer.bypassSecurityTrustHtml(noticeHtml(source));
   }
 }
 
 /** An admin's notice as its plain words, without the formatting: for a screen reader's announcement. */
 export function noticeWords(source: string): string {
   // A line, a paragraph and a list's item each end a word
-  const html = markdownHtml(source, NOTICE_SANITIZE).replace(/<(?:br|\/p|\/li)>/g, '$& ');
+  const html = noticeHtml(source).replace(/<(?:br|\/p|\/li)>/g, '$& ');
   const page = new DOMParser().parseFromString(html, 'text/html');
   return (page.body.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
