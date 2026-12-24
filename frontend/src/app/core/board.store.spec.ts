@@ -1637,8 +1637,9 @@ describe('BoardStore', () => {
       expect(store.stayingError()).toBeNull();
       expect(disconnect).not.toHaveBeenCalled();
 
+      // It asks again within minutes
       api.me.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
-      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      await vi.advanceTimersByTimeAsync(6 * 60_000);
       expect(disconnect).toHaveBeenCalledTimes(1);
       expect(store.stayingError()).toContain('no longer in this campaign');
       const sent = socket.sent.length;
@@ -1646,13 +1647,43 @@ describe('BoardStore', () => {
       expect(socket.sent.length).toBe(sent);
     });
 
-    it('leaves the campaign entered meanwhile alone when the login of the one before was gone', async () => {
+    it("ends the board when the browser's login is another's", async () => {
+      const { store, api, connected } = setup(withPlayers);
+      await connected();
+      api.me.mockReturnValue(of({ ...gm, participantId: 'somebody-else' }));
+      await vi.advanceTimersByTimeAsync(61 * 60_000);
+      expect(store.stayingError()).toContain('no longer in this campaign');
+    });
+
+    it('asks whether the login still is there when the board is shown again after a while', async () => {
+      const { store, api, connected } = setup(withPlayers);
+      await connected();
+      api.me.mockClear();
+      const show = async (shown: boolean) => {
+        hidden(!shown);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      await show(false);
+      await show(true);
+      expect(api.me).not.toHaveBeenCalled(); // entered a moment ago
+
+      await show(false);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(api.me).not.toHaveBeenCalled();
+      api.me.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
+      await show(true);
+      expect(api.me).toHaveBeenCalledTimes(1);
+      expect(store.stayingError()).toContain('no longer in this campaign');
+    });
+
+    it('leaves the board entered anew alone when the login of the one before was gone', async () => {
       const { store, api, connected } = setup(withPlayers);
       await connected();
       const answer = new Subject<SessionInfo>();
       api.me.mockReturnValue(answer);
       await vi.advanceTimersByTimeAsync(61 * 60_000);
-      store.enter({ ...gm, sessionId: 'another' });
+      store.enter(gm); // the same campaign, on a new connection
       answer.error(new HttpErrorResponse({ status: 401 }));
       await vi.advanceTimersByTimeAsync(0);
       expect(store.stayingError()).toBeNull();

@@ -302,6 +302,10 @@ export class BoardStore {
    * does not count, so without this the board would stay connected with a login that no longer is.
    */
   private static readonly LOGIN_INTERVAL_MS = 60 * 60_000;
+  /** How soon it is used again when the server could not say whether there still is one. */
+  private static readonly LOGIN_RETRY_MS = 5 * 60_000;
+  /** How old the last use may be when the board is shown again: whoever looks at it then may be somebody else. */
+  private static readonly LOGIN_FRESH_MS = 60_000;
   /** When this board used the login last (entering counts). */
   private loginUsedAt = 0;
 
@@ -571,17 +575,27 @@ export class BoardStore {
     }, BoardStore.PING_INTERVAL_MS);
   }
 
-  /** Uses the browser's login, so that it lasts while a board is open; ends the board when it is gone. */
+  /**
+   * Uses the browser's login, so that it lasts while a board is open; ends the board when the login is gone, or is
+   * another's (the server answers for the browser's latest when the tab has forgotten its own).
+   */
   private async useLogin(): Promise<void> {
     this.loginUsedAt = Date.now();
-    const sessionId = this.me()?.sessionId;
+    const board = this.stopPinging;
+    let stillIn = true;
     try {
-      await firstValueFrom(this.authApi.me());
+      const info = await firstValueFrom(this.authApi.me());
+      stillIn = info.participantId === this.me()?.participantId;
     } catch (e) {
-      // Any other failure says nothing of the login: it is asked for again in an hour
-      if (apiError(e)?.status === 401 && this.stopPinging && this.me()?.sessionId === sessionId) {
-        this.noLongerIn(null);
+      if (apiError(e)?.status === 401) {
+        stillIn = false;
+      } else if (this.stopPinging === board) {
+        // Any other failure says nothing of the login
+        this.loginUsedAt += BoardStore.LOGIN_RETRY_MS - BoardStore.LOGIN_INTERVAL_MS;
       }
+    }
+    if (!stillIn && board && this.stopPinging === board) {
+      this.noLongerIn(null);
     }
   }
 
@@ -593,10 +607,16 @@ export class BoardStore {
     this.socket.send('ping', { hidden: typeof document !== 'undefined' && document.hidden });
   }
 
-  /** A board shown or hidden tells the server at once, rather than with the next heartbeat. */
+  /**
+   * A board shown or hidden tells the server at once, rather than with the next heartbeat. One that is shown again
+   * asks whether its login still is there.
+   */
   private readonly visibilityChanged = (): void => {
     if (this.stopPinging) {
       this.heartbeat();
+      if (!document.hidden && Date.now() - this.loginUsedAt >= BoardStore.LOGIN_FRESH_MS) {
+        void this.useLogin();
+      }
     }
   };
 

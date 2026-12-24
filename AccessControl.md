@@ -147,9 +147,10 @@ All five phases below are built.
   while a superadmin is signed in on that browser, checked on every request, and ends when anybody signs in there: also
   for a request or a connection that read the browser's session just before. Its open connection is checked on each of
   its messages against the role of the account the superadmin was signed in with as it opened, and against a sign-in on
-  the browser since; it is not ended when the browser's session runs out unused, as no request comes then. A switch made
-  before switches were marked as such counts as one, in a guest game master's place, while a superadmin is signed in
-  on the browser.
+  the browser since; it is not ended when the browser's session runs out unused. An open board uses that session once
+  an hour, and when it is shown again, so the sign-in and the logins in it last while a board is open, and the board
+  closes when its login is gone. A switch made before switches were marked as such counts as one, in a guest game
+  master's place, while a superadmin is signed in on the browser.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
   masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
