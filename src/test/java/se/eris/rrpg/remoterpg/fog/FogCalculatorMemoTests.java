@@ -286,4 +286,54 @@ class FogCalculatorMemoTests {
         // The one asked for every time is never the one let go.
         assertThat(memo.workedOut()).isEqualTo(301);
     }
+
+    /** Darknesses of 30 by 30 squares, each a little beside the last, in all of which the eyes below stand. */
+    private static List<MapObjectDto> darknesses(int count) {
+        List<MapObjectDto> objects = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            MapObject dark = new MapObject(SESSION, MAP, "Dark", null, 700 + i % 25, 700 + i / 25, 30, 30, i);
+            dark.setVisionLimit(2);
+            objects.add(MapObjectDto.from(dark));
+        }
+        return List.copyOf(objects);
+    }
+
+    /** What a map may keep of fields of vision, in the numbers they hold: about a megabyte. */
+    private static final int MOST_NUMBERS = 1 << 17;
+
+    @Test
+    void whatIsKeptOfAMapFullOfDarknessHoldsNoMoreThanAMapMay_theLastAskedForStaying() {
+        // Each darkness adds a ray every half degree: a field of vision among twenty holds tens of thousands of numbers.
+        List<MapObjectDto> objects = darknesses(20);
+        List<WallDto> walls = List.of();
+        FogCalculator.Memo memo = new FogCalculator.Memo();
+
+        for (int spot = 0; spot < 8; spot++) {
+            List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(455 + 70 * spot, 665, 30, 0));
+            assertThat(see(walls, objects, eyes, null, memo)).as("spot %d", spot)
+                    .isEqualTo(see(walls, objects, eyes, null, null));
+            assertThat(memo.keptNumbers()).as("after spot %d", spot).isPositive().isLessThanOrEqualTo(MOST_NUMBERS);
+        }
+
+        assertThat(memo.kept()).as("kept of the eight").isBetween(1, 7);
+        // The last asked for is among those kept: asked again, it is not worked out again.
+        see(walls, objects, List.of(new FogCalculator.Eye(455 + 70 * 7, 665, 30, 0)), null, memo);
+        assertThat(memo.workedOut()).isEqualTo(8);
+    }
+
+    @Test
+    void aFieldOfVisionThatHoldsMoreThanAMapMayKeepIsWorkedOutEveryTime() {
+        List<MapObjectDto> objects = darknesses(130);
+        List<WallDto> walls = List.of();
+        List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(665, 665, 30, 0));
+        FogCalculator.Memo memo = new FogCalculator.Memo();
+
+        Result first = see(walls, objects, eyes, null, memo);
+        assertThat(see(walls, objects, eyes, null, memo)).isEqualTo(first).isEqualTo(see(walls, objects, eyes, null,
+                null));
+
+        assertThat(memo.kept()).isZero();
+        assertThat(memo.keptNumbers()).isZero();
+        assertThat(memo.workedOut()).isEqualTo(2);
+    }
 }

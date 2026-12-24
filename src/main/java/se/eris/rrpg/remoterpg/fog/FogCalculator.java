@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.dto.WallDto;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -81,23 +82,31 @@ public final class FogCalculator {
         synchronized int kept() {
             return scene == null ? 0 : scene.kept().size();
         }
+
+        /** How many numbers the fields of vision it keeps hold (see {@link Kept#MOST_NUMBERS}). */
+        synchronized int keptNumbers() {
+            return scene == null ? 0 : scene.kept().numbers();
+        }
     }
 
-    /** The fields of vision kept for a scene, by where they are from and how far they reach: the last ones asked for. */
+    /**
+     * The fields of vision kept for a scene, by where they are from and how far they reach: the last ones asked for,
+     * as many as fit in what a map may keep. Most are small, a few hundred numbers; one among many darknesses, which
+     * add a ray every half degree each, can be a million, so they are counted by what they hold and not one by one.
+     */
     private static final class Kept {
 
-        /** How many are kept: the PCs and the lamps of a map, with room to spare. */
+        /** How many are kept at most: the PCs and the lamps of a map, with room to spare. */
         static final int MOST = 64;
+        /** How many numbers they hold together at most, about a megabyte; one that holds more is not kept. */
+        static final int MOST_NUMBERS = 1 << 17;
 
         private record From(double x, double y, double radius) {
         }
 
-        private final Map<From, Visibility.Sight> sights = new LinkedHashMap<>(16, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<From, Visibility.Sight> eldest) {
-                return size() > MOST;
-            }
-        };
+        /** In the order they were last asked for, the longest ago first. */
+        private final Map<From, Visibility.Sight> sights = new LinkedHashMap<>(16, 0.75f, true);
+        private int numbers;
         private int workedOut;
 
         /** The field of vision from the spot, as {@code work} gives it when it is not kept. */
@@ -113,9 +122,28 @@ public final class FogCalculator {
             Visibility.Sight sight = work.get();
             synchronized (sights) {
                 workedOut++;
-                sights.put(from, sight);
+                keep(from, sight);
             }
             return sight;
+        }
+
+        private void keep(From from, Visibility.Sight sight) {
+            int size = numbers(sight);
+            if (size > MOST_NUMBERS) {
+                return;
+            }
+            Visibility.Sight before = sights.put(from, sight);
+            numbers += size - (before == null ? 0 : numbers(before));
+            Iterator<Visibility.Sight> eldest = sights.values().iterator();
+            while (sights.size() > MOST || numbers > MOST_NUMBERS) {
+                numbers -= numbers(eldest.next());
+                eldest.remove();
+            }
+        }
+
+        /** How many numbers a field of vision holds: its polygon, and about five for each stretch of wall in view. */
+        private static int numbers(Visibility.Sight sight) {
+            return sight.polygon().length + 5 * sight.glimpses().size();
         }
 
         int workedOut() {
@@ -127,6 +155,12 @@ public final class FogCalculator {
         int size() {
             synchronized (sights) {
                 return sights.size();
+            }
+        }
+
+        int numbers() {
+            synchronized (sights) {
+                return numbers;
             }
         }
     }
