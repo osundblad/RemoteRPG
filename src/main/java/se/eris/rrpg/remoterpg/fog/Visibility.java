@@ -60,6 +60,18 @@ public final class Visibility {
      * in view; and how near a point a wall goes through it.
      */
     private static final double AT = 1e-6;
+    /**
+     * How near a wall (board pixels) is on it: from nearer than this the rays a hair apart no longer tell the wall's
+     * two sides apart. A move that a wall stops ends ten times as far from it.
+     */
+    private static final double ON_A_WALL = 1e-4;
+    /**
+     * The most places where walls cross sides of darknesses that rays are cast at for one view: a map has some tens.
+     * Among more than that no ray is cast at any of them, so that what a view costs is bounded by the walls and the
+     * darknesses around, not by how many times they cross. The view is then cut short, never longer, where a wall
+     * goes into a darkness between two of the fixed directions.
+     */
+    static final int MOST_CROSSINGS = 2000;
 
     private Visibility() {
     }
@@ -134,7 +146,7 @@ public final class Visibility {
         List<Integer> wallIndexes = new ArrayList<>();
         clipToCircle(walls, ox, oy, radius, reach, segments, wallIndexes);
         for (Segment wall : segments) {
-            if (wall.distanceSquaredTo(ox, oy) <= AT * AT) {
+            if (wall.distanceSquaredTo(ox, oy) <= ON_A_WALL * ON_A_WALL) {
                 // On a wall there is no side of it to look from: nothing is seen, along the wall neither.
                 return new Sight(new double[0], List.of());
             }
@@ -177,7 +189,9 @@ public final class Visibility {
             for (int d = 0; d < near.size(); d++) {
                 double t = darknessStop(ox, oy, dx, dy, near.get(d), inside.get(d), entered, from);
                 first = Math.min(first, from[0]);
-                if (t < nearest && t < radius) {
+                // Before what the ray ended on, not at it: a wall along the side of a darkness is seen, whichever of
+                // the two the last bits put first
+                if (t < nearest - AT && t < radius) {
                     nearest = t;
                     // Which darkness, and the side of it the ray went in by: the curve the view ends on turns where
                     // either changes.
@@ -185,7 +199,8 @@ public final class Visibility {
                 }
             }
             // A darkness the ray got to is in view there, whether the view ends in it or goes on through it
-            rays.met[i] = hit[i] < 0 || (first < nearest && first < radius);
+            // Not one that begins where the ray ended, as one drawn to the line of the wall it ended on does
+            rays.met[i] = hit[i] < 0 || (first < nearest - AT && first < radius);
             rays.nearest[i] = nearest;
             polygon[2 * i] = ox + dx * nearest;
             polygon[2 * i + 1] = oy + dy * nearest;
@@ -659,7 +674,8 @@ public final class Visibility {
      * Where the first {@code walls} segments cross the sides of the darknesses near: x0, y0, x1, y1, ... A wall that
      * goes into a darkness is seen as far as the view goes there, and its end in the darkness is out of view: by the
      * crossing the view leaves the wall, though no end of a wall and no corner of a darkness is there. Not the
-     * crossings at an end of the wall or at a corner of the darkness, which cast rays of their own.
+     * crossings at an end of the wall or at a corner of the darkness, which cast rays of their own. None at all when
+     * there are more than {@link #MOST_CROSSINGS}.
      */
     private static double[] crossings(List<Segment> segments, int walls, List<Darkness> near) {
         double[] points = new double[0];
@@ -689,6 +705,9 @@ public final class Visibility {
                     double u = ((side.x1() - wall.x1()) * wy - (side.y1() - wall.y1()) * wx) / across * sideLength;
                     if (t <= AT || t >= length - AT || u <= AT || u >= sideLength - AT) {
                         continue;
+                    }
+                    if (n == 2 * MOST_CROSSINGS) {
+                        return new double[0];
                     }
                     if (n == points.length) {
                         points = Arrays.copyOf(points, Math.max(8, 2 * n));
@@ -942,7 +961,10 @@ public final class Visibility {
             boolean left = through(hit[first], x, y, segments);
             boolean right = through(hit[last], x, y, segments);
             if (left && right) {
-                if (!straight(segments.get(hit[first]), segments.get(hit[last]))) {
+                // One wall to both sides that ends here: from very near its end a ray a hair past the end still
+                // counts as ending on it (see rayHit), and the view turns at the end all the same
+                if (hit[first] == hit[last] ? endsAt(segments.get(hit[first]), x, y)
+                        : !straight(segments.get(hit[first]), segments.get(hit[last]))) {
                     marks.corner(middle, x, y);
                 }
             } else if (left) {
@@ -959,6 +981,11 @@ public final class Visibility {
         /** Whether what a ray ended on ({@link #hit}) is a segment that goes through the point. */
         private static boolean through(int ended, double x, double y, List<Segment> segments) {
             return ended >= 0 && segments.get(ended).distanceSquaredTo(x, y) <= AT * AT;
+        }
+
+        /** Whether the point is an end of the segment. */
+        private static boolean endsAt(Segment s, double x, double y) {
+            return Math.hypot(s.x1() - x, s.y1() - y) <= AT || Math.hypot(s.x2() - x, s.y2() - y) <= AT;
         }
 
         /** Whether the two segments lie in one direction: the same one, or two that go on in each other's line. */
@@ -1158,7 +1185,8 @@ public final class Visibility {
                 leave = Double.POSITIVE_INFINITY; // only for rounding trouble: no way out found
             }
         }
-        from[0] = enter;
+        // A ray that only touches the darkness, as every ray from a spot on its edge does, does not get into it
+        from[0] = leave - enter > AT ? enter : Double.POSITIVE_INFINITY;
         if (enter == Double.POSITIVE_INFINITY) {
             return Double.POSITIVE_INFINITY;
         }

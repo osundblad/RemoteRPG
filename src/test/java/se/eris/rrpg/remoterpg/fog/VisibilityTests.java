@@ -287,6 +287,29 @@ class VisibilityTests {
 
             assertThat(seen(sight)).doesNotContain(0).contains(1);
         }
+
+        @Test
+        void whereWallsCrossDarknessesMoreTimesThanAMapEverHas_noRaysAreCastAtTheCrossings() {
+            // Darknesses laid over each other a pixel apart, and 60 walls through them all, twice each
+            List<Visibility.Darkness> areas = new ArrayList<>();
+            for (int i = 0; i < 40; i++) {
+                areas.add(new Visibility.Darkness(new double[]{600 + i, 300 + i, 900 + i, 300 + i, 900 + i, 700 + i,
+                        600 + i, 700 + i}, 0));
+            }
+            List<Segment> walls = new ArrayList<>();
+            for (int i = 0; i < 60; i++) {
+                walls.add(new Segment(550, 350.5 + 5 * i, 950.3, 352.7 + 5 * i));
+            }
+
+            // Through 10 of them: 1200 crossings, a ray at each and one to either side. Through 40: 4800 crossings
+            int few = Visibility.sight(500, 500, 840, walls, areas.subList(0, 10), true).polygon().length / 2;
+            int many = Visibility.sight(500, 500, 840, walls, areas, true).polygon().length / 2;
+
+            assertThat(1200).isLessThan(Visibility.MOST_CROSSINGS);
+            assertThat(few).isGreaterThan(3 * 1200);
+            assertThat(many).isLessThan(3000);
+            assertThat(Visibility.sight(500, 500, 840, walls, areas).polygon()).isNotEmpty();
+        }
     }
 
     private static Set<Integer> seen(Visibility.Sight sight) {

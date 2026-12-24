@@ -291,6 +291,37 @@ class VisibilityOutOfViewTests {
             assertThat(Polygon.contains(polygon, 1000, 870)).as("behind the wall").isFalse();
         }
 
+        @ParameterizedTest
+        @ValueSource(doubles = {0.5, 0.1, 0.02, 0.01, 0.005, 0.002, 0.0011, 0.0005})
+        void fromOutsideACornerOfAClosedRoom_howeverNear_nothingOfTheRoomIsInView(double off) {
+            // 350 by 210, its lower left corner at (350, 350); and one five times as long
+            List<Segment> room = List.of(new Segment(350, 350, 700, 350), new Segment(350, 140, 700, 140),
+                    new Segment(350, 140, 350, 350), new Segment(700, 140, 700, 350));
+            List<Segment> hall = List.of(new Segment(350, 350, 2100, 350), new Segment(350, 140, 2100, 140),
+                    new Segment(350, 140, 350, 350), new Segment(2100, 140, 2100, 350));
+            // Below the corner, left of it, and out from it
+            for (double[] from : new double[][]{{350, 350 + off}, {350 - off, 350}, {350 - off, 350 + off},
+                    {350.0005, 350 + off}}) {
+                for (List<Segment> walls : List.of(room, hall)) {
+                    double[] polygon = Visibility.sight(from[0], from[1], 2100, walls).polygon();
+                    for (double[] inside : new double[][]{{525, 245}, {371, 330}, {680, 160}, {400, 200}}) {
+                        assertThat(Polygon.contains(polygon, inside[0], inside[1]))
+                                .as("from %s, %s: %s, %s", from[0], from[1], inside[0], inside[1]).isFalse();
+                    }
+                }
+            }
+        }
+
+        @Test
+        void fromNearerAWallThanAMoveEverEnds_nothingIsSeen() {
+            List<Segment> walls = List.of(new Segment(735, 0, 735, 400), new Segment(800, 100, 900, 300));
+
+            assertThat(Visibility.sight(735.00001, 186.7, 630, walls).polygon()).isEmpty();
+            assertThat(Visibility.sight(735.000002, 186.7, 630, walls).polygon()).isEmpty();
+            // A move that a wall stops ends a thousandth of a pixel from it
+            assertThat(Visibility.sight(735.001, 186.7, 630, walls).polygon()).isNotEmpty();
+        }
+
         @Test
         void whereAWallGoesIntoADarknessBetweenTwoOfItsDirections_theViewStillGoesAlongTheWallToIt() {
             // The wall leaves the circle a pixel into a darkness nothing is seen into, which the circle cuts a
@@ -678,6 +709,34 @@ class VisibilityOutOfViewTests {
                 assertThat(crossed.polygon()).as("on %s, with walls across it", under).isEmpty();
                 assertThat(crossed.glimpses()).isEmpty();
             }
+        }
+
+        @ParameterizedTest
+        @ValueSource(doubles = {0, 70, 140})
+        void aDarknessBehindAWall_drawnToTheLineOfTheWall_changesNothing(double depth) {
+            // The wall along y = 420, seen from below; the darkness two squares by two right behind its middle
+            Segment wall = new Segment(315, 420, 735, 420);
+
+            Visibility.Sight without = Visibility.sight(525, 525, 280, List.of(wall), List.of());
+            Visibility.Sight with = Visibility.sight(525, 525, 280, List.of(wall),
+                    List.of(darkness(455, 280, 140, 140, depth)));
+
+            assertThat(with.polygon()).isEqualTo(without.polygon());
+            assertThat(with.glimpses()).isEqualTo(without.glimpses());
+        }
+
+        @Test
+        void fromTheEdgeOfADarkness_aDarknessBehindAWallChangesNothing() {
+            // The PC on the right edge of a darkness; up to the right a wall, and a darkness wholly behind it
+            Visibility.Darkness beside = darkness(490, 560, 210, 280, 70);
+            Segment wall = new Segment(735, 630, 945, 630);
+
+            Visibility.Sight without = Visibility.sight(700, 700, 560, List.of(wall), List.of(beside));
+            Visibility.Sight with = Visibility.sight(700, 700, 560, List.of(wall),
+                    List.of(beside, darkness(910, 420, 140, 140, 70)));
+
+            assertThat(with.polygon()).isNotEmpty().isEqualTo(without.polygon());
+            assertThat(with.glimpses()).isEqualTo(without.glimpses());
         }
 
         @Test
