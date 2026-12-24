@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1110,22 +1111,70 @@ class DelayedWritesTests {
         assertThat(delayed.unwritten()).as("as many as go at once").isZero();
     }
 
-    /** Fewer than the writer's ticks apart. */
     @Test
-    void theWriterIsWokenWhenTheLogsWouldPileUp() {
-        doAnswer(_ -> null).when(writer).send(any());
+    void theWriterIsWokenOnceWhenTheLogsWouldPileUp() {
         DelayedWrites delayed = delayed(Duration.ofHours(1));
-        delayed.start();
-        try {
-            long begin = System.nanoTime();
-            IntStream.range(0, DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+        ScheduledExecutorService thread = mock(ScheduledExecutorService.class);
+        ArgumentCaptor<Runnable> woken = ArgumentCaptor.forClass(Runnable.class);
+        delayed.start(thread);
 
-            await(() -> delayed.unwritten() == 0);
+        IntStream.range(1, DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+        verify(thread, never()).execute(any());
+        delayed.later(campaign, line(0));
+        delayed.later(campaign, line(0));
 
-            assertThat(Duration.ofNanos(System.nanoTime() - begin)).isLessThan(Duration.ofMillis(900));
-        } finally {
-            delayed.stop();
-        }
+        verify(thread, times(1)).execute(woken.capture());
+        woken.getValue().run();
+        assertThat(delayed.unwritten()).as("but for one batch").isEqualTo(1);
+        IntStream.range(1, DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+        verify(thread, times(2)).execute(any());
+    }
+
+    /** Else somebody with many campaigns of their own, none of which has much, fills the room of all. */
+    @Test
+    void theLogsOfManyCampaignsAreWrittenOnceTheyPileUpTogether() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        ScheduledExecutorService thread = mock(ScheduledExecutorService.class);
+        delayed.start(thread);
+        LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
+        int enough = (int) (DelayedWrites.LOGS_PILE_UP / big.bytes()) + 1;
+        delayed.changed(campaign, List.of(moved(1, false)));
+
+        IntStream.range(1, enough).forEach(_ -> delayed.later(UUID.randomUUID(), big));
+        delayed.tick();
+        verify(thread, never()).execute(any());
+        verify(writer, never()).send(any());
+        delayed.later(UUID.randomUUID(), big);
+        verify(thread).execute(any());
+        delayed.tick();
+
+        assertThat(delayed.unwritten()).as("one went, so the rest no longer pile up; the token waits too")
+                .isEqualTo(enough);
+        verify(writer).send(List.of(big));
+        written(0);
+    }
+
+    /** They wait for the database, which takes them, not for the campaign's changes, which it refuses. */
+    @Test
+    void whileSomethingOfTheCampaignIsRefused_itsLogsDoNotPileUp() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        Token bad = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Bad", 0, 0, "#000", null, null);
+        refuse(bad.getId(), new IllegalStateException("refused"));
+        delayed.changed(campaign, List.of(npc(bad)));
+        delayed.writeNow(campaign);
+        IntStream.range(0, 2 * DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+
+        delayed.tick();
+        delayed.tick();
+
+        assertThat(delayed.unwritten()).as("the refused one").isEqualTo(1);
+        written(1);
+        verify(writer, times(2)).sendOrLeave(any());
+        IntStream.range(0, DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer).sendOrLeave(any());
+        delayed.tick();
+        delayed.tick();
+        verify(writer, times(3)).sendOrLeave(any());
     }
 
     @Test
@@ -1154,8 +1203,14 @@ class DelayedWritesTests {
         }
 
         assertThat(delayed.unwritten()).isEqualTo(atMost);
-        assertThat(delayed.later(campaign, line(1))).as("a small one, while there is room").isTrue();
         assertThat(delayed.later(campaign, big)).isFalse();
+        UUID filler = UUID.randomUUID();
+        assertThat(IntStream.range(0, 1_000).filter(n -> delayed.later(filler, line(n))).count())
+                .as("what was left of the room").isLessThan(1_000);
+        LaterWrite roll = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(1_500));
+        assertThat(IntStream.range(0, 100).filter(_ -> delayed.laterRoll(campaign, roll)).count())
+                .as("a table that has rolled little").isEqualTo(DelayedWrites.LOGS_ALWAYS * 3 / 4 / roll.bytes());
+        assertThat(delayed.later(campaign, line(1))).as("its fight").isTrue();
     }
 
     /** One player who fills a fight's log does not keep the other tables from being saved. */

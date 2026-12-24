@@ -110,7 +110,7 @@ class RowWriterTests {
     @Test
     void theLogsStatementsAreSentInTheirOrder_withTheirValues() {
         List<Object> values = new ArrayList<>(Arrays.asList("a-roll", null));
-        LaterWrite first = new LaterWrite("insert into dice_roll (id, roll) values (?, ?)", values);
+        LaterWrite first = new LaterWrite("insert into dice_roll (id, roll) values (?, ?)", values, 506);
         values.clear(); // the statement keeps its own
 
         LaterWrite second = LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "another", "d6");
@@ -124,6 +124,7 @@ class RowWriterTests {
         order.verifyNoMoreInteractions();
         assertThat(second.toString()).contains("dice_roll").doesNotContain("another");
         assertThat(second.bytes()).isBetween(500, 600);
+        assertThat(LaterWrite.of("x", "\u20ac".repeat(1_000)).bytes()).as("two bytes a character").isEqualTo(2_500);
         assertThatThrownBy(() -> first.args().add("more")).isInstanceOf(UnsupportedOperationException.class);
         assertThat(first).isEqualTo(LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
     }
