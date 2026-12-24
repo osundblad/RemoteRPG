@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
@@ -28,6 +29,7 @@ import java.util.UUID;
  * the user locked ({@code AppUserRepository.findLockedById}), so that two at once are made one after the other.
  */
 @Entity
+@EntityListeners(UserChangeListener.class)
 @DynamicUpdate
 @Table(name = "app_user")
 @Getter
@@ -104,6 +106,27 @@ public class AppUser extends NewEntity {
         this.status = UserStatus.PENDING;
         this.createdAt = Instant.now();
         this.lastSignedInAt = this.createdAt;
+    }
+
+    /**
+     * A copy of the user as stored, which is not the entity manager's: the caller's to read and to change, and saving
+     * it changes the stored user as saving one read from the database would.
+     */
+    public AppUser detachedCopy() {
+        AppUser copy = new AppUser();
+        copy.id = id;
+        copy.email = email;
+        copy.name = name;
+        copy.displayName = displayName;
+        copy.displayNameKey = displayNameKey;
+        copy.status = status;
+        copy.admin = admin;
+        copy.createdAt = createdAt;
+        copy.lastSignedInAt = lastSignedInAt;
+        copy.timesBlocked = timesBlocked;
+        copy.settings = settings;
+        copy.markStored();
+        return copy;
     }
 
     /** How the user is shown where an email is wanted: their email, or their display name when they have none. */

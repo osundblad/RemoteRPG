@@ -168,6 +168,13 @@ Play also relies on what the server has read once and nothing else changes: whic
 project's tables and forms (`ParsedTables`, current while `TableProjectChanges` has counted no change: every write to
 a project, its tables or its forms calls `changed`). A new writer of those tables tells them in the same change.
 
+The users and their ways to sign in (`app_user`, `user_identity`) are kept read in memory too (`UserDirectory`), for
+who is signed in, their role and whether they are blocked, asked on every request and every frame of a socket. They
+are written only as entities: `UserChangeListener` tells `UserChanges` before each such statement is sent, the
+database is asked while a transaction that changes a user is under way, and all are read again when it has ended. So
+blocking acts on the request it acted on before. A statement of a repository's own or SQL that changes those tables
+would tell nobody (`UserWritersTests` refuses both); neither may anything outside the app change them while it runs.
+
 ## Development data
 
 `./mvnw spring-boot:test-run` keeps campaigns and table projects whose names start with "stable" between restarts and

@@ -8,11 +8,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
@@ -24,11 +26,13 @@ import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
+import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.PastSessionDto;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
@@ -42,10 +46,13 @@ import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateShape;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
@@ -62,6 +69,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
+import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -70,6 +78,7 @@ import se.eris.rrpg.remoterpg.store.StoreProbe;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 
@@ -115,6 +124,14 @@ class HotPathTests {
     @Autowired
     GeneratorService generator;
     @Autowired
+    CampaignMembers members;
+    @Autowired
+    AppUserRepository appUsers;
+    @Autowired
+    UserAccess access;
+    @Autowired
+    Users users;
+    @Autowired
     ImageService images;
     @Autowired
     ObjectCommands objectCommands;
@@ -141,6 +158,7 @@ class HotPathTests {
 
     ParticipantPrincipal gm;
     UUID sessionId;
+    private String joinCode;
     UUID mapId;
     UUID orc;
 
@@ -148,6 +166,7 @@ class HotPathTests {
     void setUp() {
         TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Busy board");
         sessionId = campaign.sessionId();
+        joinCode = campaign.joinCode();
         gm = campaign.gm();
         mapId = campaign.mapId();
         orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
@@ -446,6 +465,45 @@ class HotPathTests {
         assertThatThrownBy(() -> objectCommands.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Chair", unused, 0, 0, 0.5, 1.33, false, null, null)))
                 .hasMessageContaining("Unknown image");
+    }
+
+    /** A member who is signed in: an approved user who joins the campaign as a player. */
+    private ParticipantPrincipal signedInMember(boolean admin) {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        AppUser user = new AppUser("member-" + tag + "@example.com", "Member", "Member " + tag);
+        user.setStatus(UserStatus.APPROVED);
+        user.setAdmin(admin);
+        appUsers.save(user);
+        ParticipantDto joined = members.join(new JoinSessionRequest(joinCode, null, null), user.getId())
+                .participant();
+        return new ParticipantPrincipal(joined.id(), sessionId, joined.role());
+    }
+
+    /**
+     * What every frame of a signed-in player's socket asks, a heartbeat too, and every request of theirs: whether
+     * their campaign login still counts, which goes by their user as it is now.
+     */
+    @Test
+    void whetherASignedInPlayersLoginStillCounts_asEveryFrameAndRequestAsks() {
+        ParticipantPrincipal member = signedInMember(false);
+        UUID userId = access.participantNow(member.participantId()).orElseThrow().participant().getUserId();
+
+        withoutTheDatabase(() -> assertThat(access.activeParticipant(member.participantId(),
+                new UserAccess.KeptWith(userId, 0))).isPresent());
+        withoutTheDatabase(() -> assertThat(users.timesBlocked(Set.of(userId))).containsEntry(userId, 0));
+    }
+
+    /** A roll says whether an admin made it, and the board which of its people are admins. */
+    @Test
+    void aRollByASignedInPlayer_andABoardReadWithSignedInMembers() {
+        ParticipantPrincipal member = signedInMember(false);
+        signedInMember(true);
+        map(); // the first read of the board reads the campaign's dice log
+
+        withoutTheDatabase(() -> dice.roll(member, sessionId, new RollCommand("d20", false, null, false, null, null,
+                null)));
+        withoutTheDatabase(() -> assertThat(board(snapshots, gm, sessionId).participants())
+                .filteredOn(ParticipantDto::admin).hasSize(1));
     }
 
     private static AddStrokeCommand stroke(UUID id) {

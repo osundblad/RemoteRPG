@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
@@ -18,6 +19,7 @@ import java.util.UUID;
  * the email and name it last gave (see AccessControl.md).
  */
 @Entity
+@EntityListeners(UserChangeListener.class)
 @Table(name = "user_identity")
 @Getter
 @Setter

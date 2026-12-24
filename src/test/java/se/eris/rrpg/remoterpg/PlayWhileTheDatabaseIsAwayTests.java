@@ -19,16 +19,20 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
@@ -36,6 +40,7 @@ import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
+import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
@@ -127,9 +132,16 @@ class PlayWhileTheDatabaseIsAwayTests {
     DelayedWrites delayed;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    Users users;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    UserAccess access;
 
     ParticipantPrincipal gm;
     UUID sessionId;
+    String joinCode;
     UUID mapId;
     UUID orc;
 
@@ -137,6 +149,7 @@ class PlayWhileTheDatabaseIsAwayTests {
     void setUp() {
         TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Through an outage");
         sessionId = campaign.sessionId();
+        joinCode = campaign.joinCode();
         gm = campaign.gm();
         mapId = campaign.mapId();
         orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
@@ -186,6 +199,25 @@ class PlayWhileTheDatabaseIsAwayTests {
         assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from dice_roll where session_id = ?", Integer.class,
                 sessionId)).isPositive();
+    }
+
+    /** Who is signed in and whether they are blocked are known from the users read before, so their play goes on. */
+    @Test
+    void aSignedInPlayersLoginStillCounts_andTheyPlayOn() {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Users.Account account = Users.Account.google(tag, "away-" + tag + "@example.com", true, "Away");
+        users.signedIn(account, null);
+        UUID userId = users.userOf(account).orElseThrow().getId();
+        ParticipantDto joined = members.join(new JoinSessionRequest(joinCode, null, null), userId).participant();
+        ParticipantPrincipal player = new ParticipantPrincipal(joined.id(), sessionId, joined.role());
+        AWAY.set(true);
+
+        assertThat(access.activeParticipant(player.participantId(), new UserAccess.KeptWith(userId, 0))).isPresent();
+        assertThat(users.signInOf(account).role()).isEqualTo(Users.ServerRole.PENDING);
+        dice.roll(player, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+
+        assertThat(board(snapshots, gm, sessionId).rolls()).isNotEmpty();
+        assertThat(board(snapshots, gm, sessionId).participants()).hasSize(2);
     }
 
     @Test

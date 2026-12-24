@@ -183,9 +183,9 @@ class QueryCountTests {
         members.join(new JoinSessionRequest(joinCode, null, null), user.getId());
     }
 
-    /** The board's people: which of their users are admins is read in one statement, however many of them there are. */
+    /** The board's people: which of their users are admins is asked of no statement, however many of them there are. */
     @Test
-    void theBoardReadsWhoIsAnAdminOnce_forAllTheMembers() {
+    void theBoardReadsWhoIsAnAdminFromMemory_forAllTheMembers() {
         joinAsUser("Admin", true);
         sql.clear();
         board(snapshots, gm, sessionId);
@@ -198,7 +198,7 @@ class QueryCountTests {
         var board = board(snapshots, gm, sessionId);
 
         assertThat(sql.statements()).hasSize(few);
-        assertThat(sql.statements()).filteredOn(statement -> statement.contains("app_user")).hasSize(1);
+        assertThat(sql.statements()).filteredOn(statement -> statement.contains("app_user")).isEmpty();
         assertThat(board.participants()).hasSize(5).filteredOn(ParticipantDto::admin).hasSize(1);
     }
 
@@ -220,10 +220,10 @@ class QueryCountTests {
 
     /**
      * The table projects' owner, which every generator request asks for, needs the signed-in user and their role: both
-     * come from one read of the sign-in's identity and its user, not one read for each question.
+     * come from the users kept in memory, read again after the last change of a user, with no statement of their own.
      */
     @Test
-    void theSignedInUserAndTheirRoleAreReadOnce() {
+    void theSignedInUserAndTheirRoleAskTheDatabaseNothing() {
         String subject = UUID.randomUUID().toString();
         String email = "counted-" + subject + "@example.com";
         users.signedIn(Users.Account.google(subject, email, true, "Counted"), null);
@@ -241,19 +241,17 @@ class QueryCountTests {
 
         assertThat(owners.of(request)).isEqualTo("user:" + user.getId());
 
-        assertThat(sql.statements()).hasSize(2);
-        assertThat(sql.statements()).filteredOn(statement -> statement.contains("user_identity")).hasSize(1);
-        sql.clear();
+        assertThat(sql.statements()).isEmpty();
         assertThat(access.currentSignIn(request).orElseThrow().role()).isEqualTo(Users.ServerRole.USER);
-        assertThat(sql.statements()).hasSize(2);
+        assertThat(sql.statements()).isEmpty();
     }
 
     /**
      * A request for one of the app's files reads nothing: not the HTTP session, nor who is signed in on the browser. A
-     * request to the API reads the sign-in once, though both the filter that authenticates it and its handler ask.
+     * request to the API reads the HTTP session, and who is signed in from the users kept in memory.
      */
     @Test
-    void theAppsFilesReadNothing_andTheApiReadsTheSignInOnce() throws Exception {
+    void theAppsFilesReadNothing_andTheApiReadsNoUsers() throws Exception {
         String subject = UUID.randomUUID().toString();
         String email = "files-" + subject + "@example.com";
         users.signedIn(Users.Account.google(subject, email, true, "Files"), null);
@@ -270,7 +268,8 @@ class QueryCountTests {
 
         MvcResult logins = mvc.perform(MockMvcRequestBuilders.get("/api/me/logins").cookie(browser)).andReturn();
         assertThat(logins.getResponse().getStatus()).isEqualTo(200);
-        assertThat(sql.statements()).filteredOn(statement -> statement.contains("user_identity")).hasSize(1);
+        assertThat(sql.statements()).isNotEmpty().noneMatch(statement -> statement.contains("user_identity")
+                || statement.contains("app_user"));
     }
 
     /**
