@@ -138,14 +138,26 @@ public final class CampaignRows {
         return things.getOrDefault(kind, Map.of()).get(group);
     }
 
-    /** Gives {@code next}, a state made from this one, the views of the groups that are in it as they are here. */
-    private void carryGroupViews(CampaignRows next) {
+    /**
+     * Gives {@code next}, a state made from this one, the views of the groups that are in it as they are here. A group
+     * with nothing in it is as it was in every state after, also once what it was a group of (its map) is gone, and
+     * its views would then be kept for as long as the campaign is: so where {@code taken} says that the change took
+     * a thing away, such a group's views go on only while the group's id is a thing of {@code next}.
+     */
+    private void carryGroupViews(CampaignRows next, boolean taken) {
         views.forEach((key, made) -> {
-            if (key instanceof GroupView(Kind<?> kind, UUID group, Object _)
-                    && held(kind, group) == next.held(kind, group)) {
-                next.views.put(key, made);
+            if (key instanceof GroupView(Kind<?> kind, UUID group, Object _)) {
+                Map<UUID, Stored> here = held(kind, group);
+                if (here == next.held(kind, group) && (here != null || !taken || next.has(group))) {
+                    next.views.put(key, made);
+                }
             }
         });
+    }
+
+    /** Whether a thing of any kind has the id. */
+    private boolean has(UUID id) {
+        return groups.values().stream().anyMatch(byId -> byId.containsKey(id));
     }
 
     /**
@@ -158,6 +170,7 @@ public final class CampaignRows {
         }
         Map<Kind<?>, Map<UUID, Map<UUID, Stored>>> newThings = new HashMap<>(things);
         Map<Kind<?>, Map<UUID, UUID>> newGroups = new HashMap<>(groups);
+        boolean[] taken = {false};
         changes.forEach((kind, byId) -> {
             if (byId.isEmpty()) {
                 return;
@@ -183,6 +196,7 @@ public final class CampaignRows {
                     }
                     if (newGroup == null) {
                         kindGroups.remove(id);
+                        taken[0] = true;
                     } else {
                         kindGroups.put(id, newGroup);
                     }
@@ -202,7 +216,7 @@ public final class CampaignRows {
         });
         CampaignRows next = new CampaignRows(campaignId, version + 1, Collections.unmodifiableMap(newThings),
                 Collections.unmodifiableMap(newGroups));
-        carryGroupViews(next);
+        carryGroupViews(next, taken[0]);
         return next;
     }
 

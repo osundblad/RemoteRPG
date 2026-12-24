@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.store;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -168,6 +169,40 @@ class CampaignRowsTests {
 
         moved.setMapId(mapC);
         assertThat(walls(after.with(change(moved)), mapC)).isEqualTo(1);
+    }
+
+    @Test
+    void whatIsWorkedOutFromAGroupWithNothingInItStandsWhileItsMapDoes_andGoesWithIt() {
+        GameMap map = new GameMap(session.getId(), "Cellar", 0, true);
+        CampaignRows withMap = rows.with(Map.of(Kinds.GAME_MAP,
+                Map.of(map.getId(), Kinds.GAME_MAP.toStored().apply(map))));
+        assertThat(walls(withMap, map.getId())).isZero();
+
+        // Another thing taken away leaves it standing
+        Map<UUID, Stored> wallGone = new HashMap<>();
+        wallGone.put(other.getId(), null);
+        CampaignRows fewer = withMap.with(Map.of(Kinds.WALL, wallGone));
+        assertThat(walls(fewer, map.getId())).isZero();
+        assertThat(counted).hasValue(1);
+
+        // The map deleted: nothing worked out for it is kept, in that state or those after it
+        Map<UUID, Stored> mapGone = new HashMap<>();
+        mapGone.put(map.getId(), null);
+        CampaignRows without = fewer.with(Map.of(Kinds.GAME_MAP, mapGone));
+        CampaignRows later = without.with(change(new Wall(session.getId(), mapA, 2, 2, 3, 3, WallKind.WALL)));
+        assertThat(walls(later, map.getId())).isZero();
+        assertThat(counted).hasValue(2);
+    }
+
+    @Test
+    void whatIsWorkedOutForAGroupThatIsNoThingGoesOnceAnythingIsTakenAway() {
+        UUID none = UUID.randomUUID();
+        assertThat(walls(rows, none)).isZero();
+
+        Map<UUID, Stored> wallGone = new HashMap<>();
+        wallGone.put(other.getId(), null);
+        assertThat(walls(rows.with(Map.of(Kinds.WALL, wallGone)), none)).isZero();
+        assertThat(counted).hasValue(2);
     }
 
     /** What stands from state to state is always what the state would make afresh. */
