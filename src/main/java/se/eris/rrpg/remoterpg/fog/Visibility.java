@@ -110,8 +110,9 @@ public final class Visibility {
         int n = angles.count();
 
         Rays rays = new Rays(ox, oy, angles.values(), n);
+        double[] ends = angles.ends();
         for (int s = 0; s < segments.size(); s++) {
-            rays.stopAt(segments.get(s), s);
+            rays.stopAt(segments.get(s), s, ends[2 * s], ends[2 * s + 1]);
         }
         double[] polygon = new double[n * 2];
         int[] hit = rays.hit;
@@ -179,8 +180,11 @@ public final class Visibility {
         segments.add(new Segment(box.minX(), box.maxY(), box.minX(), box.minY()));
     }
 
-    /** The first {@code count} of {@code values} are the angles of the rays, in order. */
-    private record Angles(double[] values, int count) {
+    /**
+     * The angles to cast rays at, the first {@code count} of {@code values}, sorted; and the angles of the segments'
+     * ends, {@code ends}: each segment's first end, then its second.
+     */
+    private record Angles(double[] values, int count, double[] ends) {
     }
 
     /**
@@ -189,17 +193,18 @@ public final class Visibility {
      */
     private static @NonNull Angles rayAngles(List<Segment> segments, List<Darkness> near, List<Boolean> inside,
                                              double ox, double oy) {
-        double[] angles = new double[segments.size() * 6];
-        int n = 0;
+        double[] ends = new double[segments.size() * 2];
+        int end = 0;
         for (Segment s : segments) {
-            double a1 = Math.atan2(s.y1() - oy, s.x1() - ox);
-            double a2 = Math.atan2(s.y2() - oy, s.x2() - ox);
-            angles[n++] = a1 - EPSILON;
-            angles[n++] = a1;
-            angles[n++] = a1 + EPSILON;
-            angles[n++] = a2 - EPSILON;
-            angles[n++] = a2;
-            angles[n++] = a2 + EPSILON;
+            ends[end++] = Math.atan2(s.y1() - oy, s.x1() - ox);
+            ends[end++] = Math.atan2(s.y2() - oy, s.x2() - ox);
+        }
+        double[] sorted = ends.clone();
+        Arrays.sort(sorted);
+        double[] angles = withNeighbors(sorted);
+        int n = angles.length;
+        if (near.isEmpty()) {
+            return new Angles(angles, n, ends);
         }
         for (int d = 0; d < near.size(); d++) {
             double[] extra = darknessAngles(near.get(d).outline(), inside.get(d), ox, oy);
@@ -210,7 +215,47 @@ public final class Visibility {
             n += extra.length;
         }
         Arrays.sort(angles, 0, n);
-        return new Angles(angles, n);
+        return new Angles(angles, n, ends);
+    }
+
+    /**
+     * Each of the angles, which are sorted, with the angle a hair before it and the one a hair after it, all sorted:
+     * what sorting the three of every angle together gives, to the bit, but in one pass over them, since the angles a
+     * hair before come in order as the angles themselves do, and so do those a hair after. Three rays are cast for
+     * every end of every wall around, and sorting them all was a good part of working out a field of vision.
+     */
+    static double[] withNeighbors(double[] sorted) {
+        int count = sorted.length;
+        double[] all = new double[3 * count];
+        int before = 0;
+        int at = 0;
+        int after = 0;
+        for (int n = 0; n < all.length; n++) {
+            // The least of the three next ones, by the order sorting uses; the earlier kind of two that are equal.
+            int kind = -1;
+            double least = 0;
+            if (before < count) {
+                least = sorted[before] - EPSILON;
+                kind = 0;
+            }
+            if (at < count && (kind < 0 || Double.compare(sorted[at], least) < 0)) {
+                least = sorted[at];
+                kind = 1;
+            }
+            if (after < count && (kind < 0 || Double.compare(sorted[after] + EPSILON, least) < 0)) {
+                least = sorted[after] + EPSILON;
+                kind = 2;
+            }
+            all[n] = least;
+            if (kind == 0) {
+                before++;
+            } else if (kind == 1) {
+                at++;
+            } else {
+                after++;
+            }
+        }
+        return all;
     }
 
     /**
@@ -226,8 +271,12 @@ public final class Visibility {
             if (hit[i] != hit[j] || hit[i] == IN_DARKNESS || hit[i] >= wallIndexes.size()) {
                 continue;
             }
+            // Most neighbors are a hair apart, three rays to an end of a wall: nothing of a wall is seen between them.
+            if (shorterThan(polygon[2 * i], polygon[2 * i + 1], polygon[2 * j], polygon[2 * j + 1], MIN_SEEN_LENGTH)) {
+                continue;
+            }
             Segment face = insideCircle(Polygon.edge(polygon, i), ox, oy, radius);
-            if (face == null || face.length() < MIN_SEEN_LENGTH) {
+            if (face == null || shorterThan(face.x1(), face.y1(), face.x2(), face.y2(), MIN_SEEN_LENGTH)) {
                 continue;
             }
             int index = wallIndexes.get(hit[i]);
@@ -237,6 +286,13 @@ public final class Visibility {
             glimpses.add(new Glimpse(index, Math.min(a, b), Math.max(a, b)));
         }
         return glimpses;
+    }
+
+    /** Whether the points are less than {@code length} apart: told by the squares, without the root. */
+    private static boolean shorterThan(double x1, double y1, double x2, double y2, double length) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        return dx * dx + dy * dy < length * length;
     }
 
     /** The rays from the origin in the order of their angles, and the nearest segment each has run into. */
@@ -268,15 +324,16 @@ public final class Visibility {
             }
         }
 
-        /** Ends the rays that run into the segment there, when nothing nearer has ended them. */
-        void stopAt(Segment s, int index) {
+        /**
+         * Ends the rays that run into the segment there, when nothing nearer has ended them. {@code a1} and
+         * {@code a2} are the angles of its ends from the origin, as the rays' angles were made of them.
+         */
+        void stopAt(Segment s, int index, double a1, double a2) {
             if (s.distanceTo(ox, oy) < CLOSE) {
                 stop(s, index, 0, count);
                 return;
             }
             // Seen from outside it a segment spans less than half a turn, between its ends: no other ray can meet it.
-            double a1 = Math.atan2(s.y1() - oy, s.x1() - ox);
-            double a2 = Math.atan2(s.y2() - oy, s.x2() - ox);
             double from = Math.min(a1, a2);
             double to = Math.max(a1, a2);
             if (to - from > Math.PI) {
@@ -289,6 +346,9 @@ public final class Visibility {
             // The rays' angles go a little beyond half a turn either way, and the segment's as far as it spans.
             for (int turn = -1; turn <= 1; turn++) {
                 double shift = turn * 2 * Math.PI;
+                if (count == 0 || to + shift < angles[0] || from + shift > angles[count - 1]) {
+                    continue; // no ray is there: most segments have theirs in one turn of the three
+                }
                 stop(s, index, firstFrom(from + shift), firstFrom(to + shift));
             }
         }
