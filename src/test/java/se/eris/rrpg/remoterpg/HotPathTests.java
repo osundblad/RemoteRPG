@@ -47,6 +47,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import javax.sql.DataSource;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -172,6 +173,15 @@ class HotPathTests {
     void theApplicationsDataSourceIsTheLazyOne_aroundTheCountedPool() {
         assertThat(dataSource).isInstanceOfSatisfying(LazyConnectionDataSourceProxy.class,
                 lazy -> assertThat(lazy.getTargetDataSource()).isNotInstanceOf(HikariDataSource.class));
+    }
+
+    /** Asking whether an idle connection still works is a part of the wait for one, so it is given up on sooner. */
+    @Test
+    void whetherAConnectionWorksIsToldWithinTheWaitForOne() throws SQLException {
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+
+        assertThat(pool.getConnectionTimeout()).isEqualTo(3000);
+        assertThat(pool.getValidationTimeout()).isEqualTo(1000);
     }
 
     @Test
