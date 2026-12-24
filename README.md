@@ -233,8 +233,8 @@ taken away, and for a note, wall, object or clock hidden from the players, too. 
 app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says where. A new
 campaign, map or member, and a change to the settings of the campaign or a map (what the players may do, whether they
 see the map), are written at once, with what waited of the campaign. A game in play goes on while the database cannot
-be reached: its changes wait, and are written when it can be again (of the logs about 4 MB a campaign; what comes after
-that is not kept).
+be reached: its changes wait, and are written when it can be again. Of the logs only about 4 MB a campaign and 32 MB in
+all wait (250 KB of each campaign whatever the others have, up to 64 MB): what comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 

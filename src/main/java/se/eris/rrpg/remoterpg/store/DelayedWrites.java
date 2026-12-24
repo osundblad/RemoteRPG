@@ -32,9 +32,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
@@ -56,9 +58,10 @@ import java.util.stream.Stream;
  * <p>With them wait the statements of the campaign's logs ({@link #later}: a roll, a line of a fight's log), which
  * are sent in the same transaction, before the rows and in the order they were made. They are not what a thing is
  * now, so each is sent once, and one whose values the database refuses is dropped when found. Many of them go in several
- * transactions ({@link #STATEMENTS_AT_ONCE}), between which the other campaigns have their turns, so that none waits for
- * another's long log; and while the database is away only so many are kept ({@link #LOGS_OF_ONE}). Who reads the logs
- * in the database has them sent first, by themselves ({@link #sendLogs}).
+ * transactions ({@link #STATEMENTS_AT_ONCE}), between which the other campaigns have their turns, so that none waits
+ * for another's long log. A campaign with as many as one transaction sends is written without waiting the delay, so
+ * that they do not pile up; only while the database cannot take them do they, and then only so many are kept
+ * ({@link #LOGS_OF_ONE}). Who reads the logs in the database has them sent first, by themselves ({@link #sendLogs}).
  *
  * <p>What fails to be written waits again and is tried again a little later, so a campaign never goes from memory with
  * anything unwritten. After {@link #ISOLATE_AFTER} failures in a row those the database refuses are looked for, by
@@ -99,8 +102,13 @@ public class DelayedWrites implements SmartLifecycle {
     static final long LOGS_OF_ONE = 4_000_000;
     /** and of all campaigns' together: the server's memory is for the play state, which has to outlast an outage. */
     static final long LOGS_OF_ALL = 32_000_000;
-    /** About how many bytes of a campaign's are kept however much waits of the others: nobody can use up its share. */
+    /**
+     * About how many bytes of a campaign's are kept however much waits of the others, so that they cannot use up its
+     * share,
+     */
     static final long LOGS_OF_EACH = 250_000;
+    /** but for this many of all together, however many campaigns there are. */
+    static final long LOGS_AT_MOST = 64_000_000;
     /** How long a reader of the logs waits for their statements to be sent; then it reads what the database has. */
     static final long READER_WAITS_MS = 500;
     /** How long somebody who changes the logs in the database waits for that; then the change is refused. */
@@ -204,6 +212,17 @@ public class DelayedWrites implements SmartLifecycle {
             return changes.isEmpty() && statements.isEmpty();
         }
 
+        /** Whether as many statements wait as one transaction sends. */
+        private boolean hasFullBatch() {
+            return statements.size() >= STATEMENTS_AT_ONCE
+                    || !statements.isEmpty() && logBytes >= STATEMENT_BYTES_AT_ONCE;
+        }
+
+        /** Whether it is to be written now: the oldest has waited the delay, or the logs would pile up. */
+        private boolean isDue(long at, long delay) {
+            return !isEmpty() && (at - since >= delay || hasFullBatch()) && at >= retryAt;
+        }
+
         /** Takes the changes that wait, to be written, with as many of the statements as go at once. */
         private Batch take() {
             now = new Batch(changes, takeStatements(), since);
@@ -259,6 +278,8 @@ public class DelayedWrites implements SmartLifecycle {
     private final AtomicLong logBytes = new AtomicLong();
     private ScheduledExecutorService executor;
     private volatile boolean running;
+    /** Whether the writer was asked to look at once, and has not yet. */
+    private final AtomicBoolean woken = new AtomicBoolean();
     /** After the stop, changes are written once they commit. */
     private volatile boolean stopped;
     /** Until when the stop tries to write. */
@@ -318,13 +339,28 @@ public class DelayedWrites implements SmartLifecycle {
     /**
      * A statement of a campaign's logs, to be sent with the campaign's next save (at once when there is no delay),
      * after those that came before it. It waits whatever becomes of the transaction under way, as the log line it
-     * keeps is already in memory. When too many wait already (the database is away for long) it is not kept.
+     * keeps is already in memory. False when too many wait already (the database is away for long): it is not kept.
      */
-    void later(UUID campaignId, LaterWrite write) {
+    boolean later(UUID campaignId, LaterWrite write) {
+        return later(campaignId, write, 1);
+    }
+
+    /**
+     * {@link #later(UUID, LaterWrite)}, for a roll: when many wait, of which there may be any number, it leaves a
+     * quarter of the room to the campaign's fights.
+     */
+    boolean laterRoll(UUID campaignId, LaterWrite write) {
+        return later(campaignId, write, 0.75);
+    }
+
+    private boolean later(UUID campaignId, LaterWrite write, double room) {
+        boolean[] kept = new boolean[1];
         add(campaignId, w -> {
             long bytes = write.bytes();
-            if (w.logBytes + bytes > LOGS_OF_ONE
-                    || w.logBytes + bytes > LOGS_OF_EACH && logBytes.get() + bytes > LOGS_OF_ALL) {
+            long ofOne = w.logBytes + bytes;
+            long ofAll = logBytes.get() + bytes;
+            if (ofOne > LOGS_OF_ONE * room || ofOne > LOGS_OF_EACH * room && ofAll > LOGS_OF_ALL
+                    || ofAll > LOGS_AT_MOST) {
                 if (!w.logsFull) {
                     w.logsFull = true;
                     LOG.error("Too much of the logs of campaign {} waits to be written: what comes until it is, is "
@@ -335,7 +371,9 @@ public class DelayedWrites implements SmartLifecycle {
             w.statements.add(write);
             w.logBytes += bytes;
             logBytes.addAndGet(bytes);
+            kept[0] = true;
         });
+        return kept[0];
     }
 
     /** Counts the campaign's statements again, once some of them were sent, or dropped. Called holding {@code w}. */
@@ -359,9 +397,37 @@ public class DelayedWrites implements SmartLifecycle {
             }
             return w;
         });
+        wakeWhenFull(to);
         // A commit under way on this thread writes it itself
         if ((properties.flushDelay().isZero() || stopped) && !to.writing.isHeldByCurrentThread()) {
             writeAllOf(campaignId, to, stopped ? STOP_WAITS_MS : Long.MAX_VALUE);
+        }
+    }
+
+    /** Has the writer look at once, rather than at its next tick, when a campaign's logs would pile up until then. */
+    private void wakeWhenFull(Waiting w) {
+        synchronized (w) {
+            if (!w.hasFullBatch() || clock.getAsLong() < w.retryAt) {
+                return;
+            }
+        }
+        if (running && woken.compareAndSet(false, true)) {
+            try {
+                executor.execute(() -> {
+                    woken.set(false);
+                    tickOrLog();
+                });
+            } catch (RejectedExecutionException e) {
+                woken.set(false); // the server stops, and writes everything then
+            }
+        }
+    }
+
+    private void tickOrLog() {
+        try {
+            tick();
+        } catch (RuntimeException e) {
+            LOG.error("Writing the play state failed", e);
         }
     }
 
@@ -922,14 +988,17 @@ public class DelayedWrites implements SmartLifecycle {
         return all;
     }
 
-    /** Writes the campaigns whose oldest change waited long enough, and forgets idle ones now and then. */
+    /**
+     * Writes the campaigns whose oldest change waited long enough, or whose logs would pile up, and forgets idle ones
+     * now and then.
+     */
     void tick() {
         long now = clock.getAsLong();
         long delay = properties.flushDelay().toMillis();
         waiting.forEach((campaignId, w) -> {
             boolean due;
             synchronized (w) {
-                due = !w.isEmpty() && now - w.since >= delay && now >= w.retryAt;
+                due = w.isDue(now, delay);
             }
             // Not while a commit writes the campaign's changes itself (see writeInCommit): it may take its time, and the
             // other campaigns' are due too. The next tick looks again.
@@ -1021,13 +1090,7 @@ public class DelayedWrites implements SmartLifecycle {
         long tick = Math.clamp(properties.flushDelay().toMillis() / 5, 100, 1_000);
         executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("play-state-writer")
                 .daemon().factory());
-        executor.scheduleWithFixedDelay(() -> {
-            try {
-                tick();
-            } catch (RuntimeException e) {
-                LOG.error("Writing the play state failed", e);
-            }
-        }, tick, tick, TimeUnit.MILLISECONDS);
+        executor.scheduleWithFixedDelay(this::tickOrLog, tick, tick, TimeUnit.MILLISECONDS);
         running = true;
     }
 

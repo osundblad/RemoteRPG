@@ -27,6 +27,10 @@ spring:
       # (see LazyConnections): a move, a drawing or a change of hit points is kept in memory and written later (see
       # rrpg.store), and a measure, a ping or a read of the board reads what is in memory; none of them needs one.
       auto-commit: false
+      data-source-properties:
+        # What the driver says of a statement that failed, which goes to the log, is then without its values: a hidden
+        # roll, or a token's name only the game master sees.
+        logServerErrorDetail: false
       # How long a request waits for a connection when all are taken, or the database is away, before it fails, in
       # milliseconds. Short (Hikari's own is 30 s): a change to a campaign that needs the database holds the campaign's
       # turn while it waits (see CampaignOrder), and the campaign's play, which needs none, would wait behind it.

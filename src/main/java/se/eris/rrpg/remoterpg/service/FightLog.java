@@ -32,7 +32,7 @@ public class FightLog {
         this.kept = kept;
     }
 
-    /** A fight going on on a map: its id in the database (null: none is known there) and its latest lines. */
+    /** A fight going on on a map: its id in the database (null: none is kept there) and its latest lines. */
     private record Going(UUID fightId, Deque<CombatLogLine> lines) {
     }
 
@@ -50,7 +50,8 @@ public class FightLog {
 
     /**
      * Adds lines to the log of the fight on the map. One the log has not seen start (going on since before the logs
-     * were kept, or brought back by an undo after it ended) is kept from here on.
+     * were kept, or brought back by an undo after it ended), or whose start was not kept as too much waited to be
+     * written, is kept from here on, once there is room.
      */
     void add(UUID sessionId, UUID mapId, List<CombatLogLine> lines) {
         Going going = going(sessionId, mapId);
@@ -58,7 +59,9 @@ public class FightLog {
             going = new Going(kept.start(sessionId, mapId, lines.getFirst().at()), going.lines());
             byMap.put(mapId, going);
         }
-        kept.add(sessionId, going.fightId(), lines);
+        if (going.fightId() != null) {
+            kept.add(sessionId, going.fightId(), lines);
+        }
         Deque<CombatLogLine> log = going.lines();
         synchronized (log) {
             lines.forEach(log::addLast);

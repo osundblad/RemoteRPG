@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** The rolls' rows: a roll's id is the client's, its row's key the campaign's own. */
 @Import(TestcontainersConfiguration.class)
@@ -35,8 +36,15 @@ class DiceRollLogRepositoryTests {
     @Autowired
     private PlatformTransactionManager transactions;
 
-    private static RollDto roll(UUID id, TestCampaign campaign, String by, boolean hidden) {
-        return new RollDto(id, campaign.gm().participantId(), by, "d20", List.of(), hidden, Instant.now(), List.of(),
+    /** When the rolls are made, unless told otherwise. */
+    private final Instant at = Instant.now();
+
+    private RollDto roll(UUID id, TestCampaign campaign, String by, boolean hidden) {
+        return roll(id, campaign, by, hidden, at);
+    }
+
+    private static RollDto roll(UUID id, TestCampaign campaign, String by, boolean hidden, Instant at) {
+        return new RollDto(id, campaign.gm().participantId(), by, "d20", List.of(), hidden, at, List.of(),
                 false, null);
     }
 
@@ -60,6 +68,36 @@ class DiceRollLogRepositoryTests {
             assertThat(roll.name()).isEqualTo("Bo");
             assertThat(roll.hidden()).isFalse();
         });
+    }
+
+    /** Anybody can work out the key of a roll they see, and roll with that as the id. */
+    @Test
+    void aRollWhoseIdIsTheKeyOfAnotherChangesOnlyItsOwnRow() {
+        TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Forged");
+        UUID id = UUID.randomUUID();
+        UUID forged = DiceRollLogRepository.key(campaign.sessionId(), id);
+        rolls.insert(campaign.sessionId(), roll(id, campaign, "Ann", false));
+        rolls.insert(campaign.sessionId(), roll(forged, campaign, "Mallory", true, at.plusSeconds(1)));
+
+        rolls.update(campaign.sessionId(), roll(forged, campaign, "Mallory", false, at.plusSeconds(1)));
+
+        assertThat(rolls.latest(campaign.sessionId(), 9)).extracting(RollDto::name, RollDto::hidden)
+                .containsExactly(tuple("Ann", false), tuple("Mallory", false));
+    }
+
+    @Test
+    void aRollWithTheIdOfOneKeptLongAgoLeavesThatAsItWas() {
+        TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Reused");
+        UUID id = UUID.randomUUID();
+        rolls.insert(campaign.sessionId(), roll(id, campaign, "Ann", false));
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> jdbc.update(
+                "update dice_roll set id = ? where session_id = ?", id, campaign.sessionId()));
+        rolls.insert(campaign.sessionId(), roll(id, campaign, "Mallory", true, at.plusSeconds(1)));
+
+        rolls.update(campaign.sessionId(), roll(id, campaign, "Mallory", false, at.plusSeconds(1)));
+
+        assertThat(rolls.latest(campaign.sessionId(), 9)).extracting(RollDto::name, RollDto::hidden)
+                .containsExactly(tuple("Ann", false), tuple("Mallory", false));
     }
 
     /** The rolls kept until 2026-12-24 have their id as the key. */

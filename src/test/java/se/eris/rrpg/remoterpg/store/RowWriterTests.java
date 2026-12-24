@@ -123,7 +123,7 @@ class RowWriterTests {
         writer.send(List.of());
         order.verifyNoMoreInteractions();
         assertThat(second.toString()).contains("dice_roll").doesNotContain("another");
-        assertThat(second.bytes()).isBetween(200, 300);
+        assertThat(second.bytes()).isBetween(500, 600);
         assertThatThrownBy(() -> first.args().add("more")).isInstanceOf(UnsupportedOperationException.class);
         assertThat(first).isEqualTo(LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
     }

@@ -1084,6 +1084,80 @@ class DelayedWritesTests {
         assertThat(delayed.unwritten()).as("nor do a deleted campaign's").isEqualTo(full - ofEach);
     }
 
+    /** Else a few members who roll as fast as they may fill the room, and the others' lines are not kept. */
+    @Test
+    void asSoonAsATransactionsWorthOfTheLogsWaits_itIsWritten_butNotSoonerAfterAFailure() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
+        int count = DelayedWrites.STATEMENT_BYTES_AT_ONCE / big.bytes();
+        IntStream.range(0, count).forEach(_ -> delayed.later(campaign, big));
+        now.addAndGet(1_000);
+        delayed.tick();
+        assertThat(delayed.unwritten()).as("not yet").isEqualTo(count);
+        delayed.later(campaign, big);
+        doThrow(new DataAccessResourceFailureException("no connection")).doNothing().when(writer).send(any());
+
+        delayed.tick();
+        delayed.tick();
+        sent(1);
+        assertThat(delayed.unwritten()).isEqualTo(count + 1);
+        now.addAndGet(1_000);
+        delayed.tick();
+
+        assertThat(delayed.unwritten()).isZero();
+        IntStream.range(0, DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+        delayed.tick();
+        assertThat(delayed.unwritten()).as("as many as go at once").isZero();
+    }
+
+    /** Fewer than the writer's ticks apart. */
+    @Test
+    void theWriterIsWokenWhenTheLogsWouldPileUp() {
+        doAnswer(_ -> null).when(writer).send(any());
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        delayed.start();
+        try {
+            long begin = System.nanoTime();
+            IntStream.range(0, DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+
+            await(() -> delayed.unwritten() == 0);
+
+            assertThat(Duration.ofNanos(System.nanoTime() - begin)).isLessThan(Duration.ofMillis(900));
+        } finally {
+            delayed.stop();
+        }
+    }
+
+    @Test
+    void whatRollsMayFillLeavesRoomForTheFights() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
+        int ofOne = (int) (DelayedWrites.LOGS_OF_ONE / big.bytes());
+        int ofRolls = (int) (DelayedWrites.LOGS_OF_ONE * 3 / 4 / big.bytes());
+
+        assertThat(IntStream.range(0, ofOne).filter(_ -> delayed.laterRoll(campaign, big)).count())
+                .isEqualTo(ofRolls);
+        assertThat(delayed.later(campaign, line(1))).isTrue();
+        assertThat(IntStream.range(0, ofOne).filter(_ -> delayed.later(campaign, big)).count())
+                .isEqualTo(ofOne - ofRolls);
+    }
+
+    @Test
+    void howeverManyCampaignsThereAre_theLogsHaveALimit() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
+        int atMost = (int) (DelayedWrites.LOGS_AT_MOST / big.bytes());
+
+        for (int i = 0; i < atMost; i++) {
+            UUID other = UUID.randomUUID();
+            IntStream.range(0, 10).forEach(_ -> delayed.later(other, big));
+        }
+
+        assertThat(delayed.unwritten()).isEqualTo(atMost);
+        assertThat(delayed.later(campaign, line(1))).as("a small one, while there is room").isTrue();
+        assertThat(delayed.later(campaign, big)).isFalse();
+    }
+
     /** One player who fills a fight's log does not keep the other tables from being saved. */
     @Test
     void aCampaignWithALongLogWritesOneTransactionATurn_andTheOthersTheirs() {

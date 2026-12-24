@@ -27,7 +27,7 @@ import java.util.UUID;
  * The campaigns' dice logs as the database keeps them (table dice_roll), for a year: what outlives a restart and what
  * the past sessions are read from. Not play state, but written with it: a roll, and a roll shown, is sent with the
  * campaign's next save ({@link PlayState#later}), whatever becomes of the transaction the caller is in, so that
- * rolling sends the database nothing. Who reads or changes the rolls in the database has those that wait written
+ * rolling sends the database nothing. Who reads the rolls in the database, or deletes some, has those that wait sent
  * first; deleting, putting back and removing for good are each a transaction of their own.
  */
 @Repository
@@ -65,16 +65,21 @@ public class DiceRollLogRepository {
         if (roll.preview()) {
             return;
         }
-        state.later(sessionId, "insert into dice_roll (id, session_id, at, participant_id, hidden, roll)"
+        state.laterRoll(sessionId, "insert into dice_roll (id, session_id, at, participant_id, hidden, roll)"
                 + " values (?, ?, ?, ?, ?, cast(? as jsonb)) on conflict (id) do nothing",
-                key(sessionId, roll.id()), sessionId, time(roll.at()), roll.participantId(), roll.hidden(), json.writeValueAsString(roll));
+                key(sessionId, roll.id()), sessionId, time(roll.at()), roll.participantId(), roll.hidden(),
+                json.writeValueAsString(roll));
     }
 
-    /** A hidden roll the GM showed to everybody is kept as it is now. */
+    /**
+     * A hidden roll the GM showed to everybody is kept as it is now. It is told by when and by whom it was made too:
+     * its id is the client's, who may have chosen another roll's key, or the id of one the campaign had long ago.
+     */
     public void update(UUID sessionId, RollDto roll) {
-        state.later(sessionId, "update dice_roll set hidden = ?, roll = cast(? as jsonb)"
-                + " where id in (?, ?) and session_id = ?", roll.hidden(), json.writeValueAsString(roll),
-                key(sessionId, roll.id()), roll.id(), sessionId);
+        state.laterRoll(sessionId, "update dice_roll set hidden = ?, roll = cast(? as jsonb)"
+                + " where id in (?, ?) and session_id = ? and at = ? and participant_id is not distinct from ?",
+                roll.hidden(), json.writeValueAsString(roll), key(sessionId, roll.id()), roll.id(), sessionId,
+                time(roll.at()), roll.participantId());
     }
 
     /**

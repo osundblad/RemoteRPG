@@ -21,9 +21,9 @@ public record LaterWrite(String sql, List<@Nullable Object> args) {
         args = Collections.unmodifiableList(new ArrayList<>(args));
     }
 
-    /** About how many bytes it takes in memory: its texts, and as much again as anything else needs. */
+    /** About how many bytes it takes in memory: its texts, and what the statement and its other values need. */
     int bytes() {
-        int bytes = 200;
+        int bytes = 500;
         for (Object arg : args) {
             bytes += arg instanceof String text ? text.length() : 0;
         }

@@ -27,8 +27,8 @@ import static se.eris.rrpg.remoterpg.repository.DiceRollLogRepository.time;
 /**
  * The campaigns' fights and their logs as the database keeps them (tables fight and fight_log_line), for a year. Not
  * play state, but written with it: a fight's start, lines and end are sent with the campaign's next save
- * ({@link PlayState#later}), so that a fight sends the database nothing. Who reads or changes the fights in the
- * database has what waits of the campaign written first; deleting, putting back and removing for good are each a
+ * ({@link PlayState#later}), so that a fight sends the database nothing. Who reads the fights in the database, or
+ * deletes some, has what waits of the logs sent first; deleting, putting back and removing for good are each a
  * transaction of their own.
  */
 @Repository
@@ -66,14 +66,15 @@ public class FightLogRepository {
 
     /**
      * A fight starts on the map: any other the map has going on ends (one the server never saw end, as the map was
-     * deleted mid-fight or the server stopped). Gives the new fight's id.
+     * deleted mid-fight or the server stopped). Gives the new fight's id; null when it is not kept, as too much waits
+     * to be written: its lines would have no fight.
      */
-    public UUID start(UUID sessionId, UUID mapId, Instant at) {
+    public @Nullable UUID start(UUID sessionId, UUID mapId, Instant at) {
         UUID id = UUID.randomUUID();
         end(sessionId, mapId, at);
-        state.later(sessionId, "insert into fight (id, session_id, map_id, started_at) values (?, ?, ?, ?)", id,
-                sessionId, mapId, time(at));
-        return id;
+        boolean started = state.later(sessionId, "insert into fight (id, session_id, map_id, started_at)"
+                + " values (?, ?, ?, ?)", id, sessionId, mapId, time(at));
+        return started ? id : null;
     }
 
     /** The fight on the campaign's map ends. */
@@ -126,8 +127,8 @@ public class FightLogRepository {
 
     /**
      * Deletes the campaign's fights with these ids, as at {@code now}, with their lines: put back by {@link #restore}
-     * with the same time, until {@link #purge}. Gives how many. The caller
-     * has had all of the logs sent first ({@link PlayState#sendAllLogs}).
+     * with the same time, until {@link #purge}. Gives how many. The caller has had all of the
+     * logs sent first ({@link PlayState#sendAllLogs}).
      */
     public int delete(UUID sessionId, Collection<UUID> fightIds, Instant now) {
         int[] counts = own.execute(_ -> jdbc.batchUpdate("update fight set deleted_at = ?"

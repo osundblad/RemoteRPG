@@ -3,8 +3,11 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -54,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
+@ExtendWith(OutputCaptureExtension.class)
 class RefusedChangesTests {
 
     @Autowired
@@ -243,6 +247,25 @@ class RefusedChangesTests {
         assertThat(delayed.hasUnwritten(sessionId)).isFalse();
         assertThat(count("dice_roll")).isEqualTo(2);
         assertThat(x(orc)).isEqualTo(140);
+    }
+
+    /** Hidden rolls, and what only the game master sees of a fight, are not for whoever reads the server's log. */
+    @Test
+    void theServersLogSaysWhatTheDatabaseRefused_butNotItsValues(CapturedOutput output) {
+        for (int i = 0; i < 2; i++) {
+            state.later(sessionId, "insert into fight_log_line (fight_id, at, round, text, gm_only)"
+                    + " values (?, now(), 1, ?, true)", UUID.randomUUID(), "Secret ambush"); // no such fight
+        }
+        refuseTheOrc();
+        move(orc, 140);
+        for (int i = 0; i < 4; i++) {
+            StoreProbe.writeNow(state, sessionId);
+        }
+
+        assertThat(delayed.unwritten()).as("the orc").isEqualTo(1);
+        assertThat(output.getAll()).contains("The database refuses 2 lines of the logs")
+                .contains("fight_log_line_fight_id_fkey").contains("Writing the ")
+                .doesNotContain("Secret ambush").doesNotContain("('" + orc);
     }
 
     /** Waits with the campaign, a roll of the campaign {@code of}. */

@@ -77,7 +77,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
 import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -404,32 +403,42 @@ class HotPathTests {
         assertThat(delayed.hasUnwritten(sessionId)).as("the map with its turn: only the logs are sent").isTrue();
     }
 
+    /** As in an outage: the start finds no room, and the fight's lines would have no fight. */
+    @Test
+    void aFightStartedWhileTooMuchOfTheLogsWaitsIsKeptOnceThereIsRoom() throws InterruptedException {
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        map();
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        StoreProbe.whileNothingIsWritten(state, sessionId, () -> {
+            for (int length = 100_000; length > 0; length /= 10) {
+                String filling = "x".repeat(length);
+                boolean kept = true;
+                while (kept) {
+                    kept = state.later(sessionId, "update fight set map_id = map_id where ? = ''", filling);
+                }
+            }
+            combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(
+                    new CombatEntriesCommand.NewEntry(List.of(), "Orc", 10, null, false),
+                    new CombatEntriesCommand.NewEntry(List.of(), "Goblin", 5, null, false))));
+        });
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+
+        combats.next(gm, sessionId, mapId, new CombatEntryCommand(null));
+
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from fight_log_line l join fight f on f.id = l.fight_id"
+                + " where f.session_id = ? and f.map_id = ?", Integer.class, sessionId, mapId)).isPositive();
+    }
+
     /** What is sent after the deletion would be there again. */
     @Test
     void aPastSessionIsNotDeletedWhileItsLatestRollsCannotBeWritten() throws InterruptedException {
         map();
         dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
         DeleteLogRequest today = new DeleteLogRequest(Instant.now().minusSeconds(3_600), Instant.now().plusSeconds(60));
-        CountDownLatch writing = new CountDownLatch(1);
-        CountDownLatch over = new CountDownLatch(1);
-        Thread commit = Thread.ofPlatform().start(() -> new TransactionTemplate(transactions).executeWithoutResult(_ -> {
-            state.writeAtCommit(sessionId);
-            writing.countDown();
-            try {
-                over.await();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }));
-        writing.await();
-        try {
-            assertThatThrownBy(() -> pastSessions.delete(gm, sessionId, today))
-                    .isInstanceOfSatisfying(ResponseStatusException.class, e ->
-                            assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
-        } finally {
-            over.countDown();
-            commit.join();
-        }
+        StoreProbe.whileNothingIsWritten(state, sessionId, () -> assertThatThrownBy(() ->
+                pastSessions.delete(gm, sessionId, today)).isInstanceOfSatisfying(ResponseStatusException.class, e ->
+                        assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)));
         dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
 
         assertThat(pastSessions.delete(gm, sessionId, today).rolls()).isEqualTo(2);
