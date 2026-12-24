@@ -1550,9 +1550,11 @@ with **×**. The browser remembers what was closed, and shows it again only if i
 Pages that are already open show a new, changed or removed notice within a minute or so.
 
 The text is at most 500 characters and may have `**bold**`, `*italic*`, lists (`- one`) and links
-(`[terms](https://...)`), which open in a new tab; a preview shows how it will look. Give a date and a time under
-**Take down by itself** and the notice goes then, or press **Take down**, which **Undo** takes back. Each notice says
-when it was put up, so an old one is easy to spot.
+(`[terms](https://...)`), which open in a new tab. After a link that leads away from this server, the site it goes to is
+shown in parentheses: "terms (example.com)". On the board such a link opens once that site is seen, if need be after
+**More**. A preview shows how it will look. Give a date and a time under **Take down by itself** and the notice goes
+then, or press **Take down**, which **Undo** takes back. Each notice says when it was put up, so an old one is easy to
+spot.
 
 ### Planning sessions
 
