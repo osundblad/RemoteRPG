@@ -215,8 +215,10 @@ export class PlayerRules {
   readonly settings = input.required<SessionSettings>();
   /** The GM, and not in the player view: the rules can be changed here. */
   readonly canChange = input(false);
-  /** The GM, even in the player view: the notice of a change has Undo and says "You". */
+  /** The GM, even in the player view: the notice of a change has Undo, and says "You" when it was made here. */
   readonly isGm = input(false);
+  /** Every GM on the board said they are away: the players are told so with a pause of their moves. */
+  readonly gmAway = input(false);
 
   private readonly actions = inject(BoardActions);
   private readonly notices = inject(NoticeService);
@@ -301,15 +303,21 @@ export class PlayerRules {
     const before = this.told;
     const after = this.rules();
     this.told = after;
+    const here = this.actions.takeChangedRules();
     const text = before && rulesChangeText(before, after);
     if (!before || !text) {
       return;
     }
     if (this.isGm()) {
       const back = rulesUndo(before, after);
-      this.notices.info(`You ${text}.`, { label: 'Undo', run: () => this.change(back) });
+      this.notices.info(`${here ? 'You' : 'A GM'} ${text}.`, {
+        label: 'Undo',
+        run: () => this.change(back),
+      });
     } else {
-      this.notices.info(`The GM ${text}.`);
+      const paused = pcMovesOf(before) !== 'NONE' && pcMovesOf(after) === 'NONE';
+      const away = paused && this.gmAway() ? 'is away for a moment and ' : '';
+      this.notices.info(`The GM ${away}${text}.`);
     }
   }
 }

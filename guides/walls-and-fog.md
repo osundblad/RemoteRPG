@@ -10,7 +10,8 @@ The players see only what their PCs see, and find the rest as they explore.
    round a PC and one beside it, sharing a wall. Make them small, about 5 squares wide: the PCs see 6 squares.
 3. **Add a door.** With ![](icon/door) **Door**, click on the wall between them where the door starts, and again where
    it ends.
-4. **Turn on the fog.** In **Map**, tick **On** by **Fog of war**. PCs start without sight: press **Activate all**.
+4. **Turn on the fog.** In **Map**, tick **On** by **Fog of war**. PCs start without sight: with the PC in its room, press
+   **Activate all** there (**Activate here** while it is still in the corner new PCs start in).
 5. **Update it.** In **Play**, press ![](icon/update-fog) **Update FoW**. Do so whenever the PCs have moved or a door
    opened: until then the players see nothing new.
 6. **Open the door.** With **Move**, click it. Then **Update FoW**.

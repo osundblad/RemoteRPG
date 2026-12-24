@@ -172,7 +172,7 @@ icon then hides the section shown above it, leaving Dice alone in the panel, and
 The pin icon by its heading (filled while pinned) makes Dice a section like the others, and pins it again from its
 section. The pin is remembered in your browser.
 
-**Play** on the left is pinned the same way, at the top: its tools (Move, the ruler, Fit view, **Walls stop my drags** and **Update FoW**), the
+**Play** on the left is pinned the same way, at the top: its tools (Move, for the GM on a map with walls also **Move, walls stop**, the ruler, Fit view and **Update FoW**), the
 [area templates](#area-templates) and **Move distances** stay in view above
 whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it), and clicking its icon
 hides that section again, leaving Play alone; the pin icon by its
@@ -339,7 +339,9 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   under **Left out**. For an NPC the GM's name field also offers the [campaign's creatures](#campaign-creatures-gm). New PCs go on a free square of the map's
   **PCs** placement area and new NPCs on one of its **NPCs** area (see **Placement areas** under [Maps](#maps)), never on top of a
   token already there; a full area goes on in the rows next to it. A big token takes as many free squares as it covers:
-  the areas a map starts with are two squares high, so a 3 or 4 reaches into the rows beside them. When that is out of view, a notice says where they
+  the areas a map starts with are two squares high, so a 3 or 4 reaches into the rows beside them. On a map with fog of
+  war new PCs arrive beside the party instead, once there is one (see **Where new PCs arrive** under
+  [Fog of war](#fog-of-war)). When that is out of view, a notice says where they
   went, with **Show** to go there; adding more while it shows counts them in the same notice. Players, when allowed, only get a name, size and color; their token is a PC
   assigned to them. New tokens start with the first color of the **Token palette**, and the color picker offers
   its five colors; change them on the **Tokens** tab of the settings page (the GM also finds the
@@ -363,7 +365,7 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   offered again (a copy stays the same character as its original, even when either is renamed, and has its owner:
   giving one to a player gives them all). Copies keep the look, size, owner, picture and description of the original;
   copied NPCs start hidden from the players.
-  Copied PCs go to the PCs placement area and copied NPCs to the NPCs area.
+  Copied PCs go to the PCs placement area, or beside the party, as new ones do, and copied NPCs to the NPCs area.
 - **Edit a PC/NPC (GM):** press its pencil to change its **Name**, **Description**, **Color**, **Image** (or
   **Remove image**), **Size** and how far it is **Above the ground**, the controlling player and, on maps with fog of
   war, vision (PCs).
@@ -1268,9 +1270,9 @@ have not seen).
 | Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Move a token                            | Drag it (Move tool). Players can drag the tokens they control. A token follows the pointer while dragged and lands where it is let go. **Token placement** in the **Grid** group under **Map** sets where everybody's tokens land on that map, each map its own: **Free** (anywhere, the default), **Half** (half grid: the middle, a corner or an edge of a square) or **Grid** (the middle of a square). A map that had none of its own before each map had one keeps the campaign's. While tokens snap (Half or Grid), the one dragging sees a ring where the token will land, and it lands on the ring when let go (the others see it move, then land); everybody sees a grid after the Move icon in the top bar while Move is in hand. In Free, hold Alt while dragging (before or after you press) to land a token on half squares, like walls and grid lines, the ring showing where; while tokens snap, Alt changes nothing for them. With Alt, objects snap as they are dragged, with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its center to half squares, like a token), and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings. Escape while dragging puts the token back where it started. |
-| Walls stop players' tokens              | On a map with **Walls stop players' tokens** (in **Grid** under **Map**; new maps have it), a player's token dragged across a wall, closed door, secret door or window stops before it: it stays on the last spot before the wall while a dashed line follows the pointer, a red cross marks the wall and "Stops here" says where it lands. Walls the player has not found stop it too, and the notice "Stopped at a wall on the way." says so; open doors let it through, and the GM's own drags pass unless they choose otherwise (see Walls stop my drags below). It covers drags only: where the GM lets players add tokens, a token a player adds lands where it is put, past walls too. A token standing in an open doorway (with **Half** placement) when the GM closes the door may step back out the way it came, never through the door. |
+| Walls stop players' tokens              | On a map with **Walls stop players' tokens** (in **Grid** under **Map**; new maps have it), a player's token dragged across a wall, closed door, secret door or window stops before it: it stays on the last spot before the wall while a dashed line follows the pointer, a red cross marks the wall and "Stops here" says where it lands. Walls the player has not found stop it too, and the notice "Stopped at a wall on the way." says so; open doors let it through, and the GM's own drags pass unless they take Move, walls stop (below). It covers drags only: where the GM lets players add tokens, a token a player adds lands where it is put, past walls too. A token standing in an open doorway (with **Half** placement) when the GM closes the door may step back out the way it came, never through the door. |
 | Going round walls                       | Where walls stop players' tokens and **Players' tokens go round walls** is on (under it in **Grid**; on by default), a token dragged past a wall goes round it by the shortest way through the walls the player knows of, counted as the campaign counts diagonals: the line bends round the wall, and the token lands where you let go. Drag at a closed door and it stops there instead, so you can open it. When no way round is known it goes as near as it can get, with "Stops here". A wall the player has not found on the way still stops the token, with the notice. Space makes the way so far a waypoint, bends and all, and Backspace takes it back whole; the bends have no dot or length of their own. |
-| Walls stop my drags (GM)                | On a map with walls, the button with a token and a wall in **Play** has walls stop the PCs and NPCs you drag, whatever the map says for the players: they go round walls, and stop at closed doors, with "Stops here". It is off until you press it, for you alone, and remembered in your browser. Hold **Shift** while dragging for the opposite: through the walls while it is on, stopped by them while it is off. A PC you drag moves as its player's drag would: round the walls the players have seen, and stopped by any they have not, such as a hidden secret door. An NPC goes round all of them. Undo and redo always pass. |
+| Move, walls stop (GM)                   | On a map with walls you have two Moves in **Play**, alike but for walls. **Move**, the arrow, drags PCs and NPCs through walls. **Move, walls stop**, the arrow with a wall, has walls stop them, whatever the map says for the players: they go round walls, and stop at closed doors, with "Stops here". The one you press is for you alone and remembered in your browser, and Move's key takes the one used last. Hold **Shift** while dragging for the other one. A PC you drag moves as its player's drag would: round the walls the players have seen, and stopped by any they have not, such as a hidden secret door. An NPC goes round all of them. Undo and redo always pass. |
 | Waypoints while dragging a token        | While dragging, the end-line key (Space by default) sets a **waypoint** where the token would land: the drag goes on from there as a new leg, each waypoint gets a dot with its leg's length, and the plate above the token gives the whole way with the leg under way under it (alternate diagonals go on counting from one leg to the next). Backspace takes the last waypoint back, Escape cancels the drag waypoints and all, and the token goes straight to where you let go. Where walls stop players' tokens, each leg stops at walls as a straight drag does, so waypoints take a token round the end of a wall. Others see a player's way while they drag; the GM's stays the GM's own. |
 | Go up or down stairs                    | Let go of a PC or NPC on them (or click it there), then press **Go up** or **Go down** beside it. See [Stairs](#stairs).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Measure a distance                      | Take the **Ruler** (shortcut `T`) and drag; or hold `T` and drag with any tool. See [Measuring distances](#measuring-distances).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -1389,10 +1391,23 @@ open ground explores it.
 
 **Reset explored areas...** in the Fog of war box (it asks
 first, and cannot be undone) forgets everything the players have explored: with **Auto update** they keep what the
-PCs can see right now, without it, they see nothing until the GM presses **Update FoW**. New PCs on a fogged map start
-with their vision off, so they reveal nothing where they are put; the Fog of war box names the PCs that see nothing
-and offers **Activate all** (the map's default vision). Until the first **Update FoW**, the GM's board shows the whole
+PCs can see right now, without it, they see nothing until the GM presses **Update FoW**. Until the first **Update FoW**, the GM's board shows the whole
 map dimmed as unexplored, as the players see none of it. Changing a map's picture starts a new exploration on that map; growing or shrinking the board keeps what has been explored on the squares that remain.
+
+**Where new PCs arrive:** a PC sees nothing until the GM turns its vision on, so adding one reveals nothing. On a map with
+fog of war it lands beside the party, whoever adds or copies it: on a free square within 3 squares of a PC that sees,
+in what the players see now and with no wall or closed door between them; beside a PC of the same player if there is
+one, else where most of the PCs are. The place goes by what the players know, so it may be on an NPC they do not
+see (GM: move one of the two). While nobody sees yet, or without such a square, it waits in the **PCs** placement
+area in the top left corner. Where the GM has moved or resized that area, new PCs always go there.
+
+**Turning their vision on (GM):** the Fog of war box names the PCs that see nothing and offers **Activate all** (the map's
+default vision); the slashed eye on a PC's row does it for one. A PC that sees in the corner explores the corner, for
+good, so at the start of a campaign drag the PCs to where they start first: while nobody sees yet, the box says so and
+its button reads **Activate here**. Once the party is out on the map, a PC still in the corner is brought beside it
+before its vision goes on ("Ari joined the party."); **Undo** puts it back, its vision off. Without a free square in view
+beside the party it stays blind in the corner, and a notice says so. To have a PC see from the corner anyway, type its
+**Vision** in its editor.
 
 The hiding happens on the server: NPC tokens in the dark, drawings, floors, walls and doors in unexplored areas are never
 sent to players, and unfound secret doors only ever reach them as plain walls, so inspecting the browser cannot
@@ -1483,8 +1498,9 @@ and light wait. The pause stays, after the GM leaves and after a restart, until 
 with **Let them move**, and the player whose turn it is reads **Moving is paused by the GM** by **Your turn**.
 
 When the rules change, everybody gets one notice of what changed once the GM has stopped clicking for a moment (such
-as "The GM paused the players' moves and turned drawing off"); a rule turned off and on again tells nobody. The GM's
-notice has **Undo**.
+as "The GM paused the players' moves and turned drawing off"); a rule turned off and on again tells nobody. The GMs'
+notice has **Undo**. When every GM on the board is away, the players read that the GM is away for a moment and paused
+their moves.
 
 ### Owner, GMs and players
 
@@ -1809,6 +1825,10 @@ Online, nobody sees a face fall or a hand go up. Three things in the top bar hel
   your name in the People box and on your PCs' rows in a fight's turn order, so nobody waits for you. It ends when you
   roll, move a PC or NPC, or end a turn, or with **I'm back** (**Back** in the People box). While you are away,
   [Discord turn posts](#discord-gm) count you as away from the board.
+- **Away, and pause the players** (GM, in the same menu): says you are away and picks **No PCs** under
+  [What players may do](#what-players-may-do), so nobody walks off meanwhile. The pause does not end with the moon: when you
+  are back, the menu has **I'm back, let the players move** and **I'm back**, which leaves them paused. Come back in
+  another way, by a roll say, and a notice reminds you, with **Let them move**. Any GM can end the pause.
 
 ### Pinging a spot
 
@@ -2316,7 +2336,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   are **Token placement**, **Walls stop players' tokens**, the **Show grid lines** checkbox, **Grid opacity** and
   **Grid color**. **Walls stop players' tokens** keeps the tokens the players drag from crossing walls, closed doors
   and windows (see Walls stop players' tokens in the table above); new maps have it on, maps made before it off, and the GM's own
-  drags pass unless **Walls stop my drags** in Play is on. While it is on, **Players' tokens go round walls** under it lets a dragged token find the shortest
+  drags pass unless you take **Move, walls stop** in Play. While it is on, **Players' tokens go round walls** under it lets a dragged token find the shortest
   way round the walls the player knows of (see Going round walls in the table above); it is on until you untick it. **Token placement** (Free, Half or Grid) says where everybody's tokens land on this map when let go, as
   under Move a token in the table above; it works whether the grid lines show or not, as a picture with its own grid
   wants snapping too. The rest are grayed out while Show grid lines is unticked. The **Show grid lines** checkbox (GM only) shows or hides the grid's lines over the picture, for the
@@ -2411,7 +2431,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 - ![A map's three placement areas: for PCs, for NPCs and for objects](help/placement-areas.jpg "mock small")
   **Placement areas (GM):** every map has three areas where new things are put, away from where the game is played (a
   new PC in the middle of the map would see what the players should not): **PCs** in the top left corner (8 by 2
-  squares), **NPCs** along the bottom left and **Objects** along the bottom right (2 squares high, half the board wide
+  squares; with fog of war, only until there is a party to [arrive beside](#fog-of-war), unless you change the area), **NPCs** along the bottom left and **Objects** along the bottom right (2 squares high, half the board wide
   each; on a board under 16 squares wide both take the whole width). They follow the board when it grows or shrinks.
   To change them, press **Edit placement areas** in the **Placement areas** box under **Map**: the areas show on the
   board, tinted and labeled. Drag one to move it, or a corner to resize it; they snap to the squares and are saved as
@@ -2543,7 +2563,7 @@ Människor` under it, then dvärg and rese, whose text has the word), and the li
   (remembered in your browser). **Copy** copies them as shown. It rolls the saved tables.
 - A **form** in YAML whose first line is `type: PC`, `type: NPC` or `type: Object` makes a PC, an NPC (its text is a
   sheet file) or an object each time it is rolled. **Add to Map** adds all that was made to the map shown on the
-  board, in its placement areas (see **Placement areas** under [Maps](#maps)), and says what it added; you stay on the
+  board, in its placement areas or, for PCs, beside the party (see **Placement areas** under [Maps](#maps)), and says what it added; you stay on the
   page. NPCs and objects of the same name are numbered, going on from those of the map: three `Orc` become `Orc 1` to
   `Orc 3`, or `Orc 5` to `Orc 7` when there is an `Orc 4`; a name with a range (`Orc [1-3]`) or with a number of its
   own stays as it is, and so do PCs' names. PCs are controlled by nobody until you give them to a player. When one was

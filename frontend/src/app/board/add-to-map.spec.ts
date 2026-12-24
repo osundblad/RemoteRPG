@@ -5,6 +5,7 @@ import { provideBoardStore } from '../../testing/board-store';
 import { addingTables, hitPointsWith, projectBodies } from '../../testing/hit-location-bodies';
 import { CreatureLibrary } from '../core/creature-library';
 import { mapObject, token } from '../../testing/pixi-board';
+import { hexAt, hexCenter } from '../core/hexes';
 import { MapState } from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import {
@@ -42,6 +43,17 @@ describe('AddToMap', () => {
     return { adder: TestBed.inject(AddToMap), store };
   }
 
+  it('puts PCs and NPCs in hexes of their own on a hex map', () => {
+    const shape = 'HEX_POINTY';
+    const { adder, store } = setup({ ...town, tokens: [], gridShape: shape } as MapState);
+    adder.add(['a', 'b', 'c', 'd'].map((name) => made('NPC', `type: NPC\nname: ${name}\n`)));
+
+    const spots = store.addToken.mock.calls.map(([t]) => ({ x: t.x, y: t.y }));
+    const hexes = spots.map((s) => hexAt(shape, s.x, s.y));
+    expect(hexes.map((h) => hexCenter(shape, h))).toEqual(spots);
+    expect(new Set(hexes.map((h) => `${h.q},${h.r}`)).size).toBe(4);
+  });
+
   it('adds each PC and NPC with its sheet, on free squares of their areas', () => {
     const { adder, store } = setup();
     const color = TestBed.inject(SettingsService).tokenPaletteColors()[0];
@@ -70,8 +82,8 @@ describe('AddToMap', () => {
     expect(added.counts).toEqual({ PC: 1, NPC: 2, OBJECT: 0 });
     expect(added.problems).toEqual([]);
     expect(added.placed.map((p) => [p.kind, p.names, p.spots[0]])).toEqual([
-      ['pc', ['Pip'], { x: 35, y: 35 }],
-      ['npc', ['Grak', 'from form'], { x: 70 + 35, y: 18 * 70 + 35 }],
+      ['token', ['Pip'], { x: 35, y: 35, beside: false }],
+      ['token', ['Grak', 'from form'], { x: 70 + 35, y: 18 * 70 + 35, beside: false }],
       ['object', [], undefined],
     ]);
   });

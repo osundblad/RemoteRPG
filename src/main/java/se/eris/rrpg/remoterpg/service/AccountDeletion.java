@@ -16,7 +16,6 @@ import se.eris.rrpg.remoterpg.security.SignInSessions;
 import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -85,30 +84,31 @@ public class AccountDeletion {
     /**
      * Deletes the account, for the actor who may ({@code own} as for {@link #preview}). The other players of each
      * campaign the user leaves get its events from {@code publish}, and the sheets that rolled on their deleted table
-     * projects from {@code publishSheet}, each in the campaign's turn. Returns the participants whose connections the
-     * caller closes: everybody in the deleted campaigns, and the user in the others.
+     * projects from {@code publishSheet}, each in the campaign's turn. The participants whose connections are to be
+     * closed go to {@code cutOff}: everybody in the deleted campaigns, and the user in the others, each as soon as the
+     * step that took them away is done, so also when a later step fails.
      * <p>
      * In no transaction of its own: each step has one (one campaign each), and it would only hold a connection.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<UUID> delete(Users.Actor actor, UUID userId, boolean own, Consumer<CampaignEvent> publish,
-                             Consumer<CharacterSheets.Change> publishSheet) {
+    public void delete(Users.Actor actor, UUID userId, boolean own, Consumer<CampaignEvent> publish,
+                       Consumer<CharacterSheets.Change> publishSheet, Consumer<UUID> cutOff) {
         users.requireMayDelete(actor, userId, own);
         // First, so that nothing more is done as them meanwhile
         signIns.endAll(users.identitiesOf(userId));
-        List<UUID> cutOff = new ArrayList<>();
         for (GameSession campaign : campaigns.findByOwnerUserId(userId)) {
             UUID id = campaign.getId();
             state.inCampaignTurn(id, () -> campaigns.findAlsoInTrash(id)
                     .filter(found -> userId.equals(found.getOwnerUserId()))
                     .map(_ -> sessions.deleteCampaign(id))
-                    .orElse(List.of()), cutOff::addAll);
+                    .orElse(List.of()), ids -> ids.forEach(cutOff));
         }
         for (Participant member : participants.findAlsoInTrashByUserId(userId)) {
             UUID sessionId = member.getSessionId();
             state.inCampaignTurn(sessionId, () -> members.removeMember(sessionId, member.getId()), events -> {
+                // Before it is announced: they are removed, also when that fails
+                cutOff.accept(member.getId());
                 events.forEach(event -> publish.accept(new CampaignEvent(sessionId, event)));
-                cutOff.add(member.getId());
             });
         }
         for (GeneratorProject project : generator.projectsOf(GeneratorOwner.ofUser(userId))) {
@@ -117,6 +117,5 @@ public class AccountDeletion {
             sheets.refreshForTables(project.getId(), publishSheet);
         }
         users.delete(userId);
-        return cutOff;
     }
 }

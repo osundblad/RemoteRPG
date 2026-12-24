@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BoardTools, mayHold } from './board-tools';
 import { BoardUndo } from './board-undo';
 import { TokenSnap } from '../../core/models';
+import { SettingsService } from '../../core/settings.service';
 
 describe('mayHold', () => {
   it('lets only those who may draw hold a drawing tool, and only the GM view a wall or note tool', () => {
@@ -28,7 +29,7 @@ describe('BoardTools', () => {
       isGm: signal(isGm),
       seesAsGm: computed(() => isGm && !viewAsPlayers()),
       board: computed(() => ({ settings: { playersDraw: playersDraw(), tokenSnap: tokenSnap() } })),
-      activeMap: signal<{ tokenSnap?: TokenSnap | null } | null>(null),
+      activeMap: signal<{ tokenSnap?: TokenSnap | null; walls?: object[] } | null>(null),
       me: signal(null),
       clearStrokes: vi.fn(),
       clearMyStrokes: vi.fn(),
@@ -41,6 +42,29 @@ describe('BoardTools', () => {
     const tools = TestBed.runInInjectionContext(() => new BoardTools());
     return { tools, store, undo, playersDraw, tokenSnap, viewAsPlayers };
   }
+
+  it("shows which of the GM's two Moves is in hand, on a map with walls", () => {
+    const { tools, store, viewAsPlayers } = setup(true);
+    const settings = TestBed.inject(SettingsService);
+    store.activeMap.set({ walls: [{}] });
+    expect(tools.toolShown().label).toBe('Move');
+
+    settings.setWallsStopMyDrags(true);
+    expect(tools.toolShown()).toEqual({
+      label: 'Move, walls stop',
+      icon: 'pointer-wall',
+      color: null,
+    });
+    tools.tool.set('ruler');
+    expect(tools.toolShown().label).toBe('Ruler');
+    tools.tool.set('select');
+    viewAsPlayers.set(true);
+    expect(tools.toolShown().label).toBe('Move');
+    viewAsPlayers.set(false);
+    store.activeMap.set({ walls: [] });
+    expect(tools.toolShown().label).toBe('Move');
+    settings.setWallsStopMyDrags(false);
+  });
 
   describe('the wall end', () => {
     it("is flat, half the wall's width past the end, until one is picked in this browser", () => {
