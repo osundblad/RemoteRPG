@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.repository.FightLogRepository;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +66,11 @@ public class FightLog {
                 log.removeFirst();
             }
         }
+    }
+
+    /** The boards' logs of maps that are gone are gone too; the kept ones stay. */
+    void forget(Collection<UUID> mapIds) {
+        mapIds.forEach(byMap::remove);
     }
 
     /** The map's log, oldest first; for the players only {@code all} false leaves out the GM's lines. */
