@@ -121,7 +121,8 @@ public final class CampaignRows {
     /**
      * What is worked out from the things of one group alone (a map's walls as records), made once and kept with this
      * state, and with each state after it for as long as the group is as it is here: a commit that moves a token
-     * leaves a map's walls and drawings as they were worked out. {@code make} is given the group's things, in no
+     * leaves a map's walls and drawings as they were worked out. What is made of a group with nothing in it goes on
+     * only while the group is a map of the campaign. {@code make} is given the group's things, in no
      * order, and nothing else of the state, since a change to anything else leaves what it made standing; it must give
      * the same for the same things, and what it gives must not change.
      */
@@ -140,19 +141,24 @@ public final class CampaignRows {
 
     /**
      * Gives {@code next}, a state made from this one, the views of the groups that are in it as they are here. A group
-     * with nothing in it is as it was in every state after, also once what it was a group of (its map) is gone, and
-     * its views would then be kept for as long as the campaign is: so where {@code taken} says that the change took
-     * a thing away, such a group's views go on only while the group's id is a thing of {@code next}.
+     * with nothing in it is as it was in every state after, also once the map it was a group of is gone, and its views
+     * would then be kept for as long as the campaign is: so such a group's views go on only while {@code next} has
+     * the map. Whether another thing has the group's id says nothing: a client chooses the id of a new drawing.
      */
-    private void carryGroupViews(CampaignRows next, boolean taken) {
+    private void carryGroupViews(CampaignRows next) {
         views.forEach((key, made) -> {
             if (key instanceof GroupView(Kind<?> kind, UUID group, Object _)) {
                 Map<UUID, Stored> here = held(kind, group);
-                if (here == next.held(kind, group) && (here != null || !taken || next.has(group))) {
+                if (here == next.held(kind, group) && (here != null || next.hasMap(group))) {
                     next.views.put(key, made);
                 }
             }
         });
+    }
+
+    /** Whether a map has the id. */
+    private boolean hasMap(UUID id) {
+        return groups.getOrDefault(Kinds.GAME_MAP, Map.of()).containsKey(id);
     }
 
     /** How many things worked out from this state are kept with it. */
@@ -175,7 +181,6 @@ public final class CampaignRows {
         }
         Map<Kind<?>, Map<UUID, Map<UUID, Stored>>> newThings = new HashMap<>(things);
         Map<Kind<?>, Map<UUID, UUID>> newGroups = new HashMap<>(groups);
-        boolean[] taken = {false};
         changes.forEach((kind, byId) -> {
             if (byId.isEmpty()) {
                 return;
@@ -201,7 +206,6 @@ public final class CampaignRows {
                     }
                     if (newGroup == null) {
                         kindGroups.remove(id);
-                        taken[0] = true;
                     } else {
                         kindGroups.put(id, newGroup);
                     }
@@ -221,7 +225,7 @@ public final class CampaignRows {
         });
         CampaignRows next = new CampaignRows(campaignId, version + 1, Collections.unmodifiableMap(newThings),
                 Collections.unmodifiableMap(newGroups));
-        carryGroupViews(next, taken[0]);
+        carryGroupViews(next);
         return next;
     }
 

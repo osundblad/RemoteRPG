@@ -5,6 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -153,16 +154,19 @@ class CampaignRowsTests {
     void aThingMovedToAnotherGroupChangesBoth_andAGroupThatEmptiesOrFillsIsMadeAgain() {
         assertThat(walls(rows, mapA)).isEqualTo(1);
         assertThat(walls(rows, mapB)).isEqualTo(1);
-        UUID mapC = UUID.randomUUID();
-        assertThat(walls(rows, mapC)).isZero();
+        GameMap cellar = new GameMap(session.getId(), "Cellar", 0, true);
+        UUID mapC = cellar.getId();
+        CampaignRows withCellar = rows.with(Map.of(Kinds.GAME_MAP,
+                Map.of(mapC, Kinds.GAME_MAP.toStored().apply(cellar))));
+        assertThat(walls(withCellar, mapC)).isZero();
 
         Wall moved = Kinds.WALL.toEntity().apply(rows.get(Kinds.WALL, wall.getId()));
         moved.setMapId(mapB);
-        CampaignRows after = rows.with(change(moved));
+        CampaignRows after = withCellar.with(change(moved));
 
         assertThat(walls(after, mapA)).isZero();
         assertThat(walls(after, mapB)).isEqualTo(2);
-        // A group with nothing in it, before and after, stands
+        // A map's group with nothing in it, before and after, stands
         assertThat(counted).hasValue(5);
         assertThat(walls(after, mapC)).isZero();
         assertThat(counted).hasValue(5);
@@ -195,13 +199,38 @@ class CampaignRowsTests {
     }
 
     @Test
-    void whatIsWorkedOutForAGroupThatIsNoThingGoesOnceAnythingIsTakenAway() {
+    void whatIsWorkedOutFromAGroupWithNothingInItGoesWithItsMap_alsoWhenAnotherThingHasTheMapsId() {
+        GameMap map = new GameMap(session.getId(), "Cellar", 0, true);
+        CampaignRows withMap = rows.with(Map.of(Kinds.GAME_MAP,
+                Map.of(map.getId(), Kinds.GAME_MAP.toStored().apply(map))));
+        assertThat(walls(withMap, map.getId())).isZero();
+
+        // A drawing on another map with the cellar's id as its own: a client chooses a new drawing's id
+        Stroke drawing = new Stroke(session.getId(), mapA, "#000000", 2, "0,0,10,10", true);
+        drawing.setId(map.getId());
+        CampaignRows withDrawing = withMap.with(Map.of(Kinds.STROKE,
+                Map.of(drawing.getId(), Kinds.STROKE.toStored().apply(drawing))));
+        assertThat(walls(withDrawing, map.getId())).isZero();
+        assertThat(counted).hasValue(1);
+
+        Map<UUID, Stored> mapGone = new HashMap<>();
+        mapGone.put(map.getId(), null);
+        CampaignRows without = withDrawing.with(Map.of(Kinds.GAME_MAP, mapGone));
+        assertThat(without.get(Kinds.STROKE, map.getId())).isNotNull();
+        assertThat(walls(without, map.getId())).isZero();
+        assertThat(counted).hasValue(2);
+    }
+
+    @Test
+    void whatIsWorkedOutForAGroupThatIsNoMapIsKeptWithItsStateAlone() {
         UUID none = UUID.randomUUID();
         assertThat(walls(rows, none)).isZero();
+        assertThat(walls(rows, none)).isZero();
+        assertThat(counted).hasValue(1);
 
-        Map<UUID, Stored> wallGone = new HashMap<>();
-        wallGone.put(other.getId(), null);
-        assertThat(walls(rows.with(Map.of(Kinds.WALL, wallGone)), none)).isZero();
+        // Any change, one that takes nothing away too
+        CampaignRows added = rows.with(change(new Wall(session.getId(), mapA, 2, 2, 3, 3, WallKind.WALL)));
+        assertThat(walls(added, none)).isZero();
         assertThat(counted).hasValue(2);
     }
 

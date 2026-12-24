@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.AwaitFog;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -15,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -47,6 +49,8 @@ class StoreMemoryTests {
     @Autowired
     MapService maps;
     @Autowired
+    DrawingCommands drawings;
+    @Autowired
     FogService fog;
 
     /** Forgets the campaign, as the writer does once nobody used it for a while. */
@@ -64,6 +68,9 @@ class StoreMemoryTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Caves come and go", "GM"), null);
         UUID id = info.sessionId();
         ParticipantPrincipal gm = new ParticipantPrincipal(info.participantId(), id, Role.GM);
+        UUID stays = board(snapshots, gm, id).maps().getFirst().id();
+        // A drawing on the map that stays, so that those below change nothing in how much is kept of it
+        drawings.addStroke(gm, id, stays, new AddStrokeCommand("#000000", 2, List.of(0.0, 0.0, 5.0, 5.0), null, null));
         board(snapshots, gm, id);
         int before = store.committed(id).views();
 
@@ -78,6 +85,12 @@ class StoreMemoryTests {
             board(snapshots, gm, id);
             assertThat(store.committed(id).views()).as("with cave %d", i).isGreaterThan(before);
 
+            // Every other cave leaves a drawing on the map that stays with the cave's id as its own, which a client
+            // may choose: the drawing has nothing to do with the cave
+            if (i % 2 == 1) {
+                drawings.addStroke(gm, id, stays, new AddStrokeCommand("#000000", 2, List.of(0.0, 0.0, 10.0 + i, 10.0),
+                        null, cave));
+            }
             maps.removeMap(gm, id, cave);
             AwaitFog.done(fog);
         }
