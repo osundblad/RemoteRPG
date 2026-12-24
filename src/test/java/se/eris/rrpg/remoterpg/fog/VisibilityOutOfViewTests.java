@@ -292,7 +292,7 @@ class VisibilityOutOfViewTests {
         }
 
         @ParameterizedTest
-        @ValueSource(doubles = {0.5, 0.1, 0.02, 0.01, 0.005, 0.002, 0.0011, 0.0005})
+        @ValueSource(doubles = {0.5, 0.1, 0.02, 0.01, 0.005, 0.002, 0.0011, 0.0005, 0.0002, 0.00011})
         void fromOutsideACornerOfAClosedRoom_howeverNear_nothingOfTheRoomIsInView(double off) {
             // 350 by 210, its lower left corner at (350, 350); and one five times as long
             List<Segment> room = List.of(new Segment(350, 350, 700, 350), new Segment(350, 140, 700, 140),
@@ -309,6 +309,38 @@ class VisibilityOutOfViewTests {
                                 .as("from %s, %s: %s, %s", from[0], from[1], inside[0], inside[1]).isFalse();
                     }
                 }
+            }
+        }
+
+        @Test
+        void fromOutsideACornerOfARoomTurnedOffTheGrid_inLineWithOneOfItsWalls_nothingOfTheRoomIsInView() {
+            // 1750 by 70; the viewer a hundredth of a pixel beyond the corner where the long wall ends
+            List<Segment> room = List.of(
+                    new Segment(697.2578641619963, 583.8634144757934, 707.3451709815524, 653.1327889577976),
+                    new Segment(707.3451709815524, 653.1327889577976, -1024.3891910685527, 905.3154594467012),
+                    new Segment(-1024.3891910685527, 905.3154594467012, -1034.476497888109, 836.046084964697),
+                    new Segment(-1034.476497888109, 836.046084964697, 697.2578641619963, 583.8634144757934));
+
+            double[] polygon = Visibility.sight(-1024.4038457399222, 905.3175935235215, 92.46243630694194, room)
+                    .polygon();
+
+            assertThat(polygon).isNotEmpty();
+            assertThat(Polygon.contains(polygon, -1021.4925557823208, 904.3883650509916)).as("in the room").isFalse();
+        }
+
+        @Test
+        void fromInARoom_rightBesideAWallThatGoesOnPastTheRadius_nothingOutsideTheRoomIsInView() {
+            // 4000 by 210; the viewer half a thousandth of a pixel from the wall along y = 245
+            List<Segment> room = List.of(new Segment(5260, 245, 1260, 245), new Segment(5260, 455, 5260, 245),
+                    new Segment(5260, 455, 1260, 455), new Segment(1260, 455, 1260, 245));
+
+            for (double off : new double[]{1.01e-4, 2e-4, 5.821559293e-4, 7e-4}) {
+                double[] polygon = Visibility.sight(3449.52222700675, 245 + off, 2100, room).polygon();
+
+                assertThat(Polygon.contains(polygon, 3449, 350)).as("%s: in the room", off).isTrue();
+                assertThat(Polygon.contains(polygon, 1660, 455.5)).as("%s: outside the room", off).isFalse();
+                assertThat(Polygon.contains(polygon, 1500, 470)).as("%s: 15 px outside the room", off).isFalse();
+                assertThat(Polygon.contains(polygon, 3000, 240)).as("%s: behind the wall", off).isFalse();
             }
         }
 

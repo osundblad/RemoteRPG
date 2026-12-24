@@ -60,6 +60,10 @@ public final class Visibility {
      * in view; and how near a point a wall goes through it.
      */
     private static final double AT = 1e-6;
+    /** How much further (board pixels) than a ray got the corners made of the rays may reach in its direction. */
+    private static final double BEYOND_A_RAY = 0.01;
+    /** How many rays to either side of one are looked at for how far the view goes beside it. */
+    private static final int BESIDE_MOST = 64;
     /**
      * How near a wall (board pixels) is on it: from nearer than this the rays a hair apart no longer tell the wall's
      * two sides apart. A move that a wall stops ends ten times as far from it.
@@ -210,6 +214,13 @@ public final class Visibility {
         inView(rays, marks, polygon, segments, inReach, ends, near, crossings, sides, radius);
         Seen seen = new Seen(walls, wallIndexes, ox, oy, radius);
         double[] corners = turns(rays, polygon, segments, inReach, marks, seen);
+        if (!everyRay && !rays.holds(corners, near.isEmpty() ? 2 * EPSILON : DARKNESS_STEP)) {
+            // The corners reach further than a ray got: whatever made them do so, the view is where the rays ended
+            corners = new double[2 * n];
+            for (int i = 0; i < corners.length; i++) {
+                corners[i] = whole(polygon[i]);
+            }
+        }
         return new Sight(everyRay ? polygon : corners, seen.glimpses());
     }
 
@@ -1093,6 +1104,75 @@ public final class Visibility {
                     marks.own[ray[step]] = true;
                 }
             }
+        }
+
+        /**
+         * Whether the polygon of corners (in angle order from the first fixed direction, as {@link #turns} gives it)
+         * reaches no further in the direction of any ray than the rays within {@code beside} of that direction got:
+         * the view is never larger than what the rays found, whichever corners were made of them. A hair's width
+         * for a view among walls, where the rays to either side of an end of a wall tell how far the view goes
+         * past it; the step of the fixed directions where a darkness is near, whose curve is followed that closely.
+         */
+        boolean holds(double[] corners, double beside) {
+            int points = corners.length / 2;
+            for (int c = 0; c < points; c++) {
+                int next = (c + 1) % points;
+                double ax = corners[2 * c] - ox;
+                double ay = corners[2 * c + 1] - oy;
+                double bx = corners[2 * next] - ox;
+                double by = corners[2 * next + 1] - oy;
+                double sx = bx - ax;
+                double sy = by - ay;
+                double turn = ax * by - ay * bx;
+                double lengths = Math.hypot(ax, ay) * Math.hypot(bx, by);
+                if (Math.abs(turn) <= 2 * EPSILON * lengths) {
+                    if (ax * bx + ay * by < 0) {
+                        return false; // straight across the origin: no outline round it
+                    }
+                    continue; // along a line of sight: the corners at its ends are in the edges to either side
+                }
+                if (turn < 0) {
+                    return false; // back the way it came, or more than half a turn on: the origin is not within
+                }
+                int from = firstFrom(Math.atan2(ay, ax));
+                int to = firstFrom(Math.atan2(by, bx));
+                // The edge that closes the polygon goes on past the last ray to the first
+                int rays = to >= from ? to - from : count - from + to;
+                for (int step = 0; step < rays; step++) {
+                    int i = (from + step) % count;
+                    double across = dx[i] * sy - dy[i] * sx;
+                    if (across == 0) {
+                        continue;
+                    }
+                    double t = (ax * sy - ay * sx) / across;
+                    if (t > nearest[i] + BEYOND_A_RAY + 1e-6 * t && t > reached(i, beside) + BEYOND_A_RAY + 1e-6 * t) {
+                        return false;
+                    }
+                }
+            }
+            return points == 0 || points >= 3;
+        }
+
+        /** How far the rays within {@code beside} of a ray's direction got at most, the nearest {@value #BESIDE_MOST}. */
+        private double reached(int ray, double beside) {
+            double most = nearest[ray];
+            for (int step = 1; step <= BESIDE_MOST; step++) {
+                int i = (ray + step) % count;
+                double gap = angles[i] - angles[ray];
+                if ((gap < 0 ? gap + 2 * Math.PI : gap) > beside) {
+                    break;
+                }
+                most = Math.max(most, nearest[i]);
+            }
+            for (int step = 1; step <= BESIDE_MOST; step++) {
+                int i = (ray - step + count) % count;
+                double gap = angles[ray] - angles[i];
+                if ((gap < 0 ? gap + 2 * Math.PI : gap) > beside) {
+                    break;
+                }
+                most = Math.max(most, nearest[i]);
+            }
+            return most;
         }
 
         /** The first ray at the angle or beyond it. */
