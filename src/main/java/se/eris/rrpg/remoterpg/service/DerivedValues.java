@@ -170,6 +170,9 @@ public final class DerivedValues {
         return false;
     }
 
+    /** The longest value that takes the place of its {@code {name}}: as much as dice may be, written out. */
+    static final int MAX_FILLED_IN = 200;
+
     /** Whether the text has a {@code {name}} reference that {@link #fillIn} would look up. */
     public static boolean hasReference(@Nullable String text) {
         return text != null && REFERENCE.matcher(text).find();
@@ -178,8 +181,8 @@ public final class DerivedValues {
     /**
      * The text as a sheet shows it: each {@code {name}} of one of the sheet's derived values, e.g. "1T8+2{skadebonus}",
      * is replaced by its current value ("1T8+2+T4"; nothing for an empty value). Names match trimmed and ignoring
-     * case. A name with no value, or whose value could not be worked out, is left as written. The frontend's
-     * {@code fillDerived} does the same for the sheet it shows.
+     * case. A name with no value, or whose value could not be worked out or is longer than {@link #MAX_FILLED_IN}, is
+     * left as written. The frontend's {@code fillDerived} does the same for the sheet it shows, however long.
      */
     public static String fillIn(@Nullable String text, List<CharacterSheetDto.Value> values) {
         if (text == null || values.isEmpty() || text.indexOf('{') < 0) {
@@ -187,7 +190,7 @@ public final class DerivedValues {
         }
         Map<String, String> byName = new HashMap<>();
         for (CharacterSheetDto.Value v : values) {
-            if (v.value() != null) {
+            if (v.value() != null && v.value().length() <= MAX_FILLED_IN) {
                 byName.putIfAbsent(v.name().strip().toLowerCase(Locale.ROOT), v.value());
             }
         }

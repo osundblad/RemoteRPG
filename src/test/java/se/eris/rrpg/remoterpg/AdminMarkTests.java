@@ -77,7 +77,7 @@ class AdminMarkTests {
 
     /** The line as the database keeps it, as a past session or a restart reads it. */
     private RollDto keptLine(UUID id) {
-        return kept.latest(sessionId, 50).stream().filter(line -> line.id().equals(id)).findFirst().orElseThrow();
+        return kept.latest(sessionId, 50, 1_000_000).stream().filter(line -> line.id().equals(id)).findFirst().orElseThrow();
     }
 
     @Test

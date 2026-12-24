@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -10,13 +11,17 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -26,6 +31,11 @@ import java.util.UUID;
  */
 @Repository
 public class DiceRollLogRepository {
+
+    /** The largest roll read back, in bytes as stored, for those made before rolls were limited. */
+    private static final int MAX_STORED = 500_000;
+    /** How many rolls of a past session are read at a time. */
+    private static final int FETCHED = 5;
 
     private final JdbcTemplate jdbc;
     private final JsonMapper json;
@@ -67,20 +77,66 @@ public class DiceRollLogRepository {
                 + " where id = ? and session_id = ?", roll.hidden(), json.writeValueAsString(roll), roll.id(), sessionId));
     }
 
-    /** The campaign's latest rolls, at most {@code max}, oldest first; not those deleted. */
-    public List<RollDto> latest(UUID sessionId, int max) {
-        List<RollDto> rolls = new ArrayList<>(jdbc.query("select roll from dice_roll"
-                        + " where session_id = ? and deleted_at is null order by at desc, id desc limit ?",
-                (rs, _) -> read(rs.getString(1)), sessionId, max));
+    /**
+     * The campaign's latest rolls, at most {@code max}, oldest first; not those deleted. Fewer when their JSON takes
+     * more than {@code maxBytes} together, but always the last one.
+     */
+    public List<RollDto> latest(UUID sessionId, int max, long maxBytes) {
+        List<RollDto> rolls = new ArrayList<>(jdbc.query("select roll from (select roll, at, id,"
+                        + " sum(octet_length(roll::text)) over (order by at desc, id desc) as bytes,"
+                        + " row_number() over (order by at desc, id desc) as place"
+                        + " from (select roll, at, id from dice_roll where session_id = ? and deleted_at is null"
+                        + " and pg_column_size(roll) <= " + MAX_STORED
+                        + " order by at desc, id desc limit ?) as newest) as sized"
+                        + " where bytes <= ? or place = 1 order by at desc, id desc",
+                (rs, _) -> read(rs.getString(1)), sessionId, max, maxBytes));
         Collections.reverse(rolls);
         return rolls;
     }
 
-    /** The campaign's rolls from {@code from} up to {@code to}, oldest first; not those deleted. */
-    public List<RollDto> between(UUID sessionId, Instant from, Instant to) {
-        return jdbc.query("select roll from dice_roll where session_id = ? and deleted_at is null and at >= ? and at < ?"
-                        + " order by at, id", (rs, _) -> read(rs.getString(1)), sessionId,
-                time(from), time(to));
+    /**
+     * The campaign's rolls from {@code from} up to {@code to}, oldest first; not those deleted, and with a
+     * {@code player} not those hidden from them. Each participant's take at most {@code maxEach} bytes of JSON, and all
+     * together {@code maxAll}: what comes after is left out.
+     */
+    public List<RollDto> between(UUID sessionId, Instant from, Instant to, @Nullable UUID player, long maxEach,
+                                 long maxAll) {
+        // The sizes as stored (maybe packed) are had without reading the rolls, which are then read a few at a time
+        return jdbc.query(connection -> {
+            PreparedStatement rows = connection.prepareStatement("select participant_id, roll from (select"
+                    + " participant_id, roll, at, id, sum(pg_column_size(roll)) over (partition by participant_id"
+                    + " order by at, id) as stored from dice_roll where session_id = ? and deleted_at is null"
+                    + " and at >= ? and at < ? and pg_column_size(roll) <= " + MAX_STORED
+                    + " and (cast(? as uuid) is null or not hidden or participant_id = ?)) as sized"
+                    + " where stored <= ? order by at, id");
+            rows.setObject(1, sessionId);
+            rows.setObject(2, time(from));
+            rows.setObject(3, time(to));
+            rows.setObject(4, player);
+            rows.setObject(5, player);
+            rows.setLong(6, maxEach);
+            rows.setFetchSize(FETCHED);
+            return rows;
+        }, (ResultSet rs) -> {
+            List<RollDto> rolls = new ArrayList<>();
+            Map<UUID, Long> taken = new HashMap<>();
+            long all = 0;
+            while (rs.next()) {
+                UUID participant = rs.getObject(1, UUID.class);
+                String roll = rs.getString(2);
+                long its = taken.getOrDefault(participant, 0L) + roll.length();
+                if (its > maxEach) {
+                    continue;
+                }
+                all += roll.length();
+                if (all > maxAll) {
+                    break;
+                }
+                taken.put(participant, its);
+                rolls.add(read(roll));
+            }
+            return rolls;
+        });
     }
 
     /** When the campaign's rolls since {@code since} were made, by whom and whether hidden, oldest first. */
