@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -132,6 +134,28 @@ class CampaignDiscordUnitTests {
 
         discord.handoutOpened(sessionId, toAll());
         verify(links, times(2)).findById(sessionId);
+    }
+
+    /** As when the game master tries again after that. */
+    @Test
+    void disconnectingAChannelThatIsGoneAlready_itIsReadAgain() {
+        CampaignDiscord discord = discord(true, null);
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(state).afterCommit(any());
+        when(links.findById(sessionId)).thenReturn(Optional.of(new DiscordLink(sessionId, webhook, "Hook",
+                Instant.EPOCH)));
+        when(sessions.require(sessionId)).thenReturn(new GameSession("Hidden Sands", "ABC123"));
+        discord.handoutOpened(sessionId, toAll());
+        when(links.findById(sessionId)).thenReturn(Optional.empty());
+
+        discord.disconnect(gm, sessionId);
+
+        clearInvocations(posts);
+        discord.handoutOpened(sessionId, toAll());
+        verifyNoInteractions(posts);
+        verify(links, never()).deleteById(any());
     }
 
     @Test

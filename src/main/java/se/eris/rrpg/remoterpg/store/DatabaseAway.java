@@ -5,6 +5,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionTimedOutException;
 
 import java.net.SocketException;
 import java.sql.SQLException;
@@ -14,8 +15,8 @@ import java.util.Set;
 
 /**
  * Whether a failure to write says that the database could not be reached (it is restarting, the network is down, the
- * pool gave no connection in time), rather than that it refused what was written: then nothing is wrong with the
- * changes, and they are written once it can be reached again.
+ * pool gave no connection in time, the time the transaction had is up), rather than that it refused what was written:
+ * then nothing is wrong with the changes, and they are written once it can be reached again.
  */
 final class DatabaseAway {
 
@@ -38,6 +39,7 @@ final class DatabaseAway {
         Throwable cause = failure;
         for (int depth = 0; cause != null && depth < DEPTH; depth++) {
             if (cause instanceof CannotCreateTransactionException
+                    || cause instanceof TransactionTimedOutException
                     || cause instanceof SQLTransientConnectionException
                     || cause instanceof SQLNonTransientConnectionException
                     || cause instanceof SocketException) {

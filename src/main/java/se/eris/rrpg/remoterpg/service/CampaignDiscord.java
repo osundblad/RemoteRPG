@@ -232,12 +232,17 @@ public class CampaignDiscord {
     /** GM: disconnects the campaign's channel; nothing more is posted, and the link is forgotten. */
     public DiscordSettingsDto disconnect(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        if (links.existsById(sessionId)) {
-            try {
+        boolean connected;
+        try {
+            connected = links.existsById(sessionId);
+            if (connected) {
                 links.deleteById(sessionId);
-            } finally {
-                channels.changed(sessionId);
             }
+        } finally {
+            // Also when there is no row: one deleted before, whose answer was lost, may still be posted to
+            channels.changed(sessionId);
+        }
+        if (connected) {
             log.info("Campaign {} disconnected its Discord channel", sessionId);
             events.publishEvent(new DiscordChanged(sessionId));
         }

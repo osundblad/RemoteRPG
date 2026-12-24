@@ -56,8 +56,9 @@ import java.util.stream.Stream;
  * <p>With them wait the statements of the campaign's logs ({@link #later}: a roll, a line of a fight's log), which
  * are sent in the same transaction, before the rows and in the order they were made. They are not what a thing is
  * now, so each is sent once, and one whose values the database refuses is dropped when found. Many of them go in several
- * transactions ({@link #STATEMENTS_AT_ONCE}), and while the database is away only so many are kept
- * ({@link #LOGS_OF_ONE}). Who reads the logs in the database has them sent first, by themselves ({@link #sendLogs}).
+ * transactions ({@link #STATEMENTS_AT_ONCE}), between which the other campaigns have their turns, so that none waits for
+ * another's long log; and while the database is away only so many are kept ({@link #LOGS_OF_ONE}). Who reads the logs
+ * in the database has them sent first, by themselves ({@link #sendLogs}).
  *
  * <p>What fails to be written waits again and is tried again a little later, so a campaign never goes from memory with
  * anything unwritten. After {@link #ISOLATE_AFTER} failures in a row those the database refuses are looked for, by
@@ -98,6 +99,8 @@ public class DelayedWrites implements SmartLifecycle {
     static final long LOGS_OF_ONE = 4_000_000;
     /** and of all campaigns' together: the server's memory is for the play state, which has to outlast an outage. */
     static final long LOGS_OF_ALL = 32_000_000;
+    /** About how many bytes of a campaign's are kept however much waits of the others: nobody can use up its share. */
+    static final long LOGS_OF_EACH = 250_000;
     /** How long a reader of the logs waits for their statements to be sent; then it reads what the database has. */
     static final long READER_WAITS_MS = 500;
     /** How long somebody who changes the logs in the database waits for that; then the change is refused. */
@@ -226,7 +229,6 @@ public class DelayedWrites implements SmartLifecycle {
             if (deleted || unwritten.isEmpty() && unsent.isEmpty()) {
                 return;
             }
-            refused.removeAll(changes.keySet()); // changed since they were refused
             Map<Key, Change> back = new LinkedHashMap<>(unwritten);
             changes.forEach((key, change) -> back.merge(key, change, Change::then));
             changes = back;
@@ -244,6 +246,7 @@ public class DelayedWrites implements SmartLifecycle {
     }
 
     private final RowWriter writer;
+    private final PlatformTransactionManager transactions;
     private final TransactionTemplate transaction;
     private final CampaignStore store;
     private final CampaignOrder order;
@@ -271,13 +274,34 @@ public class DelayedWrites implements SmartLifecycle {
     DelayedWrites(RowWriter writer, PlatformTransactionManager transactions, CampaignStore store, CampaignOrder order,
                   StoreProperties properties, LongSupplier clock) {
         this.writer = writer;
+        this.transactions = transactions;
         // Its own transaction, also when called after a commit, while the committed one is still bound.
-        this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = ownTransaction();
         this.store = store;
         this.order = order;
         this.properties = properties;
         this.clock = clock;
+    }
+
+    private TransactionTemplate ownTransaction() {
+        TransactionTemplate own = new TransactionTemplate(transactions);
+        own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return own;
+    }
+
+    /** The transaction to write in: at the stop it fails once the time is up, however many statements it sends. */
+    private TransactionTemplate transaction() {
+        if (!stopped) {
+            return transaction;
+        }
+        TransactionTemplate limited = ownTransaction();
+        limited.setTimeout((int) Math.ceilDiv(stopHas(STOP_TRIES_MS), 1_000));
+        return limited;
+    }
+
+    /** How long, in milliseconds, something may take at the stop, at most {@code most}: a second at least. */
+    private long stopHas(long most) {
+        return Math.clamp(stopUntil - clock.getAsLong(), 1_000, most);
     }
 
     /** Changes of a campaign that committed, to be written (at once when there is no delay). */
@@ -299,7 +323,8 @@ public class DelayedWrites implements SmartLifecycle {
     void later(UUID campaignId, LaterWrite write) {
         add(campaignId, w -> {
             long bytes = write.bytes();
-            if (w.logBytes + bytes > LOGS_OF_ONE || logBytes.get() + bytes > LOGS_OF_ALL) {
+            if (w.logBytes + bytes > LOGS_OF_ONE
+                    || w.logBytes + bytes > LOGS_OF_EACH && logBytes.get() + bytes > LOGS_OF_ALL) {
                 if (!w.logsFull) {
                     w.logsFull = true;
                     LOG.error("Too much of the logs of campaign {} waits to be written: what comes until it is, is "
@@ -336,7 +361,7 @@ public class DelayedWrites implements SmartLifecycle {
         });
         // A commit under way on this thread writes it itself
         if ((properties.flushDelay().isZero() || stopped) && !to.writing.isHeldByCurrentThread()) {
-            write(campaignId, to, stopped ? STOP_WAITS_MS : Long.MAX_VALUE);
+            writeAllOf(campaignId, to, stopped ? STOP_WAITS_MS : Long.MAX_VALUE);
         }
     }
 
@@ -574,6 +599,7 @@ public class DelayedWrites implements SmartLifecycle {
         }
         w.refused.retainAll(left.changes.keySet());
         w.refused.addAll(left.refused);
+        w.refused.removeAll(w.changes.keySet()); // changed since they were refused
         w.waitAgain(left.changes, left.statements);
         countLogs(w);
         // What was refused before and only waits on is no new failure: it is tried again when it was to be
@@ -613,7 +639,7 @@ public class DelayedWrites implements SmartLifecycle {
     /** Writes what waits of the campaign now, whatever the delay; false when it failed (it waits again then). */
     boolean writeNow(UUID campaignId) {
         Waiting w = waiting.get(campaignId);
-        return w == null || write(campaignId, w, Long.MAX_VALUE);
+        return w == null || writeAllOf(campaignId, w, Long.MAX_VALUE);
     }
 
     /**
@@ -632,18 +658,19 @@ public class DelayedWrites implements SmartLifecycle {
                 return;
             }
         }
-        sendLogs(campaignId, READER_WAITS_MS);
+        sendLogs(campaignId, READER_WAITS_MS, true);
     }
 
     /**
      * {@link #sendLogs(UUID)}, for somebody about to change the logs in the database, which must have all of them for
-     * it: what was sent later would be as if it had not been changed. False when they could not all be sent.
+     * it: what was sent later would be as if it had not been changed. False when they could not all be sent. The caller
+     * holds no connection, so it needs none of the few places of the readers, which other campaigns' may have taken.
      */
     boolean sendAllLogs(UUID campaignId) {
-        return sendLogs(campaignId, LOGS_CHANGE_WAITS_MS);
+        return sendLogs(campaignId, LOGS_CHANGE_WAITS_MS, false);
     }
 
-    private boolean sendLogs(UUID campaignId, long waitMillis) {
+    private boolean sendLogs(UUID campaignId, long waitMillis, boolean reader) {
         Waiting w = waiting.get(campaignId);
         if (w == null) {
             return true;
@@ -657,7 +684,7 @@ public class DelayedWrites implements SmartLifecycle {
             return false;
         }
         try {
-            if (!readers.tryAcquire(waitMillis, TimeUnit.MILLISECONDS)) {
+            if (reader && !readers.tryAcquire(waitMillis, TimeUnit.MILLISECONDS)) {
                 return false;
             }
             try {
@@ -675,7 +702,9 @@ public class DelayedWrites implements SmartLifecycle {
                 }
                 return sent;
             } finally {
-                readers.release();
+                if (reader) {
+                    readers.release();
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -698,7 +727,7 @@ public class DelayedWrites implements SmartLifecycle {
         List<LaterWrite> unsent;
         try {
             Left left = new Left();
-            transaction.executeWithoutResult(_ -> {
+            transaction().executeWithoutResult(_ -> {
                 limitWaits();
                 sendWhatCanBe(campaignId, statements, left, () -> w.commits.get() > 0);
             });
@@ -752,38 +781,45 @@ public class DelayedWrites implements SmartLifecycle {
     }
 
     /**
-     * Writes what waits of the campaign; false when some of it could not be, somebody else writes it for longer, or a
-     * commit waits to go first (it takes what is left with it).
+     * Writes what waits of the campaign, however many transactions its logs take; false when some of it could not be,
+     * or a commit waits to go first (it takes some of what is left with it).
+     */
+    private boolean writeAllOf(UUID campaignId, Waiting w, long waitMillis) {
+        while (write(campaignId, w, waitMillis)) {
+            synchronized (w) {
+                if (w.isEmpty()) {
+                    return true;
+                }
+            }
+            if (w.commits.get() > 0) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Writes what waits of the campaign, in one transaction: all its changes, and as many of its logs' statements as
+     * go at once. The rest waits for its next turn, after the other campaigns'. False when some of what was taken
+     * could not be written, or somebody else writes the campaign for longer.
      */
     private boolean write(UUID campaignId, Waiting w, long waitMillis) {
         if (!lock(w, waitMillis)) {
             return false;
         }
         try {
-            while (true) {
-                Batch batch;
-                Set<Key> refused;
-                boolean isolate;
-                synchronized (w) {
-                    if (w.deleted || w.isEmpty()) {
-                        return true;
-                    }
-                    batch = w.take();
-                    refused = new LinkedHashSet<>(w.refused);
-                    isolate = !refused.isEmpty() || w.failures >= ISOLATE_AFTER && w.why == Why.REFUSED;
+            Batch batch;
+            Set<Key> refused;
+            boolean isolate;
+            synchronized (w) {
+                if (w.deleted || w.isEmpty()) {
+                    return true;
                 }
-                if (!write(campaignId, w, batch, refused, isolate)) {
-                    return false;
-                }
-                synchronized (w) {
-                    if (w.statements.isEmpty()) {
-                        return true;
-                    }
-                }
-                if (w.commits.get() > 0) {
-                    return false;
-                }
+                batch = w.take();
+                refused = new LinkedHashSet<>(w.refused);
+                isolate = !refused.isEmpty() || w.failures >= ISOLATE_AFTER && w.why == Why.REFUSED;
             }
+            return write(campaignId, w, batch, refused, isolate);
         } finally {
             w.writing.unlock();
         }
@@ -793,7 +829,7 @@ public class DelayedWrites implements SmartLifecycle {
     private boolean write(UUID campaignId, Waiting w, Batch batch, Set<Key> refused, boolean isolate) {
         Left left = new Left();
         try {
-            transaction.executeWithoutResult(_ -> {
+            transaction().executeWithoutResult(_ -> {
                 limitWaits();
                 if (isolate) {
                     writeWhatCanBe(campaignId, w, batch, refused, left);
@@ -818,7 +854,7 @@ public class DelayedWrites implements SmartLifecycle {
     private void limitWaits() {
         // First of all, so that nothing is sent without it. At the stop no longer than there is time, so that what is
         // not written can still be saved.
-        writer.waitForAnswers(stopped ? Math.clamp(stopUntil - clock.getAsLong(), 1_000, ANSWER_WAITS_MS)
+        writer.waitForAnswers(stopped ? (int) stopHas(ANSWER_WAITS_MS)
                 : ANSWER_WAITS_MS);
         writer.waitBrieflyForLocks();
     }
@@ -929,7 +965,8 @@ public class DelayedWrites implements SmartLifecycle {
     /**
      * Writes everything that waits, trying again for a while; true when nothing is left. No longer than that, however
      * many campaigns wait: while the database cannot be reached each takes as long as the wait for a connection, so the
-     * others are not tried until it is asked again, beginning with the one after. It ends sooner when all that is left
+     * others are not tried until it is asked again, beginning with the one after. All campaigns' changes are written,
+     * with the beginning of their logs, before the rest of anybody's logs. It ends sooner when all that is left
      * has been refused by itself.
      */
     boolean writeAll(long triesMillis) {
@@ -942,10 +979,12 @@ public class DelayedWrites implements SmartLifecycle {
                 }
             }
             boolean mayHelp = false;
+            boolean more = false;
             for (int i = 0; i < campaigns.size() && clock.getAsLong() < until; i++) {
                 Waiting w = waiting.get(campaigns.get(i));
                 if (w == null || write(campaigns.get(i), w,
                         Math.clamp(until - clock.getAsLong(), 0, STOP_WAITS_MS))) {
+                    more |= w != null && hasUnwritten(campaigns.get(i));
                     continue;
                 }
                 Why why;
@@ -961,8 +1000,11 @@ public class DelayedWrites implements SmartLifecycle {
             if (unwritten() == 0) {
                 return true;
             }
-            if (!mayHelp || clock.getAsLong() >= until) {
+            if (!mayHelp && !more || clock.getAsLong() >= until) {
                 return false;
+            }
+            if (more) {
+                continue;
             }
             try {
                 Thread.sleep(500);

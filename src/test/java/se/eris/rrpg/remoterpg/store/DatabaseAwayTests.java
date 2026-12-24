@@ -11,6 +11,7 @@ import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.TransactionTimedOutException;
 
 import java.net.ConnectException;
 import java.sql.SQLException;
@@ -29,6 +30,7 @@ class DatabaseAwayTests {
                 new CannotGetJdbcConnectionException("no connection"),
                 new TransientDataAccessResourceException("the pool gave none in time"),
                 new CannotCreateTransactionException("could not open a connection"),
+                new TransactionTimedOutException("the time is up"),
                 new IllegalStateException(new SQLTransientConnectionException("request timed out after 3000ms")),
                 new IllegalStateException(new SQLNonTransientConnectionException("refused")),
                 new UncategorizedSQLException("write", "insert", new SQLException("terminating", "57P01")),

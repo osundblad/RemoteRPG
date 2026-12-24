@@ -11,6 +11,9 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -63,14 +66,33 @@ public class DiceRollLogRepository {
             return;
         }
         state.later(sessionId, "insert into dice_roll (id, session_id, at, participant_id, hidden, roll)"
-                + " values (?, ?, ?, ?, ?, cast(? as jsonb)) on conflict (id) do nothing", roll.id(), sessionId,
-                time(roll.at()), roll.participantId(), roll.hidden(), json.writeValueAsString(roll));
+                + " values (?, ?, ?, ?, ?, cast(? as jsonb)) on conflict (id) do nothing",
+                key(sessionId, roll.id()), sessionId, time(roll.at()), roll.participantId(), roll.hidden(), json.writeValueAsString(roll));
     }
 
     /** A hidden roll the GM showed to everybody is kept as it is now. */
     public void update(UUID sessionId, RollDto roll) {
         state.later(sessionId, "update dice_roll set hidden = ?, roll = cast(? as jsonb)"
-                + " where id = ? and session_id = ?", roll.hidden(), json.writeValueAsString(roll), roll.id(), sessionId);
+                + " where id in (?, ?) and session_id = ?", roll.hidden(), json.writeValueAsString(roll),
+                key(sessionId, roll.id()), roll.id(), sessionId);
+    }
+
+    /**
+     * The key of a roll's row: the campaign's own, worked out from the campaign and the roll's id, which the client may
+     * have chosen, so that no roll has the key of another campaign's. Rolls kept before this have their id as the key.
+     */
+    static UUID key(UUID sessionId, UUID rollId) {
+        ByteBuffer ids = ByteBuffer.allocate(4 * Long.BYTES)
+                .putLong(sessionId.getMostSignificantBits()).putLong(sessionId.getLeastSignificantBits())
+                .putLong(rollId.getMostSignificantBits()).putLong(rollId.getLeastSignificantBits());
+        ByteBuffer hash;
+        try {
+            hash = ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(ids.array()));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java has SHA-256", e);
+        }
+        // Marked as a UUID made in a way of one's own (version 8)
+        return new UUID(hash.getLong() & ~0xF000L | 0x8000L, hash.getLong() & ~(0b11L << 62) | 0b10L << 62);
     }
 
     /** The campaign's latest rolls, at most {@code max}, oldest first; not those deleted. */

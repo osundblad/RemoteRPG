@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
@@ -1057,24 +1058,126 @@ class DelayedWritesTests {
         LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
         int ofOne = (int) (DelayedWrites.LOGS_OF_ONE / big.bytes());
         int ofAll = (int) (DelayedWrites.LOGS_OF_ALL / big.bytes());
+        int ofEach = (int) (DelayedWrites.LOGS_OF_EACH / big.bytes());
         IntStream.range(0, ofOne + 5).forEach(_ -> delayed.later(campaign, big));
         assertThat(delayed.unwritten()).isEqualTo(ofOne);
 
-        for (int i = 0; i < 20; i++) {
-            UUID other = UUID.randomUUID();
-            IntStream.range(0, ofOne).forEach(_ -> delayed.later(other, big));
-        }
-        assertThat(delayed.unwritten()).isEqualTo(ofAll);
+        List<UUID> others = Stream.generate(UUID::randomUUID).limit(ofAll / ofOne + 1).toList();
+        others.forEach(other -> IntStream.range(0, ofOne).forEach(_ -> delayed.later(other, big)));
+        int full = delayed.unwritten();
+        assertThat(full).isBetween(ofAll, ofAll + 2 * ofEach);
+        UUID quiet = UUID.randomUUID();
+        IntStream.range(0, ofOne).forEach(_ -> delayed.later(quiet, big));
+        assertThat(delayed.unwritten()).as("each keeps some, however much the others have")
+                .isEqualTo(full + ofEach);
+        delayed.deleted(quiet);
         delayed.changed(campaign, List.of(moved(1, false)));
-        assertThat(delayed.unwritten()).as("the play state is always kept").isEqualTo(ofAll + 1);
+        assertThat(delayed.unwritten()).as("the play state is always kept").isEqualTo(full + 1);
 
         assertThat(delayed.writeNow(campaign)).isTrue();
-        delayed.later(campaign, big);
-        assertThat(delayed.unwritten()).isEqualTo(ofAll - ofOne + 1);
+        assertThat(delayed.unwritten()).isEqualTo(full - ofOne);
+        IntStream.range(0, ofOne - ofEach).forEach(_ -> delayed.later(campaign, big));
+        assertThat(delayed.unwritten()).as("what was sent does not count").isEqualTo(full - ofEach);
         delayed.deleted(campaign);
         UUID another = UUID.randomUUID();
-        IntStream.range(0, ofOne + 5).forEach(_ -> delayed.later(another, big));
-        assertThat(delayed.unwritten()).as("a deleted campaign's do not count").isEqualTo(ofAll);
+        IntStream.range(0, ofOne - ofEach).forEach(_ -> delayed.later(another, big));
+        assertThat(delayed.unwritten()).as("nor do a deleted campaign's").isEqualTo(full - ofEach);
+    }
+
+    /** One player who fills a fight's log does not keep the other tables from being saved. */
+    @Test
+    void aCampaignWithALongLogWritesOneTransactionATurn_andTheOthersTheirs() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        IntStream.range(0, 3 * DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
+        List<UUID> others = Stream.generate(UUID::randomUUID).limit(3).toList();
+        others.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+        now.addAndGet(30_000);
+
+        delayed.tick();
+
+        assertThat(others).noneMatch(delayed::hasUnwritten);
+        assertThat(delayed.unwritten()).isEqualTo(2 * DelayedWrites.STATEMENTS_AT_ONCE);
+        delayed.tick();
+        delayed.tick();
+        assertThat(delayed.unwritten()).as("the rest, without waiting the delay again").isZero();
+        assertThat(sent(3).stream().flatMap(List::stream)).containsExactlyElementsOf(
+                IntStream.range(0, 3 * DelayedWrites.STATEMENTS_AT_ONCE).mapToObj(DelayedWritesTests::line).toList());
+    }
+
+    @Test
+    void stopping_everybodysChangesGoBeforeTheRestOfAnybodysLogs_andTheTransactionsEndInTime() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        List<UUID> campaigns = Stream.generate(UUID::randomUUID).limit(4).toList();
+        for (UUID id : campaigns) {
+            IntStream.range(0, 20 * DelayedWrites.STATEMENTS_AT_ONCE / 4).forEach(n -> delayed.later(id, line(n)));
+            delayed.changed(id, List.of(moved(1, false)));
+        }
+        List<UUID> order = new ArrayList<>();
+        doAnswer(invocation -> order.add(invocation.getArgument(0))).when(writer).write(any(), any(), anyBoolean());
+        doAnswer(_ -> now.addAndGet(1_000)).when(writer).send(any());
+
+        delayed.stop();
+
+        assertThat(order).containsExactlyInAnyOrderElementsOf(campaigns);
+        assertThat(sent(15)).as("a second each, until the time is up").hasSize(15);
+        assertThat(transactions.timeouts).containsExactlyElementsOf(
+                IntStream.iterate(15, left -> left - 1).limit(15).boxed().toList());
+        try (var files = Files.list(unwrittenDir)) {
+            assertThat(files).as("the rest is saved").hasSize(1);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Members of other campaigns who read their logs do not keep a game master from deleting theirs. */
+    @Test
+    void whoChangesTheLogsNeedsNoneOfTheReadersPlaces() throws Exception {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        CountDownLatch reading = new CountDownLatch(4);
+        CountDownLatch over = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            if (!invocation.getArgument(0).equals(List.of(line(1)))) {
+                reading.countDown();
+                over.await();
+            }
+            return null;
+        }).when(writer).sendOrLeave(any());
+        List<Thread> readers = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            UUID other = UUID.randomUUID();
+            delayed.later(other, line(2));
+            readers.add(Thread.ofPlatform().start(() -> delayed.sendLogs(other)));
+        }
+        assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
+        delayed.later(campaign, line(1));
+        try {
+            delayed.sendLogs(campaign);
+            assertThat(delayed.hasUnwritten(campaign)).as("a reader has to wait").isTrue();
+
+            assertThat(delayed.sendAllLogs(campaign)).isTrue();
+        } finally {
+            over.countDown();
+            for (Thread reader : readers) {
+                reader.join();
+            }
+        }
+    }
+
+    @Test
+    void whatWasRefusedStaysKnownWhenTheLogsCannotBeSentForAReader() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        Token bad = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Bad", 0, 0, "#000", null, null);
+        refuse(bad.getId(), new IllegalStateException("refused"));
+        delayed.changed(campaign, List.of(npc(bad)));
+        commit(delayed);
+        tried(1);
+        delayed.later(campaign, line(1));
+        doThrow(new DataAccessResourceFailureException("no connection")).doNothing().when(writer).sendOrLeave(any());
+
+        delayed.sendLogs(campaign);
+
+        commit(delayed, moved(2, false));
+        assertThat(tried(2).getLast()).extracting(Change::id).containsExactly(token.getId());
     }
 
     /** A member who reads the logs again and again does not keep the writer from its work. */
