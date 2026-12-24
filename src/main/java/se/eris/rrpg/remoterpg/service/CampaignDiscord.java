@@ -213,9 +213,12 @@ public class CampaignDiscord {
         return CompletableFuture.supplyAsync(() -> switch (client.lookUp(webhook)) {
             case DiscordClient.Taken taken -> {
                 String name = taken.webhookName().strip();
-                links.save(new DiscordLink(sessionId, webhook, name.length() > 100 ? name.substring(0, 100) : name,
-                        now()));
-                channels.changed(sessionId);
+                try {
+                    links.save(new DiscordLink(sessionId, webhook,
+                            name.length() > 100 ? name.substring(0, 100) : name, now()));
+                } finally {
+                    channels.changed(sessionId);
+                }
                 log.info("Campaign {} connected to a Discord channel", sessionId);
                 events.publishEvent(new DiscordChanged(sessionId));
                 yield settingsOf(sessionId);
@@ -229,9 +232,17 @@ public class CampaignDiscord {
     /** GM: disconnects the campaign's channel; nothing more is posted, and the link is forgotten. */
     public DiscordSettingsDto disconnect(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        if (links.existsById(sessionId)) {
-            links.deleteById(sessionId);
+        boolean connected;
+        try {
+            connected = links.existsById(sessionId);
+            if (connected) {
+                links.deleteById(sessionId);
+            }
+        } finally {
+            // Also when there is no row: one deleted before, whose answer was lost, may still be posted to
             channels.changed(sessionId);
+        }
+        if (connected) {
             log.info("Campaign {} disconnected its Discord channel", sessionId);
             events.publishEvent(new DiscordChanged(sessionId));
         }

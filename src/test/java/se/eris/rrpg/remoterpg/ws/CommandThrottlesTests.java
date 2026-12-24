@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
@@ -9,6 +10,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** A participant's pings, rolls, measures and templates closer together than their intervals do not go out. */
 class CommandThrottlesTests {
@@ -84,6 +86,19 @@ class CommandThrottlesTests {
     }
 
     @Test
+    void ofTheCommandsThatAddToTheLogs_aBurstGoesThrough_thenOneEachInterval_perParticipant() {
+        for (int i = 0; i < CommandThrottles.LOGGED_BURST; i++) {
+            throttles.logged(alice);
+        }
+
+        refused(() -> throttles.logged(alice), HttpStatus.TOO_MANY_REQUESTS, "Too many changes, wait a moment");
+        assertThatCode(() -> throttles.logged(bob)).doesNotThrowAnyException();
+        now.addAndGet(CommandThrottles.LOGGED_INTERVAL_MS);
+        assertThatCode(() -> throttles.logged(alice)).doesNotThrowAnyException();
+        refused(() -> throttles.logged(alice), HttpStatus.TOO_MANY_REQUESTS, "Too many changes, wait a moment");
+    }
+
+    @Test
     void timesOlderThanAMinuteAreForgotten() {
         throttles.ping(alice);
         throttles.roll(alice);
@@ -91,6 +106,7 @@ class CommandThrottlesTests {
         throttles.measure(alice, true);
         throttles.template(alice, false);
         throttles.template(alice, true);
+        throttles.logged(alice);
         now.addAndGet(CommandThrottles.FORGET_AFTER_MS);
         throttles.ping(bob);
         now.addAndGet(1);

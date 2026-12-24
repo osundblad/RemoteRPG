@@ -171,7 +171,12 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
       }
     </span>
     @if (settings(); as s) {
-      <app-player-rules [settings]="s" [canChange]="isGm() && !viewAsPlayers()" [isGm]="isGm()" />
+      <app-player-rules
+        [settings]="s"
+        [canChange]="isGm() && !viewAsPlayers()"
+        [isGm]="isGm()"
+        [gmAway]="gmAway()"
+      />
     }
     @if (!isGm()) {
       <button
@@ -388,19 +393,43 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
           [attr.aria-label]="displayName()"
           (keydown)="menuKey($event)"
         >
+          @if (awayAndPaused()) {
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              title="Say you are back, and end the pause: the players move their PCs again"
+              (click)="menuOpen.set(false); actions.comeBack(true)"
+            >
+              <app-icon name="moon" [size]="16" /> I'm back, let the players move
+            </button>
+          }
           <button
             #menuItem
             type="button"
             role="menuitem"
             [title]="
-              away()
-                ? 'Say you are back'
-                : 'Say you are away: a moon shows by your name in People and the fight list until you roll, move or end a turn'
+              awayAndPaused()
+                ? 'Say you are back; the pause stays until you let the players move'
+                : away()
+                  ? 'Say you are back'
+                  : 'Say you are away: a moon shows by your name in People and the fight list until you roll, move or end a turn'
             "
-            (click)="menuOpen.set(false); actions.setAway(!away())"
+            (click)="menuOpen.set(false); toggleAway()"
           >
             <app-icon name="moon" [size]="16" /> {{ away() ? "I'm back" : 'Away for a moment' }}
           </button>
+          @if (mayGoAwayPausing()) {
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              title="Players can't move PCs until you let them. Sheets still work."
+              (click)="menuOpen.set(false); actions.goAwayPausing()"
+            >
+              <app-icon name="moon" [size]="16" /> Away, and pause the players
+            </button>
+          }
           @if (seesAllCampaigns()) {
             <button
               #menuItem
@@ -753,6 +782,23 @@ export class BoardHeader {
   protected readonly handUp = computed(() => this.signals().hands.includes(this.selfId() ?? ''));
   /** Whether the viewer said they are away. */
   protected readonly away = computed(() => this.signals().away.includes(this.selfId() ?? ''));
+  /** Whether the viewer may pause the players' moves here: a GM, but not in the player view. */
+  private readonly changesRules = computed(
+    () => this.isGm() && !this.viewAsPlayers() && !!this.settings(),
+  );
+  /** Whether the menu offers to pause the players' moves on going away: not while they are paused already. */
+  protected readonly mayGoAwayPausing = computed(
+    () => this.changesRules() && !this.away() && !this.settings()?.playersFrozen,
+  );
+  /** Whether the viewer is a GM away with the moves paused, who says on coming back whether the players move again. */
+  protected readonly awayAndPaused = computed(
+    () => this.changesRules() && this.away() && !!this.settings()?.playersFrozen,
+  );
+  /** Whether every GM on the board said they are away (not when none is there). */
+  protected readonly gmAway = computed(() => {
+    const gms = this.participants().filter((p) => p.role === 'GM' && p.presence === 'CONNECTED');
+    return gms.length > 0 && gms.every((p) => this.signals().away.includes(p.id));
+  });
   /** For a player, whether no GM is on the board to see a card now (it is sent all the same, and kept for them). */
   protected readonly noGm = computed(
     () =>
@@ -957,6 +1003,15 @@ export class BoardHeader {
       this.menuOpen.set(false);
     } else {
       this.openMenu();
+    }
+  }
+
+  /** Says the viewer is away, or back; a GM back while the moves are paused leaves them so. */
+  protected toggleAway(): void {
+    if (this.awayAndPaused()) {
+      this.actions.comeBack(false);
+    } else {
+      this.actions.setAway(!this.away());
     }
   }
 

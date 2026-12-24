@@ -56,6 +56,28 @@ class InitiativeRollsTests {
         return token;
     }
 
+    @Test
+    void aProblemIsCutToWhatFitsInAnEntry() {
+        InitiativeRolls.Rolled rolled = rolls.roll(campaign, InitiativeRules.DEFAULT
+                .withFormula("'" + "x".repeat(300) + "'").withWithoutSheet(""), withDex(1), false);
+
+        assertThat(rolled.problem()).hasSize(InitiativeRolls.MAX_PROBLEM).startsWith("'xxx").endsWith("\u2026");
+    }
+
+    /** By a sheet a formula may roll more dice than when the rules were checked. */
+    @Test
+    void aFormulaThatRollsTooManyDiceIsAProblem() {
+        InitiativeRolls.Rolled rolled = rolls.roll(campaign, InitiativeRules.DEFAULT.withFormula("nd($DEX, 6)")
+                .withWithoutSheet("").withTies(List.of("nd($DEX, 6)")), withDex(101), false);
+
+        assertThat(rolled.value()).isNull();
+        assertThat(rolled.dice()).isNull();
+        assertThat(rolled.problem()).isEqualTo("Roll at most 100 dice at once");
+
+        assertThat(rolls.roll(campaign, InitiativeRules.DEFAULT.withFormula("nd($DEX, 6)")
+                .withTies(List.of("nd($DEX, 6) + d6")), withDex(100), false).ties()).containsExactly((Double) null);
+    }
+
     private Token withoutSheet() {
         Token token = new Token(session.getId(), UUID.randomUUID(), TokenType.NPC, "Rat", 0, 0, "#000000", null,
                 null);
@@ -251,6 +273,17 @@ class InitiativeRollsTests {
 
         private void check(InitiativeRules rules) {
             InitiativeRolls.validate(rules, names);
+        }
+
+        @Test
+        void aFormulaRollsAtMostAHundredDice() {
+            check(InitiativeRules.DEFAULT.withFormula("50d6 + 50d6"));
+            assertThatThrownBy(() -> check(InitiativeRules.DEFAULT.withFormula("50d6 + 51d6")))
+                    .hasMessage("The formula: Roll at most 100 dice at once");
+            assertThatThrownBy(() -> check(InitiativeRules.DEFAULT.withTies(List.of("101d6"))))
+                    .hasMessage("Tie-breaker 1: Roll at most 100 dice at once");
+            assertThatThrownBy(() -> check(InitiativeRules.DEFAULT.withFormula("nd(-1000, 6) + 101d6")))
+                    .hasMessage("The formula: Roll at most 100 dice at once");
         }
 
         @Test

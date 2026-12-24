@@ -4,6 +4,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.BrokerMessageRecorder;
@@ -11,6 +14,8 @@ import se.eris.rrpg.remoterpg.TestCampaign;
 import se.eris.rrpg.remoterpg.domain.PlannedSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
@@ -33,6 +38,7 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -70,9 +76,15 @@ class PastSessionsTests {
     @Autowired
     HandoutCommands handouts;
     @Autowired
+    PlayState state;
+    @Autowired
     SessionSchedule schedule;
     @Autowired
     BrokerMessageRecorder broker;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    PlatformTransactionManager transactions;
 
     UUID sessionId;
     UUID mapId;
@@ -114,6 +126,31 @@ class PastSessionsTests {
 
     @Nested
     class Kept {
+
+        @Test
+        void onlyAsMuchIsReadBackAsThereIsRoomFor() {
+            RollDto first = rolled(alice, hours(3), false);
+            RollDto second = rolled(alice, hours(2), false);
+            RollDto last = rolled(alice, hours(1), false);
+            long room = 600; // for two of the three, each some 250 bytes of JSON
+
+            assertThat(rollLog.latest(sessionId, 200, room).rolls()).containsExactly(second, last);
+            assertThat(rollLog.latest(sessionId, 200, 1).rolls()).containsExactly(last);
+            assertThat(rollLog.latest(sessionId, 1, room).rolls()).containsExactly(last);
+            assertThat(rollLog.latest(sessionId, 200, 1_000_000).rolls()).containsExactly(first, second, last);
+
+            Instant from = now.minus(hours(4));
+            RollDto bobs = rolled(bob, hours(0.5), true);
+            assertThat(rollLog.between(sessionId, from, now, null, room, 1_000_000))
+                    .containsExactly(first, second, bobs);
+            assertThat(rollLog.between(sessionId, from, now, null, room, room)).containsExactly(first, second);
+            assertThat(rollLog.between(sessionId, from, now, null, 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last, bobs);
+            assertThat(rollLog.between(sessionId, from, now, alice.participantId(), 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last);
+            assertThat(rollLog.between(sessionId, from, now, bob.participantId(), 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last, bobs);
+        }
 
         @Test
         void rollsAreKept_andReadBackAfterARestart_asTheyWere() {
@@ -184,7 +221,8 @@ class PastSessionsTests {
 
             fights.start(sessionId, map, now.minus(hours(1)));
 
-            assertThat(fightLog.fights(sessionId, now.minus(hours(4)))).extracting(FightLogRepository.Fight::endedAt)
+            assertThat(fightLog.fights(sessionId, now.minus(hours(4)), null))
+                    .extracting(FightLogRepository.Fight::endedAt)
                     .containsExactly(now.minus(hours(1)), null);
         }
     }
@@ -255,6 +293,58 @@ class PastSessionsTests {
 
     @Nested
     class Reading {
+
+        @Test
+        void aPastSessionsLogHasTheFirstLinesOfItsFights_theGmsNotCountedForAPlayer() {
+            Instant start = now.minus(hours(2));
+            fights.start(sessionId, mapId, start);
+            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", false)));
+            for (int i = 0; i < 10; i++) {
+                fights.add(sessionId, mapId, Collections.nCopies(PastSessions.MAX_FIGHT_LINES / 10,
+                        line(start, 1, "Ghost", true)));
+                fightLog.fights(sessionId, start, null); // sends them: so many do not wait together
+            }
+            fights.add(sessionId, mapId, List.of(line(start, 2, "Round 2", false)));
+            fights.end(sessionId, mapId, start.plusSeconds(600));
+
+            assertThat(pastSessions.log(gm, sessionId, start, now).fights().getFirst().lines())
+                    .hasSize(PastSessions.MAX_FIGHT_LINES)
+                    .first().extracting(PastSessionLogDto.Line::text).isEqualTo("Round 1");
+            assertThat(pastSessions.log(alice, sessionId, start, now).fights().getFirst().lines())
+                    .extracting(PastSessionLogDto.Line::text).containsExactly("Round 1", "Round 2");
+        }
+
+        @Test
+        void theLatestFightsOfManyAreRead_theEarliestOfThemFirst() {
+            manyFights(FightLogRepository.MAX_FIGHTS + 1);
+
+            List<FightLogRepository.Fight> read = fightLog.fights(sessionId, now.minus(Duration.ofDays(1)), null);
+
+            assertThat(read).hasSize(FightLogRepository.MAX_FIGHTS);
+            assertThat(read.getFirst().startedAt()).isEqualTo(now.minusSeconds(FightLogRepository.MAX_FIGHTS));
+            assertThat(read.getLast().startedAt()).isEqualTo(now.minusSeconds(1));
+        }
+
+        @Test
+        void anEarlierPastSessionIsReadAndDeleted_howeverManyFightsCameLater() {
+            Instant early = now.minus(Duration.ofDays(30));
+            fights.start(sessionId, mapId, early);
+            fights.add(sessionId, mapId, List.of(line(early, 1, "Round 1", false)));
+            fights.end(sessionId, mapId, early.plusSeconds(600));
+            manyFights(FightLogRepository.MAX_FIGHTS);
+            Instant to = early.plus(hours(4));
+
+            assertThat(pastSessions.log(gm, sessionId, early, to).fights()).hasSize(1);
+            assertThat(pastSessions.delete(gm, sessionId, new DeleteLogRequest(early, to)).fights()).isEqualTo(1);
+        }
+
+        /** So many fights that ended, one started each second until now. */
+        private void manyFights(int count) {
+            new TransactionTemplate(transactions).executeWithoutResult(_ -> jdbc.update("insert into fight (id,"
+                            + " session_id, map_id, started_at, ended_at) select gen_random_uuid(), ?, ?,"
+                            + " ?::timestamptz - make_interval(secs => n), ?::timestamptz from generate_series(1, ?) n",
+                    sessionId, mapId, now.toString(), now.toString(), count));
+        }
 
         @Test
         void aPastSessionsLogHasItsRollsAndFightsAsTheViewerMaySeeThem() {
@@ -438,8 +528,9 @@ class PastSessionsTests {
 
             pastSessions.purge(now.plus(Duration.ofMinutes(31)));
 
-            assertThat(rollLog.between(sessionId, now.minus(Duration.ofDays(400)), now)).containsExactly(recent);
-            assertThat(fightLog.fights(sessionId, now.minus(Duration.ofDays(400)))).isEmpty();
+            assertThat(rollLog.between(sessionId, now.minus(Duration.ofDays(400)), now, null, 1_000_000,
+                    1_000_000)).containsExactly(recent);
+            assertThat(fightLog.fights(sessionId, now.minus(Duration.ofDays(400)), null)).isEmpty();
             refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(deleted.deletedAt())),
                     HttpStatus.NOT_FOUND, "too late");
         }
@@ -611,6 +702,8 @@ class PastSessionsTests {
             assertThat(shown.title()).isEqualTo("Recap of the crypt");
             assertThat(shown.text()).isEqualTo("We found the crypt.");
             assertThat(shown.picture()).isFalse();
+            StoreProbe.forget(state, sessionId); // read in the database then
+            assertThat(schedule.of(bobs).recap()).isEqualTo(shown);
             planned.saveAndFlush(new PlannedSession(sessionId, Instant.now().plusSeconds(3600), 60,
                     "Europe/Stockholm", null, Instant.now()));
             assertThat(schedule.of(bobs).recap()).isNotNull();

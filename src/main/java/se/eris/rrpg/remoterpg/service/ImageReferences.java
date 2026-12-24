@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
  * is the one place that knows them all: whether a picture is still used, before it is deleted, which things show each
  * picture, for the Pictures page, and pointing them all at another picture, when duplicates are merged. Maps, tokens,
  * objects and floors are read from the play state, as the transaction sees it (the tokens', objects' and floors' rows
- * reach the database seconds later).
+ * reach the database up to half a minute later).
  */
 @Service
 @Transactional

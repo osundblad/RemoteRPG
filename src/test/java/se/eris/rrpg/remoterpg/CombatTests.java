@@ -1940,6 +1940,25 @@ class CombatTests {
         }
 
         @Test
+        void aTurnTakenBackLeavesOutAStateTheCampaignHasDeletedSince() {
+            running();
+            put(orc1, "Inspired", 1);
+            put(orc1, "Dazed", 3);
+            next(player);
+            assertThat(left(orc1, "Inspired")).as("over").isNull();
+            List<CampaignStateDto> kept = campaignStates.list(sessionId).stream()
+                    .filter(s -> !s.name().equals("Inspired")).toList();
+            UUID dazed = state("Dazed");
+            campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(kept));
+
+            combats.previous(gm, sessionId, mapId);
+
+            assertThat(turn()).isEqualTo(hero);
+            assertThat(map().tokens()).filteredOn(t -> t.id().equals(orc1)).singleElement()
+                    .satisfies(t -> assertThat(t.states()).extracting(TokenStateDto::stateId).containsExactly(dazed));
+        }
+
+        @Test
         void keptFromActingUntilTheStartOfItsTurn_itActsThen() {
             running();
             put(orc1, "Dazed", 1);

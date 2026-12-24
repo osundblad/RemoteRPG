@@ -9,13 +9,17 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.io.IOException;
+import java.security.Principal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -24,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -132,6 +137,30 @@ class ParticipantSocketsConnectedTests {
         assertThat(sockets.connected()).isEqualTo(new ParticipantSockets.Connected(1, 1, 1));
     }
 
+    /** A user's connections in every campaign are closed by whose login they opened with; everybody else's stay. */
+    @Test
+    void aUsersConnectionsAreClosedInEveryCampaign_everybodyElsesStay() throws Exception {
+        UUID user = UUID.randomUUID();
+        UUID gm = UUID.randomUUID();
+        WebSocketSession first = open(gm, CAMPAIGN, user);
+        WebSocketSession secondTab = open(gm, CAMPAIGN, user);
+        WebSocketSession elsewhere = open(UUID.randomUUID(), OTHER_CAMPAIGN, user);
+        WebSocketSession another = open(UUID.randomUUID(), CAMPAIGN, UUID.randomUUID());
+        WebSocketSession guest = open(UUID.randomUUID(), CAMPAIGN, null);
+        WebSocketSession unsaid = open(UUID.randomUUID(), CAMPAIGN);
+
+        sockets.closeUser(user);
+
+        for (WebSocketSession theirs : List.of(first, secondTab, elsewhere)) {
+            verify(theirs).close(ParticipantSockets.REMOVED);
+        }
+        for (WebSocketSession others : List.of(another, guest, unsaid)) {
+            verify(others, never()).close(any());
+        }
+        verify(check, atLeastOnce()).forget(gm);
+        assertThat(sockets.connected()).isEqualTo(new ParticipantSockets.Connected(3, 1, 3));
+    }
+
     /**
      * A connection that closed with a command waiting keeps its place among its participant's until the command has
      * been handled, though nobody has it open: one more past the limit is refused meanwhile.
@@ -193,8 +222,18 @@ class ParticipantSocketsConnectedTests {
         return session;
     }
 
+    /** A connection of a login kept with the user, null for a guest's. */
+    private WebSocketSession open(UUID participant, UUID campaign, UUID user) throws Exception {
+        TestingAuthenticationToken login = new TestingAuthenticationToken(
+                new ParticipantPrincipal(participant, campaign, Role.PLAYER, false), null);
+        login.setDetails(new LoginDetails(new UserAccess.KeptWith(user, 0), null, 0, null, null));
+        WebSocketSession session = session(login);
+        handler.afterConnectionEstablished(session);
+        return session;
+    }
+
     /** A connection whose closing runs its end, as Tomcat's does, once. */
-    private WebSocketSession session(ParticipantPrincipal login) throws Exception {
+    private WebSocketSession session(Principal login) throws Exception {
         WebSocketSession session = mock(WebSocketSession.class);
         when(session.getPrincipal()).thenReturn(login);
         when(session.getAttributes()).thenReturn(new HashMap<>());

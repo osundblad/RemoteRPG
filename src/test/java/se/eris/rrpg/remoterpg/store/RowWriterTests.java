@@ -6,8 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import se.eris.rrpg.remoterpg.domain.Participant;
-import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
@@ -86,33 +85,46 @@ class RowWriterTests {
                         new Object[]{wall, campaign})), any(int[].class));
     }
 
+    /** Else a campaign deleted just before, of which something still waited to be written, would come back empty. */
     @Test
-    void strictly_aRowOfAnotherCampaignIsRefused_unlessItsKindIsWrittenLater() {
+    void whatWaitedOfAMapIsOnlyUpdated_andLeftOutWhenTheMapIsGone() {
         UUID campaign = UUID.randomUUID();
-        Token token = new Token(campaign, UUID.randomUUID(), TokenType.PC, "Hero", 0, 0, "#fff", null, null);
-        Participant member = new Participant(campaign, "Player", Role.PLAYER);
+        GameMap map = new GameMap(campaign, "Map", 0, true);
+        Change turn = new Change(Kinds.GAME_MAP, map.getId(), Kinds.GAME_MAP.toStored().apply(map), true);
         when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenReturn(new int[]{0});
 
-        writer.write(campaign, List.of(new Change(Kinds.TOKEN, token.getId(), Kinds.TOKEN.toStored().apply(token),
-                false)), true);
+        writer.write(campaign, List.of(turn), false);
 
-        Change joined = new Change(Kinds.PARTICIPANT, member.getId(), Kinds.PARTICIPANT.toStored().apply(member),
-                false);
-        assertThatThrownBy(() -> writer.write(campaign, List.of(joined), true))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Another campaign has the participant");
+        verify(jdbc).batchUpdate(eq(Kinds.GAME_MAP.table().update()), anyList(), any(int[].class));
+        verify(jdbc, never()).batchUpdate(eq(Kinds.GAME_MAP.table().upsert()), anyList(), any(int[].class));
+
+        when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenReturn(new int[]{1});
+        writer.write(campaign, List.of(turn), true);
+        verify(jdbc).batchUpdate(eq(Kinds.GAME_MAP.table().upsert()), anyList(), any(int[].class));
+    }
+
+    private static List<Object[]> rows(Object[]... expected) {
+        return argThat(rows -> rows != null && Arrays.deepEquals(rows.toArray(), expected));
     }
 
     @Test
     void theLogsStatementsAreSentInTheirOrder_withTheirValues() {
         List<Object> values = new ArrayList<>(Arrays.asList("a-roll", null));
-        LaterWrite first = new LaterWrite("insert into dice_roll (id, roll) values (?, ?)", values);
+        LaterWrite first = new LaterWrite("insert into dice_roll (id, roll) values (?, ?)", values, 506);
         values.clear(); // the statement keeps its own
 
-        writer.send(List.of(first, LaterWrite.of("update fight set ended_at = now()")));
+        LaterWrite second = LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "another", "d6");
+        writer.send(List.of(first, second, LaterWrite.of("update fight set ended_at = now()"), second));
 
         InOrder order = inOrder(jdbc);
-        order.verify(jdbc).update("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null);
-        order.verify(jdbc).update("update fight set ended_at = now()", new Object[0]);
+        order.verify(jdbc).batchUpdate(eq(first.sql()), rows(new Object[]{"a-roll", null}, new Object[]{"another", "d6"}));
+        order.verify(jdbc).batchUpdate(eq("update fight set ended_at = now()"), rows(new Object[0]));
+        order.verify(jdbc).batchUpdate(eq(first.sql()), rows(new Object[]{"another", "d6"}));
+        writer.send(List.of());
+        order.verifyNoMoreInteractions();
+        assertThat(second.toString()).contains("dice_roll").doesNotContain("another");
+        assertThat(second.bytes()).isBetween(500, 600);
+        assertThat(LaterWrite.of("x", "\u20ac".repeat(1_000)).bytes()).as("two bytes a character").isEqualTo(2_500);
         assertThatThrownBy(() -> first.args().add("more")).isInstanceOf(UnsupportedOperationException.class);
         assertThat(first).isEqualTo(LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
     }

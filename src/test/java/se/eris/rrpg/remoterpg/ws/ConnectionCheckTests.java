@@ -97,6 +97,17 @@ class ConnectionCheckTests {
         assertThat(at(NOW).opening(null)).isEqualTo(ConnectionCheck.Verdict.HOLDS);
     }
 
+    /** A user whose account is deleted takes their logins with them, also to a place that still names them. */
+    @Test
+    void aLoginOfAUserWhoIsGoneHasEnded() {
+        participant.setUserId(UUID.randomUUID());
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+
+        assertThat(at(NOW).now(connection(0))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+        assertThat(at(NOW).forCommand(connection(0))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+        assertThat(at(NOW).opening(connection(0))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+    }
+
     /**
      * A connection as it opens gets the same verdicts, found then and not remembered: its first command looks the
      * participant up again, so it is not let through on what was found at the opening.
