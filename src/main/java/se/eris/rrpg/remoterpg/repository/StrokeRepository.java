@@ -4,6 +4,7 @@ import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.Rows.StrokeRow;
 
 import java.util.Comparator;
 import java.util.List;
@@ -27,7 +28,8 @@ public class StrokeRepository extends MapPlayRepository<Stroke> {
         return sortedWhere(allOnMap(mapId), s -> authorParticipantId.equals(s.getAuthorParticipantId()), MADE);
     }
 
+    /** How many of the map's drawings players made, as the transaction under way sees it. */
     public long countByMapIdAndPlayerDrawnTrue(UUID mapId) {
-        return allOnMap(mapId).stream().filter(Stroke::isPlayerDrawn).count();
+        return countOnMap(mapId, StrokeRow.class, StrokeRow::playerDrawn);
     }
 }

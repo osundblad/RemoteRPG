@@ -94,6 +94,33 @@ function stacked<T extends { stackOrder: number }>(things: T[]): T[] {
   return things.sort((a, b) => a.stackOrder - b.stackOrder);
 }
 
+/** Whether the things are in the order of their stack already. */
+function inStack(things: readonly { stackOrder: number }[]): boolean {
+  return things.every((thing, i) => i === 0 || things[i - 1].stackOrder <= thing.stackOrder);
+}
+
+/**
+ * A map's list after the fog changed: without those it hid, and with those it revealed (in the place of the one with
+ * the same id, or last). The same list when the fog hid and revealed none of it, which is so for most steps a PC
+ * takes: what draws from the list (the walls and their hatching, each a picture of all of them) then sees that it
+ * has nothing to draw again.
+ */
+function afterFog<T extends { id: string }>(
+  list: T[],
+  hiddenIds: readonly string[] | undefined,
+  revealed: readonly T[] | undefined,
+): T[] {
+  if (!hiddenIds?.length && !revealed?.length) {
+    return list;
+  }
+  const hidden = new Set(hiddenIds);
+  let left = list.filter((item) => !hidden.has(item.id));
+  for (const item of revealed ?? []) {
+    left = upsert<T>(left, item);
+  }
+  return left;
+}
+
 /** The events that change the list of maps. */
 type MapListEvent = BoardEventOf<'MAP_ADDED' | 'MAP_UPDATED' | 'MAP_REMOVED'>;
 
@@ -408,26 +435,7 @@ function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
       return map;
     case 'FOG_UPDATED': {
       const update = event.fogUpdate;
-      const hiddenTokens = new Set(update.hiddenTokenIds);
-      const hiddenStrokes = new Set(update.hiddenStrokeIds);
-      let tokens = map.tokens.filter((t) => !hiddenTokens.has(t.id));
-      for (const token of update.revealedTokens) {
-        tokens = upsert<Token>(tokens, token);
-      }
-      let strokes = map.strokes.filter((s) => !hiddenStrokes.has(s.id));
-      for (const stroke of update.revealedStrokes) {
-        strokes = upsert<Stroke>(strokes, stroke);
-      }
-      const hiddenWalls = new Set(update.hiddenWallIds);
-      let walls = map.walls.filter((w) => !hiddenWalls.has(w.id));
-      for (const wall of update.revealedWalls) {
-        walls = upsert<Wall>(walls, wall);
-      }
-      const hiddenObjects = new Set(update.hiddenObjectIds ?? []);
-      let objects = map.objects.filter((o) => !hiddenObjects.has(o.id));
-      for (const object of update.revealedObjects ?? []) {
-        objects = upsert<MapObject>(objects, object);
-      }
+      const objects = afterFog(map.objects, update.hiddenObjectIds, update.revealedObjects);
       const hiddenFloors = new Set(update.hiddenFloorIds ?? []);
       let floors = map.floors ?? [];
       // The same list when nothing changed, so the floors need not be drawn again with every step in the fog.
@@ -441,10 +449,10 @@ function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
       return {
         ...map,
         fog: update.fog,
-        tokens,
-        strokes,
-        walls,
-        objects: stacked(objects),
+        tokens: afterFog(map.tokens, update.hiddenTokenIds, update.revealedTokens),
+        strokes: afterFog(map.strokes, update.hiddenStrokeIds, update.revealedStrokes),
+        walls: afterFog(map.walls, update.hiddenWallIds, update.revealedWalls),
+        objects: objects === map.objects && inStack(objects) ? objects : stacked([...objects]),
         floors,
       };
     }

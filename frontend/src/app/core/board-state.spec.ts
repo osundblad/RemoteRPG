@@ -22,11 +22,14 @@ import {
   BoardEvent,
   CharacterSheet,
   Clock,
+  FogUpdate,
   MapObject,
   MapState,
   Note,
   Roll,
+  Stroke,
   Token,
+  Wall,
 } from './models';
 
 const token: Token = {
@@ -732,6 +735,120 @@ describe('applyEvent', () => {
       );
       expect(ids(changed)).toEqual(['f1', 'f2']);
       expect(town(withFloors(state, 'm9', () => []))).toBe(town(state));
+    });
+  });
+
+  describe('a fog update that hides and reveals nothing of a list', () => {
+    const goblin: Token = { ...token, id: 'g', type: 'NPC', ownerParticipantId: null };
+    const drawing: Stroke = {
+      id: 's1',
+      color: '#000000',
+      width: 3,
+      points: [0, 0, 1, 1],
+      playerDrawn: false,
+      authorParticipantId: null,
+    };
+    const door: Wall = {
+      id: 'd1',
+      x1: 0,
+      y1: 0,
+      x2: 70,
+      y2: 0,
+      kind: 'DOOR',
+      doorOpen: false,
+      revealed: false,
+      color: null,
+    };
+    const nothing: FogUpdate = {
+      fog: null,
+      revealedTokens: [],
+      hiddenTokenIds: [],
+      revealedStrokes: [],
+      hiddenStrokeIds: [],
+      revealedWalls: [],
+      hiddenWallIds: [],
+      revealedObjects: [],
+      hiddenObjectIds: [],
+    };
+    const rug = { ...table, id: 'rug', stackOrder: table.stackOrder + 1 };
+    const before = withContent({
+      tokens: [token, goblin],
+      strokes: [drawing],
+      walls: [door],
+      objects: [table, rug],
+    });
+    const fogged = (fogUpdate: Partial<FogUpdate>) =>
+      town(
+        applyEvent(before, event({ type: 'FOG_UPDATED', fogUpdate: { ...nothing, ...fogUpdate } })),
+      );
+
+    it('leaves every list the one it was, so that nothing is drawn again for it', () => {
+      const after = fogged({});
+
+      expect(after.tokens).toBe(town(before).tokens);
+      expect(after.strokes).toBe(town(before).strokes);
+      expect(after.walls).toBe(town(before).walls);
+      expect(after.objects).toBe(town(before).objects);
+      expect(after).not.toBe(town(before)); // the fog itself is new
+    });
+
+    it('leaves the other lists the ones they were when one changes', () => {
+      const lessTokens = fogged({ hiddenTokenIds: ['g'] });
+      expect(lessTokens.tokens.map((t) => t.id)).toEqual(['t1']);
+      expect(lessTokens.walls).toBe(town(before).walls);
+      expect(lessTokens.strokes).toBe(town(before).strokes);
+      expect(lessTokens.objects).toBe(town(before).objects);
+
+      const moreWalls = fogged({ revealedWalls: [{ ...door, id: 'w2' }] });
+      expect(moreWalls.walls.map((w) => w.id)).toEqual([door.id, 'w2']);
+      expect(moreWalls.tokens).toBe(town(before).tokens);
+
+      const lessStrokes = fogged({ hiddenStrokeIds: ['s1'] });
+      expect(lessStrokes.strokes).toEqual([]);
+      expect(lessStrokes.walls).toBe(town(before).walls);
+    });
+
+    it('changes no list in place', () => {
+      const lists = town(before);
+      const copies = {
+        tokens: [...lists.tokens],
+        strokes: [...lists.strokes],
+        walls: [...lists.walls],
+        objects: [...lists.objects],
+      };
+
+      fogged({
+        hiddenTokenIds: ['g'],
+        hiddenStrokeIds: ['s1'],
+        hiddenWallIds: [door.id],
+        hiddenObjectIds: ['o1'],
+        revealedObjects: [{ ...table, id: 'chest', stackOrder: -1 }],
+      });
+
+      expect(lists.tokens).toEqual(copies.tokens);
+      expect(lists.strokes).toEqual(copies.strokes);
+      expect(lists.walls).toEqual(copies.walls);
+      expect(lists.objects).toEqual(copies.objects);
+    });
+
+    it('still puts objects in the order of their stack: those revealed, and a list that was not', () => {
+      const under = fogged({ revealedObjects: [{ ...table, id: 'chest', stackOrder: -1 }] });
+      expect(under.objects.map((o) => o.id)).toEqual(['chest', 'o1', 'rug']);
+
+      const unordered = withContent({ objects: [rug, table] });
+      const after = town(applyEvent(unordered, event({ type: 'FOG_UPDATED', fogUpdate: nothing })));
+      expect(after.objects.map((o) => o.id)).toEqual(['o1', 'rug']);
+      expect(town(unordered).objects.map((o) => o.id)).toEqual(['rug', 'o1']);
+    });
+
+    it('takes away a hidden one that is told of twice, and one revealed again takes its place', () => {
+      const after = fogged({
+        hiddenTokenIds: ['g', 'g', 'unknown'],
+        revealedTokens: [{ ...token, label: 'New' }],
+      });
+
+      expect(after.tokens.map((t) => t.id)).toEqual(['t1']);
+      expect(after.tokens[0].label).toBe('New');
     });
   });
 

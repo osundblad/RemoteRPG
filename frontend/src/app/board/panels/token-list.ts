@@ -65,6 +65,7 @@ import { CombatTracker } from './combat-tracker';
 import { KeptTokenListChoices, NONE_GAINED, NpcFilter } from './token-list-choices';
 import { valueOf } from '../../ui/dom-events';
 import { RetryingPicture } from '../../ui/retrying-picture';
+import { NUMBERED_ORDER } from '../../core/name-order';
 
 let nextListId = 0;
 
@@ -1066,7 +1067,7 @@ export class TokenList {
         return !seen.has(key) && !!seen.add(key);
       })
       .map((t) => t.label)
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      .sort(NUMBERED_ORDER.compare);
   });
 
   /** A stat by its name ("Styrka"), as the sheet's roll buttons name it; a skill by its own. */
@@ -1181,7 +1182,7 @@ export class TokenList {
       this.tokens().length > LIST_FILTER_FROM ? this.filter().trim().toLowerCase() : '';
     const shown = this.tokens()
       .filter((t) => !needle || t.label.toLowerCase().includes(needle))
-      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+      .sort((a, b) => NUMBERED_ORDER.compare(a.label, b.label));
     const pcs = shown.filter((t) => t.type === 'PC');
     const npcs = shown.filter((t) => t.type === 'NPC');
     // The GM's filter stays as it was while the GM looks at the board as a player, who has none.

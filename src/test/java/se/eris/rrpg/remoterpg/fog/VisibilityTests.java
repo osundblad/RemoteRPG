@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -168,7 +169,8 @@ class VisibilityTests {
             walls.add(new Segment(random.nextDouble() * 1000, random.nextDouble() * 1000, random.nextDouble() * 1000,
                     random.nextDouble() * 1000));
         }
-        double[] polygon = Visibility.sight(ox, oy, 300, walls).polygon();
+        // Where every ray ended: the polygon leaves out those that ended along a wall between two others.
+        double[] polygon = Visibility.sight(ox, oy, 300, walls, List.of(), true).polygon();
 
         double box = 300 * 1.5;
         List<Segment> all = new ArrayList<>(walls);
@@ -289,5 +291,250 @@ class VisibilityTests {
 
     private static Set<Integer> seen(Visibility.Sight sight) {
         return sight.glimpses().stream().map(Visibility.Glimpse::wall).collect(Collectors.toSet());
+    }
+
+    /**
+     * The rays' angles, three for every end of a wall, are put in order in one pass, and each wall is tried only where
+     * its rays are: with what sorting them all, and trying every turn, gives.
+     */
+    @Nested
+    class RayAngles {
+
+        private static double[] allSorted(double[] sorted) {
+            double[] all = new double[3 * sorted.length];
+            for (int i = 0; i < sorted.length; i++) {
+                all[3 * i] = sorted[i] - 1e-5;
+                all[3 * i + 1] = sorted[i];
+                all[3 * i + 2] = sorted[i] + 1e-5;
+            }
+            Arrays.sort(all);
+            return all;
+        }
+
+        private static long[] bits(double[] values) {
+            return Arrays.stream(values).mapToLong(Double::doubleToLongBits).toArray();
+        }
+
+        @ParameterizedTest
+        @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
+        void eachAngleWithItsNeighborsComesAsSortingThemAllGives_toTheBit(long seed) {
+            Random random = new Random(seed);
+            double[] angles = new double[random.nextInt(400)];
+            for (int i = 0; i < angles.length; i++) {
+                angles[i] = switch (random.nextInt(6)) {
+                    // The same end of two walls, and ends less than a hair apart, whose neighbors lie between each other
+                    case 0 -> i > 0 ? angles[i - 1] : 0;
+                    case 1 -> i > 0 ? angles[i - 1] + (random.nextDouble() - 0.5) * 4e-5 : 0;
+                    case 2 -> random.nextBoolean() ? Math.PI : -Math.PI;
+                    case 3 -> random.nextBoolean() ? 0.0 : -0.0;
+                    default -> (random.nextDouble() - 0.5) * 2 * Math.PI;
+                };
+            }
+            Arrays.sort(angles);
+
+            double[] merged = Visibility.withNeighbors(angles);
+
+            assertThat(bits(merged)).isEqualTo(bits(allSorted(angles)));
+        }
+
+        @Test
+        void noAnglesHaveNoNeighbors_andOneHasItsTwo() {
+            assertThat(Visibility.withNeighbors(new double[0])).isEmpty();
+            assertThat(Visibility.withNeighbors(new double[]{1})).containsExactly(1 - 1e-5, 1, 1 + 1e-5);
+        }
+
+        /**
+         * A wall straight to the left spans the angles where they turn over, from just under pi to just over minus pi:
+         * its rays are at both ends of the sorted angles, a turn apart.
+         */
+        @Test
+        void aWallAcrossWhereTheAnglesTurnOverStopsTheViewOnBothSidesOfIt() {
+            List<Segment> walls = List.of(new Segment(-100, -60, -100, 60), new Segment(300, 300, 320, 300));
+
+            double[] polygon = Visibility.polygon(0, 0, 400, walls);
+
+            assertThat(Polygon.contains(polygon, -50, 0)).isTrue();
+            assertThat(Polygon.contains(polygon, -90, 50)).isTrue();
+            assertThat(Polygon.contains(polygon, -90, -50)).isTrue();
+            assertThat(Polygon.contains(polygon, -150, 0)).as("behind the wall").isFalse();
+            assertThat(Polygon.contains(polygon, -150, 60)).isFalse();
+            assertThat(Polygon.contains(polygon, -150, -60)).isFalse();
+            assertThat(Polygon.contains(polygon, -150, 150)).as("past its end").isTrue();
+            assertThat(Polygon.contains(polygon, -150, -150)).isTrue();
+        }
+
+        /** Walls in every direction, each a ring round the origin with gaps: nothing is seen through a wall. */
+        @ParameterizedTest
+        @ValueSource(longs = {1, 2, 3, 4, 5})
+        void wallsAllRoundStopEveryRayThatMeetsThem(long seed) {
+            Random random = new Random(seed);
+            List<Segment> walls = new ArrayList<>();
+            for (int i = 0; i < 40; i++) {
+                double from = random.nextDouble() * 2 * Math.PI;
+                double to = from + 0.05 + random.nextDouble() * 0.5;
+                double far = 80 + random.nextInt(250);
+                walls.add(new Segment(Math.cos(from) * far, Math.sin(from) * far, Math.cos(to) * far,
+                        Math.sin(to) * far));
+            }
+
+            double[] polygon = Visibility.polygon(0, 0, 500, walls);
+
+            for (int i = 0; i < 2000; i++) {
+                double angle = random.nextDouble() * 2 * Math.PI;
+                double far = 20 + random.nextDouble() * 400;
+                double x = Math.cos(angle) * far;
+                double y = Math.sin(angle) * far;
+                Segment line = new Segment(0, 0, x, y);
+                double nearest = walls.stream().mapToDouble(w -> crossing(line, w)).min().orElse(2);
+                // Well clear of the wall that would hide or show it
+                if (Math.abs(nearest - 1) * far > 2) {
+                    assertThat(Polygon.contains(polygon, x, y)).as("%s, %s", x, y).isEqualTo(nearest > 1);
+                }
+            }
+        }
+
+        /** How far along {@code line} (0 to 1) it crosses the wall; 2 when it does not. */
+        private static double crossing(Segment line, Segment wall) {
+            double dx = line.x2() - line.x1();
+            double dy = line.y2() - line.y1();
+            double wx = wall.x2() - wall.x1();
+            double wy = wall.y2() - wall.y1();
+            double denominator = dx * wy - dy * wx;
+            if (denominator == 0) {
+                return 2;
+            }
+            double t = ((wall.x1() - line.x1()) * wy - (wall.y1() - line.y1()) * wx) / denominator;
+            double u = ((wall.x1() - line.x1()) * dy - (wall.y1() - line.y1()) * dx) / denominator;
+            return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : 2;
+        }
+    }
+
+    /**
+     * The polygon has a corner only where the view turns: not where a ray ended along a wall between two others, as
+     * most do among many walls. Against the polygon with a point for every ray.
+     */
+    @Nested
+    class Corners {
+
+        private static List<Segment> walls(Random random, int count) {
+            List<Segment> walls = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                double x = random.nextDouble() * 1000;
+                double y = random.nextDouble() * 1000;
+                double angle = random.nextDouble() * Math.PI;
+                double length = 20 + random.nextDouble() * 200;
+                walls.add(new Segment(x, y, x + Math.cos(angle) * length, y + Math.sin(angle) * length));
+            }
+            return walls;
+        }
+
+        private static double area(double[] polygon) {
+            double twice = 0;
+            for (int i = 0; i < polygon.length; i += 2) {
+                int next = (i + 2) % polygon.length;
+                twice += polygon[i] * polygon[next + 1] - polygon[next] * polygon[i + 1];
+            }
+            return Math.abs(twice) / 2;
+        }
+
+        private static FogGrid cells(double[] polygon, double ox, double oy, double radius) {
+            FogGrid grid = FogGrid.empty(0, 0, 1000, 1000);
+            grid.addPolygon(polygon, ox, oy, radius);
+            return grid;
+        }
+
+        /** How far the point is from the outline. */
+        private static double offOutline(double[] polygon, double x, double y) {
+            double nearest = Double.POSITIVE_INFINITY;
+            for (int corner = 0; corner < polygon.length / 2; corner++) {
+                nearest = Math.min(nearest, Polygon.edge(polygon, corner).distanceTo(x, y));
+            }
+            return nearest;
+        }
+
+        @ParameterizedTest
+        @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12})
+        void theViewIsTheSameShape_withAFractionOfThePoints(long seed) {
+            Random random = new Random(seed);
+            List<Segment> walls = walls(random, 150);
+            double ox = 300 + random.nextDouble() * 400;
+            double oy = 300 + random.nextDouble() * 400;
+            double radius = 250 + random.nextDouble() * 300;
+
+            double[] every = Visibility.sight(ox, oy, radius, walls, List.of(), true).polygon();
+            double[] corners = Visibility.sight(ox, oy, radius, walls).polygon();
+
+            assertThat(corners.length).isLessThan(every.length / 3);
+            assertThat(area(corners)).isCloseTo(area(every), within(1e-6));
+            // Every corner is where a ray ended, in the rays' order.
+            int at = 0;
+            for (int i = 0; i < corners.length; i += 2) {
+                while (at < every.length && (every[at] != corners[i] || every[at + 1] != corners[i + 1])) {
+                    at += 2;
+                }
+                assertThat(at).as("corner %d is a ray's end, after the one before", i / 2).isLessThan(every.length);
+                at += 2;
+            }
+            // And every ray ended on the outline.
+            for (int i = 0; i < every.length; i += 2) {
+                assertThat(offOutline(corners, every[i], every[i + 1])).isLessThan(1e-7);
+            }
+            assertThat(cells(corners, ox, oy, radius).toBytes()).isEqualTo(cells(every, ox, oy, radius).toBytes());
+            assertThat(cells(corners, ox, oy, radius).cardinality()).isGreaterThan(10);
+        }
+
+        @ParameterizedTest
+        @ValueSource(longs = {1, 2, 3, 4, 5, 6})
+        void theViewIntoDarknessKeepsItsCurve(long seed) {
+            Random random = new Random(seed);
+            List<Segment> walls = walls(random, 60);
+            double ox = 500;
+            double oy = 500;
+            List<Visibility.Darkness> darkness = List.of(
+                    new Visibility.Darkness(new double[]{560, 380, 760, 380, 760, 620, 560, 620}, 30),
+                    // The origin is inside this one.
+                    new Visibility.Darkness(new double[]{440, 440, 540, 440, 540, 540, 440, 540}, 45));
+
+            double[] every = Visibility.sight(ox, oy, 400, walls, darkness, true).polygon();
+            double[] corners = Visibility.sight(ox, oy, 400, walls, darkness).polygon();
+
+            assertThat(corners.length).isLessThanOrEqualTo(every.length);
+            assertThat(area(corners)).isCloseTo(area(every), within(1e-6));
+            for (int i = 0; i < every.length; i += 2) {
+                assertThat(offOutline(corners, every[i], every[i + 1])).isLessThan(1e-7);
+            }
+            assertThat(cells(corners, ox, oy, 400).toBytes()).isEqualTo(cells(every, ox, oy, 400).toBytes());
+        }
+
+        @Test
+        void anEmptyRoomIsTheBoxAroundTheView_andAWallAcrossItAddsItsEndsAndTheirShadows() {
+            double[] open = Visibility.polygon(500, 500, 100, List.of());
+
+            // The box around the view, half as large again as its radius: each of its corners, and the ray beside it
+            // that ended on the next side (of the 24 rays cast, three by each end of each side).
+            assertThat(open).hasSize(2 * 8);
+            assertThat(Visibility.sight(500, 500, 100, List.of(), List.of(), true).polygon()).hasSize(2 * 24);
+            assertThat(area(open)).isCloseTo(300.0 * 300, within(1e-3));
+
+            double[] walled = Visibility.polygon(500, 500, 100, List.of(new Segment(450, 440, 550, 440)));
+
+            // More corners by the wall's two ends, where the view goes on past each to the box.
+            assertThat(walled.length).isBetween(2 * 12, 2 * 16);
+            assertThat(Visibility.sight(500, 500, 100, List.of(new Segment(450, 440, 550, 440)), List.of(), true)
+                    .polygon()).hasSize(2 * 30);
+            assertThat(area(walled)).isLessThan(area(open));
+            assertThat(Polygon.contains(walled, 500, 445)).isTrue();
+            assertThat(Polygon.contains(walled, 500, 430)).isFalse();
+        }
+
+        @Test
+        void theWallsSeenAreThoseOfEveryRay() {
+            Random random = new Random(11);
+            List<Segment> walls = walls(random, 150);
+
+            assertThat(Visibility.sight(500, 500, 400, walls).glimpses())
+                    .isEqualTo(Visibility.sight(500, 500, 400, walls, List.of(), true).glimpses())
+                    .isNotEmpty();
+        }
     }
 }

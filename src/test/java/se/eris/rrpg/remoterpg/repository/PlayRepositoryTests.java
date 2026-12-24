@@ -175,6 +175,61 @@ class PlayRepositoryTests {
         });
     }
 
+    /**
+     * The counts behind the players' limits (drawings by players, a player's tokens) are taken on the rows: with the
+     * transaction's changes, saved or not, and without a copy of everything on the map for the transaction to keep.
+     */
+    @Test
+    void thePlayersLimitsAreCountedWithTheTransactionsChanges_andWithoutACopyOfEachThing() {
+        UUID player = UUID.randomUUID();
+        UUID another = UUID.randomUUID();
+        Stroke drawn = new Stroke(campaign, map.getId(), "#000000", 2, "[0,0,1,1]", true);
+        Stroke alsoDrawn = new Stroke(campaign, map.getId(), "#000000", 2, "[0,0,2,2]", true);
+        Stroke gms = new Stroke(campaign, map.getId(), "#000000", 2, "[0,0,1,1]", false);
+        Stroke away = new Stroke(campaign, other.getId(), "#000000", 2, "[0,0,1,1]", true);
+        Token mine = token(map, player);
+        Token theirs = token(map, another);
+        Token nobodys = token(map, null);
+        Token mineElsewhere = token(other, player);
+        TestPlayState board = new TestPlayState().campaign(campaign, session, map, other, drawn, alsoDrawn, gms, away,
+                mine, theirs, nobodys, mineElsewhere);
+        StrokeRepository strokes = new StrokeRepository(board.state());
+        TokenRepository tokens = new TokenRepository(board.state());
+
+        board.inTransaction(() -> {
+            assertThat(strokes.countByMapIdAndPlayerDrawnTrue(map.getId())).isEqualTo(2);
+            assertThat(strokes.countByMapIdAndPlayerDrawnTrue(other.getId())).isOne();
+            assertThat(strokes.countByMapIdAndPlayerDrawnTrue(UUID.randomUUID())).as("no such map").isZero();
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(map.getId(), player)).isOne();
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(map.getId(), null)).isOne();
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(map.getId(), UUID.randomUUID())).isZero();
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(UUID.randomUUID(), player)).as("no such map").isZero();
+            assertThat(board.copies()).as("counting makes no copies").isZero();
+
+            strokes.save(new Stroke(campaign, map.getId(), "#000000", 2, "[0,0,3,3]", true));
+            strokes.save(new Stroke(campaign, map.getId(), "#000000", 2, "[0,0,3,3]", false));
+            assertThat(strokes.countByMapIdAndPlayerDrawnTrue(map.getId())).as("one more by a player").isEqualTo(3);
+            strokes.deleteById(drawn.getId());
+            assertThat(strokes.countByMapIdAndPlayerDrawnTrue(map.getId())).as("one erased").isEqualTo(2);
+
+            // A change that is not saved counts too, as it is written when the transaction commits.
+            tokens.findById(theirs.getId()).orElseThrow().setOwnerParticipantId(player);
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(map.getId(), player)).isEqualTo(2);
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(map.getId(), another)).isZero();
+            tokens.save(token(map, player));
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(map.getId(), player)).isEqualTo(3);
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(other.getId(), player)).isOne();
+        });
+        board.readOnly(() -> {
+            assertThat(strokes.countByMapIdAndPlayerDrawnTrue(map.getId())).as("as committed").isEqualTo(2);
+            assertThat(tokens.countByMapIdAndOwnerParticipantId(map.getId(), player)).isEqualTo(3);
+        });
+    }
+
+    private Token token(GameMap on, UUID owner) {
+        return new Token(campaign, on.getId(), TokenType.PC, "Token", 0, 0, "#ffffff", owner, null);
+    }
+
     @Test
     void thingsMadeAtOnceAreOrderedById_andStackedOnesByTheirStackOrderFirst() {
         record Thing(int stackOrder, Instant createdAt, UUID id) {

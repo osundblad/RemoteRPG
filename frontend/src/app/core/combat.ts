@@ -6,6 +6,7 @@ import {
   NewCombatEntry,
   Token,
 } from './models';
+import { NUMBERED_ORDER } from './name-order';
 
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const SUITS = ['♣', '♦', '♥', '♠'];
@@ -143,7 +144,7 @@ export function fightChoices(tokens: readonly Token[], rules: InitiativeRules): 
   const sorted = [...tokens].sort(
     (a, b) =>
       (a.type === b.type ? 0 : a.type === 'PC' ? -1 : 1) ||
-      a.label.localeCompare(b.label, undefined, { numeric: true }),
+      NUMBERED_ORDER.compare(a.label, b.label),
   );
   const groups = new Map<string, number>();
   return sorted.map((token, i) => {

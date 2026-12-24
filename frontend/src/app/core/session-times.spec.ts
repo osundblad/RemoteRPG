@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clockTime,
   dateValue,
@@ -14,6 +14,7 @@ import {
   timeValue,
   wallOf,
   wallTime,
+  zoneFormat,
   zonePlace,
 } from './session-times';
 
@@ -63,6 +64,57 @@ describe('session times', () => {
       expect(zonePlace(STOCKHOLM)).toBe('Stockholm');
       expect(zonePlace('America/Argentina/Buenos_Aires')).toBe('Buenos Aires');
       expect(zonePlace('UTC')).toBe('UTC');
+    });
+  });
+
+  describe('formatters', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('are made once for a shape and a zone', () => {
+      const clock = zoneFormat('clock', 'Asia/Tokyo', { hour: '2-digit', minute: '2-digit' });
+
+      expect(zoneFormat('clock', 'Asia/Tokyo', { hour: '2-digit', minute: '2-digit' })).toBe(clock);
+      expect(zoneFormat('clock', 'Asia/Seoul', { hour: '2-digit', minute: '2-digit' })).not.toBe(
+        clock,
+      );
+      expect(zoneFormat('other', 'Asia/Tokyo', { hour: '2-digit' })).not.toBe(clock);
+      expect(clock.resolvedOptions().timeZone).toBe('Asia/Tokyo');
+      expect(clock.resolvedOptions().locale).toBe('en-GB');
+    });
+
+    it('are not made again for each time written: a log of rolls asks for hundreds', () => {
+      // Zones no other spec writes times in, so that none is made yet.
+      const made = vi.spyOn(Intl, 'DateTimeFormat');
+      const first = new Date('2026-12-20T18:05:00Z');
+
+      expect(clockTime(first, 'Pacific/Kiritimati')).toBe('08:05');
+      expect(dayName(first, 'Pacific/Kiritimati', NOW)).toBe('Mon 21 Dec');
+      expect(wallTime(first, 'Pacific/Kiritimati').day).toBe(21);
+      const once = made.mock.calls.length;
+      expect(once).toBe(3); // the clock's, the day's, and the wall time's that the day asks by
+      for (let roll = 0; roll < 200; roll++) {
+        const at = new Date(first.getTime() + roll * 60_000);
+        clockTime(at, 'Pacific/Kiritimati');
+        dayName(at, 'Pacific/Kiritimati', NOW);
+        wallTime(at, 'Pacific/Kiritimati');
+      }
+
+      expect(made.mock.calls.length).toBe(once);
+    });
+
+    it('write the day with its year and without, whichever was asked for first', () => {
+      const thisYear = new Date('2026-12-20T18:00:00Z');
+      const nextYear = new Date('2027-01-08T18:00:00Z');
+
+      expect(dayName(nextYear, 'Pacific/Fiji', NOW)).toBe('Sat 9 Jan 2027');
+      expect(dayName(thisYear, 'Pacific/Fiji', NOW)).toBe('Mon 21 Dec');
+      expect(dayName(nextYear, 'Pacific/Fiji', NOW)).toBe('Sat 9 Jan 2027');
+    });
+
+    it('keep none for a zone the browser does not know', () => {
+      expect(() => clockTime(NOW, 'Middle/Earth')).toThrow(RangeError);
+      expect(() => clockTime(NOW, 'Middle/Earth')).toThrow(RangeError);
+      expect(isZone('Middle/Earth')).toBe(false);
     });
   });
 

@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.fog.Box;
 import se.eris.rrpg.remoterpg.fog.FogCalculator;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.FogGrid;
@@ -133,7 +134,7 @@ public class FogService {
     }
 
     /** What the players gain of one kind of thing on a map, as it is sent to them, and the ids of what they lose. */
-    private record Change<T>(List<T> revealed, List<UUID> hidden) {
+    record Change<T>(List<T> revealed, List<UUID> hidden) {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(FogService.class);
@@ -638,11 +639,14 @@ public class FogService {
                 .map(token -> eye(token, map))
                 .toList();
         List<Lamp> lamps = map.isDark() ? lamps(board.objects(), board.tokens()) : null;
+        // The PCs that stand where they stood, and the lamps, see and light what they did: kept with the walls.
+        FogCalculator.Memo memo = caches.walls().committedFogMemo(sessionId, id);
         FogCalculator.Seen seen = FogCalculator.see(board.walls(), board.objects(), eyes,
-                lamps, visible, seenWalls);
+                lamps, visible, seenWalls, memo);
         explored.or(visible);
         long[] took = FogCalculator.explore(board.walls(), board.objects(),
-                ways.stream().map(way -> walk(map, board, way)).toList(), lamps, explored, seenWalls, MOST_EXPLORING);
+                ways.stream().map(way -> walk(map, board, way)).toList(), lamps, explored, seenWalls, MOST_EXPLORING,
+                memo);
         for (int i = 0; i < took.length; i++) {
             passed.took(ways.get(i), took[i]);
         }
@@ -766,20 +770,41 @@ public class FogService {
                 (fog, token) -> fog.tokenVisible(token.type(), token.revealed(), token.x(), token.y(), token.size()),
                 token -> token.redacted(hideStateTurns, hideTime, entry -> CombatDto.playersKnow(map.getCombat(), entry,
                         board.tokens(), after)), TokenDto::id);
-        // The players' own drawings, and every drawing without fog, are seen whatever the fog: nothing to tell.
-        List<StrokeDto> fogged = !before.enabled() && !after.enabled() ? List.of()
-                : board.strokes().stream().filter(stroke -> !stroke.playerDrawn()).toList();
+        // What is known of drawings, objects and floors is told by what is explored alone: a PC moving about where the
+        // PCs have been before changes none of it, and one that explores more hides none of it.
+        FogContext.Explored explored = after.exploredSince(before);
+        List<StrokeDto> fogged = foggedStrokes(board.strokes(), before, after, explored);
         Change<StrokeDto> strokeChange = change(fogged, before, after,
                 (fog, stroke) -> fog.strokeVisible(stroke.playerDrawn(), stroke.points()), UnaryOperator.identity(),
-                StrokeDto::id);
+                StrokeDto::id, explored);
         Change<WallDto> wallChange = wallChange(board.walls(), before, after);
         Change<MapObjectDto> objectChange = change(board.objects(), before, after, FogContext::objectVisible,
-                object -> object.forPlayers(board.objects()), MapObjectDto::id);
+                object -> object.forPlayers(board.objects()), MapObjectDto::id, explored);
         Change<FloorDto> floorChange = change(board.floors(), before, after, FogContext::floorVisible,
-                UnaryOperator.identity(), FloorDto::id);
+                UnaryOperator.identity(), FloorDto::id, explored);
         return new FogUpdate(dto, tokenChange.revealed(), tokenChange.hidden(), strokeChange.revealed(),
                 strokeChange.hidden(), wallChange.revealed(), wallChange.hidden(), objectChange.revealed(),
                 objectChange.hidden(), floorChange.revealed(), floorChange.hidden());
+    }
+
+    /**
+     * The drawings of which the players may know more or less going from one fog to the other, where what is explored
+     * is as {@code explored} says since before: never the players' own, which are seen whatever the fog; none when the
+     * same is explored; and when more is, only those that come where more is explored (see
+     * {@link FogContext#strokeReaches}), so that a map's other drawings are not gone along again.
+     */
+    static @NonNull List<StrokeDto> foggedStrokes(List<StrokeDto> strokes, FogContext before, FogContext after,
+                                                  FogContext.Explored explored) {
+        if (explored == FogContext.Explored.SAME) {
+            return List.of();
+        }
+        if (explored == FogContext.Explored.MORE) {
+            Box more = after.moreExploredSince(before);
+            return strokes.stream()
+                    .filter(stroke -> !stroke.playerDrawn() && FogContext.strokeReaches(stroke.points(), more))
+                    .toList();
+        }
+        return strokes.stream().filter(stroke -> !stroke.playerDrawn()).toList();
     }
 
     /**
@@ -789,11 +814,28 @@ public class FogService {
     private static <T> @NonNull Change<T> change(List<T> things, FogContext before, FogContext after,
                                                  BiPredicate<FogContext, T> known, UnaryOperator<T> sent,
                                                  Function<T, UUID> id) {
+        return change(things, before, after, known, sent, id, FogContext.Explored.OTHER);
+    }
+
+    /**
+     * As {@link #change}, for things of which {@code known} is told by what is explored alone, which is as
+     * {@code explored} says since before (see {@link FogContext#exploredSince}): with the same explored nothing is
+     * asked, and with more a thing unknown now was unknown before, without asking.
+     */
+    static <T> @NonNull Change<T> change(List<T> things, FogContext before, FogContext after,
+                                         BiPredicate<FogContext, T> known, UnaryOperator<T> sent,
+                                         Function<T, UUID> id, FogContext.Explored explored) {
         List<T> revealed = new ArrayList<>();
         List<UUID> hidden = new ArrayList<>();
+        if (explored == FogContext.Explored.SAME) {
+            return new Change<>(revealed, hidden);
+        }
         for (T thing : things) {
-            boolean was = known.test(before, thing);
             boolean is = known.test(after, thing);
+            if (!is && explored == FogContext.Explored.MORE) {
+                continue;
+            }
+            boolean was = known.test(before, thing);
             if (!was && is) {
                 revealed.add(sent.apply(thing));
             } else if (was && !is) {
