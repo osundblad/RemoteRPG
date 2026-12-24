@@ -81,6 +81,19 @@ class SheetProjectionTests {
         return new SheetCampaign(session, List.of(), new SheetCampaign.Tables(List.of(), Map.of()));
     }
 
+    @Test
+    void aTokensWeaponHasDamageNoLongerThanCanBeRolled() {
+        Token token = token(UUID.randomUUID());
+        CharacterSheet sheet = sheet(token.getCharacterId());
+        SheetGear sword = sheet.getGear().getFirst();
+        sheet.setGear(List.of(new SheetGear(sword.id(), sword.name(), true, null, new WeaponStats("1T8{Bonus}"
+                + "x".repeat(300), "Sv\u00e4rd", null, null, WeaponType.MELEE))));
+
+        projection.change(campaign(), token.getCharacterId(), sheet, false);
+
+        assertThat(token.getWeapons().getFirst().getStats().damage()).hasSize(200).startsWith("1T8+T4xxx");
+    }
+
     /**
      * The weapons on the tokens, the GM's sheet and the players' sheet all have the derived values: they are worked
      * out once, so the tables they roll on are asked for once.

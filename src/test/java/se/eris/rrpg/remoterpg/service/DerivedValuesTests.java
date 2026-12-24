@@ -572,6 +572,15 @@ class DerivedValuesTests {
         }
 
         @Test
+        void leavesAReferenceToALongValueAsWritten() {
+            String fits = "x".repeat(DerivedValues.MAX_FILLED_IN);
+            List<CharacterSheetDto.Value> texts = List.of(new CharacterSheetDto.Value("fits", "stats", fits, null),
+                    new CharacterSheetDto.Value("long", "stats", fits + "x", null));
+
+            assertThat(DerivedValues.fillIn("{fits} {long}", texts)).isEqualTo(fits + " {long}");
+        }
+
+        @Test
         void leavesTheTextAsItIsWithoutValuesOrText() {
             assertThat(DerivedValues.fillIn(null, values)).isNull();
             assertThat(DerivedValues.fillIn("1T8{skadebonus}", List.of())).isEqualTo("1T8{skadebonus}");

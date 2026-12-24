@@ -53,6 +53,11 @@ public class PastSessions {
 
     private static final Logger log = LoggerFactory.getLogger(PastSessions.class);
 
+    /** How many bytes of JSON the rolls in one past session's log may take, about ten thousand ordinary ones. */
+    static final long MAX_LOG_BYTES = 5_000_000;
+    /** How many of them one participant's may take, so that nobody's many rolls keep the others' out. */
+    static final long MAX_LOG_BYTES_EACH = 1_500_000;
+
     private final DiceRollLogRepository rolls;
     private final FightLogRepository fights;
     private final PlannedSessionRepository planned;
@@ -257,7 +262,9 @@ public class PastSessions {
     public @NonNull PastSessionLogDto log(ParticipantPrincipal actor, UUID sessionId, Instant from, Instant to) {
         Authorization.requireMember(actor, sessionId);
         requireSpan(from, to);
-        List<RollDto> seen = rolls.between(sessionId, from, to).stream()
+        List<RollDto> seen = rolls.between(sessionId, from, to, actor.isGm() ? null : actor.participantId(),
+                        MAX_LOG_BYTES_EACH, MAX_LOG_BYTES).stream()
+                .map(r -> RollSize.shortened(r, DiceRolls.MAX_IN_LINE))
                 .filter(r -> DiceRolls.visible(r, actor, false))
                 .toList();
         List<FightLogRepository.Fight> inIt = fightsIn(actor, sessionId, from, to);

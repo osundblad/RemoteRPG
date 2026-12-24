@@ -2022,7 +2022,8 @@ The dice are rolled on the server, and the log lists every roll with who rolled 
 up and the total, newest at the bottom. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll
 secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for
 all PCs**: the dice are then rolled once for each PC on the shown map, and the log lists the results one PC per line,
-sorted by name. You can roll a few times a second at most.
+sorted by name; all PCs together roll at most 2,000 dice and numbers at once. You can roll a few times a second at
+most.
 
 Each roll shows when it was made, as **19:02**; point at the time for the seconds, and the day when it was not today.
 The log shows the campaign's last 200 rolls, also after the server restarts, and after four hours without a roll a

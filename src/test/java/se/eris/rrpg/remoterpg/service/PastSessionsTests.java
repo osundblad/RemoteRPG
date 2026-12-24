@@ -120,6 +120,31 @@ class PastSessionsTests {
     class Kept {
 
         @Test
+        void onlyAsMuchIsReadBackAsThereIsRoomFor() {
+            RollDto first = rolled(alice, hours(3), false);
+            RollDto second = rolled(alice, hours(2), false);
+            RollDto last = rolled(alice, hours(1), false);
+            long room = 600; // for two of the three, each some 250 bytes of JSON
+
+            assertThat(rollLog.latest(sessionId, 200, room)).containsExactly(second, last);
+            assertThat(rollLog.latest(sessionId, 200, 1)).containsExactly(last);
+            assertThat(rollLog.latest(sessionId, 1, room)).containsExactly(last);
+            assertThat(rollLog.latest(sessionId, 200, 1_000_000)).containsExactly(first, second, last);
+
+            Instant from = now.minus(hours(4));
+            RollDto bobs = rolled(bob, hours(0.5), true);
+            assertThat(rollLog.between(sessionId, from, now, null, room, 1_000_000))
+                    .containsExactly(first, second, bobs);
+            assertThat(rollLog.between(sessionId, from, now, null, room, room)).containsExactly(first, second);
+            assertThat(rollLog.between(sessionId, from, now, null, 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last, bobs);
+            assertThat(rollLog.between(sessionId, from, now, alice.participantId(), 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last);
+            assertThat(rollLog.between(sessionId, from, now, bob.participantId(), 1_000_000, 1_000_000))
+                    .containsExactly(first, second, last, bobs);
+        }
+
+        @Test
         void rollsAreKept_andReadBackAfterARestart_asTheyWere() {
             RollDto shown = roll(alice, "2d6", false);
             RollDto secret = roll(alice, "d20", true);
@@ -442,7 +467,8 @@ class PastSessionsTests {
 
             pastSessions.purge(now.plus(Duration.ofMinutes(31)));
 
-            assertThat(rollLog.between(sessionId, now.minus(Duration.ofDays(400)), now)).containsExactly(recent);
+            assertThat(rollLog.between(sessionId, now.minus(Duration.ofDays(400)), now, null, 1_000_000,
+                    1_000_000)).containsExactly(recent);
             assertThat(fightLog.fights(sessionId, now.minus(Duration.ofDays(400)))).isEmpty();
             refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(deleted.deletedAt())),
                     HttpStatus.NOT_FOUND, "too late");
