@@ -42,7 +42,7 @@ public class LibraryImage extends NewEntity {
 
     /** In pixels; null when the picture could not be measured (WebP, uploaded before the server read its size). */
     private @Nullable Integer width;
-    private Integer height;
+    private @Nullable Integer height;
 
     /** The admin who uploaded it; null once their account is gone. */
     private @Nullable UUID uploadedBy;
@@ -58,8 +58,8 @@ public class LibraryImage extends NewEntity {
             inverseJoinColumns = @JoinColumn(name = "label_id"))
     private Set<LibraryLabel> labels = new HashSet<>();
 
-    public LibraryImage(String name, String contentType, byte[] data, Integer width, Integer height,
-                        UUID uploadedBy) {
+    public LibraryImage(String name, String contentType, byte[] data, @Nullable Integer width,
+                        @Nullable Integer height, @Nullable UUID uploadedBy) {
         this.id = UUID.randomUUID();
         this.name = name;
         this.contentType = contentType;

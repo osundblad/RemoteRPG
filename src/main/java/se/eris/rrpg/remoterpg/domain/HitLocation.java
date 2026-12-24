@@ -34,14 +34,15 @@ public class HitLocation {
      * The range of each of the table's hit rolls that hits this location, in the table's order; null where that roll
      * never hits it.
      */
-    private @Nullable List<RollRange> rolls;
+    private List<@Nullable RollRange> rolls;
 
     private int sortOrder;
 
     /** Its box in the table's figure of a body, in grid cells (in halves); null when it has none. */
     private @Nullable Box box;
 
-    public HitLocation(UUID sessionId, UUID tableId, int number, String name, List<RollRange> rolls, int sortOrder) {
+    public HitLocation(UUID sessionId, UUID tableId, int number, String name, List<@Nullable RollRange> rolls,
+                       int sortOrder) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
         this.tableId = tableId;

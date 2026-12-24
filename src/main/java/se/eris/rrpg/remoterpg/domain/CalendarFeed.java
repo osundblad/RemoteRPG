@@ -63,8 +63,8 @@ public class CalendarFeed {
      */
     private @Nullable UUID placeUserId;
 
-    public CalendarFeed(String token, UUID userId, UUID participantId, UUID placeUserId, int timesBlocked,
-                        Instant now) {
+    public CalendarFeed(String token, @Nullable UUID userId, @Nullable UUID participantId, @Nullable UUID placeUserId,
+                        int timesBlocked, Instant now) {
         this.id = UUID.randomUUID();
         this.token = token;
         this.userId = userId;

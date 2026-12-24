@@ -95,7 +95,7 @@ public class AppUser extends NewEntity {
         this.displayNameKey = DisplayNames.key(displayName);
     }
 
-    public AppUser(String email, String name, String displayName) {
+    public AppUser(@Nullable String email, String name, String displayName) {
         this.id = UUID.randomUUID();
         this.displayName = displayName;
         this.displayNameKey = DisplayNames.key(displayName);

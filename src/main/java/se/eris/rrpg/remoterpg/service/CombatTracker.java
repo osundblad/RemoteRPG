@@ -111,11 +111,11 @@ public class CombatTracker {
     /** What the players see of a map, which decides what they learn of the fight on it. */
     private final FogService fog;
 
-    public CombatTracker(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
-                         GameSessionRepository sessions, ParticipantRepository participants, TurnTracker turns,
-                         TokenCache tokenCache, SheetCampaigns sheetCampaigns, InitiativeRolls rolls,
-                         ApplicationEventPublisher publisher, FightLog fightLog, FightHistory history,
-                         PlayState state, TimeKeeper time, FogService fog) {
+    CombatTracker(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
+                  GameSessionRepository sessions, ParticipantRepository participants, TurnTracker turns,
+                  TokenCache tokenCache, SheetCampaigns sheetCampaigns, InitiativeRolls rolls,
+                  ApplicationEventPublisher publisher, FightLog fightLog, FightHistory history,
+                  PlayState state, TimeKeeper time, FogService fog) {
         this.access = access;
         this.fog = fog;
         this.time = time;
@@ -819,7 +819,7 @@ public class CombatTracker {
         private int roundBefore;
         private Map<UUID, FightHistory.TokenSnap> tokensBefore;
 
-        Fight(ParticipantPrincipal actor, GameMap map, InitiativeRules rules) {
+        Fight(@Nullable ParticipantPrincipal actor, GameMap map, InitiativeRules rules) {
             this.actor = actor;
             this.map = map;
             this.combat = map.getCombat();

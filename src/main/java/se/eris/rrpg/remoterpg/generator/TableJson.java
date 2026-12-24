@@ -73,6 +73,7 @@ public record TableJson(String name,
 
     private static <T> @NonNull List<T> copy(@Nullable List<T> list) {
         // Not List.copyOf, which refuses nulls: an uploaded table may hold them, and TableValidator says so.
+        //noinspection Java9CollectionFactory
         return list == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(list));
     }
 

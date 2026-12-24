@@ -78,7 +78,7 @@ public class CombatEntry {
     private @Nullable String problem;
 
     /** A new entry of these tokens (none for a free entry). */
-    public CombatEntry(List<UUID> tokens, String label) {
+    public CombatEntry(List<UUID> tokens, @Nullable String label) {
         this.id = UUID.randomUUID();
         this.tokens = new ArrayList<>(tokens);
         this.label = label;

@@ -112,14 +112,14 @@ public class ArchiveService {
     private final JsonMapper json;
     private final JsonMapper json5;
 
-    public ArchiveService(SessionService sessionService, GameSessionRepository sessions,
-                          ParticipantRepository participants, GameMapRepository maps,
-                          StoredImageRepository images, MapArchive mapArchive,
-                          CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
-                          CharacterSheets characterSheets, SheetArchive sheetArchive,
-                          CampaignSkills campaignSkills, CampaignGears campaignGears,
-                          JsonMapper json, SheetLayouts sheetLayouts, HandoutRepository handouts,
-                          CampaignCreatures campaignCreatures, ClockRepository clocks) {
+    ArchiveService(SessionService sessionService, GameSessionRepository sessions,
+                   ParticipantRepository participants, GameMapRepository maps,
+                   StoredImageRepository images, MapArchive mapArchive,
+                   CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
+                   CharacterSheets characterSheets, SheetArchive sheetArchive,
+                   CampaignSkills campaignSkills, CampaignGears campaignGears,
+                   JsonMapper json, SheetLayouts sheetLayouts, HandoutRepository handouts,
+                   CampaignCreatures campaignCreatures, ClockRepository clocks) {
         this.mapArchive = mapArchive;
         this.clocks = clocks;
         this.campaignCreatures = campaignCreatures;

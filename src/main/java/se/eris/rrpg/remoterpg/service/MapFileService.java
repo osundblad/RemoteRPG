@@ -64,9 +64,9 @@ public class MapFileService {
     private final JsonMapper json;
     private final JsonMapper json5;
 
-    public MapFileService(BoardAccess access, GameMapRepository maps,
-                          StoredImageRepository images, CampaignStates campaignStates, CampaignStateRepository states,
-                          CharacterSheets characterSheets, FogService fog, MapArchive archive, JsonMapper json) {
+    MapFileService(BoardAccess access, GameMapRepository maps,
+                   StoredImageRepository images, CampaignStates campaignStates, CampaignStateRepository states,
+                   CharacterSheets characterSheets, FogService fog, MapArchive archive, JsonMapper json) {
         this.fog = fog;
         this.access = access;
         this.maps = maps;
