@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionSettings } from '../core/models';
-import { provideBoardActions } from '../../testing/board-actions';
+import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
 import { NoticeService } from '../ui/notices';
 import { PlayerRules, RULES_NOTICE_DELAY_MS } from './player-rules';
 
@@ -157,6 +157,7 @@ describe('PlayerRules', () => {
 
     it('tells the GM too, with Undo putting back what changed', () => {
       const view = setup('GM');
+      providedBoardActions().takeChangedRules.mockReturnValue(true);
       view.set(settings({ playersFrozen: true, playersDraw: false }));
       vi.advanceTimersByTime(RULES_NOTICE_DELAY_MS);
 
@@ -165,6 +166,28 @@ describe('PlayerRules', () => {
       expect(notice.action?.label).toBe('Undo');
       notice.action!.run();
       expect(view.changes).toEqual([{ playersFrozen: false, playersDraw: true }]);
+    });
+
+    it('does not tell a GM that they made a change another GM made', () => {
+      const view = setup('GM');
+      view.set(settings({ playersFrozen: true }));
+      vi.advanceTimersByTime(RULES_NOTICE_DELAY_MS);
+      expect(view.notices().map((n) => [n.text, n.action?.label])).toEqual([
+        ["A GM paused the players' moves.", 'Undo'],
+      ]);
+    });
+
+    it('tells the players that the GM is away when the moves are paused, and only then', () => {
+      const view = setup('PLAYER');
+      view.fixture.componentRef.setInput('gmAway', true);
+      view.set(settings({ playersFrozen: true }));
+      vi.advanceTimersByTime(RULES_NOTICE_DELAY_MS);
+      view.set(settings({ playersFrozen: true, playersDraw: false }));
+      vi.advanceTimersByTime(RULES_NOTICE_DELAY_MS);
+      expect(view.notices().map((n) => n.text)).toEqual([
+        "The GM is away for a moment and paused the players' moves.",
+        'The GM turned drawing off.',
+      ]);
     });
   });
 });

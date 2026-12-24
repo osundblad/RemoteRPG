@@ -14,6 +14,7 @@ import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
 import { isHexes } from '../../core/hexes';
 import { ColorPicker } from '../color-picker';
+import { namesText } from '../pc-arrival';
 import { ConfirmDialog } from '../confirm-dialog';
 import { brightness } from '../color';
 import { InfoTip } from '../../ui/info-tip';
@@ -54,9 +55,24 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
           <p class="hint" role="status">
             {{ blindNames() }} {{ pcsWithoutVision().length === 1 ? 'sees' : 'see' }} nothing:
             vision is off.
+            @if (inCorner()) {
+              Drag
+              {{
+                pcsWithoutVision().length === 1
+                  ? blindNames() + ' to the start'
+                  : 'them to where they start'
+              }}
+              first, or the players explore the corner.
+            }
           </p>
-          <button type="button" class="small" (click)="actions.activateVision(blindIds())">
-            Activate all ({{ m.defaultVisionRadius }} squares)
+          <button
+            type="button"
+            class="small"
+            [title]="activateTitle()"
+            (click)="actions.activateVision(blindIds())"
+          >
+            {{ inCorner() ? 'Activate here' : 'Activate all' }} ({{ m.defaultVisionRadius }}
+            squares)
           </button>
         </div>
       }
@@ -296,11 +312,19 @@ export class MapRulesPanel {
   protected readonly lengthText = lengthText;
   protected readonly confirmingReset = signal(false);
   /** "Ada", "Ada and Bo", "Ada, Bo and Cy". */
-  protected readonly blindNames = computed(() => {
-    const names = this.pcsWithoutVision().map((t) => t.label);
-    return names.length < 2
-      ? names.join('')
-      : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  protected readonly blindNames = computed(() =>
+    namesText(this.pcsWithoutVision().map((t) => t.label)),
+  );
+  /** Whether nobody sees yet and all these PCs wait in the corner, which they would explore from there. */
+  protected readonly inCorner = computed(() =>
+    this.pcsWithoutVision().every((t) => this.actions.visionPlace(t.id) === 'CORNER'),
+  );
+  /** Whom Activate all brings to the party from the corner. */
+  protected readonly activateTitle = computed(() => {
+    const names = this.pcsWithoutVision()
+      .filter((t) => this.actions.visionPlace(t.id) === 'PARTY')
+      .map((t) => t.label);
+    return names.length ? `Brings ${namesText(names)} to the party first` : '';
   });
   protected readonly blindIds = computed(() => this.pcsWithoutVision().map((t) => t.id));
 

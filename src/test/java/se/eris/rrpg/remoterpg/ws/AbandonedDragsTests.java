@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.service.StoredPositions;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -23,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,7 +37,8 @@ class AbandonedDragsTests {
     private final StoredPositions positions = mock(StoredPositions.class);
     private final BoardEventPublisher publisher = mock(BoardEventPublisher.class);
     private final CampaignOrder order = new CampaignOrder();
-    private final AbandonedDrags abandoned = new AbandonedDrags(drags, positions, publisher, order);
+    private final AbandonedDrags abandoned = new AbandonedDrags(drags, positions, publisher, order,
+            Runnable::run);
 
     private final UUID alice = UUID.randomUUID();
     private final UUID sessionId = UUID.randomUUID();
@@ -165,6 +168,31 @@ class AbandonedDragsTests {
         verify(publisher).publish(sessionId, stored);
         assertThat(drags.from("s1")).isEmpty();
         assertThat(order.remembered()).isZero();
+    }
+
+    /**
+     * Whoever closes a connection does not wait for the turn of the campaign it dragged in: they may have others to
+     * close. The drag is put right once the turn is free.
+     */
+    @Test
+    @Timeout(10) // waiting for the turn, as it did, would never end
+    void aConnectionClosesWhileTheCampaignsTurnIsHeld_itsDragIsPutRightOnceTheTurnIsFree() throws Exception {
+        AbandonedDrags asInTheApp = new AbandonedDrags(drags, positions, publisher, order);
+        step(pc, "s1");
+        when(positions.settled(sessionId, mapId, Kind.TOKEN, pc)).thenReturn(stored);
+        Thread closing;
+        order.lock(sessionId);
+        try {
+            closing = Thread.ofVirtual().start(() -> asInTheApp.onDisconnect(closed("s1")));
+
+            assertThat(closing.join(Duration.ofSeconds(5))).as("closed while the turn is held").isTrue();
+            verifyNoInteractions(publisher);
+        } finally {
+            order.unlock(sessionId);
+        }
+
+        verify(publisher, timeout(5_000)).publish(sessionId, stored);
+        assertThat(drags.from("s1")).isEmpty();
     }
 
     @Test

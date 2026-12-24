@@ -55,7 +55,7 @@ class DiscordChannels {
 
     /** The campaign's row as the database has it, with what the latest posts left in it. */
     Optional<DiscordLink> read(UUID sessionId) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         return links.findById(sessionId);
     }
 

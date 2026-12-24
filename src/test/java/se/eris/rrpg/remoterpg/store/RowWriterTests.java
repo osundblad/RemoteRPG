@@ -6,8 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import se.eris.rrpg.remoterpg.domain.Participant;
-import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
@@ -86,20 +85,22 @@ class RowWriterTests {
                         new Object[]{wall, campaign})), any(int[].class));
     }
 
+    /** Else a campaign deleted just before, of which something still waited to be written, would come back empty. */
     @Test
-    void strictly_aRowOfAnotherCampaignIsRefused_unlessItsKindIsWrittenLater() {
+    void whatWaitedOfAMapIsOnlyUpdated_andLeftOutWhenTheMapIsGone() {
         UUID campaign = UUID.randomUUID();
-        Token token = new Token(campaign, UUID.randomUUID(), TokenType.PC, "Hero", 0, 0, "#fff", null, null);
-        Participant member = new Participant(campaign, "Player", Role.PLAYER);
+        GameMap map = new GameMap(campaign, "Map", 0, true);
+        Change turn = new Change(Kinds.GAME_MAP, map.getId(), Kinds.GAME_MAP.toStored().apply(map), true);
         when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenReturn(new int[]{0});
 
-        writer.write(campaign, List.of(new Change(Kinds.TOKEN, token.getId(), Kinds.TOKEN.toStored().apply(token),
-                false)), true);
+        writer.write(campaign, List.of(turn), false);
 
-        Change joined = new Change(Kinds.PARTICIPANT, member.getId(), Kinds.PARTICIPANT.toStored().apply(member),
-                false);
-        assertThatThrownBy(() -> writer.write(campaign, List.of(joined), true))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Another campaign has the participant");
+        verify(jdbc).batchUpdate(eq(Kinds.GAME_MAP.table().update()), anyList(), any(int[].class));
+        verify(jdbc, never()).batchUpdate(eq(Kinds.GAME_MAP.table().upsert()), anyList(), any(int[].class));
+
+        when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenReturn(new int[]{1});
+        writer.write(campaign, List.of(turn), true);
+        verify(jdbc).batchUpdate(eq(Kinds.GAME_MAP.table().upsert()), anyList(), any(int[].class));
     }
 
     @Test

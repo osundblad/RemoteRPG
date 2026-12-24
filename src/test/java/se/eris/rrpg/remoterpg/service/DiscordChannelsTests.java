@@ -65,7 +65,7 @@ class DiscordChannelsTests {
 
         verify(links, times(1)).findById(CAMPAIGN);
         verify(links, times(1)).findById(without);
-        verify(state, never()).writeForReader(any());
+        verify(state, never()).sendLogs(any());
     }
 
     @Test
@@ -143,7 +143,7 @@ class DiscordChannelsTests {
         assertThat(channels.read(CAMPAIGN)).isPresent();
 
         InOrder order = inOrder(state, links);
-        order.verify(state).writeForReader(CAMPAIGN);
+        order.verify(state).sendLogs(CAMPAIGN);
         order.verify(links).findById(CAMPAIGN);
     }
 }

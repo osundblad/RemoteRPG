@@ -1,17 +1,24 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { Adding, AddedToMap, AddToMap, MadeText } from '../../board/add-to-map';
 import { Spot } from '../../board/free-spots';
-import { PlacementKind } from '../../board/placement-areas';
+import { Arrival } from '../../board/pc-arrival';
+import { PlacementKind, tokenKind } from '../../board/placement-areas';
 import { containsPoint } from '../../board/rect';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
-import { MapState, PlacementArea } from '../../core/models';
+import { MapState, PlacementArea, TokenType } from '../../core/models';
 import { NoticeService } from '../../ui/notices';
 import { lazyBoardView } from './board-view';
 import { BoardUndo } from './board-undo';
 
-/** What a placement area is called in the notice, for one thing and for several. */
-const AREA_WORDS: Record<PlacementKind, { one: string; many: string }> = {
+/** Where new things went: a placement area, or for PCs beside the party (see arrivals). */
+export type PlacedKind = PlacementKind | 'party';
+
+const NOTHING_PLACED: Record<PlacedKind, number> = { party: 0, pc: 0, npc: 0, object: 0 };
+
+/** What is put in each place is called in the notice, for one thing and for several. */
+const AREA_WORDS: Record<PlacedKind, { one: string; many: string }> = {
+  party: { one: 'PC', many: 'PCs' },
   pc: { one: 'PC', many: 'PCs' },
   npc: { one: 'NPC', many: 'NPCs' },
   object: { one: 'object', many: 'objects' },
@@ -19,23 +26,30 @@ const AREA_WORDS: Record<PlacementKind, { one: string; many: string }> = {
 
 /**
  * The notice's words for what was added out of view: by name for one thing, else how many of each kind, and in which
- * area.
+ * area, or that they are beside the party.
  */
-export function placedText(counts: Record<PlacementKind, number>, name: string | null): string {
-  const kinds = (['pc', 'npc', 'object'] as const).filter((kind) => counts[kind] > 0);
+export function placedText(
+  placed: Partial<Record<PlacedKind, number>>,
+  name: string | null,
+): string {
+  const counts = { ...NOTHING_PLACED, ...placed };
+  const kinds = (['party', 'pc', 'npc', 'object'] as const).filter((kind) => counts[kind] > 0);
   const total = kinds.reduce((sum, kind) => sum + counts[kind], 0);
   if (kinds.length === 1) {
     const words = AREA_WORDS[kinds[0]];
+    const where = kinds[0] === 'party' ? 'beside the party' : `in the ${words.one} area`;
     if (total === 1) {
-      return `${name ?? `A new ${words.one}`} is in the ${words.one} area.`;
+      return `${name ?? `A new ${words.one}`} is ${where}.`;
     }
-    return `${total} new ${words.many} are in the ${words.one} area.`;
+    return `${total} new ${words.many} are ${where}.`;
   }
   const parts = kinds.map((kind) => {
     const n = counts[kind];
-    return `${n} new ${n === 1 ? AREA_WORDS[kind].one : AREA_WORDS[kind].many}`;
+    const things = `${n} new ${n === 1 ? AREA_WORDS[kind].one : AREA_WORDS[kind].many}`;
+    return kind === 'party' ? `${things} beside the party` : things;
   });
-  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} are in their placement areas.`;
+  const where = counts.party ? 'on the map' : 'in their placement areas';
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} are ${where}.`;
 }
 
 /** The field of a map that holds each kind's own placement area. */
@@ -95,7 +109,7 @@ export class BoardPlacing {
    */
   private placed: {
     id: number;
-    counts: Record<PlacementKind, number>;
+    counts: Record<PlacedKind, number>;
     name: string | null;
   } | null = null;
 
@@ -112,7 +126,7 @@ export class BoardPlacing {
    * added out of view join it, so adding several one after the other gives one notice that counts them all; its Show
    * button goes to the latest.
    */
-  announce(kind: PlacementKind, names: readonly (string | null)[], spots: readonly Spot[]): void {
+  announce(kind: PlacedKind, names: readonly (string | null)[], spots: readonly Spot[]): void {
     const rect = this.view().viewRect();
     if (!rect || !spots.length || !names.length) {
       return;
@@ -121,9 +135,9 @@ export class BoardPlacing {
       return;
     }
     const shown = this.notices.notices().some((n) => n.id === this.placed?.id);
-    const counts = { pc: 0, npc: 0, object: 0, ...(shown ? this.placed?.counts : {}) };
+    const counts = { ...NOTHING_PLACED, ...(shown ? this.placed?.counts : {}) };
     counts[kind] += names.length;
-    const total = counts.pc + counts.npc + counts.object;
+    const total = counts.party + counts.pc + counts.npc + counts.object;
     const name = total === 1 ? names[0] : null;
     const { x, y } = spots[0];
     this.dropPlaced();
@@ -134,6 +148,18 @@ export class BoardPlacing {
     this.placed = { id, counts, name };
   }
 
+  /** Tells of new PCs or NPCs, as {@link announce}: those beside the party, and those in their area. */
+  announceArrivals(type: TokenType, names: readonly string[], spots: readonly Arrival[]): void {
+    for (const beside of [true, false]) {
+      const chosen = spots.flatMap((spot, i) => (spot.beside === beside ? [i] : []));
+      this.announce(
+        beside ? 'party' : tokenKind(type),
+        chosen.map((i) => names[i]),
+        chosen.map((i) => spots[i]),
+      );
+    }
+  }
+
   /**
    * Adds what forms of table projects made to the shown map, with the hit location tables the NPCs name that the
    * campaign lacks (see {@link AddToMap.addBringing}; {@code projectId}: the project they were rolled from); null while
@@ -141,7 +167,11 @@ export class BoardPlacing {
    */
   addMade(texts: readonly MadeText[], projectId?: string): Adding {
     const announce = (added: AddedToMap | null) => {
-      added?.placed.forEach(({ kind, names, spots }) => this.announce(kind, names, spots));
+      added?.placed.forEach((placed) =>
+        placed.kind === 'object'
+          ? this.announce('object', placed.names, placed.spots)
+          : this.announceArrivals(placed.type, placed.names, placed.spots),
+      );
       return added;
     };
     const adding = this.adder.addBringing(texts, projectId, (mapId) => this.undo.adding(mapId));

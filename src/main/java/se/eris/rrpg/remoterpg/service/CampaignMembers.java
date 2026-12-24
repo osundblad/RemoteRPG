@@ -575,6 +575,8 @@ public class CampaignMembers {
         if (next.getRole() != Role.GM || next.getUserId() == null) {
             throw Errors.badRequest("The campaign can only be given to a game master who is signed in");
         }
+        // In the campaign's turn: one whose account is being deleted would take the campaign with them
+        userService.requireMayReceive(next.getUserId());
         Participant previous = participants.findById(actor.participantId()).orElseThrow();
         session.setOwnerUserId(next.getUserId());
         return List.of(previous, next).stream().map(p -> updated(p, session)).toList();

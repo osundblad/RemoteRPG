@@ -372,6 +372,12 @@ export interface ToolDisplay {
 }
 
 const MOVE_DISPLAY: ToolDisplay = { label: 'Move', icon: 'pointer', color: null };
+/** The GM's other Move, on a map with walls: the same tool, whose drags the walls stop. */
+export const MOVE_WALLS_STOP_DISPLAY: ToolDisplay = {
+  label: 'Move, walls stop',
+  icon: 'pointer-wall',
+  color: null,
+};
 
 export function toolDisplay(tool: Tool): ToolDisplay {
   if (tool === 'ruler') {

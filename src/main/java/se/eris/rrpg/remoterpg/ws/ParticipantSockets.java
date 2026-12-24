@@ -298,6 +298,23 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     }
 
     /**
+     * Closes every open connection whose campaign login is the user's, in every campaign, e.g. when they are blocked.
+     * The connections know whose they are from their handshake, so this asks the database nothing and works while it
+     * does not answer.
+     */
+    public void closeUser(UUID userId) {
+        open.forEach((participantId, sessions) -> {
+            for (WebSocketSession session : sessions) {
+                if (userId.equals(Principals.keptWithOf(session.getPrincipal()).userId())) {
+                    // Their next message is checked against how they are now
+                    check.forget(participantId);
+                    close(participantId, session, REMOVED);
+                }
+            }
+        });
+    }
+
+    /**
      * Closes one connection of the participant, unless it has ended already; its end counts it out, once nothing it
      * sent waits any more. When the closing fails, it is counted out all the same.
      */

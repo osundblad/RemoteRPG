@@ -1,4 +1,4 @@
-import type { Wall } from './models';
+import type { KnownWall, Wall } from './models';
 
 /**
  * What a wall, door or window is and does by its kind and state: whether it stops tokens, blocks the view, is drawn as
@@ -56,4 +56,26 @@ export function isThinWall(wall: Wall): boolean {
 /** Whether the wall is a secret door the GM has revealed, which Ctrl/Cmd+click hides again. */
 export function isFoundSecretDoor(wall: Wall): boolean {
   return wall.kind === 'SECRET_DOOR' && !!wall.revealed;
+}
+
+/** Of these walls, those the players know of, each as far as they have seen it; {@code known} as the GM's fog has it. */
+export function knownStretches(walls: readonly Wall[], known: readonly KnownWall[]): Wall[] {
+  const parts = new Map(known.map((part) => [part.id, part]));
+  return walls.flatMap((wall) => {
+    const part = parts.get(wall.id);
+    return part ? [stretchOf(wall, part)] : [];
+  });
+}
+
+/** The stretch of the wall the players know. */
+function stretchOf(wall: Wall, { from, to }: KnownWall): Wall {
+  const dx = wall.x2 - wall.x1;
+  const dy = wall.y2 - wall.y1;
+  return {
+    ...wall,
+    x1: wall.x1 + dx * from,
+    y1: wall.y1 + dy * from,
+    x2: wall.x1 + dx * to,
+    y2: wall.y1 + dy * to,
+  };
 }

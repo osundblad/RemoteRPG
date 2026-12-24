@@ -80,6 +80,7 @@ public class SessionService {
     private final DiscordChannels discordChannels;
     private final CalendarFeedRepository calendarFeeds;
     private final AppUserRepository users;
+    private final Users accounts;
     /** The campaign's game master is one of its members, named and shown as they are. */
     private final CampaignMembers members;
 
@@ -90,7 +91,8 @@ public class SessionService {
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
                           CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
-                          ShownDrags shownDrags, DiscordChannels discordChannels) {
+                          ShownDrags shownDrags, Users accounts, DiscordChannels discordChannels) {
+        this.accounts = accounts;
         this.discordChannels = discordChannels;
         this.shownDrags = shownDrags;
         this.approaches = approaches;
@@ -175,6 +177,8 @@ public class SessionService {
         GameSession session = sessions.require(sessionId);
         Optional<Participant> previous = session.getOwnerUserId() == null ? Optional.empty()
                 : participants.findBySessionIdAndUserId(sessionId, session.getOwnerUserId());
+        // Again in the campaign's turn: one whose account is being deleted would take the campaign with them
+        accounts.requireMayReceive(ownerUserId);
         session.setOwnerUserId(ownerUserId);
         OwnerChange change = ownersGameMaster(session);
         List<BoardEvent> events = new ArrayList<>(change.events());

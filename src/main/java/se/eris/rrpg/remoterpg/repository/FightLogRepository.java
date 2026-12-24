@@ -84,7 +84,7 @@ public class FightLogRepository {
 
     /** The fight going on on the campaign's map, as far as the log knows. */
     public Optional<UUID> going(UUID sessionId, UUID mapId) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         return jdbc.queryForList("select id from fight where map_id = ? and ended_at is null and deleted_at is null"
                 + " order by started_at desc limit 1", UUID.class, mapId).stream().findFirst();
     }
@@ -107,7 +107,7 @@ public class FightLogRepository {
 
     /** The campaign's fights that started since {@code since}, the earliest first; not those deleted. */
     public List<Fight> fights(UUID sessionId, Instant since) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         return jdbc.query("select f.id, f.map_id, f.started_at, f.ended_at, min(l.at), max(l.at) from fight f"
                         + " left join fight_log_line l on l.fight_id = f.id and not l.gm_only"
                         + " where f.session_id = ? and f.deleted_at is null and f.started_at >= ?"
@@ -129,7 +129,7 @@ public class FightLogRepository {
      * with the same time, until {@link #purge}. Gives how many.
      */
     public int delete(UUID sessionId, Collection<UUID> fightIds, Instant now) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         int[] counts = own.execute(_ -> jdbc.batchUpdate("update fight set deleted_at = ?"
                         + " where id = ? and session_id = ? and deleted_at is null",
                 fightIds.stream().map(id -> new Object[]{time(now), id, sessionId}).toList()));
@@ -138,7 +138,7 @@ public class FightLogRepository {
 
     /** Puts back the campaign's fights deleted at {@code deletedAt}. Gives how many. */
     public int restore(UUID sessionId, Instant deletedAt) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         return own.execute(_ -> jdbc.update("update fight set deleted_at = null where session_id = ? and deleted_at = ?",
                 sessionId, time(deletedAt)));
     }

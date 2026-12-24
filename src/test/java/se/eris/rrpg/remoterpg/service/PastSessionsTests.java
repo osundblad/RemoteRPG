@@ -11,6 +11,8 @@ import se.eris.rrpg.remoterpg.TestCampaign;
 import se.eris.rrpg.remoterpg.domain.PlannedSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
@@ -69,6 +71,8 @@ class PastSessionsTests {
     PlannedSessionRepository planned;
     @Autowired
     HandoutCommands handouts;
+    @Autowired
+    PlayState state;
     @Autowired
     SessionSchedule schedule;
     @Autowired
@@ -611,6 +615,8 @@ class PastSessionsTests {
             assertThat(shown.title()).isEqualTo("Recap of the crypt");
             assertThat(shown.text()).isEqualTo("We found the crypt.");
             assertThat(shown.picture()).isFalse();
+            StoreProbe.forget(state, sessionId); // read in the database then
+            assertThat(schedule.of(bobs).recap()).isEqualTo(shown);
             planned.saveAndFlush(new PlannedSession(sessionId, Instant.now().plusSeconds(3600), 60,
                     "Europe/Stockholm", null, Instant.now()));
             assertThat(schedule.of(bobs).recap()).isNotNull();

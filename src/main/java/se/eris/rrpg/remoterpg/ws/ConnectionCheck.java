@@ -53,15 +53,16 @@ public class ConnectionCheck {
         GONE,
         /**
          * The login is from before its user was last blocked, or from before the place became somebody else's (a
-         * guest's taken over by a user), and works no more, though the participant's other logins may (see
-         * {@link se.eris.rrpg.remoterpg.security.UserAccess}); or it is a superadmin's switch that counts no more.
+         * guest's taken over by a user), or its user no longer exists, and works no more, though the participant's
+         * other logins may (see {@link se.eris.rrpg.remoterpg.security.UserAccess}); or it is a superadmin's switch
+         * that counts no more.
          */
         ENDED
     }
 
     /**
      * What was found of a participant: their role, whether they are gone, their user (or null) and that user's times
-     * blocked (or null).
+     * blocked (null for none, and for a user who no longer exists).
      */
     private record Known(Role role, boolean gone, UUID userId, Integer timesBlocked, Instant at) {
     }
@@ -179,7 +180,8 @@ public class ConnectionCheck {
             return Verdict.GONE;
         }
         if (!Objects.equals(found.userId(), kept.userId())
-                || found.timesBlocked() != null && found.timesBlocked() != kept.timesBlocked()) {
+                || found.userId() != null
+                && (found.timesBlocked() == null || found.timesBlocked() != kept.timesBlocked())) {
             return Verdict.ENDED;
         }
         return login.isGm() && found.role() != Role.GM ? Verdict.DEMOTED : Verdict.HOLDS;

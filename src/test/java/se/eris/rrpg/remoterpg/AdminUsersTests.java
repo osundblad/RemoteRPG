@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.Actor;
@@ -343,7 +344,7 @@ class AdminUsersTests {
         UUID kim = userOf(way).getId();
 
         CompletableFuture<Boolean> deleting = whileWaiting(() -> repository.findLockedById(kim), () -> {
-            users.delete(kim);
+            users.delete(kim, users.startDeletion(asAdmin, kim, false));
             return true;
         }, () -> {
             UserIdentity written = identities.findByProviderAndSubject(SignInProvider.GOOGLE, "first-" + tag)
@@ -355,6 +356,34 @@ class AdminUsersTests {
         assertThat(deleting.get(10, TimeUnit.SECONDS)).isTrue();
         assertThat(repository.findById(kim)).isEmpty();
         assertThat(identities.findByProviderAndSubject(SignInProvider.GOOGLE, "first-" + tag)).isEmpty();
+    }
+
+    /**
+     * While something is being made theirs (a campaign handed to them, a table project), the last step of a deletion
+     * of the user waits, so that it finds it; a sign-in of theirs and the deletion's first step, which blocks them, do
+     * not.
+     */
+    @Test
+    void aDeletionsLastStepWaitsForWhatIsBeingMadeTheUsers_aSignInAndTheBlockDoNot() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account way = Account.google("given-" + tag, "given-" + tag + "@example.com", true, "Kim");
+        users.signedIn(way, null);
+        UUID kim = userOf(way).getId();
+        List<ServerRole> signedInAs = new ArrayList<>();
+        List<Users.DeletionStarted> started = new ArrayList<>();
+
+        CompletableFuture<Boolean> deleting = whileWaiting(() -> {
+            users.requireMayReceive(kim);
+            signedInAs.add(CompletableFuture.supplyAsync(() -> users.signedIn(way, null))
+                    .orTimeout(10, TimeUnit.SECONDS).join());
+            started.add(CompletableFuture.supplyAsync(() -> users.startDeletion(asAdmin, kim, false))
+                    .orTimeout(10, TimeUnit.SECONDS).join());
+        }, () -> users.delete(kim, started.getFirst()), () -> jdbc.update("insert into generator_project (id, owner,"
+                + " owner_name, name, created_at, updated_at) values (?, ?, 'Kim', 'Late', now(), now())", UUID.randomUUID(), GeneratorOwner.ofUser(kim)));
+
+        assertThat(signedInAs).containsExactly(ServerRole.PENDING);
+        assertThat(deleting.get(10, TimeUnit.SECONDS)).as("deleted, though a table project came last").isFalse();
+        assertThat(users.isBlocked(kim)).isTrue();
     }
 
     /**

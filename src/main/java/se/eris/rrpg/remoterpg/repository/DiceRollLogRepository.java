@@ -75,7 +75,7 @@ public class DiceRollLogRepository {
 
     /** The campaign's latest rolls, at most {@code max}, oldest first; not those deleted. */
     public List<RollDto> latest(UUID sessionId, int max) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         List<RollDto> rolls = new ArrayList<>(jdbc.query("select roll from dice_roll"
                         + " where session_id = ? and deleted_at is null order by at desc, id desc limit ?",
                 (rs, _) -> read(rs.getString(1)), sessionId, max));
@@ -85,7 +85,7 @@ public class DiceRollLogRepository {
 
     /** The campaign's rolls from {@code from} up to {@code to}, oldest first; not those deleted. */
     public List<RollDto> between(UUID sessionId, Instant from, Instant to) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         return jdbc.query("select roll from dice_roll where session_id = ? and deleted_at is null and at >= ? and at < ?"
                         + " order by at, id", (rs, _) -> read(rs.getString(1)), sessionId,
                 time(from), time(to));
@@ -93,7 +93,7 @@ public class DiceRollLogRepository {
 
     /** When the campaign's rolls since {@code since} were made, by whom and whether hidden, oldest first. */
     public List<Mark> marks(UUID sessionId, Instant since) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         return jdbc.query("select at, participant_id, hidden, hidden and roll ->> 'note' is null"
                         + " and jsonb_typeof(roll -> 'pcs') = 'array' and roll -> 'pcs' <> '[]'::jsonb from dice_roll"
                         + " where session_id = ? and deleted_at is null and at >= ? order by at",
@@ -106,7 +106,7 @@ public class DiceRollLogRepository {
      * back by {@link #restore} with the same time, until {@link #purge} removes them for good. Gives how many.
      */
     public int delete(UUID sessionId, Instant from, Instant to, Instant now) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         return own.execute(_ -> jdbc.update("update dice_roll set deleted_at = ?"
                 + " where session_id = ? and deleted_at is null and at >= ? and at < ?", time(now), sessionId,
                 time(from), time(to)));
@@ -114,7 +114,7 @@ public class DiceRollLogRepository {
 
     /** Puts back the campaign's rolls deleted at {@code deletedAt}. Gives how many. */
     public int restore(UUID sessionId, Instant deletedAt) {
-        state.writeForReader(sessionId);
+        state.sendLogs(sessionId);
         return own.execute(_ -> jdbc.update("update dice_roll set deleted_at = null where session_id = ? and deleted_at = ?",
                 sessionId, time(deletedAt)));
     }
