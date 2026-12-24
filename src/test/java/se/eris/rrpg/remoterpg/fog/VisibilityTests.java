@@ -287,29 +287,6 @@ class VisibilityTests {
 
             assertThat(seen(sight)).doesNotContain(0).contains(1);
         }
-
-        @Test
-        void whereWallsCrossDarknessesMoreTimesThanAMapEverHas_noRaysAreCastAtTheCrossings() {
-            // Darknesses laid over each other a pixel apart, and 60 walls through them all, twice each
-            List<Visibility.Darkness> areas = new ArrayList<>();
-            for (int i = 0; i < 40; i++) {
-                areas.add(new Visibility.Darkness(new double[]{600 + i, 300 + i, 900 + i, 300 + i, 900 + i, 700 + i,
-                        600 + i, 700 + i}, 0));
-            }
-            List<Segment> walls = new ArrayList<>();
-            for (int i = 0; i < 60; i++) {
-                walls.add(new Segment(550, 350.5 + 5 * i, 950.3, 352.7 + 5 * i));
-            }
-
-            // Through 10 of them: 1200 crossings, a ray at each and one to either side. Through 40: 4800 crossings
-            int few = Visibility.sight(500, 500, 840, walls, areas.subList(0, 10), true).polygon().length / 2;
-            int many = Visibility.sight(500, 500, 840, walls, areas, true).polygon().length / 2;
-
-            assertThat(1200).isLessThan(Visibility.MOST_CROSSINGS);
-            assertThat(few).isGreaterThan(3 * 1200);
-            assertThat(many).isLessThan(3000);
-            assertThat(Visibility.sight(500, 500, 840, walls, areas).polygon()).isNotEmpty();
-        }
     }
 
     private static Set<Integer> seen(Visibility.Sight sight) {
@@ -434,8 +411,7 @@ class VisibilityTests {
 
     /**
      * The polygon has a corner only where the view turns: not where a ray ended along a wall between two others, as
-     * most do among many walls. Against the polygon with a point for every ray; {@code VisibilityOutOfViewTests} has
-     * the shape against every wall tried for every point.
+     * most do among many walls. Against the polygon with a point for every ray.
      */
     @Nested
     class Corners {
@@ -489,13 +465,21 @@ class VisibilityTests {
             double[] corners = Visibility.sight(ox, oy, radius, walls).polygon();
 
             assertThat(corners.length).isLessThan(every.length / 3);
+            assertThat(area(corners)).isCloseTo(area(every), within(1e-6));
+            // Every corner is where a ray ended, in the rays' order.
+            int at = 0;
+            for (int i = 0; i < corners.length; i += 2) {
+                while (at < every.length && (every[at] != corners[i] || every[at + 1] != corners[i + 1])) {
+                    at += 2;
+                }
+                assertThat(at).as("corner %d is a ray's end, after the one before", i / 2).isLessThan(every.length);
+                at += 2;
+            }
             // And every ray ended on the outline.
             for (int i = 0; i < every.length; i += 2) {
-                assertThat(offOutline(corners, every[i], every[i + 1])).isLessThan(1e-4);
+                assertThat(offOutline(corners, every[i], every[i + 1])).isLessThan(1e-7);
             }
-            // With a point for every ray alone, the corner where two walls cross between two rays is cut off: the view
-            // reaches into it, so it is no smaller.
-            assertThat(area(corners)).isGreaterThanOrEqualTo(area(every) - 1);
+            assertThat(cells(corners, ox, oy, radius).toBytes()).isEqualTo(cells(every, ox, oy, radius).toBytes());
             assertThat(cells(corners, ox, oy, radius).cardinality()).isGreaterThan(10);
         }
 
@@ -515,34 +499,29 @@ class VisibilityTests {
             double[] corners = Visibility.sight(ox, oy, 400, walls, darkness).polygon();
 
             assertThat(corners.length).isLessThanOrEqualTo(every.length);
-            // The curve is followed every half degree, whatever other rays ended on it between: the same shape to
-            // within what lies between two such rays.
-            assertThat(area(corners)).isCloseTo(area(every), within(0.002 * area(every)));
+            assertThat(area(corners)).isCloseTo(area(every), within(1e-6));
             for (int i = 0; i < every.length; i += 2) {
-                assertThat(offOutline(corners, every[i], every[i + 1])).as("ray %d", i / 2).isLessThan(0.5);
+                assertThat(offOutline(corners, every[i], every[i + 1])).isLessThan(1e-7);
             }
-            FogGrid both = cells(corners, ox, oy, 400);
-            both.and(cells(every, ox, oy, 400));
-            assertThat(cells(corners, ox, oy, 400).cardinality() + cells(every, ox, oy, 400).cardinality()
-                    - 2 * both.cardinality()).as("cells seen by the one and not by the other").isLessThanOrEqualTo(2);
+            assertThat(cells(corners, ox, oy, 400).toBytes()).isEqualTo(cells(every, ox, oy, 400).toBytes());
         }
 
         @Test
         void anEmptyRoomIsTheBoxAroundTheView_andAWallAcrossItAddsItsEndsAndTheirShadows() {
             double[] open = Visibility.polygon(500, 500, 100, List.of());
 
-            // The box around the view, half as large again as its radius: its four corners. Three rays are cast by
-            // each, and four more in fixed directions, whatever is there.
-            assertThat(open).containsExactly(350, 350, 650, 350, 650, 650, 350, 650);
-            assertThat(Visibility.sight(500, 500, 100, List.of(), List.of(), true).polygon()).hasSize(2 * 16);
+            // The box around the view, half as large again as its radius: each of its corners, and the ray beside it
+            // that ended on the next side (of the 24 rays cast, three by each end of each side).
+            assertThat(open).hasSize(2 * 8);
+            assertThat(Visibility.sight(500, 500, 100, List.of(), List.of(), true).polygon()).hasSize(2 * 24);
             assertThat(area(open)).isCloseTo(300.0 * 300, within(1e-3));
 
             double[] walled = Visibility.polygon(500, 500, 100, List.of(new Segment(450, 440, 550, 440)));
 
-            // Four more: the wall's two ends, and where the view goes on past each to the box.
-            assertThat(walled).hasSize(2 * 8).contains(450, 440, 550);
+            // More corners by the wall's two ends, where the view goes on past each to the box.
+            assertThat(walled.length).isBetween(2 * 12, 2 * 16);
             assertThat(Visibility.sight(500, 500, 100, List.of(new Segment(450, 440, 550, 440)), List.of(), true)
-                    .polygon()).hasSize(2 * 22);
+                    .polygon()).hasSize(2 * 30);
             assertThat(area(walled)).isLessThan(area(open));
             assertThat(Polygon.contains(walled, 500, 445)).isTrue();
             assertThat(Polygon.contains(walled, 500, 430)).isFalse();

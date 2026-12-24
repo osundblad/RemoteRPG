@@ -111,8 +111,8 @@ public class LightService {
         return glows(shone(map), known);
     }
 
-    /** The lights that are lit on a map and where each shines, in the same order. */
-    record Shone(List<Shining> lit, List<FogCalculator.Shine> shines) {
+    /** The lights that are lit on a map and the polygon each shines on, in the same order. */
+    record Shone(List<Shining> lit, List<double[]> polygons) {
 
         private static final Shone NONE = new Shone(List.of(), List.of());
     }
@@ -148,15 +148,14 @@ public class LightService {
     /** The glows of what shines, cut short where {@code known} lets the players know no further. */
     private static List<GlowDto> glows(Shone shone, FogContext known) {
         List<Shining> lit = shone.lit();
-        List<FogCalculator.Shine> shines = shone.shines();
+        List<double[]> polygons = shone.polygons();
         List<GlowDto> glows = new ArrayList<>();
         for (int i = 0; i < lit.size(); i++) {
             Lamp lamp = lit.get(i).lamp();
             Light light = lit.get(i).light();
-            FogCalculator.Shine shine = shines.get(i);
             double[] polygon = known.enabled()
-                    ? Reach.cut(shine.polygon(), shine.faces(), lamp.x(), lamp.y(), lamp.radius(), known.explored())
-                    : shine.polygon();
+                    ? Reach.cut(polygons.get(i), lamp.x(), lamp.y(), lamp.radius(), known.explored())
+                    : polygons.get(i);
             if (polygon.length > 0) {
                 glows.add(new GlowDto(lamp.x(), lamp.y(), lamp.radius(), light.color(), light.intensity(),
                         encoded(polygon)));

@@ -23,8 +23,6 @@ import java.util.UUID;
 public final class SeenWalls {
 
     public static final double PIECE = 35;
-    /** How little of a piece (as a share of it) is none of it: what is left of working out where a part ends. */
-    private static final double AT_ITS_END = 1e-9;
 
     private final Map<UUID, BitSet> pieces;
 
@@ -36,14 +34,11 @@ public final class SeenWalls {
         return new SeenWalls(new HashMap<>());
     }
 
-    /**
-     * Marks the part of the wall from {@code from} to {@code to} (0 at its first end, 1 at its second) as seen. A part
-     * that ends where a piece begins, as most do on a grid, leaves that piece unseen however its last bits fell.
-     */
+    /** Marks the part of the wall from {@code from} to {@code to} (0 at its first end, 1 at its second) as seen. */
     public void mark(UUID wall, double length, double from, double to) {
         int count = count(length);
-        int first = Math.clamp((int) Math.floor(from * length / PIECE + AT_ITS_END), 0, count - 1);
-        int last = Math.clamp((int) Math.ceil(to * length / PIECE - AT_ITS_END) - 1, first, count - 1);
+        int first = Math.clamp((int) Math.floor(from * length / PIECE), 0, count - 1);
+        int last = Math.clamp((int) Math.ceil(to * length / PIECE) - 1, first, count - 1);
         pieces.computeIfAbsent(wall, id -> new BitSet()).set(first, last + 1);
     }
 

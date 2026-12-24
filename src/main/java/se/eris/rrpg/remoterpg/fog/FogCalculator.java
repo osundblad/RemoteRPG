@@ -91,8 +91,8 @@ public final class FogCalculator {
 
     /**
      * The fields of vision kept for a scene, by where they are from and how far they reach: the last ones asked for,
-     * as many as fit in what a map may keep. Most are small, a few hundred numbers; one with thousands of walls in view
-     * holds a hundred times that, so they are counted by what they hold and not one by one.
+     * as many as fit in what a map may keep. Most are small, a few hundred numbers; one among many darknesses, which
+     * add a ray every half degree each, can be a million, so they are counted by what they hold and not one by one.
      */
     private static final class Kept {
 
@@ -250,7 +250,7 @@ public final class FogCalculator {
                 Lit lit = without;
                 if (lit != null && walk.carried() != null) {
                     Lamp here = new Lamp(eye.x(), eye.y(), walk.carried().radius(), walk.carried().shadows());
-                    lit = lit.withCarried(new Lit.Shining(here, shine(scene, here, false).polygon()));
+                    lit = lit.withCarried(new Lit.Shining(here, shine(scene, here, false)));
                 }
                 // The fields of vision on the way are nobody's: only those from where the PCs stand are shown.
                 look(scene, eye, lit, explored, seenWalls, seenObjects, new ArrayList<>(), null, false);
@@ -276,7 +276,7 @@ public final class FogCalculator {
     }
 
     private static List<Lit.Shining> shining(Scene scene, List<Lamp> lamps) {
-        return lamps.stream().map(lamp -> new Lit.Shining(lamp, shine(scene, lamp, true).polygon())).toList();
+        return lamps.stream().map(lamp -> new Lit.Shining(lamp, shine(scene, lamp, true))).toList();
     }
 
     /** What the lamps light of the map, on a grid like {@code like}. */
@@ -308,15 +308,8 @@ public final class FogCalculator {
         lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, litViews, keep);
     }
 
-    /**
-     * Where a lamp shines: the polygon within its radius, as {@link Visibility#sight} gives it, and the stretches of
-     * wall its light falls on, which {@link Reach#cut} wants with it.
-     */
-    public record Shine(double[] polygon, List<Reach.Face> faces) {
-    }
-
-    /** Where each lamp shines. */
-    public static @NonNull List<Shine> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps) {
+    /** The polygon each lamp shines on, within its radius; as {@link Visibility#sight} gives them. */
+    public static @NonNull List<double[]> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps) {
         return shine(walls, objects, lamps, new Memo());
     }
 
@@ -324,8 +317,8 @@ public final class FogCalculator {
      * {@link #shine(List, List, List)}, with what was worked out of the same walls and objects before taken from
      * {@code memo}, and what is worked out now kept in it. The polygons are the memo's: never to be changed.
      */
-    public static @NonNull List<Shine> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps,
-                                             Memo memo) {
+    public static @NonNull List<double[]> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps,
+                                                Memo memo) {
         Scene scene = memo.scene(walls, objects);
         return lamps.stream().map(lamp -> shine(scene, lamp, true)).toList();
     }
@@ -335,13 +328,11 @@ public final class FogCalculator {
      * stays where it is more often than not: its light is kept as the fields of vision of the PCs are, when
      * {@code keep} says so.
      */
-    private static Shine shine(Scene scene, Lamp lamp, boolean keep) {
+    private static double[] shine(Scene scene, Lamp lamp, boolean keep) {
         if (!lamp.shadows()) {
-            return new Shine(Visibility.polygon(lamp.x(), lamp.y(), lamp.radius(), List.of()), List.of());
+            return Visibility.polygon(lamp.x(), lamp.y(), lamp.radius(), List.of());
         }
-        Blockers blockers = blockers(scene, lamp.x(), lamp.y());
-        Visibility.Sight sight = sight(scene, blockers, lamp.x(), lamp.y(), lamp.radius(), keep);
-        return new Shine(sight.polygon(), sight.faces(blockers.segments()));
+        return sight(scene, blockers(scene, lamp.x(), lamp.y()), lamp.x(), lamp.y(), lamp.radius(), keep).polygon();
     }
 
     /**
@@ -447,7 +438,7 @@ public final class FogCalculator {
         if (views == null) {
             return;
         }
-        double[] cut = Reach.cut(sight.polygon(), sight.faces(blockers.segments()), x, y, radius, seen);
+        double[] cut = Reach.cut(sight.polygon(), x, y, radius, seen);
         if (cut.length > 0) {
             views.add(new Sights.View(x, y, radius, cut));
         }
