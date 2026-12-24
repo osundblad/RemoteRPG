@@ -68,6 +68,13 @@ class DiceTermTests {
                     .containsExactly(Integer.MAX_VALUE, Integer.MAX_VALUE);
         }
 
+        @Test
+        void neverRollsMoreThanAnExpressionMay() {
+            assertThat(DiceTerm.read("1000d6", 0).term().roll(_ -> 1).faces()).hasSize(1000);
+            assertThatThrownBy(() -> DiceTerm.read("1001d6", 0).term().roll(_ -> 1))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("At most 1000 dice");
+        }
+
         @ParameterizedTest(name = "{0}: {1}")
         @CsvSource(delimiter = '|', value = {
                 "d1!|A die of one side cannot explode",

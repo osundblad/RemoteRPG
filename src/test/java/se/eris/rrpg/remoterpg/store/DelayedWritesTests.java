@@ -988,13 +988,17 @@ class DelayedWritesTests {
     @Test
     void forAReaderOfTheLogsOnlyTheirStatementsAreSent() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(30));
-        delayed.sendLogs(campaign);
+        assertThat(delayed.sendLogs(campaign)).isTrue();
+        assertThat(delayed.logsWait(campaign)).isFalse();
         delayed.changed(campaign, List.of(moved(1, false)));
-        delayed.sendLogs(campaign);
+        assertThat(delayed.sendLogs(campaign)).as("there are none").isTrue();
+        assertThat(delayed.logsWait(campaign)).isFalse();
         verify(writer, never()).sendOrLeave(any());
         delayed.later(campaign, line(1));
+        assertThat(delayed.logsWait(campaign)).isTrue();
 
-        delayed.sendLogs(campaign);
+        assertThat(delayed.sendLogs(campaign)).isTrue();
+        assertThat(delayed.logsWait(campaign)).isFalse();
 
         verify(writer).waitForAnswers(DelayedWrites.ANSWER_WAITS_MS);
         verify(writer).sendOrLeave(List.of(line(1)));
@@ -1456,9 +1460,9 @@ class DelayedWritesTests {
         delayed.later(campaign, line(1));
         doThrow(new DataAccessResourceFailureException("no connection")).when(writer).sendOrLeave(any());
 
-        delayed.sendLogs(campaign);
+        assertThat(delayed.sendLogs(campaign)).isFalse();
         delayed.later(campaign, line(2));
-        delayed.sendLogs(campaign);
+        assertThat(delayed.sendLogs(campaign)).isFalse();
 
         verify(writer, times(1)).sendOrLeave(any());
         assertThat(delayed.unwritten()).isEqualTo(2);
@@ -1466,7 +1470,7 @@ class DelayedWritesTests {
 
         doNothing().when(writer).sendOrLeave(any());
         now.addAndGet(DelayedWrites.LOGS_RETRY_MS);
-        delayed.sendLogs(campaign);
+        assertThat(delayed.sendLogs(campaign)).isTrue();
         verify(writer).sendOrLeave(List.of(line(1), line(2)));
         assertThat(delayed.unwritten()).isZero();
     }
@@ -1477,15 +1481,34 @@ class DelayedWritesTests {
         delayed.later(campaign, line(1));
 
         whileCommitting(delayed, () -> {
-            delayed.sendLogs(campaign);
+            assertThat(delayed.sendLogs(campaign)).isFalse();
             verify(writer, never()).sendOrLeave(any());
         }, () -> delayed.notCommitted(campaign));
 
         delayed.startCommit(campaign);
-        delayed.sendLogs(campaign); // the commit sends them itself
+        assertThat(delayed.sendLogs(campaign)).as("the commit sends them itself").isFalse();
+        assertThat(delayed.logsWait(campaign)).isTrue();
         verify(writer, never()).sendOrLeave(any());
         delayed.notCommitted(campaign);
         assertThat(delayed.unwritten()).isEqualTo(1);
+    }
+
+    /** Not in the database before their transaction has committed. */
+    @Test
+    void theLogsBeingSentStillWait() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        delayed.later(campaign, line(1));
+        List<Boolean> meanwhile = new ArrayList<>();
+        doAnswer(_ -> {
+            meanwhile.add(delayed.logsWait(campaign));
+            meanwhile.add(delayed.sendLogs(campaign));
+            return null;
+        }).when(writer).send(any());
+
+        assertThat(delayed.writeNow(campaign)).isTrue();
+
+        assertThat(meanwhile).containsExactly(true, false);
+        assertThat(delayed.logsWait(campaign)).isFalse();
     }
 
     private void refuseLine(int n, RuntimeException why) {

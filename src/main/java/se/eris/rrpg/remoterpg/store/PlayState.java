@@ -229,10 +229,15 @@ public class PlayState {
 
     /**
      * Sends the statements of the campaign's logs that wait ({@link #later}), for somebody about to read the logs in
-     * the database. When that does not go within a moment the reader gets them without the latest lines.
+     * the database. False when that does not go within a moment: the reader gets them without the latest lines.
      */
-    public void sendLogs(UUID campaignId) {
-        delayed.sendLogs(campaignId);
+    public boolean sendLogs(UUID campaignId) {
+        return delayed.sendLogs(campaignId);
+    }
+
+    /** Whether some of the campaign's logs wait to be sent ({@link #later}), or are being sent. */
+    public boolean logsWait(UUID campaignId) {
+        return delayed.logsWait(campaignId);
     }
 
     /**

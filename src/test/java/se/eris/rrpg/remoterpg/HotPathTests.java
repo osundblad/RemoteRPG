@@ -77,6 +77,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -428,6 +429,38 @@ class HotPathTests {
         assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
         assertThat(jdbc.queryForObject("select count(*) from fight_log_line l join fight f on f.id = l.fight_id"
                 + " where f.session_id = ? and f.map_id = ?", Integer.class, sessionId, mapId)).isPositive();
+    }
+
+    /** The log is forgotten in play too, when all campaigns' take too much memory. */
+    @Test
+    void aLogForgottenWhileItsRollsWaitHasThemAgain() throws InterruptedException {
+        map();
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        UUID waits = dice.roll(gm, sessionId, new RollCommand("d6", true, null, false, null, null, null)).id();
+        AtomicReference<UUID> meanwhile = new AtomicReference<>();
+        StoreProbe.whileNothingIsWritten(state, sessionId, () -> {
+            dice.forget(sessionId);
+            assertThat(dice.visibleTo(gm, sessionId, false)).as("all the database has").hasSize(1);
+            meanwhile.set(dice.roll(gm, sessionId, new RollCommand("d8", false, null, false, null, null, null)).id());
+        });
+
+        assertThat(dice.visibleTo(gm, sessionId, false)).hasSize(3).extracting(RollDto::id)
+                .endsWith(waits, meanwhile.get());
+        dice.forget(sessionId);
+        assertThat(dice.reveal(gm, sessionId, waits).hidden()).isFalse();
+        dice.forget(sessionId);
+        assertThat(dice.visibleTo(gm, sessionId, false)).as("the change of a roll waits too")
+                .extracting(RollDto::hidden).containsExactly(false, false, false);
+    }
+
+    @Test
+    void theLogOfAPastSessionHasTheRollsThatWaited() {
+        map();
+        UUID roll = dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null)).id();
+
+        assertThat(pastSessions.log(gm, sessionId, Instant.now().minusSeconds(3_600), Instant.now().plusSeconds(60))
+                .rolls()).extracting(RollDto::id).containsExactly(roll);
     }
 
     /** What is sent after the deletion would be there again. */

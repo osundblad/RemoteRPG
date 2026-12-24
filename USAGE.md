@@ -139,7 +139,7 @@ and Dice. Play, Map, PCs/NPCs and Dice are always there; the others are the camp
 [tools on the board](#tools-on-the-board-gm), there while the GM has them on.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 with a gold hand while hands are up, and opens a box with everybody in the game, each with a dot for their connection
-(green while connected, gray once gone), a moon by those who said they are away and each raised hand with its place
+(green while connected, also with the board in a tab behind others, gray once gone), a moon by those who said they are away and each raised hand with its place
 in line, and for the GM the invite link and invitation code above them (and, once the campaign has a Discord channel,
 **Announce on Discord** with **Set up** beside it: see [Discord](#discord-gm)). Escape or a click elsewhere closes it.
 Beside People, a player's hand and everybody's safety card: see [Safety tools](#safety-tools).
@@ -2022,7 +2022,8 @@ The dice are rolled on the server, and the log lists every roll with who rolled 
 up and the total, newest at the bottom. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll
 secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for
 all PCs**: the dice are then rolled once for each PC on the shown map, and the log lists the results one PC per line,
-sorted by name. You can roll a few times a second at most.
+sorted by name; all PCs together roll at most 2,000 dice and numbers at once. You can roll a few times a second at
+most.
 
 Each roll shows when it was made, as **19:02**; point at the time for the seconds, and the day when it was not today.
 The log shows the campaign's last 200 rolls, also after the server restarts, and after four hours without a roll a

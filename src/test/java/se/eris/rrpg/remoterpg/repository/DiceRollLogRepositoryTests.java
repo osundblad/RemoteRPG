@@ -58,12 +58,12 @@ class DiceRollLogRepositoryTests {
         rolls.insert(other.sessionId(), roll(id, other, "Bo", true));
         rolls.update(other.sessionId(), roll(id, other, "Bo", false));
 
-        assertThat(rolls.latest(one.sessionId(), 9)).singleElement().satisfies(roll -> {
+        assertThat(rolls.latest(one.sessionId(), 9, 1_000_000).rolls()).singleElement().satisfies(roll -> {
             assertThat(roll.id()).isEqualTo(id);
             assertThat(roll.name()).isEqualTo("Ann");
             assertThat(roll.hidden()).isTrue();
         });
-        assertThat(rolls.latest(other.sessionId(), 9)).singleElement().satisfies(roll -> {
+        assertThat(rolls.latest(other.sessionId(), 9, 1_000_000).rolls()).singleElement().satisfies(roll -> {
             assertThat(roll.id()).isEqualTo(id);
             assertThat(roll.name()).isEqualTo("Bo");
             assertThat(roll.hidden()).isFalse();
@@ -81,7 +81,7 @@ class DiceRollLogRepositoryTests {
 
         rolls.update(campaign.sessionId(), roll(forged, campaign, "Mallory", false, at.plusSeconds(1)));
 
-        assertThat(rolls.latest(campaign.sessionId(), 9)).extracting(RollDto::name, RollDto::hidden)
+        assertThat(rolls.latest(campaign.sessionId(), 9, 1_000_000).rolls()).extracting(RollDto::name, RollDto::hidden)
                 .containsExactly(tuple("Ann", false), tuple("Mallory", false));
     }
 
@@ -96,7 +96,7 @@ class DiceRollLogRepositoryTests {
 
         rolls.update(campaign.sessionId(), roll(id, campaign, "Mallory", false, at.plusSeconds(1)));
 
-        assertThat(rolls.latest(campaign.sessionId(), 9)).extracting(RollDto::name, RollDto::hidden)
+        assertThat(rolls.latest(campaign.sessionId(), 9, 1_000_000).rolls()).extracting(RollDto::name, RollDto::hidden)
                 .containsExactly(tuple("Ann", false), tuple("Mallory", false));
     }
 
@@ -111,7 +111,7 @@ class DiceRollLogRepositoryTests {
 
         rolls.update(campaign.sessionId(), roll(id, campaign, "Ann", false));
 
-        assertThat(rolls.latest(campaign.sessionId(), 9)).singleElement()
+        assertThat(rolls.latest(campaign.sessionId(), 9, 1_000_000).rolls()).singleElement()
                 .satisfies(roll -> assertThat(roll.hidden()).isFalse());
     }
 

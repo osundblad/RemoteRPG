@@ -232,6 +232,11 @@ public class DelayedWrites implements SmartLifecycle {
         private long logsRetryAt;
         private boolean deleted;
 
+        /** Whether statements of its logs wait, those being sent now included. */
+        private boolean hasLogs() {
+            return !statements.isEmpty() || !now.statements().isEmpty();
+        }
+
         private boolean isEmpty() {
             return changes.isEmpty() && statements.isEmpty();
         }
@@ -774,19 +779,31 @@ public class DelayedWrites implements SmartLifecycle {
      * Sends the statements of the campaign's logs that wait, in transactions of their own, for somebody about to read
      * the logs in the database; its rows, of which there may be many and some refused, are not written for it. The
      * reader may hold a connection already, so it waits {@link #READER_WAITS_MS} at most to get to it, few do so at a
-     * time, and not again soon after it failed: then it reads the logs without the latest lines.
+     * time, and not again soon after it failed: then it is false, and the reader gets the logs without the latest
+     * lines.
      */
-    void sendLogs(UUID campaignId) {
+    boolean sendLogs(UUID campaignId) {
         Waiting w = waiting.get(campaignId);
         if (w == null) {
-            return;
+            return true;
         }
         synchronized (w) {
-            if (clock.getAsLong() < w.logsRetryAt) {
-                return;
+            if (w.hasLogs() && clock.getAsLong() < w.logsRetryAt) {
+                return false;
             }
         }
-        sendLogs(campaignId, READER_WAITS_MS, true);
+        return sendLogs(campaignId, READER_WAITS_MS, true);
+    }
+
+    /** Whether statements of the campaign's logs wait to be sent, or are being sent. */
+    boolean logsWait(UUID campaignId) {
+        Waiting w = waiting.get(campaignId);
+        if (w == null) {
+            return false;
+        }
+        synchronized (w) {
+            return w.hasLogs();
+        }
     }
 
     /**
@@ -804,7 +821,7 @@ public class DelayedWrites implements SmartLifecycle {
             return true;
         }
         synchronized (w) {
-            if (w.statements.isEmpty() && w.now.statements().isEmpty()) {
+            if (!w.hasLogs()) {
                 return true;
             }
         }
