@@ -222,6 +222,10 @@ class StompRoutesTests {
             new Command(MAP + "/object/reorder", "{\"objectIds\":[\"{object}\",\"{object2}\"]}",
                     event("OBJECT_UPDATED")),
             new Command(MAP + "/object/remove", "{\"objectId\":\"{object}\"}", event("OBJECT_REMOVED")),
+            new Command(MAP + "/stairs/make", "{\"foot\":{\"objectId\":\"{new}\",\"x\":35,\"y\":35},"
+                    + "\"top\":{\"objectId\":\"{object}\"},\"tag\":\"Z\"}", event("OBJECT_ADDED")),
+            new Command(MAP + "/stairs/take", "{\"tokenId\":\"{token}\",\"objectId\":\"{object}\",\"way\":\"UP\"}",
+                    error("These stairs do not go up.")),
 
             new Command(MAP + "/floor/add", floor("{new}"), event("FLOOR_ADDED")),
             new Command(MAP + "/floor/update", floor("{floor}"), event("FLOOR_UPDATED")),
@@ -356,7 +360,7 @@ class StompRoutesTests {
             "token/copy", "token/assign", "token/reveal", "token/vision", "settings", "light", "fog/recalculate",
             "fog/reset", "note/add", "note/move", "note/update", "note/remove", "handout/add", "handout/update",
             "handout/open", "handout/remove", "clock/add", "clock/update", "clock/remove", "object/add", "object/update",
-            "object/duplicate", "object/reorder", "object/remove", "floor/add", "floor/update", "floor/reorder",
+            "object/duplicate", "object/reorder", "object/remove", "stairs/make", "floor/add", "floor/update", "floor/reorder",
             "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/hide", "wall/erase-piece",
             "wall/erase-parts", "wall/style", "wall/move", "wall/place", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid", "hatching", "hatching-color",
             "grid-color", "scale", "token-snap", "walls-stop-tokens", "elevation-limits", "grid-shape", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
@@ -462,7 +466,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(121);
+        assertThat(COMMANDS).hasSize(123);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

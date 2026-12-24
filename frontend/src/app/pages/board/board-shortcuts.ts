@@ -27,6 +27,7 @@ import { BoardActions } from './board-actions';
 import { GridLineUp } from './grid-line-up';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
+import { BoardStairs } from './board-stairs';
 import { mayHold } from './board-tools';
 import { BoardUndo } from './board-undo';
 import { ToolSwitch } from '../../core/tool-switch';
@@ -108,6 +109,7 @@ export class BoardShortcuts {
   private readonly commands = inject(BoardCommands);
   private readonly actions = inject(BoardActions);
   private readonly lineUp = inject(GridLineUp);
+  private readonly stairs = inject(BoardStairs);
 
   /** The turn Shift takes the walls and drawings selected: a quarter, or a sixth on a hex map. */
   private bigTurn(): number {
@@ -246,7 +248,7 @@ export class BoardShortcuts {
       event.preventDefault();
       return;
     }
-    // Escape first stops lining up the grid, then a token's drag (back where it started, waypoints and all), then takes the viewer's measure away (with a shape in hand, their area
+    // Escape first stops lining up the grid, then a token's drag (back where it started, waypoints and all), then takes the buttons of a token on stairs away, or the + Stairs tool, then takes the viewer's measure away (with a shape in hand, their area
     // template before it), then ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement areas, and
     // then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
@@ -254,6 +256,8 @@ export class BoardShortcuts {
         this.lineUp.cancel();
         event.preventDefault();
       } else if (this.board.canvas().cancelTokenDrag()) {
+        event.preventDefault();
+      } else if (this.stairs.close() || this.stairs.escape()) {
         event.preventDefault();
       } else if (templateShapeOf(this.board.tool()) && this.board.canvas().clearTemplate()) {
         event.preventDefault();

@@ -326,6 +326,13 @@ export const ICONS = {
   'chevron-down': {
     paths: ['M6 9l6 6 6-6'],
   },
+  /** Go up, and Go down: an arrow the way stairs lead. */
+  'arrow-up': {
+    paths: ['M12 20V5', 'M6 11l6-6 6 6'],
+  },
+  'arrow-down': {
+    paths: ['M12 4v15', 'M6 13l6 6 6-6'],
+  },
   /** An arrow down onto the ground: back on the ground, for a PC or NPC above or below it. */
   land: {
     paths: ['M12 3v12', 'M7 10l5 5 5-5', 'M4 20h16'],

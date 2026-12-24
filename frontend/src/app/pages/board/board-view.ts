@@ -13,6 +13,10 @@ export abstract class BoardView {
   abstract viewRect(): Rect | null;
   /** Centers the board's view on a point, keeping the zoom. */
   abstract centerOn(x: number, y: number): void;
+  /** Shows the map, with the spot in the middle of the view, keeping the zoom. */
+  abstract showSpot(mapId: string, x: number, y: number): void;
+  /** Whether the viewer is in the middle of a press on the board (a drag, a stroke), when the view stays put. */
+  abstract busy(): boolean;
   /** The area covered by everything on the shown map, for Fit to content. */
   abstract contentBounds(): BoardBox | null;
   /** The shown map's background picture size in pixels, for fitting the picture to the grid. */

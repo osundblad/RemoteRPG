@@ -26,6 +26,7 @@ import { SegmentTool } from './segment-tool';
 import { StrokeDrag } from './stroke-drag';
 import { WallDrag } from './wall-drag';
 import { newWallPieces, wallDrawnWidth } from './wall-shapes';
+import { StairsLayer } from './stairs-layer';
 import { StrokeLayer } from './stroke-layer';
 import { TokenLayer } from './token-layer';
 import {
@@ -84,6 +85,8 @@ export interface PointerParts {
   /** The viewer's placing of area templates, and the templates shown. */
   templates: TemplateTool;
   templateLayer: TemplateLayer;
+  /** The signs of stairs, which light up while a token is dragged and under the pointer. */
+  stairs: StairsLayer;
   /** The pictures over the tokens follow their objects (see PixiBoard). */
   updateOverhead: () => void;
 }
@@ -486,6 +489,9 @@ export class BoardPointer {
     } else if (e.button === 0 && tool === 'line-up' && isGm) {
       const p = this.view.toBoard(e.global);
       this.callbacks.pickPoint(p.x, p.y);
+    } else if (e.button === 0 && tool === 'stairs' && isGm) {
+      const p = this.view.toBoard(e.global);
+      this.callbacks.placeStairs(this.view.clampX(p.x), this.view.clampY(p.y));
     } else if (e.button === 0 && isEraser(tool)) {
       this.viewer.shiftHeld = e.shiftKey;
       if (this.eraser.active()) {
@@ -588,6 +594,9 @@ export class BoardPointer {
       this.onPlate = onPlate;
       this.updateCursor();
     }
+    this.parts.stairs.hover(
+      this.mode === 'none' && tool === 'select' && !onPlate ? { x: onBoard.x, y: onBoard.y } : null,
+    );
     // With the ruler in hand, a dot shows where a measure pressed here would start; none on a plate.
     if (this.mode === 'none' && tool === 'ruler') {
       if (onPlate) {
@@ -736,6 +745,7 @@ export class BoardPointer {
   private readonly onPointerLeave = (): void => {
     this.onPlate = null;
     this.eraser.leave();
+    this.parts.stairs.hover(null);
     this.parts.ruler.stopAim();
     this.parts.templates.stopAim();
   };
@@ -775,6 +785,9 @@ export class BoardPointer {
    */
   updateCursor(): void {
     const { tool, canDraw, isGm } = this.viewer;
+    if (this.mode !== 'drag') {
+      this.parts.stairs.setDragging(false);
+    }
     let cursor = 'default';
     if (this.mode === 'none' && this.onPlate) {
       cursor = this.onPlate === 'button' ? 'pointer' : 'default';
@@ -792,7 +805,7 @@ export class BoardPointer {
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
       (isWallTool(tool) && isGm) ||
       (isFloorTool(tool) && tool !== 'floor-edit' && isGm) ||
-      ((tool === 'note' || tool === 'line-up') && isGm)
+      ((tool === 'note' || tool === 'line-up' || tool === 'stairs') && isGm)
     ) {
       cursor = 'crosshair';
     } else if ((tool === 'wall-select' && isGm) || (tool === 'line-select' && canDraw)) {
@@ -854,6 +867,7 @@ export class BoardPointer {
   private dragOrTurn(pointer: Point, snap: boolean): void {
     this.dragPointer = pointer.clone();
     if (this.mode === 'drag') {
+      this.parts.stairs.setDragging(true);
       this.tokens.dragTo(pointer, snap);
     } else if (this.mode === 'objectDrag') {
       this.objects.dragTo(pointer, snap);

@@ -14,7 +14,7 @@ import { GettingStartedMemory } from '../board/getting-started-memory';
 import { ToolDefaults } from '../core/tool-defaults';
 import { MapTabs } from '../board/map-tabs';
 import { SidePanel } from '../board/panels/side-panel';
-import { floor } from '../../testing/pixi-board';
+import { floor, mapObject } from '../../testing/pixi-board';
 import { provideApi } from '../../testing/api';
 import { discordSettings } from '../../testing/discord';
 
@@ -23,10 +23,11 @@ import { BoardStore } from '../core/board.store';
 import { ConfirmService } from '../ui/confirm';
 import { CreatureSaving } from '../board/creature-saving';
 import { SettingsService } from '../core/settings.service';
-import { BoardEvent, BoardSnapshot, Handout, SessionInfo } from '../core/models';
+import { BoardEvent, BoardSnapshot, Handout, SessionInfo, Stairs } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { BoardPage } from './board-page';
 import { NoticeService } from '../ui/notices';
+import { BoardActions } from './board/board-actions';
 import { NOTICE_GAP } from './board/board-notice-area';
 import { BoardUndo } from './board/board-undo';
 import { PANEL_WIDTHS, RESIZER_WIDTH } from './board/panel-layout';
@@ -81,6 +82,12 @@ class FakeCanvas {
   readonly objectToggled = output<unknown>();
   readonly objectsBoxed = output<unknown>();
   readonly tokenMoved = output<unknown>();
+  readonly tokenReleased = output<string>();
+  readonly stairsInHand = input<unknown>();
+  readonly stairsPlaced = output<{ x: number; y: number }>();
+  readonly stairsHovered = output<string | null>();
+  /** The board's top left corner is beside the panel on the left, where the page has it in sight. */
+  readonly shownView = signal({ scale: 1, x: 600, y: 100, width: 2000, height: 900 });
   readonly objectMoved = output<unknown>();
   readonly objectsMoved = output<unknown>();
   readonly strokeDrawn = output<unknown>();
@@ -331,6 +338,102 @@ describe('BoardPage wiring', () => {
     button('Select Pip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 
     expect(canvas.centerOn).toHaveBeenCalledWith(70, 140);
+  });
+
+  describe('stairs', () => {
+    const flight = (id: string, x: number, stairs: Stairs) =>
+      mapObject({ id, x, y: 140, stairs, name: `Stairs ${id}` });
+    const objects = [
+      flight('foot', 70, { up: { tag: 'A' } }),
+      flight('top', 1015, { down: { tag: 'A' } }),
+    ];
+    const landed = { type: 'TOKEN_MOVED', mapId: 'm1', settled: true } as const;
+    const pip = snapshot.maps[0].tokens[0];
+
+    it('are offered beside a PC let go of on them, taken from there, and followed by the view', async () => {
+      const { fixture, root, canvas, socket, event, button } = await setup({}, { objects });
+      button('Select Pip').click();
+      const offered = () => root.querySelector<HTMLButtonElement>('app-stairs-popover button');
+      canvas.tokenReleased.emit('pip');
+      fixture.detectChanges();
+      expect(offered()).toBeNull();
+
+      event({ ...landed, token: pip });
+      fixture.detectChanges();
+      offered()!.click();
+      fixture.detectChanges();
+      expect(socket.bodies.at(-1)).toEqual([
+        'map/m1/stairs/take',
+        { tokenId: 'pip', objectId: 'foot', way: 'UP', undoId: expect.any(String) },
+      ]);
+      expect(offered()).toBeNull();
+
+      event({
+        ...landed,
+        token: { ...pip, x: 1015 },
+        stairs: { way: 'UP', byParticipantId: 'p-gm' },
+      });
+      expect(canvas.centerOn).toHaveBeenLastCalledWith(1015, 140);
+      expect(told()).toEqual(['info: Pip went up the stairs']);
+      pressInNotice('Undo');
+      expect(socket.sent.at(-1)).toBe('undo/restore');
+    });
+
+    it('go away with Escape, which leaves the PC selected', async () => {
+      const { fixture, root, canvas, event, button } = await setup({}, { objects });
+      button('Select Pip').click();
+      canvas.tokenReleased.emit('pip');
+      event({ ...landed, token: pip });
+      fixture.detectChanges();
+      expect(root.querySelector('app-stairs-popover button')).not.toBeNull();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+
+      expect(root.querySelector('app-stairs-popover button')).toBeNull();
+      expect(canvas.selectedTokenId()).toBe('pip');
+    });
+
+    it('are made with + Stairs, which another tool puts away', async () => {
+      const { fixture, canvas, socket, child } = await setup();
+      const actions = fixture.debugElement.injector.get(BoardActions);
+      actions.takeStairsInHand(true);
+      fixture.detectChanges();
+      expect(canvas.tool()).toBe('stairs');
+      expect(canvas.stairsInHand()).toEqual({ foot: null });
+
+      canvas.stairsPlaced.emit({ x: 300, y: 300 });
+      fixture.detectChanges();
+      expect(canvas.stairsInHand()).toEqual({ foot: { x: 315, y: 315 } });
+      canvas.stairsPlaced.emit({ x: 900, y: 300 });
+      expect(socket.sent.at(-1)).toBe('map/m1/stairs/make');
+
+      child(BoardToolbar).tool.set('pen');
+      fixture.detectChanges();
+      expect(canvas.tool()).toBe('pen');
+      expect(canvas.stairsInHand()).toBeNull();
+    });
+
+    it('and lining up the grid are never in hand together', async () => {
+      const { fixture, canvas } = await setup({}, { mapImageId: 'pic' });
+      const actions = fixture.debugElement.injector.get(BoardActions);
+      actions.takeStairsInHand(true);
+      fixture.detectChanges();
+      actions.startLineUp();
+      fixture.detectChanges();
+      expect([canvas.tool(), actions.stairsInHand()]).toEqual(['line-up', null]);
+
+      actions.takeStairsInHand(true);
+      fixture.detectChanges();
+      expect([canvas.tool(), actions.lineUpState()]).toEqual(['stairs', null]);
+    });
+
+    it('say under the pointer which way they go', async () => {
+      const { fixture, root, canvas } = await setup({}, { objects });
+      canvas.stairsHovered.emit('foot');
+      fixture.detectChanges();
+      expect(root.innerHTML).toContain('Stairs up. Put a PC or NPC here to use them.');
+    });
   });
 
   it('deletes a PC/NPC from the list at once, and Ctrl+Z on the page brings it back', async () => {

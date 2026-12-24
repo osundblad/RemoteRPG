@@ -140,8 +140,9 @@ public class LightService {
         if (lit.isEmpty()) {
             return Shone.NONE;
         }
+        // A light that stays where it is shines where it did, whatever else moved: kept with the walls.
         return new Shone(lit, FogCalculator.shine(caches.walls().onMap(sessionId, map.getId()), objects,
-                lit.stream().map(Shining::lamp).toList()));
+                lit.stream().map(Shining::lamp).toList(), caches.walls().fogMemo(sessionId, map.getId())));
     }
 
     /** The glows of what shines, cut short where {@code known} lets the players know no further. */

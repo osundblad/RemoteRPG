@@ -1,4 +1,6 @@
 import { inPolygon } from '../board/floor-geometry';
+import { stairsKey } from '../board/stairs-ways';
+import type { Stairs, StairsWay } from '../core/models';
 import { random } from './noise';
 import {
   baseSpec,
@@ -33,8 +35,8 @@ import { fbm3, palette, ridge } from './stones';
  * A flight of stairs seen from above, marked the way SPI's DragonQuest marked them: an arrow along the flight, filled
  * for a flight going down (into the dark) and open for one going up (towards the light), so its way reads at a glance
  * without a word on the map. The flight runs from the bottom of the picture to its top (the object is turned on the
- * map to run another way); the steps are drawn across it, darker towards its low end, and a tag may name it, to match
- * it with its other end on another map.
+ * map to run another way); the steps are drawn across it, darker towards its low end, and a tag may name it: two
+ * flights on a map with the same tag lead to each other.
  */
 
 /** Which way the flight goes from where the arrow starts: up or down. */
@@ -191,6 +193,42 @@ export const TAG_LENGTH = 4;
  */
 export function tagOf(settings: Settings, key = 'tag'): string {
   return text(settings, key).trim().slice(0, TAG_LENGTH);
+}
+
+/**
+ * Where on the object a way is walked, {@code part} of the way along the flight: what an L-turn or the half of a spiral
+ * going up and down needs, as the middle of the object is not on it. Nothing where it is the middle, but {@code always}.
+ */
+function walkedAt(plan: StairPlan, part: number, always: boolean): Pick<StairsWay, 'x' | 'y'> {
+  const { at } = along(plan.path, pathLength(plan.path) * part);
+  const x = Math.round((at.x / plan.width - 0.5) * 1e4) / 1e4 + 0;
+  const y = Math.round((at.y / plan.height - 0.5) * 1e4) / 1e4 + 0;
+  return x === 0 && y === 0 && !always ? {} : { x, y };
+}
+
+/**
+ * Where the map object leads as stairs, by its tags; nothing without one. A flight up and down with the same tag twice
+ * keeps the way up, as an object cannot lead to itself.
+ */
+function stairsOf(settings: Settings): { stairs?: Stairs } {
+  const way = wayOf(settings);
+  const up = way === 'upDown' ? tagOf(settings, 'upTag') : way === 'up' ? tagOf(settings) : '';
+  const down =
+    way === 'upDown' ? tagOf(settings, 'downTag') : way === 'down' ? tagOf(settings) : '';
+  const plan = planOf(settings);
+  // With walls of its own the flight always says which side of them it is on. Without, a spiral going one way is as good
+  // as walked over its middle.
+  const walls = flag(settings, 'walls');
+  const at = (part: number) =>
+    way !== 'upDown' && isSpiral(shapeOf(settings)) && !walls ? {} : walkedAt(plan, part, walls);
+  const both = way === 'upDown';
+  const stairs: Stairs = {
+    ...(up ? { up: { tag: up, ...at(both ? 0.25 : 0.5) } } : {}),
+    ...(down && stairsKey(down) !== stairsKey(up)
+      ? { down: { tag: down, ...at(both ? 0.75 : 0.5) } }
+      : {}),
+  };
+  return stairs.up || stairs.down ? { stairs } : {};
 }
 
 /** Where on the flight its tag is written. */
@@ -415,7 +453,7 @@ export const STAIRS: ObjectGenerator = {
       key: 'tag',
       newLine: true,
       label: 'Tag',
-      title: `A short name written on the flight (up to ${TAG_LENGTH} characters), to match it with its other end on another map; empty for none`,
+      title: `A short name written on the flight (up to ${TAG_LENGTH} characters). Two flights on a map with the same tag lead to each other; empty for none`,
       type: 'text',
       maxLength: TAG_LENGTH,
       showIf: (settings) => !upAndDown(settings),
@@ -432,7 +470,7 @@ export const STAIRS: ObjectGenerator = {
       key: 'upTag',
       newLine: true,
       label: 'Up tag',
-      title: `A short name written on the way up (up to ${TAG_LENGTH} characters), to match it with its other end on another map; empty for none`,
+      title: `A short name written on the way up (up to ${TAG_LENGTH} characters). Two flights on a map with the same tag lead to each other; empty for none`,
       type: 'text',
       maxLength: TAG_LENGTH,
       showIf: upAndDown,
@@ -450,7 +488,7 @@ export const STAIRS: ObjectGenerator = {
       key: 'downTag',
       newLine: true,
       label: 'Down tag',
-      title: `A short name written on the way down (up to ${TAG_LENGTH} characters), to match it with its other end on another map; empty for none`,
+      title: `A short name written on the way down (up to ${TAG_LENGTH} characters). Two flights on a map with the same tag lead to each other; empty for none`,
       type: 'text',
       maxLength: TAG_LENGTH,
       showIf: upAndDown,
@@ -501,6 +539,7 @@ export const STAIRS: ObjectGenerator = {
       width: plan.width,
       height: plan.height,
       color: objectColor(settings),
+      ...stairsOf(settings),
     });
   },
 

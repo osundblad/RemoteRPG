@@ -36,6 +36,7 @@ import { Ruler } from './pixi/ruler';
 import { MY_TEMPLATE, TemplateContext, TemplateLayer } from './pixi/template-layer';
 import { TemplateTool } from './pixi/template-tool';
 import { SegmentTool } from './pixi/segment-tool';
+import { StairsLayer } from './pixi/stairs-layer';
 import { StrokeLayer } from './pixi/stroke-layer';
 import { TokenLayer } from './pixi/token-layer';
 import { isChainTool, Tool } from './pixi/tools';
@@ -130,6 +131,7 @@ export class PixiBoard {
   private readonly fog = new FogLayer();
   private readonly hatching: HatchingLayer;
   private readonly light = new LightLayer();
+  private readonly stairs: StairsLayer;
   private readonly tokens: TokenLayer;
   private readonly walls: WallLayer;
   private readonly eraser: Eraser;
@@ -166,6 +168,9 @@ export class PixiBoard {
     this.templateLayer.draw();
     this.measures.draw();
     this.app.render();
+    const { x, y, scale } = this.world;
+    const { width, height } = this.app.screen;
+    this.callbacks.viewShown({ x, y, scale: scale.x, width, height });
   });
 
   private constructor(
@@ -202,6 +207,7 @@ export class PixiBoard {
       moved: () => this.turning.updateHandle(),
       lost: () => this.pointer.lostGrip(),
     });
+    this.stairs = new StairsLayer(board);
     this.tokens = new TokenLayer(board, {
       pointerDown: (id, container, e) => this.pointer.onTokenPointerDown(id, container, e),
       pointerOver: (id) => this.pointer.onTokenHover(id),
@@ -269,6 +275,7 @@ export class PixiBoard {
       measures: this.measures,
       templates: this.templateTool,
       templateLayer: this.templateLayer,
+      stairs: this.stairs,
       updateOverhead: () => this.updateOverhead(),
     });
   }
@@ -315,6 +322,11 @@ export class PixiBoard {
   /** Takes back the last corner of the floor under way, or the marked corner of the one edited. Whether there was one. */
   deleteFloorCorner(): boolean {
     return this.floorTool.undoCorner() || this.floorEditor.deleteCorner();
+  }
+
+  /** GM: the + Stairs tool in hand, with where the foot was clicked; null when it is not. */
+  setStairsInHand(inHand: { foot: { x: number; y: number } | null } | null): void {
+    this.stairs.setInHand(inHand);
   }
 
   /** Whether a press is in progress (a stroke, drag, pan or erase), during which the tool must not change. */
@@ -781,6 +793,7 @@ export class PixiBoard {
       this.eraser.draw();
     }
     this.hatching.sync(state);
+    this.stairs.sync();
     this.tokens.sync(state, this.fog.mask, this.turning.id);
     this.updateOverhead();
     // The rotate handle follows the selected token or object to where the state put it.
@@ -881,6 +894,7 @@ export class PixiBoard {
       this.fog.layer,
       this.hatching.layer,
       this.templateLayer.fill,
+      this.stairs.layer,
       this.tokens.layer,
       this.tokens.names,
       this.tokens.landing,
@@ -907,6 +921,7 @@ export class PixiBoard {
       this.boxSelect.layer,
       this.areas.layer,
       this.floorEditor.layer,
+      this.stairs.layer,
       this.pings.layer,
       this.measures.layer,
       this.templateLayer.fill,
@@ -938,6 +953,7 @@ export class PixiBoard {
     this.areas.fitToZoom();
     this.floorEditor.draw();
     this.objects.fitToZoom();
+    this.stairs.sync();
     this.map.drawGrid();
     this.hatching.fitToZoom();
     this.turning.updateHandle();

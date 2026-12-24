@@ -97,12 +97,15 @@ class MapArchive {
     private final ImageService imageService;
     /** The maps' background designs, which travel with them. */
     private final BackgroundDesignService designs;
+    /** The tags that join stairs, at most two objects of a map each. */
+    private final StairsTags tags;
 
     MapArchive(GameMapRepository maps, TokenRepository tokens, WallRepository walls, StrokeRepository strokes,
                NoteRepository notes, MapObjectRepository objects, MapFloorRepository floors,
                StoredImageRepository images, ImageDataRepository imageData,
                FogStateRepository fogStates, TokenCache tokenCache,
-               ImageService imageService, BackgroundDesignService designs) {
+               ImageService imageService, BackgroundDesignService designs, StairsTags tags) {
+        this.tags = tags;
         this.imageService = imageService;
         this.designs = designs;
         this.maps = maps;
@@ -191,7 +194,7 @@ class MapArchive {
                                 o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isRevealed(),
                                 o.getCreatedAt(), o.isBlocksVision(), o.isRound(), o.getColor(), o.getDescription(),
                                 o.getVisionLimit(), o.getOpacity(), o.getOverheadImageId(), o.getId(), o.isLocked(),
-                                o.getLight()))
+                                o.getLight(), o.getStairs().goNowhere() ? null : o.getStairs()))
                         .toList(),
                 map.getBackgroundColor(),
                 map.getDefaultVisionRadius(),
@@ -686,6 +689,7 @@ class MapArchive {
             object.setLight(object.isDarkness() ? null : BoardValidation.objectLight(entry.light()));
             object.setOpacity(entry.opacity() == null ? 1 : BoardValidation.opacity(entry.opacity()));
             object.setCreatedAt(createdAt(entry.createdAt()));
+            object.setStairs(tags.fitting(mapId, object.getId(), StairsTags.checked(entry.stairs())).stairs());
             UUID id = objects.save(object).getId();
             if (entry.id() != null) {
                 ids.put(entry.id(), id);

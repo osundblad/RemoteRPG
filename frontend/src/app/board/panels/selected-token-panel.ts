@@ -39,6 +39,7 @@ import { BoardActions } from '../../pages/board/board-actions';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 import { LightFields } from '../light-fields';
+import { StairsButtons } from '../stairs-buttons';
 import { valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
 import { SegmentedControl } from '../../ui/segmented-control';
@@ -54,10 +55,22 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
  */
 @Component({
   selector: 'app-selected-token-panel',
-  imports: [DescriptionView, ImageColorSelector, Icon, LightFields, SegmentedControl],
+  imports: [
+    DescriptionView,
+    ImageColorSelector,
+    Icon,
+    LightFields,
+    SegmentedControl,
+    StairsButtons,
+  ],
   host: { '(keydown.escape)': 'close($event)' },
   template: `
     @if (token(); as t) {
+      @if (actions.stairsWaysOf(t); as ways) {
+        @if (ways.length) {
+          <app-stairs-buttons [ways]="ways" (taken)="actions.takeStairs(t, $event)" />
+        }
+      }
       @if (!editing()) {
         @if (showDescription()) {
           <fieldset class="view">
@@ -263,8 +276,18 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
                 </label>
               }
               @if (t.visionRadius === 0) {
-                <p class="hint">Vision is inactive while the radius is 0.</p>
-                <button type="button" (click)="actions.setVision(t.id, defaultVision())">
+                <p class="hint">
+                  Vision is inactive while the radius is 0.
+                  @switch (actions.visionPlace(t.id)) {
+                    @case ('PARTY') {
+                      Activating it brings {{ t.label }} to the party.
+                    }
+                    @case ('CORNER') {
+                      Drag {{ t.label }} to the start first, or the players explore the corner.
+                    }
+                  }
+                </p>
+                <button type="button" (click)="actions.activateVision([t.id])">
                   Activate vision ({{ defaultVision() }} squares)
                 </button>
               }

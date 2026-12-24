@@ -65,6 +65,7 @@ import { CombatTracker } from './combat-tracker';
 import { KeptTokenListChoices, NONE_GAINED, NpcFilter } from './token-list-choices';
 import { valueOf } from '../../ui/dom-events';
 import { RetryingPicture } from '../../ui/retrying-picture';
+import { NUMBERED_ORDER } from '../../core/name-order';
 
 let nextListId = 0;
 
@@ -494,12 +495,8 @@ const NPC_FILTER_TEXTS: Readonly<
                         type="button"
                         class="action no-vision"
                         [attr.aria-label]="'Activate vision for ' + t.label"
-                        [title]="
-                          'Vision is inactive. Click to activate it (' +
-                          defaultVision() +
-                          ' squares).'
-                        "
-                        (click)="actions.setVision(t.id, defaultVision())"
+                        [title]="visionTitle(t)"
+                        (click)="actions.activateVision([t.id])"
                       >
                         <app-icon name="vision-off" [size]="14" />
                       </button>
@@ -866,6 +863,19 @@ export class TokenList {
   readonly fogEnabled = input(false);
   /** The vision, in squares, the map gives a PC when its vision is activated. */
   readonly defaultVision = input(DEFAULT_VISION_RADIUS);
+
+  /** What the button that activates a PC's vision does, by where the PC stands. */
+  protected visionTitle(token: Token): string {
+    const range = `(${this.defaultVision()} squares)`;
+    switch (this.actions.visionPlace(token.id)) {
+      case 'PARTY':
+        return `Vision is inactive. Click to bring ${token.label} to the party and activate it ${range}.`;
+      case 'CORNER':
+        return `Vision is inactive. Drag ${token.label} to the start first, or click to activate it here ${range}: the players explore the corner.`;
+      default:
+        return `Vision is inactive. Click to activate it ${range}.`;
+    }
+  }
   /** Whether the map tracks turns: shows the turn bar and who has acted. */
   readonly turnsEnabled = input(false);
   /** The fight on the map, shown in place of the turn bar; null when there is none. */
@@ -1057,7 +1067,7 @@ export class TokenList {
         return !seen.has(key) && !!seen.add(key);
       })
       .map((t) => t.label)
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      .sort(NUMBERED_ORDER.compare);
   });
 
   /** A stat by its name ("Styrka"), as the sheet's roll buttons name it; a skill by its own. */
@@ -1172,7 +1182,7 @@ export class TokenList {
       this.tokens().length > LIST_FILTER_FROM ? this.filter().trim().toLowerCase() : '';
     const shown = this.tokens()
       .filter((t) => !needle || t.label.toLowerCase().includes(needle))
-      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+      .sort((a, b) => NUMBERED_ORDER.compare(a.label, b.label));
     const pcs = shown.filter((t) => t.type === 'PC');
     const npcs = shown.filter((t) => t.type === 'NPC');
     // The GM's filter stays as it was while the GM looks at the board as a player, who has none.

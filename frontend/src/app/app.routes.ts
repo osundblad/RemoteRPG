@@ -3,6 +3,7 @@ import { CanActivateFn, Router, Routes } from '@angular/router';
 import { AuthService } from './core/auth.service';
 import { BoardStore } from './core/board.store';
 import { NEW_PAGE_PER_PARAMS } from './core/new-page-per-params';
+import { loadBoardPage, PRELOAD_BOARD_PAGE } from './pages/board-page.loader';
 import { HomePage } from './pages/home-page';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
 
@@ -10,6 +11,15 @@ const requireLogin: CanActivateFn = async () => {
   const store = inject(BoardStore);
   const router = inject(Router);
   return (await store.restore()) || router.parseUrl('/');
+};
+
+/**
+ * {@link requireLogin} for the board: its page is asked for at once, so that its scripts are fetched while the server
+ * is asked whose tab this is (a reload of the board), not after it has answered.
+ */
+export const requireLoginForBoard: CanActivateFn = (route, state) => {
+  inject(PRELOAD_BOARD_PAGE)();
+  return requireLogin(route, state);
 };
 
 /**
@@ -90,8 +100,8 @@ export const routes: Routes = [
   { path: 'join/:code', component: HomePage },
   {
     path: 'board',
-    loadComponent: () => import('./pages/board-page').then((m) => m.BoardPage),
-    canActivate: [requireLogin],
+    loadComponent: loadBoardPage,
+    canActivate: [requireLoginForBoard],
   },
   {
     path: 'admin',

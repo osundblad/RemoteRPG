@@ -96,6 +96,18 @@ export interface BoardCallbacks {
   /** GM, with the wall select tool: a box selected these walls; with {@code add} (Ctrl/Cmd held), along with those. */
   selectWalls(ids: string[], add: boolean): void;
 
+  /** A token was let go of, dragged or just clicked, its place sent with {@link moveToken}. */
+  releaseToken(id: string): void;
+
+  /** The pointer came onto stairs that work, with Move in hand, or left them (null). */
+  hoverStairs(objectId: string | null): void;
+
+  /** GM, with the + Stairs tool: clicked the foot or the top of new stairs, in board pixels. */
+  placeStairs(x: number, y: number): void;
+
+  /** The board was drawn: how the view shows it, for what the page lays over a spot of it. */
+  viewShown(view: ShownView): void;
+
   /** An object was pressed (selected), or the selected one disappeared (null). */
   selectObject(id: string | null): void;
 
@@ -219,6 +231,15 @@ export interface BoardCallbacks {
 
   /** GM: takes away another's area template on a map; {@code shown} when the players saw it. */
   clearTemplate(mapId: string, participantId: string, shown: boolean): void;
+}
+
+/** How the board is shown: the zoom, where its origin is on the canvas, and how large that is, in canvas pixels. */
+export interface ShownView {
+  scale: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /** A measure with the ruler, from one point to another, in board pixels. */

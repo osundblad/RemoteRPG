@@ -4,7 +4,7 @@ import { ObjectCommands } from '../core/commands/object-commands';
 import { broughtParts, CreatureBodies, NOTHING_BROUGHT } from '../core/creature-bodies';
 import { TokenCommands } from '../core/commands/token-commands';
 import { displayTableName, MadeKind } from '../core/generator';
-import { AddObjectCommand, AddTokenCommand, MapState } from '../core/models';
+import { AddObjectCommand, AddTokenCommand, MapState, TokenType } from '../core/models';
 import { objectFromYaml } from '../core/object-yaml';
 import { numberNames } from '../core/number-names';
 import { expandRange, isRange } from '../core/range-names';
@@ -13,14 +13,8 @@ import { sheetFromYaml } from '../core/sheet-yaml';
 import { Spot } from './free-spots';
 import { objectRect } from './object-footprint';
 import { RecordAdding } from './undo-history';
-import {
-  areaSpots,
-  PlacementKind,
-  placementAreas,
-  tokenKind,
-  tokenFootprint,
-  tokenRect,
-} from './placement-areas';
+import { Arrival, arrivals, Standing } from './pc-arrival';
+import { areaSpots, placementAreas } from './placement-areas';
 
 /** The longest name of a PC, NPC or object. */
 const MAX_NAME = 50;
@@ -38,8 +32,11 @@ export interface AddedToMap {
   /** The names of all that was added. */
   names: string[];
   counts: Record<MadeKind, number>;
-  /** Where they went, by placement area. */
-  placed: { kind: PlacementKind; names: string[]; spots: Spot[] }[];
+  /** Where they went: the PCs, the NPCs (each in their area, or a PC beside the party) and the objects. */
+  placed: (
+    | { kind: 'token'; type: TokenType; names: string[]; spots: Arrival[] }
+    | { kind: 'object'; names: string[]; spots: Spot[] }
+  )[];
   /** What was left out: per text (counted from 0), why it was not added or the entries of it that were not used. */
   problems: AddProblem[];
   /**
@@ -148,27 +145,25 @@ export class AddToMap {
 
     this.nameAll(map, tokens, objects);
     const next = tokens.length || objects.length ? record?.(map.id) : undefined;
-    const areas = placementAreas(map);
-    const occupied = map.tokens.map(tokenRect);
+    const standing: Standing[] = [...map.tokens];
     for (const type of ['PC', 'NPC'] as const) {
       const ofType = tokens.filter((t) => t.type === type);
-      const spots = areaSpots(
-        areas[tokenKind(type)],
-        map,
-        ofType.map((t) => tokenFootprint(t.size ?? 1)),
-        occupied,
-      );
+      const spots = arrivals(map, type, ofType, standing);
       // the areas may overlap
-      occupied.push(...spots.map((spot, i) => tokenRect({ ...spot, size: ofType[i].size ?? 1 })));
+      standing.push(...spots.map(({ x, y }, i) => ({ x, y, size: ofType[i].size ?? 1 })));
       ofType.forEach(({ asGiven: _, ...token }, i) =>
-        this.tokenCommands.addToken({ ...token, ...spots[i] }, map.id, next?.('token')),
+        this.tokenCommands.addToken(
+          { ...token, x: spots[i].x, y: spots[i].y },
+          map.id,
+          next?.('token'),
+        ),
       );
       added.counts[type] = ofType.length;
       const names = ofType.map((t) => t.label);
       added.names.push(...names);
-      added.placed.push({ kind: tokenKind(type), names, spots });
+      added.placed.push({ kind: 'token', type, names, spots });
     }
-    const spots = areaSpots(areas.object, map, objects, map.objects.map(objectRect));
+    const spots = areaSpots(placementAreas(map).object, map, objects, map.objects.map(objectRect));
     objects.forEach(({ asGiven: _, ...object }, i) =>
       this.objectCommands.addObject({ ...object, ...spots[i] }, map.id, next?.('object')),
     );

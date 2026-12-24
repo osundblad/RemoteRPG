@@ -189,6 +189,11 @@ final class UnitOfWork implements TransactionSynchronization {
         return campaign;
     }
 
+    /** How many things the unit holds a copy of: each is compared with its row as the unit commits. */
+    int copies() {
+        return tracked.values().stream().mapToInt(Map::size).sum();
+    }
+
     private <E> UUID campaignOf(Kind<E> kind, E entity) {
         UUID scope = kind.scopeOf().apply(entity);
         if (scope == null) {

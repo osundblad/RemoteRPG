@@ -16,6 +16,7 @@ import { BoardObjects } from './board-objects';
 import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
+import { BoardStairs, StairsInHand } from './board-stairs';
 import { BoardView } from './board-view';
 import { BoardGrid } from './board-grid';
 import { GridLineUp } from './grid-line-up';
@@ -28,6 +29,8 @@ describe('BoardActions', () => {
       imageUrl: vi.fn((id: string, size?: number) => `/images/${id}?size=${size}`),
       listTokenImages: vi.fn(async () => []),
       setVision: vi.fn(),
+      setAway: vi.fn(),
+      updateSettings: vi.fn(),
       setTokenLight: vi.fn(),
       setScale: vi.fn(),
       setTokenSnap: vi.fn(),
@@ -48,6 +51,14 @@ describe('BoardActions', () => {
     const selection = { selectToken: vi.fn(), selectObject: vi.fn() };
     const grid = { shape: signal('SQUARES'), setShape: vi.fn() };
     const lineUp = { state: signal(null), start: vi.fn(), cancel: vi.fn(), finish: vi.fn() };
+    const stairs = {
+      inHand: signal<StairsInHand | null>(null),
+      nextTag: signal('A'),
+      waysOfToken: vi.fn(() => []),
+      take: vi.fn(),
+      setInHand: vi.fn(),
+      setNextTag: vi.fn(),
+    };
     const view = {
       centerOn: vi.fn(),
       contentBounds: vi.fn(() => ({ left: 1, top: 2, right: 3, bottom: 4 })),
@@ -67,6 +78,7 @@ describe('BoardActions', () => {
         { provide: BoardView, useValue: view },
         { provide: BoardGrid, useValue: grid },
         { provide: GridLineUp, useValue: lineUp },
+        { provide: BoardStairs, useValue: stairs },
       ],
     });
     return {
@@ -77,8 +89,28 @@ describe('BoardActions', () => {
       view,
       grid,
       lineUp,
+      stairs,
     };
   }
+
+  it("passes stairs on to the page's stairs", () => {
+    const { actions, stairs } = setup();
+    const pip = { id: 'pip' } as Token;
+    const up = { objectId: 'foot', way: 'UP' as const, works: true, tag: 'A' };
+
+    expect(actions.stairsWaysOf(pip)).toEqual([]);
+    actions.takeStairs(pip, up);
+    actions.takeStairsInHand(true);
+    actions.setNextStairsTag('B');
+    stairs.inHand.set({ foot: null });
+
+    expect(stairs.waysOfToken).toHaveBeenCalledWith(pip);
+    expect(stairs.take).toHaveBeenCalledExactlyOnceWith(pip, up);
+    expect(stairs.setInHand).toHaveBeenCalledExactlyOnceWith(true);
+    expect(stairs.setNextTag).toHaveBeenCalledExactlyOnceWith('B');
+    expect(actions.stairsInHand()).toEqual({ foot: null });
+    expect(actions.nextStairsTag()).toBe('A');
+  });
 
   it("passes the panels' changes on to the store or the page's commands", () => {
     const { actions, store, commands } = setup();
@@ -96,6 +128,31 @@ describe('BoardActions', () => {
     expect(commands.lightObjects).toHaveBeenCalledWith([], true);
     expect(commands.removeToken).toHaveBeenCalledWith('pip');
     expect(commands.uploadMap).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes away pausing the players, and comes back with or without letting them move', () => {
+    const { actions, store } = setup();
+    actions.goAwayPausing();
+    expect(store.updateSettings).toHaveBeenLastCalledWith({ playersFrozen: true });
+    expect(store.setAway).toHaveBeenLastCalledWith(true);
+    expect(actions.takeBackKnowingly()).toBe(false);
+
+    store.updateSettings.mockClear();
+    actions.comeBack(false);
+    expect(store.updateSettings).not.toHaveBeenCalled();
+    expect(store.setAway).toHaveBeenLastCalledWith(false);
+    expect([actions.takeBackKnowingly(), actions.takeBackKnowingly()]).toEqual([true, false]);
+
+    actions.comeBack(true);
+    expect(store.updateSettings).toHaveBeenLastCalledWith({ playersFrozen: false });
+  });
+
+  it('remembers once that the player rules were changed here, and no other setting', () => {
+    const { actions } = setup();
+    actions.updateSettings({ doorThickness: 12 });
+    expect(actions.takeChangedRules()).toBe(false);
+    actions.updateSettings({ playersDraw: false });
+    expect([actions.takeChangedRules(), actions.takeChangedRules()]).toEqual([true, false]);
   });
 
   it("gives the shown map's square, its own or the campaign's, and sets the map's own", () => {

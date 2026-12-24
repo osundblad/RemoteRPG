@@ -23,4 +23,5 @@ show them all: click the first row, Shift+click the last, and press the eye on o
 ## More in the help
 
 - [The Objects panel](../USAGE.md#the-objects-panel): several at once, pictures over the tokens, and more
+- [Stairs](../USAGE.md#stairs): two objects that PCs and NPCs go between, such as the floors of a tower
 - [Image library](../USAGE.md#image-library)

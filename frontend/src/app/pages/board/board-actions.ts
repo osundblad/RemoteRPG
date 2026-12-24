@@ -2,8 +2,10 @@ import { computed, inject, Injectable, Signal, signal } from '@angular/core';
 import type { BoardBox } from '../../board/rect';
 import { LeftOff, leftOff } from '../../board/pixi/off-board';
 import { StackPlace } from '../../board/object-menu';
+import { WayChoice } from '../../board/stairs-ways';
 import { Adding, MadeText } from '../../board/add-to-map';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
+import { visionPlace } from '../../board/pc-arrival';
 import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
 import { CampaignCommands } from '../../core/commands/campaign-commands';
@@ -46,11 +48,20 @@ import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
+import { BoardStairs, StairsInHand } from './board-stairs';
 import { lazyBoardView } from './board-view';
 import { ElevationRange, elevationRangeOf } from '../../board/elevation';
 import { squareOf } from '../../board/distances';
 import { tokenSnapOf } from '../../board/geometry';
 import { sameJson } from '../../core/same-json';
+
+/** The settings that say what the players may do, which everybody is told of when they change. */
+const PLAYER_RULES: readonly (keyof SessionSettings)[] = [
+  'playersMoveAnyPc',
+  'playersAddTokens',
+  'playersDraw',
+  'playersFrozen',
+];
 
 /**
  * What the board's panels do: everything they change on the board and ask of the page, and the images they show and
@@ -77,7 +88,12 @@ export class BoardActions {
   private readonly lineUp = inject(GridLineUp);
   private readonly mapFiles = inject(BoardMapFiles);
   private readonly selection = inject(BoardSelection);
+  private readonly stairs = inject(BoardStairs);
   private readonly view = lazyBoardView();
+
+  /** Whether the player rules were changed here, and whether the viewer said they are back: see the takers below. */
+  private changedRules = false;
+  private backKnowingly = false;
 
   // The images and the board's view.
 
@@ -127,7 +143,15 @@ export class BoardActions {
   }
 
   updateSettings(change: Partial<SessionSettings>): void {
+    this.changedRules ||= PLAYER_RULES.some((rule) => rule in change);
     this.campaignCommands.updateSettings(change);
+  }
+
+  /** Whether the player rules were changed here since this was last asked, rather than by another GM. */
+  takeChangedRules(): boolean {
+    const changed = this.changedRules;
+    this.changedRules = false;
+    return changed;
   }
 
   // At the table: hands, away, and the safety card.
@@ -145,6 +169,28 @@ export class BoardActions {
   /** Says the viewer is away for a moment, or back. */
   setAway(away: boolean): void {
     this.tableCommands.setAway(away);
+  }
+
+  /** GM: pauses the players' moves, for as long as it takes, and says the GM is away. */
+  goAwayPausing(): void {
+    this.updateSettings({ playersFrozen: true });
+    this.setAway(true);
+  }
+
+  /** Says the GM is back while the moves are paused, knowing so: with or without letting the players move again. */
+  comeBack(letPlayersMove: boolean): void {
+    this.backKnowingly = true;
+    if (letPlayersMove) {
+      this.updateSettings({ playersFrozen: false });
+    }
+    this.setAway(false);
+  }
+
+  /** Whether the viewer has come back by {@link comeBack} since this was last asked. */
+  takeBackKnowingly(): boolean {
+    const knowingly = this.backKnowingly;
+    this.backKnowingly = false;
+    return knowingly;
   }
 
   /** Plays the safety card; it shows here when the server sends it to everybody. */
@@ -358,9 +404,17 @@ export class BoardActions {
     this.turnCommands.setStateTurnsGmOnly(turnsGmOnly);
   }
 
-  /** GM: gives these PCs the shown map's default vision (the Map section's Activate all). */
+  /**
+   * GM: gives these PCs the shown map's default vision (Activate all, and a PC's own button), bringing those still in
+   * the corner to the party first.
+   */
   activateVision(tokenIds: readonly string[]): void {
     this.tokens.activateVision(tokenIds);
+  }
+
+  /** What turning on this PC's vision means where it stands on the shown map (see {@link visionPlace}). */
+  visionPlace(tokenId: string): 'PARTY' | 'CORNER' | null {
+    return visionPlace(this.store.activeMap(), tokenId);
   }
 
   /** Forgets what the players have explored on the shown map (the panel asks first). */
@@ -470,6 +524,33 @@ export class BoardActions {
   /** GM only: corrects the turn counter, leaving who has acted alone. */
   setTurn(turn: number): void {
     this.turnCommands.setTurn(turn);
+  }
+
+  // Stairs.
+
+  /** The ways a PC or NPC of the shown map may take from the stairs it stands on; none when it stands on none. */
+  stairsWaysOf(token: Token): readonly WayChoice[] {
+    return this.stairs.waysOfToken(token);
+  }
+
+  /** Takes a PC or NPC up or down the stairs it stands on. */
+  takeStairs(token: Token, choice: WayChoice): void {
+    this.stairs.take(token, choice);
+  }
+
+  /** GM only: the + Stairs tool, which joins two places of the map; null while it is not in hand. */
+  readonly stairsInHand: Signal<StairsInHand | null> = this.stairs.inHand.asReadonly();
+  /** GM only: the tag the next stairs made with it get. */
+  readonly nextStairsTag: Signal<string> = this.stairs.nextTag;
+
+  /** GM only: takes the + Stairs tool in hand, or puts it away. */
+  takeStairsInHand(on: boolean): void {
+    this.stairs.setInHand(on);
+  }
+
+  /** GM only: the tag for the next stairs; empty for the next free letter. */
+  setNextStairsTag(tag: string): void {
+    this.stairs.setNextTag(tag);
   }
 
   // Objects.

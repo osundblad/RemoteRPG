@@ -70,6 +70,7 @@ export function setupBoardCommands() {
     ...boardErrors(),
     uploadImage: vi.fn(() => new Promise<string>((resolve) => (uploaded = resolve))),
     addToken: vi.fn(),
+    setVision: vi.fn(),
     addObject: vi.fn(),
     copyTokens: vi.fn(),
     setPlacementAreas: vi.fn(),
@@ -122,6 +123,7 @@ export function setupBoardCommands() {
     erase: vi.fn((send: (undoId: string) => void) => send('u1')),
     rememberAdded: vi.fn(),
     /** Starts a step for what is added: each command to add a PC/NPC or object gets "r-token" or "r-object". */
+    joinParty: vi.fn(),
     adding: vi.fn(() => (of: string) => `r-${of}`),
     added: vi.fn(),
     /** Adds the door at once, as the real one does. */

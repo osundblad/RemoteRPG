@@ -4,6 +4,7 @@ import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.Rows.TokenRow;
 
 import java.util.Comparator;
 import java.util.List;
@@ -28,9 +29,9 @@ public class TokenRepository extends MapPlayRepository<Token> {
         return onMap(mapId, MADE);
     }
 
+    /** How many of the map's tokens are this participant's (null: nobody's), as the transaction under way sees it. */
     public long countByMapIdAndOwnerParticipantId(UUID mapId, UUID ownerParticipantId) {
-        return allOnMap(mapId).stream().filter(t -> Objects.equals(t.getOwnerParticipantId(), ownerParticipantId))
-                .count();
+        return countOnMap(mapId, TokenRow.class, t -> Objects.equals(t.ownerParticipantId(), ownerParticipantId));
     }
 
     public List<Token> findByOwnerParticipantId(UUID ownerParticipantId) {

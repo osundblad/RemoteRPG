@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { placedPoints, recordingContext } from '../../testing/recording-context';
-import { channels, PX_PER_SQUARE, randomSetting, Settings } from './object-generator';
+import type { StairsWay } from '../core/models';
+import { channels, ObjectWall, PX_PER_SQUARE, randomSetting, Settings } from './object-generator';
 import { GENERATORS } from './objects-archive';
 import { ROCK_TYPES } from './rock-types';
+import type { Point } from './shapes';
 import {
   arrowColors,
   arrowOutline,
@@ -62,6 +64,98 @@ describe('the Stairs generator', () => {
   it('has a tab of its own after Buildings', () => {
     const ids = GENERATORS.map((g) => g.id);
     expect(ids.indexOf('stairs')).toBe(ids.indexOf('building') + 1);
+  });
+
+  it('leads by its tags as the way it goes, and nowhere without one', () => {
+    const stairs = (settings: Settings) => STAIRS.spec({ ...STAIRS.defaults, ...settings }).stairs;
+
+    expect(STAIRS.spec(STAIRS.defaults)).not.toHaveProperty('stairs');
+    expect(stairs({ going: 'up', tag: ' A ' })).toEqual({ up: { tag: 'A' } });
+    expect(stairs({ going: 'down', tag: 'A', upTag: 'B' })).toEqual({ down: { tag: 'A' } });
+    const middle = { shape: 'spiral', going: 'upDown' };
+    expect(stairs({ ...middle, upTag: 'B', downTag: 'A' })).toMatchObject({
+      up: { tag: 'B' },
+      down: { tag: 'A' },
+    });
+    // An object cannot lead to itself.
+    expect(stairs({ ...middle, upTag: 'B', downTag: 'b' })).not.toHaveProperty('down');
+  });
+
+  /** Whether the straight way from a to b crosses none of the walls (both in squares from the object's middle). */
+  const isClear = (a: Point, b: Point, walls: ObjectWall[]) => {
+    const side = (p: Point, q: Point, r: Point) =>
+      (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    return walls.every((w) => {
+      const [c, d] = [
+        { x: w.x1, y: w.y1 },
+        { x: w.x2, y: w.y2 },
+      ];
+      return side(a, b, c) * side(a, b, d) > 0 || side(c, d, a) * side(c, d, b) > 0;
+    });
+  };
+
+  it.each(
+    (
+      [
+        { shape: 'quarter', length: 2, width: 1 },
+        { shape: 'quarter', length: 3, width: 2 },
+        { shape: 'lTurn', length: 3, width: 1, second: 2 },
+        { shape: 'lTurn', length: 3, width: 1, second: 1 },
+        { shape: 'spiral', diameter: 3, pillar: 0.5, openFrom: 90, openTo: 180 },
+      ] as Settings[]
+    ).flatMap((turn) => ['right', 'left'].map((hand): Settings => ({ ...turn, hand }))),
+  )('keeps where a turning flight is walked, inside its walls: %o', (turn) => {
+    const settings = of({ ...turn, walls: true, tag: 'A' });
+    const plan = planOf(settings);
+    const way = STAIRS.spec(settings).stairs!.down!;
+    const spot = { x: (way.x ?? 0) * plan.width, y: (way.y ?? 0) * plan.height };
+    const walls = STAIRS.walls!(settings, 1);
+    const path = plan.path.map((p) => ({ x: p.x - plan.width / 2, y: p.y - plan.height / 2 }));
+
+    // It is on the line walked, which crosses none of the walls from where the flight starts to where it ends.
+    const nearest = Math.min(...path.slice(1).map((p, i) => fromLine(spot, path[i], p)));
+    expect(nearest).toBeLessThan(0.01);
+    path.slice(1).forEach((p, i) => expect(isClear(path[i], p, walls)).toBe(true));
+  });
+
+  /** How far a point is from the line between two others. */
+  const fromLine = (p: Point, a: Point, b: Point) => {
+    const [x, y] = [b.x - a.x, b.y - a.y];
+    const length = x * x + y * y;
+    const u = length && Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y) / length));
+    return Math.hypot(p.x - a.x - u * x, p.y - a.y - u * y);
+  };
+
+  it('keeps no spot for a flight walked over its middle, and one each for a spiral going both ways', () => {
+    expect(STAIRS.spec(of({ tag: 'A' })).stairs).toEqual({ down: { tag: 'A' } });
+    expect(STAIRS.spec(of({ shape: 'spiral', tag: 'A' })).stairs).toEqual({ down: { tag: 'A' } });
+    // With walls it always says which side of them it is on.
+    expect(STAIRS.spec(of({ tag: 'A', walls: true })).stairs).toEqual({
+      down: { tag: 'A', x: 0, y: 0 },
+    });
+
+    const settings = of({
+      shape: 'spiral',
+      going: 'upDown',
+      walls: true,
+      upTag: 'B',
+      downTag: 'A',
+    });
+    const { up, down } = STAIRS.spec(settings).stairs!;
+    const plan = planOf(settings);
+    const at = (way: StairsWay) => ({ x: way.x! * plan.width, y: way.y! * plan.height });
+    const parting = STAIRS.walls!(settings, 1).slice(-1);
+    // Walked from the start the way up comes before the wall across the flight, and the way down after it.
+    const path = plan.path.map((p) => ({ x: p.x - plan.width / 2, y: p.y - plan.height / 2 }));
+    const nearest = (to: Point) =>
+      path.reduce(
+        (best, p, i) => (fromLine(p, to, to) < fromLine(path[best], to, to) ? i : best),
+        0,
+      );
+    const crossed = path.findIndex((p, i) => i > 0 && !isClear(path[i - 1], p, parting));
+
+    expect(nearest(at(up!))).toBeLessThan(crossed - 1);
+    expect(nearest(at(down!))).toBeGreaterThan(crossed);
   });
 
   it('starts as a stone flight two squares long and one wide, going down, its length up the picture', () => {

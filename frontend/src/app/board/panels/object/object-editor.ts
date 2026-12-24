@@ -17,6 +17,7 @@ import { ImageColorSelector } from '../../image-color-selector';
 import { LightFields } from '../../light-fields';
 import { ImageSelector } from '../../image-selector';
 import { ObjectShapeFields } from './object-shape-fields';
+import { ObjectStairsFields } from './object-stairs-fields';
 import { checkedOf, valueOf } from '../../../ui/dom-events';
 import { CARD_CORNER_STYLES, closeOnEscape } from '../card-corner-styles';
 import { ROTATE_SNAP_DEGREES } from '../../pixi/turn-angle';
@@ -42,12 +43,12 @@ export interface ObjectPictureFile {
 /**
  * The GM's editor of an object on the map: name, description, picture or color, the picture over the tokens, shape and size, rotation, opacity,
  * whether players may move and turn it, whether it is locked in place, whether they can see it, and whether it blocks the PCs' view or is darkness
- * they see only a few squares into, or gives light. Each field changes the object when it is left (a picture once chosen); Done, on the
+ * they see only a few squares into, or gives light, and its tags as stairs. Each field changes the object when it is left (a picture once chosen); Done, on the
  * top right of the card, or Escape closes the editor. It takes the focus, on the name, when it opens.
  */
 @Component({
   selector: 'app-object-editor',
-  imports: [ImageColorSelector, ImageSelector, LightFields, ObjectShapeFields],
+  imports: [ImageColorSelector, ImageSelector, LightFields, ObjectShapeFields, ObjectStairsFields],
   host: { '(keydown.escape)': 'close($event)' },
   template: `
     @let o = object();
@@ -135,13 +136,17 @@ export interface ObjectPictureFile {
           (change)="onOpacity(o, $event)"
         />
       </label>
-      <label class="field check">
+      <label
+        class="field check"
+        [title]="o.stairs ? 'Players never move stairs: this counts once the tags are gone' : ''"
+      >
         <input
           type="checkbox"
           [checked]="o.playersCanMove"
+          [disabled]="!!o.stairs"
           (change)="actions.updateObject(command(o, { playersCanMove: checkedOf($event) }))"
         />
-        Players can move and turn it
+        Players can move and turn it{{ o.stairs ? ' (not while it is stairs)' : '' }}
       </label>
       <label class="field check">
         <input
@@ -208,6 +213,12 @@ export interface ObjectPictureFile {
           (lightChange)="actions.updateObject(command(o, { light: $event }))"
         />
       }
+      <app-object-stairs-fields
+        [object]="o"
+        [objects]="objects()"
+        (stairsChange)="actions.updateObject(command(o, { stairs: $event }))"
+        (shown)="actions.centerObject($event)"
+      />
     </fieldset>
   `,
   styles: `
@@ -220,6 +231,8 @@ export interface ObjectPictureFile {
 })
 export class ObjectEditor {
   readonly object = input.required<MapObject>();
+  /** Every object of the map, for where its stairs lead. */
+  readonly objects = input<readonly MapObject[]>([]);
   /** Done, or Escape in the editor: back to the formatted description. */
   readonly done = output<void>();
 

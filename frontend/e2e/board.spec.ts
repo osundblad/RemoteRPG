@@ -2541,3 +2541,160 @@ test("walls stop the tokens players drag across them, not the GM's; Escape puts 
   await gmContext.close();
   await playerContext.close();
 });
+
+test('new PCs join the party without the corner being explored, and the GM away pauses the players', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  const player = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Party campaign');
+  await expectConnected(gm);
+  const joinCode = await joinCodeOf(gm);
+  await player.goto(`/#/join/${joinCode}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  await dismissGettingStarted(gm);
+
+  const tokenOf = async (label: string) =>
+    (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === label);
+  /** Whether the players have ever seen the square at the board's top left, where PCs wait for the party. */
+  const cornerExplored = async () => {
+    const { fog } = await boardOf(player);
+    const cell = Math.floor(35 / fog.cellSize) * (fog.cols + 1);
+    return ((Buffer.from(fog.explored, 'base64')[cell >> 3] ?? 0) & (1 << (cell & 7))) !== 0;
+  };
+  const addPc = async (name: string) => {
+    await gm.getByLabel('Name', { exact: true }).fill(name);
+    await gm.getByRole('button', { name: 'Add to board' }).click();
+    await expect.poll(async () => await tokenOf(name)).toBeTruthy();
+  };
+
+  // Two PCs wait in the corner; the fog follows by itself.
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await addPc('Ari');
+  await addPc('Bo');
+  await show(gm, 'Map');
+  await gm.getByRole('checkbox', { name: 'Fog of war', exact: true }).check();
+  await gm.getByRole('button', { name: 'Unfold Fog of war' }).click();
+  await gm.getByRole('checkbox', { name: 'Auto Update FoW' }).check();
+  // PCs explore what they pass too, but being brought to the party is no walk.
+  await expect(gm.getByRole('checkbox', { name: 'Explore along the way' })).toBeChecked();
+  const fogBox = gm.getByRole('group', { name: 'Fog of war' });
+  await expect(fogBox.getByRole('status')).toContainText('Drag them to where they start first');
+  await expect(fogBox.getByRole('button', { name: 'Activate here (6 squares)' })).toBeVisible();
+
+  // The GM drags Ari to the start, far from the corner, and turns the vision on.
+  const ari = await tokenOf('Ari');
+  const near = await viewAround(gm, 'Ari');
+  await drag(gm, near(ari.x, ari.y), near(ari.x + 1050, ari.y + 700));
+  await expect.poll(async () => (await tokenOf('Ari')).x).toBeGreaterThan(ari.x + 900);
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'Activate vision for Ari' }).click();
+  await expect.poll(async () => (await tokenOf('Ari')).visionRadius).toBe(6);
+  await expect.poll(async () => (await boardOf(gm)).fog.visible).toMatch(/[^A=]/);
+
+  // Bo, still in the corner, is brought along before seeing anything; Undo puts Bo back, blind.
+  const farFrom = async (name: string) => {
+    const [a, b] = [await tokenOf('Ari'), await tokenOf(name)];
+    return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 70;
+  };
+  const card = (text: string) => gm.locator('app-notice-card').filter({ hasText: text });
+  await gm.getByRole('button', { name: 'Activate vision for Bo' }).click();
+  await expect.poll(async () => (await tokenOf('Bo')).visionRadius).toBe(6);
+  expect(await farFrom('Bo')).toBeLessThanOrEqual(3);
+  await card('Bo joined the party.').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => await farFrom('Bo')).toBeGreaterThan(3);
+  expect((await tokenOf('Bo')).visionRadius).toBe(0);
+
+  // A new PC arrives beside Ari at once.
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await addPc('Cy');
+  expect(await farFrom('Cy')).toBeLessThanOrEqual(3);
+  await gm.waitForTimeout(500); // the fog follows a moment after a change
+  expect(await cornerExplored()).toBe(false);
+
+  // The GM goes away for a moment, with the players paused, and comes back letting them move.
+  await gm.getByRole('button', { name: /^Gwen/ }).click();
+  await gm.getByRole('menuitem', { name: 'Away, and pause the players' }).click();
+  await expect(
+    player
+      .locator('app-notice-card')
+      .filter({ hasText: "The GM is away for a moment and paused the players' moves." }),
+  ).toBeVisible();
+  expect((await boardOf(player)).settings.playersFrozen).toBe(true);
+  await gm.getByRole('button', { name: /^Gwen/ }).click();
+  await gm.getByRole('menuitem', { name: "I'm back, let the players move" }).click();
+  await expect.poll(async () => (await boardOf(player)).settings.playersFrozen).toBe(false);
+  await expect(card('still paused')).toHaveCount(0);
+});
+
+test('a player goes up the stairs the GM joined on the map, and takes it back with Undo', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Tower');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  const code = await joinCodeOf(gm);
+  await gm.keyboard.press('Escape');
+  await pcMoves(gm, 'All PCs');
+  await gm.keyboard.press('Escape');
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('Alice');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(1);
+  const pc = (await boardOf(gm)).tokens[0];
+  // The middles of two squares, three and nine to the right of the PC's.
+  const square = (v: number) => Math.floor(v / 70) * 70 + 35;
+  const foot = { x: square(pc.x) + 210, y: square(pc.y) };
+  const top = { x: square(pc.x) + 630, y: square(pc.y) };
+
+  // The GM clicks the foot and the top on the bare map, and shows both to the players.
+  const onGm = await viewAround(gm, 'Alice');
+  await show(gm, 'Objects');
+  await gm.getByRole('button', { name: '+ Stairs' }).click();
+  await expect(gm.getByText('Click the foot of the stairs, then the top.')).toBeVisible();
+  await gm.waitForTimeout(300); // the board takes the tool a frame after the panel says so
+  const footOnGm = onGm(foot.x, foot.y);
+  await gm.mouse.click(footOnGm.x, footOnGm.y);
+  await expect(gm.getByText('Now click the top.')).toBeVisible();
+  const topOnGm = onGm(top.x, top.y);
+  await gm.mouse.click(topOnGm.x, topOnGm.y);
+  await gm.locator('app-notice-card').getByRole('button', { name: 'Show both' }).click();
+  await expect
+    .poll(
+      async () =>
+        (await snapshotOf(gm)).maps[0].objects.filter((o: { revealed: boolean }) => o.revealed)
+          .length,
+    )
+    .toBe(2);
+  await gm.keyboard.press('Escape');
+
+  // The player drops the PC on the foot: Go up shows beside it, and takes it to the top.
+  const player = await (await browser.newContext()).newPage();
+  await player.goto(`/#/join/${code}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  const onPlayer = await viewAround(player, 'Alice');
+  await drag(player, onPlayer(pc.x, pc.y), onPlayer(foot.x, foot.y));
+  const goUp = player.locator('app-stairs-popover').getByRole('button', { name: 'Go up' });
+  await expect(goUp).toBeVisible();
+  // The player is told which way the stairs go, never their tag.
+  const told = (await snapshotOf(player)).maps[0].objects.map((o: { stairs: unknown }) => o.stairs);
+  expect(JSON.stringify(told)).not.toContain('tag":"');
+  await goUp.click();
+  const at = async () => {
+    const { x, y } = (await boardOf(gm)).tokens[0];
+    return { x, y };
+  };
+  await expect.poll(at).toEqual(top);
+  await expect(goUp).toHaveCount(0);
+  await expect(gm.locator('app-notice-card').getByText('Alice went up the stairs')).toBeVisible();
+
+  await player.locator('app-notice-card').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(at).toEqual(foot);
+});

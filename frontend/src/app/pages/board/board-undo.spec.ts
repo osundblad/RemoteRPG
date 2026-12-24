@@ -22,6 +22,7 @@ describe('BoardUndo', () => {
       board: computed(() => ({ maps: [map()] })),
       restoreDeleted: vi.fn(),
       moveToken: vi.fn(),
+      setVision: vi.fn(),
       setTokenElevation: vi.fn(),
       moveObject: vi.fn(),
       eraseStroke: vi.fn(),
@@ -606,6 +607,19 @@ describe('BoardUndo', () => {
       expect(TestBed.inject(NoticeService).notices()).toHaveLength(1);
     });
 
+    it('leaves telling of something done to the page, which Ctrl+Z still undoes', () => {
+      const { undo, store } = setup();
+      const send = vi.fn();
+      undo.done('u1', 'Stairs A made', send, 'm1');
+      expect(TestBed.inject(NoticeService).notices()).toEqual([]);
+
+      expect(undo.undoLast()).toBe(true);
+      expect(store.restoreDeleted).toHaveBeenLastCalledWith('u1');
+      expect(redoOffer()?.text).toBe('Undone: Stairs A made');
+      redoFromNotice();
+      expect(send).toHaveBeenCalledOnce();
+    });
+
     it('tells nothing of erasing undone, nor offers Redo for what cannot be deleted again', () => {
       const { undo } = setup();
       undo.erase(() => undefined);
@@ -799,6 +813,73 @@ describe('BoardUndo', () => {
       map.update((m) => ({ ...m, id: 'm2', notes: [] }) as unknown as MapState);
       expect(undo.undoLast()).toBe(true);
       expect(store.removeToken).toHaveBeenCalledWith('pip', expect.any(String));
+    });
+  });
+
+  describe('of PCs brought to the party', () => {
+    const corner = { x: 35, y: 35 };
+    const party = { x: 735, y: 735 };
+    function joining(...names: string[]) {
+      const view = setup();
+      const sent: unknown[][] = [];
+      const place = (id: string, x: number, y: number) =>
+        view.map.update((m) => ({
+          ...m,
+          tokens: m.tokens.map((t) => (t.id === id ? { ...t, x, y } : t)),
+        }));
+      view.map.update((m) => ({
+        ...m,
+        tokens: names.map((n) => ({ id: n, label: n, ...corner, rotation: 90 }) as Token),
+      }));
+      view.store.moveToken.mockImplementation((id, x, y, _rotation, _done, _mapId, _way, how) => {
+        expect(how).toEqual({ placed: true }); // nothing is explored on the way
+        sent.push(['move', id, x, y]);
+        place(id, x, y);
+      });
+      view.store.setVision.mockImplementation((id, radius) => sent.push(['vision', id, radius]));
+      view.undo.joinParty({
+        kind: 'join',
+        mapId: 'm1',
+        joined: names.map((n) => ({ id: n, name: n, corner, party, visionRadius: 6 })),
+      });
+      return { ...view, sent, place };
+    }
+
+    it('moves a PC before it sees, and blinds it before it goes back, so the corner stays unseen', () => {
+      const { undo, sent } = joining('Ari');
+      expect(sent).toEqual([
+        ['move', 'Ari', 735, 735],
+        ['vision', 'Ari', 6],
+      ]);
+      expect(offer()?.text).toBe('Ari joined the party.');
+
+      sent.length = 0;
+      undoFromNotice();
+      expect(sent).toEqual([
+        ['vision', 'Ari', 0],
+        ['move', 'Ari', 35, 35],
+      ]);
+      expect(redoOffer()?.text).toBe('Undone: Ari joined the party');
+
+      sent.length = 0;
+      expect(undo.redoLast()).toBe(true);
+      expect(sent).toEqual([
+        ['move', 'Ari', 735, 735],
+        ['vision', 'Ari', 6],
+      ]);
+    });
+
+    it('leaves one moved since where it is, saying so, and those deleted out', () => {
+      const { undo, store, sent, place, map } = joining('Ari', 'Bo');
+      expect(offer()?.text).toBe('Ari and Bo joined the party.');
+      place('Ari', 900, 900);
+      sent.length = 0;
+      expect(undo.undoLast()).toBe(true);
+      expect(store.showError).toHaveBeenCalledWith('Ari moved since, and stays there.');
+      expect(sent.map(([, id]) => id)).toEqual(['Bo', 'Bo']);
+
+      map.update((m) => ({ ...m, tokens: [] }));
+      expect(undo.redoLast()).toBe(false);
     });
   });
 });

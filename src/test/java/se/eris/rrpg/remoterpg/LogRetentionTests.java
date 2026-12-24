@@ -71,7 +71,7 @@ class LogRetentionTests {
     }
 
     /** The Caddyfile as the pinned Caddy reads it, in its JSON form. */
-    private static JsonNode adaptedCaddyfile() throws IOException {
+    static JsonNode adaptedCaddyfile() throws IOException {
         Map<String, Map<String, Object>> services = map(compose().get("services"));
         String image = (String) services.get("caddy").get("image");
         try (GenericContainer<?> caddy = new GenericContainer<>(DockerImageName.parse(image))

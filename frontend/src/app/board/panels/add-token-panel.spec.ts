@@ -623,6 +623,28 @@ describe('AddTokenPanel', () => {
       expect(root.querySelector('[role=listbox]')).toBeNull();
     });
 
+    it("asks for a small copy of each creature's picture, in the list and on the chip of the one picked", async () => {
+      const { root, book, key, fixture, settle } = adding();
+      providedBoardActions().imageUrl.mockImplementation(
+        ((id: string, size?: number) => `/pictures/${id}?size=${size}`) as never,
+      );
+      book()!.click();
+      fixture.detectChanges();
+
+      const listed = [...root.querySelectorAll('li[role=option] img.picture')].map((img) =>
+        img.getAttribute('src'),
+      );
+      expect(listed.length).toBeGreaterThan(0);
+      expect(new Set(listed)).toEqual(new Set(['/pictures/img-orc?size=128']));
+
+      key('ArrowDown');
+      key('Enter');
+      await settle();
+      expect(root.querySelector('.chip img.chip-picture')?.getAttribute('src')).toBe(
+        '/pictures/img-orc?size=128',
+      );
+    });
+
     it('marks a creature with the arrows and picks it with Enter: its name, look and description', async () => {
       const { root, book, key, name, chip, fixture, library, settle } = adding();
       book()!.click();

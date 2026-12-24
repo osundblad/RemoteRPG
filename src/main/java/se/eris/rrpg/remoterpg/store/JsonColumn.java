@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapRules;
+import se.eris.rrpg.remoterpg.domain.ObjectAttributes;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.SheetData;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
@@ -50,6 +51,10 @@ public final class JsonColumn<T> {
 
     /** A light; null (no light) stays null. */
     public static final JsonColumn<Light> LIGHT = nullable(Light.class);
+
+    /** What only some objects have; null (an ordinary object) is none, and none is null. */
+    public static final JsonColumn<ObjectAttributes> OBJECT_ATTRIBUTES = new JsonColumn<>(ObjectAttributes.class,
+            ObjectAttributes.NONE, attributes -> attributes == null || attributes.holdNothing());
 
     /** A map's options; missing options get their defaults, and no options are the defaults. */
     public static final JsonColumn<MapRules> MAP_RULES = withDefault(MapRules.class, MapRules.DEFAULT);

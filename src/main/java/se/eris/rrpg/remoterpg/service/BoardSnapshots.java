@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
@@ -161,6 +162,7 @@ public class BoardSnapshots {
         List<TokenDto> onMap = tokenCache.onMap(map.getSessionId(), mapId);
         CombatDto combat = CombatTracker.dto(map, onMap, initiative);
         List<WallDto> walls = caches.walls().onMap(map.getSessionId(), mapId);
+        List<MapObjectDto> objects = caches.objects().onMap(map.getSessionId(), mapId);
         boolean timeHidden = !sessions.require(map.getSessionId()).getTime().playersSee();
         return new MapBoardDto(
                 mapId,
@@ -218,8 +220,9 @@ public class BoardSnapshots {
                         .filter(n -> seesAll || n.revealed())
                         .map(n -> seesAll ? n : n.redacted())
                         .toList(),
-                caches.objects().onMap(map.getSessionId(), mapId).stream()
+                objects.stream()
                         .filter(o -> seesAll || known.objectVisible(o))
+                        .map(o -> seesAll ? o : o.forPlayers(objects))
                         .toList(),
                 seesAll ? fog.context(mapId).toGmDto(walls) : known.toDto(),
                 lights.glows(map, known),

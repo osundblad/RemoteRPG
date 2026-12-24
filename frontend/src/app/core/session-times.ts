@@ -27,8 +27,27 @@ export interface WallTime {
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-/** Kept, as making a formatter for a zone is slow. */
-const wallFormats = new Map<string, Intl.DateTimeFormat>();
+/**
+ * The formatters made, by their shape and zone: making one for a zone is slow (tens of microseconds), and a log of
+ * 200 rolls asks for several a line each time it is drawn. As many as the zones the browser knows, at most, for each
+ * shape: one that names no zone throws before it is kept.
+ */
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** The formatter of a shape for a zone, made once: {@code options} must be the same for the same shape. */
+export function zoneFormat(
+  shape: string,
+  zone: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${shape}|${zone}`;
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: zone });
+    formats.set(key, format);
+  }
+  return format;
+}
 
 /** The browser's time zone, as an IANA name. */
 export function browserZone(): string {
@@ -59,19 +78,14 @@ export function zonePlace(zone: string): string {
 
 /** The moment as a clock in the zone shows it. */
 export function wallTime(at: Date, zone: string): WallTime {
-  let format = wallFormats.get(zone);
-  if (!format) {
-    format = new Intl.DateTimeFormat('en-GB', {
-      timeZone: zone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    });
-    wallFormats.set(zone, format);
-  }
+  const format = zoneFormat('wall', zone, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
   const parts = Object.fromEntries(
     format.formatToParts(at).map((part) => [part.type, part.value]),
   ) as Record<string, string>;
@@ -182,19 +196,15 @@ export function suggestedStart(previousSlots: readonly string[], zone: string, n
  * would show "7:00 pm".
  */
 export function clockTime(at: Date, zone: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(at);
+  return zoneFormat('clock', zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
+    at,
+  );
 }
 
 /** The day of the moment in the zone: "Fri 20 Dec", with its year when that is not this one's. */
 export function dayName(at: Date, zone: string, now: Date): string {
   const sameYear = wallTime(at, zone).year === wallTime(now, zone).year;
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
+  return zoneFormat(sameYear ? 'day' : 'day of a year', zone, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

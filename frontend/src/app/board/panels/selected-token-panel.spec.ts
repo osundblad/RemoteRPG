@@ -64,6 +64,18 @@ const field = (el: HTMLElement, label: string) => {
 describe('SelectedTokenPanel', () => {
   beforeEach(() => provideBoardActions());
 
+  it('has Go up and Go down while the token stands on stairs', () => {
+    const actions = providedBoardActions();
+    expect(setup(dormantPc).el.querySelector('app-stairs-buttons')).toBeNull();
+    const up = { objectId: 'foot', way: 'UP' as const, works: true, tag: 'A' };
+    actions.stairsWaysOf.mockReturnValue([up]);
+
+    const { el } = setup(dormantPc);
+    el.querySelector<HTMLButtonElement>('app-stairs-buttons button')!.click();
+
+    expect(actions.takeStairs).toHaveBeenCalledExactlyOnceWith(dormantPc, up);
+  });
+
   it("holds back the size, height and light while the GM has paused the players' moves, not the name", () => {
     const { fixture, el } = setup({ ...dormantPc, ownerParticipantId: alice.id }, false);
     const placement = () => el.querySelector<HTMLFieldSetElement>('fieldset.placement')!;
@@ -258,10 +270,6 @@ describe('SelectedTokenPanel', () => {
 
   it('lets the GM activate standard vision for a dormant PC', () => {
     const { el, actions } = setup(dormantPc);
-    const changes: { tokenId: string; visionRadius: number }[] = [];
-    actions.setVision.mockImplementation((tokenId, visionRadius) =>
-      changes.push({ tokenId, visionRadius }),
-    );
 
     expect(el.textContent).toContain('Vision is inactive while the radius is 0.');
     const activate = [...el.querySelectorAll('button')].find(
@@ -270,23 +278,31 @@ describe('SelectedTokenPanel', () => {
     expect(activate).toBeTruthy();
 
     activate.click();
-    expect(changes).toEqual([{ tokenId: 'pc1', visionRadius: 6 }]);
+    expect(actions.activateVision).toHaveBeenCalledExactlyOnceWith(['pc1']);
   });
 
   it("activates vision with the map's own default range", () => {
     const { fixture, el, actions } = setup(dormantPc);
     fixture.componentRef.setInput('defaultVision', 3);
     fixture.detectChanges();
-    const changes: { tokenId: string; visionRadius: number }[] = [];
-    actions.setVision.mockImplementation((tokenId, visionRadius) =>
-      changes.push({ tokenId, visionRadius }),
-    );
 
     const activate = [...el.querySelectorAll('button')].find(
       (button) => button.textContent?.trim() === 'Activate vision (3 squares)',
     ) as HTMLButtonElement;
     activate.click();
-    expect(changes).toEqual([{ tokenId: 'pc1', visionRadius: 3 }]);
+    expect(actions.activateVision).toHaveBeenCalledExactlyOnceWith(['pc1']);
+  });
+
+  it.each([
+    ['PARTY', 'Activating it brings Pip to the party.'],
+    ['CORNER', 'Drag Pip to the start first, or the players explore the corner.'],
+  ] as const)('says what activating means for a PC in the corner (%s)', (place, words) => {
+    const { fixture, el, actions } = setup({ ...dormantPc, label: 'Pip' });
+    expect(el.textContent).not.toContain(words);
+    actions.visionPlace.mockReturnValue(place);
+    fixture.componentRef.setInput('token', { ...dormantPc, label: 'Pip' });
+    fixture.detectChanges();
+    expect(el.textContent?.replace(/\s+/g, ' ')).toContain(words);
   });
 
   it('only offers dormant vision activation to the GM for a zero-vision PC', () => {

@@ -269,6 +269,38 @@ describe('MapRulesPanel', () => {
       expect(activated).toEqual([['a', 'b']]);
     });
 
+    it('tells to drag the PCs to their start first while nobody sees and all are in the corner', () => {
+      const actions = provideBoardActions();
+      actions.visionPlace.mockReturnValue('CORNER');
+      const fixture = TestBed.createComponent(MapRulesPanel);
+      const root = fixture.nativeElement as HTMLElement;
+      const hint = () => root.querySelector('[role=status]')?.textContent?.replace(/\s+/g, ' ');
+      fixture.componentRef.setInput('map', map(true));
+      fixture.componentRef.setInput('pcsWithoutVision', [pc('a', 'Ada', 0), pc('b', 'Bo', 0)]);
+      fixture.detectChanges();
+      expect(hint()).toContain(
+        'Ada and Bo see nothing: vision is off. Drag them to where they start first, or the players explore the corner.',
+      );
+      expect(root.textContent).toContain('Activate here (6 squares)');
+
+      fixture.componentRef.setInput('pcsWithoutVision', [pc('a', 'Ada', 0)]);
+      fixture.detectChanges();
+      expect(hint()).toContain('Drag Ada to the start first');
+    });
+
+    it('says whom Activate all brings to the party', () => {
+      const actions = provideBoardActions();
+      actions.visionPlace.mockImplementation((id) => (id === 'b' ? 'PARTY' : null));
+      const fixture = TestBed.createComponent(MapRulesPanel);
+      fixture.componentRef.setInput('map', map(true));
+      fixture.componentRef.setInput('pcsWithoutVision', [pc('a', 'Ada', 0), pc('b', 'Bo', 0)]);
+      fixture.detectChanges();
+      const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(
+        (b) => b.textContent?.includes('Activate all'),
+      )!;
+      expect(button.title).toBe('Brings Bo to the party first');
+    });
+
     it('asks before forgetting what the players explored', () => {
       const actions = provideBoardActions();
       const fixture = TestBed.createComponent(MapRulesPanel);

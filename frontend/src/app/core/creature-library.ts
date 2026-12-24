@@ -19,11 +19,13 @@ import {
 } from './creatures';
 import { libraryBodies } from './library-bodies';
 import {
+  CampaignStat,
   CampaignTableProject,
   Creature,
   CreatureChanges,
   CreatureRoll,
   HitPoints,
+  SheetField,
   TableForm,
 } from './models';
 
@@ -33,6 +35,8 @@ const RECENT = 12;
 /** How many forms one request rolls for their spread: 25 × {@link SPREAD_ROLLS} rolls. */
 export const MEASURE_BATCH = 25;
 
+const NO_STATS: readonly CampaignStat[] = [];
+const NO_FIELDS: readonly SheetField[] = [];
 const NO_HIT_POINTS: HitPoints = {
   enabled: false,
   totalHpUsed: false,
@@ -97,10 +101,17 @@ export class CreatureLibrary {
    */
   readonly bodies = computed(() => [
     ...libraryBodies(this.projects()),
-    ...(playsSystem(DRAGONBANE_CREATURES, this.store.board()?.stats ?? [])
-      ? bundledBodies(DRAGONBANE_CREATURES)
-      : []),
+    ...(playsSystem(DRAGONBANE_CREATURES, this.stats()) ? bundledBodies(DRAGONBANE_CREATURES) : []),
   ]);
+
+  /**
+   * The campaign's lists the creatures are made against, each the same list for as long as the campaign has it: the
+   * board is another one with every token that moves, and what is worked out from these is not worked out again
+   * for that.
+   */
+  private readonly stats = computed(() => this.store.board()?.stats ?? NO_STATS);
+  private readonly hitPoints = computed(() => this.store.board()?.hitPoints ?? NO_HIT_POINTS);
+  private readonly fields = computed(() => this.store.board()?.fields ?? NO_FIELDS);
 
   /** The campaign and its linked projects, in order: what the projects read are for. */
   private readonly projectsKey = computed(
@@ -122,15 +133,12 @@ export class CreatureLibrary {
   private spreadsFor: { context: SpreadContext; measured: unknown } | null = null;
 
   /** The campaign's lists its creatures' NPCs are made against, and the hit location tables they may bring. */
-  private readonly context = computed<SpreadContext>(() => {
-    const board = this.store.board();
-    return {
-      stats: board?.stats ?? [],
-      hitPoints: board?.hitPoints ?? NO_HIT_POINTS,
-      fields: board?.fields ?? [],
-      bodies: this.bodies(),
-    };
-  });
+  private readonly context = computed<SpreadContext>(() => ({
+    stats: this.stats(),
+    hitPoints: this.hitPoints(),
+    fields: this.fields(),
+    bodies: this.bodies(),
+  }));
 
   /**
    * What a creature's form gives (see {@link CreatureSpread}): worked out from its text when it has no dice, else from

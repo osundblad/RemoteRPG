@@ -40,7 +40,7 @@ import {
   MoveDistances,
 } from '../core/settings.service';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
-import { MeasureLine, WallPart } from './pixi/board-api';
+import { MeasureLine, ShownView, WallPart } from './pixi/board-api';
 import { distancesOf, squareOf } from './distances';
 import { tokenSnapOf } from './geometry';
 import { EraserTool } from './pixi/tools';
@@ -140,6 +140,20 @@ export interface NoteHover {
 const NO_GLOWS: readonly Glow[] = [];
 /** The same for floors. */
 const NO_FLOORS: readonly Floor[] = [];
+
+/** Whether two views show the board the same. */
+function sameView(a: ShownView | null, b: ShownView | null): boolean {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.x === b.x &&
+      a.y === b.y &&
+      a.scale === b.scale &&
+      a.width === b.width &&
+      a.height === b.height)
+  );
+}
 
 /**
  * Hosts the PixiJS board. It only knows how to show one map and to report what the user did;
@@ -254,10 +268,18 @@ export class BoardCanvas implements OnDestroy {
    * and the distance it went to show.
    */
   readonly othersDrags = input<ReadonlyMap<string, OthersDrag>>(new Map());
+  /** GM: the + Stairs tool in hand, with where the foot was clicked; null when it is not. */
+  readonly stairsInHand = input<{ foot: { x: number; y: number } | null } | null>(null);
   /** A placement area moved or resized by the GM, in board pixels. */
   readonly placementAreaChanged = output<{ kind: PlacementKind; area: PlacementArea }>();
 
   readonly tokenMoved = output<TokenMove>();
+  /** The viewer let go of a PC or NPC, dragged or just clicked, its place told with {@link tokenMoved}. */
+  readonly tokenReleased = output<string>();
+  /** The pointer came onto stairs that work (their object's id), or left them (null). */
+  readonly stairsHovered = output<string | null>();
+  /** GM, with the + Stairs tool: a click on the foot or the top of new stairs, in board pixels. */
+  readonly stairsPlaced = output<{ x: number; y: number }>();
   readonly objectSelected = output<string | null>();
   /** GM: Ctrl/Cmd+click on an object, to add it to the selection or take it away. */
   readonly objectToggled = output<string>();
@@ -343,6 +365,10 @@ export class BoardCanvas implements OnDestroy {
   private readonly picture = signal<{ width: number; height: number } | null>(null);
   /** The background picture's natural size in pixels; null when there is none or it has not loaded yet. */
   readonly pictureSize = this.picture.asReadonly();
+
+  private readonly viewNow = signal<ShownView | null>(null, { equal: sameView });
+  /** How the board is shown, as it was drawn last; null before it is. */
+  readonly shownView = this.viewNow.asReadonly();
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private pixi: PixiBoard | null = null;
@@ -587,6 +613,13 @@ export class BoardCanvas implements OnDestroy {
     });
 
     effect(() => {
+      const stairs = this.stairsInHand();
+      if (this.ready() && this.pixi) {
+        this.pixi.setStairsInHand(stairs);
+      }
+    });
+
+    effect(() => {
       const areas = this.placementAreas();
       if (this.ready() && this.pixi) {
         this.pixi.setPlacementAreas(areas);
@@ -755,6 +788,10 @@ export class BoardCanvas implements OnDestroy {
             ...(waypoints?.length ? { waypoints: [...waypoints] } : {}),
             ...how,
           }),
+        releaseToken: (id) => this.tokenReleased.emit(id),
+        hoverStairs: (id) => this.stairsHovered.emit(id),
+        placeStairs: (x, y) => this.stairsPlaced.emit({ x, y }),
+        viewShown: (view) => this.viewNow.set(view),
         addStroke: (points) =>
           this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
         eraseStroke: (id) => this.strokeErased.emit(id),
