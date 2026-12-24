@@ -5,6 +5,7 @@ import { MapInfo, MapObject, MapState, Roll, SessionInfo, Token } from '../../co
 import { PendingNewOnMap } from '../../core/pending-new-on-map';
 import { SelectionFollow, SettingsService } from '../../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
+import { mapObject } from '../../../testing/pixi-board';
 import { SidePanel, sideSectionsFor } from './side-panel';
 
 const board = {
@@ -175,6 +176,19 @@ describe('SidePanel sections', () => {
     clickStrip(fixture, root, section_Map);
     expect(root.classList).not.toContain('collapsed');
     expect(shownTitle(setup('GM').root)).toBe(section_Map);
+  });
+
+  it('leaves stairs that show nothing of themselves out of the players’ objects', () => {
+    const bare = mapObject({ id: 'o', name: 'Stairs', color: '#00000000', stairs: { up: {} } });
+    const map = { ...withObject, objects: [bare] } as MapState;
+
+    expect(setup('PLAYER', map).shownOrder()).not.toContain(section_Objects);
+    expect(
+      setup('PLAYER', { ...map, objects: [{ ...bare, color: '#808080' }] }).shownOrder(),
+    ).toContain(section_Objects);
+    const gm = setup('GM', map);
+    clickStrip(gm.fixture, gm.root, section_Objects);
+    expect(gm.root.textContent).toContain('Stairs');
   });
 
   it('keeps the filter of NPCs while another section is shown', () => {

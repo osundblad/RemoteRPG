@@ -430,16 +430,28 @@ export class BoardUndo {
     if (!mapId) {
       return;
     }
+    this.showNotice({ step: this.restorable(undoId, text, again, mapId), text });
+  }
+
+  /**
+   * Something was done on {@code mapId} that the server keeps under {@code undoId}, and that the page tells of itself,
+   * with a button for something else than Undo: Ctrl+Z undoes it as {@link deleted} does.
+   */
+  done(undoId: string, text: string, again: Replay, mapId: string): void {
+    this.restorable(undoId, text, again, mapId);
+  }
+
+  private restorable(undoId: string, label: string, again: Replay | null, mapId: string): UndoStep {
     const step: UndoStep = {
       kind: 'restore',
       mapId,
       undoId,
-      label: text,
+      label,
       told: true,
       ...(again ? { again: [again] } : {}),
     };
     this.history.push(step);
-    this.showNotice({ step, text });
+    return step;
   }
 
   /**

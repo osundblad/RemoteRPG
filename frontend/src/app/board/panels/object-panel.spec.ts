@@ -111,6 +111,43 @@ describe('ObjectPanel', () => {
     return { fixture, el, labels, field };
   }
 
+  it('has the GM join two places with + Stairs, saying what to click and with which tag', () => {
+    const { fixture, el, field } = setup(null);
+    const actions = providedBoardActions();
+    const button = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '+ Stairs',
+    )!;
+    expect(field('Tag')).toBeUndefined();
+    button.click();
+    expect(actions.takeStairsInHand).toHaveBeenLastCalledWith(true);
+
+    actions.stairsInHand.set({ foot: null });
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(el.textContent).toContain('Click the foot of the stairs, then the top. Escape cancels.');
+    expect(field('Tag').value).toBe('A');
+    field('Tag').value = 'B';
+    field('Tag').dispatchEvent(new Event('change'));
+    expect(actions.setNextStairsTag).toHaveBeenCalledExactlyOnceWith('B');
+
+    actions.stairsInHand.set({ foot: { objectId: 'o', at: { x: 35, y: 35 } } });
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Now click the top.');
+    button.click();
+    expect(actions.takeStairsInHand).toHaveBeenLastCalledWith(false);
+
+    expect(setup(null, { readOnly: true }).el.textContent).not.toContain('+ Stairs');
+  });
+
+  it('names stairs in the list with where they go for the GM alone', () => {
+    const stairs = { ...table, name: 'Stairs', stairs: { up: { tag: 'A' } } };
+    const row = (readOnly: boolean) =>
+      setup(stairs, { editing: false, readOnly }).el.querySelector('.pick .name')?.textContent;
+
+    expect(row(false)).toBe('Stairs up A');
+    expect(row(true)).toBe('Stairs');
+  });
+
   it('shows the selected object formatted until its edit button is pressed', () => {
     const { fixture, el } = setup(table, { editing: false });
     expect(el.querySelector('fieldset legend')?.textContent?.trim()).toBe('Table');

@@ -34,7 +34,7 @@ class MapArchiveTests {
             mock(WallRepository.class), mock(StrokeRepository.class), mock(NoteRepository.class),
             mock(MapObjectRepository.class), mock(MapFloorRepository.class), mock(StoredImageRepository.class),
             imageData, mock(FogStateRepository.class), mock(TokenCache.class), mock(ImageService.class),
-            mock(BackgroundDesignService.class));
+            mock(BackgroundDesignService.class), mock(StairsTags.class));
 
     private static ImageEntry entry(UUID id) {
         return new ImageEntry(id, "Floor", null, ImageType.BACKGROUND, "image/png", "images/" + id + ".png",

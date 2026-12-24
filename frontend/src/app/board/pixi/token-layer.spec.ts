@@ -849,6 +849,28 @@ describe('TokenLayer', () => {
     ]);
   });
 
+  it('says that a token was let go of after its place, dragged or just clicked, but not for Esc or its states', () => {
+    const { tokens, callbacks } = layer({ selectedId: 'orc' });
+    tokens.sync(renderState({ tokens: [orc] }), null, null);
+    const take = (shiftKey = false) =>
+      tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210, shiftKey));
+    const order: string[] = [];
+    callbacks.moveToken.mockImplementation(() => order.push('place'));
+    callbacks.releaseToken.mockImplementation((id) => order.push(id));
+
+    take();
+    tokens.endDrag();
+    expect(order).toEqual(['place', 'orc']);
+
+    take();
+    tokens.dragTo(new Point(200, 210), false);
+    tokens.cancelDragBack();
+    take(true);
+    tokens.endDrag();
+    expect(callbacks.openStates).toHaveBeenCalledOnce();
+    expect(callbacks.releaseToken).toHaveBeenCalledOnce();
+  });
+
   it('keeps a dragged token on the board, with no ring where tokens go anywhere', () => {
     const { tokens, board } = layer();
     tokens.sync(renderState({ tokens: [orc] }), null, null);

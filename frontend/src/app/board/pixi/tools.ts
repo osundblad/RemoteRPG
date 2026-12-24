@@ -29,7 +29,9 @@ export type Tool =
   | 'floor-edit'
   | 'note'
   // Lining the grid up with the map's picture: a click tells where the middle of one of its squares or hexes is.
-  | 'line-up';
+  | 'line-up'
+  // Joining two places with stairs: a click on their foot, then one on their top.
+  | 'stairs';
 
 /** The area template tools, by the shape each places. */
 const TEMPLATE_TOOLS: Partial<Record<Tool, TemplateShape>> = {

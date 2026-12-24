@@ -12,6 +12,7 @@ import { BoardObjects } from './board-objects';
 import { BoardTokens } from './board-tokens';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
+import { BoardStairs } from './board-stairs';
 import { BoardActions } from './board-actions';
 import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardShortcuts } from './board-shortcuts';
@@ -90,6 +91,7 @@ describe('BoardShortcuts', () => {
     const toolbar = { arrowKey: vi.fn(() => false), showFloors: vi.fn(), showSection: vi.fn() };
     const actions = { centerToken: vi.fn(), centerObject: vi.fn() };
     const lineUp = { state: signal<LineUpState | null>(null), cancel: vi.fn() };
+    const stairs = { close: vi.fn(() => false), escape: vi.fn(() => false) };
     TestBed.configureTestingModule({
       providers: [
         { provide: BoardActions, useValue: actions },
@@ -102,6 +104,7 @@ describe('BoardShortcuts', () => {
         { provide: BoardFloors, useValue: floors },
         { provide: BoardCommands, useValue: commands },
         { provide: GridLineUp, useValue: lineUp },
+        { provide: BoardStairs, useValue: stairs },
       ],
     });
     const canvas = {
@@ -139,6 +142,7 @@ describe('BoardShortcuts', () => {
     return {
       shortcuts,
       lineUp,
+      stairs,
       store,
       selection,
       commands,
@@ -263,6 +267,22 @@ describe('BoardShortcuts', () => {
       const { shortcuts, canvas } = setup();
       canvas.deleteFloorCorner.mockReturnValueOnce(true);
       expect(press(shortcuts, { key: which })).toBe(true);
+    });
+
+    it('takes the buttons of a token on stairs away first, then lets go of + Stairs', () => {
+      const { shortcuts, stairs } = setup();
+      const escape = () => {
+        const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        shortcuts.onKeydown(event);
+        return event.defaultPrevented;
+      };
+      stairs.close.mockReturnValueOnce(true);
+      expect(escape()).toBe(true);
+      expect(stairs.escape).not.toHaveBeenCalled();
+
+      stairs.escape.mockReturnValueOnce(true);
+      expect(escape()).toBe(true);
+      expect(stairs.escape).toHaveBeenCalledOnce();
     });
 
     it('stay selected when Escape stops lining up the grid', () => {

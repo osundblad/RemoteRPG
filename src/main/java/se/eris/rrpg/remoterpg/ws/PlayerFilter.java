@@ -176,7 +176,12 @@ public class PlayerFilter {
             return switch (event.type()) {
                 case TOKEN_ADDED -> BoardEvent.tokenAdded(mapId, shown);
                 case TOKEN_UPDATED -> BoardEvent.tokenUpdated(mapId, shown);
-                default -> BoardEvent.tokenMoved(mapId, shown, event.settled(), event.waypoints());
+                default -> {
+                    BoardEvent moved = BoardEvent.tokenMoved(mapId, shown, event.settled(), event.waypoints());
+                    // A PC that took stairs; of an NPC the GM took they see only that it is somewhere else
+                    yield event.stairs() == null || token.type() != TokenType.PC ? moved
+                            : moved.toBuilder().stairs(event.stairs().forPlayers()).build();
+                }
             };
         }
         return event.playersKnew() && gone(event, EventType.TOKEN_UPDATED, EventType.TOKEN_MOVED)
@@ -184,13 +189,13 @@ public class PlayerFilter {
     }
 
     /**
-     * An object the players can see; hidden again, or dropped in unexplored territory, it disappears for them, if they
+     * An object the players can see, without the tags of stairs; hidden again, or dropped in unexplored territory, it disappears for them, if they
      * knew it.
      */
     private @Nullable BoardEvent object(BoardEvent event, UUID mapId) {
         MapObjectDto object = event.object();
         if (fog.context(mapId).objectVisible(object)) {
-            return event;
+            return event.toBuilder().object(fog.playerView(mapId, object)).takenTags(null).build();
         }
         return event.playersKnew() && gone(event, EventType.OBJECT_UPDATED, EventType.OBJECT_MOVED)
                 ? BoardEvent.objectRemoved(mapId, object.id()) : null;

@@ -40,6 +40,7 @@ import { canSeeSheet } from './character-sheet-panel';
 import { MapFilesPanel } from './map-files-panel';
 import { MapBackgroundPanel } from './map-background-panel';
 import { MapPanel } from './map-panel';
+import { isOnlyStairs } from '../stairs-ways';
 import { ObjectPanel } from './object-panel';
 import { MapRulesPanel } from './map-rules-panel';
 import { MapTurnsPanel } from './map-turns-panel';
@@ -120,7 +121,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                 }
                 @case ('Objects') {
                   <app-object-panel
-                    [objects]="map()?.objects ?? []"
+                    [objects]="objectsListed()"
                     [selected]="selectedObject()"
                     [readOnly]="!isGm()"
                     [editingId]="editingId()"
@@ -367,6 +368,12 @@ export class SidePanel {
     () => this.isGm() || !(this.map()?.stateTurnsGmOnly ?? true),
   );
 
+  /** The map's objects in the list: a player's without the stairs that show nothing of themselves. */
+  protected readonly objectsListed = computed(() => {
+    const objects = this.map()?.objects ?? [];
+    return this.isGm() ? objects : objects.filter((o) => !isOnlyStairs(o));
+  });
+
   /**
    * Which section is shown, Dice pinned at the bottom or not, the order of the icons, and whether the panel is put
    * away. The sections are those the viewer has: Map for the GM only. The page reads it to keep one panel
@@ -378,7 +385,7 @@ export class SidePanel {
       sideSectionsFor(
         this.isGm(),
         hasTool(this.board()?.settings, 'OBJECTS'),
-        this.map()?.objects?.length ?? 0,
+        this.objectsListed().length,
       ),
     fallback: 'Tokens',
     pinnable: 'Dice',

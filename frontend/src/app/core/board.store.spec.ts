@@ -1278,6 +1278,70 @@ describe('BoardStore', () => {
       expect(store.activeMap()?.tokens[0]).toMatchObject({ x: 30, y: 40 });
     });
 
+    it('passes on where a token landed once for each last drop, with the stairs it took', async () => {
+      const { store, connected, event, tokenCommands } = setup(withPieces);
+      await connected();
+      const landed: [number, string | undefined][] = [];
+      store.settledMoves.subscribe(({ mapId, token, stairs }) => {
+        expect(mapId).toBe('m1');
+        // the board has it there already
+        expect(store.activeMap()?.tokens[0].x).toBe(token.x);
+        landed.push([token.x, stairs?.way]);
+      });
+      const told = (x: number, fields = {}) =>
+        event({
+          type: 'TOKEN_MOVED',
+          mapId: 'm1',
+          token: { id: 't1', x, y: 40 } as Token,
+          settled: true,
+          ...fields,
+        });
+
+      tokenCommands.moveToken('t1', 30, 40, 0, true);
+      tokenCommands.moveToken('t1', 50, 40, 0, true);
+      told(30);
+      expect(landed).toEqual([]); // an earlier drop, with a later one on its way
+      told(50);
+      told(60, { settled: false });
+      told(700, { stairs: { way: 'UP', byParticipantId: 'p1' } });
+
+      expect(landed).toEqual([
+        [50, undefined],
+        [700, 'UP'],
+      ]);
+    });
+
+    it('passes on stairs that came without their tags, and no other object', async () => {
+      const { store, connected, event } = setup(withPieces);
+      await connected();
+      const untagged = vi.fn();
+      store.untaggedStairs.subscribe(untagged);
+      const added = (id: string, takenTags?: string[]) =>
+        event({
+          type: 'OBJECT_ADDED',
+          mapId: 'm1',
+          object: { id, name: 'Stairs down A' } as MapObject,
+          settled: true,
+          ...(takenTags ? { takenTags } : {}),
+        });
+
+      added('o7');
+      added('o8', ['A']);
+
+      expect(untagged).toHaveBeenCalledExactlyOnceWith({ name: 'Stairs down A', tags: ['A'] });
+    });
+
+    it('sends the stairs taken and those made', async () => {
+      const { socket, connected, tokenCommands, objectCommands } = setup(withPieces);
+      await connected();
+
+      tokenCommands.takeStairs('t1', 'o1', 'UP', 'u1');
+      objectCommands.makeStairs({ objectId: 'o1' }, { objectId: 'n', x: 35, y: 35 }, 'A', 'u2');
+
+      expect(moves(socket, 'map/m1/stairs/take')).toBe(1);
+      expect(moves(socket, 'map/m1/stairs/make')).toBe(1);
+    });
+
     it('tells a player whose token a wall stopped sooner than where they let it go, on a map whose walls stop them', async () => {
       const player: SessionInfo = { ...gm, participantId: 'p-bo', role: 'PLAYER' };
       const walled = () => {

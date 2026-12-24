@@ -1184,6 +1184,46 @@ object and follows it when it is moved, by a player too. A hidden object shines 
 in the list lights it or puts it out. An object without a picture whose color is wholly see-through (the opacity in the
 color picker at 0) shows nothing but its light; the GM sees a small lamp in the light's color, pale when it is out.
 
+### Stairs
+
+Stairs take a PC or NPC from one place on a map to another, such as between the floors of a tower drawn side by side
+on one map. Two objects on the map with the same **tag** (up to four characters, `A` or `a` alike) lead to each other.
+
+**Taking them:** drag your PC onto the stairs and let go, or click it where it stands on them. **Go up** or **Go down**
+shows beside it, both on a middle floor; press it, and the PC arrives on the other stairs, or on the nearest free spot
+beside them, with your view centered there. Nobody takes stairs by just walking over them, and the buttons go away as
+soon as you do something else on the board. They are also on the PC's card in **PCs/NPCs**. **Undo** (or Ctrl+Z) takes
+it back, unless the PC has moved since or the GM has closed the stairs. While you drag your PC, the stairs you know of
+that lead somewhere light up, with an arrow up or down; with the Move tool, resting the pointer on them says which way
+they go. With fog of war the PC sees what is around it where it arrives, and nothing of the way between. The GM takes
+any PC or NPC up and down the same way, and a player whose PC the GM takes gets their view centered on it.
+
+**Making them (GM):** press **+ Stairs** in the **Objects** section, click the foot of the stairs, then the top. The two
+get the next free letter as their tag (type another in **Tag** first if you like), up from the foot and down from the
+top. A click on an object makes that object the stairs; a click on the bare map, for stairs drawn in the map's picture,
+puts a see-through object there that only you see a mark for. That one starts hidden, and players cannot use hidden
+stairs: **Show both** in the notice reveals them. The tool stays in hand for the next stairs, all tags showing on the
+map meanwhile, amber where one has no match; Escape lets go of the foot you clicked, then of the tool.
+
+An object's editor has its **Up tag** and **Down tag** under **Stairs**, with where each leads and **Show** to go there.
+Give a middle floor's stairs both: up to the next floor with one tag, down with another. Only two stairs on a map can
+share a tag. Stairs from the [object generator](#object-generator) with a tag written on them have it already. A copy
+made on the same map comes without its tags; stairs pasted or added to another map keep them, unless two there have the
+tag already, which a notice tells you.
+
+Where walls stop the players' tokens, stairs count as being where they are walked: on the flight of an L-turn, or of
+stairs with walls of their own, when they got their tag in the object generator, else at their middle. So give an L-turn
+with walls its tag in the generator rather than on the map (a copy of it loses the tag, and that spot with it). A wall
+of the room or a closed door over that spot shuts the stairs: none of the players' tokens gets to them or arrives there
+until you open it.
+
+Players never move stairs, whatever else you let them do with the object, and where walls stop their tokens they cannot
+take stairs from the other side of a wall, nor go back by them past one put up since. They are never told the tags,
+where stairs lead, or that a match is missing (a tag the generator wrote on the stairs is part of the picture and the
+name, though): that you see alone, as a grayed button beside your PC or NPC. When a player takes the stairs you get a
+notice, with **Show** to look there, **Update FoW** where the fog waits for you, or **Show them** when the stairs back
+are hidden.
+
 ### Floors (GM)
 
 A floor is a closed shape filled with a texture: the planks of a room, a patch of grass, a lake. It lies on the map's
@@ -1232,6 +1272,7 @@ have not seen).
 | Going round walls                       | Where walls stop players' tokens and **Players' tokens go round walls** is on (under it in **Grid**; on by default), a token dragged past a wall goes round it by the shortest way through the walls the player knows of, counted as the campaign counts diagonals: the line bends round the wall, and the token lands where you let go. Drag at a closed door and it stops there instead, so you can open it. When no way round is known it goes as near as it can get, with "Stops here". A wall the player has not found on the way still stops the token, with the notice. Space makes the way so far a waypoint, bends and all, and Backspace takes it back whole; the bends have no dot or length of their own. |
 | Walls stop my drags (GM)                | On a map with walls, the button with a token and a wall in **Play** has walls stop the PCs and NPCs you drag, whatever the map says for the players: they go round walls, and stop at closed doors, with "Stops here". It is off until you press it, for you alone, and remembered in your browser. Hold **Shift** while dragging for the opposite: through the walls while it is on, stopped by them while it is off. A PC you drag moves as its player's drag would: round the walls the players have seen, and stopped by any they have not, such as a hidden secret door. An NPC goes round all of them. Undo and redo always pass. |
 | Waypoints while dragging a token        | While dragging, the end-line key (Space by default) sets a **waypoint** where the token would land: the drag goes on from there as a new leg, each waypoint gets a dot with its leg's length, and the plate above the token gives the whole way with the leg under way under it (alternate diagonals go on counting from one leg to the next). Backspace takes the last waypoint back, Escape cancels the drag waypoints and all, and the token goes straight to where you let go. Where walls stop players' tokens, each leg stops at walls as a straight drag does, so waypoints take a token round the end of a wall. Others see a player's way while they drag; the GM's stays the GM's own. |
+| Go up or down stairs                    | Let go of a PC or NPC on them (or click it there), then press **Go up** or **Go down** beside it. See [Stairs](#stairs).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Measure a distance                      | Take the **Ruler** (shortcut `T`) and drag; or hold `T` and drag with any tool. See [Measuring distances](#measuring-distances).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Show the area of a spell                | Take **Circle**, **Cone**, **Square** or **Line area** under the tools in the Play section and drag. See [Area templates](#area-templates).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Undo                                    | **Ctrl+Z** (**Cmd+Z** on a Mac) undoes what you did last on the shown map, then what you did before that (up to 30 steps): a move or turn of a token or object goes back, a PC or NPC raised or lowered is as high as it was, a drawing, wall or floor you made is erased, a floor you changed is as it was, PCs, NPCs, objects and notes you added are taken away (a notice says so and offers **Redo**, then **Undo** again; one in a fight, or moved by someone else since, stays, and you are told why), and what you deleted (a PC or NPC with its sheet, objects, a floor, a note, a sweep of the eraser over drawings, parts of them or walls, cleared drawings) comes back as it was. After deleting something, a notice offers **Undo** for ten seconds (the newest deletion only); once it is undone, by the notice or Ctrl+Z, the notice says so ("Undone: Goblin deleted") and offers **Redo**, and so on back and forth. Handouts and clocks are undone and redone from their notice alone. The server keeps what was deleted for 30 minutes (until it restarts); only the one who deleted it can put it back. Deleting a map cannot be undone, nor can adding things from a table project's page away from the board. **Ctrl+Shift+Z** or **Ctrl+Y** (**Cmd+Shift+Z**, **Cmd+Y**) redoes what you undid last, step by step; doing something new on that map lets go of what could be redone. |
@@ -2878,8 +2919,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     open where it is entered and left, which block the view as a room's walls do, and going up and down one across the
     steps where the way up meets the way down, all in its **Wall color** (black, as the wall tool draws, unless chosen);
     **Shadow at the low end** darkens the steps towards the bottom of the
-    flight; a **Tag** (up to four characters, empty for none) is written in a pale box, to match the flight with its
-    other end on another map, where **Tag position** says: at the **top** (the usual, at the end of the flight), in the
+    flight; a **Tag** (up to four characters, empty for none) is written in a pale box, and joins the flight to the other
+    one on the map with the same tag (see [Stairs](#stairs)), where **Tag position** says: at the **top** (the usual, at the end of the flight), in the
     **middle** (on the arrow's shaft) or at the **bottom** (where it starts); the arrows make room for it. Going up and
     down, there is an **Up tag** and a **Down tag**, each with its position along its own arrow. Each tag starts a line
     of the settings, its position beside it. Named "Stairs down", "Stairs up", "Spiral stairs up and down" and so on,

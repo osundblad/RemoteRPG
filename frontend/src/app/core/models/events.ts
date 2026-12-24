@@ -11,6 +11,7 @@ import {
   Stroke,
   Token,
   Wall,
+  StairsTaken,
 } from './board';
 import { Clock } from './clocks';
 import { Handout } from './handouts';
@@ -187,6 +188,8 @@ export interface TokenEvent extends MapEventOf<'TOKEN_ADDED' | 'TOKEN_MOVED' | '
   token: Token;
   /** A step of a player's drag under way: the waypoints it goes by, in order; null or missing for none. */
   waypoints?: { x: number; y: number }[] | null;
+  /** A token that took stairs; null or missing for one that moved. */
+  stairs?: StairsTaken | null;
 }
 
 export interface TokenRemoved extends MapEventOf<'TOKEN_REMOVED'> {
@@ -231,6 +234,8 @@ export interface ObjectEvent extends MapEventOf<
   'OBJECT_ADDED' | 'OBJECT_MOVED' | 'OBJECT_UPDATED'
 > {
   object: MapObject;
+  /** For the GM: the tags stairs came without, as others on the map have them; null or missing for none. */
+  takenTags?: string[] | null;
 }
 
 export interface ObjectRemoved extends MapEventOf<'OBJECT_REMOVED'> {

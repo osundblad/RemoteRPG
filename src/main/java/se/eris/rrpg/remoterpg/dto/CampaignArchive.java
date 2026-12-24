@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.domain.Rest;
 import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.SheetField;
+import se.eris.rrpg.remoterpg.domain.Stairs;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
@@ -418,13 +419,14 @@ public record CampaignArchive(
      * {@code overheadImageId} is null for objects without an overhead picture, and missing from archives made before
      * them. {@code id} names the object for the walls that belong to it; missing from archives made before walls
      * could. {@code locked} is missing from archives made before objects could be locked; those objects were not.
-     * {@code light} is null for objects that give none, and missing from archives made before light.
+     * {@code light} is null for objects that give none, and missing from archives made before light. {@code stairs} is
+     * null for objects that are no stairs, and missing from archives made before stairs led anywhere.
      */
     public record ObjectEntry(String name, UUID imageId, double x, double y, double width, double height,
                               double rotation, boolean playersCanMove, boolean revealed, Instant createdAt,
                               Boolean blocksVision, Boolean round, String color, String description,
                               Integer visionLimit, Double opacity, UUID overheadImageId, UUID id,
-                              Boolean locked, Light light) {
+                              Boolean locked, Light light, Stairs stairs) {
     }
 
     /**
