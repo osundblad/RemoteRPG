@@ -6,6 +6,7 @@ import {
   MarkdownPipe,
   markdownHtml,
   NOTICE_SANITIZE,
+  noticeHtml,
   noticeWords,
 } from './markdown.pipe';
 
@@ -93,7 +94,7 @@ describe('MarkdownPipe', () => {
 describe("an admin's notice", () => {
   const render = (markdown: string) => {
     const div = document.createElement('div');
-    div.innerHTML = markdownHtml(markdown, NOTICE_SANITIZE);
+    div.innerHTML = noticeHtml(markdown);
     return div;
   };
 
@@ -120,9 +121,139 @@ describe("an admin's notice", () => {
     expect(html.querySelector('a')?.getAttribute('href')).toBeNull();
   });
 
+  it.each([
+    ['another site', '[terms](https://evil.example/eris.se)', 'terms (evil.example)'],
+    ['another port', '[terms](https://evil.example:8443/)', 'terms (evil.example:8443)'],
+    [
+      'a name that looks like ours',
+      '[terms](https://eris.se@evil.example/)',
+      'terms (evil.example)',
+    ],
+    ['an address without its scheme', '[terms](//evil.example/x)', 'terms (evil.example)'],
+    [
+      'one a browser reads the same',
+      '<a href="/\\evil.example/x">terms</a>',
+      'terms (evil.example)',
+    ],
+    ['a letter of another script', '[terms](https://er\u0456s.se/)', 'terms (xn--ers-khd.se)'],
+    [
+      'words that name another host',
+      '[https://eris.se](https://evil.example)',
+      'https://eris.se (evil.example)',
+    ],
+    [
+      'words that only start like it',
+      '[evil.example.org](https://evil.example)',
+      'evil.example.org (evil.example)',
+    ],
+    [
+      'an address that is its words',
+      'https://evil.example/x',
+      'https://evil.example/x (evil.example)',
+    ],
+    [
+      'one right after a link of ours',
+      '[eris.se/](/)[evil.example/x](https://evil.example/x)',
+      'eris.se/evil.example/x (evil.example)',
+    ],
+    [
+      'words that go on after the host',
+      '[evil.example/ https://eris.se](https://evil.example)',
+      'evil.example/ https://eris.se (evil.example)',
+    ],
+    ['no words', 'see [](https://evil.example)', 'see (evil.example)'],
+  ])('tells the host of a link to %s', (_, markdown, shown) => {
+    expect(render(markdown).textContent?.replace(/\s+/g, ' ').trim()).toBe(shown);
+  });
+
+  it('tells the host after the link, turned around by nothing in the words or before them', () => {
+    const link = render('&#8238;**[\u202eterms](https://evil.example)** today').querySelector('a')!;
+
+    expect(link.textContent).toBe('terms');
+    expect(link.closest('p')?.textContent).toBe('terms (evil.example) today');
+    const host = link.nextElementSibling!;
+    expect(host.tagName).toBe('BDI');
+    expect(host.getAttribute('dir')).toBe('ltr');
+    expect(host.textContent).toBe('(evil.example)');
+  });
+
+  it.each([
+    ['of the app', '[terms](#/terms)', 'terms'],
+    ['of this server', '[terms](/terms.html)', 'terms'],
+    ['of this server, written in full', `[terms](${location.origin}/#/terms)`, 'terms'],
+    ['to write an email', '[Kim](mailto:kim@example.com)', 'Kim'],
+    ['that is no address', '[terms](https://)', 'terms'],
+  ])('tells no host after a link %s', (_, markdown, shown) => {
+    expect(render(markdown).textContent?.trim()).toBe(shown);
+  });
+
+  it('keeps the words of a link on one line of text, its host after them', () => {
+    const html = render(
+      `[terms<br><br>of${'&nbsp;'.repeat(60)}use](https://evil.example)<br>today`,
+    );
+
+    expect(html.querySelector('a')?.textContent).toMatch(/^terms +of use$/);
+    expect(html.querySelectorAll('br')).toHaveLength(1);
+  });
+
+  it.each(['\u115f', '\u1160', '\u2800', '\u3164', '\uffa0'])(
+    'fills no lines of a link with a blank that is no white space (%j)',
+    (blank) => {
+      const link = render(`[terms${blank.repeat(300)}.](https://evil.example)`).querySelector('a')!;
+      expect(link.textContent).toBe('terms .');
+    },
+  );
+
+  it('has no link in a link, however deep, so that each has its own host after it', () => {
+    const html = render(
+      `<ul><a href="https://evil.example"><table><td>${'<ul>'.repeat(9)}Status page` +
+        '<a href="https://github.com">.</a> rest',
+    );
+    const links = [...html.querySelectorAll('a')].filter((link) => link.textContent?.trim());
+
+    expect(links.map((link) => link.textContent?.trim())).toContain('Status page. rest');
+    expect(html.querySelector('a a')).toBeNull();
+    for (const link of links) {
+      const { host } = new URL(link.href);
+      expect(link.nextElementSibling?.textContent).toBe(`(${host})`);
+    }
+  });
+
+  it('keeps no list or paragraph in a link, whose host would be below it', () => {
+    const html = render(
+      '<p></p><a href="https://evil.example"><ul><li>eris.se</li><li>*terms*</li><li></li></ul></a>',
+    );
+    const link = html.querySelector('a')!;
+
+    expect(link.querySelector('p, ul, ol, li')).toBeNull();
+    expect(link.textContent?.replace(/\s+/g, ' ').trim()).toBe('eris.se *terms*');
+    expect(link.nextElementSibling?.textContent).toBe('(evil.example)');
+  });
+
+  it.each([
+    ['[terms](java&#8238;script:alert(1))'],
+    ['<a href="java&#8294;script:alert(1)">terms</a>'],
+    ['<a href="da&#1564;ta:text/html,x">terms</a>'],
+    ['<a href="ms-word&#8237;:ofe|u|https://evil.example/x">terms</a>'],
+  ])('makes no other address of the one in %s', (markdown) => {
+    const href = render(markdown).querySelector('a')!.getAttribute('href') ?? '';
+    expect(href).not.toMatch(/^(javascript|data|ms-word):/i);
+    expect(href).toBe(
+      new DOMParser()
+        .parseFromString(markdownHtml(markdown, NOTICE_SANITIZE), 'text/html')
+        .querySelector('a')!
+        .getAttribute('href') ?? '',
+    );
+  });
+
+  it('drops the title of a link, which could name another address', () => {
+    const link = render('[terms](https://evil.example "https://eris.se")').querySelector('a')!;
+    expect(link.hasAttribute('title')).toBe(false);
+  });
+
   it('is read out as its plain words', () => {
     expect(noticeWords('**Restart** at 18:00 &\n[more](https://example.com)\n\n- one\n- two')).toBe(
-      'Restart at 18:00 & more one two',
+      'Restart at 18:00 & more (example.com) one two',
     );
   });
 });

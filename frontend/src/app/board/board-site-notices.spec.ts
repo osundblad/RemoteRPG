@@ -65,7 +65,7 @@ describe('the notices of the admins on the board', () => {
     expect(said.getAttribute('role')).toBe('status');
     expect([...said.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
       'Critical: Signing in is down',
-      'Warning: Restart at 18:00, more',
+      'Warning: Restart at 18:00, more (example.com)',
     ]);
     expect(el.contains(document.activeElement)).toBe(false);
   });
@@ -84,14 +84,20 @@ describe('the notices of the admins on the board', () => {
     expect(el.querySelectorAll('.site-notice')).toHaveLength(0);
   });
 
-  it('cuts a long one to two lines, with More, and leaves the links not seen out of the Tab order', async () => {
+  it.each([
+    ['not seen', 80, 80],
+    ['whose host is not seen', 20, 40],
+  ])('cuts a long one to two lines, with More, and has no link %s', async (_, linkAt, hostAt) => {
     answer = [restart];
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(120);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
-      return this.tagName === 'A' ? new DOMRect(0, 80, 50, 20) : new DOMRect(0, 0, 300, 40);
+      if (this.tagName === 'A') {
+        return new DOMRect(0, linkAt, 50, 20);
+      }
+      return this.tagName === 'BDI' ? new DOMRect(0, hostAt, 50, 20) : new DOMRect(0, 0, 300, 40);
     });
     const { el, settle } = await render();
     const more = el.querySelector<HTMLButtonElement>('.more')!;
@@ -99,17 +105,77 @@ describe('the notices of the admins on the board', () => {
     expect(more.textContent?.trim()).toBe('More');
     expect(more.getAttribute('aria-expanded')).toBe('false');
     expect(link.tabIndex).toBe(-1);
+    expect(link.classList).toContain('cut');
 
     more.click();
     await settle();
     expect(el.querySelector('.md.short')).toBeNull();
     expect(link.tabIndex).toBe(0);
+    expect(link.classList).not.toContain('cut');
     expect(more.textContent?.trim()).toBe('Less');
 
     more.click();
     await settle();
     expect(el.querySelector('.md.short')).not.toBeNull();
     expect(link.tabIndex).toBe(-1);
+    expect(link.classList).toContain('cut');
+  });
+
+  it('keeps a link of a long one whose host is seen', async () => {
+    answer = [restart];
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(120);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 20, 50, 20),
+    );
+    const { el } = await render();
+
+    expect(el.querySelector('.more')).not.toBeNull();
+    expect(el.querySelector('a')!.tabIndex).toBe(0);
+    expect(el.querySelector('a.cut')).toBeNull();
+  });
+
+  it('measures again once More takes some of the room, and pushes the host out of sight', async () => {
+    answer = [restart];
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(120);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const more = this.closest('.site-notice')?.querySelector('.more');
+      return new DOMRect(0, this.tagName === 'BDI' && more ? 40 : 20, 50, 20);
+    });
+    const { el } = await render();
+
+    expect(el.querySelector('.more')).not.toBeNull();
+    expect(el.querySelector('a.cut')).not.toBeNull();
+  });
+
+  it('measures again when the words change size', async () => {
+    let sizeChanged: (() => void) | undefined;
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(changed: () => void) {
+          sizeChanged = changed;
+        }
+        observe = (element: Element) => observed.push(element);
+        disconnect = () => observed.splice(0);
+      },
+    );
+    answer = [restart];
+    let height = 40;
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => height);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
+    const { el, settle } = await render();
+    expect(observed).toEqual([el.querySelector('.md')]);
+    expect(el.querySelector('.more')).toBeNull();
+
+    height = 120;
+    sizeChanged!();
+    await settle();
+    expect(el.querySelector('.more')).not.toBeNull();
   });
 
   it('offers no More for a short one', async () => {
