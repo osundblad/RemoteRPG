@@ -301,7 +301,7 @@ public final class WallStop {
     }
 
     /** How far {@code (x, y)} is from the nearest point of {@code s}, in board pixels. */
-    private static double distance(Segment s, double x, double y) {
+    static double distance(Segment s, double x, double y) {
         double t = Math.clamp(projection(s, x, y), 0, 1);
         return Math.hypot(s.x1() + (s.x2() - s.x1()) * t - x, s.y1() + (s.y2() - s.y1()) * t - y);
     }

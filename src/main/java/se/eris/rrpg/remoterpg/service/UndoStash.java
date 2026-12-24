@@ -338,7 +338,8 @@ public class UndoStash {
         }
     }
 
-    private void requireUnused(@Nullable UUID undoId) {
+    /** Refuses an undo id that something is kept under already. */
+    synchronized void requireUnused(@Nullable UUID undoId) {
         if (undoId != null && byUndoId.containsKey(undoId)) {
             throw Errors.badRequest("That undo id is in use");
         }

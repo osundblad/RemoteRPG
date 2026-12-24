@@ -36,7 +36,8 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 /**
  * Stairs: PCs and NPCs that take them to the other end, and the GM joining two places of a map with them. Taking stairs
  * passes the walls between the two ends and explores only what is seen from where the token arrives. Where that is, and
- * why stairs do not work, are never told to a player who has not been shown it.
+ * that a tag has no match, are never told to a player who has not been shown it; that a wall or a closed door shuts the
+ * other end is, when they try.
  */
 @Service
 @Transactional
@@ -119,12 +120,14 @@ public class StairsCommands {
                 StairsSpot.Walls.of(onMap, stairs), approaches.cameFrom(token.getId(), from))) {
             throw Errors.conflict("There is a wall between " + token.getLabel() + " and the stairs.");
         }
-        BoardPoint to = StairsSpot.arrival(end, other.way(), map.getGridShape(), snapOf(map), token.getSize(),
-                StairsSpot.Walls.of(onMap, end), standing(map, token),
-                p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())));
-        if (!actor.isGm() && map.isWallsStopTokens() && WallStop.onAny(WallStop.stopping(onMap), to)) {
+        StairsSpot.Walls roundEnd = StairsSpot.Walls.of(onMap, end);
+        if (!actor.isGm() && map.isWallsStopTokens() && StairsSpot.isShut(end, other.way(), roundEnd)) {
             throw Errors.conflict("The stairs are closed at the other end.");
         }
+        undo.requireUnused(cmd.undoId()); // before the token is put down: the side it came from is not rolled back
+        BoardPoint to = StairsSpot.arrival(end, other.way(), map.getGridShape(), snapOf(map), token.getSize(),
+                roundEnd, standing(map, token),
+                p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())));
         boolean knew = fog.playersKnow(map, token);
         put(actor, map, token, to);
         undo.keepStairsTaken(cmd.undoId(), actor, sessionId, mapId,
@@ -156,9 +159,9 @@ public class StairsCommands {
     }
 
     /**
-     * Whether the players still see the stairs a token took, the GM has not hidden the other end since, both ends are
-     * where they were and still lead to each other, and where walls stop the players' tokens none has come between the
-     * token and either end, or over where it stood.
+     * Whether the players still see the stairs a token took, the other end is not hidden if it was shown then, both
+     * ends are where they were and still lead to each other, and where walls stop the players' tokens none has come
+     * between the token and either end, or over where it stood.
      */
     private boolean areStillOpen(UndoStash.StairsTaken taken, GameMap map) {
         List<Wall> onMap = map.isWallsStopTokens() ? walls.findByMapIdOrderByCreatedAt(map.getId()) : List.of();

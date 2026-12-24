@@ -256,6 +256,23 @@ class StairsSpotTests {
                     .as("on the steps across the pillar").isTrue();
         }
 
+        /** The spot is kept rounded, here 0.007 px beyond the line the door is on. */
+        @ParameterizedTest
+        @ValueSource(ints = {0, 90, 180, 270})
+        void aDoorOnTheGridLineTheSpotIsOnShutsThem(int turned) {
+            MapObject flight = lTurn(new Stairs.Way("A", -0.3333, -0.1667));
+            flight.setRotation(turned);
+            Segment door = turned(new Segment(280, 350, 350, 350), turned);
+
+            assertThat(StairsSpot.isShut(flight, StairsWay.UP, ofTheRoom(List.of(door)))).isTrue();
+            for (int y : new int[]{320, 440}) {
+                assertThat(StairsSpot.isWithinReach(flight, StairsWay.UP, turned(315, y, turned),
+                        ofTheRoom(List.of(door)), null)).isFalse();
+            }
+            Segment further = turned(new Segment(280, 360, 350, 360), turned);
+            assertThat(StairsSpot.isShut(flight, StairsWay.UP, ofTheRoom(List.of(further)))).isFalse();
+        }
+
         @Test
         void onARoundObjectTheSpotIsNeverBesideIt() {
             MapObject round = stairs(385, 385, 4, 4);

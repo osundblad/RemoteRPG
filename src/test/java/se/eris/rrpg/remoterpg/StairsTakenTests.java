@@ -309,6 +309,53 @@ class StairsTakenTests {
             assertThat(token(pc).x()).isEqualTo(FIRST);
         }
 
+        /** A door one square wide with free ends: the stairs are shut, though there is room for a PC beside the door. */
+        @ParameterizedTest
+        @EnumSource(TokenSnap.class)
+        void aDoorOverTheStairsShutsThem_alsoWithRoomBesideIt(TokenSnap snap) {
+            maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(snap));
+            pc("Ragnar", FIRST, Y, null); // on the top, so the PC would arrive beside it
+            UUID door = wallCommands.addWall(gm, sessionId, mapId,
+                    Dtos.addWall(FIRST, Y - 35, FIRST, Y + 35, WallKind.DOOR)).getFirst().wall().id();
+
+            refused(() -> take(player, pc, foot, StairsWay.UP, null), HttpStatus.CONFLICT, "closed at the other end");
+
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+            take(player, pc, foot, StairsWay.UP, null);
+            assertThat(token(pc).x()).isGreaterThan(1050);
+        }
+
+        @Test
+        void aDoorClosedOverAPcOnTheStairsShutsThemForItToo_butNotForTheGm() {
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(FIRST, 0, FIRST, 1400, WallKind.DOOR));
+
+            refused(() -> take(player, pc, top, StairsWay.DOWN, null), HttpStatus.CONFLICT, "There is a wall between");
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            take(gm, pc, top, StairsWay.DOWN, null);
+            assertThat(token(pc).x()).isEqualTo(GROUND);
+        }
+
+        /** A PC in a doorway keeps the side it came from when taking the stairs is refused for the undo id. */
+        @Test
+        void aRefusedUndoIdLeavesTheSideThePcCameFrom() {
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+            take(player, pc, top, StairsWay.DOWN, null);
+            UUID door = wallCommands.addWall(gm, sessionId, mapId,
+                    Dtos.addWall(GROUND - 20, 0, GROUND - 20, 1400, WallKind.DOOR)).getFirst().wall().id();
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+            tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, GROUND - 20, Y, null, true));
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+
+            refused(() -> take(player, pc, foot, StairsWay.UP, undoId), HttpStatus.BAD_REQUEST, "in use");
+
+            tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, GROUND + 100, Y, null, true));
+            assertThat(token(pc).x()).isEqualTo(GROUND + 100);
+        }
+
         @Test
         void norPastAWallPutBetweenItAndTheOtherEnd() {
             pc("Ragnar", FIRST, Y, null); // so it arrives beside the top
