@@ -1,7 +1,7 @@
 import { hexAt, hexCenter, hexCorners, hexesWithin, hexFootprint, isHexes } from '../core/hexes';
 import { MapState, Token, TokenType, Wall } from '../core/models';
 import { footprintSquares, sizeOf } from '../core/token-size';
-import { blocksView, stopsTokens } from '../core/walls';
+import { blocksView, knownStretches, stopsTokens } from '../core/walls';
 import { SQUARE_PX } from './board-growth';
 import { FogMask } from './fog-mask';
 import { Spot } from './free-spots';
@@ -40,7 +40,8 @@ export interface Arrival extends Spot {
   beside: boolean;
 }
 
-type Standing = Pick<Token, 'x' | 'y' | 'size'>;
+/** What takes up room: a token of the map, or one placed just now, which is no more than its place and size. */
+export type Standing = Pick<Token, 'x' | 'y' | 'size'> & Partial<Pick<Token, 'type' | 'revealed'>>;
 
 /** Whether new PCs are put in the corner a map starts with, as the GM set no area of their own for them. */
 function hasDefaultCorner(map: MapState): boolean {
@@ -105,6 +106,9 @@ export function arrivals(
  * players see now, with no wall or closed door between the two. Beside a PC of the same player first, then beside the
  * one with the most others around it. Null without fog of war, where the GM set the PCs' area, while nobody sees, and
  * when there is no such place.
+ *
+ * The players see where a PC lands, so for the GM too the place is chosen by what the players know: NPCs not revealed
+ * and walls not seen yet count for nothing, and a PC may land on such an NPC.
  */
 export function besideParty(
   map: MapState,
@@ -126,10 +130,13 @@ export function besideParty(
     .map((pc) => ({ pc, own: own(pc), company: company(pc) }))
     .sort((a, b) => b.own - a.own || b.company - a.company);
   const mask = new FogMask(map.fog);
-  const walls = map.walls.filter((w) => stopsTokens(w) || blocksView(w));
+  const blocking = map.walls.filter((w) => stopsTokens(w) || blocksView(w));
+  // A player has no others than the known ones.
+  const walls = map.fog.knownWalls ? knownStretches(blocking, map.fog.knownWalls) : blocking;
+  const shown = standing.filter((t) => !(t.type === 'NPC' && t.revealed === false));
   const size = newcomer.size ?? 1;
   for (const { pc } of hosts) {
-    const place = placesAround(map, pc, size, standing).find(({ middles }) =>
+    const place = placesAround(map, pc, size, shown).find(({ middles }) =>
       middles.every((m) => mask.isVisibleAt(m.x, m.y) && !wallBetween(pc, m, walls)),
     );
     if (place) {

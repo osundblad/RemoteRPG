@@ -103,6 +103,22 @@ describe('besideParty', () => {
     );
   });
 
+  it('goes by what the players know: neither an NPC not revealed nor a wall not seen changes the place', () => {
+    const orc = token({ id: 'orc', ...at(16, 10), revealed: false });
+    const bo = pc('bo', { ...at(0, 0), visionRadius: 0 });
+    expect(besideParty(map([ari, orc]), {})).toEqual(at(16, 10));
+    expect(arrivals(map([ari, orc]), 'PC', [{}])).toEqual([{ ...at(16, 10), beside: true }]);
+    expect(visionPlan(map([ari, orc, bo]), ['bo']).join[0].spot).toEqual(at(16, 10));
+
+    // A wall right of Ari, of which the players know nothing, only the part far below, or the part beside Ari.
+    const walls = [wall({ id: 'w', x1: 16 * 70, y1: 0, x2: 16 * 70, y2: ROWS * 70 })];
+    const knowing = (knownWalls: Fog['knownWalls']) =>
+      besideParty(map([ari], { walls, fog: { ...fogOf(() => true), knownWalls } }), {});
+    expect(knowing([])).toEqual(at(16, 10));
+    expect(knowing([{ id: 'w', from: 0.8, to: 1 }])).toEqual(at(16, 10));
+    expect(knowing([{ id: 'w', from: 0.4, to: 0.7 }])).toEqual(at(14, 10));
+  });
+
   it("goes beside a PC of the same player, else beside the one in the most company, else the next's", () => {
     const bo = pc('bo', { ...at(5, 15), ownerParticipantId: 'p-bo' });
     const cy = pc('cy', at(14, 10));
@@ -137,6 +153,10 @@ describe('besideParty', () => {
     const hex = hexAt(shape, spot.x, spot.y);
     expect(hexCenter(shape, hex)).toEqual(spot);
     expect(hexSteps(hex, hexAt(shape, host.x, host.y))).toBe(1);
+    const orc = token({ id: 'orc', ...spot });
+    const hidden = map([host, { ...orc, revealed: false }], { gridShape: shape });
+    expect(besideParty(hidden, {})).toEqual(spot);
+    expect(besideParty(map([host, orc], { gridShape: shape }), {})).not.toEqual(spot);
 
     const big = besideParty(hexes, { size: 2 })!;
     expect(hexCenter(shape, hexAt(shape, big.x, big.y))).not.toEqual(big);
@@ -144,6 +164,11 @@ describe('besideParty', () => {
 });
 
 describe('arrivals', () => {
+  it('keeps new PCs in the placement area off every NPC there, revealed or not', () => {
+    const orc = token({ id: 'orc', ...at(0, 0), revealed: false });
+    expect(arrivals(map([orc]), 'PC', [{}])).toEqual([{ ...at(1, 0), beside: false }]);
+  });
+
   it('puts several PCs beside the party, none on another, and the rest in the corner', () => {
     const fog = fogOf((col, row) => row === 10 && (col === 14 || col === 16));
     expect(arrivals(map([ari], { fog }), 'PC', [{}, {}, {}])).toEqual([

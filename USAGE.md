@@ -1397,7 +1397,8 @@ map dimmed as unexplored, as the players see none of it. Changing a map's pictur
 **Where new PCs arrive:** a PC sees nothing until the GM turns its vision on, so adding one reveals nothing. On a map with
 fog of war it lands beside the party, whoever adds or copies it: on a free square within 3 squares of a PC that sees,
 in what the players see now and with no wall or closed door between them; beside a PC of the same player if there is
-one, else where most of the PCs are. While nobody sees yet, or without such a square, it waits in the **PCs** placement
+one, else where most of the PCs are. The place goes by what the players know, so it may be on an NPC they have not been
+shown (GM: move one of the two). While nobody sees yet, or without such a square, it waits in the **PCs** placement
 area in the top left corner. Where the GM has moved or resized that area, new PCs always go there.
 
 **Turning their vision on (GM):** the Fog of war box names the PCs that see nothing and offers **Activate all** (the map's

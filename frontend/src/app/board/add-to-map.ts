@@ -4,7 +4,7 @@ import { ObjectCommands } from '../core/commands/object-commands';
 import { broughtParts, CreatureBodies, NOTHING_BROUGHT } from '../core/creature-bodies';
 import { TokenCommands } from '../core/commands/token-commands';
 import { displayTableName, MadeKind } from '../core/generator';
-import { AddObjectCommand, AddTokenCommand, MapState, Token, TokenType } from '../core/models';
+import { AddObjectCommand, AddTokenCommand, MapState, TokenType } from '../core/models';
 import { objectFromYaml } from '../core/object-yaml';
 import { numberNames } from '../core/number-names';
 import { expandRange, isRange } from '../core/range-names';
@@ -13,7 +13,7 @@ import { sheetFromYaml } from '../core/sheet-yaml';
 import { Spot } from './free-spots';
 import { objectRect } from './object-footprint';
 import { RecordAdding } from './undo-history';
-import { Arrival, arrivals } from './pc-arrival';
+import { Arrival, arrivals, Standing } from './pc-arrival';
 import { areaSpots, placementAreas } from './placement-areas';
 
 /** The longest name of a PC, NPC or object. */
@@ -145,7 +145,7 @@ export class AddToMap {
 
     this.nameAll(map, tokens, objects);
     const next = tokens.length || objects.length ? record?.(map.id) : undefined;
-    const standing: Pick<Token, 'x' | 'y' | 'size'>[] = [...map.tokens];
+    const standing: Standing[] = [...map.tokens];
     for (const type of ['PC', 'NPC'] as const) {
       const ofType = tokens.filter((t) => t.type === type);
       const spots = arrivals(map, type, ofType, standing);

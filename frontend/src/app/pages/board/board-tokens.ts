@@ -11,7 +11,7 @@ import {
   towardRange,
 } from '../../board/elevation';
 import { freeSpots, Spot } from '../../board/free-spots';
-import { Arrival, arrivals, namesText, visionPlan } from '../../board/pc-arrival';
+import { Arrival, arrivals, namesText, Standing, visionPlan } from '../../board/pc-arrival';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
@@ -328,7 +328,7 @@ export class BoardTokens {
       (this.store.board()?.maps ?? []).flatMap((m) => m.tokens).map((t) => [t.id, t] as const),
     );
     // The PCs and NPCs there, and those placed so far, as the areas may overlap.
-    const standing: Pick<Token, 'x' | 'y' | 'size'>[] = [...map.tokens];
+    const standing: Standing[] = [...map.tokens];
     const positions: Spot[] = ids.map(() => this.view().viewCenter());
     for (const type of ['PC', 'NPC'] as const) {
       const indexes = ids
