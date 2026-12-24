@@ -283,7 +283,8 @@ class FogLightTests {
         FogGrid day = FogGrid.empty(0, 0, SIZE, SIZE);
         SeenWalls dayWalls = SeenWalls.none();
         double[] dayView = views(FogCalculator.see(walls, objects, eyes, null, day, dayWalls).sight()).getFirst();
-        List<double[]> shining = FogCalculator.shine(walls, objects, lamps);
+        List<double[]> shining = FogCalculator.shine(walls, objects, lamps).stream()
+                .map(FogCalculator.Shine::polygon).toList();
 
         look();
 

@@ -203,7 +203,8 @@ class FogCalculatorMemoTests {
         assertThat(memo.workedOut()).as("the lamp that moved").isEqualTo(5);
 
         assertThat(FogCalculator.shine(walls, objects, lamps, memo))
-                .usingElementComparator((a, b) -> Arrays.equals(a, b) ? 0 : 1)
+                .usingElementComparator((a, b) -> Arrays.equals(a.polygon(), b.polygon())
+                        && a.faces().equals(b.faces()) ? 0 : 1)
                 .isEqualTo(FogCalculator.shine(walls, objects, lamps));
         assertThat(memo.workedOut()).as("the light is what the fog worked out").isEqualTo(5);
     }
@@ -326,7 +327,8 @@ class FogCalculatorMemoTests {
 
     @Test
     void aFieldOfVisionThatHoldsMoreThanAMapMayKeepIsWorkedOutEveryTime() {
-        List<WallDto> walls = fence(9000, 2000, 1.15);
+        // Four corners to a wall, its two ends and where the view goes on past each: more numbers than may be kept
+        List<WallDto> walls = fence(18_000, 2000, 0.55);
         List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(700, 665, 30, 0));
         FogCalculator.Memo memo = new FogCalculator.Memo();
 
