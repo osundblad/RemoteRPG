@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
+import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.MakeStairsCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -106,6 +107,9 @@ class StairsTakenTests {
     FogService fog;
     @Autowired
     PlayerFilter filter;
+    /** Every fog change published, the automatic recalculations' on their own thread too. */
+    @Autowired
+    FogChangeRecorder recorder;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -618,6 +622,21 @@ class StairsTakenTests {
 
             assertThat(mapOf(player).objects()).extracting(MapObjectDto::id, MapObjectDto::stairs)
                     .containsExactly(tuple(foot, new Stairs(new Stairs.Way(null), null)));
+        }
+
+        @Test
+        void withFog_theStairsAPcComesUponAreSentWithoutTheTag() {
+            tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 3));
+            maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
+            assertThat(mapOf(player).objects()).extracting(MapObjectDto::id).containsExactly(foot);
+
+            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, FIRST - 20, Y, null, true));
+
+            AwaitFog.done(fog);
+            FogUpdate told = recorder.changes.stream().filter(c -> c.mapId().equals(mapId) && c.players() != null)
+                    .reduce((first, second) -> second).orElseThrow().players().fogUpdate();
+            assertThat(told.revealedObjects()).extracting(MapObjectDto::id, MapObjectDto::stairs)
+                    .containsExactly(tuple(top, new Stairs(null, new Stairs.Way(null))));
         }
     }
 

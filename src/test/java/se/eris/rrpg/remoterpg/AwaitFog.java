@@ -11,7 +11,7 @@ import static org.awaitility.Awaitility.await;
  * Automatic fog recalculations run in the background once a change is committed (see FogService#autoRecalculate);
  * a test that looks at the fog after a change waits for them first.
  */
-final class AwaitFog {
+public final class AwaitFog {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
@@ -19,7 +19,7 @@ final class AwaitFog {
     }
 
     /** Waits until every automatic recalculation asked for so far is done. */
-    static void done(FogService fog) {
+    public static void done(FogService fog) {
         await("the automatic fog recalculations").atMost(TIMEOUT).pollInterval(Duration.ofMillis(2))
                 .until(fog::recalculationsDone);
     }

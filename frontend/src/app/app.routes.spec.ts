@@ -13,10 +13,12 @@ import {
   requireAdmin,
   requireGm,
   requireGmOrAdmin,
+  requireLoginForBoard,
   requireSignedIn,
   routes,
   settingsGuard,
 } from './app.routes';
+import { loadBoardPage, PRELOAD_BOARD_PAGE } from './pages/board-page.loader';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
 import { provideApi } from '../testing/api';
 
@@ -233,5 +235,50 @@ describe('page loading', () => {
     const route = routes.find((r) => r.path === 'board');
     const { BoardPage } = await import('./pages/board-page');
     expect(await route?.loadComponent?.()).toBe(BoardPage);
+    expect(await loadBoardPage()).toBe(BoardPage);
+    expect(route?.canActivate).toEqual([requireLoginForBoard]);
+  });
+
+  describe('the board', () => {
+    async function open(restored: boolean) {
+      const preload = vi.fn();
+      const parseUrl = vi.fn((url: string) => url);
+      let fetchingWhenAsked = false;
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          ...provideBoardStore({
+            restore: async () => {
+              fetchingWhenAsked = preload.mock.calls.length === 1;
+              return restored;
+            },
+          }),
+          { provide: Router, useValue: { parseUrl } },
+          { provide: PRELOAD_BOARD_PAGE, useValue: preload },
+        ],
+      });
+      const result = await TestBed.runInInjectionContext(() =>
+        requireLoginForBoard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+      );
+      return { result, preload, fetchingWhenAsked };
+    }
+
+    it('has its page fetched while the server is asked whose tab this is, and opens for someone in a campaign', async () => {
+      const { result, preload, fetchingWhenAsked } = await open(true);
+
+      expect(result).toBe(true);
+      expect(fetchingWhenAsked).toBe(true);
+      expect(preload).toHaveBeenCalledOnce();
+    });
+
+    it('sends a visitor without a session home, as every page of a campaign does', async () => {
+      expect((await open(false)).result).toBe('/');
+    });
+
+    it('fetches its page without a word when that fails: the route says so when it opens the page', () => {
+      TestBed.resetTestingModule();
+
+      expect(() => TestBed.inject(PRELOAD_BOARD_PAGE)()).not.toThrow();
+    });
   });
 });

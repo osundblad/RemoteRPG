@@ -256,6 +256,36 @@ describe('CreatureLibrary', () => {
       expect(api.spread('hp:\n  total: 11\n')).toMatchObject({ hp: [11, 11], problem: null });
     });
 
+    it("keeps what it worked out while the board changes but for the campaign's lists", () => {
+      const { api } = setup();
+      const stat = (name: string) => ({ id: name, name, abbreviation: name }) as CampaignStat;
+      const stats = [stat('STR')];
+      board.set({ tablesProjectIds: ['p1', 'p2'], stats });
+      const form = 'hp:\n  total: 11\nstats:\n  STR: 12\n  DEX: 9\n';
+      const first = api.spread(form);
+      expect(first).toMatchObject({ hp: [11, 11], problem: null });
+
+      // A token moved: another board, with the same lists.
+      board.set({ ...board() });
+      board.set({ ...board(), tablesProjectIds: ['p1', 'p2'] });
+      expect(api.spread(form)).toBe(first);
+
+      // The campaign has another list of stats: worked out against it.
+      board.set({ ...board(), stats: [...stats, stat('DEX')] });
+      const second = api.spread(form);
+      expect(second).not.toBe(first);
+      expect(second).toMatchObject({ hp: [11, 11], problem: null });
+    });
+
+    it('keeps the hit location tables the same list while the board changes but for them', () => {
+      const { api } = setup();
+      const bodies = api.bodies();
+
+      board.set({ ...board() });
+
+      expect(api.bodies()).toBe(bodies);
+    });
+
     it('rolls each form with dice it has not yet rolled, once, and keeps what they gave', async () => {
       const { api, http } = setup();
       expect(api.spread(dice)).toBeUndefined();

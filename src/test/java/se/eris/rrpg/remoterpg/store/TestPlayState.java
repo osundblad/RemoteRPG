@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.store;
 import jakarta.persistence.EntityManagerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -59,5 +60,11 @@ public final class TestPlayState {
     /** Runs {@code work} in a read-only transaction. */
     public void readOnly(Runnable work) {
         transactions.readOnly(work);
+    }
+
+    /** How many things the transaction under way holds a copy of, to compare with their rows as it commits. */
+    public int copies() {
+        UnitOfWork unit = (UnitOfWork) TransactionSynchronizationManager.getResource(state);
+        return unit == null ? 0 : unit.copies();
     }
 }

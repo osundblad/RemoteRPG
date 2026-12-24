@@ -13,7 +13,6 @@ import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.GridPlacement;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
-import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallStop;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
@@ -35,10 +34,8 @@ import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
-import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
-import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -81,7 +78,7 @@ public class TokenCommands {
     /** The in-game time, which the lights tokens carry burn down in. */
     private final TimeKeeper time;
     /** The walls, which stop the players' tokens on the maps that say so. */
-    private final WallRepository walls;
+    private final WallCache walls;
     /** Where the tokens standing on walls came from, the side the walls let them leave to. */
     private final TokenApproaches approaches;
     /** How often a player's token may be stopped by walls. */
@@ -89,7 +86,7 @@ public class TokenCommands {
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
-                         MapRoom room, CombatTracker combats, TimeKeeper time, WallRepository walls,
+                         MapRoom room, CombatTracker combats, TimeKeeper time, WallCache walls,
                          TokenApproaches approaches, WallStopPace pace) {
         this.walls = walls;
         this.approaches = approaches;
@@ -271,7 +268,7 @@ public class TokenCommands {
             token.setRotation(rotation);
             tokens.save(token);
             if (moved) {
-                approaches.moved(token.getId(), mapId, from, at, segments(mapId));
+                approaches.moved(token.getId(), mapId, from, at, walls.lines(sessionId, mapId));
             }
             // Vision is all round, so only moving a PC (or a light) changes what the players see, not turning it.
             if (moved && token.affectsVision()) {
@@ -317,7 +314,7 @@ public class TokenCommands {
         }
         pace.require(actor.participantId());
         return WallStop.wayAlong(map.getGridShape(), snap, size, from, path(map, snap, size, waypoints, to),
-                WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())),
+                walls.stopping(map.getSessionId(), map.getId()),
                 p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())), approaches.cameFrom(token.getId(), from));
     }
 
@@ -334,7 +331,7 @@ public class TokenCommands {
         List<BoardPoint> way = new ArrayList<>();
         way.add(from);
         way.addAll(path(map, snap, token.getSize(), waypoints, to));
-        return WallStop.isClear(way, WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())),
+        return WallStop.isClear(way, walls.stopping(map.getSessionId(), map.getId()),
                 approaches.cameFrom(token.getId(), from)) ? way : List.of(to);
     }
 
@@ -345,11 +342,6 @@ public class TokenCommands {
         waypoints.forEach(w -> path.add(landing(snap, map, w.x(), w.y(), size)));
         path.add(to);
         return path;
-    }
-
-    /** The lines of all the walls of the map, open doors too. */
-    private @NonNull List<Segment> segments(UUID mapId) {
-        return walls.findByMapIdOrderByCreatedAt(mapId).stream().map(Wall::segment).toList();
     }
 
     /**
@@ -435,7 +427,7 @@ public class TokenCommands {
             token.setY(at.y());
             token.setSize(size);
             if (!at.equals(from)) {
-                approaches.moved(token.getId(), mapId, from, at, segments(mapId));
+                approaches.moved(token.getId(), mapId, from, at, walls.lines(sessionId, mapId));
             }
         }
         BoardEvent event = BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)), knew);

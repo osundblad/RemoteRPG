@@ -90,6 +90,7 @@ import {
 } from '../core/sheet-layout-templates';
 import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
 import { NoticeService } from '../ui/notices';
+import { NUMBERED_ORDER } from '../core/name-order';
 
 /** How wide the board's Sheet section draws a sheet, which the Panel tab draws it at. */
 const PANEL_WIDTH = 320;
@@ -945,7 +946,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
         seen.add(c.sheet.characterId);
         return true;
       })
-      .sort((a, b) => a.token.label.localeCompare(b.token.label, undefined, { numeric: true }));
+      .sort((a, b) => NUMBERED_ORDER.compare(a.token.label, b.token.label));
   });
 
   /** The parts on the sheet, in lower case, which the palette ticks. */

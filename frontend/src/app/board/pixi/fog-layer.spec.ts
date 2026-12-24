@@ -111,9 +111,89 @@ describe('FogLayer', () => {
     // Nothing lit at all: the fog has no hole, but it is not drawn as one from before there were fields of vision.
     contexts.length = 0;
     layer.sync(renderState({ fog: { ...fog, litSight: '' } }));
-    // The cells, the fog at board size, and the cells blended softly (but not across walls) drawn on it.
-    expect(contexts.map((c) => c.size)).toEqual(['4x2', '280x140', '140x70']);
+    // The fog at board size alone: the cells blended softly are those of last time, as the same is explored.
+    expect(contexts.map((c) => c.size)).toEqual(['280x140']);
     vi.restoreAllMocks();
+  });
+
+  describe('the picture of what is explored', () => {
+    /** The sizes of the canvases a sync draws on, in order. */
+    function canvasesOf(work: () => void): string[] {
+      const sizes: string[] = [];
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+        this: HTMLCanvasElement,
+      ) {
+        sizes.push(`${this.width}x${this.height}`);
+        return recordingContext(1, 1).ctx as never;
+      });
+      try {
+        work();
+      } finally {
+        vi.restoreAllMocks();
+      }
+      return sizes;
+    }
+    const field = (x: number) => sights([x, 35, 70, 3, x - 35, 0, x + 35, 0, x + 35, 70]);
+
+    it('is drawn once for as long as the PCs move about where they have been', () => {
+      const layer = new FogLayer();
+      // The board at its own size, then the cells blended softly, 35 pixels a cell.
+      expect(
+        canvasesOf(() => layer.sync(renderState({ fog: { ...fog, sight: field(105) } }))),
+      ).toEqual(['280x140', '140x70']);
+      const first = layer.picture;
+
+      // The PC stepped a cell on: it sees other cells, and has explored the same.
+      const stepped = { ...fog, visible: bits(0b00000010), sight: field(175) };
+      expect(canvasesOf(() => layer.sync(renderState({ fog: stepped })))).toEqual(['280x140']);
+
+      expect(layer.picture).not.toBe(first); // the board's picture is new, with the field of vision elsewhere
+      expect(layer.mask!.isVisibleAt(180, 30)).toBe(true);
+    });
+
+    it('is drawn again when more is explored, when the walls change and for the other side of the screen', () => {
+      const layer = new FogLayer();
+      const seen = { ...fog, sight: field(105) };
+      canvasesOf(() => layer.sync(renderState({ fog: seen })));
+
+      const more = { ...seen, explored: bits(0b00001111) };
+      expect(canvasesOf(() => layer.sync(renderState({ fog: more })))).toEqual([
+        '280x140',
+        '140x70',
+      ]);
+
+      const walls = [wall({ id: 'w', x1: 140, y1: 0, x2: 140, y2: 140 })];
+      expect(canvasesOf(() => layer.sync(renderState({ fog: more, walls })))).toEqual([
+        '280x140',
+        '140x70',
+      ]);
+
+      // A player gets opaque darkness where the GM sees through the fog: other shades.
+      const asPlayer = { ...more };
+      expect(
+        canvasesOf(() => layer.sync(renderState({ fog: asPlayer, walls, isGm: false }))),
+      ).toEqual(['280x140', '140x70']);
+    });
+
+    it('is let go of with the fog, and made from nothing when the fog is back', () => {
+      const layer = new FogLayer();
+      const seen = { ...fog, sight: field(105) };
+      canvasesOf(() => layer.sync(renderState({ fog: seen })));
+
+      layer.sync(renderState({ fog: null }));
+
+      expect(canvasesOf(() => layer.sync(renderState({ fog: { ...seen } })))).toEqual([
+        '280x140',
+        '140x70',
+      ]);
+    });
+
+    it('is not made for fog from before there were fields of vision: a pixel a cell, stretched', () => {
+      const layer = new FogLayer();
+
+      expect(canvasesOf(() => layer.sync(renderState({ fog })))).toEqual(['4x2']);
+      expect(layer.picture!.scale.x).toBe(70);
+    });
   });
 
   it('draws the fog anew when the walls it stops at change, and not for others', () => {

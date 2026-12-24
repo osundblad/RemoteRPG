@@ -51,6 +51,7 @@ import { DeleteForGoodDialog } from '../ui/delete-for-good-dialog';
 import { LeaveCampaignDialog } from '../ui/leave-campaign-dialog';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
+import { PRELOAD_BOARD_PAGE } from './board-page.loader';
 import { AccountMenu } from './home/account-menu';
 import { ChangeNameDialog } from './home/change-name-dialog';
 import { CreateFromFile } from './home/create-from-file';
@@ -766,6 +767,7 @@ export class HomePage implements OnInit {
   private readonly authApi = inject(AuthApiService);
   private readonly store = inject(BoardStore);
   private readonly router = inject(Router);
+  private readonly preloadBoardPage = inject(PRELOAD_BOARD_PAGE);
   private readonly rejoinKeys = inject(RejoinKeysService);
 
   /** Bound from the route `join/:code`, so invite links prefill the join form. */
@@ -1029,6 +1031,9 @@ export class HomePage implements OnInit {
     }
     this.onJoinCode(this.joinCode());
     // A tab that is in a game goes back to it (e.g. on reload); a new tab may pick one, or join or create another.
+    if (tabParticipant()) {
+      this.preloadBoardPage(); // while the server is asked
+    }
     if (tabParticipant() && (await this.store.restore())) {
       await this.router.navigate(['/board']);
       return;
@@ -1060,6 +1065,7 @@ export class HomePage implements OnInit {
    * GM may enter as a player, with only a player's rights.
    */
   protected async open(login: SessionInfo, asPlayer = false): Promise<void> {
+    this.preloadBoardPage(); // while the server is asked
     try {
       this.store.enter(
         await firstValueFrom(this.authApi.enterLogin(login.participantId, asPlayer)),
@@ -1363,6 +1369,7 @@ export class HomePage implements OnInit {
   ): Promise<void> {
     this.busy.set(true);
     this.error.set(null);
+    this.preloadBoardPage(); // while the server is asked
     try {
       const info: SessionInfo = await firstValueFrom(request());
       const joinCode = joinCodeOf(info);

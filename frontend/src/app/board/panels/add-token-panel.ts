@@ -24,6 +24,7 @@ import {
   TokenType,
 } from '../../core/models';
 import { errorText } from '../../core/api-error';
+import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { BoardStore } from '../../core/board.store';
 import { Brought, broughtParts, CreatureBodies } from '../../core/creature-bodies';
 import { hasDice, rollsName } from '../../core/creature-form';
@@ -206,7 +207,11 @@ export interface NewTokenStart {
                     (click)="pick(c)"
                   >
                     @if (c.imageId) {
-                      <img class="picture" [src]="actions.imageUrl(c.imageId)" alt="" />
+                      <img
+                        class="picture"
+                        [src]="actions.imageUrl(c.imageId, thumbnailSize)"
+                        alt=""
+                      />
                     } @else {
                       <span class="picture" [style.background]="c.color"></span>
                     }
@@ -279,7 +284,11 @@ export interface NewTokenStart {
               "
             >
               @if (c.imageId) {
-                <img class="chip-picture" [src]="actions.imageUrl(c.imageId)" alt="" />
+                <img
+                  class="chip-picture"
+                  [src]="actions.imageUrl(c.imageId, thumbnailSize)"
+                  alt=""
+                />
               } @else {
                 <span class="chip-picture" [style.background]="c.color"></span>
               }
@@ -570,6 +579,8 @@ export class AddTokenPanel {
    * existing picture.
    */
   protected readonly actions = inject(BoardActions);
+  /** The creatures' pictures are shown small: a small copy is asked for, the one the token list shows too. */
+  protected readonly thumbnailSize = THUMBNAIL_SIZE;
   /** Cancel was pressed: the form is to close without adding anything. */
   readonly canceled = output<void>();
 

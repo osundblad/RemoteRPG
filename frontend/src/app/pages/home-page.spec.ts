@@ -20,6 +20,7 @@ import { SiteNotices } from '../core/site-notices';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
+import { PRELOAD_BOARD_PAGE } from './board-page.loader';
 import { ACCOUNT_DELETED_KEY, GM_TOOLS_OPEN_KEY, DEV_BUILD, HomePage } from './home-page';
 import { NoticeService } from '../ui/notices';
 import { BROWSER_TOOLS_KEY } from '../core/tool-defaults';
@@ -29,6 +30,8 @@ const rejoinKeys = { get: vi.fn((_: string) => null), remember: vi.fn(), forgetS
 
 /** The page last rendered. */
 let page: ComponentFixture<HomePage>;
+/** Stands in for fetching the board's page, which the specs here never open. */
+const preloadBoardPage = vi.fn();
 
 async function render(
   status: AuthStatus,
@@ -46,6 +49,7 @@ async function render(
     providers: [
       { provide: DEV_BUILD, useValue: devBuild },
       { provide: LEAVE_FOR, useValue: leaveFor },
+      { provide: PRELOAD_BOARD_PAGE, useValue: preloadBoardPage },
       ...provideApi({
         authStatus: () => of(status),
         me: () => throwError(() => new Error('no session')),
@@ -61,6 +65,7 @@ async function render(
     ],
   });
   vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
+  preloadBoardPage.mockClear();
   const fixture = (page = TestBed.createComponent(HomePage));
   if (code) {
     fixture.componentRef.setInput('code', code);
@@ -143,6 +148,41 @@ describe('HomePage tools for new campaigns', () => {
       'CLOCKS',
       'SHEET',
     ]);
+  });
+
+  it("fetches the board's page while the server makes the campaign, not after it has", async () => {
+    const made = new Subject<SessionInfo>();
+    const createSession = vi.fn(() => made);
+    const navigate = vi.fn(async (_: unknown) => true);
+    const el = await render(
+      { loginRequired: false, canHost: true, email: null },
+      [],
+      { restore: async () => false, enter: vi.fn() },
+      navigate,
+      { createSession },
+    );
+    // A visit of the home page alone fetches nothing of the board.
+    expect(preloadBoardPage).not.toHaveBeenCalled();
+    const set = (name: string, value: string) => {
+      const input = el.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    set('sessionName', 'Lost Mine');
+    set('gmName', 'Morgan');
+    TestBed.tick();
+
+    (el.querySelector('form.create') as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(createSession).toHaveBeenCalledOnce();
+    expect(preloadBoardPage).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalledWith(['/board']); // the server has not answered yet
+    made.next({ sessionId: 's', participantId: 'p' } as SessionInfo);
+    made.complete();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(navigate).toHaveBeenCalledWith(['/board']);
+    expect(preloadBoardPage).toHaveBeenCalledOnce();
   });
 
   it('starts with Draw while nothing is chosen, and sends no tools for a signed-in user', async () => {
@@ -1603,6 +1643,7 @@ describe('HomePage games of this browser', () => {
     );
 
     expect(restore).not.toHaveBeenCalled();
+    expect(preloadBoardPage).not.toHaveBeenCalled();
     const rows = [...el.querySelectorAll('app-your-games li.game')].map((li) =>
       li.textContent?.replace(/\s+/g, ' ').trim(),
     );
@@ -1614,17 +1655,26 @@ describe('HomePage games of this browser', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(enter).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p2' }));
     expect(navigate).toHaveBeenCalledWith(['/board']);
+    expect(preloadBoardPage).toHaveBeenCalledOnce(); // with the press, not before
   });
 
   it('takes a tab that is in a game straight back to it', async () => {
     setTabParticipant('p1');
     const navigate = vi.fn(async (_: unknown) => true);
+    let asked = 0;
     const el = await render(
       open,
       [login('Sasserine', 'p1', 'GM')],
-      { restore: async () => true },
+      {
+        restore: async () => {
+          // The board's page is being fetched by the time the server is asked whose tab this is.
+          asked = preloadBoardPage.mock.calls.length;
+          return true;
+        },
+      },
       navigate,
     );
+    expect(asked).toBe(1);
     expect(navigate).toHaveBeenCalledWith(['/board']);
     expect(el.querySelector('app-your-games li.game')).toBeNull();
     expect(tabParticipant()).toBe('p1');

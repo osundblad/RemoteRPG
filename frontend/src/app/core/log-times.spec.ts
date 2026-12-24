@@ -23,6 +23,22 @@ describe('log times', () => {
     expect(dayOrToday(new Date('2025-12-13T18:02:00Z'), NOW, ZONE)).toBe('Sat 13 Dec 2025');
   });
 
+  it('makes the formatter of a roll’s seconds once, however many rolls there are', () => {
+    const made = vi.spyOn(Intl, 'DateTimeFormat');
+    try {
+      expect(secondsTime(new Date('2026-12-20T06:05:09Z'), 'Pacific/Tongatapu')).toBe('19:05:09');
+      const once = made.mock.calls.length;
+      for (let roll = 0; roll < 200; roll++) {
+        secondsTime(new Date(NOW.getTime() + roll * 1000), 'Pacific/Tongatapu');
+      }
+
+      expect(once).toBe(1);
+      expect(made.mock.calls.length).toBe(once);
+    } finally {
+      made.mockRestore();
+    }
+  });
+
   it('gives a roll’s time to the second, with its day when not today', () => {
     expect(secondsTime(new Date('2026-12-20T06:05:09Z'), ZONE)).toBe('07:05:09');
     expect(rolledWhen(new Date('2026-12-20T18:02:31Z'), NOW, ZONE)).toBe('19:02:31');
