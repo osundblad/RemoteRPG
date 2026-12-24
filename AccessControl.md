@@ -166,7 +166,13 @@ All five phases below are built.
   object, nor put tokens back with Undo; their sheets still work. The server refuses it
   (`BoardAccess.requireNotFrozen`), whatever the client shows.
 - **Objects, walls, fog, notes, maps:** the GMs'. Players see what is revealed to them; objects marked as movable by
-  players can be moved by them, except while they are paused.
+  players can be moved by them, except while they are paused, and never stairs (an object with a tag).
+- **Stairs:** only the GMs make them, tag them and move them. A player takes a PC they may move up or down stairs they
+  see, unless paused; where walls stop the players' tokens the PC needs a way to them past no wall, and a wall or a
+  closed door over where the stairs are walked shuts them at either end, which a player who tries is told. Players are
+  told which ways of the stairs they see work, never the tags, where stairs lead, whether they arrive on hidden ones, or
+  that a tag has no match. Only the one who took them undoes it, a player only while the stairs at both ends are where
+  they were and still open to them.
 - **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits.
   A GM makes one of them the campaign's picture. The home page lists the campaigns with their pictures, which it is
   in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own

@@ -64,6 +64,18 @@ const field = (el: HTMLElement, label: string) => {
 describe('SelectedTokenPanel', () => {
   beforeEach(() => provideBoardActions());
 
+  it('has Go up and Go down while the token stands on stairs', () => {
+    const actions = providedBoardActions();
+    expect(setup(dormantPc).el.querySelector('app-stairs-buttons')).toBeNull();
+    const up = { objectId: 'foot', way: 'UP' as const, works: true, tag: 'A' };
+    actions.stairsWaysOf.mockReturnValue([up]);
+
+    const { el } = setup(dormantPc);
+    el.querySelector<HTMLButtonElement>('app-stairs-buttons button')!.click();
+
+    expect(actions.takeStairs).toHaveBeenCalledExactlyOnceWith(dormantPc, up);
+  });
+
   it("holds back the size, height and light while the GM has paused the players' moves, not the name", () => {
     const { fixture, el } = setup({ ...dormantPc, ownerParticipantId: alice.id }, false);
     const placement = () => el.querySelector<HTMLFieldSetElement>('fieldset.placement')!;

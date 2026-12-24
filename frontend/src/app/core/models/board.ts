@@ -204,6 +204,40 @@ export interface MapObject {
   overheadImageId: string | null;
   /** The light it gives; null (or missing) for none. It shines whether the object is revealed or not. */
   light?: Light | null;
+  /** Where it leads as stairs; null (or missing) for an ordinary object. */
+  stairs?: Stairs | null;
+}
+
+/** Which way stairs are taken. */
+export type StairsGoing = 'UP' | 'DOWN';
+
+/** One way of stairs: they lead to the other object of the map with the same tag, whichever way that one goes. */
+export interface StairsWay {
+  /** What joins the two; only the GM is told it. */
+  tag?: string | null;
+  /**
+   * Where on the object the way is walked, from its middle as parts of its width and height (-0.5 to 0.5), for a flight
+   * that is not over its middle, as an L-turn's. Left out for the middle, and for players.
+   */
+  x?: number | null;
+  y?: number | null;
+}
+
+/**
+ * The ways an object leads as stairs, a middle floor's both up and down. Players only get the ways that work, without
+ * their tags; the GM those without a match too.
+ */
+export interface Stairs {
+  up?: StairsWay | null;
+  down?: StairsWay | null;
+}
+
+/** That a PC or NPC took stairs: which way, and who took it. */
+export interface StairsTaken {
+  way: StairsGoing;
+  byParticipantId: string;
+  /** For the GM: the stairs it arrived on, when they are hidden from the players, who then cannot go back. */
+  backHiddenId?: string | null;
 }
 
 /**
@@ -595,6 +629,8 @@ export interface UpdateObjectCommand {
   overheadImageId: string | null;
   /** The light it gives, see {@link MapObject.light}; null puts it away. Darkness gives none. */
   light: Light | null;
+  /** Its tags as stairs; left out, it keeps those it has, and without a way (an empty object) it has none. */
+  stairs?: Stairs;
 }
 
 /** A token on another map that can be copied onto the current one (GM only). */

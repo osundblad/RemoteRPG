@@ -17,6 +17,7 @@ import { GRID_SIZE, type Viewer } from './pixi/board-context';
 import type { Eraser } from './pixi/eraser';
 import { MeasureLayer, MY_MEASURE } from './pixi/measure-layer';
 import type { Plate } from './pixi/plate';
+import { STAIRS_OUTLINE_LABEL, StairsLayer } from './pixi/stairs-layer';
 import {
   MY_TEMPLATE,
   TemplateActions,
@@ -421,6 +422,56 @@ describe('PixiBoard', () => {
 
     expect(callbacks.pickPoint).toHaveBeenCalledWith(250.4, 175.6);
     expect(callbacks.placeNote).not.toHaveBeenCalled();
+  });
+
+  it('tells where the GM clicks with + Stairs, over a token too', async () => {
+    const { board, app, callbacks, naturalSize } = await makeBoard();
+    board.render(renderState({ tokens: [orc] }));
+    naturalSize();
+    board.setTool('stairs');
+    board.setStairsInHand({ foot: null });
+
+    app.stage.emit('pointerdown', pointer(140, 210));
+
+    expect(callbacks.placeStairs).toHaveBeenCalledExactlyOnceWith(140, 210);
+    expect(callbacks.selectToken).not.toHaveBeenCalled();
+  });
+
+  it('lights up stairs under the pointer with Move, and all that work under a drag', async () => {
+    const { board, app, callbacks, naturalSize } = await makeBoard();
+    const objects = [
+      mapObject({ id: 'foot', x: 455, y: 105, stairs: { up: { tag: 'A' } } }),
+      mapObject({ id: 'top', x: 455, y: 455, stairs: { down: { tag: 'A' } } }),
+    ];
+    board.render(renderState({ tokens: [orc], objects }));
+    naturalSize();
+    const lit = () =>
+      (board as unknown as { stairs: StairsLayer }).stairs.layer.children.filter(
+        (c) => c.label === STAIRS_OUTLINE_LABEL,
+      ).length / 2;
+
+    app.stage.emit('globalpointermove', pointer(460, 110));
+    expect(callbacks.hoverStairs).toHaveBeenLastCalledWith('foot');
+    expect(lit()).toBe(1);
+
+    tokensOf(board).views.get('orc')!.container.emit('pointerdown', pointer(140, 210));
+    app.stage.emit('globalpointermove', pointer(240, 260));
+    expect(callbacks.hoverStairs).toHaveBeenLastCalledWith(null);
+    expect(lit()).toBe(2);
+    app.stage.emit('pointerup', pointer(240, 260));
+    expect(lit()).toBe(0);
+    expect(callbacks.releaseToken).toHaveBeenCalledExactlyOnceWith('orc');
+  });
+
+  it('tells how the view shows the board each time it is drawn', async () => {
+    const { board, callbacks, naturalSize } = await makeBoard();
+    board.render(renderState());
+    naturalSize();
+    await vi.waitFor(() =>
+      expect(callbacks.viewShown).toHaveBeenLastCalledWith(
+        expect.objectContaining({ scale: 1, width: expect.any(Number) }),
+      ),
+    );
   });
 
   it('drags a pressed token, selecting it, and sends where it was let go', async () => {
@@ -1391,7 +1442,7 @@ describe('PixiBoard', () => {
       world.getChildIndex(layers.hatching.layer) + 1,
     );
     expect(world.getChildIndex(layers.tokens.layer)).toBe(
-      world.getChildIndex(layers.templateLayer.fill) + 1,
+      world.getChildIndex(layers.templateLayer.fill) + 2, // the signs of stairs between them
     );
   });
 

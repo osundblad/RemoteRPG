@@ -2,6 +2,7 @@ import { computed, inject, Injectable, Signal, signal } from '@angular/core';
 import type { BoardBox } from '../../board/rect';
 import { LeftOff, leftOff } from '../../board/pixi/off-board';
 import { StackPlace } from '../../board/object-menu';
+import { WayChoice } from '../../board/stairs-ways';
 import { Adding, MadeText } from '../../board/add-to-map';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { visionPlace } from '../../board/pc-arrival';
@@ -47,6 +48,7 @@ import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
+import { BoardStairs, StairsInHand } from './board-stairs';
 import { lazyBoardView } from './board-view';
 import { ElevationRange, elevationRangeOf } from '../../board/elevation';
 import { squareOf } from '../../board/distances';
@@ -86,6 +88,7 @@ export class BoardActions {
   private readonly lineUp = inject(GridLineUp);
   private readonly mapFiles = inject(BoardMapFiles);
   private readonly selection = inject(BoardSelection);
+  private readonly stairs = inject(BoardStairs);
   private readonly view = lazyBoardView();
 
   /** Whether the player rules were changed here, and whether the viewer said they are back: see the takers below. */
@@ -521,6 +524,33 @@ export class BoardActions {
   /** GM only: corrects the turn counter, leaving who has acted alone. */
   setTurn(turn: number): void {
     this.turnCommands.setTurn(turn);
+  }
+
+  // Stairs.
+
+  /** The ways a PC or NPC of the shown map may take from the stairs it stands on; none when it stands on none. */
+  stairsWaysOf(token: Token): readonly WayChoice[] {
+    return this.stairs.waysOfToken(token);
+  }
+
+  /** Takes a PC or NPC up or down the stairs it stands on. */
+  takeStairs(token: Token, choice: WayChoice): void {
+    this.stairs.take(token, choice);
+  }
+
+  /** GM only: the + Stairs tool, which joins two places of the map; null while it is not in hand. */
+  readonly stairsInHand: Signal<StairsInHand | null> = this.stairs.inHand.asReadonly();
+  /** GM only: the tag the next stairs made with it get. */
+  readonly nextStairsTag: Signal<string> = this.stairs.nextTag;
+
+  /** GM only: takes the + Stairs tool in hand, or puts it away. */
+  takeStairsInHand(on: boolean): void {
+    this.stairs.setInHand(on);
+  }
+
+  /** GM only: the tag for the next stairs; empty for the next free letter. */
+  setNextStairsTag(tag: string): void {
+    this.stairs.setNextTag(tag);
   }
 
   // Objects.

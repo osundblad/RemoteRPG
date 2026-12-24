@@ -16,6 +16,7 @@ import { BoardObjects } from './board-objects';
 import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
+import { BoardStairs, StairsInHand } from './board-stairs';
 import { BoardView } from './board-view';
 import { BoardGrid } from './board-grid';
 import { GridLineUp } from './grid-line-up';
@@ -50,6 +51,14 @@ describe('BoardActions', () => {
     const selection = { selectToken: vi.fn(), selectObject: vi.fn() };
     const grid = { shape: signal('SQUARES'), setShape: vi.fn() };
     const lineUp = { state: signal(null), start: vi.fn(), cancel: vi.fn(), finish: vi.fn() };
+    const stairs = {
+      inHand: signal<StairsInHand | null>(null),
+      nextTag: signal('A'),
+      waysOfToken: vi.fn(() => []),
+      take: vi.fn(),
+      setInHand: vi.fn(),
+      setNextTag: vi.fn(),
+    };
     const view = {
       centerOn: vi.fn(),
       contentBounds: vi.fn(() => ({ left: 1, top: 2, right: 3, bottom: 4 })),
@@ -69,6 +78,7 @@ describe('BoardActions', () => {
         { provide: BoardView, useValue: view },
         { provide: BoardGrid, useValue: grid },
         { provide: GridLineUp, useValue: lineUp },
+        { provide: BoardStairs, useValue: stairs },
       ],
     });
     return {
@@ -79,8 +89,28 @@ describe('BoardActions', () => {
       view,
       grid,
       lineUp,
+      stairs,
     };
   }
+
+  it("passes stairs on to the page's stairs", () => {
+    const { actions, stairs } = setup();
+    const pip = { id: 'pip' } as Token;
+    const up = { objectId: 'foot', way: 'UP' as const, works: true, tag: 'A' };
+
+    expect(actions.stairsWaysOf(pip)).toEqual([]);
+    actions.takeStairs(pip, up);
+    actions.takeStairsInHand(true);
+    actions.setNextStairsTag('B');
+    stairs.inHand.set({ foot: null });
+
+    expect(stairs.waysOfToken).toHaveBeenCalledWith(pip);
+    expect(stairs.take).toHaveBeenCalledExactlyOnceWith(pip, up);
+    expect(stairs.setInHand).toHaveBeenCalledExactlyOnceWith(true);
+    expect(stairs.setNextTag).toHaveBeenCalledExactlyOnceWith('B');
+    expect(actions.stairsInHand()).toEqual({ foot: null });
+    expect(actions.nextStairsTag()).toBe('A');
+  });
 
   it("passes the panels' changes on to the store or the page's commands", () => {
     const { actions, store, commands } = setup();

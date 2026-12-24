@@ -10,6 +10,7 @@ import {
 } from '../app/core/models';
 import { ElevationRange } from '../app/board/elevation';
 import { BoardActions } from '../app/pages/board/board-actions';
+import type { StairsInHand } from '../app/pages/board/board-stairs';
 import type { LineUpState } from '../app/pages/board/grid-line-up';
 
 // A helper for the specs, outside any spec file (see zip.ts): the panels' stand-in for the board page's BoardActions.
@@ -25,6 +26,8 @@ type Actions = Omit<
   | 'changedSheet'
   | 'editingAreas'
   | 'lineUpState'
+  | 'stairsInHand'
+  | 'nextStairsTag'
   | 'sheetWindows'
   | 'sheetEditRequests'
   | 'selectedObjectIds'
@@ -32,7 +35,7 @@ type Actions = Omit<
 
 /**
  * BoardActions with every action a mock, and the GM role, who is away, the shown map's square, token placement, grid shape and room above and below the ground, the latest sheet change, whether the placement areas are
- * being edited, how far Line up the grid... has got, the open sheet windows (and those asked to open their form) and the objects selected as signals a spec sets (selecting objects updates the
+ * being edited, how far Line up the grid... has got, the + Stairs tool and its next tag, the open sheet windows (and those asked to open their form) and the objects selected as signals a spec sets (selecting objects updates the
  * last).
  */
 export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
@@ -46,6 +49,8 @@ export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   changedSheet: WritableSignal<CharacterSheet | null>;
   editingAreas: WritableSignal<boolean>;
   lineUpState: WritableSignal<LineUpState | null>;
+  stairsInHand: WritableSignal<StairsInHand | null>;
+  nextStairsTag: WritableSignal<string>;
   sheetWindows: WritableSignal<readonly string[]>;
   sheetEditRequests: WritableSignal<ReadonlySet<string>>;
 };
@@ -177,6 +182,12 @@ export function boardActionsDouble(): BoardActionsDouble {
     tokenSnap: signal<TokenSnap>('FREE'),
     gridShape: signal<GridShape>('SQUARES'),
     lineUpState: signal<LineUpState | null>(null),
+    stairsInHand: signal<StairsInHand | null>(null),
+    nextStairsTag: signal('A'),
+    stairsWaysOf: vi.fn(() => []),
+    takeStairs: vi.fn(),
+    takeStairsInHand: vi.fn(),
+    setNextStairsTag: vi.fn(),
     startLineUp: vi.fn(),
     cancelLineUp: vi.fn(),
     finishLineUp: vi.fn(),

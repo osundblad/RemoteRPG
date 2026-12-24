@@ -2629,3 +2629,72 @@ test('new PCs join the party without the corner being explored, and the GM away 
   await expect.poll(async () => (await boardOf(player)).settings.playersFrozen).toBe(false);
   await expect(card('still paused')).toHaveCount(0);
 });
+
+test('a player goes up the stairs the GM joined on the map, and takes it back with Undo', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Tower');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  const code = await joinCodeOf(gm);
+  await gm.keyboard.press('Escape');
+  await pcMoves(gm, 'All PCs');
+  await gm.keyboard.press('Escape');
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('Alice');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(1);
+  const pc = (await boardOf(gm)).tokens[0];
+  // The middles of two squares, three and nine to the right of the PC's.
+  const square = (v: number) => Math.floor(v / 70) * 70 + 35;
+  const foot = { x: square(pc.x) + 210, y: square(pc.y) };
+  const top = { x: square(pc.x) + 630, y: square(pc.y) };
+
+  // The GM clicks the foot and the top on the bare map, and shows both to the players.
+  const onGm = await viewAround(gm, 'Alice');
+  await show(gm, 'Objects');
+  await gm.getByRole('button', { name: '+ Stairs' }).click();
+  await expect(gm.getByText('Click the foot of the stairs, then the top.')).toBeVisible();
+  await gm.waitForTimeout(300); // the board takes the tool a frame after the panel says so
+  const footOnGm = onGm(foot.x, foot.y);
+  await gm.mouse.click(footOnGm.x, footOnGm.y);
+  await expect(gm.getByText('Now click the top.')).toBeVisible();
+  const topOnGm = onGm(top.x, top.y);
+  await gm.mouse.click(topOnGm.x, topOnGm.y);
+  await gm.locator('app-notice-card').getByRole('button', { name: 'Show both' }).click();
+  await expect
+    .poll(
+      async () =>
+        (await snapshotOf(gm)).maps[0].objects.filter((o: { revealed: boolean }) => o.revealed)
+          .length,
+    )
+    .toBe(2);
+  await gm.keyboard.press('Escape');
+
+  // The player drops the PC on the foot: Go up shows beside it, and takes it to the top.
+  const player = await (await browser.newContext()).newPage();
+  await player.goto(`/#/join/${code}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  const onPlayer = await viewAround(player, 'Alice');
+  await drag(player, onPlayer(pc.x, pc.y), onPlayer(foot.x, foot.y));
+  const goUp = player.locator('app-stairs-popover').getByRole('button', { name: 'Go up' });
+  await expect(goUp).toBeVisible();
+  // The player is told which way the stairs go, never their tag.
+  const told = (await snapshotOf(player)).maps[0].objects.map((o: { stairs: unknown }) => o.stairs);
+  expect(JSON.stringify(told)).not.toContain('tag":"');
+  await goUp.click();
+  const at = async () => {
+    const { x, y } = (await boardOf(gm)).tokens[0];
+    return { x, y };
+  };
+  await expect.poll(at).toEqual(top);
+  await expect(goUp).toHaveCount(0);
+  await expect(gm.locator('app-notice-card').getByText('Alice went up the stairs')).toBeVisible();
+
+  await player.locator('app-notice-card').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(at).toEqual(foot);
+});

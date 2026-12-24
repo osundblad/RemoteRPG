@@ -77,6 +77,9 @@ import { BoardCommands } from './board/board-commands';
 import { BoardPlacing } from './board/board-placing';
 import { BoardObjects } from './board/board-objects';
 import { BoardGrid } from './board/board-grid';
+import { BoardStairs } from './board/board-stairs';
+import { StairsPopover } from '../board/stairs-popover';
+import { WayChoice } from '../board/stairs-ways';
 import { GridLineUp } from './board/grid-line-up';
 import { BoardTokens, importableTokens } from './board/board-tokens';
 import { BoardMapFiles } from './board/board-map-files';
@@ -146,6 +149,7 @@ interface SheetSource {
     MapTabs,
     BoardToolbar,
     BoardCanvas,
+    StairsPopover,
     SidePanel,
     ConfirmDialog,
     BoardHandouts,
@@ -171,6 +175,7 @@ interface SheetSource {
     BoardTokens,
     BoardGrid,
     GridLineUp,
+    BoardStairs,
     BoardMapFiles,
     BoardActions,
     BoardPreview,
@@ -314,7 +319,7 @@ interface SheetSource {
         [settings]="canvasSettings()"
         [me]="store.viewer()"
         [imageUrl]="actions.imageUrl"
-        [tool]="lineUp.picking() ? 'line-up' : tools.tool()"
+        [tool]="lineUp.picking() ? 'line-up' : stairs.inHand() ? 'stairs' : tools.tool()"
         [penColor]="tools.penColor()"
         [penWidth]="tools.penWidth()"
         [wallColor]="tools.wallColor()"
@@ -341,6 +346,10 @@ interface SheetSource {
         (objectToggled)="selection.toggleObject($event)"
         (objectsBoxed)="selection.selectObjects($event.ids, $event.add)"
         (tokenMoved)="preview.isPreview($event) ? preview.move($event) : tokens.moveToken($event)"
+        (tokenReleased)="stairs.released($event)"
+        [stairsInHand]="stairsInHand()"
+        (stairsPlaced)="stairs.place($event)"
+        (stairsHovered)="noteTooltip.set(stairs.tipOf($event))"
         (objectMoved)="objects.moveObject($event)"
         (objectsMoved)="objects.moveObjects($event)"
         (strokeDrawn)="commands.addStroke($event)"
@@ -461,6 +470,13 @@ interface SheetSource {
           </div>
         }
         <app-board-site-notice-announcer />
+        <app-stairs-popover
+          [offer]="stairs.offer()"
+          [view]="canvas().shownView()"
+          [covered]="layout.covered()"
+          (taken)="takeStairs($event)"
+          (closed)="stairs.close()"
+        />
         <!-- The clocks on the board, at the bottom left of the part of it in sight. -->
         <app-clock-strip
           class="clock-strip"
@@ -810,6 +826,13 @@ export class BoardPage implements BoardView {
   protected readonly pausedMoves = inject(BoardPausedMoves);
   /** GM: Line up the grid..., which takes the board's clicks while it waits for them. */
   protected readonly lineUp = inject(GridLineUp);
+  /** Stairs: the buttons beside a PC or NPC on them, and the GM's + Stairs tool. */
+  protected readonly stairs = inject(BoardStairs);
+  /** The + Stairs tool as the board shows it: where the foot was clicked. */
+  protected readonly stairsInHand = computed(() => {
+    const inHand = this.stairs.inHand();
+    return inHand && { foot: inHand.foot?.at ?? null };
+  });
   /** The ring of difficulties a right-click on a test of a sheet opens. */
   protected readonly rings = inject(DifficultyRings);
   /** The panels' widths, and keeping one panel open at a time on a narrow screen. */
@@ -981,9 +1004,24 @@ export class BoardPage implements BoardView {
     });
     placeNoticesOverBoard(this.boardBody, this.boardTop, this.layout.covered);
     effect(() => {
-      // Another tool picked stops lining up the grid.
+      // Another tool picked stops lining up the grid, and takes the place of + Stairs.
       this.tools.tool();
-      untracked(() => this.lineUp.cancel());
+      untracked(() => {
+        this.lineUp.cancel();
+        this.stairs.close();
+        this.stairs.setInHand(false);
+      });
+    });
+    // Both take the board's clicks: taking one in hand puts the other away.
+    effect(() => {
+      if (this.lineUp.state()) {
+        untracked(() => this.stairs.setInHand(false));
+      }
+    });
+    effect(() => {
+      if (this.stairs.inHand()) {
+        untracked(() => this.lineUp.cancel());
+      }
     });
     this.safety.onBoard.set(true);
     inject(DestroyRef).onDestroy(() => this.safety.onBoard.set(false));
@@ -1029,6 +1067,15 @@ export class BoardPage implements BoardView {
 
   centerOn(x: number, y: number): void {
     this.canvas().centerOn(x, y);
+  }
+
+  showSpot(mapId: string, x: number, y: number): void {
+    this.store.selectMap(mapId);
+    this.canvas().showView(mapId, x, y, this.canvas().getView()?.scale ?? 1);
+  }
+
+  busy(): boolean {
+    return this.canvas().isBusy();
   }
 
   contentBounds(): BoardBox | null {
@@ -1124,6 +1171,14 @@ export class BoardPage implements BoardView {
     this.notes()?.placed(id);
     // Go back to the move tool so the new note can be dragged or clicked right away.
     this.tools.tool.set('select');
+  }
+
+  /** Go up or Go down beside the PC or NPC. */
+  protected takeStairs(choice: WayChoice): void {
+    const token = this.stairs.offer()?.token;
+    if (token) {
+      this.stairs.take(token, choice);
+    }
   }
 
   protected hoverNote(hover: NoteHover): void {

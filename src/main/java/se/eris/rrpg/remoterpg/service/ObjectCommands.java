@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.ObjectFrame;
+import se.eris.rrpg.remoterpg.domain.Stairs;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
@@ -47,9 +48,11 @@ public class ObjectCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
     private final MapRoom room;
+    private final StairsTags tags;
 
     public ObjectCommands(BoardAccess access, MapObjectRepository objects, WallRepository walls, FogService fog,
-                          UndoStash undo, DragSnapshots drags, MapRoom room) {
+                          UndoStash undo, DragSnapshots drags, MapRoom room, StairsTags tags) {
+        this.tags = tags;
         this.drags = drags;
         this.room = room;
         this.access = access;
@@ -89,7 +92,7 @@ public class ObjectCommands {
     /**
      * GM only: a copy of an object, with everything but its id, one square right of and below it (as far as the
      * coordinates allow) and on top of the other objects, with the id the client chose for it, if any. It shows the
-     * same picture, not a copy of it, and starts hidden from the players and unlocked, like any new object, so it can
+     * same picture, not a copy of it, has the tags of stairs only on another map, and starts hidden from the players and unlocked, like any new object, so it can
      * be put in place.
      */
     public List<BoardEvent> duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
@@ -129,9 +132,14 @@ public class ObjectCommands {
         copy.setLight(original.getLight());
         copy.setOpacity(original.getOpacity());
         copy.setRound(original.isRound());
+        // Stairs copied on their own map lead nowhere yet; on another map a copied floor's lead to each other as before
+        StairsTags.Fitting fitting = tags.fitting(mapId, copy.getId(),
+                fromMapId.equals(mapId) ? Stairs.NONE : original.getStairs());
+        copy.setStairs(fitting.stairs());
         copy = objects.save(copy);
         List<BoardEvent> events = new ArrayList<>();
-        events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(copy)));
+        events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(copy), fitting.takenTags()));
+        events.addAll(tags.othersChanged(mapId, copy.getId(), Stairs.NONE, copy.getStairs()));
         ObjectFrame from = ObjectFrame.of(original);
         ObjectFrame to = ObjectFrame.of(copy);
         for (Wall wall : originalWalls) {
@@ -182,7 +190,8 @@ public class ObjectCommands {
 
     /**
      * Moves and turns an object. Nobody may while it is locked; otherwise the GM always may, and a player only when
-     * the GM lets players move it and they can see it.
+     * the GM lets players move it and they can see it. Stairs they never move, tag matched or not: where stairs
+     * lead is the GM's to say.
      */
     public List<BoardEvent> moveObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        MoveObjectCommand cmd) {
@@ -195,7 +204,7 @@ public class ObjectCommands {
             throw Errors.forbidden("The object is locked in place");
         }
         access.requireNotFrozen(actor, sessionId);
-        if (!actor.isGm() && !(object.isPlayersCanMove()
+        if (!actor.isGm() && !(object.isPlayersCanMove() && object.getStairs().goNowhere()
                 && fog.context(mapId).objectVisible(MapObjectDto.from(object)))) {
             throw Errors.forbidden("The game master has not allowed players to move this object");
         }
@@ -265,8 +274,8 @@ public class ObjectCommands {
 
     /**
      * GM only: name, description, picture and overhead picture, size, whether players may move it, whether it is
-     * locked in place, whether they can see it, whether it blocks the view, its form (rectangle or round), and its
-     * color.
+     * locked in place, whether they can see it, whether it blocks the view, its form (rectangle or round), its
+     * color, and where it leads up and down.
      */
     public List<BoardEvent> updateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                          UpdateObjectCommand cmd) {
@@ -288,6 +297,11 @@ public class ObjectCommands {
                 || !Objects.equals(object.getLight(), light)
                 || (affectsVision && (object.getWidth() != width || object.getHeight() != height
                 || object.isRound() != cmd.round()));
+        Stairs stairsBefore = object.getStairs();
+        Stairs stairs = cmd.stairs() == null ? stairsBefore : StairsTags.checked(cmd.stairs());
+        if (!stairs.equals(stairsBefore)) {
+            tags.requireFree(mapId, object.getId(), stairs);
+        }
         ObjectFrame before = ObjectFrame.of(object);
         boolean playersKnew = playersSee(object);
         object.setName(name);
@@ -300,6 +314,7 @@ public class ObjectCommands {
         object.setBlocksVision(cmd.blocksVision());
         object.setVisionLimit(visionLimit);
         object.setLight(light);
+        object.setStairs(stairs);
         object.setRound(cmd.round());
         if (cmd.color() != null) {
             object.setColor(cmd.color().toLowerCase(Locale.ROOT));
@@ -316,6 +331,7 @@ public class ObjectCommands {
         MapObject saved = objects.save(object);
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.objectUpdated(mapId, MapObjectDto.from(saved), playersKnew));
+        events.addAll(tags.othersChanged(mapId, saved.getId(), stairsBefore, stairs));
         List<BoardEvent> resized = carryWalls(saved, before);
         events.addAll(resized);
         if (viewChanged || !resized.isEmpty()) {
@@ -335,6 +351,7 @@ public class ObjectCommands {
         events.addAll(fog.wallsRemoved(mapId, objectWalls));
         walls.deleteAll(objectWalls);
         objects.delete(object);
+        events.addAll(tags.othersChanged(mapId, object.getId(), object.getStairs(), Stairs.NONE));
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> {
             kept.objects.add(object);
             kept.walls.addAll(objectWalls);

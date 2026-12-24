@@ -39,6 +39,7 @@ import { BoardActions } from '../../pages/board/board-actions';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 import { LightFields } from '../light-fields';
+import { StairsButtons } from '../stairs-buttons';
 import { valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
 import { SegmentedControl } from '../../ui/segmented-control';
@@ -54,10 +55,22 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
  */
 @Component({
   selector: 'app-selected-token-panel',
-  imports: [DescriptionView, ImageColorSelector, Icon, LightFields, SegmentedControl],
+  imports: [
+    DescriptionView,
+    ImageColorSelector,
+    Icon,
+    LightFields,
+    SegmentedControl,
+    StairsButtons,
+  ],
   host: { '(keydown.escape)': 'close($event)' },
   template: `
     @if (token(); as t) {
+      @if (actions.stairsWaysOf(t); as ways) {
+        @if (ways.length) {
+          <app-stairs-buttons [ways]="ways" (taken)="actions.takeStairs(t, $event)" />
+        }
+      }
       @if (!editing()) {
         @if (showDescription()) {
           <fieldset class="view">
