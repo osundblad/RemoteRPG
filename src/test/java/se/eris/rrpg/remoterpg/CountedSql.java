@@ -39,8 +39,9 @@ public class CountedSql {
         return registry -> registry.add("spring.session.jdbc.cleanup-cron", () -> Scheduled.CRON_DISABLED);
     }
 
+    /** Declared as what it is: Spring goes by the declared type to tell whether a post processor has an order. */
     @Bean
-    static BeanPostProcessor countingDataSource(ObjectProvider<Counter> counter) {
+    static Counting countingDataSource(ObjectProvider<Counter> counter) {
         return new Counting(counter);
     }
 
@@ -49,7 +50,7 @@ public class CountedSql {
      * connection from the pool only when a statement is sent (see {@code LazyConnections}, whose order is the last):
      * so a connection counted here is one really taken.
      */
-    private record Counting(ObjectProvider<Counter> counter) implements BeanPostProcessor, Ordered {
+    record Counting(ObjectProvider<Counter> counter) implements BeanPostProcessor, Ordered {
 
         @Override
         public Object postProcessAfterInitialization(Object bean, String name) {

@@ -22,9 +22,12 @@ import java.sql.SQLException;
 @Configuration(proxyBeanMethods = false)
 class LazyConnections {
 
-    /** The pool behind a data source that asks it for a connection only when one is needed. */
+    /**
+     * The pool behind a data source that asks it for a connection only when one is needed. Declared as what it is, not
+     * as a {@link BeanPostProcessor}: Spring goes by the declared type to tell whether a post processor has an order.
+     */
     @Bean
-    static @NonNull BeanPostProcessor lazyConnectionsOfThePool() {
+    static @NonNull OfThePool lazyConnectionsOfThePool() {
         return new OfThePool();
     }
 
@@ -32,7 +35,7 @@ class LazyConnections {
      * Last of the bean post processors with an order, so that what the others put around the pool (the tests' count of
      * the connections taken) is asked only when a connection is really taken.
      */
-    private static final class OfThePool implements BeanPostProcessor, Ordered {
+    static final class OfThePool implements BeanPostProcessor, Ordered {
 
         @Override
         public Object postProcessAfterInitialization(@NonNull Object bean, @NonNull String name) {

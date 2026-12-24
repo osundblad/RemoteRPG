@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.config;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.Ordered;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 import javax.sql.DataSource;
@@ -87,6 +88,17 @@ class LazyConnectionsTests {
         assertThat(connections).hasValue(1);
         verify(taken).setReadOnly(true);
         verify(taken).close();
+    }
+
+    /**
+     * Spring sorts the bean post processors before it makes them, by the type their bean methods declare: one declared
+     * as a plain post processor would have no order, and come before or after the tests' own by chance.
+     */
+    @Test
+    void itIsDeclaredWithItsOrder_theLastOfAll() throws NoSuchMethodException {
+        assertThat(LazyConnections.class.getDeclaredMethod("lazyConnectionsOfThePool").getReturnType())
+                .matches(Ordered.class::isAssignableFrom, "has an order");
+        assertThat(LazyConnections.lazyConnectionsOfThePool().getOrder()).isEqualTo(Ordered.LOWEST_PRECEDENCE);
     }
 
     @Test

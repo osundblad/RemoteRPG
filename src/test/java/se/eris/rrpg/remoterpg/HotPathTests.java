@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
@@ -34,6 +36,7 @@ import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
+import javax.sql.DataSource;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -73,6 +76,8 @@ class HotPathTests {
     JdbcTemplate jdbc;
     @Autowired
     CountedSql.Counter sql;
+    @Autowired
+    DataSource dataSource;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -141,6 +146,13 @@ class HotPathTests {
         withoutTheDatabase(() -> sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(null, 10)));
 
         assertThat(sheets.get(gm, sessionId, orc).total().current()).isEqualTo(10);
+    }
+
+    /** Otherwise a connection counted would be one asked for, not one taken (see {@link CountedSql}). */
+    @Test
+    void theApplicationsDataSourceIsTheLazyOne_aroundTheCountedPool() {
+        assertThat(dataSource).isInstanceOfSatisfying(LazyConnectionDataSourceProxy.class,
+                lazy -> assertThat(lazy.getTargetDataSource()).isNotInstanceOf(HikariDataSource.class));
     }
 
     @Test
