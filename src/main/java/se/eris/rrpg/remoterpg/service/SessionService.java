@@ -77,6 +77,7 @@ public class SessionService {
     /** What drags showed the players, forgotten with the campaign's maps. */
     private final ShownDrags shownDrags;
     private final PlayState state;
+    private final DiscordChannels discordChannels;
     private final CalendarFeedRepository calendarFeeds;
     private final AppUserRepository users;
     /** The campaign's game master is one of its members, named and shown as they are. */
@@ -89,7 +90,8 @@ public class SessionService {
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
                           CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
-                          ShownDrags shownDrags) {
+                          ShownDrags shownDrags, DiscordChannels discordChannels) {
+        this.discordChannels = discordChannels;
         this.shownDrags = shownDrags;
         this.approaches = approaches;
         this.fights = fights;
@@ -240,6 +242,7 @@ public class SessionService {
             approaches.forgetMaps(mapIds);
             fights.forget(mapIds);
             shownDrags.forget(mapIds);
+            discordChannels.forget(sessionId);
         });
         return inIt;
     }

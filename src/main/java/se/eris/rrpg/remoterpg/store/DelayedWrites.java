@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -38,6 +39,10 @@ import java.util.stream.Stream;
  * has of a campaign is the campaign as it was at one moment. A commit that writes something at once takes what waits
  * with it, into its own transaction ({@link #intoCommit}), for the same reason, and so that a row that waited is
  * never written after a newer one of the commit's.
+ *
+ * <p>With them wait the statements of the campaign's logs ({@link #later}: a roll, a line of a fight's log), which
+ * are sent in the same transaction, before the rows and in the order they were made. They are not what a thing is
+ * now, so each is sent once, and one whose values the database refuses is dropped when found (one by one, below).
  *
  * <p>What fails to be written waits again and is tried again a little later, so a campaign never goes from memory with
  * anything unwritten. After {@link #ISOLATE_AFTER} failures in a row the campaign's changes are written one by one,
@@ -77,7 +82,11 @@ public class DelayedWrites implements SmartLifecycle {
         private Map<Key, Change> changes = new LinkedHashMap<>();
         /** What is being written now: still unwritten, until it is. */
         private Map<Key, Change> writingNow = Map.of();
-        /** When the oldest change of {@link #changes} came. */
+        /** The statements to send with the next save, in the order they came (see {@link #later}). */
+        private List<LaterWrite> later = new ArrayList<>();
+        /** Those being sent now: still unwritten, until they are. */
+        private List<LaterWrite> laterNow = List.of();
+        /** When the oldest of {@link #changes} and {@link #later} came. */
         private long since;
         /** When the oldest change of {@link #writingNow} came, while a commit writes it (see {@link #intoCommit}). */
         private long writingSince;
@@ -123,12 +132,30 @@ public class DelayedWrites implements SmartLifecycle {
     void changed(UUID campaignId, List<Change> changes) {
         Waiting w = waiting.computeIfAbsent(campaignId, _ -> new Waiting());
         synchronized (w) {
-            if (w.changes.isEmpty()) {
+            if (w.changes.isEmpty() && w.later.isEmpty()) {
                 w.since = clock.getAsLong();
             }
             for (Change change : changes) {
                 w.changes.merge(new Key(change.kind(), change.id()), change, Change::then);
             }
+        }
+        if (properties.flushDelay().isZero() || stopped) {
+            write(campaignId, w);
+        }
+    }
+
+    /**
+     * A statement of a campaign's logs, to be sent with the campaign's next save (at once when there is no delay),
+     * after those that came before it. It waits whatever becomes of the transaction under way, as the log line it
+     * keeps is already in memory.
+     */
+    void later(UUID campaignId, LaterWrite write) {
+        Waiting w = waiting.computeIfAbsent(campaignId, _ -> new Waiting());
+        synchronized (w) {
+            if (w.changes.isEmpty() && w.later.isEmpty()) {
+                w.since = clock.getAsLong();
+            }
+            w.later.add(write);
         }
         if (properties.flushDelay().isZero() || stopped) {
             write(campaignId, w);
@@ -142,15 +169,17 @@ public class DelayedWrites implements SmartLifecycle {
             synchronized (w) {
                 w.deleted = true;
                 w.changes = new LinkedHashMap<>();
+                w.later = new ArrayList<>();
             }
         }
     }
 
     /**
      * What waits of the campaign, taken to be written in the transaction that is committing {@code changes} to it,
-     * some of them at once: what waited first, then the commit's, each thing once with what it is now. The caller
-     * holds the campaign's turn, and tells how the transaction ended with {@link #committed} or {@link #notCommitted},
-     * on this thread: until then nothing else writes the campaign's changes.
+     * some of them at once: what waited first, then the commit's, each thing once with what it is now. The
+     * statements that waited are taken too, for the caller to send first ({@link #takenLater}). The caller holds the
+     * campaign's turn, and tells how the transaction ended with {@link #committed} or {@link #notCommitted}, on this
+     * thread: until then nothing else writes the campaign's changes.
      */
     List<Change> intoCommit(UUID campaignId, List<Change> changes) {
         Waiting w = waiting.computeIfAbsent(campaignId, _ -> new Waiting());
@@ -159,13 +188,29 @@ public class DelayedWrites implements SmartLifecycle {
         synchronized (w) {
             all = new LinkedHashMap<>(w.changes);
             w.writingNow = w.changes;
+            w.laterNow = w.later;
             w.writingSince = w.since;
             w.changes = new LinkedHashMap<>();
+            w.later = new ArrayList<>();
         }
         for (Change change : changes) {
             all.merge(new Key(change.kind(), change.id()), change, Change::then);
         }
         return List.copyOf(all.values());
+    }
+
+    /**
+     * The statements {@link #intoCommit} took of the campaign, for the committing transaction to send before its
+     * rows: a map or a fight they tell of may be deleted by those.
+     */
+    List<LaterWrite> takenLater(UUID campaignId) {
+        Waiting w = waiting.get(campaignId);
+        if (w == null || !w.writing.isHeldByCurrentThread()) {
+            return List.of();
+        }
+        synchronized (w) {
+            return List.copyOf(w.laterNow);
+        }
     }
 
     /** The transaction that took what waited of the campaign {@link #intoCommit} has committed: it is written. */
@@ -187,13 +232,15 @@ public class DelayedWrites implements SmartLifecycle {
             return;
         }
         synchronized (w) {
-            if (!w.writingNow.isEmpty() && !w.deleted) {
+            if ((!w.writingNow.isEmpty() || !w.laterNow.isEmpty()) && !w.deleted) {
                 Map<Key, Change> back = new LinkedHashMap<>(w.writingNow);
                 w.changes.forEach((key, change) -> back.merge(key, change, Change::then));
                 w.changes = back;
+                w.later = inFront(w.laterNow, w.later);
                 w.since = w.writingSince;
             }
             w.writingNow = Map.of();
+            w.laterNow = List.of();
         }
         w.writing.unlock();
     }
@@ -254,7 +301,7 @@ public class DelayedWrites implements SmartLifecycle {
             return false;
         }
         synchronized (w) {
-            return !w.changes.isEmpty() || !w.writingNow.isEmpty();
+            return !w.changes.isEmpty() || !w.writingNow.isEmpty() || !w.later.isEmpty() || !w.laterNow.isEmpty();
         }
     }
 
@@ -263,7 +310,7 @@ public class DelayedWrites implements SmartLifecycle {
         int count = 0;
         for (Waiting w : waiting.values()) {
             synchronized (w) {
-                count += w.changes.size() + w.writingNow.size();
+                count += w.changes.size() + w.writingNow.size() + w.later.size() + w.laterNow.size();
             }
         }
         return count;
@@ -286,35 +333,47 @@ public class DelayedWrites implements SmartLifecycle {
         w.writing.lock();
         try {
             Map<Key, Change> batch;
+            List<LaterWrite> statements;
             long batchSince;
             boolean isolate;
             synchronized (w) {
-                if (w.deleted || w.changes.isEmpty()) {
+                if (w.deleted || w.changes.isEmpty() && w.later.isEmpty()) {
                     return true;
                 }
                 batch = w.changes;
+                statements = w.later;
                 batchSince = w.since;
                 isolate = w.failures >= ISOLATE_AFTER && !w.away;
                 w.changes = new LinkedHashMap<>();
+                w.later = new ArrayList<>();
                 w.writingNow = batch;
+                w.laterNow = statements;
             }
             if (isolate) {
-                return writeOneByOne(campaignId, w, batch, batchSince);
+                return writeOneByOne(campaignId, w, statements, batch, batchSince);
             }
             try {
-                transaction.executeWithoutResult(_ -> writer.write(campaignId, batch.values(), false));
+                transaction.executeWithoutResult(_ -> {
+                    // The logs' statements first, as in a commit that writes at once (see takenLater).
+                    if (!statements.isEmpty()) {
+                        writer.send(statements);
+                    }
+                    if (!batch.isEmpty()) {
+                        writer.write(campaignId, batch.values(), false);
+                    }
+                });
                 written(campaignId, w);
                 return true;
             } catch (RuntimeException e) {
                 boolean away = DatabaseAway.is(e);
                 synchronized (w) {
                     boolean wasAway = w.away;
-                    if (!waitAgain(w, batch, batchSince, away)) {
+                    if (!waitAgain(w, statements, batch, batchSince, away)) {
                         return false;
                     }
                     if (!away) {
                         LOG.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
-                                batch.size(), campaignId, w.failures, e);
+                                batch.size() + statements.size(), campaignId, w.failures, e);
                     } else if (!wasAway) {
                         // Once per time it is away, and without the trace: every campaign in play says the same.
                         LOG.warn("The database cannot be reached: the changes of campaign {} wait, and are tried "
@@ -330,9 +389,30 @@ public class DelayedWrites implements SmartLifecycle {
 
     /**
      * Writes the changes each in its own transaction, deletions first, in the order {@link RowWriter} writes them, so
-     * that one the database refuses does not hold back the others; those that fail wait again.
+     * that one the database refuses does not hold back the others; those that fail wait again. Before them the logs'
+     * statements, each in its own transaction too. One whose values the database refuses is dropped: unlike a thing's
+     * row, which a later change may put right, it would be refused for good (its fight is gone, say). After one that
+     * fails otherwise the rest wait with it, to be sent in their order.
      */
-    private boolean writeOneByOne(UUID campaignId, Waiting w, Map<Key, Change> batch, long batchSince) {
+    private boolean writeOneByOne(UUID campaignId, Waiting w, List<LaterWrite> statements, Map<Key, Change> batch,
+                                  long batchSince) {
+        List<LaterWrite> unsent = new ArrayList<>();
+        for (LaterWrite statement : statements) {
+            if (!unsent.isEmpty()) {
+                unsent.add(statement);
+                continue;
+            }
+            try {
+                transaction.executeWithoutResult(_ -> writer.send(List.of(statement)));
+            } catch (DataIntegrityViolationException e) {
+                LOG.error("The database refuses a line of the logs of campaign {}; it is dropped, the campaign's "
+                        + "other changes are written", campaignId, e);
+            } catch (RuntimeException e) {
+                unsent.add(statement);
+                LOG.error("Writing a line of the logs of campaign {} failed; it waits, with those after it",
+                        campaignId, e);
+            }
+        }
         Map<Key, Change> failed = new LinkedHashMap<>();
         for (Map.Entry<Key, Change> entry : inWriteOrder(batch)) {
             Change change = entry.getValue();
@@ -344,14 +424,14 @@ public class DelayedWrites implements SmartLifecycle {
                         + "written", change.kind(), change.id(), campaignId, e);
             }
         }
-        if (failed.isEmpty()) {
+        if (failed.isEmpty() && unsent.isEmpty()) {
             written(campaignId, w);
             return true;
         }
         synchronized (w) {
-            if (waitAgain(w, failed, batchSince, false)) {
+            if (waitAgain(w, unsent, failed, batchSince, false)) {
                 LOG.warn("{} of {} changes of campaign {} failed ({} times in a row); tried again later",
-                        failed.size(), batch.size(), campaignId, w.failures);
+                        failed.size() + unsent.size(), batch.size() + statements.size(), campaignId, w.failures);
             }
         }
         return false;
@@ -378,6 +458,7 @@ public class DelayedWrites implements SmartLifecycle {
         synchronized (w) {
             wasAway = w.away;
             w.writingNow = Map.of();
+            w.laterNow = List.of();
             w.failures = 0;
             w.away = false;
         }
@@ -391,19 +472,29 @@ public class DelayedWrites implements SmartLifecycle {
      * was deleted meanwhile, which drops it. {@code away}: the database could not be reached. Called holding
      * {@code w}.
      */
-    private boolean waitAgain(Waiting w, Map<Key, Change> unwritten, long since, boolean away) {
+    private boolean waitAgain(Waiting w, List<LaterWrite> unsent, Map<Key, Change> unwritten, long since,
+                              boolean away) {
         w.writingNow = Map.of();
+        w.laterNow = List.of();
         if (w.deleted) {
             return false;
         }
         Map<Key, Change> back = new LinkedHashMap<>(unwritten);
         w.changes.forEach((key, change) -> back.merge(key, change, Change::then));
         w.changes = back;
+        w.later = inFront(unsent, w.later);
         w.since = since;
         w.failures++;
         w.away = away;
         w.retryAt = clock.getAsLong() + Math.min(60_000, 500L << Math.min(w.failures, 7));
         return true;
+    }
+
+    /** The statements that were not sent, in front of those that came meanwhile. */
+    private static List<LaterWrite> inFront(List<LaterWrite> unsent, List<LaterWrite> cameMeanwhile) {
+        List<LaterWrite> all = new ArrayList<>(unsent);
+        all.addAll(cameMeanwhile);
+        return all;
     }
 
     /** Writes the campaigns whose oldest change waited long enough, and forgets idle ones now and then. */
@@ -413,7 +504,7 @@ public class DelayedWrites implements SmartLifecycle {
         waiting.forEach((campaignId, w) -> {
             boolean due;
             synchronized (w) {
-                due = !w.changes.isEmpty() && now - w.since >= delay && now >= w.retryAt;
+                due = (!w.changes.isEmpty() || !w.later.isEmpty()) && now - w.since >= delay && now >= w.retryAt;
             }
             // Not while a commit writes the campaign's changes itself (see intoCommit): it may take its time, and the
             // other campaigns' are due too. The next tick looks again.
@@ -513,6 +604,13 @@ public class DelayedWrites implements SmartLifecycle {
                     thing.put("id", change.id());
                     thing.put("row", change.now() == null ? null : change.now().row());
                     thing.put("children", change.now() == null ? null : change.now().children());
+                    things.add(thing);
+                }
+                for (LaterWrite statement : w.later) {
+                    Map<String, Object> thing = new LinkedHashMap<>();
+                    thing.put("campaign", campaignId);
+                    thing.put("statement", statement.sql());
+                    thing.put("values", statement.args().stream().map(a -> a == null ? null : a.toString()).toList());
                     things.add(thing);
                 }
             }

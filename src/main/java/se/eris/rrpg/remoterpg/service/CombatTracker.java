@@ -1556,7 +1556,7 @@ public class CombatTracker {
                     fightLog.add(sessionId, mapId, lines);
                 }
                 if (over) {
-                    fightLog.end(mapId, now);
+                    fightLog.end(sessionId, mapId, now);
                 }
                 if (step != null) {
                     history.push(mapId, step);

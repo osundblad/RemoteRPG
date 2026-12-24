@@ -169,12 +169,12 @@ class PastSessionsTests {
 
             fights.add(sessionId, map, List.of(line(at, 3, "Round 3", false)));
 
-            assertThat(fightLog.going(map)).isPresent();
-            assertThat(new FightLog(fightLog).lines(map, false)).extracting(CombatLogLine::text)
+            assertThat(fightLog.going(sessionId, map)).isPresent();
+            assertThat(new FightLog(fightLog).lines(sessionId, map, false)).extracting(CombatLogLine::text)
                     .containsExactly("Round 3");
-            fights.end(map, now);
-            assertThat(fightLog.going(map)).isEmpty();
-            assertThat(new FightLog(fightLog).lines(map, true)).isEmpty();
+            fights.end(sessionId, map, now);
+            assertThat(fightLog.going(sessionId, map)).isEmpty();
+            assertThat(new FightLog(fightLog).lines(sessionId, map, true)).isEmpty();
         }
 
         @Test
@@ -238,7 +238,7 @@ class PastSessionsTests {
             Instant at = now.minus(Duration.ofDays(1));
             fights.start(sessionId, map, at);
             fights.add(sessionId, map, List.of(line(at, 1, "Ghost's turn", true)));
-            fights.end(map, at.plusSeconds(60));
+            fights.end(sessionId, map, at.plusSeconds(60));
 
             assertThat(pastSessions.list(gm, sessionId)).singleElement()
                     .satisfies(s -> assertThat(s.fights()).isEqualTo(1));
@@ -264,7 +264,7 @@ class PastSessionsTests {
             fights.start(sessionId, mapId, start);
             fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", false),
                     line(start.plusSeconds(1), 1, "Ghost's turn", true)));
-            fights.end(mapId, start.plusSeconds(600));
+            fights.end(sessionId, mapId, start.plusSeconds(600));
             PastSessionDto session = pastSessions.list(gm, sessionId).getFirst();
 
             PastSessionLogDto forGm = pastSessions.log(gm, sessionId, session.from(), session.to());
@@ -301,7 +301,7 @@ class PastSessionsTests {
             fights.start(sessionId, mapId, start);
             fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true), line(first, 2, "Round 2", false),
                     line(last, 3, "Round 3", false), line(last.plus(hours(1)), 4, "Round 4", true)));
-            fights.end(mapId, last.plus(hours(1)));
+            fights.end(sessionId, mapId, last.plus(hours(1)));
 
             PastSessionDto gms = pastSessions.list(gm, sessionId).getFirst();
             PastSessionDto bobs = pastSessions.list(bob, sessionId).getFirst();
@@ -367,7 +367,7 @@ class PastSessionsTests {
             RollDto old = rolled(alice, Duration.ofDays(2), false);
             UUID map = UUID.randomUUID();
             fights.start(sessionId, map, now.minus(Duration.ofDays(2)));
-            fights.end(map, now.minus(Duration.ofDays(2)).plusSeconds(60));
+            fights.end(sessionId, map, now.minus(Duration.ofDays(2)).plusSeconds(60));
             RollDto today = roll(alice, "d6", false);
             PastSessionDto past = pastSessions.list(gm, sessionId).get(1);
 

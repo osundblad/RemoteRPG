@@ -32,9 +32,9 @@ import java.util.function.IntUnaryOperator;
 
 /**
  * Dice rolled at the table, rolled here so nobody can fake a result. Every roll is kept in the database for a year
- * (see {@link DiceRollLogRepository}; not those made in the player view, which only the GMs saw), where the past
- * sessions are read from; each campaign's last {@value #MAX_LOG} are in memory too, read back from the database after a
- * restart. Rolls are not part of archives.
+ * (see {@link DiceRollLogRepository}; not those made in the player view, which only the GMs saw), written with the
+ * campaign's next save, where the past sessions are read from; each campaign's last {@value #MAX_LOG} are in memory
+ * too, read back from the database after a restart. Rolls are not part of archives.
  */
 @Service
 public class DiceRolls {

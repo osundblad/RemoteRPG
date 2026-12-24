@@ -1,27 +1,27 @@
 package se.eris.rrpg.remoterpg.store;
 
-import java.util.Set;
-import java.util.List;
-import se.eris.rrpg.remoterpg.domain.Wall;
-import se.eris.rrpg.remoterpg.domain.GameSession;
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.GameMap;
-import se.eris.rrpg.remoterpg.domain.HitRoll;
-import se.eris.rrpg.remoterpg.domain.MapRules;
-import se.eris.rrpg.remoterpg.domain.TokenSnap;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
+import se.eris.rrpg.remoterpg.domain.MapRules;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
 import se.eris.rrpg.remoterpg.domain.RollRange;
+import se.eris.rrpg.remoterpg.domain.TokenSnap;
+import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.store.Rows.GameMapRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationTableRow;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The boxes of hit locations and the placement areas of maps are kept in four columns each, all null for none. */
 class KindsTests {

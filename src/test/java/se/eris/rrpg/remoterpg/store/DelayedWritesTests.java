@@ -1,17 +1,19 @@
 package se.eris.rrpg.remoterpg.store;
 
-import se.eris.rrpg.remoterpg.domain.WallKind;
-import se.eris.rrpg.remoterpg.domain.Wall;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,6 +34,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -292,13 +295,16 @@ class DelayedWritesTests {
                 new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
                 () -> now.addAndGet(20_000));
         delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.later(campaign, LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
         delayed.stop();
 
         try (var files = Files.list(unwrittenDir)) {
             List<Path> saved = files.toList();
             assertThat(saved).hasSize(1);
             assertThat(Files.readString(saved.getFirst())).contains("\"table\":\"token\"")
-                    .contains(token.getId().toString()).contains(campaign.toString());
+                    .contains(token.getId().toString()).contains(campaign.toString())
+                    .contains("\"statement\":\"insert into dice_roll (id, roll) values (?, ?)\"")
+                    .contains("\"values\":[\"a-roll\",null]");
         }
         doNothing().when(writer).write(any(), any(), anyBoolean());
     }
@@ -450,5 +456,133 @@ class DelayedWritesTests {
         List<List<Change>> batches = written(DelayedWrites.ISOLATE_AFTER + 3);
         assertThat(batches.subList(0, DelayedWrites.ISOLATE_AFTER + 1)).allMatch(batch -> batch.size() == 2);
         assertThat(batches.subList(DelayedWrites.ISOLATE_AFTER + 1, batches.size())).allMatch(b -> b.size() == 1);
+    }
+
+    private static LaterWrite line(int n) {
+        return LaterWrite.of("insert into fight_log_line (fight_id, round) values (?, ?)", null, n);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<List<LaterWrite>> sent(int times) {
+        ArgumentCaptor<Collection<LaterWrite>> statements = ArgumentCaptor.forClass(Collection.class);
+        verify(writer, times(times)).send(statements.capture());
+        return statements.getAllValues().stream().map(List::copyOf).toList();
+    }
+
+    @Test
+    void theLogsStatementsAreSentWithTheCampaignsNextSave_inTheirOrder_beforeItsRows() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.later(campaign, line(1));
+        now.addAndGet(20_000);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.later(campaign, line(2));
+
+        assertThat(delayed.unwritten()).isEqualTo(3);
+        assertThat(delayed.hasUnwritten(campaign)).isTrue();
+        now.addAndGet(9_000);
+        delayed.tick();
+        verify(writer, never()).send(any());
+
+        now.addAndGet(1_000); // 30 s after the first of them
+        delayed.tick();
+
+        InOrder order = inOrder(writer);
+        order.verify(writer).send(List.of(line(1), line(2)));
+        order.verify(writer).write(eq(campaign), any(), eq(false));
+        assertThat(delayed.unwritten()).isZero();
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+    }
+
+    @Test
+    void statementsAloneAreSentToo_andAtOnceWhenThereIsNoDelay() {
+        DelayedWrites delayed = delayed(Duration.ZERO);
+
+        delayed.later(campaign, line(1));
+
+        assertThat(sent(1)).containsExactly(List.of(line(1)));
+        verify(writer, never()).write(any(), any(), anyBoolean());
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    @Test
+    void statementsThatCouldNotBeSentWaitInFrontOfThoseThatCameMeanwhile() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        doThrow(new IllegalStateException("no")).when(writer).send(any());
+        delayed.later(campaign, line(1));
+        delayed.later(campaign, line(2));
+
+        assertThat(delayed.writeNow(campaign)).isFalse();
+        delayed.later(campaign, line(3));
+        doNothing().when(writer).send(any());
+        assertThat(delayed.writeNow(campaign)).isTrue();
+
+        assertThat(sent(2).getLast()).containsExactly(line(1), line(2), line(3));
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    @Test
+    void aCommitTakesTheStatementsThatWaitedToo_andTheyWaitAgainInFrontWhenItDoesNotCommit() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.later(campaign, line(1));
+        assertThat(delayed.takenLater(campaign)).as("nothing is taken yet").isEmpty();
+
+        delayed.intoCommit(campaign, List.of(moved(1, false)));
+
+        assertThat(delayed.takenLater(campaign)).containsExactly(line(1));
+        assertThat(delayed.hasUnwritten(campaign)).isTrue();
+        delayed.later(campaign, line(2));
+        delayed.notCommitted(campaign);
+        assertThat(delayed.takenLater(campaign)).isEmpty();
+        assertThat(delayed.unwritten()).isEqualTo(2);
+
+        delayed.intoCommit(campaign, List.of(moved(1, false)));
+        assertThat(delayed.takenLater(campaign)).containsExactly(line(1), line(2));
+        delayed.committed(campaign);
+
+        assertThat(delayed.unwritten()).isZero();
+        assertThat(delayed.takenLater(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void oneByOne_aStatementTheDatabaseRefusesIsDropped_andAfterOneThatFailsOtherwiseTheRestWait() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        doThrow(new IllegalStateException("no")).when(writer).send(any());
+        delayed.later(campaign, line(1));
+        delayed.later(campaign, line(2));
+        delayed.later(campaign, line(3));
+        delayed.later(campaign, line(4));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        for (int i = 0; i < DelayedWrites.ISOLATE_AFTER; i++) {
+            assertThat(delayed.writeNow(campaign)).isFalse();
+        }
+        doNothing().when(writer).send(any());
+        doThrow(new DataIntegrityViolationException("its fight is gone")).when(writer).send(List.of(line(2)));
+        doThrow(new IllegalStateException("no")).when(writer).send(List.of(line(3)));
+
+        assertThat(delayed.writeNow(campaign)).isFalse();
+
+        verify(writer).send(List.of(line(1)));
+        verify(writer, never()).send(List.of(line(4)));
+        verify(writer).write(eq(campaign), any(), eq(false));
+        assertThat(delayed.unwritten()).as("the third and the fourth").isEqualTo(2);
+
+        doNothing().when(writer).send(any());
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        verify(writer, times(2)).send(List.of(line(3)));
+        verify(writer).send(List.of(line(4)));
+        assertThat(delayed.unwritten()).isZero();
+        assertThat(delayed.failing(1)).isZero();
+    }
+
+    @Test
+    void theStatementsOfADeletedCampaignAreDropped() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.later(campaign, line(1));
+
+        delayed.deleted(campaign);
+
+        assertThat(delayed.unwritten()).isZero();
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        verify(writer, never()).send(any());
     }
 }

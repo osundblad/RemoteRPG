@@ -180,6 +180,16 @@ public class PlayState {
     }
 
     /**
+     * A statement that adds to a campaign's logs in the database (a roll, a line of a fight's log), sent with the
+     * campaign's next save, after those given before it (see {@link DelayedWrites#later}): not as it is made, so
+     * that play sends the database nothing between the saves. Who reads those logs in the database calls
+     * {@link #writeForReader} first.
+     */
+    public void later(UUID campaignId, String sql, @Nullable Object... args) {
+        delayed.later(campaignId, LaterWrite.of(sql, args));
+    }
+
+    /**
      * Writes what waits of the campaign now, for somebody about to read its rows in the database rather than here
      * (a query that memory cannot answer without reading the whole campaign into it).
      */

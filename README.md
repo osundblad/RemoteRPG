@@ -224,7 +224,7 @@ is set to start when you log in), until you stop them with `down`. The app exits
 is restarted rather than left running half broken.
 
 The app keeps the campaigns in play in memory: what play changes (tokens moved, drawings, notes, sheets, fog, turns,
-fights, the game time) reaches the database up to half a minute later (`RRPG_STORE_FLUSHDELAY`, 30 s), all of a
+fights, the game time, and the dice and fight logs) reaches the database up to half a minute later (`RRPG_STORE_FLUSHDELAY`, 30 s), all of a
 campaign at once, so the database has each campaign as it was at one moment. A planned stop (`down`, a deployment,
 `restore.sh`) writes everything first; a crash, or running out of memory, loses at most that half minute of play. What
 could not be written when the app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
@@ -39,7 +40,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -204,6 +207,28 @@ class UnitOfWorkTests {
                     .matches(change -> change.now().equals(Kinds.TOKEN.toStored().apply(committedToken())), "as it is");
             verify(writer, times(1)).write(any(), any(), anyBoolean());
             verify(delayed, times(1)).changed(any(), any()); // the first commit's only
+            assertThat(delayed.unwritten()).isZero();
+        }
+
+        @Test
+        void aCommitWithAChangeWrittenAtOnceSendsTheLogsStatementsThatWaitedFirst_andTheyWaitAgainWhenItFails() {
+            LaterWrite line = LaterWrite.of("insert into fight_log_line (fight_id, round) values (?, ?)", null, 1);
+            delayed.later(campaign.getId(), line);
+            doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
+
+            assertThatThrownBy(() -> transactions.inTransaction(() -> state.save(Kinds.PARTICIPANT,
+                    new Participant(campaign.getId(), "Player", Role.PLAYER))))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(delayed.unwritten()).as("the line waits again").isEqualTo(1);
+
+            doNothing().when(writer).write(any(), any(), anyBoolean());
+            transactions.inTransaction(() -> state.save(Kinds.PARTICIPANT,
+                    new Participant(campaign.getId(), "Player", Role.PLAYER)));
+
+            InOrder order = inOrder(writer);
+            order.verify(writer).send(List.of(line));
+            order.verify(writer).write(eq(campaign.getId()), any(), eq(true));
+            verify(writer, times(2)).send(List.of(line));
             assertThat(delayed.unwritten()).isZero();
         }
 

@@ -292,7 +292,13 @@ final class UnitOfWork implements TransactionSynchronization {
             // With what waited of the campaign, so that the database has the campaign as it is now, the rows the new
             // ones point at among them, and no row that waited is written after this commit's newer one.
             tookWaiting = true;
-            state.writer().write(campaign, state.delayed().intoCommit(campaign, changes), true);
+            List<Change> withWhatWaited = state.delayed().intoCommit(campaign, changes);
+            // The logs' statements that waited first: a map or a fight they tell of may be deleted by this commit.
+            List<LaterWrite> statements = state.delayed().takenLater(campaign);
+            if (!statements.isEmpty()) {
+                state.writer().send(statements);
+            }
+            state.writer().write(campaign, withWhatWaited, true);
         }
         commit = new Commit(after, changes, atOnce[0], false);
     }

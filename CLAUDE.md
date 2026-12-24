@@ -158,7 +158,9 @@ tests) and is written all of a campaign at once, a campaign's game time and rule
 too. A commit with a change that is written at once (`Kind.atOnce`: a new or deleted campaign or map, a campaign's
 name, code, owner or trash, members, the Campaign page's lists) writes all its changes in its own transaction, with
 what waited of the campaign; a planned stop writes everything. Who reads a play table in the database rather than in
-memory has what waits written first (`PlayState.fromDatabase`, `PlayState.writeForReader`).
+memory has what waits written first (`PlayState.fromDatabase`, `PlayState.writeForReader`). The dice and fight logs
+are not play state but are sent with the campaign's save (`PlayState.later`), in the order they were made; who reads
+them in the database calls `PlayState.writeForReader` first.
 
 ## Development data
 

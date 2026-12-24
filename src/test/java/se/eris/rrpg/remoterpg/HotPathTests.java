@@ -10,18 +10,24 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GameTime;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
-import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
+import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
+import se.eris.rrpg.remoterpg.dto.PastSessionDto;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.RollCommand;
+import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.SafetyCardKind;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
@@ -32,11 +38,15 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.CombatTracker;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
-import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.PastSessions;
 import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TimeKeeper;
@@ -46,17 +56,17 @@ import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
-import javax.sql.DataSource;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
- * What a board in play does all the time (moving tokens, drawing, notes, hit points, turns, the game time) needs no
- * database: the changes are made in memory and written a while later, all of a campaign at once, or with a change that
+ * What a board in play does all the time (moving tokens, drawing, notes, hit points, turns, the game time, rolls,
+ * fights) needs no database: the changes are made in memory and written a while later, all of a campaign at once, or with a change that
  * is written as it commits (a new map). Nor does what only reads the play state (a measure, a ping, an area template,
  * a read of the board): its read-only transaction takes no connection from the pool.
  */
@@ -87,6 +97,14 @@ class HotPathTests {
     MapService maps;
     @Autowired
     GameSessionRepository campaigns;
+    @Autowired
+    DiceRolls dice;
+    @Autowired
+    CombatTracker combats;
+    @Autowired
+    CampaignInitiative initiative;
+    @Autowired
+    PastSessions pastSessions;
     @Autowired
     PlayState state;
     @Autowired
@@ -263,6 +281,61 @@ class HotPathTests {
         GameSession read = campaigns.findCommitted(List.of(sessionId)).get(sessionId);
 
         assertThat(read.getTime().now()).isEqualTo(7_200L);
+        assertThat(delayed.hasUnwritten(sessionId)).isFalse();
+    }
+
+    @Test
+    void aRoll_andAHiddenOneShown() {
+        map(); // the first read of the board reads the campaign's dice log
+        withoutTheDatabase(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null,
+                null)));
+        RollDto hidden = dice.roll(gm, sessionId, new RollCommand("d6", true, null, false, null, null, null));
+
+        withoutTheDatabase(() -> dice.reveal(gm, sessionId, hidden.id()));
+
+        assertThat(delayed.hasUnwritten(sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from dice_roll where session_id = ?", Integer.class,
+                sessionId)).as("in the database, until the campaign is saved").isZero();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForList("select hidden from dice_roll where session_id = ? order by at, id",
+                Boolean.class, sessionId)).containsExactly(false, false);
+    }
+
+    @Test
+    void aFight_fromItsStartToItsEnd() {
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        map();
+        CombatEntriesCommand theOrc = new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null)));
+
+        withoutTheDatabase(() -> combats.start(gm, sessionId, mapId, theOrc));
+        withoutTheDatabase(() -> combats.next(gm, sessionId, mapId, new CombatEntryCommand(null)));
+        withoutTheDatabase(this::map);
+        withoutTheDatabase(() -> combats.end(gm, sessionId, mapId));
+
+        assertThat(jdbc.queryForObject("select count(*) from fight where session_id = ?", Integer.class, sessionId))
+                .isZero();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from fight where session_id = ? and ended_at is not null",
+                Integer.class, sessionId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from fight_log_line l join fight f on f.id = l.fight_id"
+                + " where f.session_id = ?", Integer.class, sessionId)).isPositive();
+    }
+
+    @Test
+    void whoReadsThePastSessionsGetsTheRollsAndFightsThatWaited() {
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
+        map();
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+        combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null))));
+        combats.end(gm, sessionId, mapId);
+        assertThat(delayed.hasUnwritten(sessionId)).isTrue();
+
+        PastSessionDto today = pastSessions.list(gm, sessionId).getFirst();
+
+        assertThat(today.rolls()).isPositive();
+        assertThat(today.fights()).isEqualTo(1);
         assertThat(delayed.hasUnwritten(sessionId)).isFalse();
     }
 

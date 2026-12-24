@@ -68,7 +68,7 @@ public class DiscordPosts {
             Duration.ofSeconds(30), Duration.ofSeconds(60));
 
     private final DiscordClient client;
-    private final DiscordLinkRepository links;
+    private final DiscordChannels channels;
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final Pauses pauses;
@@ -77,15 +77,15 @@ public class DiscordPosts {
     private final Map<UUID, CompletableFuture<?>> lastOf = new ConcurrentHashMap<>();
 
     @Autowired
-    public DiscordPosts(DiscordClient client, DiscordLinkRepository links, ApplicationEventPublisher events) {
-        this(client, links, events, Clock.systemUTC(), duration -> Thread.sleep(duration),
+    public DiscordPosts(DiscordClient client, DiscordChannels channels, ApplicationEventPublisher events) {
+        this(client, channels, events, Clock.systemUTC(), duration -> Thread.sleep(duration),
                 command -> Thread.ofVirtual().name("discord-post").start(command));
     }
 
-    DiscordPosts(DiscordClient client, DiscordLinkRepository links, ApplicationEventPublisher events, Clock clock,
+    DiscordPosts(DiscordClient client, DiscordChannels channels, ApplicationEventPublisher events, Clock clock,
                  Pauses pauses, Executor executor) {
         this.client = client;
-        this.links = links;
+        this.channels = channels;
         this.events = events;
         this.clock = clock;
         this.pauses = pauses;
@@ -119,11 +119,11 @@ public class DiscordPosts {
                 DiscordClient.Answer answer = client.post(webhook, message);
                 switch (answer) {
                     case DiscordClient.Taken _ -> {
-                        links.posted(sessionId, webhook.id(), webhook.token(), now());
+                        channels.posted(sessionId, webhook, now());
                         return Outcome.POSTED;
                     }
                     case DiscordClient.Gone _ -> {
-                        if (links.stopped(sessionId, webhook.id(), webhook.token(), now(), GONE) > 0) {
+                        if (channels.stopped(sessionId, webhook, now(), GONE)) {
                             log.info("Discord says the webhook of campaign {} is gone: posting stopped", sessionId);
                             events.publishEvent(new DiscordChanged(sessionId));
                         }
@@ -163,15 +163,13 @@ public class DiscordPosts {
     }
 
     private @NonNull Outcome failed(UUID sessionId, DiscordWebhook webhook, String why) {
-        links.failed(sessionId, webhook.id(), webhook.token(), now(), why);
+        channels.failed(sessionId, webhook, now(), why);
         return new Outcome(false, why);
     }
 
     /** Whether the webhook is still the campaign's, and takes messages. */
     private boolean isCurrent(UUID sessionId, DiscordWebhook webhook) {
-        return links.findById(sessionId)
-                .filter(link -> link.getStoppedAt() == null && link.webhook().equals(webhook))
-                .isPresent();
+        return channels.takingMessages(sessionId).filter(webhook::equals).isPresent();
     }
 
     /** Now, as the database keeps it, so the GM's client sees the same time before and after a reload. */

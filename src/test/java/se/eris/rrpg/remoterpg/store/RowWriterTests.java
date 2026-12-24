@@ -1,25 +1,29 @@
 package se.eris.rrpg.remoterpg.store;
 
-import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.Participant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -96,5 +100,20 @@ class RowWriterTests {
                 false);
         assertThatThrownBy(() -> writer.write(campaign, List.of(joined), true))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Another campaign has the participant");
+    }
+
+    @Test
+    void theLogsStatementsAreSentInTheirOrder_withTheirValues() {
+        List<Object> values = new ArrayList<>(Arrays.asList("a-roll", null));
+        LaterWrite first = new LaterWrite("insert into dice_roll (id, roll) values (?, ?)", values);
+        values.clear(); // the statement keeps its own
+
+        writer.send(List.of(first, LaterWrite.of("update fight set ended_at = now()")));
+
+        InOrder order = inOrder(jdbc);
+        order.verify(jdbc).update("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null);
+        order.verify(jdbc).update("update fight set ended_at = now()", new Object[0]);
+        assertThatThrownBy(() -> first.args().add("more")).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(first).isEqualTo(LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
     }
 }

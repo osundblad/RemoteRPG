@@ -34,6 +34,7 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 /**
  * The campaigns' Discord channels on servers set up otherwise than the tests' (see DiscordTests for the rest): one with
@@ -51,7 +52,8 @@ class CampaignDiscordUnitTests {
     private final ParticipantRepository participants = mock(ParticipantRepository.class);
 
     private CampaignDiscord discord(boolean available, String publicUrl) {
-        return new CampaignDiscord(available, publicUrl, links, mock(DiscordClient.class), posts, sessions,
+        return new CampaignDiscord(available, publicUrl, links, new DiscordChannels(links, mock(PlayState.class)),
+                mock(DiscordClient.class), posts, sessions,
                 participants, mock(UserIdentityRepository.class), mock(PresenceTracker.class),
                 mock(ApplicationEventPublisher.class), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), Runnable::run);
     }

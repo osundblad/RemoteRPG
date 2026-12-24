@@ -29,6 +29,13 @@ public class RowWriter {
         this.jdbc = jdbc;
     }
 
+    /** Sends the statements, in their order, in the transaction under way. */
+    public void send(Collection<LaterWrite> statements) {
+        for (LaterWrite statement : statements) {
+            jdbc.update(statement.sql(), statement.args().toArray());
+        }
+    }
+
     /**
      * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten: with
      * {@code strict} that throws (the transaction rolls back) for a kind that is not {@link Kind.Policy#DELAYED};
