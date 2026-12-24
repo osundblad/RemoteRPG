@@ -56,6 +56,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -704,7 +705,7 @@ class MapArchive {
         byte[] explored = decode(entry.explored(), MAX_FOG_BITMAP_BYTES);
         byte[] dim = entry.dim() == null ? null : decode(entry.dim(), MAX_FOG_BITMAP_BYTES);
         byte[] seenWalls = SeenWalls.fromBytes(decode(entry.seenWalls(), MAX_FOG_BYTES)).renamed(wallIds).toBytes();
-        fogStates.save(new FogState(mapId, visible, explored, dim, seenWalls));
+        fogStates.save(new FogState(mapId, visible, explored, dim == null ? null : both(dim, visible), seenWalls));
     }
 
     private static @Nullable UUID imageId(@Nullable UUID archived, Map<UUID, UUID> imageIds) {
@@ -729,6 +730,13 @@ class MapArchive {
 
     private static Instant createdAt(@Nullable Instant archived) {
         return archived == null ? Instant.now() : archived;
+    }
+
+    /** The bits set in both. */
+    private static byte[] both(byte[] a, byte[] b) {
+        BitSet bits = BitSet.valueOf(a);
+        bits.and(BitSet.valueOf(b));
+        return bits.toByteArray();
     }
 
     private static String base64(byte[] data) {

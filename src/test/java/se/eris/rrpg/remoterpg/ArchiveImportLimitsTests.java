@@ -220,6 +220,17 @@ class ArchiveImportLimitsTests {
     }
 
     @Test
+    void onlyWhatIsInViewIsSeenWithoutLight() throws IOException {
+        byte[] more = changed(c -> map(c).putObject("fog").put("visible", "Aw==").put("explored", "Dw==")
+                .put("seenWalls", "").put("dim", "Bg=="));
+
+        SessionInfo copy = archives.importArchive(new ByteArrayInputStream(more), "Morgan", null);
+
+        JsonNode fog = json.readTree(unzip(export(copy.sessionId())).get("campaign.json")).get("maps").get(0).get("fog");
+        assertThat(fog.get("dim").asString()).isEqualTo("Ag==");
+    }
+
+    @Test
     void whatIsSeenWithoutLightMustBeCells() throws IOException {
         refused(changed(c -> map(c).putObject("fog").put("visible", "").put("explored", "").put("seenWalls", "")
                 .put("dim", "!!!")), "Invalid fog of war");

@@ -83,6 +83,23 @@ class FogLightTests {
         assertThat(both.covers(dim)).isTrue();
     }
 
+    /** Else a pillar right beside a PC would be drawn dark, with all around it dim. */
+    @Test
+    void aBlockingObjectInViewIsSeenWithoutLightToo() {
+        MapObject pillar = new MapObject(SESSION, MAP, "Pillar", null, 6 * 70, 10 * 70, 2, 2, 1);
+        pillar.setBlocksVision(true);
+        objects.add(MapObjectDto.from(pillar));
+        eye(3, 10, 10, 5);
+        visible = FogGrid.empty(0, 0, SIZE, SIZE);
+        FogGrid dim = visible.emptied();
+
+        FogCalculator.see(walls, objects, eyes, lamps, visible, dim, SeenWalls.none(), new FogCalculator.Memo());
+
+        assertThat(dim.at(6 * 70, 10 * 70)).as("all of it").isTrue();
+        assertThat(dim.at(7.5 * 70, 10 * 70)).as("not behind it").isFalse();
+        assertThat(visible.toBase64()).isEqualTo(dim.toBase64());
+    }
+
     @Test
     void aLitPlaceIsSeenFromTheDark_asFarAsVisionReaches() {
         lamp(10, 10, 2);

@@ -174,7 +174,8 @@ public final class FogCalculator {
     /**
      * {@link #see(List, List, List, List, FogGrid, SeenWalls)}, with what was worked out of the same walls and objects
      * before taken from {@code memo}, and what is worked out now kept in it: the eyes' and the lamps' fields of
-     * vision. What the eyes see of a dark map without light is added to {@code dim} too, unless that is null.
+     * vision. What the eyes see of a dark map without light, and the blocking objects in view, are added to {@code dim}
+     * too, unless that is null.
      */
     public static void see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
                            @Nullable List<Lamp> lamps, FogGrid visible, @Nullable FogGrid dim, SeenWalls seenWalls,
@@ -185,10 +186,11 @@ public final class FogCalculator {
         for (Eye eye : eyes) {
             look(scene, eye, lit, visible, dim == null ? visible : dim, seenWalls, seenObjects, true);
         }
+        // The objects in view are shown dim at the least, by whatever light a side of them was seen.
+        seeObjects(scene, seenObjects, dim == null ? visible : dim);
         if (dim != null) {
             visible.or(dim);
         }
-        seeObjects(scene, seenObjects, visible);
     }
 
     /**
