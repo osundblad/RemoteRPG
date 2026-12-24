@@ -316,8 +316,7 @@ public final class SheetImporter {
         if (input.resources() != null) {
             input.resources().forEach((name, current) -> rules.resourceNamed(name)
                     .filter(_ -> valid(current)).ifPresent(resource -> {
-                        ResourceValue kept = values.get(resource.id());
-                        values.put(resource.id(), new ResourceValue(current, kept == null ? null : kept.max()));
+                        values.compute(resource.id(), (k, kept) -> new ResourceValue(current, kept == null ? null : kept.max()));
                     }));
         }
         return values;

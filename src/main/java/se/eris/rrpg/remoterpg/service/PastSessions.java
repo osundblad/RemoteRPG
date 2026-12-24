@@ -1,9 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -48,10 +47,9 @@ import java.util.stream.Stream;
  * (Undo). Rolls and fights older than a year, and those deleted longer ago than that, are removed for good every few
  * minutes.
  */
+@Slf4j
 @Service
 public class PastSessions {
-
-    private static final Logger log = LoggerFactory.getLogger(PastSessions.class);
 
     private final DiceRollLogRepository rolls;
     private final FightLogRepository fights;

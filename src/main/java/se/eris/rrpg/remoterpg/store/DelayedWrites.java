@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.SmartLifecycle;
@@ -54,10 +53,10 @@ import java.util.function.LongSupplier;
  * cannot be is saved as JSON in {@link StoreProperties#unwrittenDir()}. A crash loses what waits: at most the delay.
  * Also forgets the campaigns nobody used for {@link StoreProperties#campaignIdle()}.
  */
+@Slf4j
 @Component
 public class DelayedWrites implements SmartLifecycle {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DelayedWrites.class);
     /** How often a campaign that idles is looked for. */
     private static final long FORGET_EVERY_MS = 30_000;
     /** How long the stop tries to write what waits. */
@@ -275,7 +274,7 @@ public class DelayedWrites implements SmartLifecycle {
 
     /** Said once for each thing the database refuses: it is tried again every minute or so. */
     private static void logRefused(UUID campaignId, Change change, RuntimeException why) {
-        LOG.error("Writing the {} {} of campaign {} failed; it waits, the campaign's other changes are written",
+        log.error("Writing the {} {} of campaign {} failed; it waits, the campaign's other changes are written",
                 change.kind(), change.id(), campaignId, why);
     }
 
@@ -397,11 +396,11 @@ public class DelayedWrites implements SmartLifecycle {
                         return false;
                     }
                     if (why == Why.REFUSED) {
-                        LOG.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
+                        log.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
                                 batch.size(), campaignId, w.failures, e);
                     } else if (why != before) {
                         // Once per time it is, and without the trace: every campaign in play says the same.
-                        LOG.warn("The database cannot be reached, or is busy: the changes of campaign {} wait, and are "
+                        log.warn("The database cannot be reached, or is busy: the changes of campaign {} wait, and are "
                                 + "tried again until they are written ({})", campaignId, e.toString());
                     }
                 }
@@ -460,7 +459,7 @@ public class DelayedWrites implements SmartLifecycle {
                 if (why == Why.REFUSED) {
                     w.refused = refused;
                 }
-                LOG.warn("{} of {} changes of campaign {} failed ({} times in a row); tried again later",
+                log.warn("{} of {} changes of campaign {} failed ({} times in a row); tried again later",
                         failed.size(), batch.size(), campaignId, w.failures);
             }
         }
@@ -493,7 +492,7 @@ public class DelayedWrites implements SmartLifecycle {
             w.refused = Set.of();
         }
         if (hadToWait) {
-            LOG.info("The changes of campaign {} that had to wait are written", campaignId);
+            log.info("The changes of campaign {} that had to wait are written", campaignId);
         }
     }
 
@@ -604,7 +603,7 @@ public class DelayedWrites implements SmartLifecycle {
             try {
                 tick();
             } catch (RuntimeException e) {
-                LOG.error("Writing the play state failed", e);
+                log.error("Writing the play state failed", e);
             }
         }, tick, tick, TimeUnit.MILLISECONDS);
         running = true;
@@ -647,10 +646,10 @@ public class DelayedWrites implements SmartLifecycle {
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, JsonMapper.builder().build().writeValueAsString(things));
-            LOG.error("{} changes of the play state could not be written when the server stopped: saved in {}",
+            log.error("{} changes of the play state could not be written when the server stopped: saved in {}",
                     things.size(), file);
         } catch (IOException | RuntimeException e) {
-            LOG.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
+            log.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
                     things.size(), file, e);
         }
     }

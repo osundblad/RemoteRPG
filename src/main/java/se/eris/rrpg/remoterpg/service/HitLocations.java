@@ -303,6 +303,7 @@ public class HitLocations {
 
     /** The location's range of each hit roll, as sent: null where a roll never hits it. */
     private static @NonNull List<RollRange> ranges(HitLocationDto location) {
+        // Not List.copyOf, which refuses nulls.
         return Collections.unmodifiableList(new ArrayList<>(location.rolls()));
     }
 

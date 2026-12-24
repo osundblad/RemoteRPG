@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.AddedDto;
@@ -17,8 +18,6 @@ import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
 import se.eris.rrpg.remoterpg.dto.MapGridCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
@@ -154,10 +153,9 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /** STOMP commands from clients. Each command is validated by the board's services and then broadcast. */
+@Slf4j
 @Controller
 public class BoardMessageController {
-
-    private static final Logger log = LoggerFactory.getLogger(BoardMessageController.class);
 
     /** The header of a command to add something, whose id the reply on {@link #ADDED_QUEUE} names. */
     static final String REQUEST_ID_HEADER = "request-id";

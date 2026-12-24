@@ -1,9 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
@@ -59,10 +58,9 @@ import static se.eris.rrpg.remoterpg.service.Errors.notFound;
  * {@link #test}, {@link #announce}) answer with a future. A server can turn Discord off
  * ({@code rrpg.discord.enabled}): then nothing is posted and the GM is not offered it.
  */
+@Slf4j
 @Service
 public class CampaignDiscord {
-
-    private static final Logger log = LoggerFactory.getLogger(CampaignDiscord.class);
 
     static final String TURNED_OFF = "Discord is turned off on this server";
     static final String NOT_A_LINK = "That isn't a Discord webhook link: it starts with https://discord.com/api/webhooks/";
@@ -302,11 +300,9 @@ public class CampaignDiscord {
         UUID sessionId = recap.sessionId();
         try {
             Optional<DiscordLink> link = links.findById(sessionId).filter(l -> l.getStoppedAt() == null);
-            if (link.isPresent()) {
-                posts.post(sessionId, link.get().webhook(), message(sessions.require(sessionId),
-                        DiscordTexts.recap(recap.title(), recap.text(), publicUrl), List.of()),
-                        DiscordPosts.Patience.LATER);
-            }
+            link.ifPresent(discordLink -> posts.post(sessionId, discordLink.webhook(), message(sessions.require(sessionId),
+                            DiscordTexts.recap(recap.title(), recap.text(), publicUrl), List.of()),
+                    DiscordPosts.Patience.LATER));
         } catch (RuntimeException e) {
             log.warn("Could not post a recap of campaign {} to Discord: {}", sessionId, e.getClass().getSimpleName());
         }

@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -30,10 +29,9 @@ import java.util.concurrent.Executor;
  * Discord says is gone stops the campaign's posting until its GM connects one again, which its GMs are told of
  * ({@link DiscordChanged}). A message whose channel was disconnected or changed on its way is dropped.
  */
+@Slf4j
 @Service
 public class DiscordPosts {
-
-    private static final Logger log = LoggerFactory.getLogger(DiscordPosts.class);
 
     /** How long a message is tried for. */
     public enum Patience {
@@ -78,7 +76,7 @@ public class DiscordPosts {
 
     @Autowired
     public DiscordPosts(DiscordClient client, DiscordLinkRepository links, ApplicationEventPublisher events) {
-        this(client, links, events, Clock.systemUTC(), duration -> Thread.sleep(duration),
+        this(client, links, events, Clock.systemUTC(), Thread::sleep,
                 command -> Thread.ofVirtual().name("discord-post").start(command));
     }
 

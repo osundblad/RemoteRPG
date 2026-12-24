@@ -159,7 +159,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
     private @Nullable HttpServletRequest readWhole(HttpServletRequest request, Held held) throws IOException {
         InputStream in = request.getInputStream();
         long declared = request.getContentLengthLong();
-        byte[] chunk = new byte[(int) (declared < 0 ? CHUNK : Math.min(CHUNK, Math.max(declared, 1)))];
+        byte[] chunk = new byte[declared < 0 ? CHUNK : Math.clamp(declared, 1, CHUNK)];
         ByteArrayOutputStream body = new ByteArrayOutputStream(chunk.length);
         for (int read = in.read(chunk); read >= 0; read = in.read(chunk)) {
             if (!buffered.tryAcquire(read)) {

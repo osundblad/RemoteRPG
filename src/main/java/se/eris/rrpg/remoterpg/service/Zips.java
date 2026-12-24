@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.function.Predicate;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
@@ -138,6 +139,21 @@ public final class Zips {
     public static String fileName(String name, String fallback, String suffix) {
         String safe = name.replaceAll("[^\\p{L}\\p{N} _-]+", "_").strip();
         return (safe.isEmpty() ? fallback : safe) + suffix;
+    }
+
+    /**
+     * An entry for {@code data} stored as it is, for what is compressed already, such as pictures. Its size and
+     * checksum are set here, since a stored entry's must be known before its data is written.
+     */
+    static ZipEntry storedEntry(String name, byte[] data) {
+        ZipEntry entry = new ZipEntry(name);
+        CRC32 crc = new CRC32();
+        crc.update(data);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(data.length);
+        entry.setCompressedSize(data.length);
+        entry.setCrc(crc.getValue());
+        return entry;
     }
 
     /** Whether {@code data} starts as a ZIP archive does. */

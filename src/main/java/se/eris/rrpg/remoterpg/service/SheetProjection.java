@@ -3,15 +3,13 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
-import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
-import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
@@ -19,9 +17,9 @@ import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.ResourceDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
-import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 
 import java.util.ArrayList;
@@ -36,8 +34,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-
-import static se.eris.rrpg.remoterpg.service.SheetImporter.*;
 
 /**
  * What a character sheet looks like to the GM and to players, and what it puts on the character's tokens: the wounds

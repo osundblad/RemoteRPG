@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -32,11 +31,11 @@ import java.util.regex.Pattern;
  * and called by it in words ("Dwarf fighter"). Anyone signed in sees them, next to the library; using one in a
  * campaign stores a copy among the campaign's own images, as a library picture's is.
  */
+@Slf4j
 @Service
 @Transactional
 public class SamplePictures {
 
-    private static final Logger LOG = LoggerFactory.getLogger(SamplePictures.class);
     private static final String PATTERN = "classpath*:sample-pictures/*/*.webp";
     /** The folder a campaign's copies of sample pictures are put in. */
     static final String COPY_FOLDER = "Samples";
@@ -62,7 +61,7 @@ public class SamplePictures {
     SamplePictures(ImageService images, String pattern) {
         this.images = images;
         this.samples = load(pattern);
-        LOG.info("Sample pictures: {}", samples.size());
+        log.info("Sample pictures: {}", samples.size());
     }
 
     /** The sample pictures, in name order. */
@@ -145,7 +144,7 @@ public class SamplePictures {
         int[] size = ImageService.dimensions(data);
         if (type == null || !KEY.matcher(key).matches() || !"image/webp".equals(ImageService.detectContentType(data))
                 || size == null) {
-            LOG.warn("Not a sample picture: {}", path);
+            log.warn("Not a sample picture: {}", path);
             return null;
         }
         return new Sample(key, name(key), type, size[0], size[1], data);

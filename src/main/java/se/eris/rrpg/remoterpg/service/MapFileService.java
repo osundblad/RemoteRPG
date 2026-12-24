@@ -20,7 +20,6 @@ import se.eris.rrpg.remoterpg.dto.MapFile;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
-import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import tools.jackson.core.JacksonException;
@@ -56,7 +55,6 @@ public class MapFileService {
 
     private final BoardAccess access;
     private final GameMapRepository maps;
-    private final TokenRepository tokens;
     private final StoredImageRepository images;
     private final CampaignStates campaignStates;
     private final CampaignStateRepository states;
@@ -66,13 +64,12 @@ public class MapFileService {
     private final JsonMapper json;
     private final JsonMapper json5;
 
-    public MapFileService(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
+    public MapFileService(BoardAccess access, GameMapRepository maps,
                           StoredImageRepository images, CampaignStates campaignStates, CampaignStateRepository states,
                           CharacterSheets characterSheets, FogService fog, MapArchive archive, JsonMapper json) {
         this.fog = fog;
         this.access = access;
         this.maps = maps;
-        this.tokens = tokens;
         this.images = images;
         this.campaignStates = campaignStates;
         this.states = states;

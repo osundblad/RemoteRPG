@@ -119,7 +119,7 @@ public final class SheetResources {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("The maximum is not a number: " + result, e);
         }
-        return (int) Math.max(0, Math.min(Resource.MOST, Math.floor(value)));
+        return (int) Math.clamp(Math.floor(value), 0, Resource.MOST);
     }
 
     private static <T> @NonNull Supplier<T> memoized(Supplier<T> supplier) {

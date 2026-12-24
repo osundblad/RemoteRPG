@@ -246,8 +246,7 @@ public class Rests {
             if (max == null && !resource.restEmpties()) {
                 continue;
             }
-            ResourceValue kept = values.get(resource.id());
-            values.put(resource.id(), new ResourceValue(resource.startOf(max),
+            values.compute(resource.id(), (k, kept) -> new ResourceValue(resource.startOf(max),
                     kept == null ? null : kept.max()));
         }
         sheet.setResources(values);

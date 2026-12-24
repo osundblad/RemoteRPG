@@ -1,9 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -72,6 +71,7 @@ import java.util.stream.Collectors;
  * whenever PCs, vision or walls change. Because moving a PC alone never reveals anything while automatic
  * recalculation is off, players cannot uncover the map by wandering around.
  */
+@Slf4j
 @Service
 @Transactional
 public class FogService {
@@ -137,8 +137,6 @@ public class FogService {
     record Change<T>(List<T> revealed, List<UUID> hidden) {
     }
 
-    private static final Logger LOG = LoggerFactory.getLogger(FogService.class);
-
     /** The automatic recalculations, one map at a time and merged (see {@link #autoRecalculate}). */
     private final CoalescingRunner<UUID> recalculations;
     /**
@@ -171,7 +169,7 @@ public class FogService {
         this.events = events;
         this.state = state;
         this.recalculations = CoalescingRunner.inOwnTransaction(fogExecutor, transactions, false,
-                this::recalculateIfAutomatic, LOG, "Recalculating the fog of war of map {} failed");
+                this::recalculateIfAutomatic, log, "Recalculating the fog of war of map {} failed");
     }
 
     /**

@@ -12,10 +12,10 @@ public class ValidatingVariableContext extends VariableContext {
         return new ValidatingVariableContext();
     }
 
-    Set<String> put = HashSet.newHashSet(128);
-    Set<String> get = HashSet.newHashSet(128);
+    private final Set<String> put = HashSet.newHashSet(128);
+    private final Set<String> get = HashSet.newHashSet(128);
     /** The variables read with a fallback ({@code $name ?? fallback}), which need not be set. */
-    Set<String> optional = HashSet.newHashSet(16);
+    private final Set<String> optional = HashSet.newHashSet(16);
 
     @Override
     public void put(String variable, Object value) {

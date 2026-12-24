@@ -1,9 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.event.EventListener;
@@ -20,10 +19,10 @@ import java.util.Optional;
  * source are public, so anyone can work out roughly which build runs. Whoever runs the server finds it in the log,
  * written once at startup.
  */
+@Slf4j
 @Component
 public class AppBuild {
 
-    private static final Logger LOG = LoggerFactory.getLogger(AppBuild.class);
     /** The commit a build names when it was given none: pom.xml's default, as the Dockerfile's. */
     static final String NO_COMMIT = "unknown";
 
@@ -59,6 +58,6 @@ public class AppBuild {
 
     @EventListener(ApplicationReadyEvent.class)
     public void logVersion() {
-        LOG.info("Version: {}", describe());
+        log.info("Version: {}", describe());
     }
 }

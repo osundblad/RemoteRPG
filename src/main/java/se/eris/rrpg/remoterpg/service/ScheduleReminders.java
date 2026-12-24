@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.DiscordOptions.SessionReminders;
@@ -23,10 +22,10 @@ import java.util.Set;
  * session has started. One that would come right after the session was planned or moved (which was posted, or not, by
  * the GM's choice) is passed over, as is the day before's when the one two hours before is due too.
  */
+@Slf4j
 @Component
 public class ScheduleReminders {
 
-    private static final Logger log = LoggerFactory.getLogger(ScheduleReminders.class);
     static final Duration DAY_BEFORE = Duration.ofHours(24);
     static final Duration HOURS_BEFORE = Duration.ofHours(2);
 
