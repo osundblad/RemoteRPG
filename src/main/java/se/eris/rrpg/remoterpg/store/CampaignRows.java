@@ -155,6 +155,11 @@ public final class CampaignRows {
         });
     }
 
+    /** How many things worked out from this state are kept with it. */
+    int views() {
+        return views.size();
+    }
+
     /** Whether a thing of any kind has the id. */
     private boolean has(UUID id) {
         return groups.values().stream().anyMatch(byId -> byId.containsKey(id));
