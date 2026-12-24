@@ -72,12 +72,19 @@ All five phases below are built.
 - **Who:** every user their own (**Delete account...** on the home page), an admin any user's but an admin's, a
   superadmin an admin's too (on the Users page, where nobody deletes their own). Nobody deletes a superadmin's, as they
   are named in the configuration. A blocked user, signed out for good, is deleted by an admin.
+- **Blocked meanwhile:** the first step blocks the user, so nobody signs in to the account, or creates or joins a
+  campaign with it, while the rest is deleted; what a request let in before that still made is deleted too. No campaign
+  is handed over to them either. When a user's own deletion fails, they get the status they had back, to try again,
+  unless an admin blocked them or changed it meanwhile: a block stands, and keeps the user from being deleted (what the
+  deletion took before is gone). One an admin was deleting stays blocked, as does anybody when the server or its
+  database stops in the middle, until an admin deletes the rest or lets them in (with the ways to sign in, and the admin
+  role, they had, which only a block by an admin takes away).
 - **What goes** (`AccountDeletion`): every browser's sign-in to it (the HTTP sessions of its ways to sign in), the
   campaigns it owns with everybody in them cut off (for good, not to the trash, and those in the trash too), its place
   in the other campaigns (removed as a GM removes a player: its tokens become the GMs'), its table projects, and last
-  the user with its ways to sign in. Each campaign is changed in its own turn and transaction, so a deletion that fails
-  half way leaves each campaign whole, and deleting again finishes it. The dialog says first what goes, and asks for the
-  display name to be typed.
+  the user with its ways to sign in; no campaign login of a user who is gone works. Each campaign is changed in its own
+  turn and transaction, so a deletion that fails half way leaves each campaign whole, and deleting again finishes it.
+  The dialog says first what goes, and asks for the display name to be typed.
 - **Afterwards** signing in with the same Google, Discord or Telegram account makes a new user, pending approval. The
   database backups keep the deleted data until they run out.
 
