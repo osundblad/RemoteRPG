@@ -75,6 +75,7 @@ public class CampaignDiscord {
     /** The server's public address without a slash at the end; null when not known. */
     private final @Nullable String publicUrl;
     private final DiscordLinkRepository links;
+    private final DiscordChannels channels;
     private final DiscordClient client;
     private final DiscordPosts posts;
     private final GameSessionRepository sessions;
@@ -92,21 +93,22 @@ public class CampaignDiscord {
     @Autowired
     public CampaignDiscord(@Value("${rrpg.discord.enabled:true}") boolean available,
                            @Value("${rrpg.public-url:}") String publicUrl, DiscordLinkRepository links,
-                           DiscordClient client, DiscordPosts posts, GameSessionRepository sessions,
+                           DiscordChannels channels, DiscordClient client, DiscordPosts posts, GameSessionRepository sessions,
                            ParticipantRepository participants, UserIdentityRepository identities,
                            @Lazy PresenceTracker presence, ApplicationEventPublisher events) {
-        this(available, publicUrl, links, client, posts, sessions, participants, identities, presence, events,
+        this(available, publicUrl, links, channels, client, posts, sessions, participants, identities, presence, events,
                 Clock.systemUTC(), command -> Thread.ofVirtual().name("discord").start(command));
     }
 
-    CampaignDiscord(boolean available, String publicUrl, DiscordLinkRepository links, DiscordClient client,
-                    DiscordPosts posts, GameSessionRepository sessions, ParticipantRepository participants,
+    CampaignDiscord(boolean available, String publicUrl, DiscordLinkRepository links, DiscordChannels channels,
+                    DiscordClient client, DiscordPosts posts, GameSessionRepository sessions, ParticipantRepository participants,
                     UserIdentityRepository identities, PresenceTracker presence, ApplicationEventPublisher events,
                     Clock clock, Executor executor) {
         this.available = available;
         String url = publicUrl == null ? "" : publicUrl.strip().replaceAll("/+$", "");
         this.publicUrl = url.isEmpty() ? null : url;
         this.links = links;
+        this.channels = channels;
         this.client = client;
         this.posts = posts;
         this.sessions = sessions;
@@ -162,12 +164,12 @@ public class CampaignDiscord {
      * never fails: the outcome says whether it was posted, and why not.
      */
     public CompletableFuture<DiscordPosts.Outcome> postSchedule(UUID sessionId, String content) {
-        Optional<DiscordLink> link = takingMessages(sessionId);
-        GameSession session = link.isEmpty() ? null : sessions.findCommitted(Set.of(sessionId)).get(sessionId);
+        Optional<DiscordWebhook> webhook = takingMessages(sessionId);
+        GameSession session = webhook.isEmpty() ? null : sessions.findCommitted(Set.of(sessionId)).get(sessionId);
         if (session == null) {
             return CompletableFuture.completedFuture(new DiscordPosts.Outcome(false, NOT_CONNECTED));
         }
-        return posts.post(sessionId, link.get().webhook(), message(session, content, List.of()),
+        return posts.post(sessionId, webhook.get(), message(session, content, List.of()),
                 DiscordPosts.Patience.NOW);
     }
 
@@ -177,10 +179,10 @@ public class CampaignDiscord {
      */
     public void postScheduleLater(UUID sessionId, String content) {
         try {
-            Optional<DiscordLink> link = takingMessages(sessionId);
-            GameSession session = link.isEmpty() ? null : sessions.findCommitted(Set.of(sessionId)).get(sessionId);
+            Optional<DiscordWebhook> webhook = takingMessages(sessionId);
+            GameSession session = webhook.isEmpty() ? null : sessions.findCommitted(Set.of(sessionId)).get(sessionId);
             if (session != null) {
-                posts.post(sessionId, link.get().webhook(), message(session, content, List.of()),
+                posts.post(sessionId, webhook.get(), message(session, content, List.of()),
                         DiscordPosts.Patience.LATER);
             }
         } catch (RuntimeException e) {
@@ -189,8 +191,8 @@ public class CampaignDiscord {
         }
     }
 
-    private Optional<DiscordLink> takingMessages(UUID sessionId) {
-        return available ? links.findById(sessionId).filter(l -> l.getStoppedAt() == null) : Optional.empty();
+    private Optional<DiscordWebhook> takingMessages(UUID sessionId) {
+        return available ? channels.takingMessages(sessionId) : Optional.empty();
     }
 
     /** GM: the campaign's channel, as the Campaign page shows it. */
@@ -211,8 +213,12 @@ public class CampaignDiscord {
         return CompletableFuture.supplyAsync(() -> switch (client.lookUp(webhook)) {
             case DiscordClient.Taken taken -> {
                 String name = taken.webhookName().strip();
-                links.save(new DiscordLink(sessionId, webhook, name.length() > 100 ? name.substring(0, 100) : name,
-                        now()));
+                try {
+                    links.save(new DiscordLink(sessionId, webhook,
+                            name.length() > 100 ? name.substring(0, 100) : name, now()));
+                } finally {
+                    channels.changed(sessionId);
+                }
                 log.info("Campaign {} connected to a Discord channel", sessionId);
                 events.publishEvent(new DiscordChanged(sessionId));
                 yield settingsOf(sessionId);
@@ -226,8 +232,17 @@ public class CampaignDiscord {
     /** GM: disconnects the campaign's channel; nothing more is posted, and the link is forgotten. */
     public DiscordSettingsDto disconnect(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        if (links.existsById(sessionId)) {
-            links.deleteById(sessionId);
+        boolean connected;
+        try {
+            connected = links.existsById(sessionId);
+            if (connected) {
+                links.deleteById(sessionId);
+            }
+        } finally {
+            // Also when there is no row: one deleted before, whose answer was lost, may still be posted to
+            channels.changed(sessionId);
+        }
+        if (connected) {
             log.info("Campaign {} disconnected its Discord channel", sessionId);
             events.publishEvent(new DiscordChanged(sessionId));
         }
@@ -278,10 +293,10 @@ public class CampaignDiscord {
             return;
         }
         try {
-            Optional<DiscordLink> link = links.findById(sessionId).filter(l -> l.getStoppedAt() == null);
-            GameSession session = link.isEmpty() ? null : sessions.require(sessionId);
+            Optional<DiscordWebhook> webhook = channels.takingMessages(sessionId);
+            GameSession session = webhook.isEmpty() ? null : sessions.require(sessionId);
             if (session != null && session.getRules().discord().handouts()) {
-                posts.post(sessionId, link.get().webhook(), message(session,
+                posts.post(sessionId, webhook.get(), message(session,
                         DiscordTexts.handout(handout.title(), publicUrl), List.of()), DiscordPosts.Patience.LATER);
             }
         } catch (RuntimeException e) {
@@ -301,9 +316,9 @@ public class CampaignDiscord {
         }
         UUID sessionId = recap.sessionId();
         try {
-            Optional<DiscordLink> link = links.findById(sessionId).filter(l -> l.getStoppedAt() == null);
-            if (link.isPresent()) {
-                posts.post(sessionId, link.get().webhook(), message(sessions.require(sessionId),
+            Optional<DiscordWebhook> webhook = channels.takingMessages(sessionId);
+            if (webhook.isPresent()) {
+                posts.post(sessionId, webhook.get(), message(sessions.require(sessionId),
                         DiscordTexts.recap(recap.title(), recap.text(), publicUrl), List.of()),
                         DiscordPosts.Patience.LATER);
             }
@@ -317,8 +332,8 @@ public class CampaignDiscord {
      * campaign's channel takes messages and its options say so: for {@link DiscordTurns}, which knows who is away.
      */
     void turn(UUID sessionId, List<String> pcs, int round, List<Participant> players) {
-        Optional<DiscordLink> link = links.findById(sessionId).filter(l -> l.getStoppedAt() == null);
-        GameSession session = link.isEmpty() ? null : sessions.require(sessionId);
+        Optional<DiscordWebhook> webhook = channels.takingMessages(sessionId);
+        GameSession session = webhook.isEmpty() ? null : sessions.require(sessionId);
         if (session == null || !session.getRules().discord().turnPings()) {
             return;
         }
@@ -326,14 +341,14 @@ public class CampaignDiscord {
         List<DiscordTexts.Player> named = players.stream()
                 .map(p -> new DiscordTexts.Player(p.getDisplayName(), discordIds.get(p.getId())))
                 .toList();
-        posts.post(sessionId, link.get().webhook(), message(session,
+        posts.post(sessionId, webhook.get(), message(session,
                 DiscordTexts.turn(pcs, round, named, publicUrl), List.copyOf(discordIds.values())),
                 DiscordPosts.Patience.LATER);
     }
 
     /** Whether the campaign's channel takes messages and posts turns: for {@link DiscordTurns}, before it looks. */
     boolean postsTurns(UUID sessionId) {
-        return available && links.findById(sessionId).filter(l -> l.getStoppedAt() == null).isPresent()
+        return available && channels.takingMessages(sessionId).isPresent()
                 && sessions.require(sessionId).getRules().discord().turnPings();
     }
 
@@ -351,10 +366,7 @@ public class CampaignDiscord {
     /** The webhook of the campaign's channel, which takes messages; refused when there is none. */
     private @NonNull DiscordWebhook connected(UUID sessionId) {
         requireAvailable();
-        return links.findById(sessionId)
-                .filter(link -> link.getStoppedAt() == null)
-                .map(DiscordLink::webhook)
-                .orElseThrow(() -> notFound(NOT_CONNECTED));
+        return channels.takingMessages(sessionId).orElseThrow(() -> notFound(NOT_CONNECTED));
     }
 
     private void requireAvailable() {
@@ -374,7 +386,7 @@ public class CampaignDiscord {
         Map<Boolean, List<String>> names = players.stream().collect(Collectors.partitioningBy(
                 p -> discordIds.containsKey(p.getId()),
                 Collectors.mapping(Participant::getDisplayName, Collectors.toList())));
-        return links.findById(sessionId)
+        return channels.read(sessionId)
                 .map(link -> new DiscordSettingsDto(true, true, link.getWebhookName(), link.getThreadId() != null,
                         link.getConnectedAt(), link.getLastPostedAt(), link.getLastFailedAt(), link.getLastFailure(),
                         link.getStoppedAt(), options, names.get(true), names.get(false)))

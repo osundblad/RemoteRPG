@@ -2142,9 +2142,9 @@ class CombatTests {
             next(gm);
             List<String> lines = log();
 
-            assertThat(new FightLog(fightLogs).lines(mapId, true)).extracting(CombatLogLine::text)
+            assertThat(new FightLog(fightLogs).lines(sessionId, mapId, true)).extracting(CombatLogLine::text)
                     .containsExactlyElementsOf(lines);
-            assertThat(new FightLog(fightLogs).lines(mapId, false)).extracting(CombatLogLine::text)
+            assertThat(new FightLog(fightLogs).lines(sessionId, mapId, false)).extracting(CombatLogLine::text)
                     .containsExactlyElementsOf(board(snapshots, player, sessionId).maps().getFirst().combatLog()
                             .stream().map(CombatLogLine::text).toList());
             PastSessionDto today = pastSessions.list(gm, sessionId).getFirst();
@@ -2154,7 +2154,7 @@ class CombatTests {
 
             combats.end(gm, sessionId, mapId);
 
-            assertThat(new FightLog(fightLogs).lines(mapId, true)).isEmpty();
+            assertThat(new FightLog(fightLogs).lines(sessionId, mapId, true)).isEmpty();
             PastSessionDto session = pastSessions.list(gm, sessionId).getFirst();
             assertThat(pastSessions.log(gm, sessionId, session.from(), session.to()).fights()).singleElement()
                     .satisfies(fight -> {

@@ -3,8 +3,11 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -15,13 +18,17 @@ import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.service.AccountDeletion;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -30,6 +37,7 @@ import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.Memberships;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -49,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
+@ExtendWith(OutputCaptureExtension.class)
 class RefusedChangesTests {
 
     @Autowired
@@ -65,6 +74,10 @@ class RefusedChangesTests {
     TokenRepository tokens;
     @Autowired
     PlayState state;
+    @Autowired
+    TurnTracker turns;
+    @Autowired
+    WallRepository walls;
     @Autowired
     DelayedWrites delayed;
     @Autowired
@@ -220,6 +233,86 @@ class RefusedChangesTests {
         assertThat(jdbc.queryForObject("select count(*) from game_session where id = ?", Integer.class, sessionId))
                 .isZero();
         assertThat(delayed.hasUnwritten(sessionId)).isFalse();
+    }
+
+    @Test
+    void aLineOfTheLogsTheDatabaseRefusesIsDropped_andTheOthersAreWrittenWithTheSetting() {
+        rolled(sessionId);
+        rolled(UUID.randomUUID()); // no such campaign
+        rolled(sessionId);
+        move(orc, 140);
+
+        sessions.rename(campaign.gm(), sessionId, "Renamed");
+
+        assertThat(delayed.hasUnwritten(sessionId)).isFalse();
+        assertThat(count("dice_roll")).isEqualTo(2);
+        assertThat(x(orc)).isEqualTo(140);
+    }
+
+    /** Hidden rolls, and what only the game master sees of a fight, are not for whoever reads the server's log. */
+    @Test
+    void theServersLogSaysWhatTheDatabaseRefused_butNotItsValues(CapturedOutput output) {
+        for (int i = 0; i < 2; i++) {
+            state.later(sessionId, "insert into fight_log_line (fight_id, at, round, text, gm_only)"
+                    + " values (?, now(), 1, ?, true)", UUID.randomUUID(), "Secret ambush"); // no such fight
+        }
+        refuseTheOrc();
+        move(orc, 140);
+        for (int i = 0; i < 4; i++) {
+            StoreProbe.writeNow(state, sessionId);
+        }
+
+        assertThat(delayed.unwritten()).as("the orc").isEqualTo(1);
+        assertThat(output.getAll()).contains("The database refuses 2 lines of the logs")
+                .contains("fight_log_line_fight_id_fkey").contains("Writing the ")
+                .doesNotContain("Secret ambush").doesNotContain("('" + orc);
+    }
+
+    /** Waits with the campaign, a roll of the campaign {@code of}. */
+    private void rolled(UUID of) {
+        state.later(sessionId, "insert into dice_roll (id, session_id, at, participant_id, hidden, roll)"
+                + " values (?, ?, now(), null, false, cast('{}' as jsonb))", UUID.randomUUID(), of);
+    }
+
+    @Test
+    void aMapThatIsGoneIsNotPutBackByWhatStillWaitedOfIt() {
+        UUID map = maps.addMap(campaign.gm(), sessionId, new AddMapCommand("Cellar")).mapId();
+        turns.setTurnsEnabled(campaign.gm(), sessionId, map, new TurnsCommand(true));
+        turns.nextTurn(campaign.gm(), sessionId, map);
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        turns.nextTurn(campaign.gm(), sessionId, map);
+        assertThat(delayed.hasUnwritten(sessionId)).isTrue();
+        new TransactionTemplate(transactions).executeWithoutResult(_ ->
+                jdbc.update("delete from game_map where id = ?", map));
+
+        StoreProbe.writeNow(state, sessionId);
+
+        assertThat(jdbc.queryForObject("select count(*) from game_map where id = ?", Integer.class, map)).isZero();
+    }
+
+    /** What thousands of changes with one refused among them cost whoever changes the campaign meanwhile. */
+    @Test
+    void whileTheRefusedOneIsLookedForAmongThousands_aSettingIsWrittenSoon() {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+            for (int i = 0; i < 3_000; i++) {
+                walls.save(new Wall(sessionId, campaign.mapId(), i, 0, i, 70, WallKind.WALL));
+            }
+        });
+        refuseTheOrc();
+        for (int i = 0; i < 3; i++) {
+            assertThat(StoreProbe.writeNow(state, sessionId)).isFalse();
+        }
+
+        Thread writer = Thread.ofPlatform().start(() -> StoreProbe.writeNow(state, sessionId));
+        sessions.rename(campaign.gm(), sessionId, "Renamed");
+        try {
+            writer.join();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+
+        assertThat(count("wall")).isEqualTo(3_000);
+        assertThat(delayed.unwritten()).as("the orc").isEqualTo(1);
     }
 
     @Test

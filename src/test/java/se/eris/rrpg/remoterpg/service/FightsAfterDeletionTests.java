@@ -58,7 +58,7 @@ class FightsAfterDeletionTests {
                 new NewEntry(null, "Trap", 12, null, null), new NewEntry(null, "Fire", 5, null, null))));
         combats.next(gm, sessionId, mapId, new CombatEntryCommand(null));
         assertThat(history.kept(mapId)).isPositive();
-        assertThat(log.lines(mapId, true)).isNotEmpty();
+        assertThat(log.lines(sessionId, mapId, true)).isNotEmpty();
     }
 
     private void inFailingTransaction(Runnable work) {
@@ -86,6 +86,6 @@ class FightsAfterDeletionTests {
 
         sessions.deleteCampaign(sessionId);
         assertThat(history.kept(mapId)).isZero();
-        assertThat(log.lines(mapId, true)).isEmpty();
+        assertThat(log.lines(sessionId, mapId, true)).isEmpty();
     }
 }

@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.repository.HandoutRepository;
 import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.service.PastSessionGroups.Group;
 import se.eris.rrpg.remoterpg.service.PastSessionGroups.Happened;
 import se.eris.rrpg.remoterpg.service.PastSessionGroups.Planned;
@@ -66,13 +67,15 @@ public class PastSessions {
     private final GameMapRepository maps;
     private final HandoutRepository handouts;
     private final DiceRolls diceRolls;
+    private final PlayState state;
     private final ApplicationEventPublisher events;
     private final Duration keep;
     private final Duration undoKeep;
 
     public PastSessions(DiceRollLogRepository rolls, FightLogRepository fights, PlannedSessionRepository planned,
                         GameMapRepository maps, HandoutRepository handouts, DiceRolls diceRolls,
-                        ApplicationEventPublisher events, @Value("${rrpg.logs.keep:365d}") Duration keep,
+                        PlayState state, ApplicationEventPublisher events,
+                        @Value("${rrpg.logs.keep:365d}") Duration keep,
                         @Value("${rrpg.undo.keep:30m}") Duration undoKeep) {
         this.rolls = rolls;
         this.fights = fights;
@@ -80,6 +83,7 @@ public class PastSessions {
         this.maps = maps;
         this.handouts = handouts;
         this.diceRolls = diceRolls;
+        this.state = state;
         this.events = events;
         this.keep = keep;
         this.undoKeep = undoKeep;
@@ -294,11 +298,17 @@ public class PastSessions {
     /**
      * GM: deletes the log of the past session from {@code from} up to {@code to}: its rolls, and the fights that started
      * in it but the one going on. A recap stays. Undo ({@link #restore}) puts them back for a while.
+     *
+     * @throws org.springframework.web.server.ResponseStatusException 503 when the latest of the log cannot be written
+     *                                                                now, as it would come back once it was
      */
     @Transactional(readOnly = true)
     public @NonNull DeletedLogDto delete(ParticipantPrincipal actor, UUID sessionId, DeleteLogRequest request) {
         Authorization.requireGm(actor, sessionId);
         requireSpan(request.from(), request.to());
+        if (!state.sendAllLogs(sessionId)) {
+            throw Errors.unavailable("The log is still being saved. Try again in a moment");
+        }
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Map<UUID, GameMap> byId = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .collect(Collectors.toMap(GameMap::getId, Function.identity()));

@@ -22,7 +22,7 @@ import java.util.function.LongSupplier;
 /**
  * The play state of the campaigns in use, kept in memory as the source of truth: each campaign is read from the
  * database once, when first asked for, and then changed here by the {@link UnitOfWork}s that commit; the database gets
- * the changes at the commit or a few seconds later (see {@link Kind.Policy}). What is kept of a campaign is one
+ * the changes at the commit or up to half a minute later (see {@link Kind.Policy}). What is kept of a campaign is one
  * {@link CampaignRows}, replaced as a whole at each commit, so a reader on any thread gets a consistent state without
  * waiting.
  *

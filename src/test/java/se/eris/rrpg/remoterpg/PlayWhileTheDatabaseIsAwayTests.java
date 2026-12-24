@@ -13,18 +13,25 @@ import org.springframework.core.Ordered;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.CombatTracker;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
@@ -37,6 +44,7 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -108,6 +116,12 @@ class PlayWhileTheDatabaseIsAwayTests {
     @Autowired
     MapService maps;
     @Autowired
+    DiceRolls dice;
+    @Autowired
+    CombatTracker combats;
+    @Autowired
+    CampaignInitiative initiative;
+    @Autowired
     PlayState state;
     @Autowired
     DelayedWrites delayed;
@@ -129,6 +143,7 @@ class PlayWhileTheDatabaseIsAwayTests {
                 "#00ff00", null, null)).token().id();
         sheets.replace(gm, sessionId, orc, Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(15, Map.of())));
         turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
         board(snapshots, gm, sessionId); // the first read of the board reads the campaign's logs
         assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
     }
@@ -151,8 +166,10 @@ class PlayWhileTheDatabaseIsAwayTests {
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(orc, 140, 70, null, true));
         turns.nextTurn(gm, sessionId, mapId);
         sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(null, 10));
+        dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
 
         MapBoardDto played = map();
+        assertThat(board(snapshots, gm, sessionId).rolls()).isNotEmpty();
         assertThat(played.turn()).isEqualTo(2);
         assertThat(played.tokens()).filteredOn(t -> t.id().equals(orc)).singleElement()
                 .extracting(TokenDto::x, TokenDto::y).containsExactly(140.0, 70.0);
@@ -167,6 +184,32 @@ class PlayWhileTheDatabaseIsAwayTests {
         assertThat(delayed.hasUnwritten(sessionId)).isFalse();
         assertThat(jdbc.queryForObject("select x from token where id = ?", Double.class, orc)).isEqualTo(140);
         assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from dice_roll where session_id = ?", Integer.class,
+                sessionId)).isPositive();
+    }
+
+    @Test
+    void aFightGoesOn_andItsLogIsWrittenOnceTheDatabaseIsBack() {
+        AWAY.set(true);
+
+        combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
+                List.of(orc), null, null, null, null))));
+        combats.next(gm, sessionId, mapId, new CombatEntryCommand(null));
+
+        MapBoardDto fought = map();
+        assertThat(fought.combat()).isNotNull();
+        assertThat(fought.combatLog()).isNotEmpty();
+        combats.end(gm, sessionId, mapId);
+        assertThat(map().combat()).isNull();
+        assertThat(StoreProbe.writeNow(state, sessionId)).as("written while it is away").isFalse();
+
+        AWAY.set(false);
+
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from fight where session_id = ? and ended_at is not null",
+                Integer.class, sessionId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from fight_log_line l join fight f on f.id = l.fight_id"
+                + " where f.session_id = ?", Integer.class, sessionId)).isEqualTo(fought.combatLog().size());
     }
 
     @Test

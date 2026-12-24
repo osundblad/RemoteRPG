@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.ActNowCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
@@ -60,6 +62,8 @@ class BoardMessageDragTests {
     private final DragSnapshots snapshots = mock(DragSnapshots.class);
     private final UnfinishedDrags unfinished = mock(UnfinishedDrags.class);
     private final AbandonedDrags abandoned = mock(AbandonedDrags.class);
+    private final CommandThrottles throttles = mock(CommandThrottles.class);
+    private final CombatTracker combats = mock(CombatTracker.class);
     /** A clock the test moves by hand, for the pace of a drag's moves. */
     private long now = 1_000_000;
     private final DragRelays drags = new DragRelays(() -> now);
@@ -68,7 +72,7 @@ class BoardMessageDragTests {
             mock(DrawingCommands.class), mock(UndoService.class), mock(MapService.class), mock(CampaignMembers.class),
             mock(PresenceService.class), publisher, mock(DiceRolls.class), mock(ParticipantSockets.class),
             drags, snapshots, unfinished, mock(GmViewRequests.class),
-            mock(CommandThrottles.class), mock(CombatTracker.class), mock(SheetRolls.class),
+            throttles, combats, mock(SheetRolls.class),
             mock(HandoutCommands.class), new TableSignals(), mock(SafetyCards.class), mock(ClockCommands.class),
             abandoned);
 
@@ -79,6 +83,20 @@ class BoardMessageDragTests {
 
     BoardMessageDragTests() {
         when(publisher.to(sessionId)).thenReturn(toCampaign);
+    }
+
+    /** Each adds to the fight's log, a player's too. */
+    @Test
+    void aFightsCommandsTooFastAreRefused_beforeAnythingIsDone() {
+        doThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many")).when(throttles)
+                .logged(gm.participantId());
+
+        refused(() -> controller.holdTurn(sessionId, mapId, new CombatEntryCommand(null), gm),
+                HttpStatus.TOO_MANY_REQUESTS, "Too many");
+        refused(() -> controller.actNow(sessionId, mapId, new ActNowCommand(UUID.randomUUID(), false), gm),
+                HttpStatus.TOO_MANY_REQUESTS, "Too many");
+
+        verifyNoInteractions(combats, publisher);
     }
 
     @Test

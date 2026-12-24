@@ -260,7 +260,7 @@ final class UnitOfWork implements TransactionSynchronization {
             return;
         }
         Map<Kind<?>, Map<UUID, Stored>> direct = changes();
-        if (direct.isEmpty()) {
+        if (direct.isEmpty() && !writing) {
             return;
         }
         if (state.store().isLoaded(campaign) && state.store().committed(campaign) != base) {
@@ -272,6 +272,7 @@ final class UnitOfWork implements TransactionSynchronization {
             // The database's cascades take the rest. Nothing else writes the campaign from here on, so that no row of
             // it is put back once it is gone.
             startWriting();
+            state.writer().waitBrieflyForLocks();
             state.flushJpa();
             state.writer().write(campaign, List.of(new Change(Kinds.GAME_SESSION, campaign, null, false)), true);
             commit = new Commit(null, List.of(), true, true);
@@ -288,7 +289,8 @@ final class UnitOfWork implements TransactionSynchronization {
             Stored before = base.get(kind, id);
             (kind.atOnce(before, now) ? atOnce : later).add(Change.of(kind, id, before, now));
         }));
-        if (!atOnce.isEmpty()) {
+        boolean written = writing || !atOnce.isEmpty();
+        if (written) {
             // With what waited of the campaign, so that the database has the campaign as it is now, and no row that
             // waited is written after this commit's newer one.
             startWriting();
@@ -297,13 +299,21 @@ final class UnitOfWork implements TransactionSynchronization {
         }
         List<Change> changes = new ArrayList<>(atOnce);
         changes.addAll(later);
-        commit = new Commit(after, changes, !atOnce.isEmpty(), false);
+        commit = new Commit(after, changes, written, false);
     }
 
     /** Before the first row this commit writes: whoever writes the campaign's changes now may need one it locks. */
     private void startWriting() {
-        state.delayed().startCommit(campaign);
-        writing = true;
+        if (!writing) {
+            state.delayed().startCommit(campaign);
+            writing = true;
+        }
+    }
+
+    /** This unit's commit writes all of its changes to the campaign, with what waits of it, whatever they are. */
+    void writeAtCommit(UUID campaignId) {
+        rows(campaignId, true);
+        startWriting();
     }
 
     @Override

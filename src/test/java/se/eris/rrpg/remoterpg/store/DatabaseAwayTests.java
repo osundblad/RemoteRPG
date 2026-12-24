@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.CannotAcquireLockException;
@@ -10,6 +11,7 @@ import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.TransactionTimedOutException;
 
 import java.net.ConnectException;
 import java.sql.SQLException;
@@ -28,11 +30,29 @@ class DatabaseAwayTests {
                 new CannotGetJdbcConnectionException("no connection"),
                 new TransientDataAccessResourceException("the pool gave none in time"),
                 new CannotCreateTransactionException("could not open a connection"),
+                new TransactionTimedOutException("the time is up"),
                 new IllegalStateException(new SQLTransientConnectionException("request timed out after 3000ms")),
                 new IllegalStateException(new SQLNonTransientConnectionException("refused")),
                 new UncategorizedSQLException("write", "insert", new SQLException("terminating", "57P01")),
                 new UncategorizedSQLException("write", "insert", new SQLException("broken", "08006")),
+                new DataAccessResourceFailureException("write", new SQLException("disk full", "53100")),
+                new IllegalStateException(new SQLTransientConnectionException("no connection", "28P01")),
                 new TransactionSystemException("commit", new IllegalStateException(new ConnectException("refused"))));
+    }
+
+    /** Spring takes what Postgres says of a statement over its limits as a resource that failed. */
+    private static Throwable overTheLimits() {
+        return new DataAccessResourceFailureException("write", new SQLException("row is too big", "54000"));
+    }
+
+    @Test
+    void someFailuresAreOfTheValues_whichAreRefusedEachTime() {
+        assertThat(DatabaseAway.refusesValues(overTheLimits())).isTrue();
+        assertThat(DatabaseAway.refusesValues(new IllegalStateException(new DataIntegrityViolationException("no"))))
+                .isTrue();
+        assertThat(DatabaseAway.refusesValues(new UncategorizedSQLException("write", "insert",
+                new SQLException("read-only", "25006")))).isFalse();
+        assertThat(DatabaseAway.refusesValues(new IllegalStateException("no"))).isFalse();
     }
 
     static Stream<Throwable> refused() {
@@ -45,6 +65,7 @@ class DatabaseAwayTests {
                 new DataIntegrityViolationException("too long"),
                 new UncategorizedSQLException("write", "insert", new SQLException("duplicate key", "23505")),
                 new UncategorizedSQLException("write", "insert", new SQLException("no state")),
+                overTheLimits(),
                 new IllegalStateException(deep));
     }
 
