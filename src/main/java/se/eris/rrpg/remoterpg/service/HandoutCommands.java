@@ -71,7 +71,7 @@ public class HandoutCommands {
         if (cmd.id() == null) {
             throw Errors.badRequest("Handout id is required");
         }
-        requireNewId(handouts, cmd.id(), "Handout already exists");
+        requireNewId(handouts, undo, cmd.id(), "Handout already exists");
         requireRoom(sessionId, 1);
         Handout made = new Handout(cmd.id(), sessionId, handoutTitle(cmd.title()));
         made.setRecapOf(cmd.recapOf());
@@ -173,7 +173,7 @@ public class HandoutCommands {
      */
     List<BoardEvent> putBack(ParticipantPrincipal actor, UUID sessionId, List<Handout> kept) {
         Authorization.requireGm(actor, sessionId);
-        List<Handout> back = kept.stream().filter(h -> !handouts.existsById(h.getId())).toList();
+        List<Handout> back = handouts.stillGone(sessionId, kept);
         requireRoom(sessionId, back.size());
         Set<UUID> members = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).collect(Collectors.toSet());

@@ -6,17 +6,24 @@ import se.eris.rrpg.remoterpg.repository.FightLogRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** A fight's log while too much waits to be written: its lines are kept only with a fight they are of. */
+/**
+ * A fight's log while too much waits to be written: its lines are kept only with a fight they are of; and how much is
+ * kept, in the database and in memory.
+ */
 class FightLogTests {
 
     private final FightLogRepository kept = mock(FightLogRepository.class);
@@ -24,6 +31,8 @@ class FightLogTests {
     private final UUID sessionId = UUID.randomUUID();
     private final UUID mapId = UUID.randomUUID();
     private final Instant start = Instant.parse("2026-12-24T18:00:00Z");
+
+    private long now = 1_000_000;
 
     private CombatLogLine line(int minute) {
         return new CombatLogLine(start.plusSeconds(60L * minute), 1, "Line " + minute, false);
@@ -36,10 +45,10 @@ class FightLogTests {
         when(kept.endAny(any(), any(), any())).thenReturn(true);
 
         log.start(sessionId, mapId, start);
-        log.add(sessionId, mapId, List.of(line(1)));
+        log.add(sessionId, mapId, List.of(line(1)), false);
         verify(kept, never()).add(any(), any(), any());
-        log.add(sessionId, mapId, List.of(line(2)));
-        log.add(sessionId, mapId, List.of(line(3)));
+        log.add(sessionId, mapId, List.of(line(2)), false);
+        log.add(sessionId, mapId, List.of(line(3)), false);
 
         verify(kept).start(sessionId, mapId, line(2).at());
         verify(kept).add(sessionId, fight, List.of(line(2)));
@@ -79,5 +88,107 @@ class FightLogTests {
         log.start(sessionId, mapId, start.plusSeconds(2));
 
         verify(kept).endAny(sessionId, mapId, start.plusSeconds(2));
+    }
+
+    private FightLog limited(long maxBytes) {
+        when(kept.start(any(), any(), any())).thenAnswer(_ -> UUID.randomUUID());
+        when(kept.endAny(any(), any(), any())).thenReturn(true);
+        when(kept.end(any(), any(), any())).thenReturn(true);
+        return new FightLog(kept, maxBytes, () -> now);
+    }
+
+    private List<CombatLogLine> lines(int count) {
+        return IntStream.range(0, count).mapToObj(this::line).toList();
+    }
+
+    @Test
+    void aCampaignKeepsSoManyLines_andMoreAsTimePasses_andTheBoardHasThemAll() {
+        FightLog paced = limited(FightLog.MAX_BYTES);
+        paced.start(sessionId, mapId, start); // counts as one
+        paced.add(sessionId, mapId, lines(FightLog.KEPT_AT_ONCE - 2), false);
+        paced.add(sessionId, mapId, List.of(line(1)), false);
+        verify(kept, times(2)).add(any(), any(), any());
+
+        paced.add(sessionId, mapId, List.of(line(2)), false);
+        verify(kept, times(2)).add(any(), any(), any());
+        assertThat(paced.lines(sessionId, mapId, true)).hasSize(FightLog.MAX_LINES).endsWith(line(1), line(2));
+
+        now += FightLog.KEPT_INTERVAL_MS;
+        paced.add(sessionId, mapId, List.of(line(3)), false);
+        paced.add(sessionId, mapId, List.of(line(4)), false);
+        verify(kept, times(3)).add(any(), any(), any());
+
+        UUID other = UUID.randomUUID();
+        paced.add(other, UUID.randomUUID(), List.of(line(5)), false);
+        verify(kept).add(eq(other), any(), any());
+    }
+
+    @Test
+    void whatThePlayersDoMakesAtMostHalfOfTheLinesKept() {
+        FightLog paced = limited(FightLog.MAX_BYTES);
+        paced.start(sessionId, mapId, start);
+        paced.add(sessionId, mapId, lines(FightLog.KEPT_AT_ONCE / 2), true);
+        verify(kept, times(1)).add(any(), any(), any());
+
+        paced.add(sessionId, mapId, List.of(line(1)), true);
+        verify(kept, times(1)).add(any(), any(), any());
+        paced.add(sessionId, mapId, lines(FightLog.KEPT_AT_ONCE / 2 - 1), false);
+        verify(kept, times(2)).add(any(), any(), any());
+
+        now += 2 * FightLog.KEPT_INTERVAL_MS;
+        paced.add(sessionId, mapId, List.of(line(2)), true);
+        paced.add(sessionId, mapId, List.of(line(3)), true);
+        verify(kept, times(3)).add(any(), any(), any());
+        paced.add(sessionId, mapId, List.of(line(4)), false);
+        verify(kept, times(4)).add(any(), any(), any());
+    }
+
+    @Test
+    void aStartThatIsNotWrittenYetCountsAsThePlayersWhenAPlayerHasItTriedAgain() {
+        FightLog paced = limited(FightLog.MAX_BYTES);
+        when(kept.start(any(), any(), any())).thenReturn(null);
+        for (int i = 0; i < FightLog.KEPT_AT_ONCE; i++) {
+            paced.add(sessionId, mapId, List.of(line(1)), true);
+        }
+        verify(kept, times(FightLog.KEPT_AT_ONCE / 2)).start(any(), any(), any());
+
+        when(kept.start(any(), any(), any())).thenReturn(UUID.randomUUID());
+        paced.add(sessionId, mapId, List.of(line(2)), false);
+        verify(kept, times(1)).add(any(), any(), any());
+    }
+
+    @Test
+    void theStartsOfFightsCountToo_andOneNotKeptIsKeptFromWhenThereIsRoom() {
+        FightLog paced = limited(FightLog.MAX_BYTES);
+        for (int i = 0; i < FightLog.KEPT_AT_ONCE + 5; i++) {
+            paced.start(sessionId, mapId, start);
+        }
+        verify(kept, times(FightLog.KEPT_AT_ONCE)).start(any(), any(), any());
+
+        now += 2 * FightLog.KEPT_INTERVAL_MS;
+        paced.add(sessionId, mapId, List.of(line(7)), false);
+
+        verify(kept).start(sessionId, mapId, line(7).at());
+        verify(kept).add(eq(sessionId), any(), eq(List.of(line(7))));
+    }
+
+    @Test
+    void whenAllLogsTakeTooMuch_theOneUsedLongestAgoIsReadBackFromTheDatabase() {
+        FightLog small = limited(1_300);
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        small.add(sessionId, mapId, List.of(line(1)), false); // about 400 bytes each
+        small.add(sessionId, second, List.of(line(2)), false);
+        small.lines(sessionId, mapId, true); // used last now
+        small.add(sessionId, third, lines(2), false);
+        UUID fight = UUID.randomUUID();
+        when(kept.going(sessionId, second)).thenReturn(Optional.of(fight));
+        when(kept.latest(fight, FightLog.MAX_LINES)).thenReturn(List.of(line(2)));
+        clearInvocations(kept);
+
+        assertThat(small.lines(sessionId, mapId, true)).containsExactly(line(1));
+        verify(kept, never()).going(any(), any());
+        assertThat(small.lines(sessionId, second, true)).containsExactly(line(2));
+        verify(kept).going(sessionId, second);
     }
 }
