@@ -188,7 +188,7 @@ class UndoStashTests {
     @Test
     void aMapsFogStartedOver_isForgottenFromItsPicturesKept_butTheBoardStaysToBePutBack() {
         UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
-        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[4], new byte[4], new byte[1], null, null);
+        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[4], new byte[4], new byte[1]);
         UndoStash.Left left = new UndoStash.Left(UUID.randomUUID(), 700, 700, "shown");
         UUID onThisMap = UUID.randomUUID();
         stash.entry(onThisMap, session, map, gm).picture =
@@ -220,7 +220,7 @@ class UndoStashTests {
         UUID older = UUID.randomUUID();
         stash.entry(older, session, map, gm).strokes.add(strokeOf(400));
         clock.now = clock.now.plusSeconds(1);
-        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[300], new byte[300], null, null, null);
+        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[300], new byte[300], null);
         UndoStash.Picture picture = new UndoStash.Picture(null, 1, 0, 0,
                 new UndoStash.Board(0, 0, 2100, 1400, fog,
                         new UndoStash.Left(UUID.randomUUID(), 700, 700, "shown")));
@@ -269,9 +269,9 @@ class UndoStashTests {
         assertThat(deleted.isEmpty()).isFalse();
         assertThat(deleted.size()).isEqualTo(300);
 
-        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[100], new byte[100], new byte[10], null, new byte[5]);
+        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[100], new byte[100], null);
         deleted.picture = new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 700, 700, fog, null));
-        assertThat(deleted.size()).isEqualTo(300 + 215);
+        assertThat(deleted.size()).isEqualTo(300 + 200);
         deleted.picture = new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 700, 700, null, null));
         assertThat(deleted.size()).isEqualTo(300);
     }
@@ -279,15 +279,15 @@ class UndoStashTests {
     @Test
     void keptFogBitmaps_areACopyOfThoseTheyWereTakenFrom() {
         byte[] explored = {1, 2, 3};
-        FogService.Bitmaps original = new FogService.Bitmaps(new byte[2], explored, new byte[1], new byte[1], null);
+        FogService.Bitmaps original = new FogService.Bitmaps(new byte[2], explored, null);
 
         FogService.Bitmaps copy = original.copy();
         explored[0] = 9;
 
         assertThat(copy.explored()).containsExactly(1, 2, 3);
-        assertThat(copy.litSight()).isNull();
+        assertThat(copy.seenWalls()).isNull();
         assertThat(copy.sameAs(original.copy())).isFalse();
-        assertThat(copy.size()).isEqualTo(2 + 3 + 1 + 1);
+        assertThat(copy.size()).isEqualTo(2 + 3);
     }
 
     @Test

@@ -9,7 +9,6 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
-import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +30,6 @@ class FogLightTests {
     private final List<FogCalculator.Eye> eyes = new ArrayList<>();
     private FogGrid visible;
     private SeenWalls seenWalls;
-    private FogCalculator.Seen seen;
 
     private WallDto wall(double x1, double y1, double x2, double y2) {
         WallDto wall = WallDto.from(new Wall(SESSION, MAP, x1 * 70, y1 * 70, x2 * 70, y2 * 70, WallKind.WALL));
@@ -50,25 +48,11 @@ class FogLightTests {
     private void look() {
         visible = FogGrid.empty(0, 0, SIZE, SIZE);
         seenWalls = SeenWalls.none();
-        seen = FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls);
+        FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls);
     }
 
     private boolean sees(double x, double y) {
         return visible.at(x * 70, y * 70);
-    }
-
-    private static List<double[]> views(byte[] sights) {
-        List<double[]> views = new ArrayList<>();
-        ByteBuffer buffer = ByteBuffer.wrap(sights);
-        while (buffer.hasRemaining()) {
-            buffer.position(buffer.position() + 3 * Float.BYTES);
-            double[] polygon = new double[2 * (int) buffer.getFloat()];
-            for (int i = 0; i < polygon.length; i++) {
-                polygon[i] = buffer.getFloat();
-            }
-            views.add(polygon);
-        }
-        return views;
     }
 
     @Test
@@ -79,8 +63,6 @@ class FogLightTests {
         look();
 
         assertThat(visible.cardinality()).isZero();
-        assertThat(seen.sight()).isEmpty();
-        assertThat(seen.litSight()).isEmpty();
         assertThat(seenWalls.extent(walls.getFirst().id(), SIZE)).isNull();
     }
 
@@ -109,7 +91,6 @@ class FogLightTests {
         look();
         assertThat(sees(12.5, 10)).isTrue();
         assertThat(sees(13.5, 10)).isFalse();
-        assertThat(views(seen.sight())).hasSize(1);
 
         eyes.clear();
         eye(10, 10, 2, 30);
@@ -127,7 +108,6 @@ class FogLightTests {
         look();
 
         assertThat(visible.cardinality()).isZero();
-        assertThat(seen.litSight()).isEmpty();
         assertThat(seenWalls.extent(walls.getFirst().id(), SIZE)).isNull();
     }
 
@@ -230,10 +210,10 @@ class FogLightTests {
 
     /**
      * A PC that sees no distance (the GM's preview PC on a map whose default vision is 0) sees nothing, not even a lit
-     * spot it stands on, and tells the players no field of vision, on a dark map and on one that is not.
+     * spot it stands on, on a dark map and on one that is not.
      */
     @Test
-    void aPcThatSeesNoDistanceSeesNothing_norTellsAnything() {
+    void aPcThatSeesNoDistanceSeesNothing() {
         wall(5, 0, 5, 20);
         lamp(3, 10, 5);
         eye(3, 10, 0, 0);
@@ -241,10 +221,8 @@ class FogLightTests {
         look();
 
         assertThat(visible.cardinality()).isZero();
-        assertThat(seen.sight()).isEmpty();
-        assertThat(seen.litSight()).isEmpty();
         FogGrid day = FogGrid.empty(0, 0, SIZE, SIZE);
-        assertThat(FogCalculator.see(walls, objects, eyes, null, day, SeenWalls.none()).sight()).isEmpty();
+        FogCalculator.see(walls, objects, eyes, null, day, SeenWalls.none());
         assertThat(day.cardinality()).isZero();
     }
 
@@ -252,20 +230,20 @@ class FogLightTests {
     void aMapThatIsNotDarkIsSeenAsEver() {
         wall(10, 0, 10, 20);
         eye(7, 10, 5, 0);
+        lamp(12, 10, 3);
         visible = FogGrid.empty(0, 0, SIZE, SIZE);
-        byte[] sight = FogCalculator.see(walls, objects, eyes, null, visible, SeenWalls.none()).sight();
-        FogGrid again = FogGrid.empty(0, 0, SIZE, SIZE);
 
-        FogCalculator.Seen plain = FogCalculator.see(walls, objects, eyes, null, again, SeenWalls.none());
+        FogCalculator.see(walls, objects, eyes, null, visible, SeenWalls.none());
 
-        assertThat(plain.sight()).isEqualTo(sight);
-        assertThat(plain.litSight()).isNull();
-        assertThat(again.toBytes()).isEqualTo(visible.toBytes());
+        assertThat(sees(3, 10)).as("no light needed").isTrue();
+        assertThat(sees(9.5, 10)).isTrue();
+        assertThat(sees(12, 10)).as("behind the wall").isFalse();
+        assertThat(sees(1, 10)).as("beyond its vision").isFalse();
     }
 
     /**
-     * On maps made at random: a PC sees a cell only if it would in daylight and a lamp lights it (or it is within its dark
-     * sight), and what is sent of its field of vision stays in that of daylight, ending near something it sees.
+     * On maps made at random: a PC sees a cell only if it would in daylight and a lamp lights it, and knows no wall it
+     * would not in daylight.
      */
     @ParameterizedTest
     @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30})
@@ -282,7 +260,7 @@ class FogLightTests {
         eye(random.nextDouble() * 20, random.nextDouble() * 20, 12, 0);
         FogGrid day = FogGrid.empty(0, 0, SIZE, SIZE);
         SeenWalls dayWalls = SeenWalls.none();
-        double[] dayView = views(FogCalculator.see(walls, objects, eyes, null, day, dayWalls).sight()).getFirst();
+        FogCalculator.see(walls, objects, eyes, null, day, dayWalls);
         List<double[]> shining = FogCalculator.shine(walls, objects, lamps);
 
         look();
@@ -306,46 +284,6 @@ class FogLightTests {
                 assertThat(dayWalls.extent(wall.id(), wall.length())).isNotNull();
             }
         }
-        FogCalculator.Eye eye = eyes.getFirst();
-        for (double[] view : views(seen.litSight())) {
-            for (int i = 0; i + 1 < view.length; i += 2) {
-                double distance = Math.hypot(view[i] - eye.x(), view[i + 1] - eye.y());
-                if (distance > 0.1) {
-                    // The corners lie on the edge of the daylight view, where rounding takes them to either side of it.
-                    assertThat(Polygon.contains(dayView, view[i], view[i + 1])
-                            || offEdge(dayView, view[i], view[i + 1]) < 0.1).isTrue();
-                    assertThat(seesNear(view[i], view[i + 1])).isTrue();
-                }
-            }
-        }
-    }
-
-    /** How far the spot is from the polygon's nearest edge. */
-    private static double offEdge(double[] polygon, double x, double y) {
-        double nearest = Double.POSITIVE_INFINITY;
-        for (int i = 0; i < polygon.length; i += 2) {
-            int j = (i + 2) % polygon.length;
-            double dx = polygon[j] - polygon[i];
-            double dy = polygon[j + 1] - polygon[i + 1];
-            double length = dx * dx + dy * dy;
-            double t = length == 0 ? 0
-                    : Math.clamp(((x - polygon[i]) * dx + (y - polygon[i + 1]) * dy) / length, 0.0, 1.0);
-            nearest = Math.min(nearest, Math.hypot(x - polygon[i] - t * dx, y - polygon[i + 1] - t * dy));
-        }
-        return nearest;
-    }
-
-    /** Whether a cell within four cells of the spot is seen. */
-    private boolean seesNear(double x, double y) {
-        int reach = 4 * visible.cell();
-        for (int dx = -reach; dx <= reach; dx += visible.cell() / 2) {
-            for (int dy = -reach; dy <= reach; dy += visible.cell() / 2) {
-                if (visible.at(x + dx, y + dy)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     @Test

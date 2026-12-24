@@ -295,6 +295,8 @@ export interface RenderState {
   dark: boolean;
   /** What a dark map looks like where nothing lights it, #rrggbb. */
   ambientLight: string;
+  /** How bright, in percent, that must be for the PCs to see some way without lights. */
+  ambientSight: number;
   /** The picture has its light painted in: none is drawn over it. */
   bakedLighting: boolean;
   /** Where the lights of a dark map shine. */

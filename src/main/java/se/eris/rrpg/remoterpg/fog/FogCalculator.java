@@ -30,13 +30,6 @@ public final class FogCalculator {
     public record Eye(double x, double y, double radiusSquares, double darkSquares) {
     }
 
-    /**
-     * The PCs' fields of vision, encoded for the clients (see {@link Sights}): those they see all of, and, on a dark map,
-     * those they see what is lit in (cut short at the last of that, see {@link Reach}).
-     */
-    public record Seen(byte[] sight, byte[] litSight) {
-    }
-
     /** How far beside a wall a spot must be lit for the wall's face there to be. */
     private static final double BESIDE = 2;
     /** How closely a wall's face is looked at for where it is lit, in pixels. */
@@ -169,13 +162,13 @@ public final class FogCalculator {
     }
 
     /**
-     * Adds what the eyes see to {@code visible} and marks the walls they look at in {@code seenWalls}; returns their
-     * fields of vision, encoded for the clients (see {@link Sights}). The map is dark but for the {@code lamps}, or,
-     * when they are null, not dark at all.
+     * Adds what the eyes see to {@code visible} and marks the walls they look at in {@code seenWalls}. The map is dark
+     * but for the {@code lamps}, or, when they are null, not dark at all. The exact fields of vision stay here: their
+     * corners are the ends of walls, those the PCs do not see among them, so nobody is ever sent one.
      */
-    public static @NonNull Seen see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
-                                    @Nullable List<Lamp> lamps, FogGrid visible, SeenWalls seenWalls) {
-        return see(walls, objects, eyes, lamps, visible, seenWalls, new Memo());
+    public static void see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
+                           @Nullable List<Lamp> lamps, FogGrid visible, SeenWalls seenWalls) {
+        see(walls, objects, eyes, lamps, visible, seenWalls, new Memo());
     }
 
     /**
@@ -183,18 +176,15 @@ public final class FogCalculator {
      * before taken from {@code memo}, and what is worked out now kept in it: the eyes' and the lamps' fields of
      * vision.
      */
-    public static @NonNull Seen see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
-                                    @Nullable List<Lamp> lamps, FogGrid visible, SeenWalls seenWalls, Memo memo) {
+    public static void see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
+                           @Nullable List<Lamp> lamps, FogGrid visible, SeenWalls seenWalls, Memo memo) {
         Scene scene = memo.scene(walls, objects);
         Set<Integer> seenObjects = new LinkedHashSet<>();
-        List<Sights.View> views = new ArrayList<>();
-        List<Sights.View> litViews = new ArrayList<>();
         Lit lit = lamps == null ? null : lit(scene, lamps, visible);
         for (Eye eye : eyes) {
-            look(scene, eye, lit, visible, seenWalls, seenObjects, views, litViews, true);
+            look(scene, eye, lit, visible, seenWalls, seenObjects, true);
         }
-        seeObjects(scene, seenObjects, visible, views);
-        return new Seen(Sights.encode(views), lit == null ? null : Sights.encode(litViews));
+        seeObjects(scene, seenObjects, visible);
     }
 
     /**
@@ -252,14 +242,13 @@ public final class FogCalculator {
                     Lamp here = new Lamp(eye.x(), eye.y(), walk.carried().radius(), walk.carried().shadows());
                     lit = lit.withCarried(new Lit.Shining(here, shine(scene, here, false)));
                 }
-                // The fields of vision on the way are nobody's: only those from where the PCs stand are shown.
-                look(scene, eye, lit, explored, seenWalls, seenObjects, new ArrayList<>(), null, false);
+                look(scene, eye, lit, explored, seenWalls, seenObjects, false);
             }
             long now = System.nanoTime();
             took[i] = now - from;
             from = now;
         }
-        seeObjects(scene, seenObjects, explored, new ArrayList<>());
+        seeObjects(scene, seenObjects, explored);
         return took;
     }
 
@@ -285,27 +274,26 @@ public final class FogCalculator {
     }
 
     /**
-     * What the eye sees, on a map lit by {@code lit}, or not dark at all when that is null: see the other looks. Nobody
-     * is shown the view of what is lit when {@code litViews} is null. Its field of vision is kept with the scene when
-     * {@code keep} says so, for an eye that may well look from the same spot again.
+     * What the eye sees, on a map lit by {@code lit}, or not dark at all when that is null: see the other looks. Its
+     * field of vision is kept with the scene when {@code keep} says so, for an eye that may well look from the same spot
+     * again.
      */
     private static void look(Scene scene, Eye eye, @Nullable Lit lit, FogGrid visible, SeenWalls seenWalls,
-                             Set<Integer> seenObjects, List<Sights.View> views,
-                             @Nullable List<Sights.View> litViews, boolean keep) {
+                             Set<Integer> seenObjects, boolean keep) {
         if (eye.radiusSquares() <= 0) {
             // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
             return;
         }
         double radius = eye.radiusSquares() * SQUARE;
         if (lit == null) {
-            look(scene, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, views, keep);
+            look(scene, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, keep);
             return;
         }
         double dark = Math.min(radius, eye.darkSquares() * SQUARE);
         if (dark > 0) {
-            look(scene, eye.x(), eye.y(), dark, visible, seenWalls, seenObjects, views, keep);
+            look(scene, eye.x(), eye.y(), dark, visible, seenWalls, seenObjects, keep);
         }
-        lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, litViews, keep);
+        lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, keep);
     }
 
     /** The polygon each lamp shines on, within its radius; as {@link Visibility#sight} gives them. */
@@ -359,18 +347,16 @@ public final class FogCalculator {
 
     /**
      * What a PC at ({@code x}, {@code y}) seeing {@code radius} pixels sees: added to {@code visible}, the walls it
-     * looks at marked in {@code seenWalls}, the blocking objects it sees a side of added to {@code seenObjects}, and
-     * its field of vision to {@code views}.
+     * looks at marked in {@code seenWalls}, and the blocking objects it sees a side of added to {@code seenObjects}.
      */
     private static void look(Scene scene, double x, double y, double radius, FogGrid visible, SeenWalls seenWalls,
-                             Set<Integer> seenObjects, List<Sights.View> views, boolean keep) {
+                             Set<Integer> seenObjects, boolean keep) {
         Blockers blockers = blockers(scene, x, y);
         Visibility.Sight sight = sight(scene, blockers, x, y, radius, keep);
         visible.addPolygon(sight.polygon(), x, y, radius);
         for (Visibility.Glimpse glimpse : sight.glimpses()) {
             glimpsed(scene, blockers, glimpse.wall(), glimpse.from(), glimpse.to(), seenWalls, seenObjects);
         }
-        views.add(new Sights.View(x, y, radius, sight.polygon()));
     }
 
     /**
@@ -421,8 +407,7 @@ public final class FogCalculator {
 
     /** As {@link #look} for what is lit: the cells in view that are lit, and the faces in view that light falls on. */
     private static void lookAtLight(Scene scene, Lit lit, double x, double y, double radius, FogGrid visible,
-                                    SeenWalls seenWalls, Set<Integer> seenObjects,
-                                    @Nullable List<Sights.View> views, boolean keep) {
+                                    SeenWalls seenWalls, Set<Integer> seenObjects, boolean keep) {
         Blockers blockers = blockers(scene, x, y);
         Visibility.Sight sight = sight(scene, blockers, x, y, radius, keep);
         FogGrid seen = visible.emptied();
@@ -434,13 +419,6 @@ public final class FogCalculator {
             for (double[] stretch : litStretches(face, glimpse.from(), glimpse.to(), lit, x, y)) {
                 glimpsed(scene, blockers, glimpse.wall(), stretch[0], stretch[1], seenWalls, seenObjects);
             }
-        }
-        if (views == null) {
-            return;
-        }
-        double[] cut = Reach.cut(sight.polygon(), x, y, radius, seen);
-        if (cut.length > 0) {
-            views.add(new Sights.View(x, y, radius, cut));
         }
     }
 
@@ -474,7 +452,7 @@ public final class FogCalculator {
     }
 
     /** A blocking object hides what lies behind it, not itself: once a PC sees one of its sides, all of it is in view. */
-    private static void seeObjects(Scene scene, Set<Integer> seenObjects, FogGrid visible, List<Sights.View> views) {
+    private static void seeObjects(Scene scene, Set<Integer> seenObjects, FogGrid visible) {
         for (int i : seenObjects) {
             double[] outline = scene.outlines().get(i);
             int corners = outline.length / 2;
@@ -486,7 +464,6 @@ public final class FogCalculator {
                 reach = Math.max(reach, Math.hypot(outline[2 * corner] - cx, outline[2 * corner + 1] - cy));
             }
             visible.addPolygon(outline, cx, cy, reach);
-            views.add(new Sights.View(cx, cy, reach, outline));
         }
     }
 }

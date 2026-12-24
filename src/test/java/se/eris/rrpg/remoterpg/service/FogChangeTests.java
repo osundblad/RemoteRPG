@@ -37,7 +37,7 @@ class FogChangeTests {
             (fog, stroke) -> fog.strokeVisible(stroke.playerDrawn(), stroke.points());
 
     private static FogContext fog(FogGrid explored) {
-        return new FogContext(true, explored.emptied(), explored, SeenWalls.none(), "", null, GridShape.SQUARES);
+        return new FogContext(true, explored.emptied(), explored, SeenWalls.none(), GridShape.SQUARES);
     }
 
     /** Explores a few random rooms. */
@@ -222,8 +222,7 @@ class FogChangeTests {
         explore(visible, random, 2);
         FogContext before = fog(explored.copy());
         // The PCs moved about where they had been: they see other cells, and have explored the same
-        FogContext after = new FogContext(true, visible, explored, SeenWalls.none(), "sight", null,
-                GridShape.SQUARES);
+        FogContext after = new FogContext(true, visible, explored, SeenWalls.none(), GridShape.SQUARES);
         assertThat(after.exploredSince(before)).isEqualTo(FogContext.Explored.SAME);
 
         assertSameChanges(random, before, after);

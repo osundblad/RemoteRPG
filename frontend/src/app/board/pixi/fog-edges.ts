@@ -2,10 +2,17 @@ import type { Fog, Wall } from '../../core/models';
 import { blocksView } from '../../core/walls';
 import type { Segment } from '../geometry';
 
-/** At most this many board pixels per pixel of the fog's picture near walls: under half a wall's width. */
-const PIXEL = 2;
-/** The longest side of the fog's picture, in pixels. */
-const MAX_SIDE = 2048;
+/** The cells a picture is of: how many, how large, and from which corner. */
+export type CellGrid = Pick<Fog, 'originX' | 'originY' | 'cellSize' | 'cols' | 'rows'>;
+
+/** How fine a picture is: at most so many board pixels per pixel, unless its longest side gets more pixels than that. */
+export interface Fineness {
+  pixel: number;
+  maxSide: number;
+}
+
+/** The fog's: a pixel is under half a wall's width. */
+const FOG_FINENESS: Fineness = { pixel: 2, maxSide: 2048 };
 
 /** A picture of the fog: its RGBA bytes row by row, its size in pixels, and how many pixels a cell is. */
 export interface FogPicture {
@@ -30,12 +37,13 @@ const REACH = 2;
  * RGBA bytes, row by row, and how many pixels a cell is.
  */
 export function fogPicture(
-  fog: Fog,
+  fog: CellGrid,
   alphas: Uint8ClampedArray,
   color: number,
   walls: readonly Wall[],
+  fineness = FOG_FINENESS,
 ): FogPicture {
-  const picture = blankPicture(fog, color);
+  const picture = blankPicture(fog, color, fineness);
   paintCells(picture, fog, alphas, wallsNearCells(fog, walls.filter(blocksView)), null);
   return picture;
 }
@@ -47,7 +55,7 @@ export function fogPicture(
  */
 export class FogPainter {
   private last: {
-    fog: Fog;
+    fog: CellGrid;
     color: number;
     walls: readonly Wall[];
     alphas: Uint8ClampedArray;
@@ -62,7 +70,7 @@ export class FogPainter {
    * bytes are the painter's own, written over by the next picture: they are copied (onto a canvas) before that.
    */
   paint(
-    fog: Fog,
+    fog: CellGrid,
     alphas: Uint8ClampedArray,
     color: number,
     walls: readonly Wall[],
@@ -70,7 +78,7 @@ export class FogPainter {
     const blocking = walls.filter(blocksView);
     const last = this.last;
     if (!last || !sameCells(last.fog, fog) || last.color !== color) {
-      const picture = blankPicture(fog, color);
+      const picture = blankPicture(fog, color, FOG_FINENESS);
       const nearby = wallsNearCells(fog, blocking);
       paintCells(picture, fog, alphas, nearby, null);
       this.last = { fog, color, walls: blocking, alphas: alphas.slice(), nearby, picture };
@@ -107,8 +115,23 @@ export function sameWalls(a: readonly Wall[], b: readonly Wall[]): boolean {
   );
 }
 
+/** The picture on a canvas of its own; null without one. */
+export function canvasOf(picture: FogPicture): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = picture.width;
+  canvas.height = picture.height;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    return null;
+  }
+  const image = context.createImageData(picture.width, picture.height);
+  image.data.set(picture.data);
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
 /** Whether two fogs have the same cells: as many, as large, from the same corner. */
-function sameCells(a: Fog, b: Fog): boolean {
+function sameCells(a: CellGrid, b: CellGrid): boolean {
   return (
     a.cols === b.cols &&
     a.rows === b.rows &&
@@ -174,11 +197,14 @@ function cellsWithOtherWalls(
 }
 
 /** A picture of the fog's size in the color, with no shade yet. */
-function blankPicture(fog: Fog, color: number): FogPicture {
+function blankPicture(fog: CellGrid, color: number, fineness: Fineness): FogPicture {
   const { cols, rows, cellSize } = fog;
   const perCell = Math.max(
     1,
-    Math.min(Math.ceil(cellSize / PIXEL), Math.floor(MAX_SIDE / Math.max(cols, rows))),
+    Math.min(
+      Math.ceil(cellSize / fineness.pixel),
+      Math.floor(fineness.maxSide / Math.max(cols, rows)),
+    ),
   );
   const width = cols * perCell;
   const height = rows * perCell;
@@ -195,7 +221,7 @@ function blankPicture(fog: Fog, color: number): FogPicture {
 /** Sets the shade of the pixels of the cells that {@code only} marks, or of every cell without it. */
 function paintCells(
   picture: FogPicture,
-  fog: Fog,
+  fog: CellGrid,
   alphas: Uint8ClampedArray,
   nearby: WallsNearCells,
   only: Uint8Array | null,
@@ -256,7 +282,7 @@ function blend(fx: number, fy: number, alphaAt: (col: number, row: number) => nu
  * every pixel of every cell at an edge near a wall, so it makes no lists or functions of its own.
  */
 function seenBlend(
-  fog: Fog,
+  fog: CellGrid,
   fx: number,
   fy: number,
   lines: readonly Wall[],
@@ -311,7 +337,7 @@ function seenBlend(
 
 /** Whether the point (x, y) sees the center of a cell past the walls. */
 function sees(
-  fog: Fog,
+  fog: CellGrid,
   x: number,
   y: number,
   col: number,
@@ -354,7 +380,7 @@ type WallsNearCells = ReadonlyMap<number, readonly Wall[]>;
 const NO_WALLS: readonly Wall[] = [];
 
 /** The walls near each cell, within the two cells a pixel there may take from, in the walls' order. */
-function wallsNearCells(fog: Fog, walls: readonly Wall[]): WallsNearCells {
+function wallsNearCells(fog: CellGrid, walls: readonly Wall[]): WallsNearCells {
   const { cols, rows, cellSize, originX, originY } = fog;
   const buckets = new Map<number, Wall[]>();
   for (const wall of walls) {

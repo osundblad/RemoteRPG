@@ -18,17 +18,15 @@ import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.fog.FogCalculator;
 import se.eris.rrpg.remoterpg.fog.FogContext;
+import se.eris.rrpg.remoterpg.fog.FogGrid;
 import se.eris.rrpg.remoterpg.fog.Lamp;
-import se.eris.rrpg.remoterpg.fog.Reach;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -108,7 +106,7 @@ public class LightService {
 
     /** Where the map's lights shine, as far as {@code known} lets the players know; all of it for a disabled fog. */
     public List<GlowDto> glows(GameMap map, FogContext known) {
-        return glows(shone(map), known);
+        return glows(map, shone(map), known);
     }
 
     /** The lights that are lit on a map and the polygon each shines on, in the same order. */
@@ -145,31 +143,27 @@ public class LightService {
                 lit.stream().map(Shining::lamp).toList(), caches.walls().fogMemo(sessionId, map.getId())));
     }
 
-    /** The glows of what shines, cut short where {@code known} lets the players know no further. */
-    private static List<GlowDto> glows(Shone shone, FogContext known) {
+    /** The glows of what shines, on the cells that {@code known} lets the players know; none where that is nowhere. */
+    private static List<GlowDto> glows(GameMap map, Shone shone, FogContext known) {
+        FogGrid board = FogGrid.empty(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight());
         List<Shining> lit = shone.lit();
         List<double[]> polygons = shone.polygons();
         List<GlowDto> glows = new ArrayList<>();
         for (int i = 0; i < lit.size(); i++) {
             Lamp lamp = lit.get(i).lamp();
             Light light = lit.get(i).light();
-            double[] polygon = known.enabled()
-                    ? Reach.cut(polygons.get(i), lamp.x(), lamp.y(), lamp.radius(), known.explored())
-                    : polygons.get(i);
-            if (polygon.length > 0) {
+            FogGrid cells = known.enabled() ? known.explored().emptied() : board.emptied();
+            cells.addPolygon(polygons.get(i), lamp.x(), lamp.y(), lamp.radius());
+            if (known.enabled()) {
+                cells.and(known.explored());
+            }
+            FogGrid.Patch patch = cells.patch();
+            if (patch != null) {
                 glows.add(new GlowDto(lamp.x(), lamp.y(), lamp.radius(), light.color(), light.intensity(),
-                        encoded(polygon)));
+                        patch.left(), patch.top(), patch.cell(), patch.cols(), patch.rows(), patch.toBase64()));
             }
         }
         return glows;
-    }
-
-    private static String encoded(double[] polygon) {
-        ByteBuffer buffer = ByteBuffer.allocate(polygon.length * Float.BYTES);
-        for (double value : polygon) {
-            buffer.putFloat((float) value);
-        }
-        return Base64.getEncoder().encodeToString(buffer.array());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -198,9 +192,9 @@ public class LightService {
             sent.remove(mapId);
             return;
         }
-        // The light is worked out once; only the players' is cut short at what they know.
+        // The light is worked out once; only the players' is cut to what they know.
         Shone shone = shone(map);
-        Sent now = new Sent(glows(shone, FogContext.disabled()), glows(shone, fog.context(mapId)));
+        Sent now = new Sent(glows(map, shone, FogContext.disabled()), glows(map, shone, fog.context(mapId)));
         Sent before = now.gm().isEmpty() && now.players().isEmpty() ? sent.remove(mapId) : sent.put(mapId, now);
         if (before == null) {
             before = new Sent(List.of(), List.of());

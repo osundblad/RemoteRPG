@@ -91,15 +91,24 @@ export interface LightOut {
   ownerParticipantId: string | null;
 }
 
-/** Where a light of a dark map shines: from its place as far as its radius (board pixels) within the polygon. */
+/**
+ * Where a light of a dark map shines: from its place as far as its radius (board pixels), on the {@code cells} it lights.
+ * Those are fog cells in a box of {@code cols} by {@code rows} of them from ({@code left}, {@code top}): bit
+ * `row * cols + col` (little-endian, Base64) says whether a cell is lit.
+ */
 export interface Glow {
   x: number;
   y: number;
   radius: number;
   color: string;
   intensity: number;
-  /** Base64, see `decodePolygon`. For players it reaches only as far as they have explored. */
-  polygon: string;
+  left: number;
+  top: number;
+  cellSize: number;
+  cols: number;
+  rows: number;
+  /** For players only cells they have explored. */
+  cells: string;
 }
 
 /**
@@ -458,7 +467,8 @@ export interface Wall {
 
 /**
  * Fog bitmaps: bit `row * cols + col` (little-endian, Base64) says whether a cell is visible/explored. Cell (0, 0)
- * starts at the board's top left corner `(originX, originY)`.
+ * starts at the board's top left corner `(originX, originY)`. The edge of the view is drawn from these and the walls
+ * known: the server tells nobody the exact fields of vision, whose corners would tell of walls not seen.
  */
 export interface Fog {
   originX: number;
@@ -468,13 +478,6 @@ export interface Fog {
   rows: number;
   visible: string;
   explored: string;
-  /** The PCs' exact fields of vision (Base64, see `decodeSights`), so the edge of the view can be drawn sharply. */
-  sight: string;
-  /**
-   * On a dark map (else null or missing): the PCs' fields of vision where they see what is lit, as {@link sight} is
-   * encoded. Of these they see only the visible cells.
-   */
-  litSight?: string | null;
   /** GM only: what the players know of the map's walls, which a PC the GM drags finds its way round. */
   knownWalls?: readonly KnownWall[] | null;
 }

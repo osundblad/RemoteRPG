@@ -31,6 +31,6 @@ class FogContextHexTests {
         double x = seen.x();
         double y = seen.y();
         visible.addPolygon(new double[]{x - 5, y - 5, x + 5, y - 5, x + 5, y + 5, x - 5, y + 5}, x, y, 5_000);
-        return new FogContext(true, visible, visible.copy(), SeenWalls.none(), "", null, shape);
+        return new FogContext(true, visible, visible.copy(), SeenWalls.none(), shape);
     }
 }

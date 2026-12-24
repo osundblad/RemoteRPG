@@ -229,6 +229,7 @@ export function renderState(fields: Partial<RenderState> = {}): RenderState {
     fog: null,
     dark: false,
     ambientLight: '#000000',
+    ambientSight: 25,
     bakedLighting: false,
     glows: [],
     mapUrl: null,

@@ -46,6 +46,7 @@ import { tokenSnapOf } from './geometry';
 import { EraserTool } from './pixi/tools';
 import { Covered, UNCOVERED } from './pixi/view-maths';
 import { unexploredFog } from './fog-mask';
+import { DEFAULT_AMBIENT_SIGHT } from './dark-sight';
 import { placementAreas, PlacementAreas, PlacementKind } from './placement-areas';
 import type { BoardBox, Rect } from './rect';
 
@@ -464,6 +465,7 @@ export class BoardCanvas implements OnDestroy {
         fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? this.unexplored() : null),
         dark: map.dark ?? false,
         ambientLight: map.ambientLight ?? '#000000',
+        ambientSight: map.ambientSight ?? DEFAULT_AMBIENT_SIGHT,
         bakedLighting: map.bakedLighting ?? false,
         glows: map.glows ?? NO_GLOWS,
         mapUrl: map.mapImageId ? imageUrl(map.mapImageId) : null,

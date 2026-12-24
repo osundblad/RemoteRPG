@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GlowDto;
 import se.eris.rrpg.remoterpg.dto.LightSettings;
@@ -48,8 +49,12 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Base64;
+import java.util.BitSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -253,14 +258,12 @@ class LightTests {
 
         dark(true);
         assertThat(playerTokens()).contains(pc, lit).doesNotContain(near);
-        assertThat(map(player).fog().litSight()).isNotEmpty();
 
         tokens.setLight(player, sessionId, mapId, new SetTokenLightCommand(pc, TORCH));
         assertThat(playerTokens()).contains(near, lit);
 
         dark(false);
         assertThat(playerTokens()).contains(near, lit);
-        assertThat(map(player).fog().litSight()).isNull();
     }
 
     @Test
@@ -339,7 +342,6 @@ class LightTests {
         MapBoardDto preview = snapshots.previewMap(gm, sessionId, mapId, 5 * 70, 5 * 70);
 
         assertThat(preview.fog().visible()).isNotEmpty();
-        assertThat(preview.fog().litSight()).isNotEmpty();
         assertThat(preview.glows()).hasSize(1);
         assertThat(map(player).fog().visible()).isEmpty();
         assertThat(map(player).glows()).isEmpty();
@@ -400,7 +402,7 @@ class LightTests {
         dark(true);
         sentGlows();
 
-        lamp(9, 5, TORCH);
+        lamp(13, 5, TORCH); // the PC sees some of its light, not all
         List<FogChanged> sent = sentGlows();
         List<GlowDto> gmGlows = sent.reversed().stream().map(FogChanged::gm).filter(LightTests::isGlows)
                 .findFirst().orElseThrow().glows();
@@ -409,8 +411,56 @@ class LightTests {
 
         assertThat(gmGlows).singleElement().isEqualTo(map(gm).glows().getFirst());
         assertThat(playerGlows).singleElement().isEqualTo(map(player).glows().getFirst());
-        assertThat(playerGlows.getFirst().polygon()).as("cut short at what the players have explored")
-                .isNotEqualTo(gmGlows.getFirst().polygon());
+        assertThat(lit(playerGlows.getFirst())).as("cut to what the players have explored")
+                .isNotEmpty().isSubsetOf(lit(gmGlows.getFirst())).hasSizeLessThan(lit(gmGlows.getFirst()).size());
+    }
+
+    /**
+     * A lamp far down the hall a PC looks along, which also shines through an opening into a room nobody has seen: the
+     * players get the light on the cells they have explored, in a box no larger than those. A wall in that room is not told
+     * by any of it.
+     */
+    @Test
+    void thePlayersLightTellsNothingOfWhereNobodyHasBeen() {
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(0, 7 * 70, 11 * 70, 7 * 70, WallKind.WALL));
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(13 * 70, 7 * 70, 24 * 70, 7 * 70, WallKind.WALL));
+        pc(2, 5, 9);
+        lamp(12, 6, new Light(6, "#ffcc88", 0.8, true, true));
+        foggy();
+        dark(true);
+        MapBoardDto before = map(player);
+        List<GlowDto> gmBefore = map(gm).glows();
+        assertThat(before.glows()).singleElement().satisfies(glow -> {
+            FogDto known = before.fog();
+            BitSet explored = BitSet.valueOf(Base64.getDecoder().decode(known.explored()));
+            Set<Cell> cells = lit(glow);
+            assertThat(cells).allMatch(cell -> explored.get((cell.y() - known.originY()) / known.cellSize() * known.cols()
+                    + (cell.x() - known.originX()) / known.cellSize()));
+            assertThat(glow.left()).isEqualTo(cells.stream().mapToInt(Cell::x).min().orElseThrow());
+            assertThat(glow.left() + (glow.cols() - 1) * glow.cellSize())
+                    .isEqualTo(cells.stream().mapToInt(Cell::x).max().orElseThrow());
+            assertThat(glow.top()).isEqualTo(cells.stream().mapToInt(Cell::y).min().orElseThrow());
+            assertThat(glow.top() + (glow.rows() - 1) * glow.cellSize())
+                    .isEqualTo(cells.stream().mapToInt(Cell::y).max().orElseThrow());
+        });
+
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(9 * 70, 9 * 70, 15 * 70, 9 * 70, WallKind.WALL));
+        AwaitFog.done(fog);
+        assertThat(map(gm).glows()).as("the wall stops the light").isNotEqualTo(gmBefore);
+
+        MapBoardDto after = map(player);
+        assertThat(after.glows()).isEqualTo(before.glows());
+        assertThat(after.fog()).isEqualTo(before.fog());
+    }
+
+    /** The corner of a cell that is lit. */
+    private record Cell(int x, int y) {
+    }
+
+    private static Set<Cell> lit(GlowDto glow) {
+        return BitSet.valueOf(Base64.getDecoder().decode(glow.cells())).stream()
+                .mapToObj(i -> new Cell(glow.left() + i % glow.cols() * glow.cellSize(),
+                        glow.top() + i / glow.cols() * glow.cellSize())).collect(Collectors.toSet());
     }
 
     /** The glow updates sent since the last call, once all is done. */
@@ -438,7 +488,8 @@ class LightTests {
         tokens.setLight(gm, sessionId, mapId, new SetTokenLightCommand(pc, TORCH));
         foggy();
         dark(true);
-        String lit = map(gm).fog().litSight();
+        String visible = map(gm).fog().visible();
+        List<GlowDto> glows = map(gm).glows();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         archives.export(sessionId, out);
 
@@ -454,8 +505,8 @@ class LightTests {
             assertThat(token.light()).isEqualTo(TORCH);
             assertThat(token.darkSight()).isEqualTo(3);
         });
-        assertThat(map.fog().litSight()).isEqualTo(lit).isNotEmpty();
-        assertThat(map.glows()).hasSize(2);
+        assertThat(map.fog().visible()).isEqualTo(visible).isNotEmpty();
+        assertThat(map.glows()).isEqualTo(glows).hasSize(2);
     }
 
     @Test

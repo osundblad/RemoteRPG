@@ -137,15 +137,14 @@ public final class Rows {
     }
 
     /** A map's fog state; equal by the contents of its bitmaps. */
-    public record FogStateRow(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight,
-                              byte[] litSight, Instant updatedAt) {
+    public record FogStateRow(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls,
+                              Instant updatedAt) {
 
         @Override
         public boolean equals(Object other) {
             return other instanceof FogStateRow that && mapId.equals(that.mapId)
                     && Arrays.equals(visible, that.visible) && Arrays.equals(explored, that.explored)
-                    && Arrays.equals(seenWalls, that.seenWalls) && Arrays.equals(sight, that.sight)
-                    && Arrays.equals(litSight, that.litSight)
+                    && Arrays.equals(seenWalls, that.seenWalls)
                     && Objects.equals(updatedAt, that.updatedAt);
         }
 
