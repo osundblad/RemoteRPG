@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.repository.FightLogRepository;
@@ -32,20 +33,41 @@ public class FightLog {
         this.kept = kept;
     }
 
-    /** A fight going on on a map: its id in the database (null: none is kept there) and its latest lines. */
-    private record Going(UUID fightId, Deque<CombatLogLine> lines) {
+    /**
+     * A fight going on on a map: its id in the database (null: none is kept there) and its latest lines; and whether
+     * the database may have another going on there, whose end was not kept.
+     */
+    private record Going(@Nullable UUID fightId, Deque<CombatLogLine> lines, boolean another) {
     }
 
     /** A fight starts on the map: its log starts empty. */
     void start(UUID sessionId, UUID mapId, Instant at) {
-        byMap.put(mapId, new Going(kept.start(sessionId, mapId, at), new ArrayDeque<>()));
+        byMap.put(mapId, started(sessionId, mapId, at, new ArrayDeque<>()));
+    }
+
+    /**
+     * A fight that starts, with these lines. Any other the map has going on ends (one the server never saw end, as the
+     * map was deleted mid-fight or the server stopped).
+     */
+    private Going started(UUID sessionId, UUID mapId, Instant at, Deque<CombatLogLine> lines) {
+        boolean another = !ended(sessionId, mapId, at);
+        return new Going(kept.start(sessionId, mapId, at), lines, another);
+    }
+
+    /** Ends what goes on on the map as the database has it; false when that was not kept. */
+    private boolean ended(UUID sessionId, UUID mapId, Instant at) {
+        Going going = byMap.get(mapId);
+        if (going == null || going.another()) {
+            return kept.endAny(sessionId, mapId, at);
+        }
+        return going.fightId() == null || kept.end(sessionId, going.fightId(), at);
     }
 
     /** The fight on the campaign's map ends: the board's log is gone, the kept one stays. */
     void end(UUID sessionId, UUID mapId, Instant at) {
+        boolean another = !ended(sessionId, mapId, at);
         // No fight, as memory knows without asking the database, where this end may not be written yet.
-        byMap.put(mapId, new Going(null, new ArrayDeque<>()));
-        kept.end(sessionId, mapId, at);
+        byMap.put(mapId, new Going(null, new ArrayDeque<>(), another));
     }
 
     /**
@@ -56,7 +78,7 @@ public class FightLog {
     void add(UUID sessionId, UUID mapId, List<CombatLogLine> lines) {
         Going going = going(sessionId, mapId);
         if (going.fightId() == null) {
-            going = new Going(kept.start(sessionId, mapId, lines.getFirst().at()), going.lines());
+            going = started(sessionId, mapId, lines.getFirst().at(), going.lines());
             byMap.put(mapId, going);
         }
         if (going.fightId() != null) {
@@ -82,7 +104,7 @@ public class FightLog {
     /** The fight going on on the map as in memory, read from the database the first time it is needed. */
     private Going going(UUID sessionId, UUID mapId) {
         return byMap.computeIfAbsent(mapId, id -> kept.going(sessionId, id)
-                .map(fight -> new Going(fight, new ArrayDeque<>(kept.latest(fight, MAX_LINES))))
-                .orElseGet(() -> new Going(null, new ArrayDeque<>())));
+                .map(fight -> new Going(fight, new ArrayDeque<>(kept.latest(fight, MAX_LINES)), false))
+                .orElseGet(() -> new Going(null, new ArrayDeque<>(), false)));
     }
 }

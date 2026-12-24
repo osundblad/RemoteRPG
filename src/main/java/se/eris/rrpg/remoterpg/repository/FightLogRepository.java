@@ -65,22 +65,29 @@ public class FightLogRepository {
     }
 
     /**
-     * A fight starts on the map: any other the map has going on ends (one the server never saw end, as the map was
-     * deleted mid-fight or the server stopped). Gives the new fight's id; null when it is not kept, as too much waits
-     * to be written: its lines would have no fight.
+     * A fight starts on the map. Gives its id; null when it is not kept, as too much waits to be written: its lines
+     * would have no fight.
      */
     public @Nullable UUID start(UUID sessionId, UUID mapId, Instant at) {
         UUID id = UUID.randomUUID();
-        end(sessionId, mapId, at);
         boolean started = state.later(sessionId, "insert into fight (id, session_id, map_id, started_at)"
                 + " values (?, ?, ?, ?)", id, sessionId, mapId, time(at));
         return started ? id : null;
     }
 
-    /** The fight on the campaign's map ends. */
-    public void end(UUID sessionId, UUID mapId, Instant at) {
-        state.later(sessionId, "update fight set ended_at = ? where session_id = ? and map_id = ? and ended_at is null",
-                time(at), sessionId, mapId);
+    /** The campaign's fight ends. False when that is not kept, as too much waits to be written. */
+    public boolean end(UUID sessionId, UUID fightId, Instant at) {
+        return state.later(sessionId, "update fight set ended_at = ?"
+                + " where id = ? and session_id = ? and ended_at is null", time(at), fightId, sessionId);
+    }
+
+    /**
+     * Whichever fight goes on on the campaign's map ends. The database looks for it among all the map has had in a
+     * year, so only for who does not know which it is ({@link #end}). False as there.
+     */
+    public boolean endAny(UUID sessionId, UUID mapId, Instant at) {
+        return state.later(sessionId, "update fight set ended_at = ?"
+                + " where session_id = ? and map_id = ? and ended_at is null", time(at), sessionId, mapId);
     }
 
     /** The fight going on on the campaign's map, as far as the log knows. */

@@ -1,12 +1,15 @@
 package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.stubbing.Answer;
 import org.springframework.boot.health.contributor.Status;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -62,6 +65,7 @@ import static org.mockito.Mockito.when;
  * Changes wait until the oldest of a campaign has waited the delay, then are written at once, each thing once with what
  * it is now; what fails waits again; a campaign goes from memory only with nothing unwritten; a stop writes all.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class DelayedWritesTests {
 
     @TempDir
@@ -1029,9 +1033,7 @@ class DelayedWritesTests {
 
         assertThat(delayed.writeNow(campaign)).isTrue();
 
-        assertThat(sent(3)).extracting(List::size).containsExactly(DelayedWrites.STATEMENTS_AT_ONCE,
-                DelayedWrites.STATEMENTS_AT_ONCE, 1);
-        assertThat(sent(3).stream().flatMap(List::stream)).containsExactlyElementsOf(
+        assertThat(sent(21).stream().flatMap(List::stream)).containsExactlyElementsOf(
                 IntStream.range(0, count).mapToObj(DelayedWritesTests::line).toList());
         written(1);
         assertThat(transactions.commits).isEqualTo(3);
@@ -1169,12 +1171,12 @@ class DelayedWritesTests {
 
         assertThat(delayed.unwritten()).as("the refused one").isEqualTo(1);
         written(1);
-        verify(writer, times(2)).sendOrLeave(any());
+        verify(writer, times(20)).sendOrLeave(any());
         IntStream.range(0, DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(campaign, line(n)));
         doThrow(new DataAccessResourceFailureException("no connection")).when(writer).sendOrLeave(any());
         delayed.tick();
         delayed.tick();
-        verify(writer, times(3)).sendOrLeave(any());
+        verify(writer, times(21)).sendOrLeave(any());
     }
 
     @Test
@@ -1213,6 +1215,114 @@ class DelayedWritesTests {
         assertThat(delayed.later(campaign, line(1))).as("its fight").isTrue();
     }
 
+    /** A statement of theirs that takes long, whatever makes it so, holds up its own campaign's logs, not the others. */
+    @Test
+    void aTurnSpendsOnlySoLongOnTheLogs_andTheChangesGoWithIt() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        doAnswer(_ -> now.addAndGet(600)).when(writer).send(any());
+        IntStream.range(0, 500).forEach(n -> delayed.later(campaign, line(n)));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(30_000);
+
+        delayed.tick();
+
+        assertThat(sent(2)).extracting(List::size).containsExactly(100, 100);
+        written(1);
+        assertThat(delayed.unwritten()).isEqualTo(300);
+        assertThat(delayed.failing(1)).as("no failure").isZero();
+        delayed.tick();
+        delayed.tick();
+        assertThat(sent(5).stream().flatMap(List::stream)).containsExactlyElementsOf(
+                IntStream.range(0, 500).mapToObj(DelayedWritesTests::line).toList());
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    @Test
+    void aCommitSpendsOnlySoLongOnTheLogs() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        doAnswer(_ -> now.addAndGet(600)).when(writer).sendOrLeave(any());
+        IntStream.range(0, 500).forEach(n -> delayed.later(campaign, line(n)));
+
+        commit(delayed, moved(1, false));
+
+        verify(writer, times(2)).sendOrLeave(any());
+        assertThat(tried(1).getFirst()).hasSize(1);
+        assertThat(delayed.unwritten()).isEqualTo(300);
+        assertThat(delayed.failing(1)).isZero();
+    }
+
+    @Test
+    void theCampaignWhoseTurnTakesTheLeastGoesFirst_byWhatItTookAndByHowMuchThereIs() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.tick(); // forgets idle ones not again so soon
+        UUID slow = UUID.randomUUID();
+        UUID large = UUID.randomUUID();
+        List<UUID> order = new ArrayList<>();
+        doAnswer(invocation -> {
+            now.addAndGet(invocation.getArgument(0).equals(slow) ? 100 : 1);
+            return order.add(invocation.getArgument(0));
+        }).when(writer).write(any(), any(), anyBoolean());
+        delayed.changed(slow, List.of(moved(1, false)));
+        now.addAndGet(5_000);
+        delayed.tick();
+        order.clear();
+        List<UUID> others = Stream.generate(UUID::randomUUID).limit(20).toList();
+
+        delayed.changed(slow, List.of(moved(1, false)));
+        delayed.changed(large, IntStream.range(0, 2_000).mapToObj(_ -> npc(new Token(campaign, UUID.randomUUID(),
+                TokenType.NPC, "Orc", 0, 0, "#000", null, null))).toList());
+        others.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+        now.addAndGet(5_000);
+        delayed.tick();
+
+        assertThat(order).hasSize(22).endsWith(large, slow);
+    }
+
+    /** However many campaigns take long, one that takes little waits for the turn under way only. */
+    @Test
+    void theWriterLooksAnewWhoseTurnItIsAfterAWhile() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        ScheduledExecutorService thread = mock(ScheduledExecutorService.class);
+        ArgumentCaptor<Runnable> woken = ArgumentCaptor.forClass(Runnable.class);
+        delayed.start(thread);
+        List<UUID> order = new ArrayList<>();
+        UUID quick = UUID.randomUUID();
+        List<UUID> slow = Stream.generate(UUID::randomUUID).limit(4).toList();
+        slow.forEach(id -> delayed.changed(id, IntStream.range(0, 60).mapToObj(_ -> npc(new Token(campaign,
+                UUID.randomUUID(), TokenType.NPC, "Orc", 0, 0, "#000", null, null))).toList()));
+        now.addAndGet(100);
+        delayed.changed(quick, List.of(moved(1, false)));
+        doAnswer(invocation -> {
+            now.addAndGet(600);
+            return order.add(invocation.getArgument(0));
+        }).when(writer).write(any(), any(), anyBoolean());
+        now.addAndGet(29_900); // the quick one is due in a moment
+
+        delayed.tick();
+        assertThat(order).hasSize(1).doesNotContain(quick);
+        verify(thread).execute(woken.capture());
+        woken.getValue().run();
+
+        assertThat(order).hasSize(2).endsWith(quick);
+    }
+
+    /** Anybody can roll on and on while the database is away. */
+    @Test
+    void thatTheLogsHaveNoRoomIsSaidOnceInAWhile_forAllCampaigns(CapturedOutput output) {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        LaterWrite tooBig = LaterWrite.of("insert into dice_roll (roll) values (?)",
+                "d".repeat((int) DelayedWrites.LOGS_OF_ONE));
+
+        for (int i = 0; i < 5; i++) {
+            delayed.later(UUID.randomUUID(), tooBig);
+        }
+        assertThat(output.getAll()).containsOnlyOnce("Too much of the logs");
+        now.addAndGet(DelayedWrites.SAY_FULL_EVERY_MS);
+        delayed.later(campaign, tooBig);
+
+        assertThat(output.getAll().split("Too much of the logs")).hasSize(3);
+    }
+
     /** One player who fills a fight's log does not keep the other tables from being saved. */
     @Test
     void aCampaignWithALongLogWritesOneTransactionATurn_andTheOthersTheirs() {
@@ -1229,28 +1339,31 @@ class DelayedWritesTests {
         delayed.tick();
         delayed.tick();
         assertThat(delayed.unwritten()).as("the rest, without waiting the delay again").isZero();
-        assertThat(sent(3).stream().flatMap(List::stream)).containsExactlyElementsOf(
+        assertThat(sent(30).stream().flatMap(List::stream)).containsExactlyElementsOf(
                 IntStream.range(0, 3 * DelayedWrites.STATEMENTS_AT_ONCE).mapToObj(DelayedWritesTests::line).toList());
     }
 
     @Test
-    void stopping_everybodysChangesGoBeforeTheRestOfAnybodysLogs_andTheTransactionsEndInTime() {
+    void stopping_everybodysChangesGoBeforeAnybodysLogs_andTheTransactionsEndInTime() {
         DelayedWrites delayed = delayed(Duration.ofHours(1));
         List<UUID> campaigns = Stream.generate(UUID::randomUUID).limit(4).toList();
         for (UUID id : campaigns) {
-            IntStream.range(0, 20 * DelayedWrites.STATEMENTS_AT_ONCE / 4).forEach(n -> delayed.later(id, line(n)));
+            IntStream.range(0, 5 * DelayedWrites.STATEMENTS_AT_ONCE).forEach(n -> delayed.later(id, line(n)));
             delayed.changed(id, List.of(moved(1, false)));
         }
-        List<UUID> order = new ArrayList<>();
-        doAnswer(invocation -> order.add(invocation.getArgument(0))).when(writer).write(any(), any(), anyBoolean());
-        doAnswer(_ -> now.addAndGet(1_000)).when(writer).send(any());
+        List<String> order = new ArrayList<>();
+        doAnswer(_ -> order.add("changes")).when(writer).write(any(), any(), anyBoolean());
+        doAnswer(_ -> {
+            now.addAndGet(1_000);
+            return order.add("logs");
+        }).when(writer).send(any());
 
         delayed.stop();
 
-        assertThat(order).containsExactlyInAnyOrderElementsOf(campaigns);
-        assertThat(sent(15)).as("a second each, until the time is up").hasSize(15);
-        assertThat(transactions.timeouts).containsExactlyElementsOf(
-                IntStream.iterate(15, left -> left - 1).limit(15).boxed().toList());
+        assertThat(order).startsWith("changes", "changes", "changes", "changes", "logs")
+                .as("a second each, until the time is up").hasSize(4 + 15);
+        assertThat(transactions.timeouts).containsExactlyElementsOf(IntStream.concat(IntStream.of(15, 15, 15, 15),
+                IntStream.iterate(15, left -> left - 1).limit(15)).boxed().toList());
         try (var files = Files.list(unwrittenDir)) {
             assertThat(files).as("the rest is saved").hasSize(1);
         } catch (IOException e) {
