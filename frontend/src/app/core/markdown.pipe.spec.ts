@@ -196,6 +196,29 @@ describe("an admin's notice", () => {
     expect(html.querySelectorAll('br')).toHaveLength(1);
   });
 
+  it.each(['\u115f', '\u1160', '\u2800', '\u3164', '\uffa0'])(
+    'fills no lines of a link with a blank that is no white space (%j)',
+    (blank) => {
+      const link = render(`[terms${blank.repeat(300)}.](https://evil.example)`).querySelector('a')!;
+      expect(link.textContent).toBe('terms .');
+    },
+  );
+
+  it('has no link in a link, however deep, so that each has its own host after it', () => {
+    const html = render(
+      `<ul><a href="https://evil.example"><table><td>${'<ul>'.repeat(9)}Status page` +
+        '<a href="https://github.com">.</a> rest',
+    );
+    const links = [...html.querySelectorAll('a')].filter((link) => link.textContent?.trim());
+
+    expect(links.map((link) => link.textContent?.trim())).toContain('Status page. rest');
+    expect(html.querySelector('a a')).toBeNull();
+    for (const link of links) {
+      const { host } = new URL(link.href);
+      expect(link.nextElementSibling?.textContent).toBe(`(${host})`);
+    }
+  });
+
   it('keeps no list or paragraph in a link, whose host would be below it', () => {
     const html = render(
       '<p></p><a href="https://evil.example"><ul><li>eris.se</li><li>*terms*</li><li></li></ul></a>',

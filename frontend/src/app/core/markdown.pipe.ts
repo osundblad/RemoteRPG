@@ -95,6 +95,9 @@ export function markdownHtml(
 /** The characters that set the direction of the text after them, and could have an address read backwards. */
 const DIRECTION = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
+/** What takes room but shows nothing: white space, no-break spaces too, and the letters of other scripts that are blank. */
+const BLANKS = /[\s\u115f\u1160\u2800\u3164\uffa0]+/g;
+
 /**
  * An admin's notice as HTML (see {@link NOTICE_SANITIZE}), with the host after each link that leaves this server:
  * everybody reads a notice, and a link's words may say anything. It is told as the browser reads the address, the
@@ -111,9 +114,11 @@ export function noticeHtml(source: string): string {
     const text = words.currentNode as Text;
     text.data = text.data.replace(DIRECTION, '');
     if (text.parentElement?.closest('a')) {
-      text.data = text.data.replace(/\s+/g, ' '); // no-break spaces too, which would fill lines
+      text.data = text.data.replace(BLANKS, ' '); // which would fill lines
     }
   }
+  // A link deep in another, which the parser leaves there, would come between the outer one and its host
+  page.content.querySelectorAll('a a').forEach((inner) => inner.replaceWith(...inner.childNodes));
   page.content.querySelectorAll('a[href]').forEach((link) => {
     const host = hostElsewhere(link.getAttribute('href')!);
     if (host) {
