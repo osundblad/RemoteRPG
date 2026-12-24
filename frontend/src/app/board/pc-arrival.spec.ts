@@ -119,6 +119,18 @@ describe('besideParty', () => {
     expect(knowing([{ id: 'w', from: 0.4, to: 0.7 }])).toEqual(at(14, 10));
   });
 
+  it('takes no account of an NPC that reaches into view from where the players do not see it', () => {
+    // The players see up to the right edge of the square right of Ari; an orc off the grid stands across it.
+    const fog = fogOf((col) => col <= 16);
+    const orcAt = (x: number) => token({ id: 'orc', x, y: at(16, 10).y, revealed: true });
+    const beyond = orcAt(17 * 70 + 25);
+    expect(besideParty(map([ari, beyond], { fog }), {})).toEqual(at(16, 10));
+    const bo = pc('bo', { ...at(0, 0), visionRadius: 0 });
+    expect(visionPlan(map([ari, beyond, bo], { fog }), ['bo']).join[0].spot).toEqual(at(16, 10));
+    // With its middle in view the players see it, and it takes up room.
+    expect(besideParty(map([ari, orcAt(17 * 70 - 25)], { fog }), {})).toEqual(at(14, 10));
+  });
+
   it("goes beside a PC of the same player, else beside the one in the most company, else the next's", () => {
     const bo = pc('bo', { ...at(5, 15), ownerParticipantId: 'p-bo' });
     const cy = pc('cy', at(14, 10));
