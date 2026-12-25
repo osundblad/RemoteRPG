@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { deflatedZip } from '../../testing/zip';
 import { zip } from '../objects/zip-writer';
 import {
@@ -77,7 +77,7 @@ describe('readPictures', () => {
 
     expect(found.unread).toEqual(['a']);
     expect(found.problems).toEqual([
-      'broken.zip holds more than 500 MB: the rest of it was left out.',
+      'At most 500 MB is unpacked at a time: the rest of broken.zip was left out.',
     ]);
   });
 
@@ -114,7 +114,35 @@ describe('readPictures', () => {
     const found = await readPictures([big], MAX_PICTURES, open, { maxUnpacked: 5 }); // of the 6 bytes in it
 
     expect(found.pictures.map((p) => p.name)).toEqual(['a']);
-    expect(readMessage(found)).toBe('big.zip holds more than 500 MB: the rest of it was left out.');
+    expect(readMessage(found)).toBe(
+      'At most 500 MB is unpacked at a time: the rest of big.zip was left out.',
+    );
+  });
+
+  it('counts the zips added together against the one limit', async () => {
+    const zips = ['a', 'b'].map((name) => zipFile(`${name}.zip`, { [`${name}.png`]: 'pic' }));
+    const found = await readPictures(zips, MAX_PICTURES, open, { maxUnpacked: 5 }); // of the 6 bytes in them
+
+    expect(found.pictures.map((p) => p.name)).toEqual(['a']);
+    expect(found.problems).toEqual([
+      'At most 500 MB is unpacked at a time: the rest of b.zip was left out.',
+    ]);
+  });
+
+  it('does not even load the zips still to come once nobody waits for the pictures', async () => {
+    const [first, second] = ['a', 'b'].map((name) =>
+      zipFile(`${name}.zip`, { [`${name}1.png`]: 'pic', [`${name}2.png`]: 'pic' }),
+    );
+    const loaded = vi.spyOn(second, 'arrayBuffer');
+    let left = false;
+    const opened = vi.fn(async () => {
+      left = true; // the page is left while the first picture is opened
+      return { width: 1, height: 1, thumbnail: 'data:p' };
+    });
+    await readPictures([first, second], MAX_PICTURES, opened, { stopped: () => left });
+
+    expect(opened).toHaveBeenCalledOnce();
+    expect(loaded).not.toHaveBeenCalled();
   });
 });
 

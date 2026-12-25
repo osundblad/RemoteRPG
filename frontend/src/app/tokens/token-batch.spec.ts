@@ -389,4 +389,25 @@ describe('TokenBatch', () => {
       expect(batch.behind()).toBeNull();
     });
   });
+
+  it.each(['renamed', 'moved'])(
+    'still counts a token %s before the undo of the color for all as not saved',
+    (how) => {
+      batch.add([picture('a')]);
+      const [first, second] = [keepAt(100), keepAt(200)];
+      batch.openToken(second.id);
+      batch.setBehind('#222222');
+      batch.markSaved([first.id, second.id]);
+      const undo = batch.useBehindForAll();
+      batch.openToken(first.id);
+      if (how === 'renamed') {
+        batch.rename('Grishnak');
+      } else {
+        batch.move({ x: 150, y: 120, r: 60 });
+        batch.keep();
+      }
+      undo();
+      expect(batch.dirty()).toBe(true);
+    },
+  );
 });

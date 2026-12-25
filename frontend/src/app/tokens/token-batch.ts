@@ -247,14 +247,15 @@ export class TokenBatch {
     const last = this.lastBehind();
     const unsaved = this.unsaved();
     const before = this.allTokens().filter((t) => t.behind !== behind);
-    before.forEach((t) => this.change({ ...t, behind }));
+    const made = new Map(before.map((t) => [t.id, { ...t, behind }]));
+    made.forEach((t) => this.change(t));
     this.lastBehind.set(behind);
     return () => {
       for (const { id, behind: own } of before) {
         const token = this.allTokens().find((t) => t.id === id);
         if (token?.behind === behind) {
-          // Saved since, it is saved with the color for all.
-          const asSaved = !unsaved.has(id) && this.unsaved().has(id);
+          // Back to what was saved, unless it was saved since (with the color for all) or changed in another way too.
+          const asSaved = !unsaved.has(id) && this.unsaved().has(id) && token === made.get(id);
           this.change({ ...token, behind: own });
           if (asSaved) {
             this.markSaved([id]);

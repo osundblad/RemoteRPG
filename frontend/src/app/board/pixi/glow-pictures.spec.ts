@@ -172,6 +172,26 @@ describe('GlowPictures', () => {
     expect(looked, 'another board').toBeGreaterThan(once);
   });
 
+  it('draws the lamps again when the board grew, so that they stop at the walls of its new part', () => {
+    const pictures = new GlowPictures();
+    const walls = [wall({ id: 'w', x1: 756, y1: 0, x2: 756, y2: 140 })];
+    const beyond = { ...lamp, left: 728 };
+    const drawOn = (width: number) => {
+      pictures.begin({ ...litBoard(walls, [beyond]), width });
+      const placed = pictures.of(beyond)!;
+      pictures.end();
+      return placed;
+    };
+    // The light of a part of the board that has not come yet.
+    drawOn(280);
+    const placed = drawOn(1400);
+
+    expect(put, 'drawn again').toHaveLength(2);
+    expect(at(placed, 759, 49)).toBe(0);
+    drawOn(1400);
+    expect(put, 'kept').toHaveLength(2);
+  });
+
   it('draws the same from the bits of the cells as from their runs', () => {
     const bits = { ...lamp, runs: null, cells: btoa(String.fromCharCode(0b011)) };
     draw(new GlowPictures(), [], lamp);
