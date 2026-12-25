@@ -23,10 +23,7 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 export GIT_COMMIT
 docker compose --env-file "$ENV_FILE" up -d --build
-# The Caddyfile is mounted as a single file: once git has replaced it, the running Caddy keeps seeing the old one (see
-# deploy.sh). Start Caddy again when its copy differs.
-if ! docker compose --env-file "$ENV_FILE" exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - Caddyfile; then
-  docker compose --env-file "$ENV_FILE" up -d --force-recreate caddy
-fi
+# Caddy and the backup service do not see a new Caddyfile or backup script by themselves
+./recreate-changed.sh "$ENV_FILE"
 DOMAIN="$(sed -n 's/^DOMAIN=//p' "$ENV_FILE" | tr -d "\"'")"
 echo "Stage ($PROJECT) runs $(git log --oneline -1 | cut -c1-72) from $(git rev-parse --abbrev-ref HEAD)$DIRTY: https://$DOMAIN"

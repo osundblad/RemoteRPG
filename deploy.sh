@@ -48,11 +48,8 @@ export GIT_COMMIT
 docker compose --env-file "$ENV_FILE" build
 stop_if_playing
 docker compose --env-file "$ENV_FILE" up -d
-# The Caddyfile is mounted as a single file: once git has replaced it, the running Caddy keeps seeing the old one, and
-# a reload fails. Start Caddy again when its copy differs.
-if ! docker compose --env-file "$ENV_FILE" exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - Caddyfile; then
-  docker compose --env-file "$ENV_FILE" up -d --force-recreate caddy
-fi
+# Caddy and the backup service do not see a new Caddyfile or backup script by themselves
+./recreate-changed.sh "$ENV_FILE"
 
 # The stack's own images from before (a Postgres or Caddy replaced by a new digest, ~430 MB each, an earlier app
 # image) are removed, so they do not pile up on the disk. Only images of the stack's repositories, and only those no
