@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * SQL's alike: for tests of what reaches the database ("nothing", "one insert"). Import it with the
  * {@link TestcontainersConfiguration}; {@link Counter} is a bean. What the application's {@code @Scheduled} tasks do
  * is left out: they run on their own timer (the session reminders every minute), and a test that happened to run
- * meanwhile counted their reads as its own.
+ * meanwhile counted their reads as its own. So is the reading of all ids after the start (see {@code KnownIds}).
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class CountedSql {
@@ -71,9 +71,13 @@ public class CountedSql {
     /** The start of the names of the threads the {@code @Scheduled} tasks run on (see {@code SchedulingConfig}). */
     private static final String SCHEDULED_TASKS = "app-scheduler-";
 
-    /** Whether this is a {@code @Scheduled} task's doing rather than a test's. */
+    /** The thread the ids are read on. */
+    private static final String IDS_READ = "known-ids";
+
+    /** Whether this is a {@code @Scheduled} task's doing, or the reading of the ids, rather than a test's. */
     private static boolean scheduled() {
-        return Thread.currentThread().getName().startsWith(SCHEDULED_TASKS);
+        String thread = Thread.currentThread().getName();
+        return thread.startsWith(SCHEDULED_TASKS) || thread.equals(IDS_READ);
     }
 
     /** What reached the database since the last {@link #clear()}. */

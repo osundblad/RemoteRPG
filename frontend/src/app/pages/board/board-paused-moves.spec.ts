@@ -8,7 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { provideBoardActions } from '../../../testing/board-actions';
 import { provideBoardStore } from '../../../testing/board-store';
-import { Combat, SessionSettings } from '../../core/models';
+import { Combat, SessionSettings, TableSignals } from '../../core/models';
 import { NoticeService } from '../../ui/notices';
 import { BoardPausedMoves } from './board-paused-moves';
 
@@ -26,8 +26,11 @@ describe('BoardPausedMoves', () => {
   function setup(seesAsGm: boolean) {
     const settings = signal<Partial<SessionSettings>>({ playersFrozen: false });
     const combat = signal<Combat | null>(null);
+    const away = signal<string[]>([]);
     const store = {
-      board: signal<{ settings: Partial<SessionSettings> } | null>(null),
+      board: signal<{ settings: Partial<SessionSettings>; signals: TableSignals } | null>(null),
+      me: signal({ participantId: 'gm' }),
+      isGm: signal(seesAsGm),
       activeMap: signal<unknown>(null),
       seesAsGm: signal(seesAsGm),
     };
@@ -37,7 +40,7 @@ describe('BoardPausedMoves', () => {
     const paused = runInInjectionContext(injector, () => new BoardPausedMoves());
     const notices = TestBed.inject(NoticeService);
     const show = () => {
-      store.board.set({ settings: settings() });
+      store.board.set({ settings: settings(), signals: { away: away(), hands: [] } });
       store.activeMap.set({
         id: 'm1',
         combat: combat(),
@@ -49,7 +52,7 @@ describe('BoardPausedMoves', () => {
       TestBed.tick();
     };
     const told = () => notices.notices().map((n) => [n.kind, n.text, n.action?.label ?? null]);
-    return { paused, settings, combat, show, told, notices, actions };
+    return { paused, settings, combat, away, store, show, told, notices, actions };
   }
 
   it('tells a player who presses their PC why it stays put, once a pause', () => {
@@ -129,5 +132,54 @@ describe('BoardPausedMoves', () => {
     settings.set({ playersFrozen: true });
     show();
     expect(paused.paused()).toBe(true);
+  });
+
+  describe('when the viewer is back from being away', () => {
+    const STILL = ['warning', "You're back. The players' moves are still paused.", 'Let them move'];
+    function away(isGm: boolean, playersFrozen: boolean) {
+      const view = setup(isGm);
+      view.settings.set({ playersFrozen });
+      view.away.set(['gm']);
+      view.show();
+      return view;
+    }
+
+    it('tells a GM that the moves are still paused, with Let them move', () => {
+      const { away: who, show, told, notices, actions } = away(true, true);
+      expect(told()).toEqual([]);
+      who.set([]);
+      show();
+      expect(told()).toEqual([STILL]);
+      notices.notices()[0].action!.run();
+      expect(actions.updateSettings).toHaveBeenCalledWith({ playersFrozen: false });
+    });
+
+    it('tells it too after the board was gone for a while', () => {
+      const { away: who, store, show, told } = away(true, true);
+      store.board.set(null);
+      TestBed.tick();
+      who.set([]);
+      show();
+      expect(told()).toEqual([STILL]);
+    });
+
+    it('tells nothing to a GM who chose so in the menu, without a pause, or to a player', () => {
+      const chose = away(true, true);
+      chose.actions.takeBackKnowingly.mockReturnValue(true);
+      chose.away.set([]);
+      chose.show();
+      expect(chose.told()).toEqual([]);
+
+      for (const [isGm, frozen] of [
+        [true, false],
+        [false, true],
+      ]) {
+        TestBed.resetTestingModule();
+        const view = away(isGm, frozen);
+        view.away.set([]);
+        view.show();
+        expect(view.told()).toEqual([]);
+      }
+    });
   });
 });

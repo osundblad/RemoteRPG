@@ -22,6 +22,10 @@ public class UserChangeListener {
     @PreUpdate
     @PreRemove
     void changing(Object userOrWayToSignIn) {
-        changes.changing();
+        switch (userOrWayToSignIn) {
+            case AppUser user -> changes.changing(user.getId());
+            case UserIdentity way -> changes.changingWay(way.getId(), way.getUserId());
+            default -> changes.changing();
+        }
     }
 }

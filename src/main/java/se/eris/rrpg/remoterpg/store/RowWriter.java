@@ -1,11 +1,18 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.Savepoint;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,25 +30,46 @@ public class RowWriter {
 
     private static final Logger LOG = LoggerFactory.getLogger(RowWriter.class);
 
+    /** How long a transaction that writes the play state waits for a row another transaction has locked. */
+    static final long LOCK_WAITS_MS = 2_000;
+
     private final JdbcTemplate jdbc;
 
     public RowWriter(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
-    /** Sends the statements, in their order, in the transaction under way. */
+    /** Sends the statements, in their order, in the transaction under way: those alike that follow each other as one. */
     public void send(Collection<LaterWrite> statements) {
+        List<Object[]> values = new ArrayList<>();
+        String sql = null;
         for (LaterWrite statement : statements) {
-            jdbc.update(statement.sql(), statement.args().toArray());
+            if (sql != null && !sql.equals(statement.sql())) {
+                jdbc.batchUpdate(sql, values);
+                values = new ArrayList<>();
+            }
+            sql = statement.sql();
+            values.add(statement.args().toArray());
+        }
+        if (sql != null) {
+            jdbc.batchUpdate(sql, values);
         }
     }
 
+    /** {@link #send}, as {@link #writeOrLeave}: the caller's transaction goes on when the database refuses one. */
+    public void sendOrLeave(Collection<LaterWrite> statements) {
+        orLeave(() -> send(statements));
+    }
+
     /**
-     * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten: with
-     * {@code strict} that throws (the transaction rolls back) for a kind that is not {@link Kind.Policy#DELAYED};
-     * otherwise it is logged and left out, with its child rows (which are the other campaign's). Nor is it deleted.
+     * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten, nor
+     * deleted. With {@code strict} this throws then (the transaction rolls back), as when the database refuses a row.
+     * Without it, the others are written, and the changes of such rows are given back, with nothing written of them:
+     * they are to be tried again, since the other campaign's row may only wait to be deleted. Without {@code strict} a
+     * campaign or a map (the policy {@link Kind.Policy#STRUCTURE}) is only updated, as it was written when it was made:
+     * one the database has no longer is not put back, but logged and left out.
      */
-    public void write(UUID campaign, Collection<Change> changes, boolean strict) {
+    public @NonNull List<Change> write(UUID campaign, Collection<Change> changes, boolean strict) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             // Connections come with auto-commit off: what is written without a transaction is rolled back.
             throw new IllegalStateException("The play state is written in a transaction only");
@@ -57,40 +85,104 @@ public class RowWriter {
                         : new int[]{java.sql.Types.OTHER});
             }
         }
+        List<Change> taken = new ArrayList<>();
         for (Kind<?> kind : order) {
             List<Change> saved = changes.stream().filter(c -> c.kind() == kind && c.now() != null).toList();
             if (saved.isEmpty()) {
                 continue;
             }
-            Set<UUID> refused = upsert(kind, saved, strict);
+            Set<UUID> missed = upsert(kind, saved, strict);
+            if (!missed.isEmpty() && !onlyUpdated(kind, strict)) {
+                saved.stream().filter(c -> missed.contains(c.id())).forEach(taken::add);
+            }
             List<Change> withChildren = saved.stream()
-                    .filter(c -> c.childrenChanged() && !refused.contains(c.id())).toList();
+                    .filter(c -> c.childrenChanged() && !missed.contains(c.id())).toList();
             for (int i = 0; i < kind.children().size(); i++) {
                 writeChildren(kind.children().get(i), i, withChildren);
             }
         }
+        return taken;
     }
 
-    /** Upserts the rows; the ids of those another campaign has, which were not written. */
+    /**
+     * {@link #write}, not strictly, in the middle of the caller's transaction, which goes on when the database refuses
+     * them: then none of these changes is written, and this throws what it said. When the database cannot be reached
+     * the transaction is lost too. Gives back the changes of the rows another campaign has, as that does.
+     */
+    public @NonNull List<Change> writeOrLeave(UUID campaign, Collection<Change> changes) {
+        List<Change> taken = new ArrayList<>();
+        orLeave(() -> taken.addAll(write(campaign, changes, false)));
+        return taken;
+    }
+
+    private void orLeave(Runnable work) {
+        Savepoint before = jdbc.execute((ConnectionCallback<Savepoint>) Connection::setSavepoint);
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            jdbc.execute((ConnectionCallback<Void>) connection -> {
+                connection.rollback(before);
+                return null;
+            });
+            throw e;
+        }
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            connection.releaseSavepoint(before);
+            return null;
+        });
+    }
+
+    /**
+     * From here on the transaction under way waits for a row another has locked only for {@link #LOCK_WAITS_MS}, then
+     * it fails: the caller holds up others meanwhile (its campaign's writing, or its turn).
+     */
+    public void waitBrieflyForLocks() {
+        jdbc.execute("set local lock_timeout = " + LOCK_WAITS_MS,
+                (PreparedStatementCallback<Boolean>) PreparedStatement::execute);
+    }
+
+    /**
+     * From here on the transaction under way fails when the database has not answered a statement after so long, as
+     * one that hangs never would. The pool sets the connection back when the transaction ends.
+     */
+    public void waitForAnswers(int millis) {
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            connection.setNetworkTimeout(Runnable::run, millis);
+            return null;
+        });
+    }
+
+    /** Whether rows of the kind are updated only, never inserted: see {@link #write}. */
+    private static boolean onlyUpdated(Kind<?> kind, boolean strict) {
+        return !strict && kind.policy() == Kind.Policy.STRUCTURE;
+    }
+
+    /**
+     * Upserts the rows, or updates them; the ids of those that were not written: another campaign has them, or, of
+     * those only updated, the database has them no longer.
+     */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Set<UUID> upsert(Kind<?> kind, List<Change> saved, boolean strict) {
         RowTable table = kind.table();
-        List<Object[]> values = saved.stream().map(c -> table.values(c.now().row())).toList();
-        int[] counts = jdbc.batchUpdate(table.upsert(), values, table.sqlTypes());
-        Set<UUID> refused = new LinkedHashSet<>();
+        boolean update = onlyUpdated(kind, strict);
+        List<Object[]> values = saved.stream()
+                .map(c -> update ? table.updateValues(c.now().row()) : table.values(c.now().row())).toList();
+        int[] counts = update ? jdbc.batchUpdate(table.update(), values, table.updateTypes())
+                : jdbc.batchUpdate(table.upsert(), values, table.sqlTypes());
+        Set<UUID> missed = new LinkedHashSet<>();
         for (int i = 0; i < counts.length; i++) {
             if (counts[i] == 0) {
-                refused.add(saved.get(i).id());
+                missed.add(saved.get(i).id());
             }
         }
-        if (!refused.isEmpty()) {
-            String message = "Another campaign has the " + kind + " with the id of " + refused;
-            if (strict && kind.policy() != Kind.Policy.DELAYED) {
-                throw new IllegalStateException(message);
-            }
-            LOG.error("{}: left out", message);
+        if (!missed.isEmpty() && strict) {
+            throw new IllegalStateException("Another campaign has a row with the id of " + missed.size()
+                    + " changes, the first of them the " + kind + " " + missed.iterator().next());
         }
-        return refused;
+        if (!missed.isEmpty() && update) {
+            LOG.error("The database has no longer the {} with the id of {}: left out", kind, missed);
+        }
+        return missed;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

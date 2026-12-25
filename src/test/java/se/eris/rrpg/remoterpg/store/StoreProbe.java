@@ -2,6 +2,9 @@ package se.eris.rrpg.remoterpg.store;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,6 +49,40 @@ public final class StoreProbe {
     /** Writes what waits of a campaign now, rather than once its delay is up; false when that failed. */
     public static boolean writeNow(PlayState state, UUID campaignId) {
         return state.delayed().writeNow(campaignId);
+    }
+
+    /** Does the work while another thread has the campaign's writing, so that nothing of it is written meanwhile. */
+    public static void whileNothingIsWritten(PlayState state, UUID campaignId, Runnable work)
+            throws InterruptedException {
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch over = new CountDownLatch(1);
+        Thread writer = Thread.ofPlatform().start(() -> {
+            state.delayed().startCommit(campaignId);
+            writing.countDown();
+            try {
+                over.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                state.delayed().notCommitted(campaignId);
+            }
+        });
+        writing.await();
+        try {
+            work.run();
+        } finally {
+            over.countDown();
+            writer.join();
+        }
+    }
+
+    /** Waits until the ids of all things are known, which are read in the background after the start. */
+    public static void awaitIds(PlayState state) {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (!state.store().knowsIds()) {
+            assertThat(System.nanoTime()).as("the ids are read in time").isLessThan(until);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+        }
     }
 
     /** Whether the campaign is in memory now. */

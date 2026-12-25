@@ -72,12 +72,19 @@ All five phases below are built.
 - **Who:** every user their own (**Delete account...** on the home page), an admin any user's but an admin's, a
   superadmin an admin's too (on the Users page, where nobody deletes their own). Nobody deletes a superadmin's, as they
   are named in the configuration. A blocked user, signed out for good, is deleted by an admin.
+- **Blocked meanwhile:** the first step blocks the user, so nobody signs in to the account, or creates or joins a
+  campaign with it, while the rest is deleted; what a request let in before that still made is deleted too. No campaign
+  is handed over to them either. When a user's own deletion fails, they get the status they had back, to try again,
+  unless an admin blocked them or changed it meanwhile: a block stands, and keeps the user from being deleted (what the
+  deletion took before is gone). One an admin was deleting stays blocked, as does anybody when the server or its
+  database stops in the middle, until an admin deletes the rest or lets them in (with the ways to sign in, and the admin
+  role, they had, which only a block by an admin takes away).
 - **What goes** (`AccountDeletion`): every browser's sign-in to it (the HTTP sessions of its ways to sign in), the
   campaigns it owns with everybody in them cut off (for good, not to the trash, and those in the trash too), its place
   in the other campaigns (removed as a GM removes a player: its tokens become the GMs'), its table projects, and last
-  the user with its ways to sign in. Each campaign is changed in its own turn and transaction, so a deletion that fails
-  half way leaves each campaign whole, and deleting again finishes it. The dialog says first what goes, and asks for the
-  display name to be typed.
+  the user with its ways to sign in; no campaign login of a user who is gone works. Each campaign is changed in its own
+  turn and transaction, so a deletion that fails half way leaves each campaign whole, and deleting again finishes it.
+  The dialog says first what goes, and asks for the display name to be typed.
 - **Afterwards** signing in with the same Google, Discord or Telegram account makes a new user, pending approval. The
   database backups keep the deleted data until they run out.
 
@@ -140,9 +147,10 @@ All five phases below are built.
   while a superadmin is signed in on that browser, checked on every request, and ends when anybody signs in there: also
   for a request or a connection that read the browser's session just before. Its open connection is checked on each of
   its messages against the role of the account the superadmin was signed in with as it opened, and against a sign-in on
-  the browser since; it is not ended when the browser's session runs out unused, as no request comes then. A switch made
-  before switches were marked as such counts as one, in a guest game master's place, while a superadmin is signed in
-  on the browser.
+  the browser since; it is not ended when the browser's session runs out unused. An open board uses that session once
+  an hour, and when it is shown again, so the sign-in and the logins in it last while a board is open, and the board
+  closes when its login is gone. A switch made before switches were marked as such counts as one, in a guest game
+  master's place, while a superadmin is signed in on the browser.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
   masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
@@ -238,18 +246,20 @@ All five phases below are built.
   name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests and
   WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
   something about its participant changes. The check goes by the users as the database holds them: the server keeps
-  them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads them
-  again when it has ended, so a block acts on the same request as if every check asked the database. The users are
-  changed only through the app while it runs: one changed straight in the database is not seen until the next change
-  of a user through the app, or a restart.
+  them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads that user
+  again when it has ended (a minute later when it did not end committed, as the database may have it all the same), so
+  a block acts on the same request as if every check asked the database. The users are changed only through the app
+  while it runs: one changed straight in the database is not seen until that user is next changed through the app, or
+  a restart, so whoever does that restarts the app.
 - A browser's HTTP session (its sign-in and its campaign logins) is in the database (Spring Session), and, once it
   holds a sign-in or a campaign login, kept read in memory too (`KeptSessionRepository`), so that a request in play
-  reads none. What a session holds is in the database before it counts: a sign-in, a login, a logout and the end of
-  a session are written as their request ends, which fails when they cannot be, and the session is read again by the
-  next request. So while the database is away nobody new gets in, and a browser that tried to log out is refused
-  until it is back. Only when a session was last used waits to be written (`rrpg.store.flush-delay`): after a crash
-  one may run out that much earlier, never later. A session without a login or sign-in, which anybody can make, is
-  never kept, and the sessions of a sign-in (to end them all) are always asked of the database.
+  reads none. What a session holds is in the database before it counts: a sign-in, a login, a logout and the end of a
+  session are written as their request ends, which fails when they cannot be, and the session is read again by the
+  next request (by every request for a minute, when such a write failed). So while the database is away nobody new
+  gets in, and a browser that tried to log out is refused until it is back. Only when a session was last used waits to
+  be written (`rrpg.store.flush-delay`): after a crash one may run out that much earlier, never later. A session
+  without a login or sign-in, which anybody can make, is never kept, and the sessions of a sign-in (to end them all)
+  are always asked of the database.
 - Who may do what is decided in one place, `security/Authorization`: the server roles (admin, superadmin, approved
   users who may host, who may change the image library) and, in a campaign, its members, game masters and owner.
   Services and controllers ask it, giving who is asking. The URL rules in `SecurityConfig` only say who must be signed

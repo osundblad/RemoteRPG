@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -101,5 +102,23 @@ class KnownPicturesTests {
         assertThat(known.has(campaign, picture)).as("as read").isTrue();
 
         assertThat(known.has(campaign, picture)).as("asked again").isFalse();
+    }
+
+    /** Else each campaign ever opened would keep its pictures' types until the server stops. */
+    @Test
+    void onlySoManyAreKept_thoseAskedAboutLast() {
+        when(images.contentTypeOf(any(), any())).thenReturn(Optional.of("image/png"));
+        UUID longAgo = UUID.randomUUID();
+        known.has(campaign, longAgo);
+        known.has(campaign, picture);
+        for (int i = 0; i < KnownPictures.MAX_KEPT - 1; i++) {
+            known.has(UUID.randomUUID(), UUID.randomUUID());
+            known.has(campaign, picture);
+        }
+
+        known.has(campaign, longAgo);
+
+        verify(images, times(1)).contentTypeOf(picture, campaign);
+        verify(images, times(2)).contentTypeOf(longAgo, campaign);
     }
 }

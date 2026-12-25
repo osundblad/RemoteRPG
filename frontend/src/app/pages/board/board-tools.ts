@@ -1,5 +1,5 @@
 import { computed, effect, inject, linkedSignal, signal } from '@angular/core';
-import { toolDisplay } from '../../board/tool-buttons';
+import { MOVE_WALLS_STOP_DISPLAY, toolDisplay } from '../../board/tool-buttons';
 import { Tool } from '../../board/pixi-board';
 import { EraserTool, isEraser, otherEraser } from '../../board/pixi/tools';
 import { BoardStore } from '../../core/board.store';
@@ -223,9 +223,17 @@ export class BoardTools {
   }
   /** The eraser the board has in effect, which Shift swaps for the other one of its pair; null without one. */
   readonly eraserInEffect = signal<EraserTool | null>(null);
-  /** The tool in hand (an eraser: the one in effect) and its color, for the top bar. */
+  /** The tool in hand (an eraser: the one in effect; Move: which of the GM's two) and its color, for the top bar. */
   readonly toolShown = computed(() => {
     const tool = this.tool();
+    if (
+      tool === 'select' &&
+      this.store.seesAsGm() &&
+      this.store.activeMap()?.walls?.length &&
+      this.settings.wallsStopMyDrags()
+    ) {
+      return MOVE_WALLS_STOP_DISPLAY;
+    }
     const eraser = this.eraserInEffect();
     // The board tells of its eraser a moment after the tool changed.
     const inEffect = eraser && isEraser(tool) && (eraser === tool || eraser === otherEraser(tool));

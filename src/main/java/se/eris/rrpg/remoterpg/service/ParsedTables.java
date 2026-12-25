@@ -4,7 +4,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
-import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
@@ -12,6 +11,7 @@ import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,10 +23,10 @@ final class ParsedTables {
 
     private final GeneratorTableRepository tables;
     /** Reads a stored table. */
-    private final Function<GeneratorTable, TableJson> read;
+    private final Function<GeneratorTableRepository.Stored, TableJson> read;
     private final TableProjectChanges changes;
 
-    ParsedTables(GeneratorTableRepository tables, Function<GeneratorTable, TableJson> read,
+    ParsedTables(GeneratorTableRepository tables, Function<GeneratorTableRepository.Stored, TableJson> read,
                  TableProjectChanges changes) {
         this.tables = tables;
         this.read = read;
@@ -47,7 +47,8 @@ final class ParsedTables {
 
     /**
      * A form of the project as kept read, when nothing of the project changed since; else read with {@code read}
-     * (which throws when there is none) and kept, for the {@value #KEPT_FORMS} forms filled in last.
+     * (which throws when there is none) and kept, for the {@value #KEPT_FORMS} forms filled in last,
+     * fewer when they are long.
      */
     GeneratorForm form(UUID projectId, String name, Supplier<GeneratorForm> read) {
         FormKey key = new FormKey(projectId, name);
@@ -61,7 +62,13 @@ final class ParsedTables {
         }
         GeneratorForm form = read.get();
         synchronized (forms) {
-            forms.put(key, new KeptForm(count, form));
+            KeptForm before = forms.put(key, new KeptForm(count, form));
+            formChars += length(form) - (before == null ? 0 : length(before.form()));
+            Iterator<KeptForm> eldest = forms.values().iterator();
+            while (formChars > MAX_FORM_CHARS || forms.size() > KEPT_FORMS) {
+                formChars -= length(eldest.next().form());
+                eldest.remove();
+            }
         }
         return form;
     }
@@ -73,13 +80,16 @@ final class ParsedTables {
     private record KeptForm(long changes, GeneratorForm form) {
     }
 
+    private static int length(GeneratorForm form) {
+        return form.getContent().length();
+    }
+
     static final int KEPT_FORMS = 200;
-    private final Map<FormKey, KeptForm> forms = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<FormKey, KeptForm> eldest) {
-            return size() > KEPT_FORMS;
-        }
-    };
+    /** How many characters the kept forms have at most together: ten of the longest. */
+    static final long MAX_FORM_CHARS = 2_000_000;
+    /** The forms filled in last, the one used longest ago first. */
+    private final Map<FormKey, KeptForm> forms = new LinkedHashMap<>(16, 0.75f, true);
+    private long formChars;
 
     /**
      * The project's tables, ready to roll on. Reading them is costly for a large project, so what was read is kept
@@ -134,20 +144,20 @@ final class ParsedTables {
     private @NonNull Read parse(UUID projectId) {
         List<Table> models = new ArrayList<>();
         long characters = 0;
-        for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
-            characters += table.getContent() == null ? 0 : table.getContent().length();
-            if (table.getProblem() != null) {
+        for (GeneratorTableRepository.Stored table : tables.findStoredByProjectId(projectId)) {
+            characters += table.content() == null ? 0 : table.content().length();
+            if (table.problem() != null) {
                 continue; // still to be fixed; rolling it says so
             }
             try {
                 models.add(read.apply(table).toModel());
             } catch (IllegalArgumentException e) {
-                throw Errors.badRequest("Table %s: %s".formatted(table.getName(), e.getMessage()));
+                throw Errors.badRequest("Table %s: %s".formatted(table.name(), e.getMessage()));
             } catch (RuntimeException e) {
                 // Saved before a check that now refuses it (a null in a list, say): the table is at fault, not the
                 // server, and saving it again says what is wrong.
                 throw Errors.badRequest("Table %s cannot be read; open it and save it to see what is wrong"
-                        .formatted(table.getName()));
+                        .formatted(table.name()));
             }
         }
         return new Read(List.copyOf(models), characters);

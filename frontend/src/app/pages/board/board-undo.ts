@@ -3,12 +3,14 @@ import {
   Added,
   AddedKind,
   addedLabel,
+  JoinedPc,
   Placement,
   Replay,
   UndoHistory,
   UndoStep,
   WallStyleBefore,
 } from '../../board/undo-history';
+import { namesText } from '../../board/pc-arrival';
 import { BoardStore } from '../../core/board.store';
 import { DrawingCommands, StrokePlace } from '../../core/commands/drawing-commands';
 import { FloorCommands } from '../../core/commands/floor-commands';
@@ -22,6 +24,9 @@ import { NoticeService } from '../../ui/notices';
 
 /** Erasing that goes on within this many milliseconds is one undo step, as one sweep of the eraser. */
 const ERASE_GROUP_MS = 1_000;
+
+/** How near where it was put a PC counts as still there, in board pixels. */
+const SAME_PLACE = 1;
 
 /**
  * What was done here that can be undone (moves and turns, deletions, drawings and walls), for Ctrl+Z (Cmd+Z on a
@@ -327,6 +332,8 @@ export class BoardUndo {
         this.tokenCommands.setTokenElevation(step.tokenId, step.before, step.mapId);
         return { back: { ...step, before: token.elevation ?? 0 } };
       }
+      case 'join':
+        return map && map.id === this.store.activeMap()?.id ? this.bring(map, step) : null;
       case 'floor-edit': {
         const now = map?.floors?.find((f) => f.id === step.floor.id);
         if (!now) {
@@ -337,6 +344,61 @@ export class BoardUndo {
         return { back: { kind: 'floor-edit', mapId: step.mapId, floor: now } };
       }
     }
+  }
+
+  /** Brings PCs from the corner to the party and turns their vision on, telling so with Undo. */
+  joinParty(step: Extract<UndoStep, { kind: 'join' }>): void {
+    const map = this.store.activeMap();
+    const done = map?.id === step.mapId ? this.bring(map, { ...step, undone: true }) : null;
+    if (done?.back && done.notice) {
+      this.history.push(done.back);
+      this.showNotice({ step: done.back, ...done.notice });
+    }
+  }
+
+  /**
+   * Puts PCs that joined the party back in the corner, or (once {@code undone}) brings them to the party again. A PC
+   * never sees from the corner on the way: its vision goes off before it goes back, and on once it is with the party.
+   * One moved since is left where it is, saying so, as its player may have played on.
+   */
+  private bring(map: MapState, step: Extract<UndoStep, { kind: 'join' }>): Applied | null {
+    const toParty = !!step.undone;
+    const there = step.joined.filter((pc) => map.tokens.some((t) => t.id === pc.id));
+    if (!there.length) {
+      return null;
+    }
+    const stands = (pc: JoinedPc) => {
+      const now = map.tokens.find((t) => t.id === pc.id)!;
+      const at = toParty ? pc.corner : pc.party;
+      return Math.hypot(now.x - at.x, now.y - at.y) < SAME_PLACE;
+    };
+    const left = there.filter(stands);
+    if (left.length < there.length) {
+      const moved = namesText(there.filter((pc) => !stands(pc)).map((pc) => pc.name));
+      this.store.showError(`${moved} moved since, and stays there.`);
+    }
+    if (!left.length) {
+      return { back: null };
+    }
+    for (const pc of left) {
+      const rotation = map.tokens.find((t) => t.id === pc.id)!.rotation ?? 0;
+      const to = toParty ? pc.party : pc.corner;
+      if (!toParty) {
+        this.tokenCommands.setVision(pc.id, 0);
+      }
+      // Put there rather than walked: nothing is explored on the way.
+      this.tokenCommands.moveToken(pc.id, to.x, to.y, rotation, true, map.id, [], { placed: true });
+      if (toParty) {
+        this.tokenCommands.setVision(pc.id, pc.visionRadius);
+      }
+    }
+    const label = `${namesText(left.map((pc) => pc.name))} joined the party`;
+    return {
+      back: { ...step, joined: left, undone: !toParty },
+      notice: toParty
+        ? { text: `${label}.`, action: 'Undo' }
+        : { text: `Undone: ${label}`, action: 'Redo' },
+    };
   }
 
   /**

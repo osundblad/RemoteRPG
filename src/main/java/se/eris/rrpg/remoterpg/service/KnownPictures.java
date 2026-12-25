@@ -4,29 +4,38 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * The campaigns' pictures that were asked about, kept in memory: that a campaign has a picture, and the picture's
  * content type, which never change while the picture is there. So putting a token, an object or a handout with a
  * picture on the board, and a browser asking whether the picture it keeps is still good, ask the database nothing
  * after the first time. Only that a picture is there is kept, never that it is not: a new picture is found when asked
- * about. Whoever deletes a picture says so ({@link #deleted}), and what is kept of its campaign is read again.
+ * about. Whoever deletes a picture says so ({@link #deleted}), and what is kept of its campaign is read again. The
+ * {@value #MAX_KEPT} asked about last are kept, of all campaigns together.
  */
 @Component
 public class KnownPictures {
 
-    /** A campaign's pictures as known when {@code deletions} of its pictures had been told. */
-    private record Known(long deletions, ConcurrentMap<UUID, String> contentTypes) {
+    /** How many pictures are kept: some 200 bytes each. */
+    static final int MAX_KEPT = 20_000;
+
+    private record Picture(UUID sessionId, UUID imageId) {
     }
 
     private final StoredImageRepository images;
-    private final ConcurrentMap<UUID, Known> byCampaign = new ConcurrentHashMap<>();
-    /** How many times pictures of each campaign were deleted: what was read before the latest is not kept. */
-    private final ConcurrentMap<UUID, Long> deletions = new ConcurrentHashMap<>();
+    /** The content types of the pictures, the one asked about longest ago first. */
+    private final Map<Picture, String> kept = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Picture, String> eldest) {
+            return size() > MAX_KEPT;
+        }
+    };
+    /** How many times pictures were deleted: what was read before the latest is not kept. */
+    private long deletions;
 
     public KnownPictures(StoredImageRepository images) {
         this.images = images;
@@ -47,22 +56,23 @@ public class KnownPictures {
 
     /** The content type of the campaign's picture; empty when the campaign has no such picture. */
     public Optional<String> contentTypeOf(UUID sessionId, UUID imageId) {
-        // Before the database is asked: a deletion that commits meanwhile makes what is read here not kept.
-        long count = deletions.getOrDefault(sessionId, 0L);
-        Known known = byCampaign.get(sessionId);
-        if (known != null && known.deletions() == count) {
-            String contentType = known.contentTypes().get(imageId);
+        Picture picture = new Picture(sessionId, imageId);
+        long before;
+        synchronized (kept) {
+            String contentType = kept.get(picture);
             if (contentType != null) {
                 return Optional.of(contentType);
             }
+            before = deletions;
         }
         Optional<String> read = images.contentTypeOf(imageId, sessionId);
-        read.ifPresent(contentType -> byCampaign.compute(sessionId, (_, kept) -> {
-            Known current = kept != null && kept.deletions() == count ? kept
-                    : new Known(count, new ConcurrentHashMap<>());
-            current.contentTypes().put(imageId, contentType);
-            return current;
-        }));
+        read.ifPresent(contentType -> {
+            synchronized (kept) {
+                if (deletions == before) { // else it may be of those deleted since
+                    kept.put(picture, contentType);
+                }
+            }
+        });
         return read;
     }
 
@@ -71,7 +81,9 @@ public class KnownPictures {
      * campaign's pictures counts any longer.
      */
     public void deleted(UUID sessionId) {
-        deletions.merge(sessionId, 1L, Long::sum);
-        byCampaign.remove(sessionId);
+        synchronized (kept) {
+            deletions++;
+            kept.keySet().removeIf(picture -> picture.sessionId().equals(sessionId));
+        }
     }
 }

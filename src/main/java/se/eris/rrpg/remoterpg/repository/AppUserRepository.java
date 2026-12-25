@@ -26,6 +26,31 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     Optional<AppUser> findLockedById(@Param("id") UUID id);
 
     /**
+     * The user's row, if there is one, locked until the transaction ends against everything that refers to it too: a
+     * campaign or a place in one saved as theirs meanwhile waits, and is refused once they are deleted. The lock of
+     * {@link #findLockedById} may let those through, as they change nothing of the user.
+     */
+    @Query(value = "select id from app_user where id = :id for update", nativeQuery = true)
+    Optional<UUID> lockForDeletion(@Param("id") UUID id);
+
+    /**
+     * The user's id, if there is one, their row held until the transaction ends so that they are not deleted before
+     * that ({@link #lockForDeletion} waits). Sign-ins and other changes of the user do not wait for it, nor
+     * it for them.
+     */
+    @Query(value = "select id from app_user where id = :id for key share", nativeQuery = true)
+    Optional<UUID> holdFromDeletion(@Param("id") UUID id);
+
+    /**
+     * Whether the user owns a campaign (in the trash or not), has a place in one or has a table project, in the
+     * database: campaigns' owners and members are written there in the transaction that changes them.
+     */
+    @Query(value = "select exists (select 1 from game_session where owner_user_id = :id)"
+            + " or exists (select 1 from participant where user_id = :id)"
+            + " or exists (select 1 from generator_project where owner = :projectOwner)", nativeQuery = true)
+    boolean hasAnythingLeft(@Param("id") UUID id, @Param("projectOwner") String projectOwner);
+
+    /**
      * The ids of the users with the email, as {@link #findByEmailOrderByLastSignedInAtDesc} (then by id, so in the same
      * order every time), the users not read.
      */

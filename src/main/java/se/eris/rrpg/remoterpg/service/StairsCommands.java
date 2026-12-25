@@ -261,7 +261,7 @@ public class StairsCommands {
             }
             requireCoordinate(end.x());
             requireCoordinate(end.y());
-            requireNewId(objects, end.objectId(), "Object already exists");
+            requireNewId(objects, undo, end.objectId(), "Object already exists");
             room.requireObjectRoom(mapId, 1);
             object = new MapObject(sessionId, mapId, "Stairs", null, round(end.x()), round(end.y()), 1, 1,
                     objects.maxStackOrder(mapId) + 1);

@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
+import org.springframework.web.context.request.ServletWebRequest;
 import se.eris.rrpg.remoterpg.service.PicturePieces;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
@@ -21,6 +22,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -98,9 +100,10 @@ public class ImageResponses {
                 return answer(copy.contentType(), copy.data().length, new ByteArrayInputStream(copy.data()));
             }
         }
-        byte[] kept = whole.of(imageId);
+        Integer kept = whole.sizeOf(imageId);
         if (kept != null) {
-            return answer(contentType, kept.length, new ByteArrayInputStream(kept));
+            return answer(contentType, kept, head() ? InputStream.nullInputStream()
+                    : new PictureStream(kept, fromMemory(sessionId, imageId)));
         }
         PicturePieces.Stored picture = pieces.ofCampaign(sessionId, imageId);
         if (head()) {
@@ -111,19 +114,27 @@ public class ImageResponses {
         return answer(contentType, stream.size(), stream);
     }
 
-    /** Whether the browser says it keeps the picture with this tag (its {@code If-None-Match}). */
-    private boolean kept(String tag) {
-        String asked = request.getHeader(HttpHeaders.IF_NONE_MATCH);
-        if (asked == null) {
-            return false;
-        }
-        for (String one : asked.split(",")) {
-            String given = one.strip();
-            if (given.equals(tag) || given.equals("W/" + tag)) {
-                return true;
+    /** Reads a picture kept in memory; from the database from when it is no longer kept. */
+    private PictureStream.Pieces fromMemory(UUID sessionId, UUID imageId) {
+        AtomicReference<PicturePieces.Stored> stored = new AtomicReference<>();
+        return (from, length) -> {
+            byte[] piece = whole.piece(imageId, from, length);
+            if (piece != null) {
+                return piece;
             }
-        }
-        return false;
+            if (stored.get() == null) {
+                stored.set(pieces.ofCampaign(sessionId, imageId));
+            }
+            return pieces.piece(stored.get(), from, length);
+        };
+    }
+
+    /**
+     * Whether the browser says it keeps the picture with this tag (its {@code If-None-Match}): asked as Spring asks it
+     * of the answer, which it would send without its body then, and so without closing that.
+     */
+    private boolean kept(String tag) {
+        return new ServletWebRequest(request).checkNotModified(tag);
     }
 
     private static boolean small(@Nullable Integer size) {

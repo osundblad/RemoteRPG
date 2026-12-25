@@ -617,4 +617,117 @@ describe("BoardTokens: a map's limits above and below the ground", () => {
     });
     expect(notices.notices()).toEqual([]);
   });
+
+  describe('with a party on a map with fog of war', () => {
+    const ALL = btoa(String.fromCharCode(...new Uint8Array(75).fill(255)));
+    const pc = (id: string, x: number, y: number, visionRadius: number): Token => ({
+      ...base,
+      id,
+      label: id,
+      characterId: id,
+      type: 'PC',
+      x,
+      y,
+      visionRadius,
+    });
+    function fogged(...tokens: Token[]) {
+      const view = setup();
+      view.maps.update((all) => [
+        {
+          ...all[0],
+          fogEnabled: true,
+          defaultVisionRadius: 5,
+          walls: [],
+          fog: {
+            originX: 0,
+            originY: 0,
+            cellSize: 70,
+            cols: 30,
+            rows: 20,
+            visible: ALL,
+            explored: ALL,
+            sight: '',
+          },
+          tokens,
+        },
+        { ...all[1], tokens: [pc('Cy', 0, 0, 6), { ...pc('Rat', 0, 0, 0), type: 'NPC' }] },
+      ]);
+      const notices = TestBed.inject(NoticeService);
+      return { ...view, told: () => notices.notices().map((n) => n.text) };
+    }
+
+    it('adds a PC beside the party, saying so when that is out of view', async () => {
+      const { tokens, store, told } = fogged(pc('Ari', 1785, 1085, 6));
+      await tokens.addToken({ ...newNpc, type: 'PC', label: 'Bo', image: null });
+      expect(store.addToken.mock.lastCall![0]).toMatchObject({ label: 'Bo', x: 1855, y: 1085 });
+      expect(told()).toEqual(['Bo is beside the party.']);
+    });
+
+    it("adds a player's PC beside their own", async () => {
+      const own = { ...pc('Di', 385, 1015, 6), ownerParticipantId: 'p1' };
+      const { tokens, store } = fogged(pc('Ari', 1785, 1085, 6), pc('Eve', 1715, 1085, 6), own);
+      store.viewer.set({ role: 'PLAYER', participantId: 'p1' });
+      await tokens.addToken({ ...newNpc, type: 'PC', label: 'Bo', image: null });
+      expect(store.addToken.mock.lastCall![0]).toMatchObject({ x: 455, y: 1015 });
+    });
+
+    it('copies PCs beside the party, and NPCs to their area', () => {
+      const { tokens, store } = fogged(pc('Ari', 1785, 1085, 6));
+      tokens.importTokens(['Rat', 'Cy']);
+      expect(store.copyTokens.mock.lastCall![3]).toEqual([
+        { x: 35, y: 18 * 70 + 35 },
+        { x: 1855, y: 1085 },
+      ]);
+    });
+
+    it('activates vision where a PC stands, and brings one from the corner to the party first', () => {
+      const { tokens, store, undo, told } = fogged(
+        pc('Ari', 1785, 1085, 6),
+        pc('Bo', 35, 35, 0),
+        pc('Di', 1015, 385, 0),
+      );
+      tokens.activateVision(['Bo', 'Di']);
+      expect(store.setVision.mock.calls).toEqual([['Di', 5]]);
+      expect(undo.joinParty).toHaveBeenCalledExactlyOnceWith({
+        kind: 'join',
+        mapId: 'm1',
+        joined: [
+          {
+            id: 'Bo',
+            name: 'Bo',
+            corner: { x: 35, y: 35 },
+            party: { x: 1855, y: 1085 },
+            visionRadius: 5,
+          },
+        ],
+      });
+      expect(told()).toEqual([]);
+    });
+
+    it('leaves a PC in the corner blind when there is no place for it yet, saying what to do', () => {
+      const { tokens, store, maps, undo, told } = fogged(
+        pc('Bo', 35, 35, 0),
+        pc('Di', 1015, 385, 0),
+      );
+      tokens.activateVision(['Bo', 'Di']);
+      expect(store.setVision.mock.calls).toEqual([['Di', 5]]);
+      expect(told()[0]).toBe(
+        'Bo is still in the corner, seeing nothing. Activate again to bring Bo to the party.',
+      );
+
+      maps.update((all) => [
+        {
+          ...all[0],
+          fog: { ...all[0].fog!, visible: '' },
+          tokens: [pc('Bo', 35, 35, 0), pc('Di', 1015, 385, 5)],
+        },
+        all[1],
+      ]);
+      tokens.activateVision(['Bo']);
+      expect(told()).toContain(
+        'There is no free place in view beside the party for Bo. Drag Bo there, then activate vision.',
+      );
+      expect(undo.joinParty).not.toHaveBeenCalled();
+    });
+  });
 });

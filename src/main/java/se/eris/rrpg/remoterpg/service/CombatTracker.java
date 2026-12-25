@@ -133,6 +133,12 @@ public class CombatTracker {
         this.state = state;
     }
 
+    /** Maps that are gone: what is kept in memory of the fights on them goes too. */
+    void forgetMaps(Collection<UUID> mapIds) {
+        history.forget(mapIds);
+        fightLog.forget(mapIds);
+    }
+
     /**
      * What a command did: the events to send, in order (the map, the tokens whose acted marks or states changed, the
      * fight, the states that ran out, the lines added to the fight's log), and the rolls it made, for the dice log; a
@@ -985,7 +991,7 @@ public class CombatTracker {
 
         /**
          * Puts back what a turn change did: the fight and the round as they were, and the states and acted marks of
-         * the tokens that are as it left them.
+         * the tokens that are as it left them; not a state the campaign has deleted since, which nothing may have.
          */
         void undo(FightHistory.Step step) {
             Combat before = step.before();
@@ -1001,8 +1007,9 @@ public class CombatTracker {
             step.tokensBefore().forEach((id, was) -> {
                 Token token = onMap.get(id);
                 if (token != null && snap(token).equals(step.tokensAfter().get(id)) && !snap(token).equals(was)) {
-                    token.setStates(new ArrayList<>(was.states().stream().map(FightHistory.StateSnap::state)
-                            .toList()));
+                    token.setStates(new ArrayList<>(was.states().stream()
+                            .filter(state -> states().containsKey(state.stateId()))
+                            .map(FightHistory.StateSnap::state).toList()));
                     token.setActed(was.acted());
                     tokens.save(token);
                     touched.add(id);
@@ -1543,6 +1550,7 @@ public class CombatTracker {
                     roundBefore, tokensBefore, JsonColumn.COMBAT.write(combat), map.getTurn(), snaps());
             boolean anew = fresh || over;
             boolean starts = fresh;
+            boolean byPlayer = actor != null && !actor.isGm();
             UUID sessionId = map.getSessionId();
             Instant now = Instant.now();
             state.afterCommit(() -> {
@@ -1553,7 +1561,7 @@ public class CombatTracker {
                     fightLog.start(sessionId, mapId, now);
                 }
                 if (!lines.isEmpty()) {
-                    fightLog.add(sessionId, mapId, lines);
+                    fightLog.add(sessionId, mapId, lines, byPlayer);
                 }
                 if (over) {
                     fightLog.end(sessionId, mapId, now);

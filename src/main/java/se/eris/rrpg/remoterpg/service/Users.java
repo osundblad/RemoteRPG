@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -496,16 +497,86 @@ public class Users {
     }
 
     /**
-     * Deletes the user, with their ways to sign in, once {@link AccountDeletion} has taken them out of every campaign
-     * and deleted what they own. Gone already is no error: a deletion tried again finishes.
+     * A deletion under way: whether it is the user's own, their status before it blocked them, how many times they had
+     * been blocked with that, and their ways to sign in.
      */
-    public void delete(UUID userId) {
-        // Locked first, as a sign-in and a block lock them, so that none of them waits for another while it waits
-        users.findLockedById(userId).ifPresent(user -> {
-            identities.deleteAll(identities.findByUserIdIn(List.of(userId)));
-            users.delete(user);
-            events.publishEvent(new AccountDeleted(userId));
-        });
+    public record DeletionStarted(boolean own, UserStatus before, int timesBlocked, List<UserIdentity> ways) {
+    }
+
+    /**
+     * The first step of deleting an account, by the actor who may ({@link #requireMayDelete}): blocks the user, so that
+     * nobody signs in to it, creates or joins a campaign with it, or uses a login made before, while the rest is
+     * deleted. Unlike an admin's block it leaves whether they are an admin and their ways to sign in, as they may be
+     * let back in ({@link #deletionFailed}). A user blocked at the same moment does not delete their own account.
+     */
+    public DeletionStarted startDeletion(Actor actor, UUID userId, boolean own) {
+        if (userId != null) {
+            // Locked before it is read, as for a block: a sign-in or a change at the same moment is over, or waits. Not
+            // against what is being saved as theirs, which could hold the block up: the last step waits for that
+            users.findLockedById(userId);
+        }
+        AppUser user = requireMayDelete(actor, userId, own);
+        if (own && isBlocked(user)) {
+            throw Errors.forbidden("This account is blocked");
+        }
+        UserStatus before = user.getStatus();
+        user.setStatus(UserStatus.BLOCKED);
+        user.setTimesBlocked(user.getTimesBlocked() + 1);
+        users.save(user);
+        return new DeletionStarted(own, before, user.getTimesBlocked(), identities.findByUserIdIn(List.of(userId)));
+    }
+
+    /**
+     * Gives a user whose own deletion failed back the status they had before it, so that they can sign in again and
+     * delete the rest. Not when anybody has changed it or blocked them since: that stands. One an admin was deleting
+     * stays blocked. The sign-ins and logins from before the deletion do not come back.
+     */
+    public void deletionFailed(UUID userId, DeletionStarted started) {
+        if (!started.own()) {
+            return;
+        }
+        users.findLockedById(userId)
+                .filter(user -> user.getStatus() == UserStatus.BLOCKED
+                        && user.getTimesBlocked() == started.timesBlocked())
+                .ifPresent(user -> {
+                    user.setStatus(started.before());
+                    users.save(user);
+                });
+    }
+
+    /**
+     * Deletes the user, with their ways to sign in, once {@link AccountDeletion} has taken them out of every campaign
+     * and deleted what they own; false, with nothing deleted, when they have something again, which a request let in
+     * before the deletion started may have made. Gone already is no error: a deletion tried again finishes. Refused for
+     * a user's own deletion when an admin has blocked them since it started: the block stands.
+     */
+    public boolean delete(UUID userId, DeletionStarted started) {
+        // Locked first, so that nothing is saved as theirs between the look at what is left and their end
+        if (users.lockForDeletion(userId).isEmpty()) {
+            return true;
+        }
+        AppUser user = user(userId);
+        if (started.own() && user.getTimesBlocked() != started.timesBlocked()) {
+            throw Errors.forbidden("This account is blocked");
+        }
+        if (users.hasAnythingLeft(userId, GeneratorOwner.ofUser(userId))) {
+            return false;
+        }
+        identities.deleteAll(identities.findByUserIdIn(List.of(userId)));
+        users.delete(user);
+        events.publishEvent(new AccountDeleted(userId));
+        return true;
+    }
+
+    /**
+     * For something about to become the user's, in the transaction that saves it: refused when they are blocked, as
+     * they are while their account is deleted, or gone. Until that transaction ends no deletion of theirs ends, so the
+     * last step of one that started meanwhile finds it.
+     */
+    public void requireMayReceive(UUID userId) {
+        if (users.holdFromDeletion(userId).isEmpty() || isBlocked(userId)) {
+            throw Errors.conflict("That account is blocked or being deleted");
+        }
     }
 
     /** The approved user with the email (as their sign-in last gave it); 404 when there is none. */

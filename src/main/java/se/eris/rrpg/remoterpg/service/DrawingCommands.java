@@ -85,7 +85,7 @@ public class DrawingCommands {
         boolean playerDrawn = !actor.isGm() || cmd.drawnAsPlayer();
         room.requireStrokeRoom(mapId, 1, playerDrawn ? 1 : 0);
         Stroke draft = new Stroke(sessionId, mapId, cmd.color(), cmd.width(), PointValues.stored(points), playerDrawn);
-        requireNewId(strokes, cmd.id(), "A drawing with that id exists");
+        requireNewId(strokes, undo, cmd.id(), "A drawing with that id exists");
         if (cmd.id() != null) {
             draft.setId(cmd.id());
         }

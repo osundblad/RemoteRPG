@@ -340,10 +340,10 @@ public final class DiceNotation {
         private void count(List<Term> terms) {
             for (Term term : terms) {
                 if (term.isDice()) {
-                    dice += term.dice().count();
-                    if (dice > MAX_DICE) {
+                    if (term.dice().count() > MAX_DICE - dice) {
                         throw tooManyDice();
                     }
+                    dice += term.dice().count();
                 }
             }
         }
@@ -487,7 +487,7 @@ public final class DiceNotation {
 
                 @Override
                 public void rolled(DiceTerm.Rolled dice) {
-                    rolled += dice.term().count();
+                    rolled += Math.max(1, dice.term().count()); // a function may roll none, or fewer
                     if (rolled > MAX_DICE) {
                         throw tooManyDice();
                     }

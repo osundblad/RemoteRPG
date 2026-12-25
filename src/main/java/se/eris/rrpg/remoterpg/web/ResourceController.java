@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.service.Rests;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
 import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 
 import java.util.List;
 import java.util.UUID;
@@ -41,14 +42,17 @@ public class ResourceController {
     private final CharacterSheets characterSheets;
     private final Rests rests;
     private final DiceRolls dice;
+    private final CommandThrottles throttles;
 
     public ResourceController(BoardEventPublisher publisher, CampaignResources campaignResources,
-                              CharacterSheets characterSheets, Rests rests, DiceRolls dice) {
+                              CharacterSheets characterSheets, Rests rests, DiceRolls dice,
+                              CommandThrottles throttles) {
         this.publisher = publisher;
         this.campaignResources = campaignResources;
         this.characterSheets = characterSheets;
         this.rests = rests;
         this.dice = dice;
+        this.throttles = throttles;
     }
 
     /** GM: saves the campaign's resources and rests and returns them as stored; the sheets are sent again. */
@@ -69,6 +73,7 @@ public class ResourceController {
     public @NonNull ResourceChangedDto setResource(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
                                                    @RequestBody SetResourceRequest request,
                                                    ParticipantPrincipal actor) {
+        throttles.logged(actor.participantId());
         CharacterSheets.ResourceSet set = characterSheets.setResource(actor, sessionId, tokenId, request);
         publisher.publishSheet(set.change());
         if (set.undo() != null) {
@@ -91,6 +96,7 @@ public class ResourceController {
      */
     @PostMapping("/sessions/{sessionId}/rest")
     public RestDto rest(@PathVariable UUID sessionId, @RequestBody RestRequest request, ParticipantPrincipal actor) {
+        throttles.logged(actor.participantId());
         Rests.Done done = rests.rest(actor, sessionId, request);
         done.changes().forEach(publisher::publishSheet);
         RestDto rest = done.rest();

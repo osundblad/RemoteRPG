@@ -734,7 +734,7 @@ describe('MapPanel', () => {
     const box = el.querySelector('input[name=walls-stop-tokens]') as HTMLInputElement;
     expect(box.closest('label')?.textContent?.trim()).toBe("Walls stop players' tokens");
     expect(box.closest('label')?.title).toBe(
-      "Players' tokens stop at walls, closed doors and windows when dragged across them. Your own drags pass, unless you turn on Walls stop my drags in Play.",
+      "Players' tokens stop at walls, closed doors and windows when dragged across them. Your own drags pass, unless you take Move, walls stop in Play.",
     );
     expect(box.checked).toBe(false); // a map from before the option
     const summary = () => el.querySelector('app-sheet-section.grid .summary')?.textContent?.trim();

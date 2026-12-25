@@ -28,7 +28,8 @@ import java.util.function.Function;
  *     <li>A request that changed an attribute, how long the session is kept or its id has that written as it ends:
  *     the session is read from the database again, the request's changes alone are made to it, and it is saved, as
  *     Spring Session saves the changes of a request's own copy. The session is no longer kept from before that until
- *     the next request reads it again, however the write went.</li>
+ *     the next request reads it again, however the write went; and for a minute after a write that failed every
+ *     request reads it there, as the database may have made it all the same.</li>
  *     <li>A session without a login or sign-in (anybody can make one) is never kept: its requests read and write it
  *     as before ({@link PassedOn}).</li>
  *     <li>Ending a session deletes it in the database; it is no longer kept from before that.</li>
@@ -122,6 +123,9 @@ public final class KeptSessionRepository<S extends Session>
             kept.changed(first);
             try {
                 sessions.save(session);
+            } catch (RuntimeException | Error e) {
+                kept.unsure(first);
+                throw e;
             } finally {
                 kept.changed(first);
             }
@@ -163,6 +167,9 @@ public final class KeptSessionRepository<S extends Session>
                     ids.being(copy.newId, fresh::changeSessionId);
                 }
                 sessions.save(fresh);
+            } catch (RuntimeException | Error e) {
+                kept.unsure(id);
+                throw e;
             } finally {
                 kept.changed(id);
             }
@@ -182,6 +189,9 @@ public final class KeptSessionRepository<S extends Session>
             kept.changed(id);
             try {
                 sessions.deleteById(id);
+            } catch (RuntimeException | Error e) {
+                kept.unsure(id);
+                throw e;
             } finally {
                 kept.changed(id);
             }

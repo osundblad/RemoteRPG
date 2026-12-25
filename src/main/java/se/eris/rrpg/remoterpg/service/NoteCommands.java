@@ -45,7 +45,7 @@ public class NoteCommands {
         if (cmd.id() == null) {
             throw Errors.badRequest("Note id is required");
         }
-        requireNewId(notes, cmd.id(), "Note already exists");
+        requireNewId(notes, undo, cmd.id(), "Note already exists");
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         room.requireNoteRoom(mapId, 1);

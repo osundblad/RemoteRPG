@@ -435,9 +435,10 @@ class StompRoutesTests {
         tabs.forEach(Tab::closeNormally);
         await().atMost(WAIT).until(fog::recalculationsDone);
         await().atMost(WAIT).until(lights::updatesDone);
-        // Only this test's own: a connection of an earlier test class may still be closing.
-        assertThat(tabs).as("drags left under way")
-                .allSatisfy(tab -> assertThat(unfinished.from(tab.getId())).isEmpty());
+        // Only this test's own: a connection of an earlier test class may still be closing. A closed one's drags are put
+        // right on a thread of their own.
+        await().alias("no drags left under way").atMost(WAIT)
+                .until(() -> tabs.stream().allMatch(tab -> unfinished.from(tab.getId()).isEmpty()));
     }
 
     /** The destinations of the board's handlers, from Spring's mapping, as a client sends to them. */
@@ -667,7 +668,10 @@ class StompRoutesTests {
         assertThat(unfinished.from(dragging.getId())).hasSize(1);
         dragging.closeNormally();
 
-        assertThat(unfinished.from(dragging.getId())).isEmpty();
+        // On a thread of its own, which ends the drag and sends where the token is in one turn of the campaign's
+        await().atMost(WAIT).until(() -> unfinished.from(dragging.getId()).isEmpty());
+        order.lock(board.campaign);
+        order.unlock(board.campaign);
         assertThat(board.gm.sync()).filteredOn(frame -> "TOKEN_MOVED".equals(frame.eventType()))
                 .map(frame -> frame.body().path("token").path("x").asDouble() + " "
                         + frame.body().path("settled").asBoolean())

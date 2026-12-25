@@ -17,6 +17,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * A table of the play state and the record of its rows (see {@link Rows}): its columns are the record's components, in
@@ -104,6 +106,34 @@ public final class RowTable<R extends Record> {
         // A row of another campaign with the same key is left alone (and the count of rows written shows it).
         String guard = columns.contains("session_id") ? " where " + name + ".session_id = excluded.session_id" : "";
         return insert + "update set " + update + guard;
+    }
+
+    /** Replaces every column of the campaign's row with its key, and makes none (see {@link #updateValues}). */
+    @NonNull String update() {
+        return "update " + name + " set " + columns.stream().filter(c -> !keys.contains(c)).map(c -> c + " = ?")
+                .collect(Collectors.joining(", "))
+                + " where " + updateBy().stream().map(c -> c + " = ?").collect(Collectors.joining(" and "));
+    }
+
+    /** The values of a row for {@link #update}. */
+    Object[] updateValues(R row) {
+        Object[] values = values(row);
+        return updateColumns().mapToObj(i -> values[i]).toArray();
+    }
+
+    /** The SQL types of {@link #updateValues}. */
+    int @NonNull [] updateTypes() {
+        return updateColumns().map(i -> sqlTypes[i]).toArray();
+    }
+
+    /** The columns an update takes its values from: all but the key, then those the row is found by. */
+    private IntStream updateColumns() {
+        return IntStream.concat(IntStream.range(0, columns.size()).filter(i -> !keys.contains(columns.get(i))),
+                updateBy().stream().mapToInt(columns::indexOf));
+    }
+
+    private List<String> updateBy() {
+        return ofCampaign() ? Stream.concat(keys.stream(), Stream.of("session_id")).toList() : keys;
     }
 
     @NonNull String insert() {

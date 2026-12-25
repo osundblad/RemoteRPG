@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.security;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.MapSession;
@@ -489,6 +491,35 @@ class KeptSessionRepositoryTests {
             assertThatThrownBy(() -> sessions.findById(id)).as("while it is away").isSameAs(away);
             database.failure = null;
             assertThat(sessions.findById(id)).as("still there: the end was not written").isNotNull();
+        }
+
+        /** The answer was lost, not the write: the database makes it a little later. */
+        @ParameterizedTest
+        @ValueSource(strings = {"end", "change", "change of one not kept"})
+        void afterAWriteThatFailedTheSessionIsReadByEveryRequestForAWhile(String write) {
+            String id = write.endsWith("not kept") ? stored("nonce", "a sign-in being started") : loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+            copy.setAttribute(OTHER_LOGIN, "Bo");
+            database.failure = away;
+            assertThatThrownBy(() -> {
+                if (write.equals("end")) {
+                    sessions.deleteById(id);
+                } else {
+                    sessions.save(copy);
+                }
+            }).isSameAs(away);
+            database.failure = null;
+            database.stored.get(id).setAttribute(LOGIN, "Ann");
+
+            assertThat(KeptSessionRepository.isKept(sessions.findById(id))).isFalse();
+            now.set(now.get().plus(KeptSessions.UNSURE).minusMillis(1));
+            assertThat(KeptSessionRepository.isKept(sessions.findById(id))).isFalse();
+            MapSession ended = database.stored.remove(id);
+            assertThat(sessions.findById(id)).as("ended after all").isNull();
+
+            database.stored.put(id, ended);
+            now.set(now.get().plusMillis(1));
+            assertThat(KeptSessionRepository.isKept(sessions.findById(id))).isTrue();
         }
     }
 

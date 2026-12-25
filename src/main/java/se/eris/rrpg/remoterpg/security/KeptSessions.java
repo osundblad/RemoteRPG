@@ -50,7 +50,13 @@ public class KeptSessions implements SmartLifecycle {
     /** Raises when a session was last used and with it when it runs out, never lowering either; no row: it is gone. */
     static final String TOUCH = "UPDATE SPRING_SESSION SET LAST_ACCESS_TIME = GREATEST(LAST_ACCESS_TIME, ?),"
             + " EXPIRY_TIME = GREATEST(EXPIRY_TIME, ?) WHERE SESSION_ID = ?";
+    /**
+     * How long a session is not kept after a write of it that failed: the database may have made it all the same, a
+     * little later, when the connection was lost as it was committed, say.
+     */
+    static final Duration UNSURE = Duration.ofSeconds(60);
     private static final int STRIPES = 256;
+
     /**
      * A session as the database holds it, its attributes as the JSON they are stored as (each request reads its own
      * objects from it, so none is shared), and when it was last used, which requests move on.
@@ -117,6 +123,8 @@ public class KeptSessions implements SmartLifecycle {
     private final ReentrantLock[] locks = new ReentrantLock[STRIPES];
     /** How many times something of the sessions of each stripe was written; read and changed under its guard. */
     private final long[] stamps = new long[STRIPES];
+    /** Until when the sessions of each stripe are not kept, in milliseconds (see {@link #UNSURE}); as the stamps. */
+    private final long[] unsureUntil = new long[STRIPES];
     /** What a stripe's stamp and entries change under: held for a moment, never while the database is asked. */
     private final Object[] guards = new Object[STRIPES];
     private volatile boolean running;
@@ -192,12 +200,13 @@ public class KeptSessions implements SmartLifecycle {
 
     /**
      * Keeps a session read from the database since {@code stamp} was taken, unless something was written of it (or of
-     * another on its stripe) meanwhile, enough are kept already, or it never runs out (none of the app's is so):
-     * null then, and it is read again the next time.
+     * another on its stripe) meanwhile, a write of it failed a short while ago, enough are kept already, or it never
+     * runs out (none of the app's is so): null then, and it is read again the next time.
      */
     @Nullable Entry keep(String id, long stamp, Supplier<Entry> read) {
         synchronized (guards[stripe(id)]) {
-            if (!enabled || stamps[stripe(id)] != stamp || entries.size() >= most) {
+            if (!enabled || stamps[stripe(id)] != stamp || entries.size() >= most
+                    || clock.millis() < unsureUntil[stripe(id)]) {
                 return null;
             }
             Entry entry = read.get();
@@ -217,6 +226,16 @@ public class KeptSessions implements SmartLifecycle {
         synchronized (guards[stripe(id)]) {
             stamps[stripe(id)]++;
             entries.remove(id);
+        }
+    }
+
+    /**
+     * A write of the session failed, so what the database holds of it is not known for sure: neither it nor the others
+     * on its stripe are kept for a while ({@link #UNSURE}), and each request reads them there.
+     */
+    void unsure(String id) {
+        synchronized (guards[stripe(id)]) {
+            unsureUntil[stripe(id)] = clock.millis() + UNSURE.toMillis();
         }
     }
 

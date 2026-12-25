@@ -6,6 +6,7 @@ import {
   isFoundSecretDoor,
   isOpening,
   isThinWall,
+  knownStretches,
   stopsTokens,
 } from './walls';
 
@@ -98,5 +99,16 @@ describe('isFoundSecretDoor', () => {
     expect(isFoundSecretDoor(wall('SECRET_DOOR', { ...found, ...open }))).toBe(true);
     expect(isFoundSecretDoor(wall('SECRET_DOOR'))).toBe(false);
     expect(isFoundSecretDoor(wall('DOOR', found))).toBe(false);
+  });
+});
+
+describe('knownStretches', () => {
+  it('keeps the walls the players know of, each as far as they have seen it', () => {
+    const long = wall('WALL', { id: 'long', x1: 0, y1: 100, x2: 200, y2: 300 });
+    const unseen = wall('WALL', { id: 'unseen' });
+    expect(knownStretches([long, unseen], [{ id: 'long', from: 0.25, to: 0.5 }])).toEqual([
+      { ...long, x1: 50, y1: 150, x2: 100, y2: 200 },
+    ]);
+    expect(knownStretches([long], [])).toEqual([]);
   });
 });
