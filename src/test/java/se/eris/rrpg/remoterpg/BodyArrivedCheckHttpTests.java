@@ -67,7 +67,7 @@ class BodyArrivedCheckHttpTests {
     private final ObjectMapper json = new ObjectMapper();
 
     private static long uniqueId() {
-        return System.nanoTime();
+        return TelegramIds.next();
     }
 
     private void signIn(HttpTestClient on, long telegramId, String name) throws Exception {

@@ -74,7 +74,7 @@ class FirstLoginHttpTests {
     }
 
     private static long uniqueId() {
-        return System.nanoTime();
+        return TelegramIds.next();
     }
 
     /** Starts a sign-in with Telegram on the browser, which gives it a session without a login; its nonce. */

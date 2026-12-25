@@ -46,7 +46,7 @@ class SignInWaysHttpTests {
     private final ObjectMapper json = new ObjectMapper();
 
     private static long uniqueId() {
-        return System.nanoTime();
+        return TelegramIds.next();
     }
 
     /** Signs the browser in with a Telegram account; returns the answer's status. */
