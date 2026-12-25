@@ -12,7 +12,7 @@ import java.time.Duration;
  *                     turns, fights, the game time) waits before it is written, so that many changes become one
  *                     write; zero writes them once they commit
  * @param campaignIdle how long a campaign nobody uses stays in memory once everything of it is written
- * @param unwrittenDir where what could not be written when the server stopped is saved, as JSON, to be put back by hand
+ * @param unwrittenDir where what could not be written when the server stopped is saved, as JSON, to be put back at the next start
  */
 @ConfigurationProperties(prefix = "rrpg.store")
 public record StoreProperties(Duration flushDelay, Duration campaignIdle, Path unwrittenDir) {

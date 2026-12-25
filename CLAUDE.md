@@ -160,7 +160,10 @@ and the fight). Whether the players see a map, and whether they are paused, wait
 the commit (`Kind.soon`), so that the GM can change them while the database is away. A commit with a change that is
 written at once (`Kind.atOnce`: anything else of a campaign or a map, members, the Campaign page's lists) writes all its
 changes in its own transaction, with what waited of the campaign; what of the rest the database refuses waits, and never
-fails the commit. A planned stop writes everything. `DatabaseWatch` wraps the pool: from the first connection the
+fails the commit. A planned stop writes everything; what it cannot is put in a file, which the next start puts back
+(`UnwrittenRestore`) when the database's latest save of the campaign is still the one the file names (`campaign_save`, a
+new random id written with each save). A statement sent with `PlayState.later` is one of `LogStatement`, as no other is
+put back. `DatabaseWatch` wraps the pool: from the first connection the
 database does not give, every other is refused at once (`DatabaseAwayAnswers` and `BoardMessageController` say so in
 words, with 503), and it is asked every 5 s until it is back, when what waits is written at once. A campaign with
 changes not saved for two minutes tells its GMs (`UnsavedCampaigns`); a change the database refuses does not count. Who

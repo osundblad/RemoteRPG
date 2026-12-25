@@ -234,7 +234,12 @@ players paused, when the database could not be reached meanwhile. The browsers' 
 in to which campaign) are always in the database before they count; only when each was last used waits that half minute
 too, so after a crash one may run out that much early. What could not be written when the app stopped (the database
 gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, with Compose in the volume `app-data`, which a deployment
-leaves alone. The log says so then and once a day after, and such a file is deleted after 60 days. To look at them:
+leaves alone. The next start puts it back before anybody can play, and deletes the file, when the database still has the
+campaign as it was when the app stopped: each save has a random id (table `campaign_save`), and the file names the one it
+goes on from. When it does not (a backup was restored, somebody has played on), when the file is for other versions of the
+database's tables (a deployment with a migration came in between), or for what the database refuses, the file stays; the
+log says so then and once a day after, and it is deleted after 60 days. When the database goes away while they are put
+back, the app does not start, and Docker starts it again. To look at the files that are left:
 `docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after `down`, start the app first), outside
 the checkout, as they hold what only the GMs may see, and invitation codes; delete the copy afterwards. Putting one back
 by hand may bring back what somebody has deleted since. A new campaign, map or member, and a change to the settings of
@@ -299,6 +304,10 @@ boards that are open.
 When you go on to the newer version again, forget what the older one did not keep up, just before you deploy:
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'UPDATE fog_state SET dim = NULL'`. Leave
 the two columns until the newer version runs, for the older one needs them until it stops; the newer one does not use them.
+
+A version from before V134 neither puts back such files nor gives its saves an id. Before you go back past it, copy out
+the files you need and delete them all, as below: else the newer version could later put one back onto what was played
+meanwhile.
 
 A version from before the volume `app-data` neither reminds of the files of what could not be written nor deletes them
 after 60 days: before you go back past it, copy out those you need and delete them all, with

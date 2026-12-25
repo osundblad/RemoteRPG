@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.store;
 
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
@@ -13,8 +14,10 @@ import java.sql.PreparedStatement;
 import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -35,6 +38,37 @@ public class RowWriter {
 
     public RowWriter(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /**
+     * The transaction under way is a save of the campaign with this id (see {@link Unwritten}): the last thing it
+     * writes, as the campaign itself may be new.
+     */
+    public void saved(UUID campaign, UUID save) {
+        jdbc.update("insert into campaign_save (session_id, save_id) values (?, ?)"
+                + " on conflict (session_id) do update set save_id = excluded.save_id", campaign, save);
+    }
+
+    /** The id of the latest save of each campaign. */
+    public Map<UUID, UUID> saves() {
+        Map<UUID, UUID> saves = new HashMap<>();
+        jdbc.query("select session_id, save_id from campaign_save",
+                rs -> {
+                    saves.put(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class));
+                });
+        return saves;
+    }
+
+    /** The id of the campaign's latest save, whose row the transaction under way locks; null when there is none. */
+    public @Nullable UUID saveOf(UUID campaign) {
+        return jdbc.queryForList("select save_id from campaign_save where session_id = ? for update", UUID.class,
+                campaign).stream().findFirst().orElse(null);
+    }
+
+    /** The version of the database's tables: that of the latest migration. */
+    public @Nullable String schemaVersion() {
+        return jdbc.queryForList("select version from flyway_schema_history where success and version is not null"
+                + " order by installed_rank desc limit 1", String.class).stream().findFirst().orElse(null);
     }
 
     /** Sends the statements, in their order, in the transaction under way: those alike that follow each other as one. */

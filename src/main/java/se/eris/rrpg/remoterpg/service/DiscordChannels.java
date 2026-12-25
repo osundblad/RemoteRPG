@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.DiscordLink;
 import se.eris.rrpg.remoterpg.domain.DiscordWebhook;
 import se.eris.rrpg.remoterpg.repository.DiscordLinkRepository;
+import se.eris.rrpg.remoterpg.store.LogStatement;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Instant;
@@ -23,12 +24,6 @@ import java.util.concurrent.ConcurrentMap;
  */
 @Component
 class DiscordChannels {
-
-    /**
-     * The campaign's row as it was when a message was posted: another webhook connected since has its own. Without the
-     * webhook's token, as what waits may end up in a file (see {@code DelayedWrites}).
-     */
-    private static final String ROW = " where session_id = ? and webhook_id = ? and connected_at <= ?";
 
     private final DiscordLinkRepository links;
     private final PlayState state;
@@ -67,14 +62,13 @@ class DiscordChannels {
 
     /** A message was posted to the campaign's webhook at the time. */
     void posted(UUID sessionId, DiscordWebhook webhook, Instant at) {
-        state.later(sessionId, "update discord_link set last_posted_at = ?" + ROW, time(at), sessionId, webhook.id(),
-                time(at));
+        state.later(sessionId, LogStatement.DISCORD_POSTED.sql(), time(at), sessionId, webhook.id(), time(at));
     }
 
     /** A message to the campaign's webhook failed at the time, for the reason. */
     void failed(UUID sessionId, DiscordWebhook webhook, Instant at, String why) {
-        state.later(sessionId, "update discord_link set last_failed_at = ?, last_failure = ?" + ROW, time(at), why,
-                sessionId, webhook.id(), time(at));
+        state.later(sessionId, LogStatement.DISCORD_FAILED.sql(), time(at), why, sessionId, webhook.id(),
+                time(at));
     }
 
     /**

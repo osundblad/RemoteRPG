@@ -8,6 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
+import se.eris.rrpg.remoterpg.store.LogStatement;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.sql.ResultSet;
@@ -72,15 +73,13 @@ public class FightLogRepository {
      */
     public @Nullable UUID start(UUID sessionId, UUID mapId, Instant at) {
         UUID id = UUID.randomUUID();
-        boolean started = state.later(sessionId, "insert into fight (id, session_id, map_id, started_at)"
-                + " values (?, ?, ?, ?)", id, sessionId, mapId, time(at));
+        boolean started = state.later(sessionId, LogStatement.FIGHT.sql(), id, sessionId, mapId, time(at));
         return started ? id : null;
     }
 
     /** The campaign's fight ends. False when that is not kept, as too much waits to be written. */
     public boolean end(UUID sessionId, UUID fightId, Instant at) {
-        return state.later(sessionId, "update fight set ended_at = ?"
-                + " where id = ? and session_id = ? and ended_at is null", time(at), fightId, sessionId);
+        return state.later(sessionId, LogStatement.FIGHT_OVER.sql(), time(at), fightId, sessionId);
     }
 
     /**
@@ -88,8 +87,7 @@ public class FightLogRepository {
      * year, so only for who does not know which it is ({@link #end}). False as there.
      */
     public boolean endAny(UUID sessionId, UUID mapId, Instant at) {
-        return state.later(sessionId, "update fight set ended_at = ?"
-                + " where session_id = ? and map_id = ? and ended_at is null", time(at), sessionId, mapId);
+        return state.later(sessionId, LogStatement.FIGHTS_OF_MAP_OVER.sql(), time(at), sessionId, mapId);
     }
 
     /**
@@ -110,8 +108,8 @@ public class FightLogRepository {
     /** Adds lines to the log of the campaign's fight. */
     public void add(UUID sessionId, UUID fightId, List<CombatLogLine> lines) {
         for (CombatLogLine line : lines) {
-            state.later(sessionId, "insert into fight_log_line (fight_id, at, round, text, gm_only)"
-                    + " values (?, ?, ?, ?, ?)", fightId, time(line.at()), line.round(), cut(line.text()), line.gmOnly());
+            state.later(sessionId, LogStatement.FIGHT_LINE.sql(), fightId, time(line.at()), line.round(),
+                    cut(line.text()), line.gmOnly());
         }
     }
 
