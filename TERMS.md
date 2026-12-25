@@ -111,11 +111,12 @@ The service keeps as little about you as it can, only to run it, and never sells
 - **Where:** the server is in Sweden. The nightly backups are also stored in Google Drive.
 
 The legal basis is that the data is needed to give you the service you asked for (and, for the access log, the
-legitimate interest of keeping the server safe). Under the GDPR you may ask what is stored about you, have it
-corrected, have it deleted (also with **Delete account...** on the home page), or get a copy: write to the contact
-address below. Deleted data (a campaign once it is deleted for good) stays in the backups until they run out, about two
-months later. If you think your data is
-handled wrongly, you may complain to the Swedish Authority for Privacy Protection (IMY, [imy.se](https://www.imy.se)).
+legitimate interest of keeping the server safe). Under the GDPR you may ask what is stored about you, have it corrected,
+have it deleted (also with **Delete account...** on the home page), or get a copy: write to the contact address below.
+Deleted data (a campaign once it is deleted for good) stays in the backups until they run out, about two months later.
+When the server stops while its database cannot be reached, what was not saved yet is kept in a file on the server, also
+for about two months. If you think your data is handled wrongly, you may complain to the Swedish Authority for Privacy
+Protection (IMY, [imy.se](https://www.imy.se)).
 
 ## 8. Liability
 

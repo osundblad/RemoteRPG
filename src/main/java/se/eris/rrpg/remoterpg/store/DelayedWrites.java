@@ -11,13 +11,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -91,8 +89,13 @@ public class DelayedWrites implements SmartLifecycle {
 
     /** How often a campaign that idles is looked for. */
     private static final long FORGET_EVERY_MS = 30_000;
+    /**
+     * What is saved as the server stops is looked at in a terminal: in ASCII, a name or a text cannot hold a character
+     * the terminal acts on, or one that turns the direction of what follows.
+     */
+    private static final JsonMapper JSON = JsonMapper.builder().enable(JsonWriteFeature.ESCAPE_NON_ASCII).build();
     /** How long the stop tries to write what waits. */
-    private static final long STOP_TRIES_MS = 15_000;
+    static final long STOP_TRIES_MS = 15_000;
     /** How long asking a database that does not answer may take: the pool's wait, and that for its answer. */
     private static final long PING_TAKES_MS = 4_000;
     /** How long the stop waits for whoever writes a campaign's changes just then, before it goes on to the next. */
@@ -1436,21 +1439,12 @@ public class DelayedWrites implements SmartLifecycle {
         });
         Path file = UnwrittenFiles.in(properties.unwrittenDir(), Instant.now());
         try {
-            Files.createDirectories(file.getParent());
-            createForOwnerOnly(file);
-            Files.writeString(file, JsonMapper.builder().build().writeValueAsString(things));
+            UnwrittenFiles.save(file, JSON.writeValueAsString(things));
             log.error("{} changes of the play state could not be written when the server stopped: saved in {}",
                     things.size(), file);
         } catch (IOException | RuntimeException e) {
             log.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
                     things.size(), file, e);
-        }
-    }
-
-    /** What is in it is for the game's players only, or for the GM's: no other user of the machine may read it. */
-    private static void createForOwnerOnly(Path file) throws IOException {
-        if (Files.getFileStore(file.getParent()).supportsFileAttributeView(PosixFileAttributeView.class)) {
-            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         }
     }
 

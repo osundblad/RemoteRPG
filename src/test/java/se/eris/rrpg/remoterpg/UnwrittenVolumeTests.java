@@ -28,7 +28,9 @@ class UnwrittenVolumeTests {
         assertThat(app.get("volumes")).isEqualTo(List.of("app-data:" + dir));
         assertThat(map(compose.get("volumes"))).containsKey("app-data");
         assertThat(Files.readString(Path.of("Dockerfile"))).contains("install -d -o rrpg -g rrpg -m 700 " + dir + "\n")
-                .contains("USER rrpg");
+                .contains("USER rrpg")
+                // The files in the volume belong to the number, whatever a newer base image has of users
+                .contains("groupadd --system --gid 999 rrpg && useradd --system --uid 999 --gid 999 ");
     }
 
     @SuppressWarnings("unchecked")

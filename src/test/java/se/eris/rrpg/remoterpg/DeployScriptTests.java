@@ -79,7 +79,8 @@ class DeployScriptTests {
         // An empty git configuration, so that the tests run the same whatever the computer's own says
         Files.writeString(dir.resolve("gitconfig"), "");
         work = Files.createDirectories(dir.resolve("work"));
-        for (String file : List.of("deploy.sh", "deploy-production.sh", "connected.sh", "Caddyfile")) {
+        for (String file : List.of("deploy.sh", "deploy-production.sh", "deploy-stage.sh", "connected.sh",
+                "Caddyfile")) {
             Files.copy(Path.of(file), work.resolve(file), StandardCopyOption.COPY_ATTRIBUTES);
         }
     }
@@ -468,6 +469,24 @@ class DeployScriptTests {
         }
     }
 
+    /** Stage has the campaigns of production, with the Discord channels of real players. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "RRPG_DISCORD_ENABLED=\n", "RRPG_DISCORD_ENABLED=true\n", "RRPG_DISCORD_ENABLD=false\n",
+            "#RRPG_DISCORD_ENABLED=false\n", "RRPG_DISCORD_ENABLED=false\nRRPG_DISCORD_ENABLED=true\n"})
+    void stageIsNeitherDeployedNorFilledWhileItWouldPostToDiscord(String setting) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n" + setting);
+
+        for (String script : List.of("./deploy-stage.sh", "./stage-refresh.sh")) {
+            Run run = run(script);
+
+            assertThat(run.exit()).as(script).isEqualTo(1);
+            assertThat(run.err()).as(script).contains("must set RRPG_DISCORD_ENABLED=false");
+        }
+        assertThat(docker()).isEmpty();
+        assertThat(fake.resolve("ssh.log")).doesNotExist();
+    }
+
     @Nested
     class StageRefresh {
 
@@ -494,6 +513,7 @@ class DeployScriptTests {
             assertThat(work.resolve("restore.sh").toFile().setExecutable(true)).isTrue();
             Files.writeString(work.resolve(".env.stage"), """
                     COMPOSE_PROJECT_NAME=remoterpg-stage
+                    RRPG_DISCORD_ENABLED=false
                     STAGE_PROD_SSH=production
                     STAGE_PROD_BACKUP_DIR=/srv/backups
                     """);
@@ -551,8 +571,8 @@ class DeployScriptTests {
                 "production | /srv/backups'; touch x; echo ' | Not a plain folder name",
                 "production | -rf | Not a plain folder name"})
         void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
-            Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\nSTAGE_PROD_SSH=" + host
-                    + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
+            Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                    + "RRPG_DISCORD_ENABLED=false\nSTAGE_PROD_SSH=" + host + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
 
             Run run = run("./stage-refresh.sh");
 

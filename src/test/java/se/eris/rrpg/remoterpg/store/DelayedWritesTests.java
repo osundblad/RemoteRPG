@@ -418,6 +418,8 @@ class DelayedWritesTests {
                 () -> now.addAndGet(20_000));
         delayed.changed(campaign, List.of(moved(1, false)));
         delayed.later(campaign, LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
+        String unseen = "" + (char) 0x9b + (char) 0x202e;
+        delayed.later(campaign, LaterWrite.of("update dice_roll set roll = ?", unseen));
         delayed.stop();
 
         try (var files = Files.list(unwrittenDir)) {
@@ -426,7 +428,8 @@ class DelayedWritesTests {
             assertThat(Files.readString(saved.getFirst())).contains("\"table\":\"token\"")
                     .contains(token.getId().toString()).contains(campaign.toString())
                     .contains("\"statement\":\"insert into dice_roll (id, roll) values (?, ?)\"")
-                    .contains("\"values\":[\"a-roll\",null]");
+                    .contains("\"values\":[\"a-roll\",null]").isASCII()
+                    .containsIgnoringCase("\\u009b\\u202e");
         }
         doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
     }

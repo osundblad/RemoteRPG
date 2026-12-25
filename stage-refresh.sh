@@ -19,6 +19,12 @@ PROJECT="$(setting COMPOSE_PROJECT_NAME)"
 if [ -z "$PROJECT" ] || [ "$PROJECT" = remoterpg ]; then
   echo "$ENV_FILE must set COMPOSE_PROJECT_NAME to a name of its own (e.g. remoterpg-stage), not remoterpg" >&2; exit 1
 fi
+# What is fetched has the campaigns' real Discord channels (restore.sh starts the app again with it).
+unset RRPG_DISCORD_ENABLED
+if [ "$(setting RRPG_DISCORD_ENABLED)" != false ]; then
+  echo "$ENV_FILE must set RRPG_DISCORD_ENABLED=false, or stage posts to the campaigns' real Discord channels" >&2
+  exit 1
+fi
 
 TMP=""
 trap 'if [ -n "$TMP" ]; then rm -rf "$TMP"; fi' EXIT

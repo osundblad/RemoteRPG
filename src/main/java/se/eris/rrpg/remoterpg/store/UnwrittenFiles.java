@@ -10,12 +10,15 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * The files of what could not be written when the server stopped ({@link DelayedWrites#stop}), in
@@ -31,6 +34,10 @@ class UnwrittenFiles {
 
     private static final String PREFIX = "rrpg-unwritten-";
     private static final String SUFFIX = ".json";
+    /** At the end of the name of a file that is still being written, or was when the server was killed. */
+    private static final String PART = ".part";
+    private static final Pattern NAME = Pattern.compile(PREFIX + "\\d+" + Pattern.quote(SUFFIX) + "("
+            + Pattern.quote(PART) + ")?");
 
     private final Path dir;
     private final Clock clock;
@@ -50,6 +57,30 @@ class UnwrittenFiles {
         return dir.resolve(PREFIX + at.toEpochMilli() + SUFFIX);
     }
 
+    /**
+     * Writes the file, which has its name only once all of it is there: with a full disk there is none, rather than one
+     * that ends in the middle. What is in it is for the game's players only, or for its GMs: no other user of the
+     * machine may read it.
+     */
+    static void save(Path file, String text) throws IOException {
+        Files.createDirectories(file.getParent());
+        Path part = file.resolveSibling(file.getFileName() + PART);
+        if (Files.getFileStore(file.getParent()).supportsFileAttributeView(PosixFileAttributeView.class)) {
+            Files.createFile(part, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        }
+        try {
+            Files.writeString(part, text);
+            Files.move(part, file);
+        } catch (IOException | RuntimeException e) {
+            try {
+                Files.deleteIfExists(part);
+            } catch (IOException again) {
+                e.addSuppressed(again);
+            }
+            throw e;
+        }
+    }
+
     /** Soon after the start, when somebody may be looking at the log, and then once a day. */
     @Scheduled(initialDelay = 1, fixedDelay = 24 * 60, timeUnit = TimeUnit.MINUTES)
     void look() {
@@ -57,9 +88,10 @@ class UnwrittenFiles {
             return;
         }
         List<Path> waiting = new ArrayList<>();
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, PREFIX + "*" + SUFFIX)) {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, PREFIX + "*")) {
             for (Path file : files) {
-                if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !deletedAsOld(file)) {
+                if (NAME.matcher(file.getFileName().toString()).matches()
+                        && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !deletedAsOld(file)) {
                     waiting.add(file.getFileName());
                 }
             }
@@ -72,12 +104,18 @@ class UnwrittenFiles {
         }
     }
 
-    private boolean deletedAsOld(Path file) throws IOException {
-        if (Files.getLastModifiedTime(file).toInstant().isAfter(clock.instant().minus(KEPT))) {
+    /** One that cannot be deleted is still reminded of, and does not keep the others from being looked at. */
+    private boolean deletedAsOld(Path file) {
+        try {
+            if (Files.getLastModifiedTime(file).toInstant().isAfter(clock.instant().minus(KEPT))) {
+                return false;
+            }
+            Files.deleteIfExists(file);
+            log.warn("Deleted {} with changes that were never written, as it was {} days old", file, KEPT.toDays());
+            return true;
+        } catch (IOException | RuntimeException e) {
+            log.warn("Could not delete {}, though it may be more than {} days old", file, KEPT.toDays(), e);
             return false;
         }
-        Files.deleteIfExists(file);
-        log.info("Deleted {}, {} days old", file, KEPT.toDays());
-        return true;
     }
 }

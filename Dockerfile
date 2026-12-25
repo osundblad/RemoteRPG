@@ -37,7 +37,9 @@ ARG GIT_COMMIT=unknown
 LABEL revision=$GIT_COMMIT
 # What could not be written to the database when the app stopped is saved in this folder, which docker-compose.yaml
 # keeps in a volume of its own: a new volume gets the folder's owner, so the app may write there.
-RUN useradd --system --create-home rrpg && install -d -o rrpg -g rrpg -m 700 /var/lib/rrpg
+# The user's number is fixed, as the files in the volume belong to the number: a newer base image may not shift it.
+RUN groupadd --system --gid 999 rrpg && useradd --system --uid 999 --gid 999 --create-home rrpg \
+    && install -d -o rrpg -g rrpg -m 700 /var/lib/rrpg
 USER rrpg
 WORKDIR /app
 COPY --from=backend /build/app.jar app.jar
