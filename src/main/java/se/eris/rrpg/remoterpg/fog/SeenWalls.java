@@ -24,6 +24,12 @@ public final class SeenWalls {
 
     public static final double PIECE = 35;
 
+    /**
+     * How far (in pieces) what was seen must reach into a piece for it to count: walls often meet right where two pieces
+     * do, and rounding must not mark the one behind the other wall.
+     */
+    private static final double ROUNDING = 1e-6;
+
     private final Map<UUID, BitSet> pieces;
 
     private SeenWalls(Map<UUID, BitSet> pieces) {
@@ -37,8 +43,8 @@ public final class SeenWalls {
     /** Marks the part of the wall from {@code from} to {@code to} (0 at its first end, 1 at its second) as seen. */
     public void mark(UUID wall, double length, double from, double to) {
         int count = count(length);
-        int first = Math.clamp((int) Math.floor(from * length / PIECE), 0, count - 1);
-        int last = Math.clamp((int) Math.ceil(to * length / PIECE) - 1, first, count - 1);
+        int first = Math.clamp((int) Math.floor(from * length / PIECE + ROUNDING), 0, count - 1);
+        int last = Math.clamp((int) Math.ceil(to * length / PIECE - ROUNDING) - 1, first, count - 1);
         pieces.computeIfAbsent(wall, id -> new BitSet()).set(first, last + 1);
     }
 
