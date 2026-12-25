@@ -266,8 +266,8 @@ each marked `server: `, and the SSH session forwards nothing and signs in with a
 `deployed-*` tags in). The tag records that the server reported the deployment as done (its exit status), not what it runs.
 
 A deployment restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
-only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the
-build, just before the restart; while anybody is, it stops and says how many, in how many campaigns. Deploy when the
+only in memory (Undo, dice logs). So `deploy.sh` asks the running server who is connected before the build, and again after
+it, just before the restart; while anybody is, it stops and says how many, in how many campaigns. Deploy when the
 game is over, or run `./deploy-production.sh HOST DIR --force` to deploy anyway. `./connected.sh` asks the same on its
 own. The server answers on a management port that listens only inside its container (`docker-compose.yaml`), never
 through Caddy; a server that cannot be asked (not running) does not stop a deployment.
@@ -280,8 +280,9 @@ They then watch both for ten seconds: when one does not stay up, on a broken fil
 is tagged, though the new version of the app runs by then. A `Caddyfile` that Caddy cannot read stops the deployment
 before that, with nothing built or started again, and before `deploy.sh` asks who is connected: Caddy reads it first in a
 container of its own (`check-caddyfile.sh`). Correct the file and deploy again soon: it stays in the checkout, and the
-site is down once Caddy starts again (after a crash or a reboot, say) and reads it. One it can read but not start with
-(an address the server does not have, say) is found only by those ten seconds.
+site is down once Caddy starts again (after a crash or a reboot, say) and reads it. Correct it on `main`, not on the
+server, where a changed file stops the next deployment (stage deploys its checkout as it is). One it can read but not
+start with (an address the server does not have, say) is found only by those ten seconds.
 
 Going back to an older version: one from before the HTTP sessions were kept as JSON (V130) cannot read those this one
 keeps, and every request of a browser signed in or logged in to a campaign would fail until its session runs out
