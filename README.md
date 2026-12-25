@@ -279,8 +279,9 @@ again until the next night; the Users page shows it as interrupted, and **Back u
 They then watch both for ten seconds: when one does not stay up, on a broken file say, the deployment fails and nothing
 is tagged, though the new version of the app runs by then. A `Caddyfile` that Caddy cannot read stops the deployment
 before that, with nothing built or started again: Caddy reads it first in a container of its own
-(`check-caddyfile.sh`). One it can read but not start with (an address the server does not have, say) is found only by
-those ten seconds.
+(`check-caddyfile.sh`). Correct the file and deploy again soon: it stays in the checkout, and the site is down once Caddy
+starts again (after a crash or a reboot, say) and reads it. One it can read but not start with (an address the server
+does not have, say) is found only by those ten seconds.
 
 Going back to an older version: one from before the HTTP sessions were kept as JSON (V130) cannot read those this one
 keeps, and every request of a browser signed in or logged in to a campaign would fail until its session runs out
