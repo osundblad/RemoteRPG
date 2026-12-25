@@ -998,7 +998,7 @@ describe('HomePage hosting gate', () => {
     it.each([
       ['taken', 'already has its own RemoteRPG account'],
       ['different', 'Nothing was changed'],
-      ['often', 'Try again tomorrow'],
+      ['often', 'Not you? Sign in with your oldest one'],
       ['something-else', 'did not work'],
     ])('say why a sign-in was refused (%s), and stay closed', async (refused, why) => {
       sessionStorage.setItem(SIGNING_IN_KEY, 'again');

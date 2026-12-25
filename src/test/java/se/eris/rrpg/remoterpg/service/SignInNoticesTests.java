@@ -13,6 +13,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,13 +85,13 @@ class SignInNoticesTests {
     /** The one email sent to the address. */
     private String mailedTo(String address) {
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
-        verify(mail).send(eq(address), eq(SignInNotices.SUBJECT), text.capture());
+        verify(mail).send(eq(address), eq(SignInNotices.SUBJECT), text.capture(), any());
         return text.getValue();
     }
 
     private String sentToChat() {
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
-        verify(telegram).send(eq(CHAT), text.capture());
+        verify(telegram).send(eq(CHAT), text.capture(), any());
         return text.getValue();
     }
 
@@ -100,7 +101,7 @@ class SignInNoticesTests {
 
         assertThat(sentToChat()).startsWith("Discord can now sign in to your RemoteRPG account.").contains(LINK)
                 .doesNotContain("eve@", "Name of").isEqualTo(mailedTo("ada@example.com"));
-        verify(mail, never()).send(eq("eve@example.com"), anyString(), anyString());
+        verify(mail, never()).send(eq("eve@example.com"), anyString(), anyString(), any());
     }
 
     @Test
@@ -121,8 +122,8 @@ class SignInNoticesTests {
         notices.changed(SignInWayChanged.added(chat, List.of(google, unverified, sameAddress)));
 
         mailedTo("ada@example.com");
-        verify(mail, times(1)).send(any(), any(), any());
-        verify(telegram, never()).send(any(), any());
+        verify(mail, times(1)).send(any(), any(), any(), any());
+        verify(telegram, never()).send(any(), any(), any());
     }
 
     @Test
@@ -133,7 +134,7 @@ class SignInNoticesTests {
         notices.changed(SignInWayChanged.added(discord, many));
 
         mailedTo("ada0@example.com");
-        verify(mail, times(SignInWayChanged.MOST_CONTACTS)).send(any(), any(), any());
+        verify(mail, times(SignInWayChanged.MOST_CONTACTS)).send(any(), any(), any(), any());
     }
 
     @Test
@@ -176,7 +177,7 @@ class SignInNoticesTests {
         notices.changed(SignInWayChanged.removed(discord, List.of(chat, google), false, false));
         clock.turn(SignInNotices.GAP.minusSeconds(1));
         notices.tellWaiting();
-        verify(telegram, never()).send(any(), any());
+        verify(telegram, never()).send(any(), any(), any());
         clock.turn(Duration.ofSeconds(1));
         notices.tellWaiting();
 
@@ -222,7 +223,7 @@ class SignInNoticesTests {
         notices.tellWaiting();
 
         ArgumentCaptor<String> texts = ArgumentCaptor.forClass(String.class);
-        verify(telegram, atLeast(1)).send(eq(CHAT), texts.capture());
+        verify(telegram, atLeast(1)).send(eq(CHAT), texts.capture(), any());
         long told = texts.getAllValues().stream().mapToLong(text -> text.startsWith("Discord can now") ? 1
                 : text.lines().filter("- Discord was added"::equals).count()).sum();
         assertThat(told).isEqualTo(2000 + 24 * 60);
@@ -238,7 +239,46 @@ class SignInNoticesTests {
         clock.turn(SignInNotices.GAP);
         notices.tellWaiting();
 
-        verify(telegram, times(1)).send(any(), any());
+        verify(telegram, times(1)).send(any(), any(), any());
+    }
+
+    /** One the mail server or Telegram has not taken yet is tried again for a day, but not for somebody gone. */
+    @Test
+    void aMessageTriedAgainIsWantedUntilTheAccountIsDeleted() {
+        notices.changed(SignInWayChanged.added(discord, List.of(chat, google)));
+        ArgumentCaptor<BooleanSupplier> chats = ArgumentCaptor.forClass(BooleanSupplier.class);
+        ArgumentCaptor<BooleanSupplier> mails = ArgumentCaptor.forClass(BooleanSupplier.class);
+        verify(telegram).send(any(), any(), chats.capture());
+        verify(mail).send(any(), any(), any(), mails.capture());
+        clock.turn(Duration.ofHours(27));
+        notices.tellWaiting();
+        assertThat(chats.getValue().getAsBoolean() && mails.getValue().getAsBoolean()).isTrue();
+
+        notices.accountDeleted(new Users.AccountDeleted(user));
+
+        assertThat(chats.getValue().getAsBoolean() || mails.getValue().getAsBoolean()).isFalse();
+    }
+
+    /** It may come a day late. */
+    @Test
+    void aMessageSaysWhenItWasSo() {
+        notices.changed(SignInWayChanged.added(discord, List.of(chat)));
+
+        assertThat(sentToChat()).endsWith("\n\nAs of 2026-12-25 12:00 UTC.");
+    }
+
+    @Test
+    void oneRemovedAndAddedAgainWhileItWaitedIsNotToldThatItIsGone() {
+        notices.changed(SignInWayChanged.added(chat, List.of(google, discord)));
+        clearInvocations(mail);
+
+        notices.changed(SignInWayChanged.removed(discord, List.of(google, chat), false, false));
+        notices.changed(SignInWayChanged.added(discord, List.of(google, chat)));
+        clock.turn(SignInNotices.GAP);
+        notices.tellWaiting();
+
+        assertThat(mailedTo("ada@example.com")).contains("- Discord was removed\n- Discord was added\n");
+        verify(mail, never()).send(eq("eve@example.com"), anyString(), anyString(), any());
     }
 
     @Test
@@ -250,7 +290,7 @@ class SignInNoticesTests {
         when(telegram.enabled()).thenReturn(true);
         notices.tellWaiting();
 
-        verify(telegram, never()).send(any(), any());
+        verify(telegram, never()).send(any(), any(), any());
     }
 
     @Test

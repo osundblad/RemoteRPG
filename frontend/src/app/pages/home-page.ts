@@ -87,7 +87,8 @@ export const SIGN_IN_REMOVED_KEY = 'rrpg.signInRemoved';
 const NOT_AS_ASKED: Readonly<Record<string, string>> = {
   taken: "That account already has its own RemoteRPG account, so it can't be added here.",
   different: 'That was a different account. Nothing was changed.',
-  often: 'You have added many ways to sign in today. Try again tomorrow.',
+  often:
+    'Many ways to sign in were added to this account today. Try again tomorrow. Not you? Sign in with your oldest one, and remove what is not yours.',
 };
 
 /** Kept in this browser: whether the Game Master tools were left open, to open them so again. */

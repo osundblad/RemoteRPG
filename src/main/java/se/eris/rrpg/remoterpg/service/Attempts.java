@@ -14,19 +14,27 @@ final class Attempts {
     static final List<Duration> WAITS = List.of(Duration.ofSeconds(30), Duration.ofMinutes(5), Duration.ofHours(1),
             Duration.ofHours(6), Duration.ofHours(20));
 
+    /** The same for a message that is of no use much later. */
+    static final List<Duration> SOON = WAITS.subList(0, 2);
+
     private Attempts() {
     }
 
-    /** Tries until {@code once} says that there is no more to do, at most once more than there are waits. */
-    static void make(BooleanSupplier once, List<Duration> waits) {
+    /**
+     * Tries until {@code once} says that there is no more to do, or {@code wanted} that it is not to be sent any more,
+     * at most once more than there are waits.
+     */
+    static void make(BooleanSupplier once, BooleanSupplier wanted, List<Duration> waits) {
         try {
             for (Duration wait : waits) {
-                if (once.getAsBoolean()) {
+                if (!wanted.getAsBoolean() || once.getAsBoolean()) {
                     return;
                 }
                 Thread.sleep(wait);
             }
-            once.getAsBoolean();
+            if (wanted.getAsBoolean()) {
+                once.getAsBoolean();
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

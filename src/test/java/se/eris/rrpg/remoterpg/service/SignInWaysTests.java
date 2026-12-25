@@ -606,6 +606,25 @@ class SignInWaysTests {
             assertThat(users.record(first, null).userId()).as("signing in as before").isEqualTo(user);
         }
 
+        /** Deleting the account and signing up again does not start the count anew. */
+        @Test
+        void theSameOneIsAddedOnlySoOftenInADay_toWhicheverUsers() {
+            Account first = google(unique("again"));
+            Account added = telegram();
+            for (int n = 0; n < Users.MOST_ADDED_A_DAY; n++) {
+                UUID user = userWith(first, added);
+                new TransactionTemplate(transactions).executeWithoutResult(_ -> assertThat(
+                        users.delete(user, new Users.DeletionStarted(true, null, 0, List.of()))).isTrue());
+            }
+            UUID user = userWith(first);
+            published.clear();
+
+            assertThatThrownBy(() -> users.signedIn(added, user)).isInstanceOf(Users.TooManyAdded.class);
+
+            assertThat(changes()).isEmpty();
+            assertThat(users.userOf(added)).isEmpty();
+        }
+
         @Test
         void aBlockTellsOfNone() {
             UUID user = userWith(telegram(), telegram());

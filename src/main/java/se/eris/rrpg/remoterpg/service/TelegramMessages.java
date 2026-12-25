@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 
 /**
  * Sends messages from the sign-in bot ({@code rrpg.auth.telegram.bot-token}, see TelegramLogin) through Telegram's Bot
@@ -35,15 +36,18 @@ public class TelegramMessages {
     private final String botToken;
     private final RestClient client;
     private final List<Duration> waits;
+    private final List<Duration> soon;
 
     @Autowired
     public TelegramMessages(@Value("${rrpg.auth.telegram.bot-token:}") String botToken,
                             @Value("${rrpg.auth.telegram.api-url:https://api.telegram.org}") String apiUrl) {
-        this(botToken, apiUrl, Attempts.WAITS);
+        this(botToken, apiUrl, Attempts.WAITS, Attempts.SOON);
     }
 
-    TelegramMessages(String botToken, String apiUrl, List<Duration> waits) {
+    /** With the waits between the attempts: {@code waits} for a message that may come late, {@code soon} for others. */
+    TelegramMessages(String botToken, String apiUrl, List<Duration> waits, List<Duration> soon) {
         this.waits = waits;
+        this.soon = soon;
         this.botToken = botToken == null ? "" : botToken.trim();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
@@ -58,13 +62,25 @@ public class TelegramMessages {
 
     /**
      * Sends the text to the chat, in the background; done at once when no bot is configured. The future completes
-     * normally whether or not Telegram took the message.
+     * normally whether or not Telegram took the message. One it cannot take now is tried again for a few minutes.
      */
     public CompletableFuture<Void> send(String chatId, String text) {
+        return send(chatId, text, () -> true, soon);
+    }
+
+    /**
+     * As {@link #send(String, String)}, but tried again for a day, as long as {@code wanted} (asked before each
+     * attempt, on another thread) says that it is still to be sent.
+     */
+    public CompletableFuture<Void> send(String chatId, String text, BooleanSupplier wanted) {
+        return send(chatId, text, wanted, waits);
+    }
+
+    private CompletableFuture<Void> send(String chatId, String text, BooleanSupplier wanted, List<Duration> between) {
         if (!enabled()) {
             return CompletableFuture.completedFuture(null);
         }
-        return CompletableFuture.runAsync(() -> Attempts.make(() -> post(chatId, text), waits),
+        return CompletableFuture.runAsync(() -> Attempts.make(() -> post(chatId, text), wanted, between),
                 command -> Thread.ofVirtual()
                 .name("telegram-message")
                 .start(command));

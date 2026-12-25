@@ -85,16 +85,28 @@ class TelegramMessagesTests {
         status = refusal;
         List<Duration> waits = List.of(Duration.ofMillis(1), Duration.ofMillis(1));
 
-        new TelegramMessages("123:secret", apiUrl(), waits).send("4711", "Hello").get(10, TimeUnit.SECONDS);
+        new TelegramMessages("123:secret", apiUrl(), waits, List.of()).send("4711", "Hello", () -> true)
+                .get(10, TimeUnit.SECONDS);
 
         assertThat(requests).hasSize(3);
+    }
+
+    @Test
+    void oneNoLongerWantedIsNotSentAgain() throws Exception {
+        status = 500;
+        List<Duration> waits = List.of(Duration.ofMillis(1), Duration.ofMillis(1));
+
+        new TelegramMessages("123:secret", apiUrl(), waits, List.of())
+                .send("4711", "Hello", () -> requests.size() < 2).get(10, TimeUnit.SECONDS);
+
+        assertThat(requests).hasSize(2);
     }
 
     @Test
     void anUnreachableTelegramIsLoggedNotThrown() throws Exception {
         String gone = apiUrl();
         telegram.stop(0);
-        TelegramMessages messages = new TelegramMessages("123:secret", gone, List.of(Duration.ofMillis(1)));
+        TelegramMessages messages = new TelegramMessages("123:secret", gone, List.of(), List.of(Duration.ofMillis(1)));
 
         messages.send("4711", "Hello").get(30, TimeUnit.SECONDS);
 

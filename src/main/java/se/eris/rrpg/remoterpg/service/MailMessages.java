@@ -26,6 +26,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 
 /**
  * Sends emails through the mail server of the configuration ({@code rrpg.mail}, see README), always over an encrypted
@@ -83,6 +84,8 @@ public class MailMessages {
                     "true");
             settings.setProperty("mail.smtp.ssl.checkserveridentity", "true");
         }
+        // One the server took is sent, whatever it says to the goodbye after it: or it would be sent again
+        settings.setProperty("mail.smtp.quitwait", "false");
         for (String wait : new String[]{"connectiontimeout", "timeout", "writetimeout"}) {
             settings.setProperty("mail.smtp." + wait, String.valueOf(TIMEOUT.toMillis()));
         }
@@ -109,13 +112,14 @@ public class MailMessages {
 
     /**
      * Sends the text to the address, in the background; done at once when no mail server is configured. The future
-     * completes normally whether or not the mail server took the email.
+     * completes normally whether or not the mail server took the email. One it does not take is tried again for a day,
+     * as long as {@code wanted} (asked before each attempt, on another thread) says that it is still to be sent.
      */
-    public @NonNull CompletableFuture<Void> send(String to, String subject, String text) {
+    public @NonNull CompletableFuture<Void> send(String to, String subject, String text, BooleanSupplier wanted) {
         if (!enabled()) {
             return CompletableFuture.completedFuture(null);
         }
-        return CompletableFuture.runAsync(() -> Attempts.make(() -> mail(to, subject, text), waits),
+        return CompletableFuture.runAsync(() -> Attempts.make(() -> mail(to, subject, text), wanted, waits),
                 command -> Thread.ofVirtual()
                 .name("mail-message")
                 .start(command));
@@ -146,10 +150,13 @@ public class MailMessages {
         }
     }
 
-    /** The address, when it is one and nothing more: neither a group of them nor one with a name. */
+    /**
+     * The address, when it is one and nothing more: neither a group of them nor one with a name. Nor one with a letter
+     * outside ASCII, of which the mail library sends a part only, which makes it somebody else's address.
+     */
     private static InternetAddress single(String to) throws AddressException {
         InternetAddress address = new InternetAddress(to, true);
-        if (address.isGroup() || !to.equals(address.getAddress())) {
+        if (address.isGroup() || !to.equals(address.getAddress()) || !to.chars().allMatch(c -> c > ' ' && c < 127)) {
             throw new AddressException("Not one address");
         }
         return address;

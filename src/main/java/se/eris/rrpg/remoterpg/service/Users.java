@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -164,8 +165,9 @@ public class Users {
     private static final int MOST_NAMES_ASKED = 1024;
 
     /**
-     * How many ways to sign in are added to a user in a day, those removed since counted: each is told of in messages
-     * ({@link SignInNotices}), of which nobody may have the server send as many as they like.
+     * How many ways to sign in are added to a user in a day, those removed since counted, and how often the same one
+     * is, to whichever users: each time is told of in messages ({@link SignInNotices}), of which nobody may have the
+     * server send as many as they like, not by deleting their account and signing up again either.
      */
     static final int MOST_ADDED_A_DAY = 5;
 
@@ -218,7 +220,7 @@ public class Users {
      * and is an account of its own).
      *
      * @throws TooManyAdded when it would add a way to sign in to a user who was given {@link #MOST_ADDED_A_DAY} in the
-     *                      last day
+     *                      last day, or one that was added as often
      */
     public @NonNull Recorded recordAsked(Account account, @Nullable AskedFor asked) {
         UUID signedInUserId = asked == null ? null : asked.userId();
@@ -265,10 +267,13 @@ public class Users {
         List<UserIdentity> before = identities.findByUserIdIn(List.of(way.getUserId())).stream()
                 .sorted(OLDEST_FIRST).toList();
         if (!before.isEmpty()) {
-            if (added.exhausted(way.getUserId())) {
+            UUID account = UUID.nameUUIDFromBytes(
+                    (way.getProvider() + " " + way.getSubject()).getBytes(StandardCharsets.UTF_8));
+            if (added.exhausted(way.getUserId()) || added.exhausted(account)) {
                 throw new TooManyAdded();
             }
             added.miss(way.getUserId());
+            added.miss(account);
             events.publishEvent(SignInWayChanged.added(way, before));
         }
         return way;

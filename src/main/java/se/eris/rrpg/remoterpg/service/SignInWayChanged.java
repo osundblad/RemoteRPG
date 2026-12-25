@@ -19,7 +19,7 @@ import java.util.stream.Stream;
  * @param now            the providers of those the user has since, the oldest first, as often as they have each
  * @param addedByItsEmail whether signing in with the one removed adds it again, as another has its verified email
  * @param told           where the user reads of it: with the ways they had before, the one removed left out
- * @param own            where whoever has the one removed reads of it, when that is nowhere the user does
+ * @param own            where whoever has the one added or removed reads, when that is nowhere the user does
  */
 public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, boolean sameProvider,
                                List<SignInProvider> now, boolean addedByItsEmail, List<Contact> told,
@@ -56,17 +56,22 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
 
     /** One was added; {@code before} are those the user had, the oldest first. */
     static @NonNull SignInWayChanged added(UserIdentity way, List<UserIdentity> before) {
+        List<Contact> told = contacts(before);
         return new SignInWayChanged(way.getUserId(), Kind.ADDED, way.getProvider(), hasSame(way, before),
-                providers(Stream.concat(before.stream(), Stream.of(way))), false, contacts(before), List.of());
+                providers(Stream.concat(before.stream(), Stream.of(way))), false, told, own(way, told));
     }
 
     /** One was removed; {@code left} are the others, the oldest first. */
     static @NonNull SignInWayChanged removed(UserIdentity way, List<UserIdentity> left, boolean byAdmin,
                                              boolean addedByItsEmail) {
         List<Contact> told = contacts(left);
-        List<Contact> own = Contact.of(way).filter(contact -> told.stream().noneMatch(contact::same)).toList();
         return new SignInWayChanged(way.getUserId(), byAdmin ? Kind.REMOVED_BY_ADMIN : Kind.REMOVED,
-                way.getProvider(), hasSame(way, left), providers(left.stream()), addedByItsEmail, told, own);
+                way.getProvider(), hasSame(way, left), providers(left.stream()), addedByItsEmail, told,
+                own(way, told));
+    }
+
+    private static List<Contact> own(UserIdentity way, List<Contact> told) {
+        return Contact.of(way).filter(contact -> told.stream().noneMatch(contact::same)).toList();
     }
 
     private static boolean hasSame(UserIdentity way, Collection<UserIdentity> others) {

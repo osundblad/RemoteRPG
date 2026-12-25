@@ -53,9 +53,11 @@ All five phases below are built.
   The message names the provider, never the name or email of the one added, and links to the list (`#/ways`). Where
   the one removed is read, only a neutral line comes, as it may be a stranger's, and nothing of what changes later.
   Changes soon after each other are told together; those waiting when the server restarts are forgotten, and a message
-  that cannot be sent is tried again for a day. At most five ways are added to a user in a day, so that nobody has the
-  server send messages without end. A block, which removes all but the first, is not told of. The home page tells of
-  one added in the last 30 days too, on every browser of the user's (also one signed in with it) until "It was me" is
+  that cannot be sent is tried again for a day, unless the user's account is deleted meanwhile. Each says when it was
+  so. At most five ways are added to a user in a day, and the same one (one account at Google, Discord or Telegram)
+  five times to whichever users, so that nobody has the server send messages without end, not by deleting their
+  account over and over either. A block, which removes all but the first, is not told of. The home page tells of one
+  added in the last 30 days too, on every browser of the user's (also one signed in with it) until "It was me" is
   pressed there; somebody at that browser can press it.
 
   A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way

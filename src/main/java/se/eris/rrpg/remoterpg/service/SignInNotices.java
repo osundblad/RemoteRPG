@@ -1,6 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,14 +13,19 @@ import se.eris.rrpg.remoterpg.service.SignInWayChanged.Contact;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -33,7 +38,8 @@ import java.util.stream.Stream;
  * The first change is told at once. Those within {@link #GAP} of it wait and are told together, and from the
  * {@link #OFTEN}th message of a day on those within {@link #LONG_GAP}. So nobody is sent many, and none is left out of
  * the messages, however many somebody makes to hide one: only so many are added in a day
- * ({@link Users#MOST_ADDED_A_DAY}), and so removed again. A restart forgets those waiting.
+ * ({@link Users#MOST_ADDED_A_DAY}), and so removed again. Each says when it was so, as one that could not be sent is tried again later. A restart forgets
+ * those waiting.
  */
 @Component
 public class SignInNotices {
@@ -43,6 +49,11 @@ public class SignInNotices {
     static final int OFTEN = 5;
     private static final Duration DAY = Duration.ofDays(1);
 
+    /** How long what is known of a user is kept: past the last attempt to send a message. */
+    private static final Duration KEPT = Duration.ofDays(2);
+    private static final DateTimeFormatter TIME =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT).withZone(ZoneOffset.UTC);
+
     static final String SUBJECT = "A change to how you sign in to RemoteRPG";
     private static final String NOTHING_TO_DO = " If this was you, there is nothing to do.";
     private static final String ASK = "tell an admin or your Game Master.";
@@ -51,6 +62,9 @@ public class SignInNotices {
     private static final class Told {
         private final Deque<Instant> at = new ArrayDeque<>();
         private final List<SignInWayChanged> waiting = new ArrayList<>();
+        private Instant last = Instant.MIN;
+        /** Whether their account was deleted: read as a message is tried again, on another thread. */
+        private volatile boolean deleted;
 
         private boolean isDue(Instant now) {
             while (!at.isEmpty() && !at.getFirst().isAfter(now.minus(DAY))) {
@@ -60,19 +74,24 @@ public class SignInNotices {
                     || !now.isBefore(at.getLast().plus(at.size() < OFTEN ? GAP : LONG_GAP)));
         }
 
-        private List<SignInWayChanged> take(Instant now) {
-            List<SignInWayChanged> taken = List.copyOf(waiting);
+        private Batch take(Instant now) {
+            Batch taken = new Batch(this, List.copyOf(waiting), now);
             waiting.clear();
             at.addLast(now);
+            last = now;
             return taken;
         }
+    }
+
+    /** The changes a user is told of together, and when. */
+    private record Batch(Told user, List<SignInWayChanged> changes, Instant at) {
     }
 
     private final TelegramMessages telegram;
     private final MailMessages mail;
     private final String publicUrl;
     private final Clock clock;
-    /** By user; one told of nothing in the last day is not kept. */
+    /** By user; one told of nothing for {@link #KEPT} is not kept. */
     private final Map<UUID, Told> users = new HashMap<>();
 
     @Autowired
@@ -92,15 +111,18 @@ public class SignInNotices {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void changed(SignInWayChanged change) {
         if (telegram.enabled() || mail.enabled()) {
-            tell(offer(change));
+            offer(change).ifPresent(this::tell);
         }
     }
 
-    /** A user whose account was deleted is told of nothing more. */
+    /** A user whose account was deleted is told of nothing more, not by a message tried again either. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void accountDeleted(Users.AccountDeleted deleted) {
         synchronized (users) {
-            users.remove(deleted.userId());
+            Told told = users.remove(deleted.userId());
+            if (told != null) {
+                told.deleted = true;
+            }
         }
     }
 
@@ -110,58 +132,63 @@ public class SignInNotices {
         due().forEach(this::tell);
     }
 
-    private List<SignInWayChanged> offer(SignInWayChanged change) {
+    private Optional<Batch> offer(SignInWayChanged change) {
         Instant now = clock.instant();
         synchronized (users) {
             Told told = users.computeIfAbsent(change.userId(), _ -> new Told());
             told.waiting.add(change);
-            return told.isDue(now) ? told.take(now) : List.of();
+            return told.isDue(now) ? Optional.of(told.take(now)) : Optional.empty();
         }
     }
 
-    private List<List<SignInWayChanged>> due() {
+    private List<Batch> due() {
         Instant now = clock.instant();
         synchronized (users) {
-            List<List<SignInWayChanged>> due = users.values().stream()
+            List<Batch> due = users.values().stream()
                     .filter(told -> told.isDue(now)).map(told -> told.take(now)).toList();
-            users.values().removeIf(told -> told.waiting.isEmpty() && told.at.isEmpty());
+            users.values().removeIf(told -> told.waiting.isEmpty() && told.last.isBefore(now.minus(KEPT)));
             return due;
         }
     }
 
     /** Sends each of the places concerned one message, of the changes to be told there. */
-    private void tell(List<SignInWayChanged> changes) {
+    private void tell(Batch batch) {
         List<Contact> contacts = new ArrayList<>();
-        changes.stream().flatMap(change -> Stream.concat(change.told().stream(), change.own().stream()))
+        BooleanSupplier wanted = () -> !batch.user().deleted;
+        batch.changes().stream().flatMap(change -> Stream.concat(change.told().stream(), change.own().stream()))
                 .filter(contact -> contacts.stream().noneMatch(contact::same))
                 .forEach(contacts::add);
         for (Contact contact : contacts) {
-            String text = text(contact, changes);
+            String told = text(contact, batch.changes());
+            if (told == null) {
+                continue;
+            }
+            String text = told + "\n\nAs of " + TIME.format(batch.at()) + " UTC.";
             if (contact.telegram()) {
-                telegram.send(contact.address(), text);
+                telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text);
+                mail.send(contact.address(), SUBJECT, text, wanted);
             }
         }
     }
 
     /**
      * What is told at one place. Where a way that was removed is read, only what came before that, and that it was: it
-     * may be somebody else's, whom the rest does not concern.
+     * may be somebody else's, whom the rest does not concern. Null when there is nothing to tell there: one that was
+     * added is not told so itself.
      */
-    private @NonNull String text(Contact contact, List<SignInWayChanged> changes) {
+    private @Nullable String text(Contact contact, List<SignInWayChanged> changes) {
         List<SignInWayChanged> theirs = new ArrayList<>();
         boolean gone = false;
         for (SignInWayChanged change : changes) {
             if (change.own().stream().anyMatch(contact::same)) {
-                gone = true;
+                gone = change.kind() != SignInWayChanged.Kind.ADDED;
             } else if (change.told().stream().anyMatch(contact::same)) {
-                gone = false; // added again since
                 theirs.add(change);
             }
         }
         if (theirs.isEmpty()) {
-            return ownText(contact);
+            return gone ? ownText(contact) : null;
         }
         String text = theirs.size() == 1 ? text(theirs.getFirst()) : text(theirs);
         return gone ? text + "\n\nSince then: " + ownText(contact) : text;

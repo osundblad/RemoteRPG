@@ -98,7 +98,7 @@ The service keeps as little about you as it can, only to run it, and never sells
   (Telegram gives no email), your display name, whether you are approved or an admin, and when you signed up and last
   signed in. New accounts are shown to the admins by name, also as a Telegram message, so that they can approve them.
   You are written to when a way to sign in is added to your account or removed, on Telegram or by email (sent through
-  a mail service, which sees the address), and about nothing else.
+  a mail service, which sees the address), and about nothing else, unless you are an admin.
 - **As a guest:** the name you type, and a hash of your rejoin key (the key itself is never stored).
 - **What you put in your games**, as in section 3, with who did it where that matters (whose token it is, who
   rolled).
