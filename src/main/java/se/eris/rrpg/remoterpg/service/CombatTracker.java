@@ -1564,6 +1564,7 @@ public class CombatTracker {
                     roundBefore, tokensBefore, JsonColumn.COMBAT.write(combat), map.getTurn(), snaps());
             boolean anew = fresh || over;
             boolean starts = fresh;
+            boolean byPlayer = actor != null && !actor.isGm();
             UUID sessionId = map.getSessionId();
             Instant now = Instant.now();
             state.afterCommit(() -> {
@@ -1574,7 +1575,7 @@ public class CombatTracker {
                     fightLog.start(sessionId, mapId, now);
                 }
                 if (!lines.isEmpty()) {
-                    fightLog.add(sessionId, mapId, lines);
+                    fightLog.add(sessionId, mapId, lines, byPlayer);
                 }
                 if (over) {
                     fightLog.end(sessionId, mapId, now);

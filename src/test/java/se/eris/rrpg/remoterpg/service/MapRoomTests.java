@@ -15,7 +15,6 @@ import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
-import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -102,7 +101,7 @@ class MapRoomTests {
 
         private final GameSessionRepository sessions = mock(GameSessionRepository.class);
         private final BoardAccess access = new BoardAccess(mock(ParticipantRepository.class), sessions,
-                mock(GameMapRepository.class), mock(StoredImageRepository.class));
+                mock(GameMapRepository.class), mock(KnownPictures.class));
         private final GameSession session = new GameSession("Campaign", "JOIN");
         private final ParticipantPrincipal actor = new ParticipantPrincipal(player, session.getId(), Role.PLAYER);
 

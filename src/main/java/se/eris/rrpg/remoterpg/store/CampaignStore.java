@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.store;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -11,11 +13,13 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
@@ -48,20 +52,48 @@ public class CampaignStore {
      * fog is known by its map's (see {@link Kinds#idKind}).
      */
     private final Map<Kind<?>, ConcurrentMap<UUID, UUID>> index = new HashMap<>();
+    /** The ids of all campaigns' things, in memory or not: says without the database that an id is nobody's. */
+    private final KnownIds ids;
+    /** The set of {@link #ids} for the characters (tokens' and sheets' character ids). */
+    private static final String CHARACTERS = "character";
+    private final Map<Kind<?>, KnownIds.IdSet> idSets = new HashMap<>();
+    private final KnownIds.IdSet characterIds = new KnownIds.IdSet(CHARACTERS, "select (select count(*) from token)"
+            + " + (select count(*) from character_sheet)", "select character_id from token union all"
+            + " select character_id from character_sheet", this::charactersInMemory);
     /** How many times a campaign was read from the database, for tests. */
     private final AtomicLong loads = new AtomicLong();
 
     @Autowired
     public CampaignStore(CampaignLoader loader, JdbcTemplate jdbc) {
-        this(loader, jdbc, System::currentTimeMillis);
+        this(loader, jdbc, System::currentTimeMillis, KnownIds.aThread());
     }
 
-    CampaignStore(CampaignLoader loader, JdbcTemplate jdbc, LongSupplier clock) {
+    /** With the ids read by {@code background}. */
+    CampaignStore(CampaignLoader loader, JdbcTemplate jdbc, LongSupplier clock, Executor background) {
         this.loader = loader;
         this.jdbc = jdbc;
+        this.ids = new KnownIds(jdbc, background);
         this.clock = clock;
         Kinds.ALL.stream().filter(kind -> Kinds.idKind(kind) == kind)
-                .forEach(kind -> index.put(kind, new ConcurrentHashMap<>()));
+                .forEach(kind -> {
+                    ConcurrentMap<UUID, UUID> inMemory = new ConcurrentHashMap<>();
+                    index.put(kind, inMemory);
+                    String table = kind.table().name();
+                    idSets.put(kind, new KnownIds.IdSet(kind.name(), "select count(*) from " + table, "select "
+                            + kind.table().keys().getFirst() + " from " + table, inMemory::keySet));
+                });
+    }
+
+    /** Has the ids of all things read in the background, so that play need not wait for it. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void readIds() {
+        idSets.values().forEach(ids::fill);
+        ids.fill(characterIds);
+    }
+
+    /** Whether {@link #readIds} is done, for tests. */
+    boolean knowsIds() {
+        return ids.isFilled(CHARACTERS) && idSets.values().stream().allMatch(set -> ids.isFilled(set.name()));
     }
 
     /**
@@ -128,6 +160,8 @@ public class CampaignStore {
     /**
      * The campaign a thing belongs to: from memory for the campaigns there, else from the database (where a campaign
      * not in memory has everything written); null when there is no such thing. For the fog, {@code id} is its map's.
+     * The database is asked only about an id that may be somebody's ({@link KnownIds}): not about one a client made
+     * for a new thing, nor about a thing deleted lately.
      */
     public @Nullable UUID campaignOf(Kind<?> kind, @Nullable UUID id) {
         if (id == null) {
@@ -138,10 +172,31 @@ public class CampaignStore {
         if (known != null) {
             return known;
         }
-        String column = owner.campaignColumn();
-        List<UUID> found = jdbc.queryForList("select " + column + " from " + owner.table().name() + " where "
-                + owner.table().keys().getFirst() + " = ?", UUID.class, id);
+        String table = owner.table().name();
+        String key = owner.table().keys().getFirst();
+        ConcurrentMap<UUID, UUID> inMemory = index.get(owner);
+        if (!ids.mayExist(idSets.get(owner), id)) {
+            return null;
+        }
+        // Once more: a thing made since it was looked for is in memory by now.
+        known = inMemory.get(id);
+        if (known != null) {
+            return known;
+        }
+        List<UUID> found = jdbc.queryForList("select " + owner.campaignColumn() + " from " + table + " where "
+                + key + " = ?", UUID.class, id);
         return found.isEmpty() ? null : found.getFirst();
+    }
+
+    /**
+     * Whether a campaign in memory has the thing as last committed; for a kind known by an id of its own. What a
+     * commit changed is found as soon as it is over.
+     */
+    boolean hasCommitted(Kind<?> kind, UUID id) {
+        UUID campaignId = index.get(Kinds.idKind(kind)).get(id);
+        Entry entry = campaignId == null ? null : campaigns.get(campaignId);
+        CampaignRows rows = entry == null ? null : entry.rows;
+        return rows != null && rows.get(kind, id) != null;
     }
 
     /**
@@ -161,6 +216,9 @@ public class CampaignStore {
             if (rows != null && rows.hasCharacter(characterId)) {
                 return rows.campaignId();
             }
+        }
+        if (!ids.mayExist(characterIds, characterId)) {
+            return null;
         }
         List<UUID> found = jdbc.queryForList("select session_id from token where character_id = ? union "
                 + "select session_id from character_sheet where character_id = ? limit 1", UUID.class, characterId,
@@ -190,11 +248,36 @@ public class CampaignStore {
                 continue;
             }
             if (change.now() == null) {
-                kindIndex.remove(change.id(), campaignId);
+                if (kindIndex.remove(change.id(), campaignId)) { // else another campaign has made a thing with it
+                    ids.removed(change.kind().name(), change.id(), () -> kindIndex.containsKey(change.id()));
+                }
             } else {
                 kindIndex.put(change.id(), campaignId);
+                ids.added(change.kind().name(), change.id());
+                character(change.kind(), change.now()).ifPresent(character -> ids.added(CHARACTERS, character));
             }
         }
+    }
+
+    /** The character a token or a sheet is of; none for another kind of thing. */
+    private static Optional<UUID> character(Kind<?> kind, Stored thing) {
+        return switch (thing.row()) {
+            case Rows.TokenRow token when kind == Kinds.TOKEN -> Optional.ofNullable(token.characterId());
+            case Rows.CharacterSheetRow sheet when kind == Kinds.CHARACTER_SHEET -> Optional.of(sheet.characterId());
+            default -> Optional.empty();
+        };
+    }
+
+    /** The characters of the campaigns in memory. */
+    private List<UUID> charactersInMemory() {
+        List<UUID> characters = new ArrayList<>(index.get(Kinds.CHARACTER_SHEET).keySet());
+        for (Entry entry : campaigns.values()) {
+            CampaignRows rows = entry.rows;
+            if (rows != null) {
+                rows.all(Kinds.TOKEN).forEach(token -> character(Kinds.TOKEN, token).ifPresent(characters::add));
+            }
+        }
+        return characters;
     }
 
     /**

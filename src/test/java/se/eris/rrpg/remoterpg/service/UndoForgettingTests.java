@@ -38,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -102,7 +103,8 @@ class UndoForgettingTests {
                 mock(BackgroundDesignRepository.class), sessions, new HandoutRepository(play.state()),
                 mock(HandoutCommands.class), new CampaignCreatureRepository(play.state()));
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
-                play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class));
+                play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class),
+                new KnownPictures(images));
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
                 imageService, stash, room(), mock(FogService.class));
 
@@ -120,13 +122,7 @@ class UndoForgettingTests {
         play.campaign(campaign, session, map);
         UUID undoId = UUID.randomUUID();
         stash.keep(undoId, gm, campaign, map.getId(), kept -> kept.notes.add(note));
-        UndoService undo = new UndoService(mock(BoardAccess.class), new TokenRepository(play.state()),
-                new StrokeRepository(play.state()), new WallRepository(play.state()), new NoteRepository(play.state()),
-                new MapObjectRepository(play.state()), new MapFloorRepository(play.state()), mock(FogService.class),
-                mock(CharacterSheets.class), new CampaignStateRepository(play.state()),
-                new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room(),
-                mock(HandoutCommands.class), mock(ClockCommands.class),
-                mock(StairsCommands.class), mock(StairsTags.class));
+        UndoService undo = undoService();
 
         play.inTransaction(() -> {
             assertThat(undo.restore(gm, campaign, new RestoreCommand(undoId))).hasSize(1);
@@ -135,5 +131,35 @@ class UndoForgettingTests {
 
         assertThat(turnHeld).containsExactly(true);
         assertThat(new NoteRepository(play.state()).existsById(note.getId())).isTrue();
+    }
+
+    /** It would never be forgotten for its age or its size otherwise. */
+    @Test
+    void anUndoThatFailsLeavesWhatIsKeptToBeForgottenAsBefore() {
+        Note note = new Note(UUID.randomUUID(), campaign, map.getId(), "Trap", 70, 70);
+        play.campaign(campaign, session, map);
+        UUID undoId = UUID.randomUUID();
+        stash.keep(undoId, gm, campaign, map.getId(), kept -> kept.notes.add(note));
+        UndoStash.Deleted kept = stash.peek(undoId, campaign, gm.participantId());
+        UndoService undo = undoService();
+
+        assertThatThrownBy(() -> play.inTransaction(() -> {
+            undo.restore(gm, campaign, new RestoreCommand(undoId));
+            assertThat(kept.takenUp).isEqualTo(1);
+            throw new IllegalStateException("The database refused it");
+        })).hasMessageContaining("refused");
+
+        assertThat(kept.takenUp).isZero();
+        assertThat(stash.peek(undoId, campaign, gm.participantId())).isSameAs(kept);
+    }
+
+    private UndoService undoService() {
+        return new UndoService(mock(BoardAccess.class), new TokenRepository(play.state()),
+                new StrokeRepository(play.state()), new WallRepository(play.state()), new NoteRepository(play.state()),
+                new MapObjectRepository(play.state()), new MapFloorRepository(play.state()), mock(FogService.class),
+                mock(CharacterSheets.class), new CampaignStateRepository(play.state()),
+                new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room(),
+                mock(HandoutCommands.class), mock(ClockCommands.class),
+                mock(StairsCommands.class), mock(StairsTags.class));
     }
 }

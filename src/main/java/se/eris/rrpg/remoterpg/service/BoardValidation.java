@@ -28,10 +28,11 @@ public final class BoardValidation {
     /**
      * Refuses the id a client made for a new thing (so that it can remove the thing again to undo making it) when a
      * thing of the kind has it already, on any map of any campaign: saving with it would overwrite that thing and move
-     * it here. No id passes; it is the server's to give.
+     * it here. The id of a thing that was deleted is taken for as long as an undo may bring it back. No id passes; it
+     * is the server's to give.
      */
-    static void requireNewId(PlayRepository<?> things, @Nullable UUID id, String taken) {
-        if (id != null && things.existsById(id)) {
+    static void requireNewId(PlayRepository<?> things, UndoStash undo, @Nullable UUID id, String taken) {
+        if (id != null && (things.existsById(id) || !undo.isFree(things.kind(), id, () -> things.isCommitted(id)))) {
             throw Errors.badRequest(taken);
         }
     }

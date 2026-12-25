@@ -92,11 +92,19 @@ public class FightLogRepository {
                 + " where session_id = ? and map_id = ? and ended_at is null", time(at), sessionId, mapId);
     }
 
+    /**
+     * The fight going on on a map in the database; not {@code sure} when what waits to be written, maybe its start or
+     * its end, could not be sent before.
+     */
+    public record GoingOn(Optional<UUID> fight, boolean sure) {
+    }
+
     /** The fight going on on the campaign's map, as far as the log knows. */
-    public Optional<UUID> going(UUID sessionId, UUID mapId) {
-        state.sendLogs(sessionId);
-        return jdbc.queryForList("select id from fight where map_id = ? and ended_at is null and deleted_at is null"
-                + " order by started_at desc limit 1", UUID.class, mapId).stream().findFirst();
+    public GoingOn going(UUID sessionId, UUID mapId) {
+        boolean sure = state.sendLogs(sessionId);
+        List<UUID> found = jdbc.queryForList("select id from fight where map_id = ? and ended_at is null"
+                + " and deleted_at is null order by started_at desc limit 1", UUID.class, mapId);
+        return new GoingOn(found.stream().findFirst(), sure);
     }
 
     /** Adds lines to the log of the campaign's fight. */

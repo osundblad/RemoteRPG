@@ -80,6 +80,7 @@ public class SessionService {
     private final ShownDrags shownDrags;
     private final PlayState state;
     private final DiscordChannels discordChannels;
+    private final KnownPictures pictures;
     private final CalendarFeedRepository calendarFeeds;
     private final AppUserRepository users;
     private final Users accounts;
@@ -94,7 +95,8 @@ public class SessionService {
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
                           CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
                           ShownDrags shownDrags, Users accounts, DiscordChannels discordChannels,
-                          CombatTracker combats) {
+                          CombatTracker combats, KnownPictures pictures) {
+        this.pictures = pictures;
         this.combats = combats;
         this.accounts = accounts;
         this.discordChannels = discordChannels;
@@ -252,6 +254,7 @@ public class SessionService {
             combats.forgetMaps(mapIds);
             shownDrags.forget(mapIds);
             discordChannels.forget(sessionId);
+            pictures.deleted(sessionId);
         });
         return inIt;
     }

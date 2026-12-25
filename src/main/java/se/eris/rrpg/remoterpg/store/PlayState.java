@@ -126,6 +126,14 @@ public class PlayState {
     }
 
     /**
+     * Whether a campaign in memory has the thing as last committed, at this moment: the transaction under way sees
+     * another campaign as it was when it first looked.
+     */
+    public boolean hasCommitted(Kind<?> kind, UUID id) {
+        return store.hasCommitted(kind, id);
+    }
+
+    /**
      * The campaign of a thing (for the fog, {@code id} is its map's); null when there is no such thing. The things the
      * transaction under way made are known too.
      */
@@ -257,6 +265,20 @@ public class PlayState {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                work.run();
+            }
+        });
+    }
+
+    /** Runs {@code work} once the transaction under way is over, whether it committed or not (at once without one). */
+    public void afterCompletion(Runnable work) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            work.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
                 work.run();
             }
         });

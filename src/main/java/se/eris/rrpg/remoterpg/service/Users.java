@@ -34,8 +34,9 @@ import java.util.stream.Collectors;
 
 /**
  * The people who sign in (with Google, Discord or Telegram), and what each may do on the server (see
- * AccessControl.md). The role is worked out afresh on every request from the database and the configuration, so
- * approving, blocking or making someone admin takes effect at once.
+ * AccessControl.md). The role is worked out afresh on every request from the users as the database holds them and the
+ * configuration, so approving, blocking or making someone admin takes effect at once. The users are kept read in
+ * memory for that ({@link UserDirectory}) while nothing changes one, and asked of the database while something does.
  */
 @Service
 @Transactional
@@ -115,9 +116,12 @@ public class Users {
     private final GameSessionRepository campaigns;
     private final RrpgAuthProperties auth;
     private final ApplicationEventPublisher events;
+    /** Where the questions of every request are answered, from memory when it holds what the database does. */
+    private final UserDirectory directory;
 
     public Users(AppUserRepository users, UserIdentityRepository identities, GameSessionRepository campaigns,
-                 RrpgAuthProperties auth, ApplicationEventPublisher events) {
+                 RrpgAuthProperties auth, ApplicationEventPublisher events, UserDirectory directory) {
+        this.directory = directory;
         this.users = users;
         this.identities = identities;
         this.campaigns = campaigns;
@@ -175,7 +179,7 @@ public class Users {
             campaigns.assignOwnerless(user.getId());
         }
         // The user as read above, once: the status the role comes from and the times blocked are of one read
-        return new Recorded(roleOf(account), user.getTimesBlocked());
+        return new Recorded(roleOf(account, directory.stored()), user.getTimesBlocked());
     }
 
     /**
@@ -320,7 +324,7 @@ public class Users {
 
     /** Whether the user with this id (none: a guest) is an admin now. */
     public boolean isAdmin(@Nullable UUID userId) {
-        return userId != null && users.findById(userId).map(this::isAdmin).orElse(false);
+        return userId != null && directory.read(lookup -> lookup.user(userId).map(this::isAdmin).orElse(false));
     }
 
     /** Which of the users with these ids are admins now, read at once (a campaign's members, say). */
@@ -328,10 +332,10 @@ public class Users {
         if (userIds.isEmpty()) {
             return Set.of();
         }
-        return users.findAllById(userIds).stream()
+        return directory.read(lookup -> lookup.users(userIds).stream()
                 .filter(this::isAdmin)
                 .map(AppUser::getId)
-                .collect(Collectors.toSet());
+                .collect(Collectors.toSet()));
     }
 
     /** Whether the user is an approved admin, or a superadmin from the configuration. */
@@ -440,7 +444,8 @@ public class Users {
         if (user.getStatus() != UserStatus.APPROVED) {
             user.setAdmin(false); // an admin who is blocked or unapproved is no admin
         }
-        users.save(user);
+        // Written now, so that nothing kept of the users is used from here on (see UserChanges)
+        users.saveAndFlush(user);
     }
 
     /**
@@ -611,7 +616,11 @@ public class Users {
      * pass for anybody.
      */
     private boolean isSuperadmin(AppUser user) {
-        return isSuperadmin(user, identities.findByUserIdIn(List.of(user.getId())));
+        return isSuperadmin(user, directory.stored());
+    }
+
+    private boolean isSuperadmin(AppUser user, UserDirectory.Lookup lookup) {
+        return isSuperadmin(user, lookup.waysOf(user.getId()));
     }
 
     private boolean isSuperadmin(AppUser user, List<UserIdentity> theirs) {
@@ -625,11 +634,15 @@ public class Users {
      */
     @Transactional(readOnly = true)
     public boolean isBlocked(UUID userId) {
-        return users.findById(userId).map(this::isBlocked).orElse(false);
+        return directory.read(lookup -> lookup.user(userId).map(user -> isBlocked(user, lookup)).orElse(false));
     }
 
     private boolean isBlocked(AppUser user) {
-        return user.getStatus() == UserStatus.BLOCKED && !isSuperadmin(user);
+        return isBlocked(user, directory.stored());
+    }
+
+    private boolean isBlocked(AppUser user, UserDirectory.Lookup lookup) {
+        return user.getStatus() == UserStatus.BLOCKED && !isSuperadmin(user, lookup);
     }
 
     /**
@@ -639,15 +652,16 @@ public class Users {
      */
     @Transactional(readOnly = true)
     public Map<UUID, Integer> timesBlocked(Collection<UUID> userIds) {
-        return userIds.isEmpty() ? Map.of() : users.findAllById(userIds).stream()
+        return userIds.isEmpty() ? Map.of() : directory.read(lookup -> lookup.users(userIds).stream()
                 .collect(Collectors.toMap(AppUser::getId,
-                        user -> isBlocked(user) ? NEVER_COUNTS : user.getTimesBlocked()));
+                        user -> isBlocked(user, lookup) ? NEVER_COUNTS : user.getTimesBlocked())));
     }
 
     /** The name the user is shown by, which has passed the checks of {@link DisplayNames}. */
     @Transactional(readOnly = true)
     public Optional<String> displayNameOf(UUID userId) {
-        return users.findById(userId).map(AppUser::getDisplayName).filter(name -> !name.isBlank());
+        return directory.read(lookup -> lookup.user(userId)).map(AppUser::getDisplayName)
+                .filter(name -> !name.isBlank());
     }
 
     /** The user of the account, unless they have never signed in or are blocked. */
@@ -662,13 +676,15 @@ public class Users {
      */
     @Transactional(readOnly = true)
     public @NonNull SignIn signInOf(Account account) {
-        AppUser user = identities.findByProviderAndSubject(account.provider(), account.subject())
-                .flatMap(identity -> users.findById(identity.getUserId()))
-                .orElse(null);
-        ServerRole role = isSuperadmin(account) ? ServerRole.SUPERADMIN
-                : user == null ? ServerRole.PENDING
-                : roleOf(user);
-        return new SignIn(role == ServerRole.BLOCKED ? null : user, role);
+        return directory.read(lookup -> {
+            AppUser user = lookup.way(account.provider(), account.subject())
+                    .flatMap(identity -> lookup.user(identity.getUserId()))
+                    .orElse(null);
+            ServerRole role = isSuperadmin(account) ? ServerRole.SUPERADMIN
+                    : user == null ? ServerRole.PENDING
+                    : roleOf(user);
+            return new SignIn(role == ServerRole.BLOCKED ? null : user, role);
+        });
     }
 
     /**
@@ -677,11 +693,15 @@ public class Users {
      */
     @Transactional(readOnly = true)
     public ServerRole roleOf(Account account) {
+        return directory.read(lookup -> roleOf(account, lookup));
+    }
+
+    private ServerRole roleOf(Account account, UserDirectory.Lookup lookup) {
         if (isSuperadmin(account)) {
             return ServerRole.SUPERADMIN;
         }
-        return identities.findByProviderAndSubject(account.provider(), account.subject())
-                .flatMap(identity -> users.findById(identity.getUserId()))
+        return lookup.way(account.provider(), account.subject())
+                .flatMap(identity -> lookup.user(identity.getUserId()))
                 .map(this::roleOf)
                 .orElse(ServerRole.PENDING);
     }
