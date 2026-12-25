@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -19,23 +20,23 @@ public class FogState {
 
     private byte[] explored;
 
+    /**
+     * Those of the visible cells that the PCs see without light, with all of the blocking objects in view; null where
+     * that was not worked out.
+     */
+    private byte @Nullable [] dim;
+
     /** Which parts of which walls the PCs have looked at, see {@code SeenWalls}. */
     private byte[] seenWalls;
 
-    /** The PCs' exact fields of vision at the last recalculation, see {@code Sights}. */
-    private byte[] sight;
-
-    /** On a dark map, their fields of vision where it is lit: where they see what is visible. Null or empty otherwise. */
-    private byte[] litSight;
-
     private Instant updatedAt;
 
-    public FogState(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight) {
+    public FogState(UUID mapId, byte[] visible, byte[] explored, byte @Nullable [] dim, byte[] seenWalls) {
         this.mapId = mapId;
         this.visible = visible;
         this.explored = explored;
+        this.dim = dim;
         this.seenWalls = seenWalls;
-        this.sight = sight;
         this.updatedAt = Instant.now();
     }
 }

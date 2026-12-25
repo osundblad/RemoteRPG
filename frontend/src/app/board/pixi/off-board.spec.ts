@@ -43,7 +43,6 @@ describe('leftOff', () => {
       rows: 20,
       visible: bits,
       explored: bits,
-      sight: '',
     };
   }
 

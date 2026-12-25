@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Base64;
@@ -186,6 +187,39 @@ public final class FogGrid {
         int maxRow = (more.length() - 1) / cols;
         return new Box(originX + (minCol - 1.0) * cell, originY + (minRow - 1.0) * cell,
                 originX + (maxCol + 2.0) * cell, originY + (maxRow + 2.0) * cell);
+    }
+
+    /**
+     * Some cells of a grid in a box of their own, {@code cols} by {@code rows} cells of {@code cell} pixels with the top
+     * left corner at ({@code left}, {@code top}): bit {@code row * cols + col} says whether a cell is set.
+     */
+    public record Patch(int left, int top, int cell, int cols, int rows, BitSet bits) {
+
+        /** The bits as a Base64 encoded little-endian array. */
+        public String toBase64() {
+            return Base64.getEncoder().encodeToString(bits.toByteArray());
+        }
+    }
+
+    /** The set cells in the smallest box that holds them, which so tells of no other cell; null when none is set. */
+    public @Nullable Patch patch() {
+        int minCol = cols;
+        int maxCol = -1;
+        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
+            minCol = Math.min(minCol, i % cols);
+            maxCol = Math.max(maxCol, i % cols);
+        }
+        if (maxCol < 0) {
+            return null;
+        }
+        int minRow = bits.nextSetBit(0) / cols;
+        int maxRow = (bits.length() - 1) / cols;
+        int width = maxCol - minCol + 1;
+        BitSet inBox = new BitSet();
+        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
+            inBox.set((i / cols - minRow) * width + i % cols - minCol);
+        }
+        return new Patch(originX + minCol * cell, originY + minRow * cell, cell, width, maxRow - minRow + 1, inBox);
     }
 
     private boolean sameCells(FogGrid other) {

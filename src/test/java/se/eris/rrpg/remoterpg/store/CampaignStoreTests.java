@@ -71,7 +71,7 @@ class CampaignStoreTests {
     /** The fog is known by its map's id, so it needs no index of its own. */
     @Test
     void theFogsCampaignIsItsMaps_andForgettingTheCampaignForgetsTheRest() {
-        FogState fog = new FogState(map.getId(), new byte[0], new byte[0], new byte[0], new byte[0]);
+        FogState fog = new FogState(map.getId(), new byte[0], new byte[0], null, new byte[0]);
         Stored storedFog = Kinds.FOG_STATE.toStored().apply(fog);
         Map<Kind<?>, Map<UUID, Stored>> withFog = new HashMap<>(made);
         withFog.put(Kinds.FOG_STATE, Map.of(map.getId(), storedFog));

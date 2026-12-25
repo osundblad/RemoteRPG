@@ -27,7 +27,7 @@ class FogContextLargeBoardTests {
     }
 
     private static FogContext fog(FogGrid explored, SeenWalls seenWalls) {
-        return new FogContext(true, explored.emptied(), explored, seenWalls, "", null, GridShape.SQUARES);
+        return new FogContext(true, explored.emptied(), explored, null, seenWalls, GridShape.SQUARES);
     }
 
     private static WallDto door(double y) {

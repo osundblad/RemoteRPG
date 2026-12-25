@@ -272,6 +272,16 @@ keeps, and every request of a browser signed in or logged in to a campaign would
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'DELETE FROM spring_session'`.
 Do that while the app is stopped, or restart it right after: it keeps the sessions in use in memory.
 
+An older version also needs the two columns that V132 dropped: as you go back past it, add them again, empty, before the
+older version starts:
+`docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c "ALTER TABLE fog_state ADD COLUMN IF NOT
+EXISTS sight BYTEA NOT NULL DEFAULT ''::bytea, ADD COLUMN IF NOT EXISTS lit_sight BYTEA" -c "UPDATE fog_state SET
+sight = ''::bytea, lit_sight = NULL"` (the second part empties them when they are left from an earlier time). Reload the
+boards that are open.
+When you go on to the newer version again, forget what the older one did not keep up, just before you deploy:
+`docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'UPDATE fog_state SET dim = NULL'`. Leave
+the two columns until the newer version runs, for the older one needs them until it stops; the newer one does not use them.
+
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new
