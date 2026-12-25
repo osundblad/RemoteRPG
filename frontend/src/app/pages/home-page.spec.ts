@@ -220,7 +220,7 @@ describe('HomePage tools for new campaigns', () => {
 });
 
 describe('HomePage links', () => {
-  it('links at the bottom to the help, the guides, the generators, the token maker and the image library, then the about page and the terms', async () => {
+  it('links at the bottom to the help, the guides, the generators, the token maker and the image library, then feedback, the about page and the terms', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
     const groups = [...el.querySelectorAll('footer.tools nav')].map((nav) =>
@@ -237,7 +237,7 @@ describe('HomePage links', () => {
         'Token maker #/tokens',
         'Image library #/library',
       ],
-      ['About #/about', 'Terms & privacy #/terms'],
+      ['Feedback #/feedback', 'About #/about', 'Terms & privacy #/terms'],
     ]);
     // What each is for, as its title.
     expect(el.querySelector('footer.tools a[href="#/objects"]')?.getAttribute('title')).toContain(
@@ -252,6 +252,16 @@ describe('HomePage links', () => {
     expect(help.textContent?.trim()).toBe('Help');
     expect(help.getAttribute('href')).toBe('#/help');
     expect(el.querySelector('app-account-menu')).toBeNull();
+  });
+
+  it('has Feedback first in the upper right corner, in the same tab, as quiet as the tea', async () => {
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+    const first = el.querySelector('nav.corner')!.firstElementChild!;
+    const link = first.querySelector('a')!;
+    expect(link.getAttribute('href')).toBe('#/feedback');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.classList).toContain('quiet-link');
+    expect(first.nextElementSibling?.tagName).toBe('APP-TEA-LINK');
   });
 
   it('has a link for buying the developer a tea before Help, opening their page in a new tab', async () => {

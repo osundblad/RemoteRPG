@@ -579,9 +579,13 @@ describe('BoardHeader page buttons', () => {
 
 describe('BoardHeader menu', () => {
   it.each([
-    [true, true, ['Away for a moment', 'All campaigns', 'Settings', 'About', 'Back to home']],
-    [true, false, ['Away for a moment', 'Settings', 'About', 'Back to home']],
-    [false, false, ['Away for a moment', 'Settings', 'About', 'Back to home']],
+    [
+      true,
+      true,
+      ['Away for a moment', 'All campaigns', 'Settings', 'About', 'Feedback', 'Back to home'],
+    ],
+    [true, false, ['Away for a moment', 'Settings', 'About', 'Feedback', 'Back to home']],
+    [false, false, ['Away for a moment', 'Settings', 'About', 'Feedback', 'Back to home']],
   ])(
     'puts who you are last on the bar, with a menu of what play seldom needs (GM: %s, admin: %s)',
     (isGm, admin, words) => {
@@ -623,6 +627,22 @@ describe('BoardHeader menu', () => {
     fixture.componentInstance.openSettings.subscribe(() => settings++);
     openMenu(fixture, root).item('Settings')!.click();
     expect(settings).toBe(1);
+  });
+
+  it('opens Feedback in the help tab, as a link that closes the menu, so the game stays', () => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue({ opener: window } as Window);
+    try {
+      const { fixture, root } = render(false);
+      const link = openMenu(fixture, root).item('Feedback') as HTMLAnchorElement;
+      expect([link.getAttribute('href'), link.target]).toEqual(['#/feedback', HELP_TAB]);
+      expect(link.title).toContain('wrong, confusing or missing');
+      link.click();
+      fixture.detectChanges();
+      expect(opened).toHaveBeenCalledExactlyOnceWith(link.href, HELP_TAB);
+      expect(root.querySelector('[role=menu]')).toBeNull();
+    } finally {
+      opened.mockRestore();
+    }
   });
 
   it('shows About in a dialog over the board, its links in a new tab, and gives the focus back on Close', () => {
@@ -859,7 +879,7 @@ describe('BoardHeader at the table', () => {
   it('says the viewer is away, and back, from the menu under their name', () => {
     const { fixture, root, actions } = atTable(false);
     expect(root.querySelector<HTMLButtonElement>('button.who')!.title).toBe(
-      'Alice, Player: Away, Settings, About and Back to home',
+      'Alice, Player: Away, Settings, About, Feedback and Back to home',
     );
     openMenu(fixture, root).item('Away for a moment')!.click();
     expect(actions.setAway).toHaveBeenCalledWith(true);

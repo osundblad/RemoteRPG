@@ -1,10 +1,11 @@
 import { booleanAttribute, Component, input, signal } from '@angular/core';
 import { inHelpTab } from '../core/help-tab';
+import { FEEDBACK_TITLE } from '../ui/feedback-link';
 import { Icon } from '../ui/icon';
 import { BACK_LINK_STYLES, defaultBackLink } from '../ui/page-header';
 
 /** One of the pages that tell about RemoteRPG rather than play it, by its route. */
-export type SupportPage = 'help' | 'guide' | 'about' | 'terms';
+export type SupportPage = 'help' | 'guide' | 'feedback' | 'about' | 'terms';
 
 /** The support pages in the order they are linked, each with what it is for (as on the home page's footer). */
 export const SUPPORT_PAGES: readonly { page: SupportPage; label: string; title: string }[] = [
@@ -14,6 +15,7 @@ export const SUPPORT_PAGES: readonly { page: SupportPage; label: string; title: 
     label: 'Step-by-step guides',
     title: 'One topic a page, with pictures, in a suggested order',
   },
+  { page: 'feedback', label: 'Feedback', title: FEEDBACK_TITLE },
   { page: 'about', label: 'About', title: 'Who made it, and the open source it is made with' },
   {
     page: 'terms',
@@ -23,12 +25,13 @@ export const SUPPORT_PAGES: readonly { page: SupportPage; label: string; title: 
 ];
 
 /**
- * The line at the top of the support pages (the help, the step-by-step guides, About, the terms of use): links among
+ * The line at the top of the support pages (the help, the step-by-step guides, feedback, About, the terms of use): links among
  * them, and on the right the way back into the app. In the help tab the board opened, that is Board, which closes the
  * tab so that the browser shows the game again (going to the board here would open a second one); should the browser
  * refuse to close it, a line says where the game is instead. Anywhere else it is the way back of the tool pages: the
  * board for a tab in a campaign (a page of the campaign links to the help in its own tab), the home page otherwise.
- * Marked {@code end}, at the bottom of the page, it is only that way back, for whoever has read to the end. Plain
+ * Marked {@code end}, at the bottom of the page, it is only that way back, for whoever has read to the end, with
+ * what the page puts before it (a guide asks what was unclear). Plain
  * links, as the rest of these pages have, so they need no router to be shown.
  */
 @Component({
@@ -48,6 +51,7 @@ export const SUPPORT_PAGES: readonly { page: SupportPage; label: string; title: 
         }
       </nav>
     }
+    <ng-content />
     @if (!helpTab) {
       <a class="back" [href]="'#' + back().route" [attr.aria-label]="back().ariaLabel">
         <app-icon name="back" [size]="16" /> {{ back().label }}
