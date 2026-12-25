@@ -3,17 +3,21 @@ package se.eris.rrpg.remoterpg.fog;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class VisibilityTests {
 
@@ -286,6 +290,213 @@ class VisibilityTests {
             Visibility.Sight sight = Visibility.sight(500, 500, 400, walls, List.of(cloud));
 
             assertThat(seen(sight)).doesNotContain(0).contains(1);
+        }
+
+        /** A round darkness, of as many corners as a round object has. */
+        private static Visibility.Darkness round(double x, double y, double radius, double depth) {
+            double[] outline = new double[48];
+            for (int corner = 0; corner < 24; corner++) {
+                double angle = 2 * Math.PI * corner / 24;
+                outline[2 * corner] = x + radius * Math.cos(angle);
+                outline[2 * corner + 1] = y + radius * Math.sin(angle);
+            }
+            return new Visibility.Darkness(outline, depth);
+        }
+
+        /** As many as a map may hold, all of which the origin is in, or that lie around it. */
+        private static List<Visibility.Darkness> many(boolean around, double depth) {
+            Random random = new Random(1);
+            return IntStream.range(0, 500).mapToObj(i -> around
+                    ? round(500 + 250 * Math.cos(i), 500 + 250 * Math.sin(i), 20 + random.nextDouble() * 20, depth)
+                    : round(500 + random.nextDouble() * 50, 500, 700 + random.nextDouble() * 5, depth)).toList();
+        }
+
+        /** On few darknesses and on many: the rays end where the first of the walls and the darknesses ends them. */
+        @ParameterizedTest
+        @CsvSource({"1, 1", "2, 2", "3, 3", "4, 4", "5, 6", "6, 8", "7, 60", "8, 200", "9, 200"})
+        void everyLineOfSightEndsWhereTheFirstOfAllEndsIt(long seed, int count) {
+            Random random = new Random(seed);
+            List<Segment> all = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                all.add(new Segment(random.nextDouble() * 1000, random.nextDouble() * 1000,
+                        random.nextDouble() * 1000, random.nextDouble() * 1000));
+            }
+            List<Visibility.Darkness> darkness = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                Visibility.Darkness area = round(random.nextDouble() * 1000, random.nextDouble() * 1000,
+                        10 + random.nextDouble() * 300, random.nextInt(5) * 35);
+                // From inside one of no depth nothing is seen, whatever the others do.
+                boolean blind = area.depth() == 0 && Polygon.contains(area.outline(), 500, 500);
+                darkness.add(blind ? new Visibility.Darkness(area.outline(), 35) : area);
+            }
+            double[] polygon = Visibility.sight(500, 500, 300, all, darkness, true).polygon();
+
+            all.addAll(Polygon.edges(new double[]{50, 50, 950, 50, 950, 950, 50, 950}));
+            int checked = 0;
+            for (int i = 0; i < polygon.length; i += 2) {
+                double dx = polygon[i] - 500;
+                double dy = polygon[i + 1] - 500;
+                double distance = Math.hypot(dx, dy);
+                if (distance > 0 && all.stream().noneMatch(wall -> towardsAnEnd(wall, 500, 500, dx, dy))
+                        && darkness.stream().flatMap(area -> Polygon.edges(area.outline()).stream())
+                        .noneMatch(side -> towardsAnEnd(side, 500, 500, dx, dy))) {
+                    double nearest = Math.min(
+                            all.stream().mapToDouble(wall -> distanceAlong(wall, 500, 500, dx / distance, dy / distance))
+                                    .min().orElseThrow(),
+                            darkness.stream().mapToDouble(area -> stop(area, dx / distance, dy / distance))
+                                    .min().orElseThrow());
+                    assertThat(distance).isCloseTo(nearest, within(0.01));
+                    checked++;
+                }
+            }
+            assertThat(checked).isGreaterThan(20);
+        }
+
+        /** How far off the darkness ends the view from (500, 500) in the direction, or infinity when it does not. */
+        private static double stop(Visibility.Darkness area, double dx, double dy) {
+            double[] sides = Polygon.edges(area.outline()).stream()
+                    .mapToDouble(side -> distanceAlong(side, 500, 500, dx, dy)).filter(Double::isFinite).sorted().toArray();
+            if (sides.length == 0) {
+                return Double.POSITIVE_INFINITY;
+            }
+            double enter = Polygon.contains(area.outline(), 500, 500) ? 0 : sides[0];
+            return sides[sides.length - 1] - enter > area.depth() ? enter + area.depth() : Double.POSITIVE_INFINITY;
+        }
+
+        /** However many there are, they add no more rays than are cast at most, and five for each by its corners. */
+        @ParameterizedTest
+        @CsvSource({"true, 0", "true, 10", "false, 0", "false, 140", "false, 1390"})
+        void aFieldOfVisionAmongVeryManyHoldsNoMoreThanAmongSome(boolean around, double depth) {
+            double[] polygon = Visibility.sight(500, 500, 400, List.of(), many(around, depth)).polygon();
+
+            // Three rays to each of the eight ends of the box's sides.
+            assertThat(polygon.length / 2).isLessThanOrEqualTo(Visibility.MOST_DARKNESS_RAYS + 24
+                    + (around ? 5 * 500 : 0));
+        }
+
+        /** Squares around the origin, few and so many that even rays are cast: the view stops just at their sides. */
+        @ParameterizedTest
+        @ValueSource(ints = {10, 100, 300})
+        void nothingWithinPitchDarknessIsSeen(int count) {
+            Random random = new Random(count);
+            List<Visibility.Darkness> darkness = IntStream.range(0, count).mapToObj(i -> {
+                double x = 3000 + (900 + random.nextDouble() * 900) * Math.cos(i);
+                double y = 3000 + (900 + random.nextDouble() * 900) * Math.sin(i);
+                return new Visibility.Darkness(new double[]{x, y, x + 200, y, x + 200, y + 200, x, y + 200}, 0);
+            }).toList();
+
+            double[] polygon = Visibility.sight(3000, 3000, 2100, List.of(), darkness).polygon();
+
+            for (Visibility.Darkness area : darkness) {
+                for (double along = 0.2; along < 200; along += 0.4) {
+                    double x = area.outline()[0];
+                    double y = area.outline()[1];
+                    assertThat(Polygon.contains(polygon, x + along, y + 0.2)).isFalse();
+                    assertThat(Polygon.contains(polygon, x + along, y + 199.8)).isFalse();
+                    assertThat(Polygon.contains(polygon, x + 0.2, y + along)).isFalse();
+                    assertThat(Polygon.contains(polygon, x + 199.8, y + along)).isFalse();
+                }
+            }
+        }
+
+        @Test
+        void raysAreHalfADegreeApartAtMost_howeverManyDarknessesTheyCross() {
+            for (List<Visibility.Darkness> darkness : List.of(List.of(round(500, 500, 300, 100)), many(false, 100))) {
+                double[] polygon = Visibility.sight(500, 500, 400, List.of(), darkness, true).polygon();
+                double last = Math.atan2(polygon[polygon.length - 1] - 500, polygon[polygon.length - 2] - 500);
+                for (int i = 0; i < polygon.length; i += 2) {
+                    double angle = Math.atan2(polygon[i + 1] - 500, polygon[i] - 500);
+                    assertThat(Math.abs(Math.IEEEremainder(angle - last, 2 * Math.PI)))
+                            .isLessThan(Math.toRadians(0.5) + 1e-6);
+                    last = angle;
+                }
+            }
+        }
+
+        /** Each side of a darkness is tried only against the rays towards it, and not those that ended before it. */
+        @Test
+        void theViewAmongVeryManyIsWorkedOutQuickly() {
+            assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+                for (int i = 0; i < 20; i++) {
+                    Visibility.sight(500, 500, 400, List.of(), many(false, 1390));
+                    Visibility.sight(500, 500, 400, List.of(), many(false, 140));
+                }
+            });
+        }
+
+        /**
+         * Every end of a wall casts three rays, and all of them end in the darkness before it: in the one around it all,
+         * or in one of the small ones nearer.
+         */
+        @ParameterizedTest
+        @ValueSource(ints = {0, 1, 12})
+        void manyWallsInDarknessAddLittleToWhatIsKept_andNothingToTheView(int small) {
+            List<Segment> walls = IntStream.range(0, 2000).mapToObj(i -> new Segment(500 + 350 * Math.cos(i),
+                    500 + 350 * Math.sin(i), 500 + 360 * Math.cos(i), 500 + 360 * Math.sin(i + 0.01))).toList();
+            List<Visibility.Darkness> darkness = new ArrayList<>(List.of(round(500, 500, 400, 300)));
+            for (int i = 0; i < small; i++) {
+                darkness.add(round(500 + 120 * Math.cos(i * 0.5), 500 + 120 * Math.sin(i * 0.5), 15, 0));
+            }
+
+            double[] every = Visibility.sight(500, 500, 400, walls, darkness, true).polygon();
+            double[] corners = Visibility.sight(500, 500, 400, walls, darkness).polygon();
+
+            assertThat(every.length / 2).isGreaterThan(12_000);
+            assertThat(corners.length / 2).isBetween(720, 2 * Visibility.MOST_DARKNESS_RAYS + 100);
+            FogGrid all = FogGrid.empty(0, 0, 1000, 1000);
+            all.addPolygon(every, 500, 500, 400);
+            FogGrid kept = FogGrid.empty(0, 0, 1000, 1000);
+            kept.addPolygon(corners, 500, 500, 400);
+            assertThat(kept.toBytes()).isEqualTo(all.toBytes());
+        }
+
+        /** The darknesses are outside the room: rays that are close to each other for them meet its near walls. */
+        @ParameterizedTest
+        @ValueSource(ints = {0, 5, 30, 500})
+        void theWallsOfASmallRoomAreSeenWhole(int count) {
+            List<Segment> room = List.of(new Segment(395, 395, 605, 395), new Segment(605, 395, 605, 605),
+                    new Segment(605, 605, 395, 605), new Segment(395, 605, 395, 395));
+            List<Visibility.Darkness> darkness = IntStream.range(0, count)
+                    .mapToObj(i -> round(1000 + i % 20 * 20, 300 + i / 20 * 20, 35, 0)).toList();
+
+            Visibility.Sight sight = Visibility.sight(500, 500, 1400, room, darkness);
+
+            for (int wall = 0; wall < room.size(); wall++) {
+                int index = wall;
+                assertThat(sight.glimpses().stream().filter(glimpse -> glimpse.wall() == index)
+                        .mapToDouble(glimpse -> glimpse.to() - glimpse.from()).sum()).isBetween(0.97, 1.0001);
+            }
+        }
+
+        /** The walls are all to the left, in a darkness, and squares of pitch darkness to the right. */
+        @ParameterizedTest
+        @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8})
+        void manyWallsInDarknessOpenNoCornerOfAnother(long seed) {
+            Random random = new Random(seed);
+            List<Segment> walls = IntStream.range(0, 1300).mapToObj(_ -> {
+                double angle = Math.PI + (random.nextDouble() - 0.5) * 2;
+                double x = 3000 + 1900 * Math.cos(angle);
+                double y = 3000 + 1900 * Math.sin(angle);
+                return new Segment(x, y, x + 5, y + 5);
+            }).toList();
+            List<Visibility.Darkness> darkness = new ArrayList<>(List.of(round(3000, 3000, 2050, 1500)));
+            for (int i = 0; i < 5; i++) {
+                double x = 3500 + random.nextDouble() * 700;
+                double y = 2000 + 400 * i + random.nextDouble() * 100;
+                darkness.add(new Visibility.Darkness(new double[]{x, y, x + 200, y, x + 200, y + 200, x, y + 200}, 0));
+            }
+
+            double[] polygon = Visibility.sight(3000, 3000, 2100, walls, darkness).polygon();
+
+            for (Visibility.Darkness area : darkness.subList(1, darkness.size())) {
+                double x = area.outline()[0];
+                double y = area.outline()[1];
+                for (double along = 0.2; along < 200; along += 0.4) {
+                    assertThat(Polygon.contains(polygon, x + along, y + 0.2)).isFalse();
+                    assertThat(Polygon.contains(polygon, x + along, y + 199.8)).isFalse();
+                    assertThat(Polygon.contains(polygon, x + 0.2, y + along)).isFalse();
+                }
+            }
         }
     }
 
