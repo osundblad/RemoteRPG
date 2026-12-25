@@ -72,6 +72,13 @@ class SignInWaysHttpTests {
         return identities.findByProviderAndSubject(SignInProvider.TELEGRAM, String.valueOf(telegramId)).orElseThrow();
     }
 
+    /** Makes the way one that was added so many days ago: after a week with another, the oldest may go. */
+    private void addedDaysAgo(long telegramId, int days) {
+        UserIdentity way = way(telegramId);
+        way.setCreatedAt(Instant.now().minus(Duration.ofDays(days)));
+        identities.save(way);
+    }
+
     private AppUser approve(long telegramId, boolean admin) {
         AppUser user = repository.findById(way(telegramId).getUserId()).orElseThrow();
         user.setStatus(UserStatus.APPROVED);
@@ -124,7 +131,8 @@ class SignInWaysHttpTests {
         StompSession phoneBoard = connect(phone, phones);
 
         JsonNode listed = HttpTestClient.json(laptop.get("/api/me/sign-ins"));
-        assertThat(listed.findValuesAsString("removal")).containsExactly("ALLOWED", "ALLOWED");
+        assertThat(listed.findValuesAsString("removal")).containsExactly("WAIT", "ALLOWED");
+        assertThat(Instant.parse(listed.get(0).get("removableAt").asString())).isAfter(Instant.now());
         assertThat(listed.get(0).get("current").asBoolean()).isTrue();
         assertThat(listed.get(1).get("boardOpen").asBoolean()).as("the phone's board").isTrue();
         assertThat(remove(laptop, way(addedId).getId())).isEqualTo(200);
@@ -147,6 +155,9 @@ class SignInWaysHttpTests {
         add(signedIn(oldId), addedId);
         HttpTestClient laptop = signedIn(oldId);
 
+        assertThat(remove(laptop, way(oldId).getId())).as("the other was added just now").isEqualTo(409);
+        addedDaysAgo(oldId, 30);
+        addedDaysAgo(addedId, 7);
         assertThat(remove(laptop, way(oldId).getId())).as("just signed in with it").isEqualTo(200);
 
         assertThat(isSignedIn(laptop)).isFalse();
@@ -203,6 +214,8 @@ class SignInWaysHttpTests {
         String game = HttpTestClient.json(laptop.post("/api/sessions", "{\"sessionName\":\"Moved game\"}"))
                 .get("participantId").asString();
         add(laptop, addedId);
+        addedDaysAgo(oldId, 30);
+        addedDaysAgo(addedId, 7);
         HttpTestClient phone = signedIn(oldId);
 
         assertThat(remove(phone, way(oldId).getId())).isEqualTo(200);

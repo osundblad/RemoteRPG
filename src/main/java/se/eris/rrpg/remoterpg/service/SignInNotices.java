@@ -1,0 +1,227 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.jspecify.annotations.NonNull;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.service.SignInWayChanged.Contact;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * Tells users that a way to sign in was added to their account or removed from it (see AccessControl.md), so that they
+ * learn of one they did not add themselves: on Telegram ({@link TelegramMessages}) and by email ({@link MailMessages}),
+ * at the accounts that could sign in before the change. One just added is not told, and is named by its provider only,
+ * as its name is of its owner's choosing.
+ * <p>
+ * The first change is told at once. Those within {@link #GAP} of it wait and are told together, and from the
+ * {@link #OFTEN}th message of a day on those within {@link #LONG_GAP}. So nobody is sent many, and no change goes
+ * untold, however many somebody makes to hide one; only a restart forgets those waiting.
+ */
+@Component
+public class SignInNotices {
+
+    static final Duration GAP = Duration.ofMinutes(5);
+    static final Duration LONG_GAP = Duration.ofHours(1);
+    static final int OFTEN = 5;
+    /** This many waiting are told without waiting longer, so that they do not pile up in memory. */
+    static final int MOST_WAITING = 20;
+    private static final Duration DAY = Duration.ofDays(1);
+
+    static final String SUBJECT = "A change to how you sign in to RemoteRPG";
+    private static final String NOTHING_TO_DO = " If this was you, there is nothing to do.";
+    private static final String ASK = "tell an admin or your Game Master.";
+
+    /** What is kept of a user: when they were told in the last day, and the changes they have not been told of yet. */
+    private static final class Told {
+        private final Deque<Instant> at = new ArrayDeque<>();
+        private final List<SignInWayChanged> waiting = new ArrayList<>();
+
+        private boolean isDue(Instant now) {
+            while (!at.isEmpty() && !at.getFirst().isAfter(now.minus(DAY))) {
+                at.removeFirst();
+            }
+            return !waiting.isEmpty() && (at.isEmpty() || waiting.size() >= MOST_WAITING
+                    || !now.isBefore(at.getLast().plus(at.size() < OFTEN ? GAP : LONG_GAP)));
+        }
+
+        private List<SignInWayChanged> take(Instant now) {
+            List<SignInWayChanged> taken = List.copyOf(waiting);
+            waiting.clear();
+            at.addLast(now);
+            return taken;
+        }
+    }
+
+    private final TelegramMessages telegram;
+    private final MailMessages mail;
+    private final String publicUrl;
+    private final Clock clock;
+    /** By user; one told of nothing in the last day is not kept. */
+    private final Map<UUID, Told> users = new HashMap<>();
+
+    @Autowired
+    public SignInNotices(TelegramMessages telegram, MailMessages mail,
+                         @Value("${rrpg.public-url:}") String publicUrl) {
+        this(telegram, mail, publicUrl, Clock.systemUTC());
+    }
+
+    SignInNotices(TelegramMessages telegram, MailMessages mail, String publicUrl, Clock clock) {
+        this.telegram = telegram;
+        this.mail = mail;
+        this.publicUrl = publicUrl == null ? "" : publicUrl.strip().replaceAll("/+$", "");
+        this.clock = clock;
+    }
+
+    /** Tells of the change once it is committed: at once, or with others soon after ({@link #tellWaiting}). */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void changed(SignInWayChanged change) {
+        if (telegram.enabled() || mail.enabled()) {
+            tell(offer(change));
+        }
+    }
+
+    /** A user whose account was deleted is told of nothing more. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void accountDeleted(Users.AccountDeleted deleted) {
+        synchronized (users) {
+            users.remove(deleted.userId());
+        }
+    }
+
+    /** Tells of the changes that have waited long enough. */
+    @Scheduled(fixedDelay = 30_000)
+    public void tellWaiting() {
+        due().forEach(this::tell);
+    }
+
+    private List<SignInWayChanged> offer(SignInWayChanged change) {
+        Instant now = clock.instant();
+        synchronized (users) {
+            Told told = users.computeIfAbsent(change.userId(), _ -> new Told());
+            told.waiting.add(change);
+            return told.isDue(now) ? told.take(now) : List.of();
+        }
+    }
+
+    private List<List<SignInWayChanged>> due() {
+        Instant now = clock.instant();
+        synchronized (users) {
+            List<List<SignInWayChanged>> due = users.values().stream()
+                    .filter(told -> told.isDue(now)).map(told -> told.take(now)).toList();
+            users.values().removeIf(told -> told.waiting.isEmpty() && told.at.isEmpty());
+            return due;
+        }
+    }
+
+    /** Sends each of the places concerned one message, of the changes to be told there. */
+    private void tell(List<SignInWayChanged> changes) {
+        List<Contact> contacts = new ArrayList<>();
+        changes.stream().flatMap(change -> Stream.concat(change.told().stream(), change.own().stream()))
+                .filter(contact -> contacts.stream().noneMatch(contact::same))
+                .forEach(contacts::add);
+        for (Contact contact : contacts) {
+            String text = text(contact, changes);
+            if (contact.telegram()) {
+                telegram.send(contact.address(), text);
+            } else {
+                mail.send(contact.address(), SUBJECT, text);
+            }
+        }
+    }
+
+    /**
+     * What is told at one place. Where a way that was removed is read, only that: it may be somebody else's, whom the
+     * rest does not concern.
+     */
+    private @NonNull String text(Contact contact, List<SignInWayChanged> changes) {
+        List<SignInWayChanged> theirs = new ArrayList<>();
+        SignInWayChanged own = null;
+        for (SignInWayChanged change : changes) {
+            if (change.own().stream().anyMatch(contact::same)) {
+                own = change;
+                theirs.clear();
+            } else if (change.told().stream().anyMatch(contact::same)) {
+                theirs.add(change);
+            }
+        }
+        if (theirs.isEmpty() && own != null) {
+            return ownText(contact);
+        }
+        return theirs.size() == 1 ? text(theirs.getFirst()) : text(theirs);
+    }
+
+    private String text(SignInWayChanged change) {
+        String who = change.provider().label();
+        String others = labels(change.left());
+        return switch (change.kind()) {
+            case ADDED -> (change.sameProvider() ? "Another " + who + " account" : who)
+                    + " can now sign in to your RemoteRPG account." + NOTHING_TO_DO
+                    + "\n\nNot you? Remove it " + where()
+                    + "\nSign in with one you had before, not with the new one.";
+            case REMOVED -> one(change) + " can no longer sign in to your RemoteRPG account. Devices signed in with it "
+                    + "are signed out." + NOTHING_TO_DO
+                    + "\n\nNot you? Sign in with " + others + ", and remove what is not yours " + where()
+                    + emptyAccount(change) + "\nIf you can't get in, " + ASK;
+            case REMOVED_BY_ADMIN -> "An admin removed " + (change.sameProvider() ? "a " + who + " account" : who)
+                    + " from your RemoteRPG account. Devices signed in with it are signed out. From now on, sign in "
+                    + "with " + others + "." + emptyAccount(change)
+                    + "\n\nIf you did not ask for this, " + ASK;
+        };
+    }
+
+    /** Several changes, a line each, in the order they were made. */
+    private String text(List<SignInWayChanged> changes) {
+        return "How your RemoteRPG account is signed in to has changed:\n"
+                + changes.stream().map(change -> "- " + switch (change.kind()) {
+                    case ADDED -> (change.sameProvider() ? "another " + change.provider().label() + " account"
+                            : change.provider().label()) + " was added";
+                    case REMOVED -> change.provider().label() + " was removed";
+                    case REMOVED_BY_ADMIN -> change.provider().label() + " was removed by an admin";
+                }).collect(Collectors.joining("\n"))
+                + "\nIf this was you, there is nothing to do."
+                + "\n\nNot you? Sign in with one you had before, and remove what is not yours " + where()
+                + "\nIf you can't get in, " + ASK;
+    }
+
+    /** Told where whoever has the one removed reads: not that the account is theirs, as it may not be. */
+    private static String ownText(Contact contact) {
+        return (contact.telegram() ? "This Telegram account"
+                : "The " + contact.provider().label() + " account with this email address")
+                + " can no longer sign in to the RemoteRPG account it was added to. If you did not expect this, " + ASK
+                + "\nSigning in with it now makes a new, empty account.";
+    }
+
+    private static String one(SignInWayChanged change) {
+        return change.sameProvider() ? "One of your " + change.provider().label() + " accounts"
+                : change.provider().label();
+    }
+
+    private static String emptyAccount(SignInWayChanged change) {
+        return change.addedByItsEmail() ? "" : "\nDon't use the one removed: that makes a new, empty account.";
+    }
+
+    private String where() {
+        return publicUrl.isEmpty() ? "under \"Ways to sign in...\" in the menu with your name on the home page."
+                : "here: " + publicUrl + "/#/ways";
+    }
+
+    private static String labels(List<SignInProvider> providers) {
+        return providers.stream().map(SignInProvider::label).collect(Collectors.joining(" or "));
+    }
+}

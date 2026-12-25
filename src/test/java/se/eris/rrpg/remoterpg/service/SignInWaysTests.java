@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -85,6 +87,13 @@ class SignInWaysTests {
         return user;
     }
 
+    /** Makes the way one that was added so long ago. */
+    private void addedAgo(Account account, Duration ago) {
+        UserIdentity way = identities.findByProviderAndSubject(account.provider(), account.subject()).orElseThrow();
+        way.setCreatedAt(Instant.now().minus(ago));
+        identities.save(way);
+    }
+
     private UUID idOf(Account account) {
         return identities.findByProviderAndSubject(account.provider(), account.subject()).orElseThrow().getId();
     }
@@ -122,7 +131,7 @@ class SignInWaysTests {
                     .containsExactly(SignInProvider.GOOGLE, SignInProvider.DISCORD, SignInProvider.TELEGRAM);
             assertThat(shown).extracting(SignInWayDto::current).containsExactly(false, true, false);
             assertThat(shown).extracting(SignInWayDto::removal)
-                    .containsExactly(Removal.SIGN_IN_AGAIN, Removal.SIGN_IN_AGAIN, Removal.ALLOWED);
+                    .containsExactly(Removal.WAIT, Removal.SIGN_IN_AGAIN, Removal.ALLOWED);
             assertThat(shown).extracting(SignInWayDto::boardOpen).containsExactly(false, false, true);
             assertThat(shown.getFirst().email()).isEqualTo(first.email());
         }
@@ -180,6 +189,8 @@ class SignInWaysTests {
             Account old = google(unique("retired"));
             Account added = telegram();
             UUID user = userWith(old, added);
+            addedAgo(old, Duration.ofDays(30));
+            addedAgo(added, SignInWays.WAIT);
 
             refused(() -> ways.removeOwn(user, aWhileAgo(old), idOf(old)), HttpStatus.CONFLICT);
             assertThat(ways.removeOwn(user, justNow(old), idOf(old))).isPresent();
@@ -187,19 +198,35 @@ class SignInWaysTests {
             assertThat(users.userOf(added)).get().returns(user, AppUser::getId);
         }
 
-        /** One added since that sign-in, perhaps by somebody else at the browser, is not left as the only one. */
+        /** One added lately, perhaps by somebody else at the browser, is not left as the only one. */
         @Test
-        void theOneInUseStaysWhenTheOthersWereAddedSinceSigningInWithIt() {
+        void theOldestStaysUntilAnotherHasBeenThereForAWeek() {
             Account owners = telegram();
-            users.signedIn(owners, null);
-            UUID user = users.userOf(owners).orElseThrow().getId();
-            SignedInWith before = justNow(owners);
-            users.signedIn(telegram(), user);
+            Account added = telegram();
+            UUID user = userWith(owners, added);
+            addedAgo(owners, Duration.ofDays(30));
+            addedAgo(added, SignInWays.WAIT.minusMinutes(1));
+            Instant until = identities.findById(idOf(added)).orElseThrow().getCreatedAt().plus(SignInWays.WAIT);
 
-            assertThat(list(user, before).getFirst()).returns(Removal.SIGN_IN_AGAIN, SignInWayDto::removal);
-            refused(() -> ways.removeOwn(user, before, idOf(owners)), HttpStatus.CONFLICT);
+            for (SignedInWith with : List.of(justNow(owners), aWhileAgo(owners), justNow(added))) {
+                assertThat(list(user, with).getFirst()).returns(Removal.WAIT, SignInWayDto::removal)
+                        .returns(until, SignInWayDto::removableAt);
+                refused(() -> ways.removeOwn(user, with, idOf(owners)), HttpStatus.CONFLICT);
+            }
 
-            assertThat(ways.removeOwn(user, justNow(owners), idOf(owners))).as("signed in once more").isPresent();
+            addedAgo(added, SignInWays.WAIT);
+            assertThat(list(user, justNow(added)).getFirst()).returns(Removal.SIGN_IN_AGAIN, SignInWayDto::removal)
+                    .returns(null, SignInWayDto::removableAt);
+            assertThat(ways.removeOwn(user, justNow(owners), idOf(owners))).isPresent();
+        }
+
+        @Test
+        void aNewerOneInUseGoesWithoutWaiting_whenAnOlderOneStays() {
+            Account old = telegram();
+            Account added = telegram();
+            UUID user = userWith(old, added);
+
+            assertThat(ways.removeOwn(user, justNow(added), idOf(added))).isPresent();
         }
 
         @Test
@@ -384,7 +411,8 @@ class SignInWaysTests {
         private final UserIdentityRepository storedWays = mock(UserIdentityRepository.class);
         private final SignInWays theirs = new SignInWays(new Users(stored, storedWays,
                 mock(GameSessionRepository.class), new RrpgAuthProperties(true, List.of("root@example.com")),
-                mock(ApplicationEventPublisher.class), UserDirectory.asking(stored, storedWays)), stored, storedWays);
+                mock(ApplicationEventPublisher.class), UserDirectory.asking(stored, storedWays)), stored, storedWays,
+                mock(ApplicationEventPublisher.class));
 
         ASuperadmins() {
             byEmail.setEmail("root@example.com");
@@ -472,10 +500,10 @@ class SignInWaysTests {
 
                 CompletableFuture<Users.Recorded> waiting = new TransactionTemplate(transactions).execute(_ -> {
                     ways.removeOwn(user, justNow(first), removedId);
-                    int before = waitingForLocks();
+                    int holder = Objects.requireNonNull(jdbc.queryForObject("select pg_backend_pid()", Integer.class));
                     CompletableFuture<Users.Recorded> signIn = CompletableFuture.supplyAsync(() ->
                             users.recordAsked(signedInWith, asked));
-                    Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLocks() > before);
+                    Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> isWaitedFor(holder));
                     return signIn;
                 });
 
@@ -485,9 +513,10 @@ class SignInWaysTests {
             }
         }
 
-        private int waitingForLocks() {
-            return Objects.requireNonNull(jdbc.queryForObject("select count(*) from pg_stat_activity where "
-                    + "wait_event_type = 'Lock' and datname = current_database()", Integer.class));
+        /** Whether somebody waits for a lock that the connection with this process id holds. */
+        private boolean isWaitedFor(int holder) {
+            return Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from pg_stat_activity where "
+                    + "wait_event_type = 'Lock' and ? = any(pg_blocking_pids(pid)))", Boolean.class, holder));
         }
 
         /** Removed, or the user blocked, between the reading of the request and the recording of its sign-in. */
@@ -512,6 +541,65 @@ class SignInWaysTests {
             assertThat(users.userOf(another)).isEmpty();
             assertThat(users.recordAsked(another, new Users.AskedFor(user, null, idOf(first), 0)).userId())
                     .isEqualTo(user);
+        }
+    }
+
+    /** The user is told of a change once it is made, and of none that is refused; what is told is {@link SignInNotices}'. */
+    @Nested
+    @RecordApplicationEvents
+    class Changes {
+
+        @Autowired
+        ApplicationEvents published;
+
+        private List<SignInWayChanged> changes() {
+            return published.stream(SignInWayChanged.class).toList();
+        }
+
+        @Test
+        void theFirstIsNone_andOneAddedIsTold_alsoOneAddedByItsEmail() {
+            String email = unique("told");
+            UUID user = userWith(google(email));
+            assertThat(changes()).isEmpty();
+
+            users.signedIn(discord(email), null);
+
+            assertThat(changes()).singleElement().returns(user, SignInWayChanged::userId)
+                    .returns(SignInWayChanged.Kind.ADDED, SignInWayChanged::kind)
+                    .satisfies(change -> assertThat(change.told()).extracting(SignInWayChanged.Contact::address)
+                            .containsExactly(email));
+        }
+
+        @Test
+        void signingInWithOneOnceMoreIsNone_norIsARemovalThatIsRefused() {
+            Account first = telegram();
+            Account second = telegram();
+            UUID user = userWith(first, second);
+            published.clear();
+
+            users.signedIn(second, null);
+            refused(() -> ways.removeOwn(user, justNow(second), idOf(first)), HttpStatus.CONFLICT);
+
+            assertThat(changes()).isEmpty();
+        }
+
+        @Test
+        void oneRemovedIsToldAsRemovedByWhoDid() {
+            Account first = telegram();
+            Account second = telegram();
+            Account third = telegram();
+            UUID user = userWith(first, second, third);
+            published.clear();
+
+            ways.removeOwn(user, justNow(first), idOf(third));
+            ways.removeFor(new Users.Actor(ServerRole.ADMIN, UUID.randomUUID()), user, idOf(first));
+
+            assertThat(changes()).extracting(SignInWayChanged::kind)
+                    .containsExactly(SignInWayChanged.Kind.REMOVED, SignInWayChanged.Kind.REMOVED_BY_ADMIN);
+            assertThat(changes().getLast().told()).extracting(SignInWayChanged.Contact::address)
+                    .containsExactly(second.subject());
+            assertThat(changes().getLast().own()).extracting(SignInWayChanged.Contact::address)
+                    .containsExactly(first.subject());
         }
     }
 }

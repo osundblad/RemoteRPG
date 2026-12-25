@@ -19,7 +19,6 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -128,9 +127,7 @@ public class SignUpNotices {
 
     /** A sign-up as the message names it: the display name, how they signed in, and their verified email. */
     private static @NonNull String who(Users.SignedUp signUp) {
-        String provider = signUp.provider().name().charAt(0)
-                + signUp.provider().name().substring(1).toLowerCase(Locale.ROOT);
-        return signUp.displayName() + " (signed in with " + provider
+        return signUp.displayName() + " (signed in with " + signUp.provider().label()
                 + (signUp.email() == null ? "" : ", " + signUp.email()) + ")";
     }
 }

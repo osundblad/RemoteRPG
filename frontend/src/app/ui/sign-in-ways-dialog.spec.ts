@@ -70,10 +70,10 @@ describe('SignInWaysDialog', () => {
     it('asks in the row before it removes one, saying what goes and what stays', () => {
       const { press, question, remove } = render([google, { ...telegram, boardOpen: true }]);
 
-      press('Remove Telegram, Olle');
+      press('Remove Telegram, named "Olle"');
 
       expect(remove).not.toHaveBeenCalled();
-      expect(question()).toContain('Remove Telegram (Olle)?');
+      expect(question()).toContain('Remove Telegram (named "Olle")?');
       expect(question()).toContain('Your account, campaigns and characters stay.');
       expect(question()).toContain('A board is open right now');
       expect(question()).toContain('you get a new, empty account');
@@ -88,7 +88,7 @@ describe('SignInWaysDialog', () => {
 
       expect(question()).toContain('You are signed out on this browser too');
       expect(question()).toContain(
-        'From then on, sign in with Telegram (Olle): make sure you can.',
+        'From then on, sign in with Telegram (named "Olle"): make sure you can.',
       );
       expect(button('Remove Google and sign out')).toBeDefined();
     });
@@ -102,7 +102,7 @@ describe('SignInWaysDialog', () => {
       press('Remove Google, olle@example.com');
       expect(question()).toContain('Your account will have no email.');
       press('Cancel');
-      press('Remove Telegram, Olle');
+      press('Remove Telegram, named "Olle"');
       expect(question()).toContain('It has the same email as Google');
       expect(question()).toContain("Your account's email becomes b@example.com.");
       expect(question()).not.toContain('empty account');
@@ -129,7 +129,7 @@ describe('SignInWaysDialog', () => {
 
       const chief = render([{ ...google, removal: 'SUPERADMIN' }, telegram]);
       expect(chief.el.querySelector('li button')?.getAttribute('aria-label')).toBe(
-        'Remove Telegram, Olle',
+        'Remove Telegram, named "Olle"',
       );
       expect(chief.el.textContent).toContain('you would lose your superadmin role');
     });
@@ -146,7 +146,7 @@ describe('SignInWaysDialog', () => {
     const rows = [...el.querySelectorAll('li')].map((li) => li.textContent);
     expect(rows[0]).not.toContain('not verified');
     expect(rows[1]).toContain('(not verified)');
-    expect(button('Remove Discord, Mallory')).toBeDefined();
+    expect(button('Remove Discord, named "Mallory"')).toBeDefined();
     expect(button('Remove Telegram, olle@example.com, not verified')).toBeDefined();
   });
 
@@ -171,7 +171,7 @@ describe('SignInWaysDialog', () => {
     expect(el.querySelector('.add')).toBeNull();
     press('Remove Google, olle@example.com');
     expect(question()).toContain(
-      "Remove Google (olle@example.com) from Olle's account? After this, only Telegram (Olle) opens it.",
+      `Remove Google (olle@example.com) from Olle's account? After this, only Telegram (named "Olle") opens it.`,
     );
     expect(question()).toContain("You can't put it back for them.");
     expect(question()).toContain('They will no longer get Telegram messages');
@@ -186,7 +186,7 @@ describe('SignInWaysDialog', () => {
 
   it('puts the focus on Cancel as it asks, and back on the button; Escape answers no first', async () => {
     const { fixture, press, question, closed, button } = render([google, telegram]);
-    press('Remove Telegram, Olle');
+    press('Remove Telegram, named "Olle"');
     await fixture.whenStable();
     expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
 
@@ -196,24 +196,24 @@ describe('SignInWaysDialog', () => {
 
     expect(question()).toBeNull();
     expect(closed).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(button('Remove Telegram, Olle'));
+    expect(document.activeElement).toBe(button('Remove Telegram, named "Olle"'));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(closed).toHaveBeenCalledOnce();
   });
 
   it('puts the focus on what is next once one is removed', async () => {
     const { fixture, press } = render([google, telegram]);
-    press('Remove Telegram, Olle');
+    press('Remove Telegram, named "Olle"');
 
     fixture.componentRef.setInput('ways', [{ ...google, removal: 'LAST' }]);
-    fixture.componentRef.setInput('message', 'Telegram (Olle) removed.');
+    fixture.componentRef.setInput('message', 'Telegram (named "Olle") removed.');
     fixture.componentInstance.removed();
     fixture.detectChanges();
     await fixture.whenStable();
 
     expect(document.activeElement?.textContent?.trim()).toBe('Close');
     expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
-      'Telegram (Olle) removed.',
+      'Telegram (named "Olle") removed.',
     );
   });
 
@@ -224,5 +224,55 @@ describe('SignInWaysDialog', () => {
     expect(failed.el.querySelector('[role="alert"]')?.textContent).toContain('Could not load');
     failed.press('Try again');
     expect(failed.retry).toHaveBeenCalledOnce();
+  });
+
+  it('says when the first may be removed while it has to wait, and offers signing in with it', () => {
+    const waiting = signInWay('GOOGLE', {
+      email: 'olle@example.com',
+      removal: 'WAIT',
+      removableAt: '2027-01-01T12:00:00Z',
+    });
+    const { el, button, press, signInAgain } = render(
+      [waiting, { ...telegram, current: true, removal: 'ALLOWED' }],
+      { offered: ['GOOGLE'] },
+    );
+
+    expect(el.querySelector('.wait')?.textContent?.replace(/\s+/g, ' ')).toBe(
+      'Can be removed after 2027-01-01, a week after you added another. Sooner? Ask an admin.',
+    );
+    expect(button('Remove Google, olle@example.com')).toBeUndefined();
+    press('Sign in with Google, olle@example.com');
+    expect(signInAgain).toHaveBeenCalledExactlyOnceWith(waiting);
+  });
+
+  it('offers no signing in with the one that waits where the browser is signed in with it', () => {
+    const { el } = render(
+      [{ ...google, removal: 'WAIT', removableAt: '2027-01-01T12:00:00Z' }, telegram],
+      { offered: ['GOOGLE'] },
+    );
+
+    expect(el.querySelector('.wait')).not.toBeNull();
+    expect(el.querySelector('.again')).toBeNull();
+  });
+
+  // What looks like an at-sign or a quotation mark, by its code: they are hard to tell apart when read
+  const names: [string, string, string | null][] = [
+    ['a wide at-sign', `olle${String.fromCharCode(0xff20)}example.com`, null],
+    ['a small at-sign', `olle${String.fromCharCode(0xfe6b)}example.com`, null],
+    ['quotation marks', 'Olle" (olle@example.com), "', "Olle' (olle@example.com), '"],
+    ...[0x201c, 0x201d, 0x201e, 0xab, 0xff02, 0x2033, 0x3003].map(
+      (code): [string, string, string] => {
+        const mark = String.fromCharCode(code);
+        return [`the mark ${code.toString(16)}`, `O${mark}lle`, "O'lle"];
+      },
+    ),
+  ];
+  it.each(names)('says a name is a name, also one with %s', (_, name, shown) => {
+    const { el, press, question } = render([google, { ...telegram, name }]);
+    const said = `named "${shown ?? name}"`;
+
+    expect(el.querySelectorAll('li')[1].textContent).toContain(said);
+    press(`Remove Telegram, ${said}`);
+    expect(question()).toContain(`Remove Telegram (${said})?`);
   });
 });

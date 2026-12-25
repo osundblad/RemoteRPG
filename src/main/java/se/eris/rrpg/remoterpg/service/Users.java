@@ -212,8 +212,8 @@ public class Users {
         }
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
                 .flatMap(this::stillTheirsOnceLocked)
-                .orElseGet(() -> new UserIdentity(userFor(account.provider(), email, verified, account.name(),
-                        signedInUserId, isSuperadmin(account)).getId(), account.provider(), account.subject()));
+                .orElseGet(() -> added(new UserIdentity(userFor(account.provider(), email, verified, account.name(),
+                        signedInUserId, isSuperadmin(account)).getId(), account.provider(), account.subject())));
         identity.setEmail(email);
         identity.setEmailVerified(verified);
         identity.setName(account.name());
@@ -240,6 +240,16 @@ public class Users {
         // The user as read above, once: the status the role comes from and the times blocked are of one read
         return new Recorded(roleOf(account, directory.stored()), user.getTimesBlocked(), user.getId(),
                 identity.getId());
+    }
+
+    /** The new way to sign in, of which the user is told when they had one before (see {@link SignInNotices}). */
+    private UserIdentity added(UserIdentity way) {
+        List<UserIdentity> before = identities.findByUserIdIn(List.of(way.getUserId())).stream()
+                .sorted(OLDEST_FIRST).toList();
+        if (!before.isEmpty()) {
+            events.publishEvent(SignInWayChanged.added(way, before));
+        }
+        return way;
     }
 
     /**

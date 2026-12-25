@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { formatDate, Location, NgTemplateOutlet } from '@angular/common';
 import { NewCampaignTools } from './new-campaign-tools';
 import { ToolDefaults } from '../core/tool-defaults';
 import {
@@ -60,18 +60,13 @@ import { AccountMenu } from './home/account-menu';
 import { ChangeNameDialog } from './home/change-name-dialog';
 import { CreateFromFile } from './home/create-from-file';
 import { HomeFooter } from './home/home-footer';
+import { NewSignIns } from './home/new-sign-ins';
+import { SignInForWays, SignInOption } from './home/sign-in-for-ways';
 import { TeaLink } from './home/tea-link';
 import { YourGames } from './home/your-games';
 import { NoticeService } from '../ui/notices';
 import { SiteNotices } from '../core/site-notices';
 import { SiteNoticeCard } from '../site-notices/site-notice-card';
-
-/** A way to sign in, as a link that starts it. */
-interface SignInOption {
-  provider: SignInProvider;
-  label: string;
-  href: string;
-}
 
 /**
  * Kept in the tab's storage when its account has just been deleted, across the page's loading anew, so the home page
@@ -81,7 +76,7 @@ export const ACCOUNT_DELETED_KEY = 'rrpg.accountDeleted';
 
 /**
  * Kept in the tab's storage while its user signs in to add a way to sign in ("add:DISCORD") or once more with one of
- * theirs ("again"): the home page then opens the ways to sign in again, where they left them.
+ * theirs ("again"), or to see them from a link to them ("show"): the home page then opens the ways to sign in.
  */
 export const SIGNING_IN_KEY = 'rrpg.signingIn';
 
@@ -110,6 +105,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     ChangeNameDialog,
     DeleteAccountDialog,
     SignInWaysDialog,
+    NewSignIns,
+    SignInForWays,
     DeleteCampaignDialog,
     DeleteForGoodDialog,
     LeaveCampaignDialog,
@@ -125,7 +122,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     <main class="home">
       <header class="top">
         <div class="brand">
-          <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
+          <h1 #heading tabindex="-1">
+            <img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG
+          </h1>
           <p class="tagline">Your shared tabletop for paper RPGs, over the internet.</p>
         </div>
         <nav class="corner" aria-label="Help, account and support">
@@ -186,6 +185,15 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       }
       @if (signedOutBecause(); as why) {
         <p class="banner warning" role="status">{{ why }}</p>
+      }
+      @if (ways() && statusKnown() && !signedInName() && signInOptions().length) {
+        <app-sign-in-for-ways
+          class="card"
+          role="region"
+          aria-label="Ways to sign in"
+          [options]="signInOptions()"
+          (chosen)="signInToSeeWays($event.event, $event.option)"
+        />
       }
 
       <form class="join" [class.invited]="invited()" (submit)="$event.preventDefault(); join()">
@@ -267,6 +275,14 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           Joining means you accept the <a routerLink="/terms">terms of use</a>.
         </p>
       </form>
+
+      <app-new-sign-ins
+        [ways]="waysToTell()"
+        [offered]="offeredProviders()"
+        (show)="openSignInWays()"
+        (signIn)="signInAgain($event)"
+        (answered)="heading.focus()"
+      />
 
       @if (logins().length || trash().length || !invited()) {
         <section class="card games" aria-labelledby="your-games-heading">
@@ -599,7 +615,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       flex-direction: column;
       gap: var(--space-sm);
     }
-    .site-notices.none {
+    .site-notices.none,
+    app-new-sign-ins.none {
       margin-top: calc(-1 * var(--space-xl));
     }
     /* Last in the menu, under a rule: looked for when reporting a problem, so out of the way the rest of the time. */
@@ -821,6 +838,8 @@ export class HomePage implements OnInit {
   readonly denied = input<string>();
   /** Why the server refused a Google or Discord sign-in to be added, or made once more: see {@link NOT_AS_ASKED}. */
   readonly refused = input<string>();
+  /** Whether the visitor came by the link to the ways to sign in (`#/ways`), which messages about a new one hold. */
+  readonly ways = input<boolean>();
 
   protected readonly sessionName = signal('');
   protected readonly gmName = signal('');
@@ -936,10 +955,12 @@ export class HomePage implements OnInit {
     }
   }
 
-  /**
-   * Signs this browser out of the account and every campaign it is in, then starts the app afresh: on a shared
-   * computer, the next person finds nobody signed in.
-   */
+  /** Follows a sign-in link of the page the link to the ways to sign in opens, which shows them after it. */
+  protected async signInToSeeWays(event: MouseEvent, option: SignInOption): Promise<void> {
+    write(SIGNING_IN_KEY, 'show', 'session');
+    await this.signIn(event, option);
+  }
+
   /** The ways to sign in, while they are shown: the list (null while it loads), and what came of what was done. */
   protected readonly signInWays = signal<{
     ways: SignInWay[] | null;
@@ -947,6 +968,22 @@ export class HomePage implements OnInit {
     error: string | null;
   } | null>(null);
   private readonly waysDialog = viewChild(SignInWaysDialog);
+  /** The user's ways to sign in, of which those added lately are told; none in the tab that has just added one. */
+  protected readonly waysToTell = signal<readonly SignInWay[]>([]);
+  private justAdded = false;
+  private readonly location = inject(Location);
+
+  /** Reads the ways to sign in for the notice of new ones, when there is more than the one. */
+  private async loadWaysToTell(): Promise<void> {
+    if ((this.auth.status()?.signInMethods?.length ?? 0) < 2 || this.justAdded) {
+      return;
+    }
+    try {
+      this.waysToTell.set(await firstValueFrom(this.authApi.signInWays()));
+    } catch {
+      // Told of at the next visit
+    }
+  }
 
   /** Opens the ways to sign in, saying what was just done, if anything. */
   protected async openSignInWays(message: string | null = null): Promise<void> {
@@ -959,6 +996,9 @@ export class HomePage implements OnInit {
     try {
       const ways = await firstValueFrom(this.authApi.signInWays());
       this.signInWays.update((open) => open && { ...open, ways, error });
+      if (this.waysToTell().length) {
+        this.waysToTell.set(ways); // one removed is told of no more
+      }
     } catch (e) {
       const failed = errorText(e, 'Could not load your ways to sign in.');
       this.signInWays.update((open) => open && { ...open, ways: null, error: failed });
@@ -1030,26 +1070,44 @@ export class HomePage implements OnInit {
       (removed.byAdmin
         ? `an admin removed ${label} from your account. `
         : `${label} was removed from your account. `) +
-      'To get back to your campaigns, sign in with another way you use.'
+      'To get back to your campaigns, sign in with another way you use. ' +
+      "If this wasn't you, tell an admin or your Game Master."
     );
   });
 
-  /** Back from signing in to add one, or once more with one: the ways to sign in open again, unless it was refused. */
+  /**
+   * Back from signing in to add one, or once more with one: the ways to sign in open again, unless it was refused. They
+   * open too for whoever came by the link to them.
+   */
   private backFromSigningIn(refused: boolean): void {
     const asked = readString(SIGNING_IN_KEY, 'session');
     remove(SIGNING_IN_KEY, 'session');
-    if (!asked || !this.signedInName() || refused) {
+    if (!this.signedInName() || refused) {
       return;
     }
-    if (asked === 'again') {
+    if (this.ways()) {
+      this.location.replaceState('/'); // so that they do not open again on a reload
+    }
+    if (asked === 'again' || asked === 'show' || (!asked && this.ways())) {
       void this.openSignInWays();
       return;
     }
-    const added = asked.slice('add:'.length) as SignInProvider;
-    if (this.auth.status()?.signInMethods?.includes(added)) {
-      void this.openSignInWays(
-        `${SIGN_IN_LABELS[added]} added. You are now signed in with it on this browser; the others still work too.`,
-      );
+    const added = asked?.slice('add:'.length) as SignInProvider | undefined;
+    if (added && this.auth.status()?.signInMethods?.includes(added)) {
+      this.justAdded = true;
+      void this.openWithAdded(added);
+    }
+  }
+
+  /** Opens the ways to sign in, saying which was added, and when the first may be removed if that has to wait. */
+  private async openWithAdded(added: SignInProvider): Promise<void> {
+    const text = `${SIGN_IN_LABELS[added]} added. You are now signed in with it on this browser; the others still work too.`;
+    await this.openSignInWays(text);
+    const first = this.signInWays()?.ways?.find((way) => way.removal === 'WAIT');
+    if (first?.removableAt) {
+      const day = formatDate(first.removableAt, 'yyyy-MM-dd', 'en-US');
+      const message = `${text} Want to remove ${SIGN_IN_LABELS[first.provider]}? You can after ${day}.`;
+      this.signInWays.update((open) => open && { ...open, message });
     }
   }
 
@@ -1094,6 +1152,10 @@ export class HomePage implements OnInit {
     }
   }
 
+  /**
+   * Signs this browser out of the account and every campaign it is in, then starts the app afresh: on a shared
+   * computer, the next person finds nobody signed in.
+   */
   protected async signOut(): Promise<void> {
     this.busy.set(true);
     try {
@@ -1179,6 +1241,7 @@ export class HomePage implements OnInit {
     // server cannot be asked, hosting is assumed open; the server still enforces the real rule.
     await this.auth.refresh();
     this.backFromSigningIn(refused !== undefined);
+    void this.loadWaysToTell();
 
     const code = this.code();
     if (code) {

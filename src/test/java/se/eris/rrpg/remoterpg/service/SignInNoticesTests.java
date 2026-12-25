@@ -1,0 +1,239 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** What a user is told, where and when, as a way to sign in is added to their account or removed. */
+class SignInNoticesTests {
+
+    private static final String CHAT = "4711";
+    private static final String LINK = "https://rpg.example.com/#/ways";
+
+    private final TelegramMessages telegram = mock(TelegramMessages.class);
+    private final MailMessages mail = mock(MailMessages.class);
+    private final TurnedClock clock = new TurnedClock();
+    private final SignInNotices notices = new SignInNotices(telegram, mail, "https://rpg.example.com/", clock);
+
+    private final UUID user = UUID.randomUUID();
+    private final UserIdentity google = way(SignInProvider.GOOGLE, "g", "ada@example.com", true);
+    private final UserIdentity chat = way(SignInProvider.TELEGRAM, CHAT, null, false);
+    private final UserIdentity discord = way(SignInProvider.DISCORD, "d", "eve@example.com", true);
+
+    /** A clock that stands still until it is turned. */
+    private static final class TurnedClock extends Clock {
+        private Instant now = Instant.parse("2026-12-25T12:00:00Z");
+
+        void turn(Duration by) {
+            now = now.plus(by);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+
+    @BeforeEach
+    void bothAreSetUp() {
+        when(telegram.enabled()).thenReturn(true);
+        when(mail.enabled()).thenReturn(true);
+    }
+
+    private UserIdentity way(SignInProvider provider, String subject, String email, boolean verified) {
+        UserIdentity way = new UserIdentity(user, provider, subject);
+        way.setEmail(email);
+        way.setEmailVerified(verified);
+        way.setName("Name of " + subject);
+        return way;
+    }
+
+    /** The one email sent to the address. */
+    private String mailedTo(String address) {
+        ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
+        verify(mail).send(eq(address), eq(SignInNotices.SUBJECT), text.capture());
+        return text.getValue();
+    }
+
+    private String sentToChat() {
+        ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
+        verify(telegram).send(eq(CHAT), text.capture());
+        return text.getValue();
+    }
+
+    @Test
+    void oneAddedIsToldWhereTheUserReadBefore_withoutWhatItsOwnerCallsThemselves() {
+        notices.changed(SignInWayChanged.added(discord, List.of(google, chat)));
+
+        assertThat(sentToChat()).startsWith("Discord can now sign in to your RemoteRPG account.").contains(LINK)
+                .doesNotContain("eve@", "Name of").isEqualTo(mailedTo("ada@example.com"));
+        verify(mail, never()).send(eq("eve@example.com"), anyString(), anyString());
+    }
+
+    @Test
+    void anotherOfTheSameProviderIsToldApart() {
+        UserIdentity second = way(SignInProvider.TELEGRAM, "99", null, false);
+
+        notices.changed(SignInWayChanged.added(second, List.of(chat)));
+
+        assertThat(sentToChat()).startsWith("Another Telegram account can now sign in");
+    }
+
+    /** An address the provider has not verified may be anybody's, and one shared by two ways is written to once. */
+    @Test
+    void emailsGoToVerifiedAddressesOnly_onceEach() {
+        UserIdentity unverified = way(SignInProvider.DISCORD, "u", "unverified@example.com", false);
+        UserIdentity sameAddress = way(SignInProvider.DISCORD, "s", "ada@example.com", true);
+
+        notices.changed(SignInWayChanged.added(chat, List.of(google, unverified, sameAddress)));
+
+        mailedTo("ada@example.com");
+        verify(mail, times(1)).send(any(), any(), any());
+        verify(telegram, never()).send(any(), any());
+    }
+
+    @Test
+    void theOldestWaysAreTold_howeverManyThereAre() {
+        List<UserIdentity> many = IntStream.range(0, 30)
+                .mapToObj(n -> way(SignInProvider.GOOGLE, "g" + n, "ada" + n + "@example.com", true)).toList();
+
+        notices.changed(SignInWayChanged.added(discord, many));
+
+        mailedTo("ada0@example.com");
+        verify(mail, times(SignInWayChanged.MOST_CONTACTS)).send(any(), any(), any());
+    }
+
+    @Test
+    void oneRemovedIsToldTheUser_andWhoeverHasItOnlyThatItIsNoWayInAnyMore() {
+        notices.changed(SignInWayChanged.removed(chat, List.of(google, discord), false, false));
+
+        assertThat(mailedTo("ada@example.com"))
+                .startsWith("Telegram can no longer sign in to your RemoteRPG account.")
+                .contains("Sign in with Google or Discord, and remove what is not yours here: " + LINK)
+                .contains("a new, empty account");
+        assertThat(sentToChat()).startsWith("This Telegram account can no longer sign in to the RemoteRPG account")
+                .doesNotContain("your RemoteRPG account", LINK);
+    }
+
+    @Test
+    void oneRemovedWhoseEmailAnotherHasIsToldThereAsToTheUser() {
+        UserIdentity sameAddress = way(SignInProvider.DISCORD, "s", "ada@example.com", true);
+
+        notices.changed(SignInWayChanged.removed(sameAddress, List.of(google), false, true));
+
+        assertThat(mailedTo("ada@example.com")).startsWith("Discord can no longer sign in to your RemoteRPG account.")
+                .doesNotContain("empty account");
+    }
+
+    @Test
+    void oneRemovedByAnAdminIsSaidToBe() {
+        notices.changed(SignInWayChanged.removed(google, List.of(chat), true, false));
+
+        assertThat(sentToChat()).startsWith("An admin removed Google from your RemoteRPG account.")
+                .contains("sign in with Telegram", "If you did not ask for this");
+        assertThat(mailedTo("ada@example.com")).startsWith("The Google account with this email address can no longer");
+    }
+
+    @Test
+    void changesSoonAfterTheFirstAreToldTogether() {
+        notices.changed(SignInWayChanged.added(discord, List.of(chat)));
+        clearInvocations(telegram);
+
+        notices.changed(SignInWayChanged.added(google, List.of(chat, discord)));
+        notices.changed(SignInWayChanged.removed(discord, List.of(chat, google), false, false));
+        clock.turn(SignInNotices.GAP.minusSeconds(1));
+        notices.tellWaiting();
+        verify(telegram, never()).send(any(), any());
+        clock.turn(Duration.ofSeconds(1));
+        notices.tellWaiting();
+
+        assertThat(sentToChat()).contains("- Google was added\n- Discord was removed\n", LINK);
+        assertThat(mailedTo("eve@example.com")).as("the one removed")
+                .startsWith("The Discord account with this email address can no longer").doesNotContain("Google");
+        assertThat(mailedTo("ada@example.com")).as("the one added in between")
+                .startsWith("Discord can no longer sign in");
+    }
+
+    /** Whoever adds and removes many to hide one only makes the messages fewer: each change is told all the same. */
+    @Test
+    void manyChangesAreToldInFewMessages_butAllOfThem() {
+        for (int minute = 0; minute < 24 * 60; minute++) {
+            notices.changed(SignInWayChanged.added(discord, List.of(chat)));
+            clock.turn(Duration.ofMinutes(1));
+            notices.tellWaiting();
+        }
+        clock.turn(SignInNotices.LONG_GAP);
+        notices.tellWaiting();
+
+        ArgumentCaptor<String> texts = ArgumentCaptor.forClass(String.class);
+        verify(telegram, atLeast(1)).send(eq(CHAT), texts.capture());
+        long told = texts.getAllValues().stream().mapToLong(text -> text.startsWith("Discord can now") ? 1
+                : text.lines().filter("- Discord was added"::equals).count()).sum();
+        assertThat(told).isEqualTo(24 * 60);
+        assertThat(texts.getAllValues()).hasSizeLessThan(24 * 60 / SignInNotices.MOST_WAITING + 10);
+    }
+
+    @Test
+    void aDeletedAccountIsToldOfNothingMore() {
+        notices.changed(SignInWayChanged.added(discord, List.of(chat)));
+        notices.changed(SignInWayChanged.added(google, List.of(chat)));
+
+        notices.accountDeleted(new Users.AccountDeleted(user));
+        clock.turn(SignInNotices.GAP);
+        notices.tellWaiting();
+
+        verify(telegram, times(1)).send(any(), any());
+    }
+
+    @Test
+    void nothingIsKeptWhereNeitherIsSetUp() {
+        when(telegram.enabled()).thenReturn(false);
+        when(mail.enabled()).thenReturn(false);
+
+        notices.changed(SignInWayChanged.added(discord, List.of(chat)));
+        when(telegram.enabled()).thenReturn(true);
+        notices.tellWaiting();
+
+        verify(telegram, never()).send(any(), any());
+    }
+
+    @Test
+    void withoutAPublicAddressTheTextSaysWhereToLook() {
+        new SignInNotices(telegram, mail, " ", clock).changed(SignInWayChanged.added(discord, List.of(chat)));
+
+        assertThat(sentToChat()).contains("under \"Ways to sign in...\"").doesNotContain("http");
+    }
+}
