@@ -104,14 +104,17 @@ public final class Kinds {
                 s.setTrashedByAdmin(row.trashedByAdmin());
                 return s;
             },
-            // Play moves the time on; the rest of the game time is settings (whether the players see it, say)
+            // Play moves the time on; the rest of the game time is settings (whether the players see it, say). The GM
+            // pauses the players also while the database is away
             row -> {
                 GameSessionRow s = (GameSessionRow) row;
                 GameTime time = JsonColumn.GAME_TIME.read(s.gameTime());
-                return List.of(new GameSessionRow(s.id(), s.name(), s.joinCode(), s.rules(), s.sheetLayout(),
+                return List.of(new GameSessionRow(s.id(), s.name(), s.joinCode(), null, s.sheetLayout(),
                         s.sheetPanelLayout(), s.createdAt(), s.ownerUserId(), null, s.trashedAt(), s.trashedByAdmin()),
+                        JsonColumn.RULES.read(s.rules()).withPlayersFrozen(false),
                         time == null ? GameTime.DEFAULT : time.withNow(null).withoutWaiting());
-            });
+            },
+            row -> JsonColumn.RULES.read(((GameSessionRow) row).rules()).playersFrozen());
 
     public static final Kind<Participant> PARTICIPANT = new Kind<>("participant", Participant.class,
             RowTable.of("participant", ParticipantRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",
@@ -132,7 +135,7 @@ public final class Kinds {
                 return p;
             });
 
-    /** A map, with its turn and its fight, which play changes: only they wait to be written. */
+    /** A map, with its turn and its fight, which play changes: only they, and whether the players see it, may wait. */
     public static final Kind<GameMap> GAME_MAP = new Kind<>("map", GameMap.class,
             RowTable.of("game_map", GameMapRow.class, "id"), List.of(), Policy.STRUCTURE, "session_id", "session_id",
             GameMap::getId, GameMap::getSessionId, GameMap::getSessionId,
@@ -162,8 +165,9 @@ public final class Kinds {
             row -> {
                 GameMapRow m = (GameMapRow) row;
                 return new GameMapRow(m.id(), m.sessionId(), m.name(), m.mapImageId(), m.worldWidth(), m.worldHeight(),
-                        m.originX(), m.originY(), 0, m.revealed(), m.sortOrder(), m.rules(), m.createdAt(), null);
-            });
+                        m.originX(), m.originY(), 0, false, m.sortOrder(), m.rules(), m.createdAt(), null);
+            },
+            row -> ((GameMapRow) row).revealed());
 
     public static final Kind<CampaignState> CAMPAIGN_STATE = new Kind<>("state", CampaignState.class,
             RowTable.of("campaign_state", CampaignStateRow.class, "id"), List.of(), Policy.IMMEDIATE, "session_id",

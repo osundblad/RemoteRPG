@@ -357,6 +357,31 @@ class DelayedWritesTests {
         assertThat(written(2)).hasSize(2);
     }
 
+    /** Until it is asked, everything is refused at once, and its own next ping may come after the stop. */
+    @Test
+    void stoppingAsksADatabaseThatIsAwayWhetherItIsBack() {
+        DatabaseWatch watch = mock(DatabaseWatch.class);
+        when(watch.isAway()).thenReturn(true);
+        when(watch.ping()).then(_ -> {
+            when(watch.isAway()).thenReturn(false);
+            return true;
+        });
+        doAnswer(_ -> {
+            if (watch.isAway()) {
+                throw new DataAccessResourceFailureException("no connection");
+            }
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir), now::get, watch);
+        delayed.changed(campaign, List.of(moved(1, false)));
+
+        delayed.stop();
+
+        assertThat(written(1)).hasSize(1);
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+    }
+
     @Test
     void whatCannotBeWrittenWhenStoppingIsSavedAsJson() throws IOException {
         doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
@@ -408,13 +433,58 @@ class DelayedWritesTests {
         written(0);
     }
 
+    /** A map hidden, say: it does not wait for the next save, but nor does the one who hid it. */
+    @Test
+    void whatHurriesIsWrittenAtTheNextLook_withAllThatWaits() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.tick();
+        written(0);
+
+        delayed.changed(campaign, List.of(moved(2, false)));
+        delayed.soon(campaign);
+        delayed.tick();
+
+        written(1);
+        assertThat(delayed.unwritten()).isZero();
+        delayed.changed(campaign, List.of(moved(3, false)));
+        delayed.tick();
+        written(1); // that one waits as ever
+    }
+
+    @Test
+    void whatHurriesStillDoesOnceTheDatabaseIsBack() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.soon(campaign);
+        delayed.tick();
+        assertThat(delayed.unwritten()).isEqualTo(1);
+
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+        delayed.databaseIsBack();
+        delayed.tick();
+
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    @Test
+    void nothingHurriesInACampaignNothingWaitsOf() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.soon(campaign);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.tick();
+        written(0);
+    }
+
     @Test
     void whatWaitedOfAThingACommitWritesAtOnceIsWrittenWithIt() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(30));
         GameMap map = new GameMap(campaign, "Map", 0, true);
         map.setTurn(4);
         delayed.changed(campaign, List.of(change(map)));
-        map.setRevealed(false);
+        map.setName("Renamed");
 
         delayed.startCommit(campaign);
         delayed.writeInCommit(campaign, List.of(change(map)), List.of());

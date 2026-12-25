@@ -72,7 +72,7 @@ public class CampaignStore {
     CampaignStore(CampaignLoader loader, JdbcTemplate jdbc, LongSupplier clock, Executor background) {
         this.loader = loader;
         this.jdbc = jdbc;
-        this.ids = new KnownIds(jdbc, background);
+        this.ids = new KnownIds(jdbc, background, clock);
         this.clock = clock;
         Kinds.ALL.stream().filter(kind -> Kinds.idKind(kind) == kind)
                 .forEach(kind -> {

@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
@@ -18,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -29,12 +32,16 @@ class DatabaseWatchTests {
     private final Connection connection = mock(Connection.class);
     private final AtomicInteger asked = new AtomicInteger();
     private final AtomicInteger backs = new AtomicInteger();
+    private final AtomicBoolean lost = new AtomicBoolean();
     private volatile SQLException failure;
 
     private final DataSource pool = new AbstractDataSource() {
         @Override
         public Connection getConnection() throws SQLException {
             asked.incrementAndGet();
+            if (lost.getAndSet(false)) {
+                throw new SQLTransientConnectionException("away for the first who asks");
+            }
             if (failure != null) {
                 throw failure;
             }
@@ -154,17 +161,22 @@ class DatabaseWatchTests {
         assertThat(asked).hasValue(1);
     }
 
+    /** A pool of ten that gives no connection. */
+    private static HikariDataSource hikari(HikariPoolMXBean connections) throws SQLException {
+        HikariDataSource pool = mock(HikariDataSource.class);
+        when(pool.isWrapperFor(HikariDataSource.class)).thenReturn(true);
+        when(pool.unwrap(HikariDataSource.class)).thenReturn(pool);
+        when(pool.getHikariPoolMXBean()).thenReturn(connections);
+        when(pool.getMaximumPoolSize()).thenReturn(10);
+        when(pool.getConnection()).thenThrow(new SQLTransientConnectionException("request timed out"));
+        return pool;
+    }
+
     /** Everybody else would be refused for a few who hold all connections, who give them back in turn. */
     @Test
     void aPoolWhoseConnectionsAreAllInUseIsNoOutage_oneThatHasSomeLeftIs() throws SQLException {
         HikariPoolMXBean connections = mock(HikariPoolMXBean.class);
-        HikariDataSource used = mock(HikariDataSource.class);
-        when(used.isWrapperFor(HikariDataSource.class)).thenReturn(true);
-        when(used.unwrap(HikariDataSource.class)).thenReturn(used);
-        when(used.getHikariPoolMXBean()).thenReturn(connections);
-        when(used.getMaximumPoolSize()).thenReturn(10);
-        when(used.getConnection()).thenThrow(new SQLTransientConnectionException("request timed out"));
-        DataSource watched = watch.watched(used);
+        DataSource watched = watch.watched(hikari(connections));
 
         when(connections.getActiveConnections()).thenReturn(10);
         assertThatThrownBy(watched::getConnection).isInstanceOf(SQLTransientConnectionException.class);
@@ -173,6 +185,45 @@ class DatabaseWatchTests {
         when(connections.getActiveConnections()).thenReturn(9);
         assertThatThrownBy(watched::getConnection).isInstanceOf(SQLTransientConnectionException.class);
         assertThat(watch.isAway()).isTrue();
+    }
+
+    /** One that is handed on counts as free for a moment, which may be just when the wait has failed. */
+    @Test
+    void aPoolUsedUpWhenTheWaitBeganIsNoOutage_thoughOneIsFreeForAMomentAfterIt() throws SQLException {
+        HikariPoolMXBean connections = mock(HikariPoolMXBean.class);
+        DataSource watched = watch.watched(hikari(connections));
+        when(connections.getActiveConnections()).thenReturn(10, 9);
+
+        assertThatThrownBy(watched::getConnection).isInstanceOf(SQLTransientConnectionException.class);
+
+        assertThat(watch.isAway()).isFalse();
+    }
+
+    @Test
+    void aPingThatFindsAllConnectionsInUseEndsAnOutageThatWasNone() throws SQLException {
+        HikariPoolMXBean connections = mock(HikariPoolMXBean.class);
+        DataSource watched = watch.watched(hikari(connections));
+        when(connections.getActiveConnections()).thenReturn(9, 9, 10);
+        watch.whenBack(backs::incrementAndGet);
+
+        assertThatThrownBy(watched::getConnection).isInstanceOf(SQLTransientConnectionException.class);
+
+        await(() -> backs.get() == 1);
+        assertThat(watch.isAway()).isFalse();
+    }
+
+    /** Nothing but a ping ends an outage, so one that fails in a way nobody thought of must not be the last. */
+    @Test
+    void itGoesOnAskingWhateverAPingFailsWith() throws SQLException {
+        watch = new DatabaseWatch(Duration.ofMillis(5));
+        DataSource watched = watch.watched(pool);
+        when(connection.isValid(anyInt())).thenThrow(new IllegalStateException("the driver failed")).thenReturn(true);
+        lost.set(true);
+
+        assertThatThrownBy(watched::getConnection).isInstanceOf(SQLTransientConnectionException.class);
+
+        await(() -> !watch.isAway());
+        verify(connection, times(2)).isValid(anyInt());
     }
 
     @Test

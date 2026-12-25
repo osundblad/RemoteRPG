@@ -1241,7 +1241,7 @@ public class BoardMessageController {
     @SendToUser(destinations = "/queue/errors", broadcast = false)
     public @NonNull ErrorMessage onError(Exception e) {
         if (DatabaseAway.gaveNoConnection(e)) {
-            log.warn("A board command needs the database, which is away");
+            log.debug("A board command needs the database, which is away"); // DatabaseWatch logs the outage
             return new ErrorMessage(503, DatabaseAway.CANNOT_SAVE);
         }
         log.warn("Failed to handle board command", e);

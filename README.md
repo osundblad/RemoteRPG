@@ -233,14 +233,15 @@ away, and for a note, wall, object or clock hidden from the players, too. The br
 logged in to which campaign) are always in the database before they count; only when each was last used waits that half
 minute too, so after a crash one may run out that much early. What could not be written when the app stopped (the
 database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says where. A new campaign, map or
-member, and a change to the settings of the campaign or a map (what the players may do, whether they see the map), are
-written at once, with what waited of the campaign. A game in play goes on while the database cannot be reached: its
-changes wait, and are written when it can be again. From the first that needs it in vain, the app asks it every five
-seconds whether it is back, and refuses at once what needs it (joining, a new map, an upload) rather than having
-everybody wait. After two minutes the campaign's game masters are told that the game is not saved. A single change the
-database refuses is not told them: only the log names it, and the app's `playState` health is down. Of the logs only
-about 4 MB a campaign wait, of which rolls leave a quarter to the fights, and 32 MB in all (whatever the others have,
-250 KB of each campaign up to 64 MB in all, and always 50 KB): what comes after that is not kept.
+member, and a change to the settings of the campaign or a map (what the players may do), are written at once, with what
+waited of the campaign; a map shown to the players or hidden from them, and the players paused, right after, as soon as
+the database can be reached. A game in play goes on while the database cannot be reached: its changes wait, and are
+written when it can be again. From the first that needs it in vain, the app asks it every five seconds whether it is
+back, and refuses at once what needs it (joining, a new map, an upload) rather than having everybody wait. After two
+minutes the campaign's game masters are told that the game is not saved. A single change the database refuses is not
+told them: only the log names it, and the app's `playState` health is down. Of the logs only about 4 MB a campaign wait,
+of which rolls leave a quarter to the fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to
+64 MB in all, and always 50 KB): what comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
