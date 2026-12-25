@@ -35,35 +35,6 @@ describe('MarkdownPipe', () => {
     expect(link.getAttribute('title')).toBe('Map');
   });
 
-  it.each([
-    ['no words', '[](https://example.com "Read me")'],
-    ['only spaces', '[ *&nbsp;* ](https://example.com "Read me")'],
-    ['only invisible characters', '[&#8203;&#10240;&#12644;](https://example.com "Read me")'],
-    [
-      'words that are cleaned away',
-      '<a href="https://example.com" title="Read me"><style>x</style></a>',
-    ],
-    [
-      'a picture that is left out',
-      '[![](https://example.com/a.png)](https://example.com "Read me")',
-    ],
-  ])('drops the title of a link with %s, which only a screen reader would tell', (_, markdown) => {
-    const link = render(markdown).querySelector('a')!;
-    expect(link.getAttribute('href')).toBe('https://example.com');
-    expect(link.hasAttribute('title')).toBe(false);
-  });
-
-  it.each([
-    ['words', '[.](https://example.com "Read me")'],
-    ['a picture', '[![](/api/map.png)](https://example.com "Read me")'],
-    [
-      'the words of a picture',
-      '[![Map](https://example.com/a.png)](https://example.com "Read me")',
-    ],
-  ])('keeps the title of a link with %s', (_, markdown) => {
-    expect(render(markdown).querySelector('a')!.getAttribute('title')).toBe('Read me');
-  });
-
   it('opens links in a new tab that cannot reach back to the game', () => {
     const link = render('[sign in again](https://example.com/login)').querySelector('a')!;
     expect(link.getAttribute('target')).toBe('_blank');

@@ -83,32 +83,13 @@ purify.addHook('afterSanitizeAttributes', (node) => {
   }
 });
 
-/** A character that shows: no white space, control or invisible character, nor a blank letter of another script. */
-const SHOWS = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
-
-/** Whether a link shows anything: words, or a picture (its words, when the picture itself was left out). */
-function showsSomething(link: Element): boolean {
-  return (
-    SHOWS.test(link.textContent ?? '') || !!link.querySelector('img[src], img[alt]:not([alt=""])')
-  );
-}
-
 /** Markdown as HTML cleaned by DOMPurify, keeping only {@link MARKDOWN_SANITIZE}, or what {@code allowed} says. */
 export function markdownHtml(
   source: string | null | undefined,
   allowed: Config = MARKDOWN_SANITIZE,
 ): string {
   const html = marked.parse(source ?? '', { async: false, gfm: true, breaks: true }) as string;
-  const page = document.createElement('template');
-  page.content.append(purify.sanitize(html, { ...allowed, RETURN_DOM_FRAGMENT: true }) ?? '');
-  // A link that shows nothing would have a screen reader read out its title, which nobody else sees. Once all is
-  // cleaned, as what a link holds is cleaned after the link itself
-  page.content.querySelectorAll('a[title]').forEach((link) => {
-    if (!showsSomething(link)) {
-      link.removeAttribute('title');
-    }
-  });
-  return page.innerHTML;
+  return purify.sanitize(html, { ...allowed, RETURN_TRUSTED_TYPE: false }) as string;
 }
 
 /** The characters that set the direction of the text after them, and could have an address read backwards. */
