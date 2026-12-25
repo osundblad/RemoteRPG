@@ -12,7 +12,7 @@ function telegramResult(fields: Record<string, unknown>): string {
  * Runs public/telegram-login.js, the page Telegram sends the user back to, with the browser it uses replaced by fakes:
  * the URL fragment, the tab's storage and the server.
  */
-async function run(hash: string, storedNonce: string | null, status = 200) {
+async function run(hash: string, storedNonce: string | null, status = 200, reason = '') {
   const storage = new Map<string, string>();
   if (storedNonce !== null) {
     storage.set(TELEGRAM_NONCE_KEY, storedNonce);
@@ -32,6 +32,7 @@ async function run(hash: string, storedNonce: string | null, status = 200) {
   const fetch = vi.fn(async (url: string) => ({
     ok: url !== '/api/auth/telegram' || status === 200,
     status,
+    json: async () => ({ status, message: reason }),
   }));
 
   new Function('document', 'location', 'history', 'sessionStorage', 'fetch', script)(
@@ -82,6 +83,16 @@ describe('telegram-login.js', () => {
     const page = await run(`#tgAuthResult=${telegramResult(fields)}`, 'tab-nonce', 403);
 
     expect(page.message).toContain('This account is blocked.');
+    expect(page.replacedWith).toEqual([]);
+  });
+
+  it.each([
+    ['taken', 'already has its own RemoteRPG account'],
+    ['different', 'Nothing was changed.'],
+  ])('says why when it was not the sign-in asked for (%s)', async (reason, why) => {
+    const page = await run(`#tgAuthResult=${telegramResult(fields)}`, 'tab-nonce', 409, reason);
+
+    expect(page.message).toContain(why);
     expect(page.replacedWith).toEqual([]);
   });
 

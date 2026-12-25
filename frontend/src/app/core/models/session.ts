@@ -116,6 +116,14 @@ export interface AuthStatus {
    * account waiting for approval nor on a server that needs no sign-in; null otherwise.
    */
   version?: AppVersion | null;
+  /** Why this browser is signed out, when it is as the way it was signed in with was removed from the account. */
+  removedSignIn?: RemovedSignIn | null;
+}
+
+/** The way to sign in that was removed from the account a browser was signed in to, and whether by an admin. */
+export interface RemovedSignIn {
+  provider: SignInProvider;
+  byAdmin: boolean;
 }
 
 /** Which build of RemoteRPG the server runs. */
@@ -142,6 +150,45 @@ export interface AccountDeletionPreview {
 
 /** A way to sign in (see AccessControl.md). */
 export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';
+
+/** What each way to sign in is called. */
+export const SIGN_IN_LABELS: Readonly<Record<SignInProvider, string>> = {
+  GOOGLE: 'Google',
+  DISCORD: 'Discord',
+  TELEGRAM: 'Telegram',
+};
+
+/** One of the ways a user signs in, and what removing it would do. */
+export interface SignInWay {
+  id: string;
+  provider: SignInProvider;
+  /** The name and email its provider last gave. */
+  name: string | null;
+  email: string | null;
+  addedAt: string;
+  /** Whether this browser is signed in with it. */
+  current: boolean;
+  /**
+   * Whether it may be removed: now, only just after signing in with it, never as it is the only one, or never as the
+   * superadmin role comes from its email.
+   */
+  removal: 'ALLOWED' | 'SIGN_IN_AGAIN' | 'LAST' | 'SUPERADMIN';
+  /** Whether a board is open on a device signed in with it. */
+  boardOpen: boolean;
+  /** Whether removing it changes the account's email, to {@link emailAfter} (null for none). */
+  emailChanges: boolean;
+  emailAfter: string | null;
+  /** Another way with the same verified email, by which signing in with this one later adds it again. */
+  sameEmailAs: SignInProvider | null;
+  /** Whether an admin gets no more messages about new accounts once it is removed. */
+  endsSignUpMessages: boolean;
+}
+
+/** A way to sign in by name, told from another of the same provider: "Google (olle@example.com)". */
+export function signInWayName(way: SignInWay): string {
+  const who = way.email ?? way.name ?? `added ${way.addedAt.slice(0, 10)}`;
+  return `${SIGN_IN_LABELS[way.provider]} (${who})`;
+}
 
 /** A signed-in user waiting for approval, an approved one, an admin, or a superadmin named in configuration. */
 export type ServerRole = 'PENDING' | 'USER' | 'ADMIN' | 'SUPERADMIN';

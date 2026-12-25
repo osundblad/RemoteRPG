@@ -315,6 +315,32 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     }
 
     /**
+     * Closes every open connection whose campaign login was made with the way to sign in, which has been removed: the
+     * app connects again, and finds that the login is gone.
+     */
+    public void closeWay(UUID way) {
+        open.forEach((participantId, sessions) -> {
+            for (WebSocketSession session : sessions) {
+                if (madeWith(session, way)) {
+                    // Their next message is checked against how they are now
+                    check.forget(participantId);
+                    close(participantId, session, ROLE_CHANGED);
+                }
+            }
+        });
+    }
+
+    /** Whether a connection is open whose campaign login was made with the way to sign in: a board is open with it. */
+    public boolean openWith(UUID way) {
+        return open.values().stream().flatMap(Set::stream).anyMatch(session ->
+                !ended(session) && madeWith(session, way));
+    }
+
+    private static boolean madeWith(WebSocketSession session, UUID way) {
+        return way.equals(Principals.keptWithOf(session.getPrincipal()).way());
+    }
+
+    /**
      * Closes one connection of the participant, unless it has ended already; its end counts it out, once nothing it
      * sent waits any more. When the closing fails, it is counted out all the same.
      */

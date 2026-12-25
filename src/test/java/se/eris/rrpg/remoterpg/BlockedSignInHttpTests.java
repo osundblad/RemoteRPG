@@ -32,6 +32,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -156,6 +157,41 @@ class BlockedSignInHttpTests {
         assertThat(status).contains("\"email\":\"d-kept@example.com\"");
         assertThat(jdbc.queryForList("SELECT DISTINCT get_byte(ATTRIBUTE_BYTES, 0) FROM SPRING_SESSION_ATTRIBUTES",
                 Integer.class)).as("the first byte of every attribute").containsOnly((int) '{');
+    }
+
+    /**
+     * A sign-in asked for under "Ways to sign in...", to be added or made once more, that is another account's: the
+     * home page is told which, and the browser stays signed in as it was.
+     */
+    @Test
+    void aSignInThatIsNotWhatWasAskedForEndsOnTheHomePageSayingSo() throws Exception {
+        signInWithDiscord("d-theirs");
+        CookieManager cookies = new CookieManager();
+        HttpClient browser = HttpClient.newBuilder().cookieHandler(cookies).build();
+        signInWithDiscord("d-mine", browser);
+        UUID mine = identities.findByProviderAndSubject(SignInProvider.DISCORD, "d-mine").orElseThrow().getId();
+
+        ask("/api/auth/link", browser, cookies);
+        assertThat(signInWithDiscord("d-theirs", browser)).isEqualTo(uri("/#/?refused=taken").toString());
+        ask("/api/auth/link?again=" + mine, browser, cookies);
+        assertThat(signInWithDiscord("d-theirs", browser)).isEqualTo(uri("/#/?refused=different").toString());
+
+        assertThat(status(browser)).contains("\"email\":\"d-mine@example.com\"");
+    }
+
+    /** Asks the server, as the home page does, for the browser's next sign-in to be added or made once more. */
+    private void ask(String path, HttpClient browser, CookieManager cookies) throws Exception {
+        status(browser);
+        String token = cookies.getCookieStore().getCookies().stream()
+                .filter(cookie -> cookie.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+        assertThat(browser.send(HttpRequest.newBuilder(uri(path)).header("X-XSRF-TOKEN", token)
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding())
+                .statusCode()).isBetween(200, 204);
+    }
+
+    private String status(HttpClient browser) throws Exception {
+        return browser.send(HttpRequest.newBuilder(uri("/api/auth/status")).build(),
+                HttpResponse.BodyHandlers.ofString()).body();
     }
 
     @Test

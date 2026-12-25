@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.security;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import se.eris.rrpg.remoterpg.service.Users;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -30,9 +32,9 @@ class SignInLinkingTests {
         when(access.currentUserId(request)).thenReturn(Optional.of(user));
         SignInLinking linking = at(NOW);
 
-        assertThat(linking.request(request)).isTrue();
+        assertThat(linking.request(request, null)).isTrue();
 
-        assertThat(linking.target(request)).contains(user);
+        assertThat(linking.target(request)).contains(new Users.AskedFor(user, null));
         assertThat(linking.target(request)).isEmpty();
     }
 
@@ -47,14 +49,14 @@ class SignInLinkingTests {
     void nobodySignedInCannotAsk() {
         when(access.currentUserId(request)).thenReturn(Optional.empty());
 
-        assertThat(at(NOW).request(request)).isFalse();
+        assertThat(at(NOW).request(request, null)).isFalse();
         assertThat(at(NOW).target(request)).isEmpty();
     }
 
     @Test
     void anotherAccountSignedInMeanwhileGetsNothing() {
         when(access.currentUserId(request)).thenReturn(Optional.of(user));
-        at(NOW).request(request);
+        at(NOW).request(request, null);
         when(access.currentUserId(request)).thenReturn(Optional.of(UUID.randomUUID()));
 
         assertThat(at(NOW).target(request)).isEmpty();
@@ -63,8 +65,25 @@ class SignInLinkingTests {
     @Test
     void askingLongAgoNoLongerCounts() {
         when(access.currentUserId(request)).thenReturn(Optional.of(user));
-        at(NOW).request(request);
+        at(NOW).request(request, null);
 
         assertThat(at(NOW.plus(SignInLinking.MAX_AGE).plusSeconds(1)).target(request)).isEmpty();
+    }
+
+    @Test
+    void askingToSignInOnceMoreNamesTheWayToSignIn() {
+        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        UUID way = UUID.randomUUID();
+        at(NOW).request(request, way);
+
+        assertThat(at(NOW).target(request)).contains(new Users.AskedFor(user, way));
+    }
+
+    @Test
+    void whatCannotBeReadIsNoAsking() {
+        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        request.getSession().setAttribute(SignInLinking.ATTRIBUTE, user + "/nonsense " + NOW.getEpochSecond());
+
+        assertThat(at(NOW).target(request)).isEmpty();
     }
 }

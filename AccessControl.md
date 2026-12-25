@@ -11,8 +11,8 @@ All five phases below are built.
   (the admins who sign in with Telegram are told so there, by the sign-in bot);
   an admin can also *block* them. One person can have several ways to sign in and stays one user: a new way to sign
   in becomes theirs when its email is one a provider verified for them (Google and Discord verify emails; Telegram
-  gives none), or when they add it while signed in ("Also sign in with ..." in the menu with their name on the home
-  page). Any other new way
+  gives none), or when they add it while signed in ("Ways to sign in..." in the menu with their name on the home
+  page; one that is somebody else's already is refused, and the browser stays signed in as it was). Any other new way
   to sign in is an account of its own, even on a browser where somebody else is signed in, so on a shared computer
   the next person never becomes the previous one. A block removes every way to sign in but the user's first, and sets
   their email back to the one the first gave (none, unless a provider verified it), so a way added by whoever held a
@@ -28,7 +28,23 @@ All five phases below are built.
   written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and
   its browser is signed out. A sign-in with Telegram counts only on the browser
   tab that started it from the home page, so a link carrying somebody else's Telegram sign-in cannot add their Telegram
-  account to whoever opens it. A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
+  account to whoever opens it.
+
+  **Removing a way to sign in** (`SignInWays`): a user removes one of their own under three rules: at
+  least one always stays; it takes a browser signed in with that one or with an older one; and the one the browser is
+  signed in with goes only within 10 minutes of signing in with it (every sign-in makes a new session, whose age that
+  is). So somebody who got at a signed-in browser and added a way of their own cannot remove the owner's with it. It
+  does not stop somebody at a browser where the owner's account at the provider is signed in too, who can sign in with
+  it again there. An admin removes any but the last for a user who can no longer use one (never a superadmin's or their
+  own, an admin's only as a superadmin); that it is that user who asks is for the admin to know. The one a superadmin's
+  role comes from stays. Removing one signs out the browsers signed in with it at once, of their campaigns too, and
+  tells them why. Each campaign login is kept with the way to sign in it was made with (or its browser has signed in
+  with as the same user since), and works only while the user still has it: so it ends too where somebody else has
+  signed in on the browser since. The account's email, when it came from the one removed, becomes that of the oldest
+  one left with a verified email, or none. Signing in with a removed one makes a new account, unless its verified email
+  is that of one that is left. A block after that keeps the oldest one left.
+
+  A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
   they then sign in.
 
 ### Names

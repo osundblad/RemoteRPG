@@ -6,7 +6,8 @@ import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
-import { AdminUser, AuthStatus, ServerRole } from '../core/models';
+import { AdminUser, AuthStatus, ServerRole, SignInWay } from '../core/models';
+import { signInWay } from '../../testing/sign-in-ways';
 import { ConfirmService } from '../ui/confirm';
 import { AdminUsersPage } from './admin-users-page';
 
@@ -598,4 +599,88 @@ describe('AdminUsersPage', () => {
 
     expect(root.textContent).toContain('Could not load the users');
   });
+
+  describe("a user's ways to sign in", () => {
+    const both = user('two@example.com', { displayName: 'Two', methods: ['GOOGLE', 'TELEGRAM'] });
+    const google = signInWay('GOOGLE', { email: 'two@example.com' });
+    const telegram = signInWay('TELEGRAM', { name: 'Two' });
+
+    async function open(removeUserSignInWay: (user: string, id: string) => Observable<void>) {
+      let left: SignInWay[] = [google, telegram];
+      const { root, settle } = await renderWays([both, users[1]], {
+        userSignInWays: () => of(left),
+        removeUserSignInWay: (userId: string, id: string) => {
+          const answer = removeUserSignInWay(userId, id);
+          left = left.filter((way) => way.id !== id);
+          return answer;
+        },
+      });
+      const press = async (label: string) => {
+        [...root.querySelectorAll('button')]
+          .find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)!
+          .click();
+        await settle();
+      };
+      return { root, press };
+    }
+
+    it('are changed only where one can be removed', async () => {
+      const { root } = await open(() => of(undefined));
+
+      expect(
+        [...root.querySelectorAll('.change-ways')].map((b) => b.getAttribute('aria-label')),
+      ).toEqual(['Change how Two signs in']);
+    });
+
+    it('are removed once the admin has said so, and the page says it', async () => {
+      const remove = vi.fn((_: string, __: string) => of(undefined));
+      const { root, press } = await open(remove);
+      await press('Change how Two signs in');
+      await press('Remove Google, two@example.com');
+      expect(remove).not.toHaveBeenCalled();
+      await press('Remove Google');
+
+      expect(remove).toHaveBeenCalledExactlyOnceWith(both.id, google.id);
+      expect(root.querySelector('app-sign-in-ways-dialog')?.textContent).toContain(
+        "Google (two@example.com) removed from Two's account.",
+      );
+    });
+
+    it('say why one could not be removed', async () => {
+      const { root, press } = await open(() =>
+        throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'Not yours' } })),
+      );
+      await press('Change how Two signs in');
+      await press('Remove Google, two@example.com');
+      await press('Remove Google');
+
+      expect(root.querySelector('app-sign-in-ways-dialog [role="alert"]')?.textContent).toContain(
+        'Not yours',
+      );
+    });
+  });
 });
+
+/** The page for an admin, with the users and what else the server answers. */
+async function renderWays(list: AdminUser[], api: Record<string, unknown>) {
+  TestBed.configureTestingModule({
+    providers: [
+      ...provideApi({
+        authStatus: () =>
+          of({ loginRequired: true, canHost: true, email: 'me@example.com', role: 'ADMIN' }),
+        adminUsers: () => of(list),
+        siteNotices: () => of([]),
+        ...api,
+      }),
+      provideRouter([]),
+    ],
+  });
+  const fixture = TestBed.createComponent(AdminUsersPage);
+  const settle = async () => {
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  };
+  await settle();
+  return { root: fixture.nativeElement as HTMLElement, settle };
+}

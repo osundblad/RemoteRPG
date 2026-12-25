@@ -29,6 +29,7 @@ import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigInteger;
 import java.time.Instant;
@@ -141,13 +142,24 @@ public final class SessionAttributeJson {
                 case SIGN_IN -> JSON.treeToValue(stored.value(), StoredSignIn.class).toContext();
                 case SIGN_IN_UNDER_WAY -> JSON.treeToValue(stored.value(), StoredSignInUnderWay.class).toRequest();
                 case SIGN_IN_KEPT -> JSON.treeToValue(stored.value(), StoredSignInKept.class).toKept();
-                case LOGIN -> JSON.treeToValue(stored.value(), StoredLogin.class).toKept();
+                case LOGIN -> JSON.treeToValue(withItsWay(stored.value()), StoredLogin.class).toKept();
             };
         } catch (RuntimeException broken) {
             // Not JSON of its kind, over a limit, or values the objects refuse; the message may quote the row
             log.warn("A session attribute was refused, so it reads as none: {}", broken.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /**
+     * A campaign login as it is kept now: one kept before logins named the way to sign in they were made with says
+     * nothing of it, and still counts, so that nobody is out of their campaigns when the app is deployed.
+     */
+    private static JsonNode withItsWay(JsonNode login) {
+        if (login instanceof ObjectNode fields && !fields.has("way")) {
+            return fields.putNull("way");
+        }
+        return login;
     }
 
     private static @Nullable Object refused(String why) {
@@ -366,18 +378,19 @@ public final class SessionAttributeJson {
 
     /** A campaign login ({@link SessionLogin.Kept}), its participant's place and role as {@link ParticipantPrincipal}. */
     record StoredLogin(UUID participantId, UUID sessionId, Role role, boolean asPlayer, boolean visiting, long at,
-                       int timesBlocked, @Nullable UUID userId, @Nullable Boolean visitMarked) {
+                       int timesBlocked, @Nullable UUID userId, @Nullable Boolean visitMarked, @Nullable UUID way) {
 
         static StoredLogin of(SessionLogin.Kept kept) {
             ParticipantPrincipal login = kept.login();
             return new StoredLogin(login.participantId(), login.sessionId(), login.role(), login.asPlayer(),
-                    login.visiting(), kept.at(), kept.timesBlocked(), kept.userId(), kept.visitMarked());
+                    login.visiting(), kept.at(), kept.timesBlocked(), kept.userId(), kept.visitMarked(),
+                    kept.way());
         }
 
         SessionLogin.Kept toKept() {
             return new SessionLogin.Kept(new ParticipantPrincipal(Objects.requireNonNull(participantId),
                     Objects.requireNonNull(sessionId), Objects.requireNonNull(role), asPlayer, visiting), at,
-                    timesBlocked, userId, visitMarked);
+                    timesBlocked, userId, visitMarked, way);
         }
     }
 }

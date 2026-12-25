@@ -86,9 +86,41 @@ public class Users {
 
     /**
      * A sign-in as recorded: what the account may do, and how many times its user had been blocked, read together, so
-     * that a block made after this read makes the sign-in count for nothing (see {@link AppUser#getTimesBlocked}).
+     * that a block made after this read makes the sign-in count for nothing (see {@link AppUser#getTimesBlocked}); its
+     * user, and the id of the way to sign in it was.
      */
-    public record Recorded(ServerRole role, int timesBlocked) {
+    public record Recorded(ServerRole role, int timesBlocked, UUID userId, UUID way) {
+    }
+
+    /**
+     * What a user's campaign logins are kept with and checked against: how many times the user has been blocked
+     * ({@link #NEVER_COUNTS} while blocked), and the ids of the ways they sign in.
+     */
+    public record LoginsOf(int timesBlocked, Set<UUID> ways) {
+    }
+
+    /**
+     * What a sign-in on a browser that is signed in was asked for: to be a way to sign in for the user, or, with
+     * {@code again}, to be the one of theirs with that id once more.
+     */
+    public record AskedFor(UUID userId, @Nullable UUID again) {
+    }
+
+    /**
+     * A sign-in that is not what was asked for ({@link AskedFor}): one to be added is another account's already, or one
+     * made once more is not the one of the user's it was to be ({@code again}).
+     */
+    public static final class AnotherAccount extends RuntimeException {
+        private final boolean again;
+
+        AnotherAccount(boolean again) {
+            super(again ? "Another account was signed in with" : "The sign-in belongs to another account");
+            this.again = again;
+        }
+
+        public boolean again() {
+            return again;
+        }
     }
 
     /**
@@ -107,6 +139,10 @@ public class Users {
      * times, so it never counts, not even once they are let back in (see {@link AppUser#getTimesBlocked}).
      */
     public static final int NEVER_COUNTS = -1;
+
+    /** The order of a user's ways to sign in: by when they were added, then by id, so the same every time. */
+    static final Comparator<UserIdentity> OLDEST_FIRST =
+            Comparator.comparing(UserIdentity::getCreatedAt).thenComparing(UserIdentity::getId);
 
     /** How many numbered names {@link #freeDisplayName} asks about at most in one query. */
     private static final int MOST_NAMES_ASKED = 1024;
@@ -137,6 +173,9 @@ public class Users {
      * until an admin approves them (a superadmin is approved at once), and the admins are told ({@link SignedUp}). The
      * first superadmin is given the campaigns
      * that have no owner (those from before user accounts). Returns their role.
+     *
+     * @throws AnotherAccount when it is to be a way to sign in for {@code signedInUserId}, and is another user's: the
+     *                        one's who signed in with it before, or who has its verified email
      */
     public ServerRole signedIn(Account account, UUID signedInUserId) {
         return record(account, signedInUserId).role();
@@ -147,10 +186,22 @@ public class Users {
      * status that decides whether the sign-in is refused: a sign-in keeps it (see UserAccess), and counts only while it
      * is still so.
      */
-    public @NonNull Recorded record(Account account, UUID signedInUserId) {
+    public @NonNull Recorded record(Account account, @Nullable UUID signedInUserId) {
+        return recordAsked(account, signedInUserId == null ? null : new AskedFor(signedInUserId, null));
+    }
+
+    /**
+     * Records a sign-in, as {@link #record}, on a browser where it was asked for ({@code asked}; null when it was not,
+     * and is an account of its own).
+     */
+    public @NonNull Recorded recordAsked(Account account, @Nullable AskedFor asked) {
+        UUID signedInUserId = asked == null ? null : asked.userId();
         String email = normalized(account.email());
         boolean verified = account.emailVerified() && email != null;
         lockInOrder(account, verified ? email : null, signedInUserId);
+        if (asked != null) {
+            requireAsAsked(account, verified ? email : null, asked);
+        }
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
                 .flatMap(this::stillTheirsOnceLocked)
                 .orElseGet(() -> new UserIdentity(userFor(account.provider(), email, verified, account.name(),
@@ -179,7 +230,24 @@ public class Users {
             campaigns.assignOwnerless(user.getId());
         }
         // The user as read above, once: the status the role comes from and the times blocked are of one read
-        return new Recorded(roleOf(account, directory.stored()), user.getTimesBlocked());
+        return new Recorded(roleOf(account, directory.stored()), user.getTimesBlocked(), user.getId(),
+                identity.getId());
+    }
+
+    private void requireAsAsked(Account account, @Nullable String verifiedEmail, AskedFor asked) {
+        if (asked.again() != null) {
+            identities.findByProviderAndSubject(account.provider(), account.subject())
+                    .filter(way -> way.getId().equals(asked.again()) && way.getUserId().equals(asked.userId()))
+                    .orElseThrow(() -> new AnotherAccount(true));
+        } else if (theirs(account, verifiedEmail).filter(owner -> !owner.equals(asked.userId())).isPresent()) {
+            throw new AnotherAccount(false);
+        }
+    }
+
+    /** The user the account is already: who signed in with it before, else who has its verified email. */
+    private Optional<UUID> theirs(Account account, @Nullable String verifiedEmail) {
+        return identities.findByProviderAndSubject(account.provider(), account.subject()).map(UserIdentity::getUserId)
+                .or(() -> verifiedEmail == null ? Optional.empty() : withVerifiedEmail(verifiedEmail));
     }
 
     /**
@@ -398,7 +466,7 @@ public class Users {
      */
     private void keepOnlyTheFirstWayToSignIn(AppUser user) {
         List<UserIdentity> ways = identities.findByUserIdIn(List.of(user.getId())).stream()
-                .sorted(Comparator.comparing(UserIdentity::getCreatedAt).thenComparing(UserIdentity::getId))
+                .sorted(OLDEST_FIRST)
                 .toList();
         if (ways.isEmpty()) {
             return;
@@ -413,16 +481,8 @@ public class Users {
      * caller's own; an admin's only by a superadmin, who alone makes and unmakes admins.
      */
     private void changeStatusOrAdmin(Actor actor, AppUser user, UpdateUserRequest request) {
-        if (isSuperadmin(user)) {
-            throw Errors.badRequest("Superadmins are set in the configuration, not here");
-        }
-        if (user.getId().equals(actor.userId())) {
-            throw Errors.badRequest("You cannot change your own account");
-        }
+        requireMayChange(actor, user);
         boolean superadmin = actor.role() == ServerRole.SUPERADMIN;
-        if (user.isAdmin() && !superadmin) {
-            throw Errors.forbidden("Only a superadmin can change an admin");
-        }
         if (request.admin() != null && request.admin() != user.isAdmin() && !superadmin) {
             throw Errors.forbidden("Only a superadmin can make or unmake admins");
         }
@@ -446,6 +506,23 @@ public class Users {
         }
         // Written now, so that nothing kept of the users is used from here on (see UserChanges)
         users.saveAndFlush(user);
+    }
+
+    /**
+     * Refuses unless the actor is an admin who may change the user: never a superadmin (they are named in the
+     * configuration) or themselves, and an admin only as a superadmin.
+     */
+    void requireMayChange(Actor actor, AppUser user) {
+        requireAdmin(actor);
+        if (isSuperadmin(user)) {
+            throw Errors.badRequest("Superadmins are set in the configuration, not here");
+        }
+        if (user.getId().equals(actor.userId())) {
+            throw Errors.badRequest("You cannot change your own account");
+        }
+        if (user.isAdmin() && actor.role() != ServerRole.SUPERADMIN) {
+            throw Errors.forbidden("Only a superadmin can change an admin");
+        }
     }
 
     /**
@@ -623,8 +700,13 @@ public class Users {
         return isSuperadmin(user, lookup.waysOf(user.getId()));
     }
 
-    private boolean isSuperadmin(AppUser user, List<UserIdentity> theirs) {
-        return auth.isSuperadmin(user.getEmail()) || theirs.stream()
+    boolean isSuperadmin(AppUser user, List<UserIdentity> theirs) {
+        return isSuperadmin(user.getEmail(), theirs);
+    }
+
+    /** Whether a user with the email and ways to sign in is a superadmin. */
+    boolean isSuperadmin(@Nullable String email, List<UserIdentity> theirs) {
+        return auth.isSuperadmin(email) || theirs.stream()
                 .anyMatch(identity -> identity.isEmailVerified() && auth.isSuperadmin(identity.getEmail()));
     }
 
@@ -655,6 +737,21 @@ public class Users {
         return userIds.isEmpty() ? Map.of() : directory.read(lookup -> lookup.users(userIds).stream()
                 .collect(Collectors.toMap(AppUser::getId,
                         user -> isBlocked(user, lookup) ? NEVER_COUNTS : user.getTimesBlocked())));
+    }
+
+    /** What the campaign logins of each of the users are checked against; users who do not exist are left out. */
+    @Transactional(readOnly = true)
+    public Map<UUID, LoginsOf> loginsOf(Collection<UUID> userIds) {
+        return userIds.isEmpty() ? Map.of() : directory.read(lookup -> lookup.users(userIds).stream()
+                .collect(Collectors.toMap(AppUser::getId, user -> new LoginsOf(
+                        isBlocked(user, lookup) ? NEVER_COUNTS : user.getTimesBlocked(),
+                        lookup.waysOf(user.getId()).stream().map(UserIdentity::getId).collect(Collectors.toSet())))));
+    }
+
+    /** The id of the way to sign in that the account is; empty when it is nobody's. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> wayOf(Account account) {
+        return directory.read(lookup -> lookup.way(account.provider(), account.subject())).map(UserIdentity::getId);
     }
 
     /** The name the user is shown by, which has passed the checks of {@link DisplayNames}. */

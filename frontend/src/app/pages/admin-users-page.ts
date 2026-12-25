@@ -7,6 +7,7 @@ import {
   LOCALE_ID,
   OnInit,
   signal,
+  viewChild,
   WritableSignal,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -17,22 +18,19 @@ import {
   AccountDeletionPreview,
   AdminUser,
   AuthStatus,
-  SignInProvider,
+  SIGN_IN_LABELS,
+  SignInWay,
+  signInWayName,
   UserStatus,
 } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
+import { SignInWaysDialog } from '../ui/sign-in-ways-dialog';
 import { AdminBackups } from './admin-backups';
 import { AdminNotices } from './admin-notices';
 import { BOXED_TABLE_STYLES } from './page-styles';
-
-const METHOD_LABELS: Record<SignInProvider, string> = {
-  GOOGLE: 'Google',
-  DISCORD: 'Discord',
-  TELEGRAM: 'Telegram',
-};
 
 const STATUS_LABELS: Record<UserStatus, string> = {
   PENDING: 'Waiting for approval',
@@ -46,7 +44,15 @@ const STATUS_LABELS: Record<UserStatus, string> = {
  */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [PageHeader, DatePipe, InlineEdit, AdminBackups, AdminNotices, DeleteAccountDialog],
+  imports: [
+    PageHeader,
+    DatePipe,
+    InlineEdit,
+    AdminBackups,
+    AdminNotices,
+    DeleteAccountDialog,
+    SignInWaysDialog,
+  ],
   template: `
     <main class="page">
       <app-page-header
@@ -96,7 +102,20 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                       <span class="muted">{{ user.email }}</span>
                     }
                   </td>
-                  <td>{{ methodsText(user) }}</td>
+                  <td>
+                    {{ methodsText(user) }}
+                    @if (changeable(user) && user.methods.length > 1) {
+                      <button
+                        type="button"
+                        class="link change-ways"
+                        [disabled]="busy()"
+                        [attr.aria-label]="'Change how ' + label(user) + ' signs in'"
+                        (click)="openWays(user)"
+                      >
+                        Change...
+                      </button>
+                    }
+                  </td>
                   <td>{{ user.superadmin ? 'Approved' : statusLabels[user.status] }}</td>
                   <td>{{ user.superadmin ? 'Superadmin' : user.admin ? 'Admin' : 'User' }}</td>
                   <td>{{ user.lastSignedInAt | date: 'yyyy-MM-dd HH:mm' }}</td>
@@ -178,6 +197,19 @@ const STATUS_LABELS: Record<UserStatus, string> = {
             </tbody>
           </table>
         </div>
+      }
+
+      @if (signInWays(); as open) {
+        <app-sign-in-ways-dialog
+          [user]="label(open.user)"
+          [ways]="open.ways"
+          [busy]="busy()"
+          [message]="open.message"
+          [error]="open.error"
+          (remove)="removeWay(open.user, $event)"
+          (retry)="openWays(open.user)"
+          (closed)="signInWays.set(null)"
+        />
       }
 
       @if (deletion(); as open) {
@@ -333,6 +365,58 @@ export class AdminUsersPage implements OnInit {
     }
   }
 
+  /** The user whose ways to sign in are shown: the ways (null while they load), and what came of removing one. */
+  protected readonly signInWays = signal<{
+    user: AdminUser;
+    ways: SignInWay[] | null;
+    message: string | null;
+    error: string | null;
+  } | null>(null);
+  private readonly waysDialog = viewChild(SignInWaysDialog);
+
+  /** Opens the dialog with the ways the user signs in, to remove one they can no longer use. */
+  protected async openWays(user: AdminUser): Promise<void> {
+    this.signInWays.set({ user, ways: null, message: null, error: null });
+    await this.loadWays(user, null);
+  }
+
+  private async loadWays(user: AdminUser, message: string | null): Promise<void> {
+    try {
+      const ways = await firstValueFrom(this.adminApi.userSignInWays(user.id));
+      this.signInWays.update((open) =>
+        open?.user.id === user.id ? { ...open, ways, message, error: null } : open,
+      );
+    } catch (e) {
+      const error = errorText(e, `Could not load how ${this.label(user)} signs in.`);
+      this.signInWays.update((open) =>
+        open?.user.id === user.id ? { ...open, ways: null, message, error } : open,
+      );
+    }
+  }
+
+  /** Removes one of the user's ways to sign in; the list and the page then show those left. */
+  protected async removeWay(user: AdminUser, way: SignInWay): Promise<void> {
+    this.busy.set(true);
+    this.signInWays.update((open) => open && { ...open, message: null, error: null });
+    try {
+      await firstValueFrom(this.adminApi.removeUserSignInWay(user.id, way.id));
+      await this.loadWays(
+        user,
+        `${signInWayName(way)} removed from ${this.label(user)}'s account. Devices signed in with it are signed out.`,
+      );
+      this.waysDialog()?.removed();
+      await this.reload();
+    } catch (e) {
+      const error = errorText(
+        e,
+        `Could not remove ${SIGN_IN_LABELS[way.provider]} from ${this.label(user)}'s account. Try again.`,
+      );
+      this.signInWays.update((open) => open && { ...open, error });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   /** The user whose deletion is being confirmed: what goes with it (null while it loads), and why it failed. */
   protected readonly deletion = signal<{
     user: AdminUser;
@@ -378,7 +462,7 @@ export class AdminUsersPage implements OnInit {
   }
 
   protected methodsText(user: AdminUser): string {
-    return user.methods.map((m) => METHOD_LABELS[m]).join(', ');
+    return user.methods.map((m) => SIGN_IN_LABELS[m]).join(', ');
   }
 
   /**

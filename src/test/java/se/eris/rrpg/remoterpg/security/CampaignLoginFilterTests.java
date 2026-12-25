@@ -344,7 +344,8 @@ class CampaignLoginFilterTests {
         when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
         when(logins.selected(any())).thenReturn(Optional.of(kept(login)));
         when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
-        when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, Users.NEVER_COUNTS));
+        when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId,
+                new Users.LoginsOf(Users.NEVER_COUNTS, Set.of())));
         SecurityContextHolder.clearContext();
         Authentication[] seen = new Authentication[1];
         filter.doFilter(new MockHttpServletRequest("GET", "/api/me"), new MockHttpServletResponse(),
@@ -368,7 +369,7 @@ class CampaignLoginFilterTests {
         when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
         when(logins.selected(any())).thenReturn(Optional.of(new SessionLogin.Kept(login, 1, 1, userId)));
         when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
-        when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, timesBlockedNow));
+        when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(timesBlockedNow, Set.of())));
         SecurityContextHolder.clearContext();
         Authentication[] seen = new Authentication[1];
         filter.doFilter(new MockHttpServletRequest("GET", "/api/me"), new MockHttpServletResponse(),

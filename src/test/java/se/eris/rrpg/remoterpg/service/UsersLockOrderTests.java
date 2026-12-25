@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -48,21 +48,24 @@ class UsersLockOrderTests {
         return user;
     }
 
-    /** Its way to sign in is the higher id's, and the browser is signed in as the lower: the lower is locked first. */
+    /**
+     * Its way to sign in is the higher id's, and the browser is signed in as the lower: the lower is locked first, and
+     * both are before the sign-in is refused as another account's.
+     */
     @Test
     void theUsersASignInMayLockAreLockedInTheOrderOfTheirIds() {
         user(low);
         user(high);
         UserIdentity identity = new UserIdentity(high, SignInProvider.TELEGRAM, "42");
         when(identities.findByProviderAndSubject(SignInProvider.TELEGRAM, "42")).thenReturn(Optional.of(identity));
-        when(identities.save(any())).thenAnswer(call -> call.getArgument(0));
 
-        users.record(new Users.Account(SignInProvider.TELEGRAM, "42", null, false, "Ulla"), low);
+        Users.Account account = new Users.Account(SignInProvider.TELEGRAM, "42", null, false, "Ulla");
+        assertThatThrownBy(() -> users.record(account, low)).isInstanceOf(Users.AnotherAccount.class);
 
         InOrder order = inOrder(userRows);
         order.verify(userRows).findLockedById(low);
-        // and again below, where its way to sign in is found, then locked already
-        order.verify(userRows, atLeastOnce()).findLockedById(high);
+        order.verify(userRows).findLockedById(high);
+        verify(identities, never()).save(any());
     }
 
     /** One user alone is locked where it is found, as before. */

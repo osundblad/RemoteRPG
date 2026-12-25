@@ -59,6 +59,10 @@ class SignInsTests {
     private final OAuth2User discord = new DefaultOAuth2User(List.of(),
             Map.of("id", "d-1", "email", "someone@example.com", "verified", true, "username", "someone"), "id");
 
+    private static Users.Recorded recorded(Users.ServerRole role, int timesBlocked) {
+        return new Users.Recorded(role, timesBlocked, UUID.randomUUID(), UUID.randomUUID());
+    }
+
     private static OAuth2AccessToken accessToken() {
         return new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "access", Instant.now(),
                 Instant.now().plusSeconds(60));
@@ -91,12 +95,12 @@ class SignInsTests {
 
     @Test
     void aGoogleSignInIsRecorded() {
-        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.PENDING, 0));
+        when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.PENDING, 0));
 
         OidcUser signedIn = signInWithGoogle();
         assertThat(signedIn.getName()).isEqualTo("g-1");
         assertThat(signedIn.getClaims()).isEqualTo(google.getClaims());
-        verify(users).record(Users.Account.google("g-1", "someone@example.com", true, "Someone"), null);
+        verify(users).recordAsked(Users.Account.google("g-1", "someone@example.com", true, "Someone"), null);
     }
 
     /**
@@ -134,7 +138,7 @@ class SignInsTests {
 
     @Test
     void aBlockedUsersGoogleSignInIsRefused() {
-        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.BLOCKED, 0));
+        when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.BLOCKED, 0));
 
         assertThatThrownBy(this::signInWithGoogle)
                 .isInstanceOfSatisfying(OAuth2AuthenticationException.class, refused ->
@@ -144,16 +148,16 @@ class SignInsTests {
 
     @Test
     void aDiscordSignInIsRecordedAsDiscords() {
-        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+        when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 0));
 
         assertThat(signInWithDiscord()).as("as the session keeps it").isEqualTo(discord);
-        verify(users).record(new Users.Account(SignInProvider.DISCORD, "d-1", "someone@example.com", true,
+        verify(users).recordAsked(new Users.Account(SignInProvider.DISCORD, "d-1", "someone@example.com", true,
                 "someone"), null);
     }
 
     @Test
     void aBlockedUsersDiscordSignInIsRefused() {
-        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.BLOCKED, 0));
+        when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.BLOCKED, 0));
 
         assertThatThrownBy(this::signInWithDiscord)
                 .isInstanceOfSatisfying(OAuth2AuthenticationException.class, refused ->
@@ -174,7 +178,7 @@ class SignInsTests {
         ParticipantPrincipal own = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
         logins.login(visit, browser, UserAccess.KeptWith.GUEST);
         logins.login(own, browser, UserAccess.KeptWith.GUEST);
-        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+        when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 0));
 
         signIns.record(SignInProvider.DISCORD, discord, browser);
 
@@ -195,7 +199,7 @@ class SignInsTests {
         new SessionLogin(access).login(new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
                 true), browser, UserAccess.KeptWith.GUEST);
         String httpSession = browser.getSession().getId();
-        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+        when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 0));
 
         signIns.record(SignInProvider.DISCORD, discord, browser);
 
@@ -215,7 +219,7 @@ class SignInsTests {
         ParticipantPrincipal owners = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
         new SessionLogin(access).login(owners, browser, new UserAccess.KeptWith(UUID.randomUUID(), 0));
         when(access.working(any())).thenAnswer(call -> ((Map<UUID, ?>) call.getArgument(0)).keySet());
-        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+        when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 0));
 
         signIns.record(SignInProvider.DISCORD, discord, browser);
 
@@ -234,7 +238,7 @@ class SignInsTests {
         browser.getSession(true).setAttribute(SessionLogin.PREFIX + unmarked.participantId(),
                 new SessionLogin.Kept(unmarked, 1, 0, null, null));
         when(access.superadmin(browser)).thenReturn(true);
-        when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 0));
+        when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 0));
 
         signIns.record(SignInProvider.DISCORD, discord, browser);
 
@@ -251,14 +255,14 @@ class SignInsTests {
         MockHttpServletRequest browser = new MockHttpServletRequest();
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(browser));
         try {
-            when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.USER, 3));
+            when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 3));
             signInWithGoogle();
             assertThat(browser.getSession().getAttribute(UserAccess.SIGN_IN_KEPT))
                     .isEqualTo(new UserAccess.SignInKept(SignInProvider.GOOGLE, "g-1", 3));
 
             MockHttpServletRequest blocked = new MockHttpServletRequest();
             RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(blocked));
-            when(users.record(any(), isNull())).thenReturn(new Users.Recorded(Users.ServerRole.BLOCKED, 3));
+            when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.BLOCKED, 3));
             assertThatThrownBy(this::signInWithDiscord).isInstanceOf(OAuth2AuthenticationException.class);
             assertThat(blocked.getSession(false)).isNull();
         } finally {
