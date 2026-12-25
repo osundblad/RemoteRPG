@@ -5,7 +5,6 @@ import {
   RouteReuseStrategy,
   withComponentInputBinding,
   withHashLocation,
-  withInMemoryScrolling,
 } from '@angular/router';
 import { routes } from './app.routes';
 import { NewPagePerParams } from './core/new-page-per-params';
@@ -15,13 +14,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     // Hash routing means the Spring Boot server needs no fallback rule for client-side routes.
-    provideRouter(
-      routes,
-      withHashLocation(),
-      withComponentInputBinding(),
-      // Tells where a page was left, for PageScroll, which does the scrolling.
-      withInMemoryScrolling(),
-    ),
+    provideRouter(routes, withHashLocation(), withComponentInputBinding()),
     // A route can ask for a new page when only its parameters change (as a project's page does).
     { provide: RouteReuseStrategy, useClass: NewPagePerParams },
     // Angular echoes the XSRF-TOKEN cookie in the X-XSRF-TOKEN header, which is what Spring Security expects.
