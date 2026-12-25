@@ -786,7 +786,7 @@ public class CombatTracker {
     }
 
     private static void requireValue(int value) {
-        if (Math.abs(value) > InitiativeRolls.MAX_VALUE) {
+        if (!BoardValidation.within(value, InitiativeRolls.MAX_VALUE)) {
             throw Errors.badRequest("A value is from -%d to %d".formatted(InitiativeRolls.MAX_VALUE,
                     InitiativeRolls.MAX_VALUE));
         }

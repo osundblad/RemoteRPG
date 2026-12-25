@@ -47,6 +47,14 @@ class RrpgAuthPropertiesTests {
         assertThat(props.isFirstSuperadmin("olle@eris.se")).isTrue();
     }
 
+    /** Not blank, but with nothing left once it is trimmed. */
+    @Test
+    void leavesAnEntryOfAControlCharacterOut() {
+        var props = new RrpgAuthProperties(true, List.of(String.valueOf((char) 1), "olle@eris.se"));
+        assertThat(props.superadmins()).containsExactly("olle@eris.se");
+        assertThat(props.isSuperadmin("")).isFalse();
+    }
+
     @Test
     void handlesNoSuperadmins() {
         var props = new RrpgAuthProperties(true, null);

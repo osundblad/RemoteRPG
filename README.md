@@ -425,7 +425,7 @@ certificate (your browser will warn about it once). Nobody else can reach it thi
 
 ## Backups
 
-The `backup` service in `docker-compose.yaml` backs up the whole database (every campaign and picture) every night,
+The `backup` service in `docker-compose.yaml` backs up the database (every campaign, picture and user) every night,
 with `pg_dump`, and whenever a superadmin presses **Back up now** on the **Users** page. That page also says where the
 backups go and how the last one went, and lets superadmins choose:
 
@@ -460,9 +460,9 @@ file changes nothing. The backup's SQL runs as a role that may only make tables 
 holds more than RemoteRPG's tables (a function, a trigger, a view) is refused. It shows that database next to the live
 one (schema version, campaigns, users) and asks you to type `restore`. Only then does it stop the app and the backup
 service, swap the two databases by renaming them, and start both again, which takes about a minute. As it starts, the
-app migrates an older backup to its own schema version. Everybody signs in again afterwards: the sign-ins in the backup
-are not restored. A backup made by a newer RemoteRPG than the one running is refused: deploy that version first. Where
-the backups go and how the last one went (the Users page) stay as they were.
+app migrates an older backup to its own schema version. Everybody signs in again afterwards: a backup holds no
+sign-ins, and those of an older one are not restored. A backup made by a newer RemoteRPG than the one running is
+refused: deploy that version first. Where the backups go and how the last one went (the Users page) stay as they were.
 
 The replaced database is kept as `remoterpg_before_<time>`, and `./restore.sh remoterpg_before_<time>` puts it back (the
 one it replaces is kept in turn). Each kept database takes as much disk as the live one; drop it once you are sure:

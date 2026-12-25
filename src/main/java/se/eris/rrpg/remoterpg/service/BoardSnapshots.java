@@ -192,8 +192,8 @@ public class BoardSnapshots {
                 map.isStatesEnabled(),
                 map.isStateTurnsGmOnly(),
                 AreaDto.from(map.getPcArea()),
-                AreaDto.from(map.getNpcArea()),
-                AreaDto.from(map.getObjectArea()),
+                seesAll ? AreaDto.from(map.getNpcArea()) : null, // as MapDto.forPlayers
+                seesAll ? AreaDto.from(map.getObjectArea()) : null,
                 map.isDark(),
                 map.getAmbientLight(),
                 map.getAmbientSight(),

@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kind;
+import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.Comparator;
@@ -35,7 +36,7 @@ public abstract class MapItemsCache<E, D> {
     protected MapItemsCache(PlayState state, Kind<E> kind, Comparator<E> order, Function<E, D> record) {
         this.state = state;
         this.kind = kind;
-        this.reads = Set.of(kind);
+        this.reads = Set.of(kind, Kinds.GAME_MAP); // the maps too: one may be made in the same transaction
         this.order = order;
         this.record = record;
     }
@@ -51,7 +52,7 @@ public abstract class MapItemsCache<E, D> {
     }
 
     private List<D> onMap(@Nullable CampaignRows rows, @Nullable UUID mapId) {
-        if (rows == null || mapId == null) {
+        if (rows == null || mapId == null || !rows.hasMap(mapId)) { // nothing is kept for a map just deleted
             return List.of();
         }
         return rows.groupView(kind, mapId, RECORDS, things -> things.stream().map(kind.toEntity())
@@ -75,7 +76,7 @@ public abstract class MapItemsCache<E, D> {
 
     private <T> T view(@Nullable CampaignRows rows, @Nullable UUID mapId, String key, Function<List<E>, T> make,
                        T none) {
-        if (rows == null || mapId == null) {
+        if (rows == null || mapId == null || !rows.hasMap(mapId)) {
             return none;
         }
         return rows.groupView(kind, mapId, key, things -> make.apply(things.stream().map(kind.toEntity())

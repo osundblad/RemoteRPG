@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.WallCache;
 
 import java.util.List;
 import java.util.UUID;
@@ -52,6 +53,8 @@ class StoreMemoryTests {
     DrawingCommands drawings;
     @Autowired
     FogService fog;
+    @Autowired
+    WallCache walls;
 
     /** Forgets the campaign, as the writer does once nobody used it for a while. */
     private void forget(UUID campaignId) {
@@ -98,6 +101,22 @@ class StoreMemoryTests {
         board(snapshots, gm, id);
         assertThat(store.committed(id).views()).as("kept with the campaign once twenty caves came and went")
                 .isLessThanOrEqualTo(before);
+    }
+
+    /** Asked for as the map is deleted: the campaign's state has the map no more, and keeps nothing for it. */
+    @Test
+    void aDeletedMapsThingsAskedForAreNone_andAreNotKept() {
+        SessionInfo info = sessions.create(new CreateSessionRequest("A cave goes", "GM"), null);
+        UUID id = info.sessionId();
+        ParticipantPrincipal gm = new ParticipantPrincipal(info.participantId(), id, Role.GM);
+        UUID cave = maps.addMap(gm, id, new AddMapCommand("Cave")).map().id();
+        maps.removeMap(gm, id, cave);
+        AwaitFog.done(fog);
+        int before = store.committed(id).views();
+
+        assertThat(walls.committedOnMap(id, cave)).isEmpty();
+        assertThat(walls.onMap(id, cave)).isEmpty();
+        assertThat(store.committed(id).views()).isEqualTo(before);
     }
 
     @Test
