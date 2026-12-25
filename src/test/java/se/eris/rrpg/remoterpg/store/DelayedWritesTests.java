@@ -382,6 +382,33 @@ class DelayedWritesTests {
         assertThat(delayed.hasUnwritten(campaign)).isFalse();
     }
 
+    /** The stop has only so long: what is left of it is for saving what could not be written. */
+    @Test
+    void stoppingAsksADatabaseThatIsAwayOnlyWhileThereIsTimeForTheAnswer() throws IOException {
+        DatabaseWatch watch = mock(DatabaseWatch.class);
+        when(watch.isAway()).thenReturn(true);
+        when(watch.ping()).then(_ -> {
+            now.addAndGet(4_000);
+            return false;
+        });
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                () -> now.addAndGet(100), watch);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        long began = now.get();
+
+        delayed.stop();
+
+        assertThat(now.get() - began).isLessThan(16_500);
+        verify(watch, times(3)).ping();
+        try (var files = Files.list(unwrittenDir)) {
+            assertThat(files).hasSize(1);
+        }
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+    }
+
     @Test
     void whatCannotBeWrittenWhenStoppingIsSavedAsJson() throws IOException {
         doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
@@ -391,6 +418,8 @@ class DelayedWritesTests {
                 () -> now.addAndGet(20_000));
         delayed.changed(campaign, List.of(moved(1, false)));
         delayed.later(campaign, LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
+        String unseen = "" + (char) 0x9b + (char) 0x202e;
+        delayed.later(campaign, LaterWrite.of("update dice_roll set roll = ?", unseen));
         delayed.stop();
 
         try (var files = Files.list(unwrittenDir)) {
@@ -399,7 +428,8 @@ class DelayedWritesTests {
             assertThat(Files.readString(saved.getFirst())).contains("\"table\":\"token\"")
                     .contains(token.getId().toString()).contains(campaign.toString())
                     .contains("\"statement\":\"insert into dice_roll (id, roll) values (?, ?)\"")
-                    .contains("\"values\":[\"a-roll\",null]");
+                    .contains("\"values\":[\"a-roll\",null]").isASCII()
+                    .containsIgnoringCase("\\u009b\\u202e");
         }
         doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
     }
@@ -467,6 +497,28 @@ class DelayedWritesTests {
         delayed.tick();
 
         assertThat(delayed.unwritten()).isZero();
+    }
+
+    /** Anybody can roll on and on, and a map just hidden is not to wait for the rolls of another campaign. */
+    @Test
+    void whatHurriesGoesBeforeTheLogsOfOthers_thoughItTakesLonger() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        UUID rolling = UUID.randomUUID();
+        for (int i = 0; i < DelayedWrites.STATEMENTS_AT_ONCE; i++) {
+            delayed.later(rolling, LaterWrite.of("insert into dice_roll (id) values (?)", i));
+        }
+        delayed.changed(campaign, Stream.generate(() -> npc(new Token(campaign, UUID.randomUUID(), TokenType.NPC,
+                "Orc", 0, 0, "#000", null, null))).limit(2 * DelayedWrites.STATEMENTS_AT_ONCE).toList());
+        delayed.soon(campaign);
+        doAnswer(_ -> {
+            now.addAndGet(DelayedWrites.ROUND_MS); // nobody else has a turn in this round
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+
+        delayed.tick();
+
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+        assertThat(delayed.hasUnwritten(rolling)).isTrue();
     }
 
     @Test

@@ -243,7 +243,7 @@ class HotPathTests {
         StoreProbe.writeNow(state, sessionId);
     }
 
-    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+    private static final byte[] PNG = TestImages.pngOfSize(1, 1);
 
     /** Runs the work, which must take no connection and send no statement. */
     private void withoutTheDatabase(Runnable work) {

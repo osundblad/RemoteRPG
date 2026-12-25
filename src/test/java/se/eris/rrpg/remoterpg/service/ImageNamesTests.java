@@ -205,14 +205,17 @@ class ImageNamesTests {
 
     @Test
     void aStoredPictureIsOneOfTheFourKinds_noLargerThanTheMostAServerHandles() {
-        assertThat(ImageService.pictureType(bytes("FFD8FFE0"), "No picture", "The picture")).isEqualTo("image/jpeg");
+        String picture = "0000000049444154" + "35AF061E"; // the start of its data
+        byte[] small = bytes("89504E470D0A1A0A" + "0000000D49484452" + "0000000100000001" + "0800000000" + "00000000"
+                + picture);
+        assertThat(ImageService.pictureType(small, "No picture", "The picture")).isEqualTo("image/png");
         refused(() -> ImageService.pictureType(bytes("3C7376673E"), "x.svg is no picture", "x.svg"),
                 HttpStatus.BAD_REQUEST, "x.svg is no picture");
         // The PNG signature, then a header claiming a picture one pixel wider than the most.
         String header = "49484452" + "%08X".formatted(ImageService.MAX_SIDE + 1) + "00000001" + "0800000000";
         CRC32 crc = new CRC32();
         crc.update(bytes(header));
-        byte[] wide = bytes("89504E470D0A1A0A" + "0000000D" + header + "%08X".formatted(crc.getValue()));
+        byte[] wide = bytes("89504E470D0A1A0A" + "0000000D" + header + "%08X".formatted(crc.getValue()) + picture);
         refused(() -> ImageService.pictureType(wide, "No picture", "wide.png"),
                 HttpStatus.BAD_REQUEST, "wide.png may be at most " + ImageService.MAX_SIDE + " pixels wide and high");
     }

@@ -415,10 +415,10 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   ground.
 - **Descriptions** are written in Markdown (`**bold**`, `*italic*`, `- lists`, `[links](https://...)`) and are
   shown to everybody who can see the token. Pictures from other websites are not shown (they would tell that site
-  who is looking), nor SVG pictures written into the text. An address needs its `https://` to become a link, and
-  HTML is shown as the text it is. A very long or deeply nested text is shown as it is written. Descriptions written
-  before they became public (when they were the GM's private notes) are now visible to the players too, so check
-  them.
+  who is looking), nor are pictures written into the text itself (`data:`). An address needs its `https://` to
+  become a link, and HTML is shown as the text it is. A very long or deeply nested text is shown as it is written.
+  Descriptions written before they became public (when they were the GM's private notes) are now visible to the
+  players too, so check them.
 
 ### Sheet layout (GM)
 
@@ -2224,7 +2224,8 @@ the meantime is kept, and the page says so.
 a token uploaded twice before files were kept once) into the oldest of them, and whatever showed the others shows it;
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
 every picture of a ZIP file (up to 100 MB), the folders in the file becoming picture folders, and says how many were
-already there; **Token maker** opens the [page that makes tokens](#token-maker) of your own pictures.
+  already there; **Token maker** opens the [page that makes tokens](#token-maker) of your own pictures. A picture may be up
+  to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it is added.
 
 ### Discord (GM)
 

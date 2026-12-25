@@ -28,7 +28,7 @@ describe('DescriptionView', () => {
   });
 
   it('keeps pictures within its width', () => {
-    const img = render('![map](data:image/png;base64,AA==)').querySelector('img')!;
+    const img = render('![map](/map.png)').querySelector('img')!;
     expect(getComputedStyle(img).maxWidth).toBe('100%');
   });
 });

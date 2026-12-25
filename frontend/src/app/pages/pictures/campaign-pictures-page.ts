@@ -744,7 +744,7 @@ export class CampaignPicturesPage {
         ? `; ${result.existing} ${result.existing === 1 ? 'was' : 'were'} already there`
         : '';
       const skipped = result.skipped
-        ? `; skipped ${result.skipped} ${result.skipped === 1 ? 'file that is' : 'files that are'} not an image`
+        ? `; skipped ${result.skipped} ${result.skipped === 1 ? 'file that is' : 'files that are'} not an image, or not one that can be used`
         : '';
       await this.load();
       this.notices.success(

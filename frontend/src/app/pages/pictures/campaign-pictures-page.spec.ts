@@ -537,7 +537,7 @@ describe('CampaignPicturesPage', () => {
     expect(told()).toEqual([
       {
         kind: 'success',
-        text: 'Imported 1 token picture; 2 were already there; skipped 1 file that is not an image.',
+        text: 'Imported 1 token picture; 2 were already there; skipped 1 file that is not an image, or not one that can be used.',
       },
     ]);
   });

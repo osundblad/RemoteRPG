@@ -200,9 +200,7 @@ class VttImportTests {
 
     @Test
     void aPictureWhoseSizeCannotBeReadIsScaledAsTheFileSays() {
-        byte[] webp = Arrays.copyOf("RIFF....WEBPVP8 ".getBytes(StandardCharsets.US_ASCII), 100);
-
-        importMap(vtt(10, 6, 140, webp, ""), ALL);
+        importMap(vtt(10, 6, 140, TestImages.unmeasured(), ""), ALL);
 
         assertThat(map().imageScale()).isEqualTo(0.5);
     }
