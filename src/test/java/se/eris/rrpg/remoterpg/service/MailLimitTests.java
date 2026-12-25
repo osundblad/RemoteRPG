@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.service;
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,23 +42,27 @@ class MailLimitTests {
     }
 
     /** One about the user of the name, who is not approved but here for long, to their address. */
-    private static MailLimit.@Nullable Counted take(MailLimit limit, String name) {
-        return limit.take(name + "@example.com", user(name, false, LONG_AGO));
+    private static boolean take(MailLimit limit, String name) {
+        return take(limit, name + "@example.com", user(name, false, LONG_AGO));
+    }
+
+    private static boolean take(MailLimit limit, String address, About about) {
+        return limit.take(new MailLimit.Email(address, about));
     }
 
     @Test
     void soManyAreAboutThoseNotApproved_untilTheOldestIsADayOld() {
         MailLimit limit = limit(4);
-        assertThat(take(limit, "ada")).isNotNull();
+        assertThat(take(limit, "ada")).isTrue();
         at(Duration.ofHours(1));
-        assertThat(take(limit, "bob")).isNotNull();
-        assertThat(take(limit, "cecilia")).isNull();
+        assertThat(take(limit, "bob")).isTrue();
+        assertThat(take(limit, "cecilia")).isFalse();
 
         at(Duration.ofDays(1).minusSeconds(1));
-        assertThat(take(limit, "cecilia")).isNull();
+        assertThat(take(limit, "cecilia")).isFalse();
         at(Duration.ofDays(1));
-        assertThat(take(limit, "cecilia")).isNotNull();
-        assertThat(take(limit, "dan")).as("the second one's hour").isNull();
+        assertThat(take(limit, "cecilia")).isTrue();
+        assertThat(take(limit, "dan")).as("the second one's hour").isFalse();
     }
 
     /** So one address, signed up with over and over, does not use up what there is for the others. */
@@ -67,37 +70,39 @@ class MailLimitTests {
     void oneAddressGetsItsShareOnly() {
         MailLimit limit = limit(100);
         for (int n = 0; n < MailLimit.MOST_TO_ONE; n++) {
-            assertThat(limit.take("eve@example.com", user("eve" + n, false, START))).isNotNull();
+            assertThat(take(limit, "eve@example.com", user("eve" + n, false, START))).isTrue();
         }
 
-        assertThat(limit.take("eve@example.com", user("eve", false, LONG_AGO))).isNull();
-        assertThat(limit.take("EVE@example.com", user("eve", false, LONG_AGO))).as("the same mailbox").isNull();
-        assertThat(take(limit, "ada")).isNotNull();
+        assertThat(take(limit, "eve@example.com", user("eve", false, LONG_AGO))).isFalse();
+        assertThat(take(limit, "EVE@example.com", user("eve", false, LONG_AGO))).as("the same mailbox").isFalse();
+        assertThat(take(limit, "ada")).isTrue();
     }
 
-    /** So neither many about a few users nor users made for it keep the first one from somebody else. */
+    /** So neither many about a few users nor users made for it keep it from the others. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void theSecondHalfIsForTheFirstAboutEachUserHereForLong(boolean approved) {
+    void theSecondHalfIsForAFewAboutEachUserHereForLong(boolean approved) {
         MailLimit limit = limit(80);
         About eve = user("eve", approved, LONG_AGO);
         int sent = 0;
         for (int n = 0; n < 100; n++) {
-            sent += limit.take("new" + n + "@example.com", eve) == null ? 0 : 1;
-            sent += limit.take("made" + n + "@example.com",
-                    user("made" + n, approved, START.minus(Duration.ofDays(1)))) == null ? 0 : 1;
+            sent += take(limit, "new" + n + "@example.com", eve) ? 1 : 0;
+            sent += take(limit, "made" + n + "@example.com",
+                    user("made" + n, approved, START.minus(Duration.ofDays(1)))) ? 1 : 0;
         }
         assertThat(sent).isEqualTo(20);
 
         About ada = user("ada", approved, LONG_AGO);
-        assertThat(limit.take("ada@example.com", ada)).isNotNull();
-        assertThat(limit.take("ada@example.net", ada)).as("a second one").isNull();
-        for (int n = 0; n < 19; n++) {
-            assertThat(limit.take("bob" + n + "@example.com", user("bob" + n, approved, LONG_AGO))).isNotNull();
+        for (int n = 0; n < MailLimit.MOST_ABOUT_ONE; n++) {
+            assertThat(take(limit, "ada" + n + "@example.com", ada)).isTrue();
         }
-        assertThat(limit.take("cecilia@example.com", user("cecilia", approved, LONG_AGO))).as("all are used").isNull();
+        assertThat(take(limit, "ada@example.com", ada)).as("one too many").isFalse();
+        for (int n = 0; n < 20 - MailLimit.MOST_ABOUT_ONE; n++) {
+            assertThat(take(limit, "bob" + n + "@example.com", user("bob" + n, approved, LONG_AGO))).isTrue();
+        }
+        assertThat(take(limit, "cecilia@example.com", user("cecilia", approved, LONG_AGO))).as("all used").isFalse();
         at(Duration.ofDays(1));
-        assertThat(limit.take("ada@example.com", ada)).isNotNull();
+        assertThat(take(limit, "ada@example.com", ada)).isTrue();
     }
 
     /** Anybody can sign up, so those who did not get approved cannot use up what there is about those who did. */
@@ -108,41 +113,43 @@ class MailLimitTests {
             take(limit, "eve" + n);
         }
 
-        assertThat(take(limit, "bob")).isNull();
+        assertThat(take(limit, "bob")).isFalse();
         for (int n = 0; n < 21; n++) {
-            assertThat(limit.take("ada" + n + "@example.com", user("ada" + n, true, LONG_AGO))).isNotNull();
+            assertThat(take(limit, "ada" + n + "@example.com", user("ada" + n, true, LONG_AGO))).isTrue();
         }
-        assertThat(limit.take("cecilia@example.com", user("cecilia", true, LONG_AGO))).isNull();
+        assertThat(take(limit, "cecilia@example.com", user("cecilia", true, LONG_AGO))).isFalse();
     }
 
     @Test
     void oneGivenBackDoesNotCount_andOnlyThatOne() {
-        MailLimit limit = limit(8);
-        MailLimit.Counted first = take(limit, "ada");
+        MailLimit limit = limit(4);
+        MailLimit.Email first = new MailLimit.Email("ada@example.com", user("ada", false, LONG_AGO));
+        limit.take(first);
         take(limit, "ada");
 
         limit.giveBack(first);
         limit.giveBack(first);
 
-        assertThat(take(limit, "ada")).isNotNull();
-        assertThat(take(limit, "ada")).isNull();
+        assertThat(take(limit, "ada")).isTrue();
+        assertThat(take(limit, "ada")).isFalse();
     }
 
-    /** A refusal for the moment does not keep a user waiting for a day, but only so many are tried. */
+    /** So one the mail server refuses again and again neither uses up the day's nor keeps itself from being tried. */
     @Test
-    void aUserIsNotToldByOneThatDidNotArrive() {
-        MailLimit limit = limit(80);
-        for (int n = 0; n < 20; n++) {
-            take(limit, "eve" + n);
+    void oneTriedAgainCountsOnce_forADayFromItsLastAttempt() {
+        MailLimit limit = limit(4);
+        MailLimit.Email refused = new MailLimit.Email("ada@example.com", user("ada", false, START));
+        for (int hours = 0; hours < 20; hours++) {
+            at(Duration.ofHours(hours));
+            assertThat(limit.take(refused)).isTrue();
         }
+        assertThat(take(limit, "bob")).isTrue();
+        assertThat(limit.take(refused)).as("also when all are used").isTrue();
 
-        for (int n = 0; n < MailLimit.MOST_TO_ONE; n++) {
-            MailLimit.Counted tried = take(limit, "ada");
-            assertThat(tried).isNotNull();
-            limit.failed(tried);
-        }
-
-        assertThat(take(limit, "ada")).isNull();
+        at(Duration.ofHours(42));
+        assertThat(take(limit, "cecilia")).isFalse();
+        at(Duration.ofHours(43));
+        assertThat(take(limit, "cecilia")).isTrue();
     }
 
     /** Those that wait ask again and again. */
@@ -162,7 +169,7 @@ class MailLimitTests {
 
     @Test
     void noneIsSentWithALimitOfNone() {
-        assertThat(take(limit(0), "ada")).isNull();
-        assertThat(limit(0).take("ada@example.com", user("ada", true, LONG_AGO))).isNull();
+        assertThat(take(limit(0), "ada")).isFalse();
+        assertThat(take(limit(0), "ada@example.com", user("ada", true, LONG_AGO))).isFalse();
     }
 }

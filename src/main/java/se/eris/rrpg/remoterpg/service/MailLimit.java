@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -17,10 +16,10 @@ import java.util.Map;
  * what the mail service takes in a day, or have the server write to somebody without end.
  * <p>
  * Half of a day's emails are about users an admin has approved, the other half about everybody else, as anybody can
- * sign up. The second half of each is kept for the first one about each user who signed up more than a day ago, so that
- * many about a few users, or about users made for it, do not keep it from the others: an account at a provider can have
- * a new email address any time, but nobody has many users for long. Kept in this server's memory: a restart starts the
- * count anew.
+ * sign up. The second half of each is kept for users who signed up more than a day ago, a few about each, so that many
+ * about a few users, or about users made for it, do not keep it from the others: an account at a provider can have a
+ * new email address any time, but it takes many accounts to have many users. Kept in this server's memory: a restart
+ * starts the count anew.
  */
 @Slf4j
 final class MailLimit {
@@ -31,27 +30,27 @@ final class MailLimit {
      * told of the first ones by then.
      */
     static final int MOST_TO_ONE = 2 * Users.MOST_ADDED_A_DAY;
+    /** The most about one user in the second half: a change is told at each of their addresses, mostly one or two. */
+    static final int MOST_ABOUT_ONE = 3;
     private static final Duration DAY = Duration.ofDays(1);
 
-    /** One email that counts: compared by identity, as two may go to one address at the same moment. */
-    static final class Counted {
+    /** An email to be sent, which counts once however often it is tried: compared by identity. */
+    static final class Email {
         private final String address;
         private final MailMessages.About about;
-        private final Instant at;
-        /** Whether it did not arrive, as far as is known: then the user has not been told by it. */
-        private boolean failed;
+        /** When it was last tried; null while it does not count. */
+        private @Nullable Instant at;
 
-        private Counted(String address, MailMessages.About about, Instant at) {
+        Email(String address, MailMessages.About about) {
             this.address = address;
             this.about = about;
-            this.at = at;
         }
     }
 
     private final int most;
     private final Clock clock;
-    /** Those of the last day, the oldest first: {@link #most} at most. */
-    private final Deque<Counted> counted = new ArrayDeque<>();
+    /** Those last tried within the day: {@link #most} at most. */
+    private final Deque<Email> counted = new ArrayDeque<>();
     /** When each warning was last given. */
     private final Map<String, Instant> warnedAt = new HashMap<>();
 
@@ -60,51 +59,48 @@ final class MailLimit {
         this.clock = clock;
     }
 
-    /**
-     * Counts an email to the address, about the user, that is about to be sent; null when it may not be sent now.
-     */
-    synchronized @Nullable Counted take(String address, MailMessages.About about) {
+    /** Counts the email, which is about to be sent or tried again; false when it may not be sent now. */
+    synchronized boolean take(Email email) {
         Instant now = clock.instant();
-        Instant since = now.minus(DAY);
-        while (!counted.isEmpty() && !counted.getFirst().at.isAfter(since)) {
-            counted.removeFirst();
+        Instant dayAgo = now.minus(DAY);
+        counted.removeIf(one -> !one.at.isAfter(dayAgo));
+        if (!counted.remove(email) && !hasRoom(email, now, dayAgo)) {
+            return false;
         }
-        boolean approved = about.approved();
-        int share = approved ? most - most / 2 : most / 2;
-        long used = counted.stream().filter(one -> one.about.approved() == approved).count();
-        String whose = approved ? "approved users" : "users not approved";
+        email.at = now;
+        counted.addLast(email);
+        return true;
+    }
+
+    private boolean hasRoom(Email email, Instant now, Instant dayAgo) {
+        MailMessages.About about = email.about;
+        int share = about.approved() ? most - most / 2 : most / 2;
+        long used = counted.stream().filter(one -> one.about.approved() == about.approved()).count();
+        String whose = about.approved() ? "approved users" : "users not approved";
         if (used >= share) {
             warn("No more emails about " + whose + " are sent for now: their half of RRPG_MAIL_MOST_A_DAY was sent "
                     + "within a day", now);
-            return null;
+            return false;
         }
-        if (counted.stream().filter(one -> one.address.equalsIgnoreCase(address)).count() >= MOST_TO_ONE) {
+        if (counted.stream().filter(one -> one.address.equalsIgnoreCase(email.address)).count() >= MOST_TO_ONE) {
             warn("No more emails are sent to an address for now: it had its most within a day", now);
-            return null;
+            return false;
         }
-        if (used >= share - share / 2 && !isFirstOfOneHereForLong(about, since)) {
-            warn("Only one email about each of the " + whose + " who signed up more than a day ago is sent for now: a "
-                    + "quarter of RRPG_MAIL_MOST_A_DAY was sent within a day", now);
-            return null;
+        if (used >= share - share / 2 && !(about.since().isBefore(dayAgo) && countAbout(about) < MOST_ABOUT_ONE)) {
+            warn("Only a few emails about each of the " + whose + " who signed up more than a day ago are sent for "
+                    + "now: a quarter of RRPG_MAIL_MOST_A_DAY was sent within a day", now);
+            return false;
         }
-        Counted one = new Counted(address, about, now);
-        counted.addLast(one);
-        return one;
+        return true;
     }
 
-    private boolean isFirstOfOneHereForLong(MailMessages.About about, Instant dayAgo) {
-        return about.since().isBefore(dayAgo)
-                && counted.stream().noneMatch(one -> !one.failed && one.about.userId().equals(about.userId()));
-    }
-
-    /** It did not arrive, but counts, as it may count at the mail server too. */
-    synchronized void failed(Counted one) {
-        one.failed = true;
+    private long countAbout(MailMessages.About about) {
+        return counted.stream().filter(one -> one.about.userId().equals(about.userId())).count();
     }
 
     /** Counts it no longer: the mail server never got it. */
-    synchronized void giveBack(Counted one) {
-        counted.removeIf(other -> other == one);
+    synchronized void giveBack(Email email) {
+        counted.remove(email);
     }
 
     /** Says each of them once a day, as those that wait ask again and again. */

@@ -427,11 +427,12 @@ it, with STARTTLS on any other. The mail service says which DNS records (SPF, DK
 needs, without which the emails may land among the spam. An email that could not be sent is tried again for a day, and
 is a warning in the app's log.
 
-At most 200 emails are sent within a day, and at most 10 of them to one address. Half of the 200 are about users an
-admin has approved, half about the others; once half of either is sent, the rest of it is only for the first email of
-the day about each user who signed up more than a day ago. Those past a limit are tried again for a day too and then
-given up; the log says so when a limit is reached and when an email is given up. Set `RRPG_MAIL_MOST_A_DAY` below what
-the mail service allows in a day, so that it does not refuse them. A restart starts the count anew.
+At most 200 emails are sent within a day, and at most 10 of them to one address; one counts once, however often it is
+tried. Half of the 200 are about users an admin has approved, half about the others; once half of either is sent, the
+rest of it is only for users who signed up more than a day ago, at most 3 emails about each. Those past a limit are
+tried again for a day too and then given up; the log says so when a limit is reached and when an email is given up. Set
+`RRPG_MAIL_MOST_A_DAY` below what the mail service allows in a day, so that it does not refuse them. A restart starts
+the count anew.
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 

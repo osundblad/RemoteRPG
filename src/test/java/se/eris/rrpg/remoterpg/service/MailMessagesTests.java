@@ -196,16 +196,19 @@ class MailMessagesTests {
                 .containsExactly("RCPT TO:<ada@example.com>", "RCPT TO:<bob@example.com>");
     }
 
-    /** One the server refused may have counted there; one that never got to it has not. */
+    /** One the server refused may have counted there; one that never got to it has not, and leaves room for another. */
     @ParameterizedTest
-    @CsvSource({"true, 1", "false, 2"})
+    @CsvSource({"true, 2", "false, 4"})
     void aRefusedOneCounts_butNotOneThatNeverReachedTheServer(boolean reached, int attempts) throws Exception {
         refusing = reached;
         hangingUp = !reached;
+        MailMessages messages = messages(false, 1);
 
-        messages(false, 1).send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
+        for (String to : List.of("ada@example.com", "bob@example.com")) {
+            messages.send(to, "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
+        }
 
-        assertThat(connections).hasValue(attempts);
+        assertThat(connections).as("two attempts for each that there is room for").hasValue(attempts);
     }
 
     /** The mail library fails alike when the connection cannot be made and when the goodbye after a refusal fails. */
@@ -245,20 +248,6 @@ class MailMessagesTests {
         refusing = true;
 
         messages(false).send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
-
-        assertThat(lines.stream().filter("RCPT TO:<ada@example.com>"::equals)).hasSize(2);
-    }
-
-    /** Also when half of the day's emails are sent, from where on only the first about each user is. */
-    @Test
-    void oneRefusedForTheMomentHasNotBeenHad() throws Exception {
-        MailMessages messages = messages(false, 8);
-        for (String to : List.of("bob@example.com", "cecilia@example.com")) {
-            messages.send(to, "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
-        }
-        refusing = true;
-
-        messages.send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
 
         assertThat(lines.stream().filter("RCPT TO:<ada@example.com>"::equals)).hasSize(2);
     }

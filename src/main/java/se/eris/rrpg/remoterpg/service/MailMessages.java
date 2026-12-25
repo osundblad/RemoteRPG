@@ -136,8 +136,9 @@ public class MailMessages {
         if (!enabled()) {
             return CompletableFuture.completedFuture(null);
         }
+        MailLimit.Email email = new MailLimit.Email(to, about);
         return CompletableFuture.runAsync(() -> {
-            if (!Attempts.make(() -> mail(to, subject, text, about), wanted, waits)) {
+            if (!Attempts.make(() -> mail(email, to, subject, text), wanted, waits)) {
                 log.warn("An email is given up: it could not be sent for a day");
             }
         }, command -> Thread.ofVirtual().name("mail-message").start(command));
@@ -147,7 +148,7 @@ public class MailMessages {
      * Returns whether there is no more to do: the mail server took the email, or it cannot be written. One past the
      * day's limit is tried again later, as one the server does not take.
      */
-    private boolean mail(String to, String subject, String text, About about) {
+    private boolean mail(MailLimit.Email email, String to, String subject, String text) {
         try {
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper mail = new MimeMessageHelper(message, StandardCharsets.UTF_8.name());
@@ -159,7 +160,7 @@ public class MailMessages {
             message.setHeader("Auto-Submitted", "auto-generated");
             turns.acquireUninterruptibly();
             try {
-                return sendWithinLimit(to, about, message);
+                return sendWithinLimit(email, message);
             } finally {
                 turns.release();
             }
@@ -183,9 +184,8 @@ public class MailMessages {
     }
 
     /** Sends it, unless too many were sent today; returns whether it was sent. */
-    private boolean sendWithinLimit(String to, About about, MimeMessage message) {
-        MailLimit.Counted counted = limit.take(to, about);
-        if (counted == null) {
+    private boolean sendWithinLimit(MailLimit.Email email, MimeMessage message) {
+        if (!limit.take(email)) {
             return false;
         }
         try {
@@ -193,9 +193,7 @@ public class MailMessages {
             return true;
         } catch (MailException e) {
             if (neverConnected(e)) {
-                limit.giveBack(counted);
-            } else {
-                limit.failed(counted);
+                limit.giveBack(email);
             }
             throw e;
         }
