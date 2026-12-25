@@ -50,8 +50,9 @@ import { Icon } from '../ui/icon';
               If the server stops before that, what has happened since {{ since() }} may be lost.
             </p>
             <p>
-              Until then nobody new can join, and maps, uploads and campaign settings can't be
-              changed.
+              Until then nobody new can join, and new maps, uploads and changed settings are
+              refused. Showing or hiding a map and pausing the players still work, but come undone
+              if the server stops.
             </p>
             <p>
               <strong>Stay in the campaign:</strong> you may not get back in until saving works

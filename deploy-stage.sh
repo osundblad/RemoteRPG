@@ -15,6 +15,14 @@ PROJECT="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$ENV_FILE" | tr -d "\"'")"
 if [ -z "$PROJECT" ] || [ "$PROJECT" = remoterpg ]; then
   echo "$ENV_FILE must set COMPOSE_PROJECT_NAME to a name of its own (e.g. remoterpg-stage), not remoterpg" >&2; exit 1
 fi
+# Stage has a copy of production's campaigns, with the players' real Discord channels.
+if [ "$(sed -n 's/^RRPG_DISCORD_ENABLED=//p' "$ENV_FILE" | tr -d "\"'")" != false ]; then
+  echo "$ENV_FILE must set RRPG_DISCORD_ENABLED=false, or stage posts to the campaigns' real Discord channels" >&2
+  exit 1
+fi
+# What Compose finds in the environment wins over the env file, so it runs what was checked, whatever the shell had
+# exported and however else the file may be read.
+export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false
 GIT_COMMIT="$(git rev-parse HEAD)"
 DIRTY=""
 if [ -n "$(git status --porcelain)" ]; then

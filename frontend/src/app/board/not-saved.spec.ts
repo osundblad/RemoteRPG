@@ -66,6 +66,7 @@ describe('NotSaved', () => {
     expect(words()).toContain('You can keep playing');
     expect(words()).toContain('what has happened since 18:42 may be lost');
     expect(words()).toContain('nobody new can join');
+    expect(words()).toContain('Showing or hiding a map and pausing the players still work');
     expect(words()).toContain('Stay in the campaign');
 
     box()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));

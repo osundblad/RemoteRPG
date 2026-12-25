@@ -19,6 +19,20 @@ PROJECT="$(setting COMPOSE_PROJECT_NAME)"
 if [ -z "$PROJECT" ] || [ "$PROJECT" = remoterpg ]; then
   echo "$ENV_FILE must set COMPOSE_PROJECT_NAME to a name of its own (e.g. remoterpg-stage), not remoterpg" >&2; exit 1
 fi
+# What is fetched has the campaigns' real Discord channels.
+if [ "$(setting RRPG_DISCORD_ENABLED)" != false ]; then
+  echo "$ENV_FILE must set RRPG_DISCORD_ENABLED=false, or stage posts to the campaigns' real Discord channels" >&2
+  exit 1
+fi
+# What Compose finds in the environment wins over the env file: it works on what was checked (see deploy-stage.sh)
+export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false
+compose() {
+  docker compose --env-file "$ENV_FILE" "$@"
+}
+# restore.sh starts the app's container again as it was made, with the settings the env file had then
+if [ "$(compose exec -T app printenv RRPG_DISCORD_ENABLED </dev/null)" != false ]; then
+  echo "Stage's app does not run, or could post to Discord: run ./deploy-stage.sh first" >&2; exit 1
+fi
 
 TMP=""
 trap 'if [ -n "$TMP" ]; then rm -rf "$TMP"; fi' EXIT
@@ -61,9 +75,6 @@ fi
 
 ./restore.sh "$BACKUP" "$ENV_FILE"
 
-compose() {
-  docker compose --env-file "$ENV_FILE" "$@"
-}
 OLDER="$(compose exec -T db psql -U remoterpg -Atc \
   "select datname from pg_database where datname like 'remoterpg\_before\_%' order by datname" | sed '$d')"
 for DB in $OLDER; do

@@ -40,6 +40,7 @@ class DeployScriptTests {
      * cannot be read). Each is up in the state the test put in state-SERVICE ("NONE": it has no container), by itself
      * one that does not change, and cannot be started when there is a no-start-SERVICE.
      * Caddy takes the Caddyfile unless the test put what it says of it in caddy-says.
+     * The running app's Discord setting is what the test put in discord.
      */
     private static final String FAKE_DOCKER = """
             #!/bin/sh
@@ -50,7 +51,9 @@ class DeployScriptTests {
             }
             asked="$*"
             printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
+            echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-}" >> "$FAKE_DIR/docker-env.log"
             case "$*" in
+              *"exec -T app printenv RRPG_DISCORD_ENABLED") cat "$FAKE_DIR/discord" ;;
               *"exec -T app"*)
                 n=$(cat "$FAKE_DIR/asked" 2>/dev/null || echo 0)
                 n=$((n + 1))
@@ -294,7 +297,8 @@ class DeployScriptTests {
         @BeforeEach
         void mainAsPushed() throws Exception {
             answerAlways(connected(0, 0, 0));
-            Files.writeString(dir.resolve("test.env"), "COMPOSE_PROJECT_NAME=test-stage\nDOMAIN=stage.example.com\n");
+            Files.writeString(dir.resolve("test.env"), "COMPOSE_PROJECT_NAME=test-stage\n"
+                    + "RRPG_DISCORD_ENABLED=false\nDOMAIN=stage.example.com\n");
             run("git", "init", "-q", "--bare", "-b", "main", dir.resolve("origin.git").toString());
             git("init", "-q", "-b", "main");
             git("add", ".");
@@ -685,6 +689,41 @@ class DeployScriptTests {
         }
     }
 
+    /** Stage has the campaigns of production, with the Discord channels of real players. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "RRPG_DISCORD_ENABLED=\n", "RRPG_DISCORD_ENABLED=true\n", "RRPG_DISCORD_ENABLD=false\n",
+            "#RRPG_DISCORD_ENABLED=false\n", "RRPG_DISCORD_ENABLED=false\nRRPG_DISCORD_ENABLED=true\n"})
+    void stageIsNeitherDeployedNorFilledWhileItWouldPostToDiscord(String setting) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n" + setting);
+
+        for (String script : List.of("./deploy-stage.sh", "./stage-refresh.sh")) {
+            Run run = run(script);
+
+            assertThat(run.exit()).as(script).isEqualTo(1);
+            assertThat(run.err()).as(script).contains("must set RRPG_DISCORD_ENABLED=false");
+        }
+        assertThat(docker()).isEmpty();
+        assertThat(fake.resolve("ssh.log")).doesNotExist();
+    }
+
+    /** Compose takes what the shell has exported before the env file, and more ways to write a line than the check. */
+    @ParameterizedTest
+    @ValueSource(strings = {"./deploy-stage.sh", "./stage-refresh.sh"})
+    void stageRunsWithWhatWasChecked(String script) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n");
+        run("git", "init", "-q", "-b", "main");
+        git("add", ".");
+        git("commit", "-q", "-m", "What runs");
+
+        run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", script);
+
+        assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).isNotEmpty()
+                .containsOnly("remoterpg-stage false");
+    }
+
     @Nested
     class StageRefresh {
 
@@ -711,10 +750,26 @@ class DeployScriptTests {
             assertThat(work.resolve("restore.sh").toFile().setExecutable(true)).isTrue();
             Files.writeString(work.resolve(".env.stage"), """
                     COMPOSE_PROJECT_NAME=remoterpg-stage
+                    RRPG_DISCORD_ENABLED=false
                     STAGE_PROD_SSH=production
                     STAGE_PROD_BACKUP_DIR=/srv/backups
                     """);
             Files.writeString(fake.resolve("ssh-says"), "/srv/backups/remoterpg-20261222.dump\n");
+            Files.writeString(fake.resolve("discord"), "false\n");
+        }
+
+        /** After a restore a container starts as it was made, before the env file turned Discord off maybe. */
+        @ParameterizedTest
+        @ValueSource(strings = {"true", ""})
+        void fillsNoStageWhoseRunningAppCouldPostToDiscord(String setting) throws Exception {
+            Files.writeString(fake.resolve("discord"), setting + "\n");
+
+            Run run = run("./stage-refresh.sh");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("run ./deploy-stage.sh first");
+            assertThat(log("ssh.log")).isEmpty();
+            assertThat(log("restore.log")).isEmpty();
         }
 
         private List<String> log(String name) throws IOException {
@@ -768,8 +823,8 @@ class DeployScriptTests {
                 "production | /srv/backups'; touch x; echo ' | Not a plain folder name",
                 "production | -rf | Not a plain folder name"})
         void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
-            Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\nSTAGE_PROD_SSH=" + host
-                    + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
+            Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                    + "RRPG_DISCORD_ENABLED=false\nSTAGE_PROD_SSH=" + host + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
 
             Run run = run("./stage-refresh.sh");
 

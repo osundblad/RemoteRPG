@@ -268,12 +268,13 @@ class MapArchive {
                 ids.put(entry.id(), present);
                 continue;
             }
-            String contentType = ImageService.pictureType(data,
-                    "Only PNG, JPEG, GIF and WebP images are supported: " + entry.file(), entry.file());
             String name = ImageService.pictureName(entry.name());
             if (name.isEmpty()) {
                 name = "image";
             }
+            String contentType = ImageService.pictureType(data,
+                    "Only PNG, JPEG, GIF and WebP images are supported: " + entry.file(),
+                    "The picture \"" + name + "\"");
             StoredImage image = new StoredImage(sessionId, name,
                     Boolean.TRUE.equals(entry.floor()) ? ImageType.FLOOR : entry.type(), contentType);
             image.setBuiltin(builtin);

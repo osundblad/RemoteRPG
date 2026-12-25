@@ -36,6 +36,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -267,7 +268,8 @@ class ArchiveImportLimitsTests {
     void imagesKeepTheirKindInTheArchive_asJpegGifAndWebP() throws IOException {
         images.store(gm, sessionId, picture("photo.jpg", "jpg", "image/jpeg"), ImageType.TOKEN);
         images.store(gm, sessionId, picture("spin.gif", "gif", "image/gif"), ImageType.OBJECT);
-        byte[] webp = new byte[]{'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '};
+        // A real picture of one pixel
+        byte[] webp = Base64.getDecoder().decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==");
         images.store(gm, sessionId, new MockMultipartFile("file", "leaf.webp", "image/webp", webp), ImageType.OBJECT);
 
         Map<String, byte[]> entries = unzip(export(sessionId));

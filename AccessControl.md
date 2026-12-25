@@ -120,7 +120,8 @@ All five phases below are built.
   turn and transaction, so a deletion that fails half way leaves each campaign whole, and deleting again finishes it.
   The dialog says first what goes, and asks for the display name to be typed.
 - **Afterwards** signing in with the same Google, Discord or Telegram account makes a new user, pending approval. The
-  database backups keep the deleted data until they run out.
+  database backups keep the deleted data until they run out, and so does a file of what could not be written when the
+  server stopped (`UnwrittenFiles`), for 60 days.
 
 ## Campaign roles (ACL, per campaign)
 

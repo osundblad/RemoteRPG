@@ -86,6 +86,7 @@ import java.security.Principal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1780,8 +1781,10 @@ class StompRoutesTests {
      * of a ping on a map that is not there. Both go to the tab alone, and no command of these tests is answered both.
      */
     private static final List<String> MARKER = List.of("Invalid command", "Map not found");
-    /** Just the PNG signature and two bytes: enough to pass the upload's content check (see TestImages). */
-    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+    /** Just the start of a PNG: enough to pass the checks of an upload (see TestImages). */
+    private static final byte[] PNG = HexFormat.of().parseHex(
+            "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55"
+                    + "000000004944415435af061e");
 
     /**
      * One tab's WebSocket connection, open once the handshake is done: it hands the endpoint's handler the frames the

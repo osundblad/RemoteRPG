@@ -12,7 +12,7 @@ const ONLY_LISTED_ATTR: Config = { ALLOW_ARIA_ATTR: false, ALLOW_DATA_ATTR: fals
 /**
  * What markdown may turn into. Descriptions and notes are written by players too, so only plain formatting is kept:
  * no inline styles (which could lay a fake dialog over the whole app) and no forms or buttons. Links stay, as
- * documented, and pictures too, but only embedded ones or this server's (see {@link localPicture}).
+ * documented, and pictures too, but only this server's (see {@link localPicture}).
  */
 export const MARKDOWN_SANITIZE: Config = {
   ALLOWED_TAGS: [
@@ -60,12 +60,12 @@ export const NOTICE_SANITIZE: Config = {
 };
 
 /**
- * Whether a picture's address is embedded (a data: image made of pixels, not an SVG, which is a document that can take
- * long to draw) or on this server. A picture from anywhere else would tell its server who is looking at the
- * description, and when; a browser reads a backslash as a slash, and leaves out tabs and line breaks.
+ * Whether a picture's address is on this server. One embedded in the text (a data: address) has passed none of the
+ * checks of an upload, and one from anywhere else would tell its server who is looking at the description, and when; a
+ * browser reads a backslash as a slash, and leaves out tabs and line breaks.
  */
 export function localPicture(src: string): boolean {
-  return /^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(src) || /^\/(?![/\\\t\n\r])/.test(src);
+  return /^\/(?![/\\\t\n\r])/.test(src);
 }
 
 /**
