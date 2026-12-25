@@ -11,7 +11,6 @@ import se.eris.rrpg.remoterpg.service.TelegramMessages.Sent;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -145,28 +144,47 @@ class TelegramMessagesTests {
         }
     }
 
-    @Test
-    void oneWhoseConnectionBreaksBeforeTheAnswerMayHaveArrived() throws Exception {
-        try (ServerSocket breaking = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
-            Thread.ofVirtual().start(() -> {
-                try (Socket connection = breaking.accept()) {
-                    connection.getInputStream().read(new byte[4096]);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            });
-
-            assertThat(new TelegramMessages("123:secret", "http://localhost:" + breaking.getLocalPort())
-                    .sendOnce("4711", "Hello").get(20, TimeUnit.SECONDS)).isEqualTo(Sent.NO_ANSWER);
-        }
+    /** Reset is how a firewall ends it: other than closing it, an error of its own at the client. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void oneWhoseConnectionBreaksBeforeTheAnswerMayHaveArrived(boolean reset) throws Exception {
+        assertThat(sentOnceOver("http", reset)).isEqualTo(Sent.NO_ANSWER);
     }
 
     /** Somebody between here and Telegram who does not have its certificate gets no message. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void oneWhoseConnectionBreaksBeforeItIsSecureWasNotSent(boolean reset) throws Exception {
+        assertThat(sentOnceOver("https", reset)).isEqualTo(Sent.NOT_NOW);
+    }
+
+    /** What came of a message to a server that ends each connection when it has read what comes first. */
+    private static Sent sentOnceOver(String scheme, boolean reset) throws Exception {
+        try (ServerSocket breaking = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            Thread.ofVirtual().start(() -> {
+                while (!breaking.isClosed()) {
+                    try (Socket connection = breaking.accept()) {
+                        connection.setSoLinger(reset, 0);
+                        connection.getInputStream().read(new byte[4096]);
+                        Thread.sleep(100); // the rest of a request on its way
+                    } catch (IOException | InterruptedException e) {
+                        return;
+                    }
+                }
+            });
+            return new TelegramMessages("123:secret", scheme + "://localhost:" + breaking.getLocalPort())
+                    .sendOnce("4711", "Hello").get(20, TimeUnit.SECONDS);
+        }
+    }
+
     @Test
-    void oneWithoutASecureConnectionWasNotSent() throws Exception {
-        assertThat(new TelegramMessages("123:secret", apiUrl().replace("http:", "https:"))
-                .sendOnce("4711", "Hello").get(20, TimeUnit.SECONDS)).isEqualTo(Sent.NOT_NOW);
-        assertThat(requests).isEmpty();
+    void oneToAServerThatNeverAnswersForASecureConnectionWasNotSent() throws Exception {
+        try (ServerSocket silent = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            TelegramMessages messages = new TelegramMessages("123:secret", "https://localhost:" + silent.getLocalPort(),
+                    List.of(), List.of(), Duration.ofMillis(300));
+
+            assertThat(messages.sendOnce("4711", "Hello").get(10, TimeUnit.SECONDS)).isEqualTo(Sent.NOT_NOW);
+        }
     }
 
     /** For what would be wrong later: that the database is away, once it is back. */

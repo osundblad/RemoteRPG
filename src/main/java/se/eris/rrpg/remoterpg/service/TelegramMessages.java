@@ -9,17 +9,16 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.json.JsonMapper;
 
 import javax.net.ssl.SSLHandshakeException;
-import java.io.IOException;
-import java.net.ConnectException;
 import java.net.http.HttpClient;
-import java.net.http.HttpConnectTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -35,13 +34,15 @@ import java.util.function.BooleanSupplier;
 @Component
 public class TelegramMessages {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     /**
      * The answers in the 400s that are no refusal: Telegram's that it is asked too often, and those of a proxy between
      * here and Telegram.
      */
     private static final Set<Integer> NO_REFUSALS = Set.of(407, 408, 429, 451);
 
-    /** How long a message and Telegram's answer may take in all; connecting to it, half of that. */
+    /** How long connecting to Telegram, and its answer, may take. */
     static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     /** What became of a message sent once. */
@@ -78,7 +79,7 @@ public class TelegramMessages {
         this.soon = soon;
         this.botToken = botToken == null ? "" : botToken.trim();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(timeout.dividedBy(2)).build());
+                HttpClient.newBuilder().connectTimeout(timeout).build());
         requests.setReadTimeout(timeout);
         this.client = RestClient.builder().baseUrl(apiUrl).requestFactory(requests).build();
     }
@@ -129,11 +130,17 @@ public class TelegramMessages {
     }
 
     private Sent post(String chatId, String text) {
+        byte[] message = JSON.writeValueAsBytes(Map.of("chat_id", chatId, "text", text));
+        AtomicBoolean leaving = new AtomicBoolean();
         try {
             HttpStatusCode answer = client.post()
                     .uri("/bot{token}/sendMessage", botToken)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("chat_id", chatId, "text", text))
+                    .contentLength(message.length)
+                    .body(out -> {
+                        leaving.set(true);
+                        out.write(message);
+                    })
                     .retrieve()
                     .toBodilessEntity().getStatusCode();
             if (!answer.is2xxSuccessful()) { // somebody between here and Telegram sends the request elsewhere
@@ -148,13 +155,8 @@ public class TelegramMessages {
         } catch (RuntimeException e) {
             // Not the exception itself: its message may hold the address, with the bot's token in it.
             log.warn("Could not send a Telegram message to chat {}: {}", chatId, e.getClass().getSimpleName());
-            return e.getCause() instanceof IOException broken && !neverConnected(broken)
-                    ? Sent.NO_ANSWER : Sent.NOT_NOW;
+            // The client asks for the message once it is connected, but also when the handshake for it just failed.
+            return leaving.get() && !(e.getCause() instanceof SSLHandshakeException) ? Sent.NO_ANSWER : Sent.NOT_NOW;
         }
-    }
-
-    private static boolean neverConnected(IOException failure) {
-        return failure instanceof ConnectException || failure instanceof HttpConnectTimeoutException
-                || failure instanceof SSLHandshakeException;
     }
 }
