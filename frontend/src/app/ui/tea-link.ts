@@ -1,11 +1,11 @@
 import { Component } from '@angular/core';
-import { Icon } from '../../ui/icon';
+import { Icon } from './icon';
 
 /**
- * The home page's link for buying the developer a tea, before Help in its upper right corner: in sight, but quieter
- * than Help and the account menu (muted text without a border), so that it does not compete with joining a game. A
- * plain link to Buy Me a Coffee in a new tab, not their widget: the page runs no script from elsewhere (see
- * SecurityConfig's content security policy).
+ * The link for buying the developer a tea, in the upper right corner of the home page (before Help) and of the token
+ * maker (before the link back): in sight, but quieter than what is beside it (muted text without a border), so that it
+ * does not compete with joining a game. A plain link to Buy Me a Coffee in a new tab, not their widget: the page runs no
+ * script from elsewhere (see SecurityConfig's content security policy).
  */
 @Component({
   selector: 'app-tea-link',

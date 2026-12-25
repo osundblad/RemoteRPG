@@ -224,6 +224,13 @@ export const ICONS = {
       'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
     ],
   },
+  eyedropper: {
+    paths: [
+      'm2 22 1-1h3l9-9',
+      'M3 21v-3l9-9',
+      'm15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z',
+    ],
+  },
   eraser: {
     paths: [
       'm7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21',
@@ -448,7 +455,7 @@ export const ICONS = {
     paths: ['M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
     circles: [{ cx: 12, cy: 12, r: 10 }],
   },
-  /** A steaming cup: the home page's link for buying the developer a tea. */
+  /** A steaming cup: the link for buying the developer a tea. */
   cup: {
     paths: [
       'M6 2v2',

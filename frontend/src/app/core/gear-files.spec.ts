@@ -3,14 +3,8 @@ import closeYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear
 };
 import { beforeAll, describe, expect, it } from 'vitest';
 import { deflatedZip, oneFileEach } from '../../testing/zip';
-import {
-  fileData,
-  gearMatches,
-  mergeByName,
-  readGearFiles,
-  readZip,
-  readZipBytes,
-} from './gear-files';
+import { fileData, gearMatches, mergeByName, readGearFiles, readZip } from './gear-files';
+import { readZipBytes } from './zip-reader';
 import { zip } from '../objects/zip-writer';
 import { CampaignStat, Gear } from './models';
 

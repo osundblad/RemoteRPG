@@ -2224,9 +2224,9 @@ the meantime is kept, and the page says so.
 a token uploaded twice before files were kept once) into the oldest of them, and whatever showed the others shows it;
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
 every picture of a ZIP file (up to 100 MB), the folders in the file becoming picture folders, and says how many were
-already there. A picture may be up to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it is
-added. A phone's photo (JPEG) loses its extra brightness (HDR) and any film with it, but keeps what the camera noted,
-such as when and where it was taken.
+already there; **Token maker** opens the [page that makes tokens](#token-maker) of your own pictures. A picture may be up
+to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it is added. A phone's photo (JPEG) loses
+its extra brightness (HDR) and any film with it, but keeps what the camera noted, such as when and where it was taken.
 
 ### Discord (GM)
 
@@ -3080,6 +3080,57 @@ several workers at once, where the browser has them), and remembers what was mad
   deleted with the map. **Download** saves the picture as a file
   instead (WebP, or JPEG where the browser cannot write WebP). A very big picture may be too large for some browsers
   (an iPad's among them): then make it smaller.
+
+## Token maker
+
+The **Token maker** page (linked at the bottom of the front page, from the image library and from a campaign's
+Pictures page, on its **Tokens** tab) cuts round tokens with a border out of your own pictures. Anyone can use it, in a
+campaign or not; it draws in the browser, and nothing reaches the server until you add tokens somewhere.
+
+- The page starts with an example, a wizard, to try the tools on. The first pictures you add take its place, and that of
+  any tokens you made of it.
+- **Add pictures**, or drop them anywhere on the page: any kind of picture your browser can show (PNG, JPEG, GIF and
+  WebP always), several at once, or ZIP files of them (up to 500 MB unpacked); at most 200 at a time, each at most
+  16,384 pixels wide and high, and 100 million in all. Files that are no such pictures are left out, and a line says
+  which (the first ten).
+- **Placing a token:** the circle stays where it is, and you move the picture behind it. Drag moves it; the mouse wheel
+  or a pinch zooms it round the pointer, out until the whole picture is in the circle; a double-click brings that spot
+  to the middle. The arrow keys move it a pixel (ten with Shift) and **+** and **−** zoom. The arrow button puts it back
+  as it was.
+- **Done** (Shift+Enter) keeps the token. To make another from the same picture, move the picture to the next figure
+  and press **Done** again. The tokens you have are thin rings on the picture, each with its number.
+- **Done, next image** (Enter) keeps the token and goes on to the next picture that has none.
+- **Changing one:** click its number on the picture, or the token in the list on the left; **Done** changes it. The
+  trash can beside the name removes the token, the one in the list the picture with all its tokens; both have **Undo**.
+- **Color behind the picture** fills what is see-through in the picture, and where it does not reach the border, as
+  when a small picture is zoomed out. Without it, the color of the token on the board shows there. Every token has its
+  own, and the next one starts with the color used last:
+  - The **eyedropper** (or **I**, with the keyboard on the picture) takes the color from the picture: the circle shows
+    the color under the pointer, a click takes it, and Escape cancels. Meanwhile the picture can be moved and zoomed to
+    get at a small spot; the token stays as you placed it. The arrow keys move a crosshair, and Enter takes the color.
+  - The colored button beside it opens the color picker, for any other color.
+  - On a token you are done with, a new color counts at once, without **Done**.
+  - **Use for all** gives every token you are done with the color shown. It is there when some have another, and has
+    **Undo**.
+- **Names** come from the files: "goblins", or "goblins 1" and "goblins 2" once there are two. Type another in the name
+  field; it is the name of the token's file, too.
+- **For all tokens** is how they look, all alike, also those already done; the browser remembers it:
+  - **Size:** 128, 256 or 512 pixels across. 256 is sharp for most; 512 suits large creatures.
+  - **Border:** its width and color; 0 for none. The border is as wide a part of the token in every size, so 7 pixels
+    at 256 are 3.5 at 128.
+  - **Format** and **Quality:** WebP makes small files, smaller with less quality; PNG larger ones, without loss. Where
+    the browser cannot save WebP, the tokens are PNG.
+- **Preview** shows the token alone, without the rim the board draws round it, at the board's size and at twice that, and
+  how large its file is. The color behind them there is yours to pick, to see the token on the ground of your map:
+  black, gray, white, brown and blue are offered, and the five others you used last. The browser remembers them; the
+  token itself is not changed.
+- **Download** saves the token in the circle; **Download all** those you are done with, as `tokens.zip`.
+- **Add to campaign** (GM, when the tab is in a campaign) adds those you are done with to the campaign's token pictures,
+  as **Import token images (zip)** does with the zip: find them by name where you pick a token's picture.
+- **Add to Library...** (admins; without the sign-in gate, any game master) adds them to the
+  [image library](#image-library), with the labels you choose for all of them.
+
+The pictures are not kept: leaving the page with tokens you have not downloaded or added asks first.
 
 ## Image library
 

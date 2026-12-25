@@ -40,7 +40,10 @@ import {
   DRAG_SEND_INTERVAL_MS,
   GRID_SIZE,
   SELECTION_COLOR,
+  TOKEN_RIM_COLORS,
+  tokenPictureRadius,
   tokenRadius,
+  tokenRimWidth,
 } from './board-context';
 import type { BlockedDrag, TokenMoveLine } from './measure-layer';
 import { markUi } from './picture';
@@ -1212,12 +1215,11 @@ export class TokenLayer {
     const face = new Container();
     container.addChild(face);
 
-    const rim = token.type === 'PC' ? 0xffffff : 0x1a1a1a;
+    const rim = TOKEN_RIM_COLORS[token.type];
     const body = new Graphics()
       .circle(0, 0, radius)
       .fill({ color, alpha })
-      // As thick on every token of a square or more; thinner on a ½ token, whose disc would be mostly rim.
-      .stroke({ width: Math.min(4, radius / 7), color: rim, alpha: 0.95 });
+      .stroke({ width: tokenRimWidth(radius), color: rim, alpha: 0.95 });
     face.addChild(body);
 
     const initialsText = new Text({
@@ -1493,8 +1495,10 @@ export class TokenLayer {
         }
         const sprite = new Sprite(texture);
         sprite.anchor.set(0.5);
-        sprite.scale.set((radius * 2) / Math.min(texture.width, texture.height));
-        const mask = new Graphics().circle(0, 0, radius - 2).fill(0xffffff);
+        // Fitted to the circle that shows, so a picture with a border of its own keeps the whole of it.
+        const shown = tokenPictureRadius(radius);
+        sprite.scale.set((shown * 2) / Math.min(texture.width, texture.height));
+        const mask = new Graphics().circle(0, 0, shown).fill(0xffffff);
         sprite.mask = mask;
         container.addChildAt(mask, 1);
         container.addChildAt(sprite, 2);
