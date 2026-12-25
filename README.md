@@ -404,6 +404,11 @@ account (**Delete account...**, which deletes the campaigns they own too).
   added it while signed in) when someone new signs up and waits for approval, with a link to the Users page. At most
   one such message comes per `RRPG_SIGNUP_INTERVAL` (10 minutes): those who sign up meanwhile are listed together
   once it has passed. It also tells a user with Telegram when a way to sign in is added to their account or removed.
+  It also tells those admins when the app has not been able to use its database for a minute, or a campaign has not been
+  saved for two, and once when it works again; each turns that off for themselves on the Users page, where **Send a test
+  message** shows whether messages arrive. The app sends these itself. None comes when the server, its network or the
+  app is down, or when the app can't start because the database is away. If the app restarts during an outage, no
+  message says that it is over. To be told of those too, have a service outside the server check its address.
 
 #### Emails about the ways to sign in
 
@@ -532,6 +537,9 @@ STAGE_PROD_BACKUP_DIR=/srv/backups/google-drive
 
 A subdomain of the real domain, rather than a made-up name, is what Google accepts as a sign-in redirect (only names
 under a public top-level domain, and localhost). Telegram's sign-in works on its bot's domain only, so not on stage.
+
+Leave `TELEGRAM_BOT_TOKEN` and `RRPG_MAIL_HOST` out of `.env.stage`: stage has a copy of production's users, and would
+write to real people. Without them it sends no Telegram messages and no emails.
 
 Once, on the development computer:
 

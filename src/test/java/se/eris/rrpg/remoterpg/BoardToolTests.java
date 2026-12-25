@@ -97,13 +97,24 @@ class BoardToolTests {
     @Test
     void theUsersSettingsColumnReadsBackWhatItWrote() {
         UserSettingsColumn column = new UserSettingsColumn();
-        UserSettings settings = new UserSettings(Set.of(BoardTool.WALLS, BoardTool.CLOCKS));
+        UserSettings settings = UserSettings.NONE.withNewCampaignTools(Set.of(BoardTool.WALLS, BoardTool.CLOCKS));
 
         String stored = column.convertToDatabaseColumn(settings);
 
-        assertThat(stored).isEqualTo("{\"newCampaignTools\":[\"WALLS\",\"CLOCKS\"]}");
+        assertThat(stored).isEqualTo("{\"newCampaignTools\":[\"WALLS\",\"CLOCKS\"],\"outageMessages\":null}");
         assertThat(column.convertToEntityAttribute(stored)).isEqualTo(settings);
         assertThat(column.convertToEntityAttribute("{\"newCampaignTools\":[]}").newCampaignTools()).isEmpty();
+    }
+
+    /** Settings stored before there was a choice: the messages about the database are on until turned off. */
+    @Test
+    void theMessagesAboutTheDatabaseAreOnUntilTurnedOff() {
+        UserSettingsColumn column = new UserSettingsColumn();
+
+        assertThat(column.convertToEntityAttribute("{\"newCampaignTools\":[]}").wantsOutageMessages()).isTrue();
+        UserSettings off = UserSettings.NONE.withOutageMessages(false);
+        assertThat(column.convertToEntityAttribute(column.convertToDatabaseColumn(off))).isEqualTo(off);
+        assertThat(off.wantsOutageMessages()).isFalse();
     }
 
     /** Settings that no longer read lock nobody out: they are taken as none. */

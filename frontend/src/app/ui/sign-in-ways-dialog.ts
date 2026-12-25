@@ -322,7 +322,7 @@ export class SignInWaysDialog {
     }
     if (way.endsSignUpMessages) {
       const who = user === null ? 'You' : 'They';
-      lines.push(`${who} will no longer get Telegram messages about new accounts.`);
+      lines.push(`${who} will no longer get Telegram messages about new accounts or the database.`);
     }
     return lines;
   }

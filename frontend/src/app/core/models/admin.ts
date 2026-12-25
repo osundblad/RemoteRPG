@@ -55,6 +55,19 @@ export type UserStatus = 'PENDING' | 'APPROVED' | 'BLOCKED';
 /** Where the database backups go: the Google Drive folder that syncs off the server, or a folder on it only. */
 export type BackupDestination = 'GOOGLE_DRIVE' | 'LOCAL';
 
+/** The messages the server's bot sends an admin on Telegram, each admin their own. */
+export interface AdminMessages {
+  /** Whether the server has a bot to send them. */
+  bot: boolean;
+  /** Whether the admin has Telegram as a way to sign in, so that the bot can write to them. */
+  connected: boolean;
+  /** Whether they want to be told when the server cannot use its database. */
+  outages: boolean;
+}
+
+/** What became of a test message: NOT_NOW when Telegram could not be reached or cannot take it now. */
+export type TestMessageSent = 'TAKEN' | 'REFUSED' | 'NOT_NOW' | 'NO_BOT';
+
 /** The database backups as superadmins see them (see README, "Backups"). */
 export interface BackupStatus {
   destination: BackupDestination;

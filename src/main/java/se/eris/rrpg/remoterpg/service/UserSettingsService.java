@@ -30,13 +30,19 @@ public class UserSettingsService {
     }
 
     /**
-     * Saves the user's settings, the user read locked so that an admin's change made meanwhile is not undone, and
-     * gives them back as stored.
+     * Saves the settings of the Settings page, keeping the user's others, the user read locked so that an admin's
+     * change made meanwhile is not undone, and gives them back as stored.
      */
     public UserSettings save(UUID userId, UserSettingsChange change) {
         AppUser user = require(users.findLockedById(userId).orElse(null));
-        user.setSettings(new UserSettings(BoardTool.named(change.newCampaignTools())));
+        user.setSettings(user.getSettings().withNewCampaignTools(BoardTool.named(change.newCampaignTools())));
         return user.getSettings();
+    }
+
+    /** Saves whether the user is told on Telegram when the server cannot use its database, keeping their others. */
+    public void saveOutageMessages(UUID userId, boolean wanted) {
+        AppUser user = require(users.findLockedById(userId).orElse(null));
+        user.setSettings(user.getSettings().withOutageMessages(wanted));
     }
 
     private static AppUser require(AppUser user) {

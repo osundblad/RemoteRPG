@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.BoardTool;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.dto.UserSettingsChange;
@@ -83,6 +84,30 @@ class UserDirectoryTests {
         assertThat(users.isAdmin(userId)).isFalse();
         assertThat(users.adminsAmong(List.of(userId))).isEmpty();
         assertThat(users.displayNameOf(userId)).isPresent();
+        assertThat(users.chatsForOutages()).doesNotContainKey(userId);
+        assertThat(users.onTelegram(userId).chat()).isNull();
+    }
+
+    /** Asked while the database is away: so with no statement, once the users are kept. */
+    @Test
+    void whichAdminsAreToldOnTelegramIsKnownWithoutTheDatabase() {
+        String chat = String.valueOf(System.nanoTime());
+        users.signedIn(new Account(SignInProvider.TELEGRAM, chat, null, false, "Kept"), userId);
+        AppUser user = repository.findById(userId).orElseThrow();
+        user.setAdmin(true);
+        repository.save(user);
+        assertThat(users.isAdmin(userId)).isTrue();
+        sql.clear();
+
+        assertThat(users.chatsForOutages()).containsEntry(userId, chat);
+        assertThat(users.onTelegram(userId)).isEqualTo(new Users.OnTelegram(chat, true));
+        assertThat(sql.statements()).isEmpty();
+        assertThat(sql.connections()).isZero();
+
+        settings.saveOutageMessages(userId, false);
+
+        assertThat(users.chatsForOutages()).doesNotContainKey(userId);
+        assertThat(users.onTelegram(userId)).isEqualTo(new Users.OnTelegram(chat, false));
     }
 
     @Test

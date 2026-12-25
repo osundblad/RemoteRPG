@@ -21,7 +21,7 @@ class AppUserCopyTests {
         user.setAdmin(true);
         user.setTimesBlocked(3);
         user.setLastSignedInAt(Instant.parse("2026-12-24T10:00:00Z"));
-        user.setSettings(new UserSettings(Set.of(BoardTool.DRAW)));
+        user.setSettings(new UserSettings(Set.of(BoardTool.DRAW), false));
         return user;
     }
 

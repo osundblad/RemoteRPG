@@ -1612,6 +1612,12 @@ shown in parentheses: "terms (example.com)". On the board such a link opens once
 then, or press **Take down**, which **Undo** takes back. Each notice says when it was put up, so an old one is easy to
 spot.
 
+**Telegram messages to you (admins):** on a server with a Telegram bot, an admin who has Telegram among their ways to
+sign in gets a message there when somebody new waits for approval, and when RemoteRPG can't use its database: one when
+it stops working and one when it works again. Under **Telegram messages to you** on the **Users** page each admin turns
+the messages about the database off or on for themselves, and **Send a test message** shows whether messages arrive.
+None comes if the whole server is down.
+
 ### Planning sessions
 
 The next session shows on the campaign's row of the home page, and at the top of the **People** box on the board, for
