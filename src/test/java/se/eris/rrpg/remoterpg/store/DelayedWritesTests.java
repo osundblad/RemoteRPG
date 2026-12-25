@@ -408,13 +408,58 @@ class DelayedWritesTests {
         written(0);
     }
 
+    /** A map hidden, say: it does not wait for the next save, but nor does the one who hid it. */
+    @Test
+    void whatHurriesIsWrittenAtTheNextLook_withAllThatWaits() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.tick();
+        written(0);
+
+        delayed.changed(campaign, List.of(moved(2, false)));
+        delayed.soon(campaign);
+        delayed.tick();
+
+        written(1);
+        assertThat(delayed.unwritten()).isZero();
+        delayed.changed(campaign, List.of(moved(3, false)));
+        delayed.tick();
+        written(1); // that one waits as ever
+    }
+
+    @Test
+    void whatHurriesStillDoesOnceTheDatabaseIsBack() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.soon(campaign);
+        delayed.tick();
+        assertThat(delayed.unwritten()).isEqualTo(1);
+
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+        delayed.databaseIsBack();
+        delayed.tick();
+
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    @Test
+    void nothingHurriesInACampaignNothingWaitsOf() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.soon(campaign);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.tick();
+        written(0);
+    }
+
     @Test
     void whatWaitedOfAThingACommitWritesAtOnceIsWrittenWithIt() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(30));
         GameMap map = new GameMap(campaign, "Map", 0, true);
         map.setTurn(4);
         delayed.changed(campaign, List.of(change(map)));
-        map.setRevealed(false);
+        map.setName("Renamed");
 
         delayed.startCommit(campaign);
         delayed.writeInCommit(campaign, List.of(change(map)), List.of());

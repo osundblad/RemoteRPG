@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,6 +50,7 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -160,6 +163,8 @@ class PlayWhileTheDatabaseIsAwayTests {
     CharacterSheets sheets;
     @Autowired
     MapService maps;
+    @Autowired
+    BoardSettings boardSettings;
     @Autowired
     DiceRolls dice;
     @Autowired
@@ -373,6 +378,28 @@ class PlayWhileTheDatabaseIsAwayTests {
         assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from dice_roll where session_id = ?", Integer.class,
                 sessionId)).isPositive();
+    }
+
+    /** The GM still decides what the players see, and whether they move. */
+    @Test
+    void theGmHidesAMapAndPausesThePlayers_andBothAreWrittenOnceTheDatabaseIsBack() {
+        AWAY.set(true);
+
+        maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, null, null, null, true));
+
+        assertThat(map().revealed()).isFalse();
+        assertThat(board(snapshots, gm, sessionId).settings().playersFrozen()).isTrue();
+        SettingsChange noDrawing = new SettingsChange(null, null, false, null);
+        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, noDrawing))
+                .as("what else they may do").isInstanceOf(DataAccessException.class);
+
+        comeBack();
+
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForObject("select revealed from game_map where id = ?", Boolean.class, mapId)).isFalse();
+        assertThat(jdbc.queryForObject("select rules from game_session where id = ?", String.class, sessionId))
+                .contains("\"playersFrozen\":true");
     }
 
     /** Who is signed in and whether they are blocked are known from the users read before, so their play goes on. */

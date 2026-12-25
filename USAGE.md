@@ -198,9 +198,9 @@ The server saves the game about every half minute. When it has not been able to 
 page (only the sign below about 1100 pixels of width); the players see nothing. Keep playing: the server keeps trying,
 the warning goes by itself, and a notice says **The game is saved again.** Click the warning to read what it means. If
 the server stops before that, what has happened since then may be lost. Meanwhile nobody new can join, and what is saved
-at once (making, showing or changing a map, uploads, what the players may do, the Campaign page) is refused, with a
-message that says so; what you typed on the Campaign page is kept there, to be saved later. Stay in the campaign: you
-may not get back in until saving works again.
+at once (making or changing a map, uploads, what the players may do, the Campaign page) is refused, with a message that
+says so; showing or hiding a map and pausing the players still work; what you typed on the Campaign page is kept there,
+to be saved later. Stay in the campaign: you may not get back in until saving works again.
 
 When a new version of RemoteRPG is out, **Reload for new version** shows in the top bar (where Reconnecting... was)
 and at the top of the other pages, and a notice says so once, after what you are typing. Reloading keeps the game:

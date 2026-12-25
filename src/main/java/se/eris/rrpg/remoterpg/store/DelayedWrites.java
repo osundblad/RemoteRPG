@@ -169,10 +169,10 @@ public class DelayedWrites implements SmartLifecycle {
         }
     }
 
-    /** What is taken to be written, and when the oldest of it came. */
-    private record Batch(Map<Key, Change> changes, List<LaterWrite> statements, long since) {
+    /** What is taken to be written, when the oldest of it came, and whether some of it hurries (see {@link #soon}). */
+    private record Batch(Map<Key, Change> changes, List<LaterWrite> statements, long since, boolean soon) {
 
-        private static final Batch NOTHING = new Batch(Map.of(), List.of(), 0);
+        private static final Batch NOTHING = new Batch(Map.of(), List.of(), 0, false);
 
         boolean isEmpty() {
             return changes.isEmpty() && statements.isEmpty();
@@ -221,6 +221,8 @@ public class DelayedWrites implements SmartLifecycle {
         private List<LaterWrite> statements = new ArrayList<>();
         /** When the oldest of these came. */
         private long since;
+        /** Whether some of these are to be written as soon as they can be (see {@link #soon}). */
+        private boolean soon;
         /** When what is being written was taken, and whether that was all that waited. */
         private long takenAt;
         private boolean tookAll;
@@ -269,9 +271,9 @@ public class DelayedWrites implements SmartLifecycle {
                     || logBytes >= STATEMENT_BYTES_AT_ONCE || all >= LOGS_PILE_UP);
         }
 
-        /** Whether it is to be written now: the oldest has waited the delay, or the logs would pile up. */
+        /** Whether it is to be written now: the oldest has waited the delay, some hurry, or the logs would pile up. */
         private boolean isDue(long at, long delay, long all) {
-            return !isEmpty() && (at - since >= delay || logsPileUp(all)) && at >= retryAt;
+            return !isEmpty() && (soon || at - since >= delay || logsPileUp(all)) && at >= retryAt;
         }
 
         /** Whether its logs are to be sent now by themselves, as its changes wait only because some were refused. */
@@ -281,8 +283,9 @@ public class DelayedWrites implements SmartLifecycle {
 
         /** Takes the changes that wait, to be written, with as many of the statements as go at once if {@code logs}. */
         private Batch take(boolean logs, long at) {
-            now = new Batch(changes, logs ? takeStatements() : List.of(), since);
+            now = new Batch(changes, logs ? takeStatements() : List.of(), since, soon);
             takenAt = at;
+            soon = false;
             tookAll = statements.isEmpty();
             changes = new LinkedHashMap<>();
             return now;
@@ -302,6 +305,7 @@ public class DelayedWrites implements SmartLifecycle {
         /** What was taken and is not written waits again, in front of what came meanwhile, which is newer. */
         private void waitAgain(Map<Key, Change> unwritten, List<LaterWrite> unsent) {
             long from = now.isEmpty() ? since : now.since();
+            boolean hurry = now.soon();
             now = Batch.NOTHING;
             if (deleted || unwritten.isEmpty() && unsent.isEmpty()) {
                 return;
@@ -313,6 +317,7 @@ public class DelayedWrites implements SmartLifecycle {
             all.addAll(statements);
             statements = all;
             since = from;
+            soon |= hurry;
         }
 
         /**
@@ -415,6 +420,27 @@ public class DelayedWrites implements SmartLifecycle {
                 w.refused.remove(key); // as it is now it may be written
             }
         });
+    }
+
+    /**
+     * What just {@link #changed} is written as soon as it can be, with all that waits of the campaign: right away, or
+     * once the database is back. Nobody waits for that.
+     */
+    void soon(UUID campaignId) {
+        Waiting w = waiting.get(campaignId);
+        if (w == null) {
+            return;
+        }
+        synchronized (w) {
+            w.soon = !w.isEmpty();
+            if (!w.now.isEmpty()) { // the writer was quicker, and may fail
+                w.now = new Batch(w.now.changes(), w.now.statements(), w.now.since(), true);
+            }
+            if (w.why == Why.REFUSED) {
+                w.retryAt = 0; // it is not what the database refused
+            }
+        }
+        wake();
     }
 
     /**
@@ -935,7 +961,7 @@ public class DelayedWrites implements SmartLifecycle {
                 return true;
             }
             statements = w.takeStatements();
-            w.now = new Batch(Map.of(), statements, w.since);
+            w.now = new Batch(Map.of(), statements, w.since, false);
         }
         List<LaterWrite> unsent;
         Left left = new Left();
