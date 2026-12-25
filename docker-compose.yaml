@@ -95,7 +95,13 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-unset}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-unset}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      # For links in the server's messages (to the admins, on Telegram): the address Caddy serves.
+      # The mail server for emails about a user's ways to sign in (see README); without it none are sent.
+      RRPG_MAIL_HOST: ${RRPG_MAIL_HOST:-}
+      RRPG_MAIL_PORT: ${RRPG_MAIL_PORT:-587}
+      RRPG_MAIL_USER: ${RRPG_MAIL_USER:-}
+      RRPG_MAIL_PASSWORD: ${RRPG_MAIL_PASSWORD:-}
+      RRPG_MAIL_FROM: ${RRPG_MAIL_FROM:-}
+      # For links in the server's messages (on Telegram and by email): the address Caddy serves.
       RRPG_PUBLIC_URL: https://${DOMAIN:-localhost}
       # The management endpoints (health, and connections: who has the board open, which deploy.sh asks through
       # connected.sh before a restart) on a port of their own that listens only inside this container, so Caddy, which

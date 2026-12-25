@@ -14,9 +14,8 @@ import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.Volume;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -323,9 +322,8 @@ class DevContainersConfiguration {
     }
 
     /** Deletes, when the application is ready, the campaigns and table projects not named with the prefix. */
+    @Slf4j
     static class StableDataKeeper {
-
-        private static final Logger LOG = LoggerFactory.getLogger(StableDataKeeper.class);
 
         private final GameSessionRepository sessions;
         private final GeneratorProjectRepository projects;
@@ -352,7 +350,7 @@ class DevContainersConfiguration {
                     .filter(p -> !kept(p.getName()))
                     .toList();
             doomedProjects.forEach(p -> generator.deleteProject(p.getId()));
-            LOG.info("Kept the campaigns and table projects named \"{}...\"; deleted {} campaigns and {} projects. "
+            log.info("Kept the campaigns and table projects named \"{}...\"; deleted {} campaigns and {} projects. "
                             + "Kept: {} campaigns, {} projects.", prefix, doomedCampaigns.size(), doomedProjects.size(),
                     sessions.count(), projects.count());
         }

@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.SmartLifecycle;
@@ -19,10 +18,12 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -45,6 +46,7 @@ import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -80,10 +82,10 @@ import java.util.stream.Stream;
  * <p>When the server stops, everything is written after the last request. What cannot be written then is saved as JSON
  * in {@link StoreProperties#unwrittenDir()} rather than lost.
  */
+@Slf4j
 @Component
 public class DelayedWrites implements SmartLifecycle {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DelayedWrites.class);
     /** How often a campaign that idles is looked for. */
     private static final long FORGET_EVERY_MS = 30_000;
     /** How long the stop tries to write what waits. */
@@ -184,6 +186,8 @@ public class DelayedWrites implements SmartLifecycle {
         private final List<LaterWrite> statements = new ArrayList<>();
         /** Those of the changes the database refuses. */
         private final Set<Key> refused = new LinkedHashSet<>();
+        /** Those of them whose id another campaign's row has, and which were not refused before. */
+        private final List<Key> taken = new ArrayList<>();
         /** How many statements were dropped, as the database refuses them, and why the first was. */
         private int dropped;
         private @Nullable RuntimeException whyDropped;
@@ -218,6 +222,8 @@ public class DelayedWrites implements SmartLifecycle {
         private long logBytes;
         /** About how long, in milliseconds, its latest turns took: the latest, or half of what it was before. */
         private long took;
+        /** When its latest turn ended. */
+        private long turnAt;
         /** What is being written now: still unwritten, until it is. */
         private Batch now = Batch.NOTHING;
         /** What the commit that writes now left out. */
@@ -329,6 +335,8 @@ public class DelayedWrites implements SmartLifecycle {
     /** Until when the stop tries to write. */
     private volatile long stopUntil;
     private long forgotAt;
+    /** For how long (ms) the campaigns that are not late go first, as a late one had a turn; the writer's alone. */
+    private long owed;
 
     @Autowired
     public DelayedWrites(RowWriter writer, PlatformTransactionManager transactions, CampaignStore store,
@@ -429,7 +437,7 @@ public class DelayedWrites implements SmartLifecycle {
         long now = clock.getAsLong();
         long said = saidFullAt.get();
         if (now - said >= SAY_FULL_EVERY_MS && saidFullAt.compareAndSet(said, now)) {
-            LOG.error("Too much of the logs waits to be written, of campaign {} among others maybe: what comes until "
+            log.error("Too much of the logs waits to be written, of campaign {} among others maybe: what comes until "
                     + "it is, is not kept", campaignId);
         }
     }
@@ -482,7 +490,7 @@ public class DelayedWrites implements SmartLifecycle {
         try {
             tick();
         } catch (RuntimeException e) {
-            LOG.error("Writing the play state failed", e);
+            log.error("Writing the play state failed", e);
         }
     }
 
@@ -585,6 +593,7 @@ public class DelayedWrites implements SmartLifecycle {
             }
         }
         writeButTheRefused(campaignId, inWriteOrder(rest), known, left, () -> false);
+        sayTaken(campaignId, left);
         synchronized (w) {
             w.left = left;
         }
@@ -595,7 +604,8 @@ public class DelayedWrites implements SmartLifecycle {
      * {@code left}. They are found by halves: all are tried together, and when they are refused each half by itself,
      * so that one among thousands takes a few steps. Another transaction's lock is waited for once only, and then the
      * rest is left; so it is, between two steps, when {@code giveWay} says that somebody waits for the campaign's
-     * writing. Fails when the database cannot be reached.
+     * writing. Those whose id another campaign's row has the writer tells itself, however many, in one step. Fails when
+     * the database cannot be reached.
      */
     private void writeButTheRefused(UUID campaignId, List<Change> changes, Set<Key> refusedBefore, Left left,
                                     BooleanSupplier giveWay) {
@@ -603,7 +613,8 @@ public class DelayedWrites implements SmartLifecycle {
             return;
         }
         if (!left.over) {
-            RuntimeException failure = whyNot(() -> writer.writeOrLeave(campaignId, changes));
+            RuntimeException failure = whyNot(() -> leaveTaken(writer.writeOrLeave(campaignId, changes),
+                    refusedBefore, left));
             if (failure == null) {
                 return;
             }
@@ -622,12 +633,37 @@ public class DelayedWrites implements SmartLifecycle {
                 if (!refusedBefore.contains(key)) {
                     left.why = Why.REFUSED;
                     // Said once for each thing: it is tried again every half minute
-                    LOG.error("Writing the {} {} of campaign {} failed; it waits, the campaign's other changes are "
+                    log.error("Writing the {} {} of campaign {} failed; it waits, the campaign's other changes are "
                             + "written", key.kind(), key.id(), campaignId, failure);
                 }
             }
         }
         changes.forEach(change -> left.changes.put(Key.of(change), change));
+    }
+
+    /**
+     * What the writer left out, as another campaign's row has the id: it waits as what the database refuses does. That
+     * row may only wait to be deleted, as in memory the id was free.
+     */
+    private static void leaveTaken(List<Change> taken, Set<Key> refusedBefore, Left left) {
+        for (Change change : taken) {
+            Key key = Key.of(change);
+            left.changes.put(key, change);
+            left.refused.add(key);
+            if (!refusedBefore.contains(key)) {
+                left.why = Why.REFUSED;
+                left.taken.add(key);
+            }
+        }
+    }
+
+    /** Says once for a save, and once for each thing, that another campaign has the ids of what was left out. */
+    private static void sayTaken(UUID campaignId, Left left) {
+        if (!left.taken.isEmpty()) {
+            Key first = left.taken.getFirst();
+            log.error("{} changes of campaign {} wait, as another campaign has a row with the id (the first is the {} "
+                    + "{}); its other changes are written", left.taken.size(), campaignId, first.kind(), first.id());
+        }
     }
 
     /**
@@ -639,7 +675,7 @@ public class DelayedWrites implements SmartLifecycle {
     private void sendWhatCanBe(UUID campaignId, List<LaterWrite> statements, Left left, BooleanSupplier giveWay) {
         whileThereIsTime(statements, left, some -> sendButTheRefused(campaignId, some, left, giveWay));
         if (left.dropped > 0) {
-            LOG.error("The database refuses {} lines of the logs of campaign {}; they are dropped, the campaign's "
+            log.error("The database refuses {} lines of the logs of campaign {}; they are dropped, the campaign's "
                     + "other changes are written", left.dropped, campaignId, left.whyDropped);
         }
     }
@@ -681,7 +717,7 @@ public class DelayedWrites implements SmartLifecycle {
                 return;
             } else {
                 left.why = Why.REFUSED;
-                LOG.error("Writing a line of the logs of campaign {} failed; it waits, with those after it",
+                log.error("Writing a line of the logs of campaign {} failed; it waits, with those after it",
                         campaignId, failure);
             }
         }
@@ -719,7 +755,7 @@ public class DelayedWrites implements SmartLifecycle {
     private void ended(UUID campaignId, Waiting w, Left left) {
         if (left.isFine()) {
             if (w.why == Why.AWAY || w.why == Why.BUSY) {
-                LOG.info("The changes of campaign {} that had to wait are written", campaignId);
+                log.info("The changes of campaign {} that had to wait are written", campaignId);
             }
             w.waitAgain(Map.of(), left.statements);
             w.failures = 0;
@@ -881,7 +917,7 @@ public class DelayedWrites implements SmartLifecycle {
             sent = left.isFine();
         } catch (RuntimeException e) {
             unsent = statements;
-            LOG.warn("The logs of campaign {} could not be sent by themselves; they wait ({})", campaignId,
+            log.warn("The logs of campaign {} could not be sent by themselves; they wait ({})", campaignId,
                     e.toString());
         }
         synchronized (w) {
@@ -988,6 +1024,7 @@ public class DelayedWrites implements SmartLifecycle {
                 } else {
                     writeTogether(campaignId, batch, left);
                 }
+                sayTaken(campaignId, left);
             });
         } catch (RuntimeException e) {
             notWritten(campaignId, w, batch, e);
@@ -1015,7 +1052,7 @@ public class DelayedWrites implements SmartLifecycle {
     private void writeTogether(UUID campaignId, Batch batch, Left left) {
         whileThereIsTime(batch.statements(), left, writer::send);
         if (!batch.changes().isEmpty()) {
-            writer.write(campaignId, batch.changes().values(), false);
+            leaveTaken(writer.write(campaignId, batch.changes().values(), false), Set.of(), left);
         }
     }
 
@@ -1047,11 +1084,11 @@ public class DelayedWrites implements SmartLifecycle {
             }
             w.failed(why, clock.getAsLong());
             if (why == Why.REFUSED) {
-                LOG.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
+                log.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
                         batch.size(), campaignId, w.failures, e);
             } else if (why != before) {
                 // Once per time it is, and without the trace: every campaign in play says the same.
-                LOG.warn("The database cannot be reached, or is busy: the changes of campaign {} wait, and are "
+                log.warn("The database cannot be reached, or is busy: the changes of campaign {} wait, and are "
                         + "tried again until they are written ({})", campaignId, e.toString());
             }
         }
@@ -1074,11 +1111,22 @@ public class DelayedWrites implements SmartLifecycle {
 
     /**
      * A campaign that is to be written: {@code first} are those whose changes have waited long enough, then come those
-     * with logs only, or whose logs would pile up; and in both those that take the least.
+     * with logs only, or whose logs would pile up; and in both those that take the least. Those that have waited for
+     * twice the delay since their latest turn are late, the longest first ({@code lateSince}), and take turns with the
+     * others (see {@link #tick}): however many that take less there are, everybody gets a turn. None is late at the
+     * stop, where as many as can be are to be written.
      */
-    private record Turn(UUID campaignId, Waiting w, boolean first, long cost) {
+    private record Turn(UUID campaignId, Waiting w, long lateSince, boolean first, long cost) {
 
-        private static final Comparator<Turn> ORDER = Comparator.comparing(Turn::first).reversed()
+        /** The {@link #lateSince} of one that is not late. */
+        private static final long NOT_LATE = Long.MAX_VALUE;
+
+        boolean isLate() {
+            return lateSince != NOT_LATE;
+        }
+
+        private static final Comparator<Turn> ORDER = Comparator.comparingLong(Turn::lateSince)
+                .thenComparing(Comparator.comparing(Turn::first).reversed())
                 .thenComparingLong(Turn::cost);
     }
 
@@ -1090,7 +1138,10 @@ public class DelayedWrites implements SmartLifecycle {
         waiting.forEach((campaignId, w) -> {
             synchronized (w) {
                 if (which.test(now, w)) {
-                    turns.add(new Turn(campaignId, w, !w.changes.isEmpty() && now - w.since >= delay, w.cost()));
+                    long waitsSince = Math.max(w.since, w.turnAt);
+                    boolean late = !stopped && now - waitsSince >= 2 * delay;
+                    turns.add(new Turn(campaignId, w, late ? waitsSince : Turn.NOT_LATE,
+                            !w.changes.isEmpty() && now - w.since >= delay, w.cost()));
                 }
             }
         });
@@ -1102,17 +1153,28 @@ public class DelayedWrites implements SmartLifecycle {
      * Writes the campaigns whose oldest change waited long enough, or whose logs would pile up, for {@link #ROUND_MS}
      * or a little longer: then it is looked anew whose turn is next, as others may be due by then. Forgets idle ones
      * now and then.
+     *
+     * <p>The late ones go first, but after each the others get as much time as it took ({@link #owed}): however many
+     * late ones there are, those that take little do not wait for all of them.
      */
     void tick() {
         long delay = properties.flushDelay().toMillis();
         long from = clock.getAsLong();
-        for (Turn turn : turns((now, w) -> w.isDue(now, delay, logBytes.get())
-                || w.onlyLogsAreDue(now, logBytes.get()))) {
-            if (clock.getAsLong() - from >= ROUND_MS) {
+        Map<Boolean, List<Turn>> due = turns((now, w) -> w.isDue(now, delay, logBytes.get())
+                || w.onlyLogsAreDue(now, logBytes.get())).stream().collect(Collectors.partitioningBy(Turn::isLate));
+        Deque<Turn> late = new ArrayDeque<>(due.get(true));
+        Deque<Turn> others = new ArrayDeque<>(due.get(false));
+        while (!late.isEmpty() || !others.isEmpty()) {
+            long began = clock.getAsLong();
+            if (began - from >= ROUND_MS) {
                 wake();
                 break;
             }
+            boolean aLateOne = others.isEmpty() || !late.isEmpty() && owed <= 0;
+            Turn turn = aLateOne ? late.remove() : others.remove();
             takeTurn(turn.campaignId(), turn.w(), delay);
+            long took = Math.max(1, clock.getAsLong() - began);
+            owed = aLateOne ? took : Math.max(0, owed - took);
         }
         long now = clock.getAsLong();
         if (now - forgotAt >= FORGET_EVERY_MS) {
@@ -1145,7 +1207,8 @@ public class DelayedWrites implements SmartLifecycle {
             w.writing.unlock();
         }
         synchronized (w) {
-            w.took = Math.max(clock.getAsLong() - from, w.took / 2);
+            w.turnAt = clock.getAsLong();
+            w.took = Math.max(w.turnAt - from, w.took / 2);
         }
     }
 
@@ -1280,10 +1343,10 @@ public class DelayedWrites implements SmartLifecycle {
             Files.createDirectories(file.getParent());
             createForOwnerOnly(file);
             Files.writeString(file, JsonMapper.builder().build().writeValueAsString(things));
-            LOG.error("{} changes of the play state could not be written when the server stopped: saved in {}",
+            log.error("{} changes of the play state could not be written when the server stopped: saved in {}",
                     things.size(), file);
         } catch (IOException | RuntimeException e) {
-            LOG.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
+            log.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
                     things.size(), file, e);
         }
     }

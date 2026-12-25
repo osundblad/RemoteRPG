@@ -152,6 +152,16 @@ class ClocksTests {
     class Changing {
 
         @Test
+        void changingAndDeletingNeedACommandWithTheClocksId() {
+            refused(() -> clocks.update(gm, sessionId, null), HttpStatus.BAD_REQUEST, "Clock id is required");
+            refused(() -> clocks.update(gm, sessionId, new UpdateClockCommand(null, "Ritual", null, null, null, null,
+                    null)), HttpStatus.BAD_REQUEST, "Clock id is required");
+            refused(() -> clocks.remove(gm, sessionId, null), HttpStatus.BAD_REQUEST, "Clock id is required");
+            refused(() -> clocks.remove(gm, sessionId, new RemoveClockCommand(null, null)),
+                    HttpStatus.BAD_REQUEST, "Clock id is required");
+        }
+
+        @Test
         void theGmRenamesItAndChangesItsSegmentsAndKind_fewerSegmentsThanFilledMakeItFull() {
             ClockDto ritual = add("Ritual", false);
             fill(gm, ritual, 5);

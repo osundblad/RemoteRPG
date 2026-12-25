@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.dto.AddClockCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.ClockCommand;
 import se.eris.rrpg.remoterpg.dto.ClockDto;
 import se.eris.rrpg.remoterpg.dto.FillClockRequest;
 import se.eris.rrpg.remoterpg.dto.RemoveClockCommand;
@@ -33,6 +34,9 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.requireNewId;
 @Transactional
 public class ClockCommands {
 
+    /** Why a command without a clock's id is refused. */
+    private static final String ID_REQUIRED = "Clock id is required";
+
     private final ClockRepository clocks;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
@@ -46,9 +50,9 @@ public class ClockCommands {
     public BoardEvent add(ParticipantPrincipal actor, UUID sessionId, AddClockCommand cmd) {
         Authorization.requireGm(actor, sessionId);
         if (cmd == null || cmd.id() == null) {
-            throw Errors.badRequest("Clock id is required");
+            throw Errors.badRequest(ID_REQUIRED);
         }
-        requireNewId(clocks, cmd.id(), "Clock already exists");
+        requireNewId(clocks, undo, cmd.id(), "Clock already exists");
         requireRoom(sessionId, 1);
         Clock made = new Clock(cmd.id(), sessionId, clockName(cmd.name()), clockSegments(cmd.segments()),
                 cmd.kind() == null ? ClockKind.DANGER : cmd.kind(), cmd.shown());
@@ -61,7 +65,7 @@ public class ClockCommands {
      */
     public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, @Nullable UpdateClockCommand cmd) {
         Authorization.requireGm(actor, sessionId);
-        Clock clock = clock(sessionId, cmd == null ? null : cmd.clockId());
+        Clock clock = clock(sessionId, cmd);
         boolean wasShown = clock.isShown();
         String name = cmd.name() == null ? clock.getName() : clockName(cmd.name());
         int segments = cmd.segments() == null ? clock.getSegments() : clockSegments(cmd.segments());
@@ -86,7 +90,7 @@ public class ClockCommands {
     /** Deletes a clock, kept under the undo id for the GM to put back. */
     public BoardEvent remove(ParticipantPrincipal actor, UUID sessionId, @Nullable RemoveClockCommand cmd) {
         Authorization.requireGm(actor, sessionId);
-        Clock clock = clock(sessionId, cmd == null ? null : cmd.clockId());
+        Clock clock = clock(sessionId, cmd);
         clocks.delete(clock);
         undo.keep(cmd.undoId(), actor, sessionId, null, kept -> kept.clocks.add(clock));
         return BoardEvent.clockRemoved(clock.getId(), clock.isShown());
@@ -98,7 +102,7 @@ public class ClockCommands {
      */
     List<BoardEvent> putBack(ParticipantPrincipal actor, UUID sessionId, List<Clock> kept) {
         Authorization.requireGm(actor, sessionId);
-        List<Clock> back = kept.stream().filter(c -> !clocks.existsById(c.getId())).toList();
+        List<Clock> back = clocks.stillGone(sessionId, kept);
         requireRoom(sessionId, back.size());
         List<BoardEvent> events = new ArrayList<>();
         for (Clock clock : back) {
@@ -171,10 +175,18 @@ public class ClockCommands {
         }
     }
 
+    /** The clock the command is about; 400 without a command or an id, 404 when there is none. */
+    private @NonNull Clock clock(UUID sessionId, @Nullable ClockCommand cmd) {
+        if (cmd == null) {
+            throw Errors.badRequest(ID_REQUIRED);
+        }
+        return clock(sessionId, cmd.clockId());
+    }
+
     /** The campaign's clock; 400 without an id, 404 when there is none. */
-    private @NonNull Clock clock(UUID sessionId, UUID clockId) {
+    private @NonNull Clock clock(UUID sessionId, @Nullable UUID clockId) {
         if (clockId == null) {
-            throw Errors.badRequest("Clock id is required");
+            throw Errors.badRequest(ID_REQUIRED);
         }
         return clocks.findIn(sessionId, clockId).orElseThrow(() -> Errors.notFound("Clock not found"));
     }

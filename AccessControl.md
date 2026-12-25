@@ -11,22 +11,56 @@ All five phases below are built.
   (the admins who sign in with Telegram are told so there, by the sign-in bot);
   an admin can also *block* them. One person can have several ways to sign in and stays one user: a new way to sign
   in becomes theirs when its email is one a provider verified for them (Google and Discord verify emails; Telegram
-  gives none), or when they add it while signed in ("Also sign in with ..." in the menu with their name on the home
-  page). Any other new way
+  gives none), or when they add it while signed in ("Ways to sign in..." in the menu with their name on the home
+  page; one that is somebody else's already is refused, and the browser stays signed in as it was). Any other new way
   to sign in is an account of its own, even on a browser where somebody else is signed in, so on a shared computer
   the next person never becomes the previous one. A block removes every way to sign in but the user's first, and sets
   their email back to the one the first gave (none, unless a provider verified it), so a way added by whoever held a
   sign-in of theirs is gone too: once let back in, they add the others again (a Google or Discord account with the
-  first one's verified email is theirs again by itself). **Sign out** (in the same menu) ends the browser's sign-in and every
-  campaign login on it. Every sign-in moves the browser to a new session, also when somebody was signed in there
+  first one's verified email is theirs again by itself). **Sign out** (in the same menu) ends the browser's sign-in and
+  every campaign login on it. Every sign-in moves the browser to a new session, also when somebody was signed in there
   already, and ends the one before, so a copy of its cookie from before holds no sign-in of the next person (not even
-  through a request of it still under way); the browser's open board connections open again with the new sign-in. The
+  through a request of it still under way); a browser's first campaign login, on a session without a login or
+  sign-in, does the same. The session the browser is moved to is always a new one, made by that request, whatever
+  cookies the request has. At a sign-in the browser's open board connections open again with it. The
   database keeps a session as JSON of the few kinds it holds (`SessionAttributeJson`: the sign-in without the provider's
   signed token, a sign-in under way, the campaign logins, one-time values), never as Java serialization, so a row
   written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and
   its browser is signed out. A sign-in with Telegram counts only on the browser
   tab that started it from the home page, so a link carrying somebody else's Telegram sign-in cannot add their Telegram
-  account to whoever opens it. A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
+  account to whoever opens it.
+
+  **Removing a way to sign in** (`SignInWays`): a user removes one of their own under three rules: at least one always
+  stays; it takes a browser signed in with that one or with an older one; and the one the browser is signed in with
+  goes only within 10 minutes of signing in with it (every sign-in makes a new session, whose age that is), and only
+  when an older one stays, or one that has been there for a week. So somebody who got at a signed-in browser and added
+  a way of their own cannot remove the owner's with it. Where the owner's account at the provider is signed in too,
+  they can sign in with that again, but one that was there before theirs always stays for the week: the owner is told,
+  and has that long to remove the one added. An admin removes any but the last for a user who can no longer use one
+  (never a superadmin's or their own, an admin's only as a superadmin); that it is that user who asks is for the admin
+  to know. The one a superadmin's role comes from stays; while no way of theirs has that email verified, all do, until
+  they sign in with it again. Removing one signs out the browsers signed in with it at once, of their campaigns too,
+  and tells them why. Each campaign login is kept with the way to sign in it was made with (or its browser has signed
+  in with as the same user since), and works only while the user still has it: so it ends too where somebody else has
+  signed in on the browser since. The account's email stays only while one that is left has it verified; else it
+  becomes that of the oldest one left with a verified email, or none. The address of the user's calendar goes on: a
+  new one ends it. Signing in with a removed one makes a new account, unless its verified email is that of one that is
+  left. A block after that keeps the oldest one left.
+
+  **Being told of a change** (`SignInNotices`): when a way to sign in is added to a user who had one, or removed, the
+  user is told by the sign-in bot on Telegram and by email (when a mail server is set up, see README), at every
+  account that could sign in before the change (the five oldest at most; an email only when its provider verified it).
+  The message names the provider, never the name or email of the one added, and links to the list (`#/ways`). Where
+  the one removed is read, only a neutral line comes, as it may be a stranger's, and nothing of what changes later.
+  Changes soon after each other are told together; those waiting when the server restarts are forgotten, and a message
+  that cannot be sent is tried again for a day, unless the user's account is deleted meanwhile. Each says when it was
+  so. At most five ways are added to a user in a day, and the same one (one account at Google, Discord or Telegram)
+  five times to whichever users, so that nobody has the server send messages without end, not by deleting their
+  account over and over either. A block, which removes all but the first, is not told of. The home page tells of one
+  added in the last 30 days too, on every browser of the user's (also one signed in with it) until "It was me" is
+  pressed there; somebody at that browser can press it.
+
+  A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
   they then sign in.
 
 ### Names
@@ -245,7 +279,21 @@ All five phases below are built.
   taken as the request's body is read (`TurnTaking`), and for a change from the home page's row, whose path does not
   name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests and
   WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
-  something about its participant changes.
+  something about its participant changes. The check goes by the users as the database holds them: the server keeps
+  them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads that user
+  again when it has ended (a minute later when it did not end committed, as the database may have it all the same), so
+  a block acts on the same request as if every check asked the database. The users are changed only through the app
+  while it runs: one changed straight in the database is not seen until that user is next changed through the app, or
+  a restart, so whoever does that restarts the app.
+- A browser's HTTP session (its sign-in and its campaign logins) is in the database (Spring Session), and, once it
+  holds a sign-in or a campaign login, kept read in memory too (`KeptSessionRepository`), so that a request in play
+  reads none. What a session holds is in the database before it counts: a sign-in, a login, a logout and the end of a
+  session are written as their request ends, which fails when they cannot be, and the session is read again by the
+  next request (by every request for a minute, when such a write failed). So while the database is away nobody new
+  gets in, and a browser that tried to log out is refused until it is back. Only when a session was last used waits to
+  be written (`rrpg.store.flush-delay`): after a crash one may run out that much earlier, never later. A session
+  without a login or sign-in, which anybody can make, is never kept, and the sessions of a sign-in (to end them all)
+  are always asked of the database.
 - Who may do what is decided in one place, `security/Authorization`: the server roles (admin, superadmin, approved
   users who may host, who may change the image library) and, in a campaign, its members, game masters and owner.
   Services and controllers ask it, giving who is asking. The URL rules in `SecurityConfig` only say who must be signed

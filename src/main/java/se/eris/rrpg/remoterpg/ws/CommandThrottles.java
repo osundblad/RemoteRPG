@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.ws;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -51,7 +50,6 @@ public class CommandThrottles {
     /** The participants' commands that add to the logs: a fight's, and changes of clocks, resources and the time. */
     private final Pace logged;
 
-    @Autowired
     public CommandThrottles() {
         this(System::currentTimeMillis);
     }

@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.UserIdentity;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The browsers' sign-ins, as the HTTP sessions keep them (Spring Session, in the database, indexed by the name of the
@@ -32,18 +33,23 @@ public class SignInSessions {
     /**
      * Ends every HTTP session signed in with one of these ways to sign in, on any browser. A session of the same
      * provider's id at another provider (a Discord and a Telegram account may share a number) is left alone.
-     * Returns the ids of the sessions ended.
+     * Returns the sessions ended.
      */
-    public @NonNull List<String> endAll(Collection<UserIdentity> identities) {
+    public @NonNull List<Ended> endAll(Collection<UserIdentity> identities) {
         return identities.stream()
                 .flatMap(identity -> sessions.findByPrincipalName(identity.getSubject()).entrySet().stream()
                         .filter(session -> isOf(session.getValue(), identity))
                         .map(session -> {
+                            List<UUID> participantIds = SessionLogin.participantsIn(session.getValue());
                             sessions.deleteById(session.getKey());
                             signedInRequests.ended(session.getKey());
-                            return session.getKey();
+                            return new Ended(session.getKey(), participantIds);
                         }))
                 .toList();
+    }
+
+    /** A session ended: its id, and the participants of the campaign logins it held. */
+    public record Ended(String sessionId, List<UUID> participantIds) {
     }
 
     /** Whether the session is signed in with this way to sign in. */

@@ -68,6 +68,18 @@ class SignInMethodsTests {
     }
 
     @Test
+    void anEmailWithAnotherLetterIsAnotherUsers() {
+        String email = unique("viking");
+        Account viaGoogle = google(email);
+        users.signedIn(viaGoogle, null);
+
+        Account other = discord(email.replace('k', '\u212a'), true);
+        users.signedIn(other, null);
+
+        assertThat(userOf(other).getId()).isNotEqualTo(userOf(viaGoogle).getId());
+    }
+
+    @Test
     void anUnverifiedEmailNeverJoinsSomeoneElse() {
         String email = unique("victim");
         Account viaGoogle = google(email);
@@ -168,7 +180,8 @@ class SignInMethodsTests {
     @Test
     void eachBlockCountsOneMore_andASignInRecordsHowManyThereHaveBeen() {
         Account viaGoogle = google(unique("counted"));
-        assertThat(users.record(viaGoogle, null)).isEqualTo(new Users.Recorded(ServerRole.PENDING, 0));
+        assertThat(users.record(viaGoogle, null)).returns(ServerRole.PENDING, Users.Recorded::role)
+                .returns(0, Users.Recorded::timesBlocked);
         UUID id = userOf(viaGoogle).getId();
         Users.Actor admin = new Users.Actor(ServerRole.ADMIN, UUID.randomUUID());
 
@@ -178,7 +191,8 @@ class SignInMethodsTests {
 
         users.update(admin, id, new UpdateUserRequest(UserStatus.APPROVED, null, null, null));
         assertThat(users.timesBlocked(List.of(id))).containsExactly(Map.entry(id, 1));
-        assertThat(users.record(viaGoogle, null)).isEqualTo(new Users.Recorded(ServerRole.USER, 1));
+        assertThat(users.record(viaGoogle, null)).returns(ServerRole.USER, Users.Recorded::role)
+                .returns(1, Users.Recorded::timesBlocked);
 
         users.update(admin, id, new UpdateUserRequest(UserStatus.BLOCKED, null, null, null));
         users.update(admin, id, new UpdateUserRequest(UserStatus.PENDING, null, null, null));

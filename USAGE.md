@@ -860,6 +860,8 @@ The fight then heads the PC/NPC list in place of the turn bar:
   waited, joined or left, and the states that ran out, each with its round. Players get what they may know of: of
   what happens while the map is hidden from them, nothing, nor its initiative rolls. It starts with each fight and is
   kept: once the fight is over, it is in [Past sessions](#past-sessions) with the rolls made in it, for a year.
+  A campaign keeps up to 10,000 lines at once, and 2,000 more for each day that passes, at most half of them of what
+  the players do; what comes on top of that is shown on the board but not kept.
 - **More than one turn a round.** A PC/NPC whose sheet gives it more turns a round has a row for each, numbered
   (**Troll (turn 1)**, **Troll (turn 2)**), with a value or card of its own; it is marked as having acted once all
   of them are done. The turns are counted again whenever its values are gathered. Taking out its first row takes
@@ -1532,8 +1534,28 @@ To sign in, press **Sign in** beside **Help** at the top right of the home page 
 (whichever the server offers). Players sign in too, to find their campaigns under **Your campaigns** on every device;
 running games of your own waits for an admin's approval. Once signed in, that button shows your name and opens a menu
 (arrow keys move in it, Escape closes it): **Settings**, **Change your name...**, **Your calendar address...**,
-**Also sign in with** another way the server offers, **Sign out** and **Delete account...**. A name has 1-50 characters
+**Ways to sign in...**, **Sign out** and **Delete account...**. A name has 1-50 characters
 and no emoji, and only an admin's may read as admin, moderator, staff and the like.
+
+**Ways to sign in...** in that menu shows how you sign in to your account, such as Google and Telegram, and when you
+added each. **Add** another the server offers, and you can still get in if you lose one. **Remove...** one you no longer
+use: every device signed in with it is signed out right away and its boards close, but your account, campaigns and
+characters stay. At least one always stays. The one you are signed in with, and those older than it, can be removed just
+after signing in with them once more (**Sign in again to remove...**, then within 10 minutes). To swap your first one for
+another, add the new one now and remove the old one a week later: the list shows the date. The wait keeps somebody at a
+browser you left signed in from locking you out. Sign in later with one you removed, and you get a new, empty account. If
+you can no longer sign in with an old one, or can't wait, ask an admin of the server to remove it. Your calendar address works as before; get a new one there if somebody else may have seen it. If you lost
+the only one, sign in another way, which makes a new account, and ask an admin to approve it and
+to make it the owner of your campaigns.
+
+When a way to sign in is added to your account or removed from it, you are told on Telegram and by email, at the accounts
+you had before (by email only if the server sends any, and not at an address your provider has not verified). The home
+page tells of one added in the last month too, until you press **It was me** there. Was it not you? Sign in with one you
+had before and remove the new one, right away. You can add five in a day.
+
+**A user's ways to sign in (admins):** on the **Users** page, **Change...** beside **Signs in with** shows a user's ways
+to sign in, and removes one they ask you to, such as one they can no longer use. The last one always stays, and you
+can't put one back for them: they add it themselves.
 
 **Settings from the home page:** **Settings** in that menu, or beside **Help** when you are not signed in, opens your own
 preferences before you are in any game, back to the home page. There it shows every tab to whoever may run games

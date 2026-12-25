@@ -1,9 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
 import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -39,10 +38,10 @@ import java.util.stream.Collectors;
  * once for each turn of a round. NPCs' turns are never posted, nor the rounds, nor anything of a fight on a map hidden
  * from the players.
  */
+@Slf4j
 @Service
 public class DiscordTurns {
 
-    private static final Logger log = LoggerFactory.getLogger(DiscordTurns.class);
     /** How long a turn stands before its away players are pinged. */
     static final Duration STANDS = Duration.ofSeconds(10);
 
@@ -120,9 +119,7 @@ public class DiscordTurns {
             if (current == null) {
                 return null;
             }
-            Runnable check = () -> {
-                Thread.ofVirtual().name("discord-turn").start(() -> stood(sessionId, mapId, current));
-            };
+            Runnable check = () -> Thread.ofVirtual().name("discord-turn").start(() -> stood(sessionId, mapId, current));
             return new Waiting(current, timer.schedule(check, stands.toMillis(), TimeUnit.MILLISECONDS));
         });
     }

@@ -13,10 +13,11 @@ import {
   CampaignPictures,
   ImageImportResult,
   ImageInfo,
-  ImagesDeleted,
   ImageType,
+  ImagesDeleted,
   PicturesSummary,
   SessionInfo,
+  SignInWay,
   SiteNoticeChange,
   UserStatus,
 } from './models';
@@ -67,6 +68,16 @@ export class AdminApiService {
   /** Admin: puts a notice just taken down back up, as it was. */
   putBackNotice(id: string): Observable<void> {
     return this.http.post<void>(`/api/admin/notices/${id}/put-back`, null);
+  }
+
+  /** Admin: the ways the user signs in, the oldest first. */
+  userSignInWays(userId: string): Observable<SignInWay[]> {
+    return this.http.get<SignInWay[]>(`/api/admin/users/${userId}/sign-ins`);
+  }
+
+  /** Admin: removes one of the user's ways to sign in; the browsers signed in with it are signed out. */
+  removeUserSignInWay(userId: string, id: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/users/${userId}/sign-ins/${id}`);
   }
 
   /** Admin: what deleting the user's account would take with it. */

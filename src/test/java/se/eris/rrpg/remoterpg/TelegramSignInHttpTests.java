@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.session.Session;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
@@ -36,7 +36,7 @@ class TelegramSignInHttpTests {
     @LocalServerPort
     int port;
     @Autowired
-    JdbcIndexedSessionRepository httpSessions;
+    FindByIndexNameSessionRepository<? extends Session> httpSessions;
     @Autowired
     Users users;
     @Autowired
@@ -158,7 +158,7 @@ class TelegramSignInHttpTests {
     }
 
     private static long uniqueId() {
-        return System.nanoTime();
+        return UniqueIds.next();
     }
 
     /**

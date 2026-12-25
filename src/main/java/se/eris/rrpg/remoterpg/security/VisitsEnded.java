@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -29,7 +28,6 @@ public class VisitsEnded {
     /** When the switches of each HTTP session ended, in the milliseconds of {@link SessionLogin.Kept#at}. */
     private final Map<String, Long> endedAt = new ConcurrentHashMap<>();
 
-    @Autowired
     public VisitsEnded() {
         this(Clock.systemUTC());
     }

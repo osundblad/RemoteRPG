@@ -11,7 +11,7 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
@@ -86,7 +86,7 @@ class AccountDeletionTests {
     @Autowired
     GeneratorProjectRepository projects;
     @Autowired
-    JdbcIndexedSessionRepository httpSessions;
+    FindByIndexNameSessionRepository<? extends Session> httpSessions;
     @Autowired
     Users service;
     @Autowired

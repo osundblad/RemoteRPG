@@ -185,10 +185,8 @@ class InitiativeRolls {
     private @Nullable VariableContext variables(SheetCampaign campaign, Token token) {
         Optional<CharacterSheet> sheet = token.getCharacterId() == null ? Optional.empty()
                 : sheets.findIn(campaign.session().getId(), token.getCharacterId());
-        if (sheet.isEmpty()) {
-            return null;
-        }
-        return SheetFormulas.variables(projection, campaign, sheet.get());
+        return sheet.map(characterSheet -> SheetFormulas.variables(projection, campaign, characterSheet))
+                .orElse(null);
     }
 
     /**

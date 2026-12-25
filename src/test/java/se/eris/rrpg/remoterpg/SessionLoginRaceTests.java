@@ -6,7 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -18,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -28,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
 
 /**
- * Two requests of one browser at once, one of which logs in to a campaign (which gives the HTTP session a new id):
+ * Two requests of one browser at once, one of which logs in to a campaign (which moves it to a new HTTP session):
  * the other, which read the session before and ends after, does not undo the login, nor lose the session. The first
  * is held up in a campaign's turn, which the test holds, once it has read the session.
  */
@@ -40,7 +42,7 @@ class SessionLoginRaceTests {
     @Autowired
     CampaignOrder order;
     @Autowired
-    JdbcIndexedSessionRepository sessionsInDatabase;
+    FindByIndexNameSessionRepository<? extends Session> sessionsInDatabase;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -140,6 +142,45 @@ class SessionLoginRaceTests {
         }
 
         assertThat(browser.loggedIn()).containsExactlyInAnyOrder("Race own", "Race created", "Race joined");
+    }
+
+    /** The tab changes how it is logged in to a campaign, while another logs the browser out of it. */
+    @Test
+    void aLogoutStandsThoughAnotherRequestOfTheLoginEndsAfterIt() throws Exception {
+        Browser browser = new Browser();
+        browser.create("Race stays");
+        String participant = browser.create("Race left").get("participantId").asString();
+        AtomicReference<MvcResult> loggedOut = new AtomicReference<>();
+        String path = "/api/me/logins/" + participant;
+
+        MvcResult entered = mvc.perform(context -> {
+            MockHttpServletRequest request = new MockHttpServletRequest(context, "POST", path) {
+                /** Asked for by the handler, once the request has read the session. */
+                @Override
+                public String[] getParameterValues(String name) {
+                    if (name.equals("asPlayer") && loggedOut.get() == null) {
+                        loggedOut.set(CompletableFuture.supplyAsync(() -> loggedOutOf(browser, participant)).join());
+                    }
+                    return super.getParameterValues(name);
+                }
+            };
+            request.setPathInfo(path);
+            request.setCookies(browser.cookies.toArray(Cookie[]::new));
+            request.addParameter("asPlayer", "true");
+            return xsrfToken().postProcessRequest(request);
+        }).andReturn();
+
+        assertThat(loggedOut.get().getResponse().getStatus()).isEqualTo(200);
+        assertThat(entered.getResponse().getStatus()).as("let in before the logout").isEqualTo(200);
+        assertThat(browser.loggedIn()).containsExactly("Race stays");
+    }
+
+    private static MvcResult loggedOutOf(Browser browser, String participant) {
+        try {
+            return browser.perform(post("/api/logout", "").header("X-Participant-Id", participant));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**

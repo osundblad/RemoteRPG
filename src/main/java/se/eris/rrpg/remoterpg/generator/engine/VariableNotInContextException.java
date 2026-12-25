@@ -21,7 +21,7 @@ public class VariableNotInContextException extends IllegalArgumentException {
         this.table = null;
     }
 
-    private VariableNotInContextException(String variable, String table, Throwable cause) {
+    private VariableNotInContextException(String variable, @NonNull String table, Throwable cause) {
         super("The table %s needs the variable %s".formatted(table, variable), cause);
         this.variable = variable;
         this.table = table;

@@ -38,8 +38,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.zip.CRC32;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -221,7 +219,7 @@ public class LibraryService {
             if (bytes.length != entry.size()) {
                 throw new IOException("A picture changed while it was downloaded");
             }
-            zip.putNextEntry(stored(entry.name(), bytes));
+            zip.putNextEntry(Zips.storedEntry(entry.name(), bytes));
             zip.write(bytes);
             zip.closeEntry();
         }
@@ -436,18 +434,6 @@ public class LibraryService {
             case "image/webp" -> ".webp";
             default -> ".bin";
         };
-    }
-
-    /** An entry stored as it is: pictures are compressed already. */
-    private static ZipEntry stored(String name, byte[] data) {
-        ZipEntry entry = new ZipEntry(name);
-        CRC32 crc = new CRC32();
-        crc.update(data);
-        entry.setMethod(ZipEntry.STORED);
-        entry.setSize(data.length);
-        entry.setCompressedSize(data.length);
-        entry.setCrc(crc.getValue());
-        return entry;
     }
 
     private @NonNull LibraryLabel label(UUID labelId) {

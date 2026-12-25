@@ -69,7 +69,8 @@ class ConnectionCheckTests {
         UUID userId = UUID.randomUUID();
         participant.setUserId(userId);
         when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
-        when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, Users.NEVER_COUNTS));
+        when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId,
+                new Users.LoginsOf(Users.NEVER_COUNTS, Set.of())));
         assertThat(at(NOW).now(asGm)).isEqualTo(ConnectionCheck.Verdict.GONE);
         assertThat(at(NOW).forCommand(asGm)).isEqualTo(ConnectionCheck.Verdict.GONE);
     }
@@ -84,7 +85,7 @@ class ConnectionCheckTests {
         UUID userId = UUID.randomUUID();
         participant.setUserId(userId);
         when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
-        when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 2));
+        when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(2, Set.of())));
 
         assertThat(at(NOW).now(connection(2))).isEqualTo(ConnectionCheck.Verdict.HOLDS);
         assertThat(at(NOW).forCommand(connection(2))).isEqualTo(ConnectionCheck.Verdict.HOLDS);
@@ -117,7 +118,7 @@ class ConnectionCheckTests {
         UUID userId = UUID.randomUUID();
         participant.setUserId(userId);
         when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
-        when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 2));
+        when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(2, Set.of())));
         ConnectionCheck check = at(NOW);
 
         assertThat(check.opening(connection(2))).isEqualTo(ConnectionCheck.Verdict.HOLDS);
@@ -207,7 +208,7 @@ class ConnectionCheckTests {
         assertThat(at(NOW).now(asGuest)).isEqualTo(ConnectionCheck.Verdict.HOLDS);
         UUID userId = UUID.randomUUID();
         participant.setUserId(userId);
-        when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 0));
+        when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(0, Set.of())));
 
         assertThat(at(NOW).now(asGuest)).isEqualTo(ConnectionCheck.Verdict.ENDED);
         assertThat(at(NOW).opening(asGuest)).isEqualTo(ConnectionCheck.Verdict.ENDED);

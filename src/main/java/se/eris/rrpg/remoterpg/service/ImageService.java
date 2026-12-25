@@ -54,6 +54,7 @@ import java.util.zip.ZipException;
 public class ImageService {
 
     private final StoredImageRepository images;
+    private final KnownPictures known;
     private final ImageDataRepository imageData;
     private final ImageReferences references;
     private final UndoStash undo;
@@ -71,7 +72,8 @@ public class ImageService {
     public ImageService(StoredImageRepository images, ImageDataRepository imageData, ImageReferences references,
                         UndoStash undo, PlayState state, GameMapRepository maps, GameSessionRepository sessions,
                         @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit,
-                        EntityManager entityManager) {
+                        EntityManager entityManager, KnownPictures known) {
+        this.known = known;
         this.images = images;
         this.imageData = imageData;
         this.references = references;
@@ -486,7 +488,10 @@ public class ImageService {
         entityManager.flush(); // the picture gone first, so its bytes are seen as unused
         imageData.deleteIfUnused(image.getDataId());
         // While the campaign's turn is still held, so no undo puts such a thing back in between.
-        state.afterCommit(() -> undo.forgetImage(sessionId, imageId));
+        state.afterCommit(() -> {
+            undo.forgetImage(sessionId, imageId);
+            known.deleted(sessionId);
+        });
     }
 
     /** How many pictures a merge of duplicates took away, and what to tell the campaign's viewers. */
@@ -523,7 +528,10 @@ public class ImageService {
         state.writeAtCommit(sessionId); // so that the database never has a thing whose picture is gone
         List<BoardEvent> events = references.replace(sessionId, replaced);
         images.deleteAll(merged);
-        state.afterCommit(() -> undo.replaceImages(sessionId, replaced));
+        state.afterCommit(() -> {
+            undo.replaceImages(sessionId, replaced);
+            known.deleted(sessionId);
+        });
         return new MergedImages(merged.size(), events);
     }
 
@@ -582,7 +590,7 @@ public class ImageService {
     @Transactional(readOnly = true)
     public @NonNull String contentType(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         requireVisible(actor, sessionId, imageId);
-        return images.contentTypeOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
+        return known.contentTypeOf(sessionId, imageId).orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
     /** As {@link #contentType}, for the admin page: the caller has checked who may see it. */

@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -41,6 +40,7 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
  * for, and sent when it changed. Nothing of it is stored. A GM gets all of it, the players the light that falls on what
  * they have explored.
  */
+@Slf4j
 @Service
 public class LightService {
 
@@ -58,8 +58,6 @@ public class LightService {
 
     /** What the light of a map is worked out from: the map, and the walls, objects and tokens on it. */
     private static final Set<Kind<?>> SHINE = Set.of(Kinds.GAME_MAP, Kinds.WALL, Kinds.MAP_OBJECT, Kinds.TOKEN);
-
-    private static final Logger LOG = LoggerFactory.getLogger(LightService.class);
 
     private final GameMapRepository maps;
     private final FogService fog;
@@ -83,7 +81,7 @@ public class LightService {
         this.caches = caches;
         this.events = events;
         this.state = state;
-        this.updates = CoalescingRunner.inOwnTransaction(fogExecutor, transactions, true, this::send, LOG,
+        this.updates = CoalescingRunner.inOwnTransaction(fogExecutor, transactions, true, this::send, log,
                 "Working out the light on map {} failed");
     }
 

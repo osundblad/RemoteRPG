@@ -1,10 +1,9 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,10 +26,9 @@ import java.util.UUID;
  * asking keeps no sign-in alive. Each change is a line in the server's log that says which admin made it, by their
  * user id; nobody is told that in the app.
  */
+@Slf4j
 @RestController
 public class SiteNoticesController {
-
-    private static final Logger log = LoggerFactory.getLogger(SiteNoticesController.class);
 
     /** A notice as visitors get it. */
     public record ShownNotice(@NonNull UUID id, SiteNotices.@NonNull Level level, @NonNull String text) {

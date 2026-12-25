@@ -73,6 +73,19 @@
         location.replace('/');
       } else if (response.status === 403) {
         fail('This account is blocked.');
+      } else if (response.status === 409) {
+        // Not what was asked for under "Ways to sign in": the browser stays signed in as it was
+        return response
+          .json()
+          .then((refusal) =>
+            fail(
+              refusal.message === 'different'
+                ? 'That was a different Telegram account. Nothing was changed.'
+                : refusal.message === 'often'
+                  ? 'Many ways to sign in were added to this account today. Try again tomorrow. Not you? Sign in with your oldest one, and remove what is not yours.'
+                  : "That Telegram account already has its own RemoteRPG account, so it can't be added here.",
+            ),
+          );
       } else {
         fail('Telegram sign-in did not work. Try again.');
       }

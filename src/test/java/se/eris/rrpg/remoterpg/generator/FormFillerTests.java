@@ -41,15 +41,15 @@ class FormFillerTests {
      * holds its own tag.
      */
     private final BiFunction<FormFiller.Roll, VariableContext, RollResult> roller = (roll, variables) -> {
-        if (roll.table().equals("help")) {
-            return new RollResult("Use $[help]", Attributes.empty());
-        }
-        if (roll.table().equals("needs_x")) {
-            return new RollResult("x is " + variables.get("x")
-                    .orElseThrow(() -> new VariableNotInContextException("x")), Attributes.empty());
-        }
-        if (roll.table().equals("sets_y")) {
-            variables.put("y", 7);
+        switch (roll.table()) {
+            case "help" -> {
+                return new RollResult("Use $[help]", Attributes.empty());
+            }
+            case "needs_x" -> {
+                return new RollResult("x is " + variables.get("x")
+                        .orElseThrow(() -> new VariableNotInContextException("x")), Attributes.empty());
+            }
+            case "sets_y" -> variables.put("y", 7);
         }
         rolls.add(roll);
         scopes.add(variables);

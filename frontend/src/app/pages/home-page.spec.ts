@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideBoardStore } from '../../testing/board-store';
 import { ApplicationRef } from '@angular/core';
@@ -9,19 +10,22 @@ import { provideApi } from '../../testing/api';
 import { plannedSession, schedule } from '../../testing/schedule';
 
 import { AuthService } from '../core/auth.service';
-import {
-  AuthStatus,
-  SessionInfo,
-  SignInProvider,
-  SiteNotice,
-  TrashedCampaign,
-} from '../core/models';
+import { AuthStatus, SessionInfo, SiteNotice, TrashedCampaign } from '../core/models';
 import { SiteNotices } from '../core/site-notices';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { PRELOAD_BOARD_PAGE } from './board-page.loader';
-import { ACCOUNT_DELETED_KEY, GM_TOOLS_OPEN_KEY, DEV_BUILD, HomePage } from './home-page';
+import {
+  ACCOUNT_DELETED_KEY,
+  GM_TOOLS_OPEN_KEY,
+  DEV_BUILD,
+  HomePage,
+  SIGN_IN_REMOVED_KEY,
+  SIGNING_IN_KEY,
+} from './home-page';
+import { KNOWN_SIGN_INS_KEY } from './home/new-sign-ins';
+import { signInWay } from '../../testing/sign-in-ways';
 import { NoticeService } from '../ui/notices';
 import { BROWSER_TOOLS_KEY } from '../core/tool-defaults';
 
@@ -44,6 +48,8 @@ async function render(
   leaveFor: (url: string) => void = vi.fn(),
   key?: string,
   denied?: string,
+  refused?: string,
+  ways?: boolean,
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -75,6 +81,12 @@ async function render(
   }
   if (denied !== undefined) {
     fixture.componentRef.setInput('denied', denied);
+  }
+  if (refused !== undefined) {
+    fixture.componentRef.setInput('refused', refused);
+  }
+  if (ways !== undefined) {
+    fixture.componentRef.setInput('ways', ways);
   }
   fixture.detectChanges();
   await fixture.whenStable();
@@ -591,7 +603,7 @@ describe('HomePage hosting gate', () => {
     expect(el.textContent).toContain('That account is blocked.');
     expect(el.textContent).not.toContain('Google account');
     expect(navigate).toHaveBeenCalledWith([], {
-      queryParams: { denied: null },
+      queryParams: { denied: null, refused: null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
@@ -704,8 +716,8 @@ describe('HomePage hosting gate', () => {
     });
   });
 
-  it('lets someone signed in add another way to sign in', async () => {
-    const el = await render({
+  describe('the ways to sign in', () => {
+    const signedIn: AuthStatus = {
       loginRequired: true,
       canHost: true,
       email: 'olle@example.com',
@@ -713,65 +725,290 @@ describe('HomePage hosting gate', () => {
       providers: ['GOOGLE', 'DISCORD'],
       signInMethods: ['GOOGLE'],
       displayName: 'Olle',
+    };
+    const google = signInWay('GOOGLE', { email: 'olle@example.com', current: true });
+    const discord = signInWay('DISCORD', { name: 'olle' });
+
+    async function show(
+      api: Record<string, unknown>,
+      leaveFor = vi.fn(),
+      status = signedIn,
+      refused?: string,
+      ways?: boolean,
+    ) {
+      const el = await render(
+        status,
+        [],
+        undefined,
+        undefined,
+        api,
+        false,
+        undefined,
+        leaveFor,
+        undefined,
+        undefined,
+        refused,
+        ways,
+      );
+      return el;
+    }
+
+    async function settled(): Promise<void> {
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.inject(ApplicationRef).tick();
+    }
+
+    async function press(el: HTMLElement, label: string): Promise<void> {
+      [...el.querySelectorAll('button')]
+        .find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)!
+        .click();
+      await settled();
+    }
+
+    const dialog = (el: HTMLElement) => el.querySelector('app-sign-in-ways-dialog');
+    /** What is told of new ones. */
+    const newOnes = (el: HTMLElement) =>
+      el.querySelector('app-new-sign-ins')?.textContent?.replace(/\s+/g, ' ').trim();
+    const signedOut: AuthStatus = { ...signedIn, displayName: null, role: null, signInMethods: [] };
+
+    afterEach(() => {
+      sessionStorage.removeItem(SIGNING_IN_KEY);
+      sessionStorage.removeItem(SIGN_IN_REMOVED_KEY);
+      localStorage.removeItem(KNOWN_SIGN_INS_KEY);
     });
 
-    const add = menuItem(el, 'Also sign in with Discord');
-    expect(add.getAttribute('href')).toBe('/oauth2/authorization/discord');
-    expect(add.title).toBe('Sign in with Discord too, to use it next time');
-  });
+    it('are opened from the account menu, which says what they are', async () => {
+      const el = await show({ signInWays: () => of([google, discord]) });
+      const item = menuItem(el, 'Ways to sign in...');
+      expect(item.title).toBe('See, add or remove how you sign in: Google, Discord');
 
-  it('offers someone who signs in with Discord to add Google, and none who has both', async () => {
-    const signedIn = {
-      loginRequired: true,
-      canHost: true,
-      email: 'olle@example.com',
-      role: 'USER' as const,
-      providers: ['GOOGLE', 'DISCORD'] as SignInProvider[],
-      displayName: 'Olle',
-    };
-    const discordUser = await render({ ...signedIn, signInMethods: ['DISCORD'] });
+      item.click();
+      await settled();
 
-    expect(menuItem(discordUser, 'Also sign in with Google')).toBeDefined();
-    expect(discordUser.querySelector('a[href="/oauth2/authorization/discord"]')).toBeNull();
+      expect(dialog(el)?.textContent).toContain('olle@example.com');
+    });
 
-    TestBed.resetTestingModule();
-    const both = await render({ ...signedIn, signInMethods: ['GOOGLE', 'DISCORD'] });
+    it('adds another only after telling the server so', async () => {
+      const leaveFor = vi.fn();
+      const addNextSignIn = vi.fn((_?: string) => of(undefined));
+      const el = await show({ signInWays: () => of([google]), addNextSignIn }, leaveFor);
+      await press(el, 'Ways to sign in...');
 
-    expect(both.textContent).not.toContain('Also sign in with');
-  });
+      await press(el, 'Add Discord');
 
-  it('adds another way to sign in only after telling the server so', async () => {
-    const leaveFor = vi.fn();
-    const addNextSignIn = vi.fn(() => of(undefined));
-    const el = await render(
-      {
+      expect(addNextSignIn).toHaveBeenCalledExactlyOnceWith(undefined);
+      expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/discord');
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBe('add:DISCORD');
+    });
+
+    it('open again once another is added, saying which one is used now', async () => {
+      sessionStorage.setItem(SIGNING_IN_KEY, 'add:DISCORD');
+
+      const el = await show({ signInWays: () => of([google, discord]) }, vi.fn(), {
+        ...signedIn,
+        signInMethods: ['GOOGLE', 'DISCORD'],
+      });
+      await settled();
+
+      expect(dialog(el)?.textContent).toContain('Discord added. You are now signed in with it');
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBeNull();
+    });
+
+    it('says after adding one when the first may be removed, and tells of the new one only at the next visit', async () => {
+      sessionStorage.setItem(SIGNING_IN_KEY, 'add:DISCORD');
+      const wait = {
+        removal: 'WAIT',
+        removableAt: '2027-01-01T12:00:00Z',
+        current: false,
+      } as const;
+      const lately = new Date().toISOString();
+      const api = {
+        signInWays: () =>
+          of([
+            { ...google, ...wait },
+            { ...discord, current: true, addedAt: lately },
+          ]),
+      };
+      const both: AuthStatus = { ...signedIn, signInMethods: ['GOOGLE', 'DISCORD'] };
+
+      const el = await show(api, vi.fn(), both);
+      await settled();
+      expect(dialog(el)?.textContent).toContain('Want to remove Google? You can after 2027-01-01.');
+      expect(newOnes(el)).toBe('');
+
+      TestBed.resetTestingModule();
+      expect(newOnes(await show(api, vi.fn(), both))).toContain(
+        'has been able to sign in to your account since',
+      );
+    });
+
+    it('a new one is told of, with the first to sign in with to remove it, until the user says it was them', async () => {
+      const leaveFor = vi.fn();
+      const addNextSignIn = vi.fn((_?: string) => of(undefined));
+      const ways = [
+        { ...google, current: false, removal: 'WAIT' as const },
+        { ...discord, current: true, addedAt: new Date().toISOString() },
+      ];
+      const el = await show({ signInWays: () => of(ways), addNextSignIn }, leaveFor, {
+        ...signedIn,
+        signInMethods: ['GOOGLE', 'DISCORD'],
+      });
+
+      await press(el, 'Sign in with Google to remove it');
+      expect(addNextSignIn).toHaveBeenCalledExactlyOnceWith(google.id);
+      expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/google');
+
+      document.body.append(el);
+      el.querySelector<HTMLButtonElement>('app-new-sign-ins .mine')!.click();
+      await settled();
+      expect(newOnes(el)).toBe('');
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+      el.remove();
+    });
+
+    it('are not asked for on each visit by somebody with only one', async () => {
+      const signInWays = vi.fn(() => of([google]));
+
+      expect(newOnes(await show({ signInWays }))).toBe('');
+
+      expect(signInWays).not.toHaveBeenCalled();
+    });
+
+    it('open from the link in a message, once', async () => {
+      const replaceState = vi.spyOn(Location.prototype, 'replaceState');
+      const el = await show(
+        { signInWays: () => of([google, discord]) },
+        vi.fn(),
+        signedIn,
+        undefined,
+        true,
+      );
+      await settled();
+
+      expect(dialog(el)?.textContent).toContain('olle@example.com');
+      expect(replaceState).toHaveBeenCalledExactlyOnceWith('/');
+      replaceState.mockRestore();
+    });
+
+    it('ask who comes by the link to sign in first, then open', async () => {
+      const el = await show({}, vi.fn(), signedOut, undefined, true);
+      const section = el.querySelector('app-sign-in-for-ways')!;
+      expect(section.textContent).toContain('Use a way you had before');
+      const link = [...section.querySelectorAll('a')].find((a) =>
+        a.textContent?.includes('Google'),
+      )!;
+      link.addEventListener('click', (event) => event.preventDefault());
+      link.click();
+      await settled();
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBe('show');
+
+      TestBed.resetTestingModule();
+      const back = await show({ signInWays: () => of([google, discord]) });
+      await settled();
+      expect(dialog(back)).not.toBeNull();
+    });
+
+    it('stay closed when none was added, as when it was canceled', async () => {
+      sessionStorage.setItem(SIGNING_IN_KEY, 'add:DISCORD');
+
+      expect(dialog(await show({}))).toBeNull();
+    });
+
+    it('signs in once more with the one to remove, and opens them again after', async () => {
+      const leaveFor = vi.fn();
+      const addNextSignIn = vi.fn((_?: string) => of(undefined));
+      const signInWays = () => of([{ ...google, removal: 'SIGN_IN_AGAIN' as const }, discord]);
+      const el = await show({ signInWays, addNextSignIn }, leaveFor);
+      await press(el, 'Ways to sign in...');
+      await press(el, 'Sign in again with Google, olle@example.com to remove it');
+      expect(addNextSignIn).toHaveBeenCalledExactlyOnceWith(google.id);
+      expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/google');
+
+      TestBed.resetTestingModule();
+      const back = await show({ signInWays: () => of([google, discord]) });
+      await settled();
+      expect(dialog(back)).not.toBeNull();
+    });
+
+    it('removes one, and shows those left', async () => {
+      const removeSignInWay = vi.fn((_: string) => of(undefined));
+      let left = [google, discord];
+      const el = await show({ signInWays: () => of(left), removeSignInWay });
+      await press(el, 'Ways to sign in...');
+      await press(el, 'Remove Discord, named "olle"');
+      left = [{ ...google, removal: 'LAST' }];
+      await press(el, 'Remove Discord');
+
+      expect(removeSignInWay).toHaveBeenCalledExactlyOnceWith(discord.id);
+      expect(dialog(el)?.textContent).toContain('Discord (named "olle") removed.');
+      expect(dialog(el)?.querySelectorAll('li')).toHaveLength(1);
+    });
+
+    it('says why one could not be removed, with the list as it is now', async () => {
+      const removeSignInWay = () =>
+        throwError(
+          () => new HttpErrorResponse({ status: 409, error: { message: 'Sign in with it again' } }),
+        );
+      const el = await show({ signInWays: () => of([google, discord]), removeSignInWay });
+      await press(el, 'Ways to sign in...');
+      await press(el, 'Remove Discord, named "olle"');
+      await press(el, 'Remove Discord');
+
+      expect(dialog(el)?.querySelector('[role="alert"]')?.textContent).toContain(
+        'Sign in with it again',
+      );
+      expect(dialog(el)?.querySelectorAll('li')).toHaveLength(2);
+    });
+
+    it('starts afresh once the one in use is removed, and says which to sign in with', async () => {
+      const leaveFor = vi.fn();
+      setTabParticipant('participant-1');
+      const el = await show(
+        { signInWays: () => of([google, discord]), removeSignInWay: () => of(undefined) },
+        leaveFor,
+      );
+      await press(el, 'Ways to sign in...');
+      await press(el, 'Remove Google, olle@example.com');
+      await press(el, 'Remove Google and sign out');
+
+      expect(tabParticipant()).toBeNull();
+      expect(leaveFor).toHaveBeenCalledWith('/');
+      TestBed.resetTestingModule();
+      const after = await show({}, vi.fn(), { ...signedIn, displayName: null, role: null });
+      expect(after.querySelector('.banner.warning')?.textContent).toContain(
+        'To get back to your campaigns, sign in with Discord (named "olle").',
+      );
+      expect(sessionStorage.getItem(SIGN_IN_REMOVED_KEY)).toBeNull();
+    });
+
+    it.each([
+      [true, 'an admin removed Telegram from your account'],
+      [false, 'Telegram was removed from your account'],
+    ])('tell a browser signed out by it why (by an admin: %s)', async (byAdmin, why) => {
+      const el = await show({}, vi.fn(), {
         loginRequired: true,
-        canHost: true,
-        email: 'olle@example.com',
-        role: 'USER',
-        providers: ['GOOGLE', 'DISCORD'],
-        signInMethods: ['GOOGLE'],
-        displayName: 'Olle',
-      },
-      [],
-      undefined,
-      undefined,
-      { addNextSignIn },
-      false,
-      undefined,
-      leaveFor,
-    );
-    const discord = el.querySelector(
-      'a[href="/oauth2/authorization/discord"]',
-    ) as HTMLAnchorElement;
+        canHost: false,
+        email: null,
+        removedSignIn: { provider: 'TELEGRAM', byAdmin },
+      });
 
-    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-    discord.dispatchEvent(click);
-    await TestBed.inject(ApplicationRef).whenStable();
+      expect(el.querySelector('.banner.warning')?.textContent).toContain(why);
+    });
 
-    expect(click.defaultPrevented).toBe(true);
-    expect(addNextSignIn).toHaveBeenCalledOnce();
-    expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/discord');
+    it.each([
+      ['taken', 'already has its own RemoteRPG account'],
+      ['different', 'Nothing was changed'],
+      ['often', 'Not you? Sign in with your oldest one'],
+      ['something-else', 'did not work'],
+    ])('say why a sign-in was refused (%s), and stay closed', async (refused, why) => {
+      sessionStorage.setItem(SIGNING_IN_KEY, 'again');
+
+      const el = await show({}, vi.fn(), signedIn, refused);
+
+      expect(told().join()).toContain(why);
+      expect(dialog(el)).toBeNull();
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBeNull();
+    });
   });
 
   it('signs out of the account and the campaigns, and starts afresh', async () => {

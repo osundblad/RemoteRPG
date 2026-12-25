@@ -66,8 +66,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.zip.CRC32;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -234,21 +232,10 @@ class MapArchive {
             // already lists it, and could not be imported without its file.
             byte[] data = imageData.bytesOfImage(entry.id()).orElseThrow(() -> Errors.conflict(
                     "A picture was deleted while the file was being made; download it again"));
-            zip.putNextEntry(uncompressed(entry.file(), data));
+            zip.putNextEntry(Zips.storedEntry(entry.file(), data));
             zip.write(data);
             zip.closeEntry();
         }
-    }
-
-    private static ZipEntry uncompressed(String name, byte[] data) {
-        ZipEntry entry = new ZipEntry(name);
-        CRC32 crc = new CRC32();
-        crc.update(data);
-        entry.setMethod(ZipEntry.STORED);
-        entry.setSize(data.length);
-        entry.setCompressedSize(data.length);
-        entry.setCrc(crc.getValue());
-        return entry;
     }
 
     /**

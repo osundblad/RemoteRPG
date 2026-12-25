@@ -2,16 +2,22 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -22,18 +28,29 @@ import java.util.stream.Stream;
  * {@link CombatDto#forPlayers}), so it is sent to them again when one comes into their sight or goes out of it (the fog
  * changed, or the token did), and only when it is not what they have: an update that shows them nothing new would tell
  * them that something they do not see had changed. Empty after a restart, and for a map hidden and shown again, until a
- * player loads the board, and has the fight from there ({@link #loaded}).
+ * player loads the board, and has the fight from there ({@link #loaded}). When all fights take more than {@link
+ * #MAX_BYTES}, only a digest is kept of those used longest ago, which tells as well whether an update is what they have.
  */
 @Component
 public class PlayersFights {
 
+    /** About how many bytes the fights of all maps may take. */
+    static final long MAX_BYTES = 64_000_000;
+
     private final CombatTracker combats;
     private final ApplicationEventPublisher events;
     private final Map<UUID, Sent> sent = new ConcurrentHashMap<>();
+    private final KeptSizes sizes;
 
+    @Autowired
     public PlayersFights(CombatTracker combats, ApplicationEventPublisher events) {
+        this(combats, events, MAX_BYTES);
+    }
+
+    PlayersFights(CombatTracker combats, ApplicationEventPublisher events, long maxBytes) {
         this.combats = combats;
         this.events = events;
+        this.sizes = new KeptSizes(maxBytes);
     }
 
     /**
@@ -42,14 +59,59 @@ public class PlayersFights {
      */
     private static final class Sent {
         private @Nullable CombatDto fight;
+        /** The digest of the fight, once it was let go of itself. */
+        private byte @Nullable [] digest;
         /** Whether all players were sent it, rather than one having loaded it. */
         private boolean sent;
+        private final ReentrantLock lock = new ReentrantLock();
+        /** Whether only the digest is to be kept, once nobody uses the fight. */
+        private volatile boolean asked;
+
+        boolean isNone() {
+            return fight == null && digest == null;
+        }
+
+        boolean is(CombatDto other) {
+            return digest == null ? other.equals(fight) : Arrays.equals(digest, digest(other));
+        }
+
+        void set(@Nullable CombatDto now) {
+            fight = now;
+            digest = null;
+        }
+
+        /**
+         * Keeps only the digest of the fight, when that was asked for. Nobody waits for one who uses the fight: they
+         * do it when they are done.
+         */
+        void letGoIfAsked() {
+            while (asked && lock.tryLock()) {
+                try {
+                    asked = false;
+                    if (fight != null) {
+                        digest = digest(fight);
+                        fight = null;
+                    }
+                } finally {
+                    lock.unlock();
+                }
+            }
+        }
+
+        private static byte[] digest(CombatDto fight) {
+            try {
+                return MessageDigest.getInstance("SHA-256").digest(fight.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException("Every Java has SHA-256", e);
+            }
+        }
     }
 
     /**
      * Gives {@code send} the players' fight on the map, unless it is what they have already; one that {@code starts}
      * always, for a player who loaded the board just then has it, and the others do not. Gives the entries that came
-     * into the fight they have or left it by that.
+     * into the fight they have or left it by that (all that are in it now, when only a digest was kept of what they
+     * have).
      */
     public Set<UUID> send(UUID mapId, CombatDto fight, boolean starts, Consumer<CombatDto> send) {
         return change(mapId, () -> fight, starts, send);
@@ -75,8 +137,8 @@ public class PlayersFights {
         boolean[] behind = {false};
         inTurn(mapId, has -> {
             CombatDto now = combats.playersFight(mapId).orElse(null);
-            if (now != null && (has.fight == null || !has.sent && !fight.equals(now))) {
-                has.fight = fight;
+            if (now != null && (has.isNone() || !has.sent && !fight.equals(now))) {
+                has.set(fight);
                 has.sent = false;
             }
             behind[0] = now != null && !fight.equals(now);
@@ -91,13 +153,13 @@ public class PlayersFights {
         CombatDto[] fights = new CombatDto[2];
         inTurn(mapId, has -> {
             CombatDto fight = now.get();
-            if (fight != null && (starts || !fight.equals(has.fight))) {
+            if (fight != null && (starts || !has.is(fight))) {
                 send.accept(fight);
                 has.sent = true;
                 fights[0] = has.fight;
                 fights[1] = fight;
             }
-            has.fight = fight;
+            has.set(fight);
         });
         Set<UUID> before = entries(fights[0]);
         Set<UUID> after = entries(fights[1]);
@@ -114,20 +176,40 @@ public class PlayersFights {
     private void inTurn(UUID mapId, Consumer<Sent> work) {
         while (true) {
             Sent has = sent.computeIfAbsent(mapId, _ -> new Sent());
-            synchronized (has) {
+            List<UUID> tooMuch = List.of();
+            has.lock.lock();
+            try {
                 // Forgotten while this waited for it: what is kept now is another.
                 if (sent.get(mapId) != has) {
                     continue;
                 }
+                has.asked = false;
                 try {
                     work.accept(has);
                 } finally {
-                    if (has.fight == null) {
-                        sent.remove(mapId, has);
+                    if (sent.get(mapId) == has) {
+                        if (has.isNone()) {
+                            sizes.forget(mapId);
+                            sent.remove(mapId, has);
+                        } else if (has.fight != null) {
+                            tooMuch = sizes.used(mapId, bytes(has.fight));
+                        }
                     }
                 }
-                return;
+            } finally {
+                has.lock.unlock();
+                has.letGoIfAsked();
+                tooMuch.forEach(this::letGo);
             }
+            return;
+        }
+    }
+
+    private void letGo(UUID mapId) {
+        Sent has = sent.get(mapId);
+        if (has != null) {
+            has.asked = true;
+            has.letGoIfAsked();
         }
     }
 
@@ -138,11 +220,32 @@ public class PlayersFights {
 
     /** The players have no fight on the maps any more: it is over, or the map is hidden from them or gone. */
     public void forget(Collection<UUID> mapIds) {
-        mapIds.forEach(sent::remove);
+        mapIds.forEach(mapId -> {
+            sizes.forget(mapId);
+            sent.remove(mapId);
+        });
     }
 
-    /** How many fights are kept. */
+    /** About how many bytes a fight takes: each entry with its texts, and the ids of its tokens. */
+    private static long bytes(CombatDto fight) {
+        long bytes = 200;
+        for (CombatDto.Entry entry : fight.entries()) {
+            bytes += 200 + 40L * entry.tokenIds().size() + 2L * length(entry.label()) + 2L * length(entry.problem());
+        }
+        return bytes;
+    }
+
+    private static int length(@Nullable String text) {
+        return text == null ? 0 : text.length();
+    }
+
+    /** How many fights are kept, also only as digests. */
     int kept() {
         return sent.size();
+    }
+
+    /** About how many bytes the fights kept take, for tests. */
+    long bytes() {
+        return sizes.all();
     }
 }

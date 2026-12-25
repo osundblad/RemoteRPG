@@ -65,13 +65,13 @@ public class GeneratorRolls {
     private final ParsedTables parsed;
 
     public GeneratorRolls(GeneratorProjectRepository projects, GeneratorTableRepository tables,
-                          GeneratorFormRepository forms, JsonMapper json) {
+                          GeneratorFormRepository forms, JsonMapper json, TableProjectChanges changes) {
         this.projects = projects;
         this.tables = tables;
         this.forms = forms;
         this.json = json;
         this.evaluator = new BasicEvaluator();
-        this.parsed = new ParsedTables(tables, table -> parse(json, table));
+        this.parsed = new ParsedTables(tables, table -> parse(json, table.name(), table.content()), changes);
     }
 
     /**
@@ -90,15 +90,26 @@ public class GeneratorRolls {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<String> rollLinkedForm(UUID projectId, String name, GeneratorFormRollRequest request) {
-        return fill(projects.findById(projectId).orElseThrow(() -> Errors.notFound("No such project")), name,
-                request);
+        // From what is kept read of the project while nothing of it changed: the database is asked the first time.
+        List<Table> kept = parsed.kept(projectId);
+        if (kept == null) {
+            return fill(projects.findById(projectId).orElseThrow(() -> Errors.notFound("No such project")), name,
+                    request);
+        }
+        return fill(parsed.form(projectId, name, () -> GeneratorService.findForm(forms, projectId, name)), name,
+                request, kept);
     }
 
     /** The project's form filled in {@code times} times, each with rolls of its own; 404 when it has no such form. */
     private List<String> fill(GeneratorProject project, String name, @Nullable GeneratorFormRollRequest request) {
-        GeneratorForm form = GeneratorService.findForm(forms, project.getId(), name);
+        GeneratorForm form = parsed.form(project.getId(), name,
+                () -> GeneratorService.findForm(forms, project.getId(), name));
+        return fill(form, name, request, parsed.models(project));
+    }
+
+    private List<String> fill(GeneratorForm form, String name, @Nullable GeneratorFormRollRequest request,
+                              List<Table> models) {
         int times = rollTimes(request == null ? null : request.times());
-        List<Table> models = parsed.models(project);
         // Every tag of every time the form is filled in draws on one budget: a request has a bound however it is made.
         RollBudget.Output output = new RollBudget.Output();
         List<String> results = new ArrayList<>(times);
@@ -247,6 +258,10 @@ public class GeneratorRolls {
      */
     @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
     public List<Table> tablesOf(UUID projectId) {
+        List<Table> kept = parsed.kept(projectId);
+        if (kept != null) {
+            return kept;
+        }
         GeneratorProject project = projects.findById(projectId)
                 .orElseThrow(() -> new IllegalArgumentException("The tables project is gone"));
         try {
@@ -275,7 +290,11 @@ public class GeneratorRolls {
 
     /** A stored table's content, named as the table is. */
     static TableJson parse(JsonMapper json, GeneratorTable table) {
-        return json.readValue(StoredJson.withoutNul(table.getContent()), TableJson.class).withName(table.getName());
+        return parse(json, table.getName(), table.getContent());
+    }
+
+    private static TableJson parse(JsonMapper json, String name, String content) {
+        return json.readValue(StoredJson.withoutNul(content), TableJson.class).withName(name);
     }
 
     /** The table's content, or null when it cannot be read: to be fixed, or saved before it was checked. */

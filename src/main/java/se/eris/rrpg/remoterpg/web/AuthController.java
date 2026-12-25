@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.web;
 
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -23,6 +26,7 @@ import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.dto.AuthStatus;
 import se.eris.rrpg.remoterpg.dto.TelegramSignIn;
 import se.eris.rrpg.remoterpg.dto.TelegramStart;
+import se.eris.rrpg.remoterpg.security.RemovedSignIns;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.SignInClients;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
@@ -55,12 +59,14 @@ public class AuthController {
     private final SignInClients clients;
     private final Users users;
     private final AppBuild build;
+    private final RemovedSignIns removedSignIns;
     private final SignedInRequests signedInRequests;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public AuthController(RrpgAuthProperties auth, UserAccess access, SignIns signIns, TelegramLogin telegram,
                           SignInLinking linking, SessionLogin logins, ParticipantSockets sockets,
-                          SignInClients clients, Users users, AppBuild build, SignedInRequests signedInRequests) {
+                          SignInClients clients, Users users, AppBuild build, SignedInRequests signedInRequests,
+                          RemovedSignIns removedSignIns) {
         this.signedInRequests = signedInRequests;
         this.auth = auth;
         this.access = access;
@@ -72,6 +78,7 @@ public class AuthController {
         this.clients = clients;
         this.users = users;
         this.build = build;
+        this.removedSignIns = removedSignIns;
     }
 
     /**
@@ -82,7 +89,7 @@ public class AuthController {
     @GetMapping("/status")
     public @NonNull AuthStatus status(HttpServletRequest request) {
         if (!auth.requireSignIn()) {
-            return new AuthStatus(false, true, null, null, List.of(), null, null, null, List.of(), null);
+            return new AuthStatus(false, true, null, null, List.of(), null, null, null, List.of(), null, null);
         }
         // Google's and Discord's as set up, either or both; then Telegram's
         List<String> providers = new ArrayList<>(clients.providers().stream().map(SignInProvider::name).toList());
@@ -92,7 +99,7 @@ public class AuthController {
         UserAccess.SignedIn signedIn = access.currentSignIn(request).orElse(null);
         if (signedIn == null) {
             return new AuthStatus(true, false, null, null, providers, telegram.botId(), null, null, List.of(),
-                    null);
+                    null, removedSignIns.of(request.getRequestedSessionId()).orElse(null));
         }
         Users.Account account = signedIn.account();
         AppUser user = signedIn.user();
@@ -101,7 +108,7 @@ public class AuthController {
                 providers, telegram.botId(), user == null ? null : user.getDisplayName(),
                 user == null ? null : user.getId(),
                 user == null ? List.of() : users.methodsOf(user.getId()),
-                signedIn.role().canHost() ? build.version().orElse(null) : null);
+                signedIn.role().canHost() ? build.version().orElse(null) : null, null);
     }
 
     /**
@@ -119,7 +126,9 @@ public class AuthController {
      * Telegram sends the user back to, with the nonce from {@link #startTelegram} on this browser. A user signed in on
      * the browser who asked for it ({@link #addNextSignIn}) gets Telegram as another way to sign in; otherwise it is an
      * account of its own. 401 when the sign-in was not started on this browser,
-     * Telegram did not sign it or it is too old, 403 for a blocked user.
+     * Telegram did not sign it or it is too old, 403 for a blocked user, 409 when it is not what was asked for: another
+     * account's already ({@link SignIns#TAKEN}), or not the one to be signed in with once more
+     * ({@link SignIns#DIFFERENT}), or one more than may be added in a day ({@link SignIns#OFTEN}).
      */
     @PostMapping("/telegram")
     public void telegram(@RequestBody TelegramSignIn body, HttpServletRequest request,
@@ -134,10 +143,15 @@ public class AuthController {
         }
         try {
             signIns.record(SignInProvider.TELEGRAM, token.getPrincipal(), request);
-        } catch (OAuth2AuthenticationException blocked) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, blocked.getMessage());
+        } catch (OAuth2AuthenticationException refused) {
+            throw switch (refused.getError().getErrorCode()) {
+                // The browser stays signed in as it was: telegram-login.js says why, by the code
+                case SignIns.TAKEN, SignIns.DIFFERENT, SignIns.OFTEN -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        refused.getError().getErrorCode());
+                default -> new ResponseStatusException(HttpStatus.FORBIDDEN, refused.getMessage());
+            };
         }
-        // A new id, against session fixation and for whoever used the browser before, and kept as long as a login, as
+        // A new session, against session fixation and for whoever used the browser before, kept as long as a login, as
         // for Google's and Discord's sign-ins (see SecurityConfig)
         SessionLogin.prepareForSignIn(request);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
@@ -147,12 +161,13 @@ public class AuthController {
 
     /**
      * Makes the next sign-in on this browser another way to sign in to the account signed in now (see
-     * {@link SignInLinking}): "Also sign in with ..." on the home page calls it just before the sign-in starts. 401
-     * when nobody is signed in.
+     * {@link SignInLinking}): "Add ..." under "Ways to sign in..." on the home page calls it just before the sign-in
+     * starts. With {@code again}, the id of one of the account's ways to sign in, the next sign-in must be that one,
+     * once more, which lets it be removed. 401 when nobody is signed in.
      */
     @PostMapping("/link")
-    public void addNextSignIn(HttpServletRequest request) {
-        if (!linking.request(request)) {
+    public void addNextSignIn(@RequestParam(required = false) @Nullable UUID again, HttpServletRequest request) {
+        if (!linking.request(request, again)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Nobody is signed in on this browser");
         }
     }

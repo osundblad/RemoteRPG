@@ -1,0 +1,484 @@
+package se.eris.rrpg.remoterpg.security;
+
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.Session;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
+
+/**
+ * The HTTP sessions, in front of the ones in the database (Spring Session JDBC, {@code sessions}): a session with a
+ * campaign login or a sign-in is read from the database once and kept ({@link KeptSessions}), and a request of it
+ * that changes nothing of it reads and writes nothing there. Spring Session by itself reads the session and writes
+ * when it was last used on every request.
+ *
+ * <p>What a session holds is in the database before it counts:
+ * <ul>
+ *     <li>A request that changed an attribute, how long the session is kept or its id has that written as it ends:
+ *     the session is read from the database again, the request's changes alone are made to it, and it is saved, as
+ *     Spring Session saves the changes of a request's own copy. A request saves its copy more than once (as its
+ *     answer is sent, and as it ends): each change is written the first time only. The session is no longer kept
+ *     from before that until the next request reads it again, however the write went; and for a minute after a
+ *     write that failed every request reads it there, as the database may have made it all the same.</li>
+ *     <li>A session without a login or sign-in (anybody can make one) is never kept: its requests read and write it
+ *     as before ({@link PassedOn}).</li>
+ *     <li>Ending a session deletes it in the database; it is no longer kept from before that.</li>
+ *     <li>The sessions of a sign-in are always asked of the database.</li>
+ *     <li>A database that cannot be reached is a failure, never "no session": that would log the browser out.</li>
+ * </ul>
+ *
+ * @param <S> the sessions as the database's repository has them
+ */
+public final class KeptSessionRepository<S extends Session>
+        implements FindByIndexNameSessionRepository<KeptSessionRepository.Copy> {
+
+    /** A request's own copy of a session. */
+    public sealed interface Copy extends Session {
+    }
+
+    private final FindByIndexNameSessionRepository<S> sessions;
+    private final KeptSessions kept;
+    private final NextSessionId ids;
+    private final Function<Object, byte[]> write;
+    private final Function<byte[], @Nullable Object> read;
+
+    /**
+     * @param sessions the sessions in the database, which makes its ids with {@code ids}
+     * @param write    an attribute as it is stored
+     * @param read     an attribute from what is stored; null for what cannot be read
+     */
+    public KeptSessionRepository(FindByIndexNameSessionRepository<S> sessions, KeptSessions kept, NextSessionId ids,
+                                 Function<Object, byte[]> write, Function<byte[], @Nullable Object> read) {
+        this.sessions = sessions;
+        this.kept = kept;
+        this.ids = ids;
+        this.write = write;
+        this.read = read;
+    }
+
+    @Override
+    public @NonNull Copy createSession() {
+        return new PassedOn<>(sessions.createSession(), null);
+    }
+
+    @Override
+    public @Nullable Copy findById(@NonNull String id) {
+        KeptSessions.Entry entry = kept.kept(id);
+        if (entry != null) {
+            return new Kept(entry, kept, ids, read);
+        }
+        long stamp = kept.stamp(id);
+        S session = sessions.findById(id);
+        if (session == null) {
+            return null;
+        }
+        if (SessionLogin.holdsLoginOrSignIn(session.getAttributeNames())) {
+            entry = kept.keep(id, stamp, () -> entryOf(session));
+            if (entry != null) {
+                return new Kept(entry, kept, ids, read);
+            }
+        }
+        return new PassedOn<>(session, id);
+    }
+
+    private KeptSessions.Entry entryOf(S session) {
+        Map<String, byte[]> attributes = new HashMap<>();
+        for (String name : session.getAttributeNames()) {
+            Object value = session.getAttribute(name);
+            if (value != null) {
+                attributes.put(name, write.apply(value));
+            }
+        }
+        return new KeptSessions.Entry(session.getId(), session.getCreationTime(), session.getLastAccessedTime(),
+                session.getMaxInactiveInterval(), attributes);
+    }
+
+    @Override
+    public void save(@NonNull Copy copy) {
+        switch (copy) {
+            case PassedOn<?> passedOn -> savePassedOn(passedOn);
+            case Kept ours -> saveKept(ours);
+        }
+    }
+
+    /** Saves a session that was not kept when its request read it, as Spring Session does. */
+    private void savePassedOn(PassedOn<?> copy) {
+        @SuppressWarnings("unchecked") // only this repository makes them, of its own sessions
+        S session = (S) copy.session;
+        String id = session.getId();
+        String first = copy.readId != null ? copy.readId : id;
+        ReentrantLock lock = kept.lock(first);
+        lock.lock();
+        try {
+            kept.changed(first);
+            try {
+                sessions.save(session);
+            } catch (RuntimeException | Error e) {
+                kept.unsure(first);
+                throw e;
+            } finally {
+                kept.changed(first);
+            }
+        } finally {
+            lock.unlock();
+        }
+        if (!first.equals(id)) {
+            kept.changed(id);
+        }
+    }
+
+    /**
+     * Saves a request's copy of a kept session: nothing but when it was used, unless the request changed it since it
+     * read the session, or since it saved it last.
+     */
+    private void saveKept(Kept copy) {
+        KeptSessions.Entry entry = copy.entry;
+        Map<String, Change> changes = copy.changes(write);
+        boolean asLong = copy.maxInactive.equals(copy.savedMaxInactive);
+        if (changes.isEmpty() && asLong && copy.newId == null) {
+            if (!copy.saved) {
+                kept.used(entry, copy.lastAccessed);
+            }
+            return;
+        }
+        String id = copy.savedId;
+        ReentrantLock lock = kept.lock(id);
+        lock.lock();
+        try {
+            kept.changed(id);
+            try {
+                if (!copy.saved) {
+                    // So that the database does not find it unused for longer than it was, and ended
+                    kept.write(entry, copy.lastAccessed);
+                }
+                S fresh = sessions.findById(id);
+                if (fresh == null) {
+                    copy.saved(changes); // ended meanwhile: nothing is written of it, as an update of no row
+                    return;
+                }
+                Set<String> there = fresh.getAttributeNames();
+                changes.forEach((name, change) -> {
+                    // One the session had and another request removed since stays removed, as an update of no row
+                    if (there.contains(name) || !copy.savedAttributes.containsKey(name)) {
+                        fresh.setAttribute(name, change.value().orElse(null));
+                    }
+                });
+                if (!asLong) {
+                    fresh.setMaxInactiveInterval(copy.maxInactive);
+                }
+                fresh.setLastAccessedTime(copy.lastAccessed);
+                if (copy.newId != null) {
+                    ids.being(copy.newId, fresh::changeSessionId);
+                }
+                sessions.save(fresh);
+            } catch (RuntimeException | Error e) {
+                kept.unsure(id);
+                throw e;
+            } finally {
+                kept.changed(id);
+            }
+        } finally {
+            lock.unlock();
+        }
+        if (copy.newId != null) {
+            kept.changed(copy.newId);
+        }
+        copy.saved(changes);
+    }
+
+    @Override
+    public void deleteById(@NonNull String id) {
+        ReentrantLock lock = kept.lock(id);
+        lock.lock();
+        try {
+            kept.changed(id);
+            try {
+                sessions.deleteById(id);
+            } catch (RuntimeException | Error e) {
+                kept.unsure(id);
+                throw e;
+            } finally {
+                kept.changed(id);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Ends the session; the names of what it held as it ended, none when it had ended already. Reading and ending it
+     * are one step for whoever else writes the session.
+     */
+    @NonNull Set<String> end(@NonNull String id) {
+        ReentrantLock lock = kept.lock(id);
+        lock.lock();
+        try {
+            Copy now = findById(id);
+            Set<String> held = now == null ? Set.of() : Set.copyOf(now.getAttributeNames());
+            deleteById(id);
+            return held;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Asked of the database, which has every session, and each as it is: none of them is kept by this. */
+    @Override
+    public @NonNull Map<String, Copy> findByIndexNameAndIndexValue(@NonNull String indexName,
+                                                                   @NonNull String indexValue) {
+        Map<String, Copy> found = new HashMap<>();
+        sessions.findByIndexNameAndIndexValue(indexName, indexValue)
+                .forEach((id, session) -> found.put(id, new PassedOn<>(session, id)));
+        return found;
+    }
+
+    /** A copy of a session that is not kept: the database's own, read and saved as Spring Session does. */
+    private static final class PassedOn<S extends Session> implements Copy {
+
+        private final S session;
+        /** The id it was read under; null for a new one. */
+        private final @Nullable String readId;
+
+        PassedOn(S session, @Nullable String readId) {
+            this.session = session;
+            this.readId = readId;
+        }
+
+        @Override
+        public String getId() {
+            return session.getId();
+        }
+
+        @Override
+        public String changeSessionId() {
+            return session.changeSessionId();
+        }
+
+        @Override
+        public <T> @Nullable T getAttribute(String attributeName) {
+            return session.getAttribute(attributeName);
+        }
+
+        @Override
+        public Set<String> getAttributeNames() {
+            return session.getAttributeNames();
+        }
+
+        @Override
+        public void setAttribute(String attributeName, @Nullable Object attributeValue) {
+            session.setAttribute(attributeName, attributeValue);
+        }
+
+        @Override
+        public void removeAttribute(String attributeName) {
+            session.removeAttribute(attributeName);
+        }
+
+        @Override
+        public Instant getCreationTime() {
+            return session.getCreationTime();
+        }
+
+        @Override
+        public void setLastAccessedTime(Instant lastAccessedTime) {
+            session.setLastAccessedTime(lastAccessedTime);
+        }
+
+        @Override
+        public Instant getLastAccessedTime() {
+            return session.getLastAccessedTime();
+        }
+
+        @Override
+        public void setMaxInactiveInterval(Duration interval) {
+            session.setMaxInactiveInterval(interval);
+        }
+
+        @Override
+        public Duration getMaxInactiveInterval() {
+            return session.getMaxInactiveInterval();
+        }
+
+        @Override
+        public boolean isExpired() {
+            return session.isExpired();
+        }
+    }
+
+    /**
+     * What a request changed an attribute to, none ({@code Optional.empty}) for one it removed; and that as it is
+     * stored, null for one removed.
+     */
+    private record Change(Optional<Object> value, byte @Nullable [] stored) {
+    }
+
+    /**
+     * A request's copy of a kept session: what was kept when the request read it, with the request's own changes.
+     * Each copy reads its attributes from what is stored, so no object is shared between requests.
+     */
+    private static final class Kept implements Copy {
+
+        private final KeptSessions.Entry entry;
+        private final KeptSessions kept;
+        private final NextSessionId ids;
+        private final Function<byte[], @Nullable Object> stored;
+        /** The attributes read so far; none ({@code Optional.empty}) for one that is not there or cannot be read. */
+        private final Map<String, Optional<Object>> read = new HashMap<>();
+        /** The attributes this request set, and removed ({@code Optional.empty}), in that order. */
+        private final Map<String, Optional<Object>> changed = new LinkedHashMap<>();
+        private Instant lastAccessed;
+        private Duration maxInactive;
+        private @Nullable String newId;
+        /** Whether the request saved a change; what of the session is saved is then what follows, not the entry. */
+        private boolean saved;
+        private Map<String, byte[]> savedAttributes;
+        private Duration savedMaxInactive;
+        private String savedId;
+
+        Kept(KeptSessions.Entry entry, KeptSessions kept, NextSessionId ids,
+             Function<byte[], @Nullable Object> stored) {
+            this.entry = entry;
+            this.kept = kept;
+            this.ids = ids;
+            this.stored = stored;
+            this.lastAccessed = entry.lastAccessed();
+            this.maxInactive = entry.maxInactive();
+            this.savedAttributes = entry.attributes();
+            this.savedMaxInactive = entry.maxInactive();
+            this.savedId = entry.id();
+        }
+
+        /**
+         * What this request changed of the session as it was kept, or as the request saved it last: not an attribute
+         * set to what is stored already, nor one removed that was not there.
+         */
+        Map<String, Change> changes(Function<Object, byte[]> write) {
+            Map<String, Change> changes = new LinkedHashMap<>();
+            changed.forEach((name, value) -> {
+                byte[] now = value.map(write).orElse(null);
+                if (!Arrays.equals(savedAttributes.get(name), now)) {
+                    changes.put(name, new Change(value, now));
+                }
+            });
+            return changes;
+        }
+
+        /**
+         * All this request changed until now, these attributes among it, is saved, or the session has ended: none of
+         * it is written again, over what another request changed since. The request still reads it as it is.
+         */
+        void saved(Map<String, Change> changes) {
+            Map<String, byte[]> attributes = new HashMap<>(savedAttributes);
+            changes.forEach((name, change) -> {
+                if (change.stored() == null) {
+                    attributes.remove(name);
+                } else {
+                    attributes.put(name, change.stored());
+                }
+            });
+            savedAttributes = attributes;
+            savedMaxInactive = maxInactive;
+            savedId = getId();
+            newId = null;
+            saved = true;
+        }
+
+        @Override
+        public String getId() {
+            return newId != null ? newId : savedId;
+        }
+
+        @Override
+        public String changeSessionId() {
+            newId = ids.generate();
+            return newId;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked") // as every session: the caller names the type it stored
+        public <T> @Nullable T getAttribute(String attributeName) {
+            Optional<Object> set = changed.get(attributeName);
+            if (set != null) {
+                return (T) set.orElse(null);
+            }
+            return (T) read.computeIfAbsent(attributeName, name -> {
+                byte[] bytes = entry.attributes().get(name);
+                return bytes == null ? Optional.empty() : Optional.ofNullable(stored.apply(bytes));
+            }).orElse(null);
+        }
+
+        @Override
+        public Set<String> getAttributeNames() {
+            Set<String> names = new HashSet<>(entry.attributes().keySet());
+            changed.forEach((name, value) -> {
+                if (value.isPresent()) {
+                    names.add(name);
+                } else {
+                    names.remove(name);
+                }
+            });
+            return names;
+        }
+
+        @Override
+        public void setAttribute(String attributeName, @Nullable Object attributeValue) {
+            changed.put(attributeName, Optional.ofNullable(attributeValue));
+        }
+
+        @Override
+        public void removeAttribute(String attributeName) {
+            setAttribute(attributeName, null);
+        }
+
+        @Override
+        public Instant getCreationTime() {
+            return entry.created();
+        }
+
+        @Override
+        public void setLastAccessedTime(Instant lastAccessedTime) {
+            this.lastAccessed = lastAccessedTime;
+        }
+
+        @Override
+        public Instant getLastAccessedTime() {
+            return lastAccessed;
+        }
+
+        @Override
+        public void setMaxInactiveInterval(Duration interval) {
+            this.maxInactive = interval;
+        }
+
+        @Override
+        public Duration getMaxInactiveInterval() {
+            return maxInactive;
+        }
+
+        @Override
+        public boolean isExpired() {
+            return !maxInactive.isNegative() && kept.now().minus(maxInactive).compareTo(lastAccessed) >= 0;
+        }
+    }
+
+    /** The same sessions in the database, kept elsewhere: for tests, which decide when what waits is written. */
+    KeptSessionRepository<S> keptIn(KeptSessions elsewhere) {
+        return new KeptSessionRepository<>(sessions, elsewhere, ids, write, read);
+    }
+
+    /** Whether the copy is of a kept session, for tests. */
+    static boolean isKept(Session copy) {
+        return copy instanceof Kept;
+    }
+}

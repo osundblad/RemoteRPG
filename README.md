@@ -229,8 +229,10 @@ fights, the game time, and the dice and fight logs) reaches the database about h
 Only a change the database refuses is left out: it waits by itself, is tried again, and the log names it. A planned
 stop (`down`, a deployment, `restore.sh`) writes everything first; a crash, or running out of memory, loses about that
 half minute of play, or all of it since the database was last reached. That goes for a player's control of a token
-taken away, and for a note, wall, object or clock hidden from the players, too. What could not be written when the
-app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says where. A new
+taken away, and for a note, wall, object or clock hidden from the players, too. The browsers' sessions (who is signed
+in, and logged in to which campaign) are always in the database before they count; only when each was last used waits
+that half minute too, so after a crash one may run out that much early. What could not be written when the app stopped
+(the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says where. A new
 campaign, map or member, and a change to the settings of the campaign or a map (what the players may do, whether they
 see the map), are written at once, with what waited of the campaign. A game in play goes on while the database cannot
 be reached: its changes wait, and are written when it can be again. Of the logs only about 4 MB a campaign wait, of which
@@ -265,6 +267,7 @@ Going back to an older version: one from before the HTTP sessions were kept as J
 keeps, and every request of a browser signed in or logged in to a campaign would fail until its session runs out
 (12 hours unused). So, as you go back past V130, empty them too (everybody signs in again):
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'DELETE FROM spring_session'`.
+Do that while the app is stopped, or restart it right after: it keeps the sessions in use in memory.
 
 An older version also needs the two columns that V132 dropped: as you go back past it, add them again, empty, before the
 older version starts:
@@ -366,8 +369,8 @@ The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 
 #### More ways to sign in: Discord and Telegram
 
-Each way to sign in is offered only once it is set up. One person can have several ways to sign in and stays one user: a way they add while signed in (**Also sign in with ...**
-in the menu with their name on the home page), or one whose email Google or Discord verified for them already (see
+Each way to sign in is offered only once it is set up. One person can have several ways to sign in and stays one user: a
+way they add while signed in (**Ways to sign in...** in the menu with their name on the home page), or one whose email Google or Discord verified for them already (see
 [AccessControl.md](AccessControl.md)). The same menu changes their display name, signs them out, and deletes their
 account (**Delete account...**, which deletes the campaigns they own too).
 
@@ -379,7 +382,26 @@ account (**Delete account...**, which deletes the campaigns they own too).
   The bot also messages every admin and superadmin who has Telegram as a way to sign in (signed in with it once, or
   added it while signed in) when someone new signs up and waits for approval, with a link to the Users page. At most
   one such message comes per `RRPG_SIGNUP_INTERVAL` (10 minutes): those who sign up meanwhile are listed together
-  once it has passed.
+  once it has passed. It also tells a user with Telegram when a way to sign in is added to their account or removed.
+
+#### Emails about the ways to sign in
+
+Users are told by email too when a way to sign in is added to their account or removed, once the server has a mail server
+to send through; without one, everything else works the same. Use a mail service, or a mailbox that is only for this, not
+your own: its password is kept on the server. In `.env.prod`:
+
+```
+RRPG_MAIL_HOST=smtp.example.com
+RRPG_MAIL_PORT=587
+RRPG_MAIL_USER=your-user
+RRPG_MAIL_PASSWORD=your-password
+RRPG_MAIL_FROM="RemoteRPG <noreply@example.com>"
+```
+
+The connection is always encrypted: from its start on port 465, which is the better choice where the mail server offers
+it, with STARTTLS on any other. The mail service says which DNS records (SPF, DKIM) the domain of `RRPG_MAIL_FROM`
+needs, without which the emails may land among the spam. An email that could not be sent is tried again for a day, and
+is a warning in the app's log.
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 
@@ -599,12 +621,16 @@ Environment variables used by the app:
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | `unset`                                    | Discord sign-in (prod profile); unset leaves it out    |
 | `TELEGRAM_BOT_TOKEN`                       | (empty)                                      | Telegram sign-in: the bot's token; empty leaves it out |
 | `RRPG_SIGNUP_INTERVAL`                     | `10m`                                        | At most one Telegram message about sign-ups per this long; the others are told together |
-| `RRPG_PUBLIC_URL`                          | (empty; Compose: `https://<DOMAIN>`)         | The server's address, for links in its Telegram messages to the admins and in the campaigns' Discord posts |
+| `RRPG_MAIL_HOST`, `RRPG_MAIL_PORT`         | (empty), `587`                               | The mail server that emails about a user's ways to sign in are sent through; empty: none are sent |
+| `RRPG_MAIL_USER`, `RRPG_MAIL_PASSWORD`     | (empty)                                      | The user and password at the mail server               |
+| `RRPG_MAIL_FROM`                           | (empty)                                      | The address the emails are from, such as `RemoteRPG <noreply@example.com>`; empty: none are sent |
+| `RRPG_PUBLIC_URL`                          | (empty; Compose: `https://<DOMAIN>`)         | The server's address, for links in its Telegram messages and emails and in the campaigns' Discord posts |
 | `RRPG_DISCORD_ENABLED`                     | `true`                                       | Whether GMs may connect a Discord channel to a campaign (the server posts to Discord's webhooks); `false` hides it |
 | `BACKUP_GOOGLE_DRIVE_DIR`                  | (empty: no Google Drive)                     | Folder Google Drive syncs, for backups (see Backups)   |
 | `BACKUP_LOCAL_DIR`                         | `./backups`                                  | Folder for backups kept on the computer only           |
 | `BACKUP_TIME_ZONE`, `BACKUP_HOUR`          | `UTC`, `4`                                   | When the nightly backup is made                        |
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
+| `RRPG_PICTURES_CACHE`                      | `64MB`                                       | How much of the campaigns' pictures sent lately is kept in memory, so that the players of a campaign fetch them without the database (and up to half as much more while they are read); `0` keeps none |
 | `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes a browser (or a user, or all the logins of one campaign), or an address, may try per window |
 | `RRPG_JOIN_MAXFAILURESTOTAL`               | `300`                                        | Wrong join codes the whole server takes per window (signed-in users' do not count, nor are they stopped by it) |
 | `RRPG_JOIN_MAXFAILURESKNOWNTOTAL`          | `300`                                        | Wrong join codes the whole server takes per window from guests with a campaign login, which the others' do not stop |
@@ -615,6 +641,8 @@ Environment variables used by the app:
 | `RRPG_MAXOPENBODY`                         | `16KB`                                       | Largest request body of the routes open to anybody (signing in, creating and joining a campaign) |
 | `RRPG_MAXBUFFERED`                         | `256MB`                                      | Request bodies held in memory at once by changes waiting for their campaign's turn; past it, 503 |
 | `RRPG_REQUESTSINFLIGHT`                    | `16`                                         | Requests one browser (or address without a session) has handled at once; more wait, then 429 |
+| `RRPG_SESSIONS_INMEMORY`                   | `true`                                       | Whether the sessions of browsers that are signed in or logged in to a campaign are kept in memory, so that their requests need no database; `false` reads and writes each on every request, as before |
+| `RRPG_SESSIONS_KEPT`                       | `20000`                                      | How many such sessions are kept in memory at most; the others are read and written on every request |
 | `RRPG_STORE_FLUSHDELAY`                    | `30s`                                        | How long what play changes (moves, drawings, notes, sheets, fog, turns, fights, the game time, the dice and fight logs) waits in memory before it is written, all of a campaign at once; a crash loses about this much |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |
@@ -624,8 +652,8 @@ The sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILE
 
 Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`), `POSTGRES_PASSWORD` (required) and
 `SPRING_PROFILES_ACTIVE` (required, `prod` or empty); optionally the sign-in settings (`GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `RRPG_SUPERADMINS`) and the
-[backup](#backups) ones. Supply
+`GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `RRPG_SUPERADMINS`), the
+[mail](#emails-about-the-ways-to-sign-in) ones (`RRPG_MAIL_...`) and the [backup](#backups) ones. Supply
 them with an env file: `docker compose --env-file .env.prod up -d --build` (or `--env-file .env.dev` for a local
 trial). Compose reads the env file only for its own `${...}` substitution; nothing here is a Docker build
 argument, so the same image works for every environment.

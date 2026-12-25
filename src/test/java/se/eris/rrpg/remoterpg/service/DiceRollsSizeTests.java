@@ -15,14 +15,18 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -196,6 +200,45 @@ class DiceRollsSizeTests {
 
         verify(kept, times(1)).latest(sessionId, DiceRolls.MAX_LOG, DiceRolls.MAX_LOG_BYTES);
         assertThat(inMemory(sessionId)).as("read again").isEmpty();
+    }
+
+    /** The two have the same place in the map of the logs, which is locked while one is put there. */
+    @Test
+    void whileALogIsRead_othersRollAndAreForgotten() throws Exception {
+        UUID slow = new UUID(0, 1);
+        UUID other = new UUID(1, 0);
+        assertThat(slow.hashCode()).isEqualTo(other.hashCode());
+        when(kept.latest(any(), anyInt(), anyLong())).thenAnswer(_ -> whole(List.of(large())));
+        int more = (int) (DiceRolls.MAX_ALL_BYTES / RollSize.bytes(large())) + 5;
+        AtomicBoolean done = new AtomicBoolean();
+        when(kept.latest(eq(slow), anyInt(), anyLong())).thenAnswer(_ -> {
+            Thread others = Thread.ofPlatform().daemon().start(() -> {
+                dice.log(other, line(1));
+                IntStream.range(0, more).forEach(_ -> inMemory(UUID.randomUUID()));
+                done.set(true);
+            });
+            others.join(5_000);
+            return whole(List.of());
+        });
+
+        inMemory(slow);
+
+        assertThat(done).isTrue();
+        inMemory(other);
+        verify(kept, times(2)).latest(other, DiceRolls.MAX_LOG, DiceRolls.MAX_LOG_BYTES);
+    }
+
+    @Test
+    void aLogThatCouldNotBeReadIsReadTheNextTime() {
+        UUID sessionId = UUID.randomUUID();
+        RollDto first = line(1);
+        when(kept.latest(eq(sessionId), anyInt(), anyLong())).thenThrow(new IllegalStateException("away"))
+                .thenReturn(whole(List.of(first)));
+
+        assertThatThrownBy(() -> dice.log(sessionId, line(1))).hasMessage("away");
+
+        verify(kept, never()).insert(any(), any());
+        assertThat(inMemory(sessionId)).containsExactly(first.id());
     }
 
     /** Else it could be read again without the roll, which would then be missing in memory. */

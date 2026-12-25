@@ -13,7 +13,7 @@ import java.util.Optional;
  * changing them.
  */
 public class VariableContext {
-    Map<String, Object> variables = HashMap.newHashMap(100);
+    private final Map<String, Object> variables = HashMap.newHashMap(100);
     private final VariableContext parent;
 
     public static @NonNull VariableContext newInstance() {

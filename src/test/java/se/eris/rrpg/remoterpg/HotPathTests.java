@@ -1,5 +1,23 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.security.SessionLogin;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.session.web.http.SessionRepositoryFilter;
+import org.springframework.session.Session;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.http.MediaType;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.jspecify.annotations.Nullable;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Cookie;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,28 +31,38 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.HomeRecapDto;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
+import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.PastSessionDto;
 import se.eris.rrpg.remoterpg.dto.PastSessionLogDto;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
@@ -48,38 +76,51 @@ import se.eris.rrpg.remoterpg.dto.TimeMove;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.FightLogRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.HomeRecapRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.GeneratorRolls;
+import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
+import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.PastSessions;
 import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
+import se.eris.rrpg.remoterpg.service.UserChanges;
+import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.service.UsersProbe;
+import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -94,8 +135,11 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  */
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
+@AutoConfigureMockMvc
 class HotPathTests {
 
+    @Autowired
+    UserChanges userChanges;
     @Autowired
     SessionService sessions;
 
@@ -119,6 +163,24 @@ class HotPathTests {
     MapService maps;
     @Autowired
     GameSessionRepository campaigns;
+    @Autowired
+    WallCommands wallCommands;
+    @Autowired
+    GeneratorService generator;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    AppUserRepository appUsers;
+    @Autowired
+    UserAccess access;
+    @Autowired
+    Users users;
+    @Autowired
+    ImageService images;
+    @Autowired
+    ObjectCommands objectCommands;
+    @Autowired
+    GeneratorRolls generatorRolls;
     @Autowired
     DiceRolls dice;
     @Autowired
@@ -146,19 +208,27 @@ class HotPathTests {
     @Autowired
     HomeRecapRepository recaps;
     @Autowired
-    ImageService images;
-    @Autowired
     TokenRepository tokens;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    FindByIndexNameSessionRepository<? extends Session> httpSessions;
+    @Autowired
+    SessionLogin logins;
 
     ParticipantPrincipal gm;
     UUID sessionId;
+    private String joinCode;
     UUID mapId;
     UUID orc;
 
     @BeforeEach
     void setUp() {
+        UsersProbe.keepAgain(userChanges);
+        StoreProbe.awaitIds(state);
         TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Busy board");
         sessionId = campaign.sessionId();
+        joinCode = campaign.joinCode();
         gm = campaign.gm();
         mapId = campaign.mapId();
         orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
@@ -556,6 +626,294 @@ class HotPathTests {
 
     private UUID shownInTheDatabase() {
         return jdbc.queryForObject("select image_id from token where id = ?", UUID.class, orc);
+    }
+
+    @Test
+    void aNewDrawingNoteOrWallWithAnIdTheClientMade() {
+        // The first of a kind reads the kind's ids, once per start of the server.
+        drawingCommands.addStroke(gm, sessionId, mapId, stroke(UUID.randomUUID()));
+        noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Trap", 70, 70));
+        wallCommands.addWall(gm, sessionId, mapId, wall(UUID.randomUUID(), 0));
+        UUID note = UUID.randomUUID();
+
+        withoutTheDatabase(() -> drawingCommands.addStroke(gm, sessionId, mapId, stroke(UUID.randomUUID())));
+        withoutTheDatabase(() -> noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(note, "Pit", 140, 70)));
+        withoutTheDatabase(() -> wallCommands.addWall(gm, sessionId, mapId, wall(UUID.randomUUID(), 70)));
+
+        withoutTheDatabase(() -> assertThatThrownBy(() -> noteCommands.addNote(gm, sessionId, mapId,
+                new AddNoteCommand(note, "Again", 210, 70))).hasMessageContaining("Note already exists"));
+    }
+
+    @Test
+    void anIdTheClientMadeIsRefusedWhenAThingOfACampaignThatIsNotInMemoryHasIt() {
+        UUID theirs = UUID.randomUUID();
+        noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(theirs, "Secret door", 70, 70));
+        TestCampaign another = TestCampaign.create(sessions, snapshots, "Another board");
+        // The notes' ids are read now, the first campaign's among them, in memory still.
+        noteCommands.addNote(another.gm(), another.sessionId(), another.mapId(),
+                new AddNoteCommand(UUID.randomUUID(), "Mine", 1, 1));
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        StoreProbe.forget(state, sessionId);
+        assertThat(StoreProbe.loaded(state, sessionId)).isFalse();
+
+        assertThatThrownBy(() -> noteCommands.addNote(another.gm(), another.sessionId(), another.mapId(),
+                new AddNoteCommand(theirs, "Mine now", 1, 1))).hasMessageContaining("Note already exists");
+
+        assertThat(jdbc.queryForObject("select title from note where id = ?", String.class, theirs))
+                .isEqualTo("Secret door");
+    }
+
+    /** The first campaign's row is there until its deletion is written: what was made since waits for that. */
+    @Test
+    void aThingMadeWithTheIdOfOneAnotherCampaignJustDeletedIsWrittenOnceThatIs() {
+        TestCampaign another = TestCampaign.create(sessions, snapshots, "Another board");
+        UUID id = UUID.randomUUID();
+        noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(id, "Theirs", 70, 70));
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(id, null));
+        noteCommands.addNote(another.gm(), another.sessionId(), another.mapId(), new AddNoteCommand(id, "Mine", 1, 1));
+
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isFalse();
+        assertThat(delayed.hasUnwritten(another.sessionId())).isTrue();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isTrue();
+
+        assertThat(jdbc.queryForObject("select title from note where id = ? and session_id = ?", String.class, id,
+                another.sessionId())).isEqualTo("Mine");
+    }
+
+    /** Many at once, beside others whose ids are new: those are written, and the rest once the ids are free. */
+    @Test
+    void ofManyThingsMadeWithIdsAnotherCampaignJustDeletedTheOthersAreWritten() {
+        TestCampaign another = TestCampaign.create(sessions, snapshots, "Another board");
+        List<UUID> ids = Stream.generate(UUID::randomUUID).limit(150).toList();
+        ids.forEach(id -> noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(id, "Theirs", 70, 70)));
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isTrue();
+        ids.forEach(id -> noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(id, null)));
+        Stream.concat(ids.stream(), Stream.generate(UUID::randomUUID).limit(40)).forEach(id -> noteCommands
+                .addNote(another.gm(), another.sessionId(), another.mapId(), new AddNoteCommand(id, "Mine", 1, 1)));
+        sql.clear();
+
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isFalse();
+
+        assertThat(sql.statements()).as("one step, not some for each").hasSizeLessThan(10);
+        assertThat(notesNamed("Mine", another.sessionId())).isEqualTo(40);
+        assertThat(notesNamed("Theirs", sessionId)).isEqualTo(150);
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isTrue();
+        assertThat(notesNamed("Mine", another.sessionId())).isEqualTo(190);
+    }
+
+    private Integer notesNamed(String title, UUID campaignId) {
+        return jdbc.queryForObject("select count(*) from note where title = ? and session_id = ?", Integer.class,
+                title, campaignId);
+    }
+
+    /** As a command that works out the sheets of several characters: what it reads the second time is kept. */
+    @Test
+    void theTablesReadTwiceInATransactionAreThoseTheProjectHasByThen() {
+        String owner = "twice@example.com";
+        UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Twice", "", false)).id();
+        generator.upload(gm, owner, project, Map.of("rat.txt", "A $[color] rat".getBytes(StandardCharsets.UTF_8)),
+                false);
+        generator.upload(gm, owner, project, colorTable("brown"), false);
+        TransactionTemplate reading = new TransactionTemplate(transactions);
+
+        reading.executeWithoutResult(_ -> {
+            generatorRolls.tablesOf(project);
+            Thread changing = Thread.ofPlatform().start(() -> generator.upload(gm, owner, project, colorTable("gray"),
+                    true));
+            try {
+                changing.join();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            generatorRolls.tablesOf(project);
+        });
+
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A gray rat");
+    }
+
+    private static Map<String, byte[]> colorTable(String result) {
+        return Map.of("color.json5", ("{table: {name: 'color', entries: [{result: '" + result + "'}]}}").getBytes(
+                StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void theTablesAndFormsOfATablesProject_afterTheirFirstUse_untilTheProjectChanges() {
+        String owner = "tables@example.com";
+        UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Monsters", "", false)).id();
+        generator.upload(gm, owner, project, Map.of(
+                "color.json5", "{table: {name: 'color', entries: [{result: 'brown'}]}}".getBytes(
+                        StandardCharsets.UTF_8),
+                "rat.txt", "A $[color] rat".getBytes(StandardCharsets.UTF_8)), false);
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A brown rat");
+
+        withoutTheDatabase(() -> assertThat(generatorRolls.tablesOf(project)).hasSize(1));
+        withoutTheDatabase(() -> assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null))
+                .containsExactly("A brown rat"));
+
+        generator.saveForm(gm, owner, project, "rat.txt", new GeneratorFormRequest("rat.txt", "A big $[color] rat"));
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A big brown rat");
+        generator.upload(gm, owner, project, Map.of("color.json5",
+                "{table: {name: 'color', entries: [{result: 'gray'}]}}".getBytes(StandardCharsets.UTF_8)), true);
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A big gray rat");
+
+        generator.delete(gm, owner, project);
+        assertThatThrownBy(() -> generatorRolls.rollLinkedForm(project, "rat.txt", null))
+                .hasMessageContaining("No such project");
+        assertThatThrownBy(() -> generatorRolls.tablesOf(project)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** That a campaign has a picture is asked of the database once: the picture never changes while it is there. */
+    @Test
+    void aTokenAndAnObjectWithAPictureTheCampaignWasAskedForBefore_andThePicturesType() {
+        UUID picture = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
+        assertThat(images.contentType(gm, sessionId, picture)).isEqualTo("image/png");
+
+        withoutTheDatabase(() -> tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.NPC, "Guard", "", 0, 0, "#ff0000", null, picture)));
+        withoutTheDatabase(() -> objectCommands.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Table", picture, 0, 0, 0.5, 1.33, false, null, null)));
+        withoutTheDatabase(() -> assertThat(images.contentType(gm, sessionId, picture)).isEqualTo("image/png"));
+
+        // A picture that is none of the campaign's is asked about each time, and one deleted is gone at once.
+        assertThatThrownBy(() -> tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.NPC, "Guard", "", 0, 0, "#ff0000", null, UUID.randomUUID())))
+                .hasMessageContaining("Unknown image");
+        UUID unused = images.store(gm, sessionId, TestImages.png("Chair.png"), ImageType.OBJECT);
+        assertThat(images.contentType(gm, sessionId, unused)).isEqualTo("image/png");
+        images.delete(sessionId, unused);
+        assertThatThrownBy(() -> images.contentType(gm, sessionId, unused)).hasMessageContaining("Image not found");
+        assertThatThrownBy(() -> objectCommands.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Chair", unused, 0, 0, 0.5, 1.33, false, null, null)))
+                .hasMessageContaining("Unknown image");
+    }
+
+    /** A member who is signed in: an approved user who joins the campaign as a player. */
+    private ParticipantPrincipal signedInMember(boolean admin) {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        AppUser user = new AppUser("member-" + tag + "@example.com", "Member", "Member " + tag);
+        user.setStatus(UserStatus.APPROVED);
+        user.setAdmin(admin);
+        appUsers.save(user);
+        ParticipantDto joined = members.join(new JoinSessionRequest(joinCode, null, null), user.getId())
+                .participant();
+        return new ParticipantPrincipal(joined.id(), sessionId, joined.role());
+    }
+
+    /**
+     * What every frame of a signed-in player's socket asks, a heartbeat too, and every request of theirs: whether
+     * their campaign login still counts, which goes by their user as it is now.
+     */
+    @Test
+    void whetherASignedInPlayersLoginStillCounts_asEveryFrameAndRequestAsks() {
+        ParticipantPrincipal member = signedInMember(false);
+        UUID userId = access.participantNow(member.participantId()).orElseThrow().participant().getUserId();
+
+        withoutTheDatabase(() -> assertThat(access.activeParticipant(member.participantId(),
+                new UserAccess.KeptWith(userId, 0))).isPresent());
+        withoutTheDatabase(() -> assertThat(users.timesBlocked(Set.of(userId))).containsEntry(userId, 0));
+    }
+
+    /** A roll says whether an admin made it, and the board which of its people are admins. */
+    @Test
+    void aRollByASignedInPlayer_andABoardReadWithSignedInMembers() {
+        ParticipantPrincipal member = signedInMember(false);
+        signedInMember(true);
+        map(); // the first read of the board reads the campaign's dice log
+
+        withoutTheDatabase(() -> dice.roll(member, sessionId, new RollCommand("d20", false, null, false, null, null,
+                null)));
+        withoutTheDatabase(() -> assertThat(board(snapshots, gm, sessionId).participants())
+                .filteredOn(ParticipantDto::admin).hasSize(1));
+    }
+
+    /** A browser's HTTP session as saved when the request that logged it in ended; the cookie that names it. */
+    private Cookie browserOf(@Nullable SecurityContext signIn, ParticipantPrincipal... loggedInAs) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new SessionRepositoryFilter<>(httpSessions).doFilter(new MockHttpServletRequest(), response, (request, _) -> {
+            HttpServletRequest http = (HttpServletRequest) request;
+            if (signIn != null) {
+                http.getSession().setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                        signIn);
+            }
+            for (ParticipantPrincipal login : loggedInAs) {
+                logins.login(login, http);
+            }
+        });
+        Cookie made = response.getCookie("SESSION");
+        assertThat(made).isNotNull();
+        return new Cookie("SESSION", made.getValue());
+    }
+
+    /** Sets the orc's hit points over HTTP, as the browser logged in as the GM; the answer's status. */
+    private int hpOverHttp(Cookie browser, int hp) {
+        try {
+            return mvc.perform(MockMvcRequestBuilders.put("/api/sessions/{campaign}/tokens/{token}/sheet/hp",
+                            sessionId, orc).cookie(browser).header("X-Participant-Id", gm.participantId())
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"locationId\":null,\"current\":" + hp + "}")
+                    .with(MockMvcCsrf.xsrfToken())).andReturn().getResponse().getStatus();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private int getOverHttp(Cookie browser, ParticipantPrincipal as, String path) {
+        try {
+            return mvc.perform(MockMvcRequestBuilders.get(path).cookie(browser)
+                    .header("X-Participant-Id", as.participantId())).andReturn().getResponse().getStatus();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A request of a browser in play, from its HTTP session to its answer: the session, with its campaign login, was
+     * read by the browser's first request after the server started, and when it was used waits to be written.
+     */
+    @Test
+    void aRequestOfABrowserLoggedInToTheCampaign_afterItsFirst() throws Exception {
+        Cookie browser = browserOf(null, gm);
+        assertThat(hpOverHttp(browser, 12)).as("the first request, which reads the session").isEqualTo(200);
+
+        withoutTheDatabase(() -> assertThat(hpOverHttp(browser, 9)).isEqualTo(200));
+        withoutTheDatabase(() -> assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(200));
+
+        assertThat(sheets.get(gm, sessionId, orc).total().current()).isEqualTo(9);
+    }
+
+    /** As above, of a browser that is signed in too: who is signed in is read from the session on every request. */
+    @Test
+    void aRequestOfASignedInBrowser_afterItsFirst() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        String email = "hot-" + subject + "@example.com";
+        Users.Account account = Users.Account.google(subject, email, true, "Hot");
+        users.signedIn(account, null);
+        AppUser user = users.userOf(account).orElseThrow();
+        user.setStatus(UserStatus.APPROVED);
+        appUsers.save(user);
+        ParticipantDto joined = members.join(new JoinSessionRequest(joinCode, null, null), user.getId())
+                .participant();
+        ParticipantPrincipal player = new ParticipantPrincipal(joined.id(), sessionId, joined.role());
+        DefaultOAuth2User google = new DefaultOAuth2User(List.of(),
+                Map.of("sub", subject, "email", email, "email_verified", true, "name", "Hot"), "sub");
+        Cookie browser = browserOf(new SecurityContextImpl(new OAuth2AuthenticationToken(google, List.of(), "google")),
+                player, gm);
+        assertThat(getOverHttp(browser, player, "/api/me")).as("the first request").isEqualTo(200);
+
+        withoutTheDatabase(() -> assertThat(getOverHttp(browser, player, "/api/me")).isEqualTo(200));
+        withoutTheDatabase(() -> assertThat(hpOverHttp(browser, 8)).as("as the GM, logged in there too")
+                .isEqualTo(200));
+    }
+
+    private static AddStrokeCommand stroke(UUID id) {
+        return new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0), null, id);
+    }
+
+    private static AddWallCommand wall(UUID id, double y) {
+        return new AddWallCommand(0, y, 140, y, WallKind.WALL, null, id, null, null, null);
     }
 
     @Test

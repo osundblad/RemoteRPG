@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
@@ -27,10 +26,10 @@ import java.util.TreeMap;
  * {@code samples/} (see pom.xml). A file in a folder is added by its own name, as an upload of it would be. A game master starts an
  * empty table project from them; they are added as uploaded files are.
  */
+@Slf4j
 @Component
 public class SampleTables {
 
-    private static final Logger LOG = LoggerFactory.getLogger(SampleTables.class);
     private static final String PATTERN = "classpath*:samples/*/tables/**";
     private static final String TABLES_FOLDER = "/tables/";
 
@@ -43,7 +42,7 @@ public class SampleTables {
 
     SampleTables(String pattern) {
         this.sets = load(pattern);
-        LOG.info("Sample tables: {}", sets.isEmpty() ? "none found"
+        log.info("Sample tables: {}", sets.isEmpty() ? "none found"
                 : sets.entrySet().stream().map(e -> e.getKey() + " (" + e.getValue().size() + " files)").toList());
     }
 

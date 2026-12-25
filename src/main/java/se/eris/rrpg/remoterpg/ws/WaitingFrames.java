@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -193,7 +194,7 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
         /** Set once the sending has said how many handlers the command went to. */
         private volatile boolean sentOn;
 
-        Command(Batch batch, MessageHeaderAccessor accessor) {
+        Command(Batch batch, @NonNull MessageHeaderAccessor accessor) {
             this.batch = batch;
             this.accessor = accessor;
         }

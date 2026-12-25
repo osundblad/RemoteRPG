@@ -66,7 +66,7 @@ class BlockingHttpTests {
     private static final WebSocketContainer CONTAINER = ContainerProvider.getWebSocketContainer();
 
     private static long uniqueId() {
-        return System.nanoTime();
+        return UniqueIds.next();
     }
 
     /** Starts a Telegram sign-in on the browser, as the sign-in button does; returns its nonce. */
@@ -783,7 +783,7 @@ class BlockingHttpTests {
     }
 
     /**
-     * A way to sign in added to the account ("Also sign in with ...", as whoever held a sign-in of theirs may have)
+     * A way to sign in added to the account (under "Ways to sign in...", as whoever held a sign-in of theirs may have)
      * goes with a block: the browsers signed in with it are signed out, and once the user is let back in it is an
      * account of its own. The first way stays theirs.
      */

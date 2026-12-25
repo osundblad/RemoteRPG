@@ -18,6 +18,7 @@ import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -94,7 +95,7 @@ public final class JsonColumn<T> {
 
     /** A column where null stays null both ways. */
     public static <T> @NonNull JsonColumn<T> nullable(Class<T> type) {
-        return new JsonColumn<>(type, null, value -> value == null);
+        return new JsonColumn<>(type, null, Objects::isNull);
     }
 
     /** A column that is never written as null: null and blank text read as {@code empty}, and null is written so. */

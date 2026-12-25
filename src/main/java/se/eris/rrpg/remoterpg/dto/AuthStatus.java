@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -15,8 +17,10 @@ import java.util.UUID;
  * home page offers them the others to add; none when not signed in. {@code version} is the build the server runs
  * (see AppBuild), which ends the home page's account menu: told only to approved users (USER and up), not to an
  * account waiting for approval nor on a server that needs no sign-in; null otherwise (no secret, see AppBuild).
+ * {@code removedSignIn} tells a browser that is signed out why it is, when the way it was signed in with was removed
+ * from the account; null otherwise.
  */
 public record AuthStatus(boolean loginRequired, boolean canHost, String email, String role, List<String> providers,
                          String telegramBotId, String displayName, UUID userId, List<String> signInMethods,
-                         AppVersion version) {
+                         AppVersion version, @Nullable RemovedSignIn removedSignIn) {
 }

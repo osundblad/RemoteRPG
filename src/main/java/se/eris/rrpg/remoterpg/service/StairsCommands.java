@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.Stairs;
@@ -214,7 +215,7 @@ public class StairsCommands {
     /** Where tokens may be put down on the map, as for a drag ({@link TokenCommands}). */
     private TokenSnap snapOf(GameMap map) {
         return map.getTokenSnap() != null ? map.getTokenSnap() : sessions.findById(map.getSessionId())
-                .map(s -> s.getRules()).map(CampaignRules::tokenSnap).orElse(TokenSnap.FREE);
+                .map(GameSession::getRules).map(CampaignRules::tokenSnap).orElse(TokenSnap.FREE);
     }
 
     private static @NonNull String word(StairsWay way) {
@@ -261,7 +262,7 @@ public class StairsCommands {
             }
             requireCoordinate(end.x());
             requireCoordinate(end.y());
-            requireNewId(objects, end.objectId(), "Object already exists");
+            requireNewId(objects, undo, end.objectId(), "Object already exists");
             room.requireObjectRoom(mapId, 1);
             object = new MapObject(sessionId, mapId, "Stairs", null, round(end.x()), round(end.y()), 1, 1,
                     objects.maxStackOrder(mapId) + 1);

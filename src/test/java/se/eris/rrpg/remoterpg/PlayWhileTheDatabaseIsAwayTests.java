@@ -1,5 +1,23 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.security.SessionLogin;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.session.web.http.SessionRepositoryFilter;
+import org.springframework.session.Session;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.http.MediaType;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.jspecify.annotations.Nullable;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,16 +37,20 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
@@ -36,6 +58,9 @@ import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
+import se.eris.rrpg.remoterpg.service.UserChanges;
+import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.service.UsersProbe;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
@@ -59,6 +84,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  */
 @Import({TestcontainersConfiguration.class, PlayWhileTheDatabaseIsAwayTests.Away.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
+@AutoConfigureMockMvc
 class PlayWhileTheDatabaseIsAwayTests {
 
     /** The pool gives no connection while {@link #AWAY}, as when the database is down or the network is. */
@@ -104,7 +130,15 @@ class PlayWhileTheDatabaseIsAwayTests {
     static final AtomicBoolean AWAY = new AtomicBoolean();
 
     @Autowired
+    UserChanges userChanges;
+    @Autowired
     SessionService sessions;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    FindByIndexNameSessionRepository<? extends Session> httpSessions;
+    @Autowired
+    SessionLogin logins;
     @Autowired
     BoardSnapshots snapshots;
     @Autowired
@@ -127,16 +161,25 @@ class PlayWhileTheDatabaseIsAwayTests {
     DelayedWrites delayed;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    Users users;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    UserAccess access;
 
     ParticipantPrincipal gm;
     UUID sessionId;
+    String joinCode;
     UUID mapId;
     UUID orc;
 
     @BeforeEach
     void setUp() {
+        UsersProbe.keepAgain(userChanges);
         TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Through an outage");
         sessionId = campaign.sessionId();
+        joinCode = campaign.joinCode();
         gm = campaign.gm();
         mapId = campaign.mapId();
         orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
@@ -152,6 +195,83 @@ class PlayWhileTheDatabaseIsAwayTests {
     void theDatabaseIsBack() {
         AWAY.set(false);
         StoreProbe.writeNow(state, sessionId);
+    }
+
+    /** A browser's HTTP session as saved when the request that logged it in ended; the cookie that names it. */
+    private Cookie browserOf(@Nullable SecurityContext signIn, ParticipantPrincipal... loggedInAs) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new SessionRepositoryFilter<>(httpSessions).doFilter(new MockHttpServletRequest(), response, (request, _) -> {
+            HttpServletRequest http = (HttpServletRequest) request;
+            if (signIn != null) {
+                http.getSession().setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                        signIn);
+            }
+            for (ParticipantPrincipal login : loggedInAs) {
+                logins.login(login, http);
+            }
+        });
+        Cookie made = response.getCookie("SESSION");
+        assertThat(made).isNotNull();
+        return new Cookie("SESSION", made.getValue());
+    }
+
+    /** Sets the orc's hit points over HTTP, as the browser logged in as the GM; the answer's status. */
+    private int hpOverHttp(Cookie browser, int hp) {
+        try {
+            return mvc.perform(MockMvcRequestBuilders.put("/api/sessions/{campaign}/tokens/{token}/sheet/hp",
+                            sessionId, orc).cookie(browser).header("X-Participant-Id", gm.participantId())
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"locationId\":null,\"current\":" + hp + "}")
+                    .with(MockMvcCsrf.xsrfToken())).andReturn().getResponse().getStatus();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private int getOverHttp(Cookie browser, ParticipantPrincipal as, String path) {
+        try {
+            return mvc.perform(MockMvcRequestBuilders.get(path).cookie(browser)
+                    .header("X-Participant-Id", as.participantId())).andReturn().getResponse().getStatus();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A browser in play goes on, its HTTP session being kept in memory. What changes the session is written as its
+     * request ends, so a campaign logout fails meanwhile, and the browser is still logged in.
+     */
+    @Test
+    void aBrowserLoggedInToTheCampaignPlaysOn_andCannotLogOutMeanwhile() throws Exception {
+        Cookie browser = browserOf(null, gm);
+        assertThat(hpOverHttp(browser, 12)).as("the first request, which reads the session").isEqualTo(200);
+        AWAY.set(true);
+
+        assertThat(hpOverHttp(browser, 9)).isEqualTo(200);
+        assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(200);
+        assertThatThrownBy(() -> mvc.perform(MockMvcRequestBuilders.post("/api/logout").cookie(browser)
+                .header("X-Participant-Id", gm.participantId()).with(MockMvcCsrf.xsrfToken())))
+                .as("the logout, which is written as its request ends").rootCause()
+                .isInstanceOf(SQLTransientConnectionException.class);
+        assertThatThrownBy(() -> getOverHttp(browser, gm, "/api/me"))
+                .as("the session is no longer kept: the database decides, and cannot be asked").rootCause()
+                .isInstanceOf(SQLTransientConnectionException.class);
+
+        AWAY.set(false);
+        assertThat(getOverHttp(browser, gm, "/api/me")).as("still logged in").isEqualTo(200);
+        assertThat(sheets.get(gm, sessionId, orc).total().current()).isEqualTo(9);
+    }
+
+    /** A browser whose session the server has not read yet is not told that it has none, which would log it out. */
+    @Test
+    void aBrowserWhoseSessionWasNotReadYetIsNotLoggedOut() throws Exception {
+        Cookie browser = browserOf(null, gm);
+        AWAY.set(true);
+
+        assertThatThrownBy(() -> getOverHttp(browser, gm, "/api/me")).rootCause()
+                .isInstanceOf(SQLTransientConnectionException.class);
+
+        AWAY.set(false);
+        assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(200);
     }
 
     private MapBoardDto map() {
@@ -186,6 +306,25 @@ class PlayWhileTheDatabaseIsAwayTests {
         assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from dice_roll where session_id = ?", Integer.class,
                 sessionId)).isPositive();
+    }
+
+    /** Who is signed in and whether they are blocked are known from the users read before, so their play goes on. */
+    @Test
+    void aSignedInPlayersLoginStillCounts_andTheyPlayOn() {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Users.Account account = Users.Account.google(tag, "away-" + tag + "@example.com", true, "Away");
+        users.signedIn(account, null);
+        UUID userId = users.userOf(account).orElseThrow().getId();
+        ParticipantDto joined = members.join(new JoinSessionRequest(joinCode, null, null), userId).participant();
+        ParticipantPrincipal player = new ParticipantPrincipal(joined.id(), sessionId, joined.role());
+        AWAY.set(true);
+
+        assertThat(access.activeParticipant(player.participantId(), new UserAccess.KeptWith(userId, 0))).isPresent();
+        assertThat(users.signInOf(account).role()).isEqualTo(Users.ServerRole.PENDING);
+        dice.roll(player, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+
+        assertThat(board(snapshots, gm, sessionId).rolls()).isNotEmpty();
+        assertThat(board(snapshots, gm, sessionId).participants()).hasSize(2);
     }
 
     @Test

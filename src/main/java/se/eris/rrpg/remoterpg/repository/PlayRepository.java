@@ -45,6 +45,16 @@ public abstract class PlayRepository<E> {
         return findById(id).isPresent();
     }
 
+    /** The kind of thing it is of. */
+    public Kind<E> kind() {
+        return kind;
+    }
+
+    /** Whether a campaign in memory has it as last committed, at this moment (see {@link PlayState#hasCommitted}). */
+    public boolean isCommitted(UUID id) {
+        return state.hasCommitted(kind, id);
+    }
+
     public List<E> findAllById(Iterable<UUID> ids) {
         List<E> found = new ArrayList<>();
         ids.forEach(id -> findById(id).ifPresent(found::add));
@@ -68,6 +78,11 @@ public abstract class PlayRepository<E> {
      */
     public E insert(E entity) {
         return state.insert(kind, entity);
+    }
+
+    /** Of the campaign's things deleted earlier, those it has not got again: what an undo puts back. */
+    public List<E> stillGone(UUID campaignId, Collection<E> deleted) {
+        return deleted.stream().filter(e -> findIn(campaignId, kind.idOf().apply(e)).isEmpty()).toList();
     }
 
     public void delete(E entity) {
@@ -170,8 +185,6 @@ public abstract class PlayRepository<E> {
      * {@link #allInCampaign} and {@link #allOnMap}.
      */
     protected static <T> List<T> sortedWhere(List<T> all, Predicate<T> test, Comparator<T> order) {
-        List<T> found = all.stream().filter(test).collect(Collectors.toCollection(ArrayList::new));
-        found.sort(order);
-        return found;
+        return all.stream().filter(test).sorted(order).collect(Collectors.toCollection(ArrayList::new));
     }
 }
