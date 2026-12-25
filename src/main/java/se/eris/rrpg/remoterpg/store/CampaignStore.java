@@ -189,6 +189,17 @@ public class CampaignStore {
     }
 
     /**
+     * Whether a campaign in memory has the thing as last committed; for a kind known by an id of its own. What a
+     * commit changed is found as soon as it is over.
+     */
+    boolean hasCommitted(Kind<?> kind, UUID id) {
+        UUID campaignId = index.get(Kinds.idKind(kind)).get(id);
+        Entry entry = campaignId == null ? null : campaigns.get(campaignId);
+        CampaignRows rows = entry == null ? null : entry.rows;
+        return rows != null && rows.get(kind, id) != null;
+    }
+
+    /**
      * The campaign of a character: of its first token (whose id the character's is), its sheet, or a copy on another
      * map; from memory for the campaigns there, else from the database. Null when there is none.
      */

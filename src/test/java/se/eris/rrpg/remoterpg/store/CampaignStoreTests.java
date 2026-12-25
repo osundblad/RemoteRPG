@@ -217,6 +217,29 @@ class CampaignStoreTests {
         verify(jdbc, never()).queryForList(anyString(), eq(UUID.class), any(Object[].class));
     }
 
+    /** What an undo brings back has the id it had: remembered as gone, it is there again once the commit is over. */
+    @Test
+    void aThingBroughtBackWithItsIdIsThereAgain_withoutAskingTheDatabase() {
+        inTheDatabase(token.getId());
+        store.readIds();
+        store.replace(campaign, before, after, changes);
+        assertThat(store.hasCommitted(Kinds.TOKEN, token.getId())).isTrue();
+        Stored thing = Kinds.TOKEN.toStored().apply(token);
+        CampaignRows without = after.with(Map.of(Kinds.TOKEN, Map.of()));
+        store.replace(campaign, after, without, List.of(Change.of(Kinds.TOKEN, token.getId(), thing, null)));
+        assertThat(store.hasCommitted(Kinds.TOKEN, token.getId())).isFalse();
+
+        store.replace(campaign, without, after, List.of(Change.of(Kinds.TOKEN, token.getId(), null, thing)));
+
+        assertThat(store.hasCommitted(Kinds.TOKEN, token.getId())).isTrue();
+        assertThat(store.campaignOf(Kinds.TOKEN, token.getId())).isEqualTo(campaign);
+        verify(jdbc, never()).queryForList(anyString(), eq(UUID.class), any(Object[].class));
+
+        store.deleted(campaign); // from memory: the database is asked from now on
+        when(jdbc.queryForList(anyString(), eq(UUID.class), eq(token.getId()))).thenReturn(List.of(campaign));
+        assertThat(store.campaignOf(Kinds.TOKEN, token.getId())).isEqualTo(campaign);
+    }
+
     /** The first campaign's deletion says nothing of the thing the second has made with the id since. */
     @Test
     void anIdAnotherCampaignHasTakenIsNotGoneWhenTheFirstDeletesItsThing() {

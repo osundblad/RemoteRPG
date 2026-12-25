@@ -111,7 +111,7 @@ public class ObjectCommands {
             requireCoordinate(cmd.x());
             requireCoordinate(cmd.y());
         }
-        requireNewId(objects, cmd.copyId(), "Object already exists");
+        requireNewId(objects, undo, cmd.copyId(), "Object already exists");
         room.requireObjectRoom(mapId, 1);
         List<Wall> originalWalls = walls.findByObjectIdOrderByCreatedAt(original.getId());
         room.requireWallRoom(mapId, originalWalls.size());
