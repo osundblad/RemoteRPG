@@ -20,8 +20,10 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -42,6 +44,13 @@ import java.util.function.BooleanSupplier;
 @Slf4j
 @Component
 public class MailMessages {
+
+    /**
+     * The user an email is about, which decides how many are sent within a day ({@link MailLimit}): whether an admin
+     * has approved them, and when they signed up.
+     */
+    public record About(UUID userId, boolean approved, Instant since) {
+    }
 
     /** How long connecting to the mail server, and each of its answers, may take. */
     static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -121,16 +130,14 @@ public class MailMessages {
      * Sends the text to the address, in the background; done at once when no mail server is configured. The future
      * completes normally whether or not the mail server took the email. One it does not take is tried again for a day,
      * as long as {@code wanted} (asked before each attempt, on another thread) says that it is still to be sent.
-     * {@code approved} says whether an admin has approved the user it is about: those have emails of a day of their own
-     * ({@link MailLimit}).
      */
-    public @NonNull CompletableFuture<Void> send(String to, String subject, String text, boolean approved,
+    public @NonNull CompletableFuture<Void> send(String to, String subject, String text, About about,
                                                  BooleanSupplier wanted) {
         if (!enabled()) {
             return CompletableFuture.completedFuture(null);
         }
         return CompletableFuture.runAsync(() -> {
-            if (!Attempts.make(() -> mail(to, subject, text, approved), wanted, waits)) {
+            if (!Attempts.make(() -> mail(to, subject, text, about), wanted, waits)) {
                 log.warn("An email is given up: it could not be sent for a day");
             }
         }, command -> Thread.ofVirtual().name("mail-message").start(command));
@@ -140,7 +147,7 @@ public class MailMessages {
      * Returns whether there is no more to do: the mail server took the email, or it cannot be written. One past the
      * day's limit is tried again later, as one the server does not take.
      */
-    private boolean mail(String to, String subject, String text, boolean approved) {
+    private boolean mail(String to, String subject, String text, About about) {
         try {
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper mail = new MimeMessageHelper(message, StandardCharsets.UTF_8.name());
@@ -152,7 +159,7 @@ public class MailMessages {
             message.setHeader("Auto-Submitted", "auto-generated");
             turns.acquireUninterruptibly();
             try {
-                return sendWithinLimit(to, approved, message);
+                return sendWithinLimit(to, about, message);
             } finally {
                 turns.release();
             }
@@ -176,8 +183,8 @@ public class MailMessages {
     }
 
     /** Sends it, unless too many were sent today; returns whether it was sent. */
-    private boolean sendWithinLimit(String to, boolean approved, MimeMessage message) {
-        MailLimit.Counted counted = limit.take(to, approved);
+    private boolean sendWithinLimit(String to, About about, MimeMessage message) {
+        MailLimit.Counted counted = limit.take(to, about);
         if (counted == null) {
             return false;
         }
@@ -187,6 +194,8 @@ public class MailMessages {
         } catch (MailException e) {
             if (neverConnected(e)) {
                 limit.giveBack(counted);
+            } else {
+                limit.failed(counted);
             }
             throw e;
         }

@@ -569,14 +569,14 @@ class SignInWaysTests {
 
             assertThat(changes()).singleElement().returns(user, SignInWayChanged::userId)
                     .returns(SignInWayChanged.Kind.ADDED, SignInWayChanged::kind)
-                    .returns(false, SignInWayChanged::approved)
+                    .returns(false, change -> change.about().approved())
                     .satisfies(change -> assertThat(change.told()).extracting(SignInWayChanged.Contact::address)
                             .containsExactly(email));
         }
 
-        /** Emails about approved users are counted apart from everybody else's ({@link MailLimit}). */
+        /** How many emails are sent goes by the user they are about ({@link MailLimit}). */
         @Test
-        void aChangeSaysWhetherTheUserIsApproved() {
+        void aChangeSaysWhomItIsAbout() {
             Account first = telegram();
             Account second = telegram();
             UUID user = userWith(first);
@@ -587,7 +587,8 @@ class SignInWaysTests {
             users.signedIn(second, user);
             ways.removeOwn(user, justNow(first), idOf(second));
 
-            assertThat(changes()).hasSize(2).allMatch(SignInWayChanged::approved);
+            assertThat(changes()).hasSize(2).extracting(SignInWayChanged::about)
+                    .containsOnly(new MailMessages.About(user, true, stored.getCreatedAt()));
         }
 
         @Test

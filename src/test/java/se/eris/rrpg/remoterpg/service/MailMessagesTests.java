@@ -23,8 +23,10 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -112,6 +114,11 @@ class MailMessagesTests {
         }
     }
 
+    /** Somebody approved, here for long. */
+    private static MailMessages.About about() {
+        return new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH);
+    }
+
     private MailMessages messages(boolean encrypted) {
         return messages(encrypted, 100);
     }
@@ -126,7 +133,7 @@ class MailMessagesTests {
     void sendsTheTextToTheAddress() throws Exception {
         MailMessages messages = messages(false);
 
-        messages.send("ada@example.com", "A change", "Discord can now sign in.\nNot you?", true, () -> true)
+        messages.send("ada@example.com", "A change", "Discord can now sign in.\nNot you?", about(), () -> true)
                 .get(20, TimeUnit.SECONDS);
 
         assertThat(messages.enabled()).isTrue();
@@ -138,7 +145,7 @@ class MailMessagesTests {
     /** A password, or an email, never goes over a connection that is not encrypted. */
     @Test
     void sendsNothingToAServerThatOffersNoEncryption() throws Exception {
-        messages(true).send("ada@example.com", "A change", "Text", true, () -> true).get(20, TimeUnit.SECONDS);
+        messages(true).send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
 
         assertThat(lines).isNotEmpty().noneMatch(line -> line.startsWith("MAIL") || line.startsWith("RCPT"));
     }
@@ -150,7 +157,7 @@ class MailMessagesTests {
     void anEmailThatCannotBeSentIsLoggedNotThrown(String to) throws Exception {
         refusing = true;
 
-        messages(false).send(to, "A change", "Text", true, () -> true).get(20, TimeUnit.SECONDS);
+        messages(false).send(to, "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
 
         assertThat(lines).doesNotContain("DATA").noneMatch(line -> line.contains("eve@"))
                 .filteredOn(line -> line.startsWith("RCPT")).allMatch("RCPT TO:<ada@example.com>"::equals)
@@ -162,7 +169,7 @@ class MailMessagesTests {
     void aServerThatAnswersWithoutEndIsGivenUpOn() throws Exception {
         dripping = true;
 
-        messages(false).send("ada@example.com", "A change", "Text", true, () -> true).get(20, TimeUnit.SECONDS);
+        messages(false).send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
 
         assertThat(hungUp.await(10, TimeUnit.SECONDS)).as("both attempts closed their connection").isTrue();
     }
@@ -171,7 +178,7 @@ class MailMessagesTests {
     void oneTheServerTookIsSentOnce_whateverItSaysToTheGoodbye() throws Exception {
         silentAtTheEnd = true;
 
-        messages(false).send("ada@example.com", "A change", "Text", true, () -> true).get(20, TimeUnit.SECONDS);
+        messages(false).send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
 
         assertThat(lines.stream().filter("DATA"::equals)).hasSize(1);
     }
@@ -182,7 +189,7 @@ class MailMessagesTests {
         MailMessages messages = messages(false, 4);
 
         for (String to : List.of("ada@example.com", "bob@example.com", "cecilia@example.com")) {
-            messages.send(to, "A change", "Text", true, () -> true).get(20, TimeUnit.SECONDS);
+            messages.send(to, "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
         }
 
         assertThat(lines.stream().filter(line -> line.startsWith("RCPT")))
@@ -196,7 +203,7 @@ class MailMessagesTests {
         refusing = reached;
         hangingUp = !reached;
 
-        messages(false, 1).send("ada@example.com", "A change", "Text", true, () -> true).get(20, TimeUnit.SECONDS);
+        messages(false, 1).send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
 
         assertThat(connections).hasValue(attempts);
     }
@@ -220,7 +227,7 @@ class MailMessagesTests {
     @ParameterizedTest
     @CsvSource({"true, 1", "false, 0"})
     void oneThatIsGivenUpIsLogged(boolean wanted, int warnings, CapturedOutput output) throws Exception {
-        messages(false, 0).send("ada@example.com", "A change", "Text", true, () -> wanted).get(20, TimeUnit.SECONDS);
+        messages(false, 0).send("ada@example.com", "A change", "Text", about(), () -> wanted).get(20, TimeUnit.SECONDS);
 
         assertThat(output.getOut().split("An email is given up", -1)).hasSize(warnings + 1);
         assertThat(output.getOut()).doesNotContain("ada@example.com");
@@ -228,7 +235,7 @@ class MailMessagesTests {
 
     @Test
     void oneNoLongerWantedIsNotSent() throws Exception {
-        messages(false).send("ada@example.com", "A change", "Text", true, () -> false).get(20, TimeUnit.SECONDS);
+        messages(false).send("ada@example.com", "A change", "Text", about(), () -> false).get(20, TimeUnit.SECONDS);
 
         assertThat(lines).isEmpty();
     }
@@ -237,7 +244,21 @@ class MailMessagesTests {
     void oneTheServerDoesNotTakeIsSentAgain() throws Exception {
         refusing = true;
 
-        messages(false).send("ada@example.com", "A change", "Text", true, () -> true).get(20, TimeUnit.SECONDS);
+        messages(false).send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
+
+        assertThat(lines.stream().filter("RCPT TO:<ada@example.com>"::equals)).hasSize(2);
+    }
+
+    /** Also when half of the day's emails are sent, from where on only the first about each user is. */
+    @Test
+    void oneRefusedForTheMomentHasNotBeenHad() throws Exception {
+        MailMessages messages = messages(false, 8);
+        for (String to : List.of("bob@example.com", "cecilia@example.com")) {
+            messages.send(to, "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
+        }
+        refusing = true;
+
+        messages.send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
 
         assertThat(lines.stream().filter("RCPT TO:<ada@example.com>"::equals)).hasSize(2);
     }
@@ -247,7 +268,7 @@ class MailMessagesTests {
     void sendsNothingWithoutAServerAndAnAddressToSendFrom(String host, String from) throws Exception {
         MailMessages messages = new MailMessages(host, server.getLocalPort(), "", "", from, 200);
 
-        messages.send("ada@example.com", "A change", "Text", true, () -> true).get(20, TimeUnit.SECONDS);
+        messages.send("ada@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
 
         assertThat(messages.enabled()).isFalse();
         assertThat(lines).isEmpty();

@@ -273,9 +273,8 @@ public class Users {
             }
             added.miss(way.getUserId());
             added.miss(account);
-            boolean approved = users.findById(way.getUserId())
-                    .filter(user -> user.getStatus() == UserStatus.APPROVED).isPresent();
-            events.publishEvent(SignInWayChanged.added(way, before, approved));
+            events.publishEvent(SignInWayChanged.added(way, before,
+                    users.findById(way.getUserId()).orElseThrow()));
         }
         return way;
     }

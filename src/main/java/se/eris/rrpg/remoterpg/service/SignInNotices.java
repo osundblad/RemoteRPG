@@ -167,7 +167,7 @@ public class SignInNotices {
             if (contact.telegram()) {
                 telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text, batch.changes().getLast().approved(), wanted);
+                mail.send(contact.address(), SUBJECT, text, batch.changes().getLast().about(), wanted);
             }
         }
     }

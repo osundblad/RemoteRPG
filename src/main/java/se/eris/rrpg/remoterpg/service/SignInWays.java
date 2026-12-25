@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
-import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.SignInWayDto;
 import se.eris.rrpg.remoterpg.dto.SignInWayDto.Removal;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -122,7 +121,7 @@ public class SignInWays {
                 identities.delete(way);
                 users.saveAndFlush(user);
                 events.publishEvent(SignInWayChanged.removed(way, without(ways, way), with == null,
-                        sameEmail(ways, way).isPresent(), user.getStatus() == UserStatus.APPROVED));
+                        sameEmail(ways, way).isPresent(), user));
             }
             case SIGN_IN_AGAIN -> throw Errors.conflict("Sign in with it again first, then remove it within "
                     + "10 minutes.");
