@@ -18,13 +18,14 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -131,6 +132,13 @@ public class Users {
         }
     }
 
+    /** A sign-in would be the user's as one more way to sign in, and too many were added to them in the last day. */
+    public static final class TooManyAdded extends RuntimeException {
+        TooManyAdded() {
+            super("Too many ways to sign in were added in a day");
+        }
+    }
+
     /**
      * Someone new has signed up and waits for an admin's approval: published when their user is made, and heard once
      * the sign-in is committed ({@link SignUpNotices}). Their email is null when no provider verified one.
@@ -155,6 +163,14 @@ public class Users {
     /** How many numbered names {@link #freeDisplayName} asks about at most in one query. */
     private static final int MOST_NAMES_ASKED = 1024;
 
+    /**
+     * How many ways to sign in are added to a user in a day, those removed since counted, and how often the same one
+     * is, to whichever users: each time is told of in messages ({@link SignInNotices}), of which nobody may have the
+     * server send as many as they like, not by deleting their account and signing up again either.
+     */
+    static final int MOST_ADDED_A_DAY = 5;
+
+    private final MissLimit added = new MissLimit(MOST_ADDED_A_DAY, Duration.ofDays(1), System::currentTimeMillis);
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
     private final GameSessionRepository campaigns;
@@ -201,6 +217,9 @@ public class Users {
     /**
      * Records a sign-in, as {@link #record}, on a browser where it was asked for ({@code asked}; null when it was not,
      * and is an account of its own).
+     *
+     * @throws TooManyAdded when it would add a way to sign in to a user who was given {@link #MOST_ADDED_A_DAY} in the
+     *                      last day, or one that was added as often
      */
     public @NonNull Recorded recordAsked(Account account, @Nullable AskedFor asked) {
         UUID signedInUserId = asked == null ? null : asked.userId();
@@ -212,8 +231,8 @@ public class Users {
         }
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
                 .flatMap(this::stillTheirsOnceLocked)
-                .orElseGet(() -> new UserIdentity(userFor(account.provider(), email, verified, account.name(),
-                        signedInUserId, isSuperadmin(account)).getId(), account.provider(), account.subject()));
+                .orElseGet(() -> added(new UserIdentity(userFor(account.provider(), email, verified, account.name(),
+                        signedInUserId, isSuperadmin(account)).getId(), account.provider(), account.subject())));
         identity.setEmail(email);
         identity.setEmailVerified(verified);
         identity.setName(account.name());
@@ -240,6 +259,23 @@ public class Users {
         // The user as read above, once: the status the role comes from and the times blocked are of one read
         return new Recorded(roleOf(account, directory.stored()), user.getTimesBlocked(), user.getId(),
                 identity.getId());
+    }
+
+    /** The new way to sign in, of which the user is told when they had one before (see {@link SignInNotices}). */
+    private UserIdentity added(UserIdentity way) {
+        List<UserIdentity> before = identities.findByUserIdIn(List.of(way.getUserId())).stream()
+                .sorted(OLDEST_FIRST).toList();
+        if (!before.isEmpty()) {
+            UUID account = UUID.nameUUIDFromBytes(
+                    (way.getProvider() + " " + way.getSubject()).getBytes(StandardCharsets.UTF_8));
+            if (added.exhausted(way.getUserId()) || added.exhausted(account)) {
+                throw new TooManyAdded();
+            }
+            added.miss(way.getUserId());
+            added.miss(account);
+            events.publishEvent(SignInWayChanged.added(way, before));
+        }
+        return way;
     }
 
     /**
@@ -846,9 +882,9 @@ public class Users {
         return account.emailVerified() && auth.isSuperadmin(account.email());
     }
 
-    /** The email trimmed and in lower case; null for none. */
+    /** The email as it is kept ({@link RrpgAuthProperties#key}); null for none. */
     static @Nullable String normalized(@Nullable String email) {
-        String trimmed = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        String trimmed = email == null ? "" : RrpgAuthProperties.key(email);
         return trimmed.isEmpty() ? null : trimmed;
     }
 }

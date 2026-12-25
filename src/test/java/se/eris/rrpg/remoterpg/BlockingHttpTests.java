@@ -66,7 +66,7 @@ class BlockingHttpTests {
     private static final WebSocketContainer CONTAINER = ContainerProvider.getWebSocketContainer();
 
     private static long uniqueId() {
-        return System.nanoTime();
+        return UniqueIds.next();
     }
 
     /** Starts a Telegram sign-in on the browser, as the sign-in button does; returns its nonce. */

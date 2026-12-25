@@ -22,20 +22,35 @@ public record RrpgAuthProperties(boolean requireSignIn, List<String> superadmins
     public static final String SUPERADMIN_ROLE = "SUPERADMIN";
 
     public RrpgAuthProperties {
-        superadmins = superadmins == null ? List.of() : superadmins;
+        superadmins = superadmins == null ? List.of()
+                : superadmins.stream().filter(email -> !email.isBlank()).toList();
     }
 
     /** True when the email is the first superadmin's: they own the campaigns from before user accounts. */
     public boolean isFirstSuperadmin(@Nullable String email) {
-        return email != null && !superadmins.isEmpty() && superadmins.getFirst().trim().equalsIgnoreCase(email.trim());
+        return email != null && !superadmins.isEmpty() && key(superadmins.getFirst()).equals(key(email));
     }
 
-    /** True when the email is a superadmin's (case-insensitive, trimmed). */
+    /** True when the email is a superadmin's (compared by its {@link #key}). */
     public boolean isSuperadmin(@Nullable String email) {
         if (email == null) {
             return false;
         }
-        String normalized = email.trim();
-        return superadmins.stream().anyMatch(admin -> admin.trim().equalsIgnoreCase(normalized));
+        String key = key(email);
+        return superadmins.stream().anyMatch(admin -> key(admin).equals(key));
+    }
+
+    /**
+     * The email as it is compared and kept: trimmed, and A to Z in lower case. Other letters stay as they are.
+     */
+    public static String key(String email) {
+        StringBuilder key = new StringBuilder(email.trim());
+        for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                key.setCharAt(i, (char) (c + ('a' - 'A')));
+            }
+        }
+        return key.toString();
     }
 }

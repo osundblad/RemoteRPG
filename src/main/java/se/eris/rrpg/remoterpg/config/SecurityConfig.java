@@ -44,6 +44,7 @@ import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.security.VisitsEnded;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @Slf4j
 @Configuration
@@ -58,7 +59,7 @@ class SecurityConfig {
     /**
      * Where a Google or Discord sign-in that is not what was asked for sends the browser, which stays signed in as it
      * was: the home page, which says why by the code after {@code refused=} ({@link SignIns#TAKEN} or
-     * {@link SignIns#DIFFERENT}).
+     * {@link SignIns#DIFFERENT}, or {@link SignIns#OFTEN}).
      */
     static final String SIGN_IN_NOT_AS_ASKED_URL = "/#/?refused=";
 
@@ -223,7 +224,8 @@ class SecurityConfig {
     static final AuthenticationFailureHandler SIGN_IN_REFUSED = (request, response, refusal) -> {
         String code = refusal instanceof OAuth2AuthenticationException refused ? refused.getError().getErrorCode() : "";
         new DefaultRedirectStrategy().sendRedirect(request, response,
-                code.equals(SignIns.TAKEN) || code.equals(SignIns.DIFFERENT) ? SIGN_IN_NOT_AS_ASKED_URL + code
+                List.of(SignIns.TAKEN, SignIns.DIFFERENT, SignIns.OFTEN).contains(code)
+                        ? SIGN_IN_NOT_AS_ASKED_URL + code
                         : SIGN_IN_REFUSED_URL);
     };
 

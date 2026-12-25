@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.service;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -13,6 +15,8 @@ import se.eris.rrpg.remoterpg.dto.SignInWayDto.Removal;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -23,8 +27,9 @@ import java.util.function.Predicate;
 /**
  * The ways a user signs in, listed and removed (see AccessControl.md), by the user or by an admin for them. At least
  * one always stays. A user removes one only from a browser signed in with it or with an older one, and the one it is
- * signed in with only just after signing in with it: so somebody who got at a signed-in browser and added a way of
- * their own cannot remove the owner's with it. An admin removes any but the last, for a user who can no longer sign in
+ * signed in with only just after signing in with it, and only when an older one stays or one that has been there for a
+ * week ({@link #WAIT}): so somebody who got at a signed-in browser and added a way of their own cannot remove the
+ * owner's, who is told of the one added ({@link SignInNotices}) and has the week to remove it. An admin removes any but the last, for a user who can no longer sign in
  * with an old one; whether it is that user who asks is the admin's to know. Whoever removes one signs out the browsers
  * signed in with it, once this is committed ({@link se.eris.rrpg.remoterpg.web.SignInRemoval}).
  */
@@ -33,14 +38,28 @@ import java.util.function.Predicate;
 @Transactional
 public class SignInWays {
 
+    /** How long another way must have been there before the oldest may go. */
+    static final Duration WAIT = Duration.ofDays(7);
+
     private final Users access;
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
-    public SignInWays(Users access, AppUserRepository users, UserIdentityRepository identities) {
+    @Autowired
+    public SignInWays(Users access, AppUserRepository users, UserIdentityRepository identities,
+                      ApplicationEventPublisher events) {
+        this(access, users, identities, events, Clock.systemUTC());
+    }
+
+    SignInWays(Users access, AppUserRepository users, UserIdentityRepository identities,
+               ApplicationEventPublisher events, Clock clock) {
         this.access = access;
         this.users = users;
         this.identities = identities;
+        this.events = events;
+        this.clock = clock;
     }
 
     /**
@@ -100,9 +119,12 @@ public class SignInWays {
                 user.setEmail(emailWithout(user, ways, way));
                 identities.delete(way);
                 users.saveAndFlush(user);
+                events.publishEvent(SignInWayChanged.removed(way, without(ways, way), with == null,
+                        sameEmail(ways, way).isPresent()));
             }
             case SIGN_IN_AGAIN -> throw Errors.conflict("Sign in with it again first, then remove it within "
                     + "10 minutes.");
+            case WAIT -> throw Errors.conflict("Another way to sign in must have been here for a week first.");
             case LAST -> throw Errors.conflict("It is the only way to sign in, so it stays.");
             case SUPERADMIN -> throw Errors.conflict("It can't be removed: you would lose your superadmin role.");
         }
@@ -114,9 +136,10 @@ public class SignInWays {
         UserIdentity current = currentOf(ways, with);
         return ways.stream().map(way -> {
             String emailAfter = emailWithout(user, ways, way);
+            Removal removal = removal(user, ways, way, current, with);
             return new SignInWayDto(way.getId(), way.getProvider(), shownName(way), way.getEmail(),
                     way.isEmailVerified(), way.getCreatedAt(), way == current,
-                    removal(user, ways, way, current, with), boardOpen.test(way.getId()),
+                    removal, removal == Removal.WAIT ? removableAt(ways, way) : null, boardOpen.test(way.getId()),
                     !Objects.equals(emailAfter, user.getEmail()), emailAfter,
                     sameEmail(ways, way).map(UserIdentity::getProvider).orElse(null),
                     endsSignUpMessages(user, ways, way));
@@ -136,19 +159,23 @@ public class SignInWays {
         if (with == null || current == null) {
             return Removal.ALLOWED; // an admin, asking for a user: currentOf refuses a user without a way of theirs
         }
-        boolean allowed = way == current ? mayRemoveCurrent(ways, way, with.justNow())
-                : Users.OLDEST_FIRST.compare(way, current) > 0;
-        return allowed ? Removal.ALLOWED : Removal.SIGN_IN_AGAIN;
+        if (Users.OLDEST_FIRST.compare(way, current) > 0) {
+            return Removal.ALLOWED;
+        }
+        if (removableAt(ways, way).isAfter(clock.instant())) {
+            return Removal.WAIT;
+        }
+        return way == current && with.justNow() != null ? Removal.ALLOWED : Removal.SIGN_IN_AGAIN;
     }
 
     /**
-     * Whether the way the browser is signed in with may go: just after signing in with it, and only when another was
-     * there by then. One added since came from a browser signed in already, perhaps not by its owner, who would be
-     * locked out by it.
+     * From when the way may go, by signing in with it: always when an older one stays, else once the oldest of the
+     * others has been there for {@link #WAIT}. One added lately came from a browser signed in already, perhaps not by
+     * the account's owner, who would be locked out by it.
      */
-    private static boolean mayRemoveCurrent(List<UserIdentity> ways, UserIdentity current, @Nullable Instant justNow) {
-        return justNow != null
-                && without(ways, current).stream().anyMatch(other -> other.getCreatedAt().isBefore(justNow));
+    private static Instant removableAt(List<UserIdentity> ways, UserIdentity way) {
+        UserIdentity oldest = without(ways, way).getFirst();
+        return Users.OLDEST_FIRST.compare(oldest, way) < 0 ? Instant.EPOCH : oldest.getCreatedAt().plus(WAIT);
     }
 
     private List<UserIdentity> waysOf(AppUser user) {
