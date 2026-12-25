@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.MakeStairsCommand;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.StairsCommands;
@@ -203,6 +204,13 @@ class VttImportTests {
         importMap(vtt(10, 6, 140, TestImages.unmeasured(), ""), ALL);
 
         assertThat(map().imageScale()).isEqualTo(0.5);
+    }
+
+    @Test
+    void ofAJpegOnlyItsFirstPictureIsStored() {
+        importMap(vtt(10, 6, 140, TestImages.jpegWithASecond(), ""), ALL);
+
+        assertThat(images.list(sessionId)).extracting(ImageDto::size).containsExactly((long) TestImages.jpeg().length);
     }
 
     @Test

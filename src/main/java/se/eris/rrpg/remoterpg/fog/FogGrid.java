@@ -206,9 +206,12 @@ public final class FogGrid {
          * one: mostly far shorter than the bits, for the area a lamp lights is a run or two a row. Each length is
          * written as how much longer the run is than the one two before it (0 before the first two), since a row is
          * much as the one above it: 0, -1, 1, -2, ... as 0, 1, 2, 3, ..., in groups of seven bits, the lowest first,
-         * each in a byte whose highest bit says that more follow. All of it in Base64.
+         * each in a byte whose highest bit says that more follow. All of it in Base64. Null when that is longer than
+         * {@link #toBase64}, as of cells set here and there: it is given up as soon as it is.
          */
-        public String toRuns() {
+        public @Nullable String toRuns() {
+            // Base64 writes three bytes at a time, so runs as long as the bits, made up to threes, are no longer.
+            int most = Math.ceilDiv(Math.ceilDiv(bits.length(), 8), 3) * 3;
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             int before = 0;
             int last = 0;
@@ -222,6 +225,9 @@ public final class FogGrid {
                     bytes.write(written & 0x7f | 0x80);
                 }
                 bytes.write(written);
+                if (bytes.size() > most) {
+                    return null;
+                }
                 before = last;
                 last = length;
                 at = end;

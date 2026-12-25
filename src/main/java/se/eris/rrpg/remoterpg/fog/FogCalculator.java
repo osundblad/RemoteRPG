@@ -326,9 +326,20 @@ public final class FogCalculator {
     public static boolean nothingBetween(List<WallDto> walls, List<MapObjectDto> objects, double fromX, double fromY,
                                          double toX, double toY, Memo memo) {
         Scene scene = memo.scene(walls, objects);
-        Predicate<Segment> between = side -> side.standsBetween(fromX, fromY, toX, toY);
-        return blockers(scene, fromX, fromY).segments().stream().noneMatch(between)
-                && scene.darkSides().stream().noneMatch(between);
+        List<Segment> sides = scene.all().segments();
+        for (int i = 0; i < sides.size(); i++) {
+            // Whether the first spot is in the object is asked last, of the few whose sides are in the way.
+            if (sides.get(i).standsBetween(fromX, fromY, toX, toY)
+                    && (i < scene.blocking().size() || !Polygon.contains(objectAt(scene, i), fromX, fromY))) {
+                return false;
+            }
+        }
+        return scene.darkSides().stream().noneMatch(side -> side.standsBetween(fromX, fromY, toX, toY));
+    }
+
+    /** The outline of the object that a side among all that blocks the view is of. */
+    private static double[] objectAt(Scene scene, int side) {
+        return scene.outlines().get(scene.all().objects().get(side - scene.blocking().size()));
     }
 
     /**

@@ -67,6 +67,19 @@ class LightViewTests {
     }
 
     @Test
+    void onlyALightThatWallsDoNotStopIsAskedWhetherItStandsOpen() {
+        assertThat(lights.shone(cave).open()).as("walls stop it").containsExactly(false);
+
+        play.inTransaction(() -> {
+            MapObject free = objects.findById(lamp.getId()).orElseThrow();
+            free.setLight(new Light(4, "#ffeeaa", 0.5, false, true));
+            objects.save(free);
+        });
+
+        assertThat(lights.shone(cave).open()).as("walls do not").containsExactly(true);
+    }
+
+    @Test
     void nothingShinesOnAMapThatIsNotDark() {
         assertThat(lights.shone(field).lit()).isEmpty();
         assertThat(lights.glows(field, FogContext.disabled())).isEmpty();
