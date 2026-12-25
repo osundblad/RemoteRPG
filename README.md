@@ -393,6 +393,10 @@ it, with STARTTLS on any other. The mail service says which DNS records (SPF, DK
 needs, without which the emails may land among the spam. An email that could not be sent is tried again for a day, and
 is a warning in the app's log.
 
+At most 200 emails are sent within a day, and at most 10 of them to one address; those past that wait and are tried
+again for a day, with a warning in the log when the 200 are reached. Set `RRPG_MAIL_MOST_A_DAY` below what the mail
+service allows in a day, so that it does not refuse them. A restart starts the count anew.
+
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 
 Telegram's and Discord's own sign-in pages show the bot's and the application's picture: give both the logo,
@@ -614,6 +618,7 @@ Environment variables used by the app:
 | `RRPG_MAIL_HOST`, `RRPG_MAIL_PORT`         | (empty), `587`                               | The mail server that emails about a user's ways to sign in are sent through; empty: none are sent |
 | `RRPG_MAIL_USER`, `RRPG_MAIL_PASSWORD`     | (empty)                                      | The user and password at the mail server               |
 | `RRPG_MAIL_FROM`                           | (empty)                                      | The address the emails are from, such as `RemoteRPG <noreply@example.com>`; empty: none are sent |
+| `RRPG_MAIL_MOST_A_DAY`                     | `200`                                        | The most emails sent within a day, to everybody together; those past it wait. `0` sends none |
 | `RRPG_PUBLIC_URL`                          | (empty; Compose: `https://<DOMAIN>`)         | The server's address, for links in its Telegram messages and emails and in the campaigns' Discord posts |
 | `RRPG_DISCORD_ENABLED`                     | `true`                                       | Whether GMs may connect a Discord channel to a campaign (the server posts to Discord's webhooks); `false` hides it |
 | `BACKUP_GOOGLE_DRIVE_DIR`                  | (empty: no Google Drive)                     | Folder Google Drive syncs, for backups (see Backups)   |

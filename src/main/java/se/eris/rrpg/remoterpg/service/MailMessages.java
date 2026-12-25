@@ -9,6 +9,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Properties;
@@ -33,8 +35,9 @@ import java.util.function.BooleanSupplier;
  * connection. Without a mail server and an address to send from nothing is sent.
  * <p>
  * As a Telegram message ({@link TelegramMessages}), an email is sent on a virtual thread of its own, a few at once at
- * most; a failure is logged, never thrown, and the email sent once more later. Spring's own mail settings
- * ({@code spring.mail}) are not used: with them the server would count as unwell while its mail server does not answer.
+ * most, and so many in a day ({@link MailLimit}); a failure is logged, never thrown, and the email sent once more
+ * later. Spring's own mail settings ({@code spring.mail}) are not used: with them the server would count as unwell
+ * while its mail server does not answer.
  */
 @Slf4j
 @Component
@@ -53,19 +56,23 @@ public class MailMessages {
     private final Semaphore turns = new Semaphore(AT_ONCE, true);
     private final List<Duration> waits;
     private final Duration deadline;
+    private final MailLimit limit;
     private final JavaMailSenderImpl sender;
     private final @Nullable InternetAddress from;
 
     @Autowired
     public MailMessages(@Value("${rrpg.mail.host:}") String host, @Value("${rrpg.mail.port:587}") int port,
                         @Value("${rrpg.mail.user:}") String user, @Value("${rrpg.mail.password:}") String password,
-                        @Value("${rrpg.mail.from:}") String from) {
-        this(host, port, user, password, from, true, Attempts.WAITS, DEADLINE);
+                        @Value("${rrpg.mail.from:}") String from,
+                        @Value("${rrpg.mail.most-a-day:200}") int mostADay) {
+        this(host, port, user, password, from, true, Attempts.WAITS, DEADLINE,
+                new MailLimit(mostADay, Clock.systemUTC()));
     }
 
     /** {@code encrypted} is false only for the tests, whose stand-in for a mail server speaks plainly. */
     MailMessages(String host, int port, String user, String password, String from, boolean encrypted,
-                 List<Duration> waits, Duration deadline) {
+                 List<Duration> waits, Duration deadline, MailLimit limit) {
+        this.limit = limit;
         this.waits = waits;
         this.deadline = deadline;
         this.from = host.isBlank() ? null : address(from.strip());
@@ -125,7 +132,10 @@ public class MailMessages {
                 .start(command));
     }
 
-    /** Returns whether there is no more to do: the mail server took the email, or it cannot be written. */
+    /**
+     * Returns whether there is no more to do: the mail server took the email, or it cannot be written. One past the
+     * day's limit is tried again later, as one the server does not take.
+     */
     private boolean mail(String to, String subject, String text) {
         try {
             MimeMessage message = sender.createMimeMessage();
@@ -138,11 +148,10 @@ public class MailMessages {
             message.setHeader("Auto-Submitted", "auto-generated");
             turns.acquireUninterruptibly();
             try {
-                sendInTime(message);
+                return sendWithinLimit(to, message);
             } finally {
                 turns.release();
             }
-            return true;
         } catch (MessagingException | RuntimeException e) {
             // Neither the address nor the exception's message, which may hold it
             log.warn("Could not send an email: {}", e.getClass().getSimpleName());
@@ -160,6 +169,30 @@ public class MailMessages {
             throw new AddressException("Not one address");
         }
         return address;
+    }
+
+    /** Sends it, unless too many were sent today; returns whether it was sent. */
+    private boolean sendWithinLimit(String to, MimeMessage message) {
+        MailLimit.Counted counted = limit.take(to);
+        if (counted == null) {
+            return false;
+        }
+        try {
+            sendInTime(message);
+            return true;
+        } catch (MailException e) {
+            if (neverConnected(e)) {
+                limit.giveBack(counted);
+            }
+            throw e;
+        }
+    }
+
+    /** Whether the mail server did not even let us in: any other failure may have come after it took the email. */
+    private static boolean neverConnected(MailException e) {
+        return e instanceof MailAuthenticationException
+                || e instanceof MailSendException failed && failed.getCause() instanceof MessagingException
+                && !failed.getFailedMessages().isEmpty();
     }
 
     /** Sends it on a thread of its own, whose interruption closes the connection when it takes too long. */

@@ -15,11 +15,13 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,6 +36,8 @@ class MailMessagesTests {
     private volatile boolean refusing;
     private volatile boolean dripping;
     private volatile boolean silentAtTheEnd;
+    private volatile boolean hangingUp;
+    private final AtomicInteger connections = new AtomicInteger();
     /** Counted down each time a client has closed its connection to the dripping server. */
     private final CountDownLatch hungUp = new CountDownLatch(2);
 
@@ -43,6 +47,10 @@ class MailMessagesTests {
         Thread.ofVirtual().start(() -> {
             while (!server.isClosed()) {
                 try (Socket socket = server.accept()) {
+                    connections.incrementAndGet();
+                    if (hangingUp) {
+                        continue;
+                    }
                     if (dripping) {
                         drip(socket);
                     } else {
@@ -97,15 +105,21 @@ class MailMessagesTests {
     }
 
     private MailMessages messages(boolean encrypted) {
+        return messages(encrypted, 100);
+    }
+
+    private MailMessages messages(boolean encrypted, int mostADay) {
         return new MailMessages("localhost", server.getLocalPort(), "", "", FROM, encrypted,
-                List.of(Duration.ofMillis(1)), Duration.ofSeconds(2));
+                List.of(Duration.ofMillis(1)), Duration.ofSeconds(2),
+                new MailLimit(mostADay, Clock.systemUTC()));
     }
 
     @Test
     void sendsTheTextToTheAddress() throws Exception {
         MailMessages messages = messages(false);
 
-        messages.send("ada@example.com", "A change", "Discord can now sign in.\nNot you?", () -> true).get(20, TimeUnit.SECONDS);
+        messages.send("ada@example.com", "A change", "Discord can now sign in.\nNot you?", () -> true)
+                .get(20, TimeUnit.SECONDS);
 
         assertThat(messages.enabled()).isTrue();
         assertThat(lines).contains("MAIL FROM:<noreply@example.com>", "RCPT TO:<ada@example.com>",
@@ -154,6 +168,31 @@ class MailMessagesTests {
         assertThat(lines.stream().filter("DATA"::equals)).hasSize(1);
     }
 
+    /** One past the day's limit is as one the server does not take: it waits for the next attempt. */
+    @Test
+    void onlySoManyAreSentInADay() throws Exception {
+        MailMessages messages = messages(false, 2);
+
+        for (String to : List.of("ada@example.com", "bob@example.com", "cecilia@example.com")) {
+            messages.send(to, "A change", "Text", () -> true).get(20, TimeUnit.SECONDS);
+        }
+
+        assertThat(lines.stream().filter(line -> line.startsWith("RCPT")))
+                .containsExactly("RCPT TO:<ada@example.com>", "RCPT TO:<bob@example.com>");
+    }
+
+    /** One the server refused may have counted there; one that never got to it has not. */
+    @ParameterizedTest
+    @CsvSource({"true, 1", "false, 2"})
+    void aRefusedOneCounts_butNotOneThatNeverReachedTheServer(boolean reached, int attempts) throws Exception {
+        refusing = reached;
+        hangingUp = !reached;
+
+        messages(false, 1).send("ada@example.com", "A change", "Text", () -> true).get(20, TimeUnit.SECONDS);
+
+        assertThat(connections).hasValue(attempts);
+    }
+
     @Test
     void oneNoLongerWantedIsNotSent() throws Exception {
         messages(false).send("ada@example.com", "A change", "Text", () -> false).get(20, TimeUnit.SECONDS);
@@ -173,7 +212,7 @@ class MailMessagesTests {
     @ParameterizedTest
     @CsvSource({"'', RemoteRPG <noreply@example.com>", "localhost, ''", "localhost, RemoteRPG <no address"})
     void sendsNothingWithoutAServerAndAnAddressToSendFrom(String host, String from) throws Exception {
-        MailMessages messages = new MailMessages(host, server.getLocalPort(), "", "", from);
+        MailMessages messages = new MailMessages(host, server.getLocalPort(), "", "", from, 200);
 
         messages.send("ada@example.com", "A change", "Text", () -> true).get(20, TimeUnit.SECONDS);
 

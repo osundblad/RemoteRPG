@@ -130,6 +130,8 @@ rrpg:
     user: ${RRPG_MAIL_USER:}
     password: ${RRPG_MAIL_PASSWORD:}
     from: ${RRPG_MAIL_FROM:}
+    # The most emails sent within a day, to everybody together; those past it wait
+    most-a-day: ${RRPG_MAIL_MOST_A_DAY:200}
   auth:
     # Off by default: anyone can run a game (development and tests need no sign-in set up).
     # The prod profile turns this on and wires the sign-ins (see application-prod.yaml).
