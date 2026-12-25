@@ -62,6 +62,19 @@ final class Polygon {
         return (xj - xi) * (y - yi) / (yj - yi) + xi;
     }
 
+    /** How far apart its two corners farthest from each other are: no line runs further within it. */
+    static double width(double[] polygon) {
+        double widest = 0;
+        for (int i = 0; i < polygon.length; i += 2) {
+            for (int j = i + 2; j < polygon.length; j += 2) {
+                double dx = polygon[i] - polygon[j];
+                double dy = polygon[i + 1] - polygon[j + 1];
+                widest = Math.max(widest, dx * dx + dy * dy);
+            }
+        }
+        return Math.sqrt(widest);
+    }
+
     /** Every side, in the order of the corners they start at (see {@link #edge}). */
     static List<Segment> edges(double[] polygon) {
         int corners = polygon.length / 2;
