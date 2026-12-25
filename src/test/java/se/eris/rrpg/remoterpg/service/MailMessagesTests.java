@@ -47,6 +47,8 @@ class MailMessagesTests {
     private volatile boolean dripping;
     private volatile boolean silentAtTheEnd;
     private volatile boolean hangingUp;
+    /** Whether it takes no connection after the first. */
+    private volatile boolean goneAfterTheFirst;
     private final AtomicInteger connections = new AtomicInteger();
     /** Counted down each time a client has closed its connection to the dripping server. */
     private final CountDownLatch hungUp = new CountDownLatch(2);
@@ -57,8 +59,7 @@ class MailMessagesTests {
         Thread.ofVirtual().start(() -> {
             while (!server.isClosed()) {
                 try (Socket socket = server.accept()) {
-                    connections.incrementAndGet();
-                    if (hangingUp) {
+                    if (connections.incrementAndGet() > 1 && goneAfterTheFirst || hangingUp) {
                         continue;
                     }
                     if (dripping) {
@@ -116,7 +117,7 @@ class MailMessagesTests {
 
     /** Somebody approved, here for long. */
     private static MailMessages.About about() {
-        return new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH);
+        return new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true);
     }
 
     private MailMessages messages(boolean encrypted) {
@@ -209,6 +210,20 @@ class MailMessagesTests {
         }
 
         assertThat(connections).as("two attempts for each that there is room for").hasValue(attempts);
+    }
+
+    /** The first attempt may have counted there, so one that cannot connect after it frees no place. */
+    @Test
+    void aRefusedOneStillCountsWhenTheServerIsGoneAtTheNextAttempt() throws Exception {
+        refusing = true;
+        goneAfterTheFirst = true;
+        MailMessages messages = messages(false, 1);
+
+        for (String to : List.of("ada@example.com", "bob@example.com")) {
+            messages.send(to, "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
+        }
+
+        assertThat(connections).as("two attempts for the first, no room for the second").hasValue(2);
     }
 
     /** The mail library fails alike when the connection cannot be made and when the goodbye after a refusal fails. */

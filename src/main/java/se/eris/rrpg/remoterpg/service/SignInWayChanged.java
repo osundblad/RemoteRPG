@@ -1,10 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
-import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
-import se.eris.rrpg.remoterpg.domain.UserStatus;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -58,25 +56,21 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
     static final int MOST_CONTACTS = 5;
 
     /** One was added; {@code before} are those the user had, the oldest first. */
-    static @NonNull SignInWayChanged added(UserIdentity way, List<UserIdentity> before, AppUser user) {
+    static @NonNull SignInWayChanged added(UserIdentity way, List<UserIdentity> before,
+                                           MailMessages.About about) {
         List<Contact> told = contacts(before);
         return new SignInWayChanged(way.getUserId(), Kind.ADDED, way.getProvider(), hasSame(way, before),
-                providers(Stream.concat(before.stream(), Stream.of(way))), false, about(user), told,
+                providers(Stream.concat(before.stream(), Stream.of(way))), false, about, told,
                 own(way, told));
     }
 
     /** One was removed; {@code left} are the others, the oldest first. */
     static @NonNull SignInWayChanged removed(UserIdentity way, List<UserIdentity> left, boolean byAdmin,
-                                             boolean addedByItsEmail, AppUser user) {
+                                             boolean addedByItsEmail, MailMessages.About about) {
         List<Contact> told = contacts(left);
         return new SignInWayChanged(way.getUserId(), byAdmin ? Kind.REMOVED_BY_ADMIN : Kind.REMOVED,
-                way.getProvider(), hasSame(way, left), providers(left.stream()), addedByItsEmail, about(user),
+                way.getProvider(), hasSame(way, left), providers(left.stream()), addedByItsEmail, about,
                 told, own(way, told));
-    }
-
-    /** Approved as stored: a superadmin is as they sign in. */
-    private static MailMessages.About about(AppUser user) {
-        return new MailMessages.About(user.getId(), user.getStatus() == UserStatus.APPROVED, user.getCreatedAt());
     }
 
     private static List<Contact> own(UserIdentity way, List<Contact> told) {

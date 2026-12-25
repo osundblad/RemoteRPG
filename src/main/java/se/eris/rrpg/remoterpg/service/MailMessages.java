@@ -47,9 +47,9 @@ public class MailMessages {
 
     /**
      * The user an email is about, which decides how many are sent within a day ({@link MailLimit}): whether an admin
-     * has approved them, and when they signed up.
+     * has approved them, when they signed up, and whether it tells of a way to sign in that was added to them.
      */
-    public record About(UUID userId, boolean approved, Instant since) {
+    public record About(UUID userId, boolean approved, Instant since, boolean added) {
     }
 
     /** How long connecting to the mail server, and each of its answers, may take. */
@@ -194,6 +194,8 @@ public class MailMessages {
         } catch (MailException e) {
             if (neverConnected(e)) {
                 limit.giveBack(email);
+            } else {
+                limit.reached(email);
             }
             throw e;
         }

@@ -158,6 +158,9 @@ public class SignInNotices {
         batch.changes().stream().flatMap(change -> Stream.concat(change.told().stream(), change.own().stream()))
                 .filter(contact -> contacts.stream().noneMatch(contact::same))
                 .forEach(contacts::add);
+        // One that tells of several changes tells of a way that was added when any of them does
+        MailMessages.About about = batch.changes().stream().map(SignInWayChanged::about)
+                .filter(MailMessages.About::added).findFirst().orElseGet(() -> batch.changes().getLast().about());
         for (Contact contact : contacts) {
             String told = text(contact, batch.changes());
             if (told == null) {
@@ -167,7 +170,7 @@ public class SignInNotices {
             if (contact.telegram()) {
                 telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text, batch.changes().getLast().about(), wanted);
+                mail.send(contact.address(), SUBJECT, text, about, wanted);
             }
         }
     }
