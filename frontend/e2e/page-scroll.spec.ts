@@ -1,4 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+/** The page is scrolled to there, and stays there. */
+async function expectScrolledTo(page: Page, to: number): Promise<void> {
+  const y = () => page.evaluate(() => window.scrollY);
+  await expect.poll(y).toBe(to);
+  await page.waitForTimeout(300);
+  expect(await y()).toBe(to);
+}
 
 test('a page opens at its top, and Back returns to where the one before was left', async ({
   page,
@@ -16,13 +24,12 @@ test('a page opens at its top, and Back returns to where the one before was left
 
   await page.goBack();
   await expect(link).toBeInViewport();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(left);
+  await expectScrolledTo(page, left);
 });
 
 test('Back and Forward each find the page where it was left, and so does a reload', async ({
   page,
 }) => {
-  const y = () => page.evaluate(() => window.scrollY);
   const scrollTo = (to: number) => page.evaluate((top) => window.scrollTo(0, top), to);
   const heading = (name: string) => page.getByRole('heading', { name, exact: true, level: 1 });
   await page.goto('/#/help');
@@ -30,21 +37,21 @@ test('Back and Forward each find the page where it was left, and so does a reloa
   await scrollTo(3000);
   await page.evaluate(() => (location.hash = '#/terms'));
   await expect(page.locator('app-terms-page h1')).toBeVisible();
-  expect(await y()).toBe(0);
+  await expectScrolledTo(page, 0);
 
   await page.goBack();
-  await expect.poll(y).toBe(3000);
+  await expectScrolledTo(page, 3000);
   await page.goForward();
   await expect(page.locator('app-terms-page h1')).toBeInViewport();
-  await expect.poll(y).toBe(0);
+  await expectScrolledTo(page, 0);
   await scrollTo(200);
   await page.goBack();
-  await expect.poll(y).toBe(3000);
+  await expectScrolledTo(page, 3000);
   await page.goForward();
-  await expect.poll(y).toBe(200);
+  await expectScrolledTo(page, 200);
 
   await page.reload();
-  await expect.poll(y).toBe(200);
+  await expectScrolledTo(page, 200);
 });
 
 test('a reload finds the place again on a page that is slow to be drawn', async ({ page }) => {
@@ -57,7 +64,37 @@ test('a reload finds the place again on a page that is slow to be drawn', async 
     await route.continue();
   });
   await page.reload();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
+  await expectScrolledTo(page, 200);
+
+  // Impatient: once more before the app is there
+  await page.reload({ waitUntil: 'commit' });
+  await page.reload();
+  await expectScrolledTo(page, 200);
+});
+
+test('a reload finds the place again among pictures that come late', async ({ page }) => {
+  const inWindow = () =>
+    page.evaluate(() => {
+      const texts = [...document.querySelectorAll('h2, h3, p')];
+      return texts.find((text) => text.getBoundingClientRect().top >= 100)?.textContent;
+    });
+  await page.goto('/#/help');
+  await expect(page.getByRole('heading', { name: 'RemoteRPG help' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => window.scrollTo(0, 3000));
+  await expectScrolledTo(page, 3000);
+  await page.waitForLoadState('networkidle');
+  const text = await inWindow();
+
+  await page.route(/\.(webp|png|jpe?g|svg)$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+
+  await expectScrolledTo(page, 3000);
+  expect(await inWindow()).toBe(text);
 });
 
 test('a link to a section of the help opens it there', async ({ page }) => {

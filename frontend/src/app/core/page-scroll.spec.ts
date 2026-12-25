@@ -114,6 +114,30 @@ describe('PageScroll', () => {
       expect(at).toBe(900);
     });
 
+    it('finds it after two reloads in a row, the second before a page is shown', () => {
+      sessionStorage.setItem('rrpg.pageScroll', HELP);
+      window.dispatchEvent(new Event('pagehide'));
+
+      load('reload', null, '/help');
+
+      expect(at).toBe(900);
+    });
+
+    it('notes where it is on its way back to when it is reloaded before it is there', () => {
+      longest = 100;
+      load('reload', HELP, '/help');
+      expect(at).toBe(100);
+
+      window.dispatchEvent(new Event('pagehide'));
+
+      expect(sessionStorage.getItem('rrpg.pageScroll')).toBe(HELP);
+    });
+
+    it.each(['reload', 'navigate'])('uses what was noted only once, on %s', (type) => {
+      load(type, HELP, '/help');
+      expect(sessionStorage.length).toBe(0);
+    });
+
     it.each([
       ['an address opened anew', 'navigate', HELP, '/help'],
       ['another page, as a new version opens', 'reload', HELP, '/terms'],
@@ -199,24 +223,73 @@ describe('PageScroll', () => {
     expect(at).toBe(400);
   });
 
-  it('stays there while pictures load, which move what is under them', () => {
-    const picture = document.createElement('img');
-    let complete = false;
-    Object.defineProperty(picture, 'complete', { get: () => complete });
-    document.body.append(picture);
+  it('gets there also when the page changes its own address meanwhile', () => {
     const home = homeThenAbout();
+    longest = 100;
     open('/', home);
 
-    at = 1400; // the browser follows what it moved
+    open('/?open=x');
+    longest = 2000;
     vi.advanceTimersByTime(100);
-    expect(at).toBe(900);
 
-    complete = true;
-    vi.advanceTimersByTime(100);
-    at = 400;
-    vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
-    expect(at).toBe(400);
-    picture.remove();
+    expect(at).toBe(900);
+  });
+
+  it('remembers where a page was on its way back to when it is left before it is there', () => {
+    const home = homeThenAbout();
+    const about = id;
+    longest = 100;
+    const homeAgain = open('/', home);
+    open('/about', about);
+    longest = 2000;
+
+    open('/', homeAgain);
+
+    expect(at).toBe(900);
+  });
+
+  describe('while pictures load, which move what is under them', () => {
+    const stays = () => document.documentElement.classList.contains('scroll-stays');
+
+    it('has the browser not follow what they move, until the reader does something', () => {
+      open('/', homeThenAbout());
+      vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
+      expect(stays()).toBe(true);
+
+      document.dispatchEvent(new Event('wheel'));
+      expect(stays()).toBe(false);
+    });
+
+    it('keeps nobody from scrolling, whatever they scroll with', () => {
+      const home = homeThenAbout();
+      const about = id;
+      const homeAgain = open('/', home);
+      at = 400; // by the scrollbar, a screen reader or a search in the page
+      vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
+      expect(at).toBe(400);
+
+      open('/about', about);
+      open('/', homeAgain);
+      expect(at).toBe(400);
+    });
+
+    it('ends with another page, a page that stays shorter, and the app', () => {
+      open('/', homeThenAbout());
+      open('/help');
+      expect(stays()).toBe(false);
+
+      const home = homeThenAbout();
+      longest = 100;
+      open('/', home);
+      expect(stays()).toBe(true);
+      vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
+      expect(stays()).toBe(false);
+
+      longest = 2000;
+      open('/', homeThenAbout());
+      TestBed.resetTestingModule();
+      expect(stays()).toBe(false);
+    });
   });
 
   it('gives up on a page that stays shorter', () => {
