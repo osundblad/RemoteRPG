@@ -25,16 +25,26 @@ import static org.assertj.core.api.Assertions.assertThat;
  * deploy.sh and connected.sh, run as on the server but with a stand-in for docker that records what it is asked and
  * answers the app's management endpoint as each test says: a deploy waits while somebody has a board open (asked
  * before the build and again before the restart), goes on with --force or when the server cannot be asked, and
- * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there. deploy-production.sh, run as on
+ * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there. recreate-changed.sh, run by
+ * deploy.sh and deploy-stage.sh, starts again what still runs an old Caddyfile or backup script. deploy-production.sh, run as on
  * the owner's machine with a stand-in for ssh, tags what the server deployed from what it knows itself.
  * stage-refresh.sh fetches production's newest backup without forwarding the SSH agent, which may hold the owner's
  * signing key.
  */
 class DeployScriptTests {
 
-    /** The stand-in for docker: records its arguments, answers the app's endpoint in turn, and Caddy's Caddyfile. */
+    /**
+     * The stand-in for docker: records its arguments, answers the app's endpoint in turn, and the
+     * files Caddy and the backup service see: the checkout's, or an old one the test put in old-SERVICE ("FAIL": it
+     * cannot be read).
+     */
     private static final String FAKE_DOCKER = """
             #!/bin/sh
+            sees() {
+              if [ ! -f "$FAKE_DIR/old-$1" ]; then cat "$2"; return; fi
+              if [ "$(cat "$FAKE_DIR/old-$1")" = FAIL ]; then echo "said by $1" >&2; exit 1; fi
+              cat "$FAKE_DIR/old-$1"
+            }
             printf '%s\\n' "$*" >> "$FAKE_DIR/docker.log"
             case "$*" in
               *"exec -T app"*)
@@ -45,7 +55,8 @@ class DeployScriptTests {
                 [ -f "$answer" ] || answer="$FAKE_DIR/answer"
                 if [ "$(cat "$answer")" = FAIL ]; then exit 1; fi
                 cat "$answer" ;;
-              *"exec -T caddy cat /etc/caddy/Caddyfile"*) cat Caddyfile ;;
+              *"exec -T caddy cat /etc/caddy/Caddyfile"*) sees caddy Caddyfile ;;
+              *"exec -T backup cat /backup.sh"*) sees backup backup/backup.sh ;;
             esac
             exit 0
             """;
@@ -79,8 +90,9 @@ class DeployScriptTests {
         // An empty git configuration, so that the tests run the same whatever the computer's own says
         Files.writeString(dir.resolve("gitconfig"), "");
         work = Files.createDirectories(dir.resolve("work"));
+        Files.createDirectories(work.resolve("backup"));
         for (String file : List.of("deploy.sh", "deploy-production.sh", "deploy-stage.sh", "connected.sh",
-                "Caddyfile")) {
+                "recreate-changed.sh", "Caddyfile", "backup/backup.sh")) {
             Files.copy(Path.of(file), work.resolve(file), StandardCopyOption.COPY_ATTRIBUTES);
         }
     }
@@ -248,6 +260,101 @@ class DeployScriptTests {
             assertThat(run.exit()).as(run.err()).isZero();
             assertThat(run.out()).contains("Could not ask the server who is connected");
             assertThat(builtAndStarted()).containsExactly("build", "up -d");
+        }
+    }
+
+    /**
+     * Caddy and the backup service each see one file of the checkout, mounted by itself: the running container keeps the
+     * old one when git replaces it, so a deploy starts exactly those again whose copy is not the checkout's.
+     */
+    @Nested
+    class RecreateChanged {
+
+        @BeforeEach
+        void mainAsPushed() throws Exception {
+            answerAlways(connected(0, 0, 0));
+            Files.writeString(dir.resolve("test.env"), "COMPOSE_PROJECT_NAME=test-stage\n"
+                    + "RRPG_DISCORD_ENABLED=false\nDOMAIN=stage.example.com\n");
+            run("git", "init", "-q", "--bare", "-b", "main", dir.resolve("origin.git").toString());
+            git("init", "-q", "-b", "main");
+            git("add", ".");
+            git("commit", "-q", "-m", "What runs");
+            git("remote", "add", "origin", dir.resolve("origin.git").toString());
+            git("push", "-q", "origin", "main");
+        }
+
+        /** The services started again by themselves, in order. */
+        private List<String> startedAgain() throws IOException {
+            String asked = "compose --env-file ../test.env up -d --no-deps --force-recreate ";
+            return docker().stream().filter(line -> line.startsWith(asked))
+                    .map(line -> line.substring(asked.length())).toList();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"./deploy.sh", "./deploy-stage.sh"})
+        void startsNothingAgainWhenBothSeeTheCheckoutsFiles(String script) throws Exception {
+            Run run = run(script, "../test.env");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(docker()).anyMatch(line -> line.endsWith("exec -T caddy cat /etc/caddy/Caddyfile"))
+                    .anyMatch(line -> line.endsWith("exec -T backup cat /backup.sh"));
+            assertThat(startedAgain()).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}, {1}: {2}")
+        @CsvSource({
+                "./deploy.sh, caddy, an old one", "./deploy.sh, backup, an old one", "./deploy.sh, backup, FAIL",
+                "./deploy-stage.sh, caddy, an old one", "./deploy-stage.sh, backup, an old one"})
+        void startsAgainTheOneWhoseFileIsNotTheCheckouts(String script, String service, String sees) throws Exception {
+            Files.writeString(fake.resolve("old-" + service), sees);
+
+            Run run = run(script, "../test.env");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(startedAgain()).containsExactly(service);
+            assertThat(run.out() + run.err()).doesNotContain("said by");
+            // Only once the new version is up
+            assertThat(docker().stream().filter(line -> line.contains(" up -d")).toList())
+                    .hasSize(2).last().asString().endsWith(" up -d --no-deps --force-recreate " + service);
+        }
+
+        @Test
+        void startsBothAgainWhenBothAreOld() throws Exception {
+            Files.writeString(fake.resolve("old-caddy"), "an old one");
+            Files.writeString(fake.resolve("old-backup"), "an old one");
+
+            assertThat(run("./deploy.sh", "../test.env").exit()).isZero();
+
+            assertThat(startedAgain()).containsExactly("caddy", "backup");
+        }
+
+        /** Without one it would be production's: it is run by hand only for the stack that is named. */
+        @Test
+        void needsTheEnvFile() throws Exception {
+            Run run = run("./recreate-changed.sh");
+
+            assertThat(run.exit()).isNotZero();
+            assertThat(run.err()).contains("Usage: ./recreate-changed.sh ENV_FILE");
+            assertThat(docker()).isEmpty();
+        }
+
+        /** Every file docker-compose.yaml mounts by itself is looked at, where it is mounted. */
+        @Test
+        void looksAtEveryFileMountedByItself() throws IOException {
+            Map<String, Map<String, Map<String, Object>>> compose =
+                    new Yaml().load(Files.readString(Path.of("docker-compose.yaml")));
+            String script = Files.readString(Path.of("recreate-changed.sh"));
+            List<String> looks = new ArrayList<>();
+            compose.get("services").forEach((service, settings) -> {
+                if (settings.get("volumes") instanceof List<?> volumes) {
+                    volumes.stream().map(volume -> volume.toString().split(":"))
+                            .filter(parts -> parts[0].startsWith("./") && Files.isRegularFile(Path.of(parts[0])))
+                            .forEach(parts -> looks.add("\nrecreate_if_changed " + service + " "
+                                    + parts[0].substring(2) + " " + parts[1] + "\n"));
+                }
+            });
+
+            assertThat(looks).hasSize(2).allSatisfy(look -> assertThat(script).contains(look));
         }
     }
 
