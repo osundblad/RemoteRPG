@@ -422,7 +422,8 @@ class DeployScriptTests {
             Run run = run(script, "../test.env");
 
             assertThat(run.exit()).isEqualTo(1);
-            assertThat(run.err()).contains("Caddyfile:33: unrecognized ]0;xdirective\n", "nothing is deployed")
+            assertThat(run.err()).contains("Caddyfile:33: unrecognized ]0;xdirective\n", "nothing is deployed",
+                            "A refused Caddyfile must be corrected, and deployed again, before Caddy next starts")
                     .doesNotContain("\u001b", "\u0007");
             assertThat(run.out()).doesNotContain("Deployed ").doesNotContain("Stage (");
             assertThat(docker()).noneMatch(line -> line.endsWith(" build") || line.contains(" up -d"));
