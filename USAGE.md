@@ -1230,7 +1230,7 @@ stairs with walls of their own, when they got their tag in the object generator,
 with walls its tag in the generator rather than on the map (a copy of it loses the tag, and that spot with it). A wall
 of the room, a window or a closed door over that spot shuts the stairs, and so does a secret door the players have not
 found: none of the players' tokens gets to them or arrives there until you open it. Its line has to go through the very
-spot; one drawn a little beside it does not shut them. The stairs' own walls never do.
+spot; one drawn a little beside it does not shut them. The stairs' own walls do not.
 
 Players never move stairs, whatever else you let them do with the object, and where walls stop their tokens they cannot
 take stairs from the other side of a wall, nor go back by them past one put up since. They are never told the tags,

@@ -45,7 +45,7 @@ public final class StairsSpot {
      * that spot moves it ({@link #ROUNDED}).
      */
     private static final double OVER = 0.05;
-    /** How far the spot may be from where it was put, as a part of the stairs' size: it is kept to a ten thousandth. */
+    /** How far a spot kept with a tag may be from where it was put, as a part of the stairs' size. */
     private static final double ROUNDED = 0.00005;
     /** Tokens side by side touch without standing on each other; this much, in board pixels, is let pass. */
     private static final double SLACK = 1;
@@ -96,11 +96,12 @@ public final class StairsSpot {
      */
     public static boolean isShut(MapObject stairs, StairsWay way, Walls round) {
         BoardPoint walked = walked(stairs, way);
-        return isShut(stairs, open(stairs, way, walked, round.near(walked)), round);
+        return isShut(stairs, way, open(stairs, way, walked, round.near(walked)), round);
     }
 
-    private static boolean isShut(MapObject stairs, BoardPoint open, Walls round) {
-        double over = OVER + Math.hypot(stairs.getWidth(), stairs.getHeight()) * SQUARE * ROUNDED;
+    private static boolean isShut(MapObject stairs, StairsWay way, BoardPoint open, Walls round) {
+        double over = !keepsItsSpot(stairs, way) ? OVER
+                : OVER + Math.hypot(stairs.getWidth(), stairs.getHeight()) * SQUARE * ROUNDED;
         return round.stopping().stream().anyMatch(wall -> WallStop.distance(wall, open.x(), open.y()) <= over);
     }
 
@@ -116,7 +117,7 @@ public final class StairsSpot {
                                         @Nullable BoardPoint cameFrom) {
         BoardPoint walked = walked(stairs, way);
         BoardPoint open = open(stairs, way, walked, round.near(walked));
-        if (isShut(stairs, open, round)) {
+        if (isShut(stairs, way, open, round)) {
             return false;
         }
         List<Segment> walls = roundStairsAnd(at, stairs, round.stopping());

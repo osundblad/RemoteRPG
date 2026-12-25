@@ -286,6 +286,18 @@ class StairsSpotTests {
             assertThat(StairsSpot.isShut(wide, StairsWay.UP, ofTheRoom(List.of(across(frame, 1644))))).isFalse();
         }
 
+        /** Their middle is not kept rounded, so a wall beside it is beside it, however wide the stairs. */
+        @Test
+        void aWallBesideTheMiddleOfVeryWideStairsDoesNotShutThem() {
+            MapObject wide = stairs(1750, 1750, 50, 50);
+            wide.setStairs(new Stairs(new Stairs.Way("A"), null));
+
+            assertThat(StairsSpot.isShut(wide, StairsWay.UP,
+                    ofTheRoom(List.of(new Segment(1750.2, 1700, 1750.2, 1800))))).isFalse();
+            assertThat(StairsSpot.isShut(wide, StairsWay.UP,
+                    ofTheRoom(List.of(new Segment(1750, 1700, 1750, 1800))))).isTrue();
+        }
+
         /** A door across the wide stairs, at {@code x} before they are turned. */
         private static Segment across(ObjectFrame frame, double x) {
             double[] from = frame.toBoard((x - 1750) / 70, -1.5);
