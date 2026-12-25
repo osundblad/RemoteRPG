@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.repository.FightLogRepository;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -165,6 +167,29 @@ class FightLogTests {
 
         assertThat(small.lines(sessionId, mapId, true)).isEmpty();
         verify(kept, times(2)).going(sessionId, mapId); // again, as the first may be from before; then it is kept
+    }
+
+    /** However often others end it meanwhile, whoever asks has an answer after a few reads. */
+    @Test
+    void aFightThatKeepsChangingWhileItIsRead_isReadOnlyAFewTimes() {
+        FightLog small = limited(1_300); // three logs, not four
+        List<Thread> others = new ArrayList<>();
+        when(kept.going(sessionId, mapId)).thenAnswer(_ -> {
+            Thread other = Thread.ofVirtual().start(() -> {
+                small.end(sessionId, mapId, start);
+                for (int i = 0; i < 3; i++) {
+                    small.add(sessionId, UUID.randomUUID(), List.of(line(2)), false);
+                }
+            });
+            others.add(other);
+            other.join(Duration.ofMillis(300)); // the last waits for the read, as it is in the map's own step
+            return new FightLogRepository.GoingOn(Optional.empty(), true);
+        });
+
+        assertThat(small.lines(sessionId, mapId, true)).isEmpty();
+
+        verify(kept, times(4)).going(sessionId, mapId);
+        assertThat(others).allSatisfy(other -> assertThat(other.join(Duration.ofSeconds(5))).isTrue());
     }
 
     @Test

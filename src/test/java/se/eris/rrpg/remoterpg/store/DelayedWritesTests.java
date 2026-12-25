@@ -777,7 +777,7 @@ class DelayedWritesTests {
         doAnswer(leaves).when(writer).writeOrLeave(any(), any());
     }
 
-    /** Looked for by halves, each would take some steps and a line of the log, and keep the writer from the others. */
+    /** All are left out in one step, however many, and the others are written in it. */
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
     void manyWhoseIdsAnotherCampaignHasWaitAtOnce_andTheOthersAreWritten(int oneIn, CapturedOutput output) {

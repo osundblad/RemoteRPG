@@ -49,6 +49,8 @@ public class FightLog {
      * that whoever reads one from the database can tell that there was another meanwhile.
      */
     private final AtomicIntegerArray letGo = new AtomicIntegerArray(256);
+    /** How many times a map's fight is read while others may change it meanwhile (see {@link #going}). */
+    private static final int MOST_READS = 3;
     private final KeptSizes sizes;
     /** How many lines each campaign may still keep, and how many of what its players do. */
     private final Pace pace;
@@ -190,19 +192,25 @@ public class FightLog {
     /**
      * The fight going on on the map as in memory, read from the database the first time it is needed. One put there
      * meanwhile (a fight that starts or ends, or another who read it) is the one that counts; when that was let go of
-     * already, what was read may be from before it, and it is read again.
+     * already, what was read may be from before it, and it is read again: {@value #MOST_READS} times at most, and then
+     * in the map's own step, in which nobody changes it (nor some other maps, so not at once).
      */
     private Going going(UUID sessionId, UUID mapId) {
         Going there = byMap.get(mapId);
-        while (there == null) {
+        for (int i = 0; there == null && i < MOST_READS; i++) {
             int before = letGo.get(stripe(mapId));
-            FightLogRepository.GoingOn found = kept.going(sessionId, mapId);
-            Deque<CombatLogLine> lines = found.fight().map(fight -> new ArrayDeque<>(kept.latest(fight, MAX_LINES)))
-                    .orElseGet(ArrayDeque::new);
-            Going read = new Going(found.fight().orElse(null), lines, !found.sure());
+            Going read = read(sessionId, mapId);
             there = byMap.compute(mapId, (_, now) -> now != null ? now
                     : letGo.get(stripe(mapId)) == before ? read : null);
         }
-        return there;
+        return there != null ? there : byMap.computeIfAbsent(mapId, _ -> read(sessionId, mapId));
+    }
+
+    /** The fight going on on the map as the database has it. */
+    private Going read(UUID sessionId, UUID mapId) {
+        FightLogRepository.GoingOn found = kept.going(sessionId, mapId);
+        Deque<CombatLogLine> lines = found.fight().map(fight -> new ArrayDeque<>(kept.latest(fight, MAX_LINES)))
+                .orElseGet(ArrayDeque::new);
+        return new Going(found.fight().orElse(null), lines, !found.sure());
     }
 }
