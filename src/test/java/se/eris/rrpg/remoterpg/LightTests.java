@@ -32,6 +32,7 @@ import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
+import se.eris.rrpg.remoterpg.fog.PatchRuns;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -522,7 +523,7 @@ class LightTests {
         double height = glow.rows() * glow.cellSize();
         assertThat(glow).isEqualTo(new GlowDto(glow.left() + width / 2, glow.top() + height / 2,
                 100 * Math.max(width, height), "#ffcc88", 0.4, glow.left(), glow.top(), glow.cellSize(), glow.cols(),
-                glow.rows(), glow.cells()));
+                glow.rows(), glow.cells(), glow.runs()));
     }
 
     @Test
@@ -604,12 +605,91 @@ class LightTests {
         assertThat(map(player).glows()).singleElement().satisfies(glow -> fadesFrom(glow, 7.9, 6));
     }
 
-    /** The board is 200 squares across, so its fog cells are larger; the lamp is a square beyond what the PC sees. */
+    /** The cell of the PC at the wall, from 560 to 574 px, is known, though its middle is on the lamp's side. */
     @Test
-    void theGroundBesideALightIsAsNearOnALargeMap() {
+    void aLightThatWallsDoNotStopIsEvenBehindTheWallThatAPcStandsAt() {
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(566, 0, 566, 17 * 70, WallKind.WALL));
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc(565 / 70.0, 6.1, 5), 5, 5));
+        foggy();
+        dark(true);
+
+        lamp(590 / 70.0, 6.1, new Light(3, "#ffcc88", 0.8, false, true));
+
+        assertThat(at(map(player).fog(), map(player).fog().explored(), 567 / 70.0, 6.1)).isTrue();
+        assertThat(map(player).glows()).singleElement().satisfies(LightTests::isEven);
+    }
+
+    /** Pillars in every other cell leave the light in many short runs, which are longer to write than the cells. */
+    @Test
+    void theCellsAreSentAsTheyAreWhenTheirRunsAreLonger() {
+        dark(true);
+        for (int i = 0; i < 60; i++) {
+            double angle = 2 * Math.PI * i / 60;
+            double x = 840 + 60 * Math.cos(angle);
+            double y = 560 + 60 * Math.sin(angle);
+            walls.addWall(gm, sessionId, mapId, Dtos.addWall(x - 2 * Math.sin(angle), y + 2 * Math.cos(angle),
+                    x + 2 * Math.sin(angle), y - 2 * Math.cos(angle), WallKind.WALL));
+        }
+        lamp(12, 8, new Light(8, "#ffcc88", 0.8, true, true));
+        lamp(3, 14, TORCH);
+
+        assertThat(map(gm).glows()).hasSize(2).anySatisfy(glow -> {
+            assertThat(glow.runs()).as("in rays").isNull();
+            assertThat(lit(glow)).hasSizeGreaterThan(1_000);
+        }).anySatisfy(glow -> assertThat(glow.cells()).as("a plain torch").isNull());
+    }
+
+    /** Makes the board 200 squares across, so that its fog cells are larger. */
+    private void enlarge() {
         MapBoardDto small = map(gm);
         maps.resizeMap(gm, sessionId, mapId, new ResizeMapCommand(0, 0, 200 - small.worldWidth() / 70,
                 200 - small.worldHeight() / 70));
+    }
+
+    /**
+     * The cells are 47 pixels wide, and the wall runs right of the middle of those from 564 to 611, which the PC sees: a
+     * lamp behind it stands in one of them, 21 pixels from that middle.
+     */
+    @Test
+    void aLightThatWallsDoNotStopIsEvenBehindAWallThroughItsOwnCellOnALargeMap() {
+        enlarge();
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(600, 0, 600, 17 * 70, WallKind.WALL));
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc(5, 6, 5), 5, 5));
+        foggy();
+        dark(true);
+        FogDto known = map(player).fog();
+        assertThat(known.cellSize()).isEqualTo(47);
+        assertThat(at(known, known.explored(), 609 / 70.0, 6)).as("the lamp's cell, from the other side").isTrue();
+
+        UUID behind = lamp(609 / 70.0, 6, new Light(3, "#ffcc88", 0.8, false, true));
+        assertThat(map(player).glows()).singleElement().satisfies(LightTests::isEven);
+
+        objects.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(behind, null));
+        lamp(568 / 70.0, 6, new Light(3, "#ffcc88", 0.8, false, true));
+        assertThat(map(player).glows()).as("on this side, 20 pixels from the middle").singleElement()
+                .satisfies(glow -> fadesFrom(glow, 568 / 70.0, 6));
+    }
+
+    @Test
+    void theOrderOfTheLightsTellsNotWhichIsATorch() {
+        pc(5, 6, 12);
+        foggy();
+        dark(true);
+        lamp(8, 5, TORCH);
+        UUID torch = npc(3, 5);
+        light(torch, TORCH);
+        List<Double> places = map(player).glows().stream().map(GlowDto::x).toList();
+
+        lamp(3, 5, TORCH);
+        light(torch, null);
+        assertThat(places).containsExactly(3.0 * 70, 8.0 * 70);
+        assertThat(map(player).glows()).extracting(GlowDto::x).as("lamps both").isEqualTo(places);
+    }
+
+    /** The lamp is a square beyond what the PC sees. */
+    @Test
+    void theGroundBesideALightIsAsNearOnALargeMap() {
+        enlarge();
         tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc(5, 6, 5), 5, 5));
         foggy();
         dark(true);
@@ -650,7 +730,7 @@ class LightTests {
     }
 
     private static Set<Cell> lit(GlowDto glow) {
-        return BitSet.valueOf(Base64.getDecoder().decode(glow.cells())).stream()
+        return PatchRuns.cellsOf(glow).stream()
                 .mapToObj(i -> new Cell(glow.left() + i % glow.cols() * glow.cellSize(),
                         glow.top() + i / glow.cols() * glow.cellSize())).collect(Collectors.toSet());
     }

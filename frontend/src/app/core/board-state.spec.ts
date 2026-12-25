@@ -586,7 +586,7 @@ describe('applyEvent', () => {
       cellSize: 14,
       cols: 1,
       rows: 1,
-      cells: 'AQ==',
+      runs: 'AAI=',
     };
     const lit = applyEvent(empty, event({ type: 'GLOWS_UPDATED', glows: [glow] }));
     expect(lit.maps[0].glows).toEqual([glow]);
