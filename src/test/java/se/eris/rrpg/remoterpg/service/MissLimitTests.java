@@ -38,6 +38,18 @@ class MissLimitTests {
         assertThat(limit.exhausted(campaign)).isFalse();
     }
 
+    /** A user who is deleted, say, is never asked about again. */
+    @Test
+    void keysNobodyAsksAboutAreLetGoOnceTheirMissesLeaveTheWindow() {
+        limit.miss(UUID.randomUUID());
+        limit.miss(UUID.randomUUID());
+        now.addAndGet(Duration.ofMinutes(10).toMillis());
+
+        limit.miss(campaign);
+
+        assertThat(limit.size()).isEqualTo(1);
+    }
+
     /**
      * The campaign is looked at by another thread while a miss is being counted for it, just after the miss found
      * the campaign's list of misses, whose only miss has left the window by then: the look drops that one and, with

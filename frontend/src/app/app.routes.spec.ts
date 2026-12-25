@@ -221,7 +221,7 @@ describe('page loading', () => {
   it('loads every page but the home page when it is first opened', () => {
     const pages = routes.filter((r) => r.path !== '**');
     const eager = pages.filter((r) => r.component).map((r) => r.path);
-    expect(eager).toEqual(['', 'join/:code']);
+    expect(eager).toEqual(['', 'join/:code', 'ways']);
     expect(pages.filter((r) => !r.component).every((r) => r.loadComponent)).toBe(true);
   });
 

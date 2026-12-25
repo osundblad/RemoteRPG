@@ -128,7 +128,7 @@ public class AuthController {
      * account of its own. 401 when the sign-in was not started on this browser,
      * Telegram did not sign it or it is too old, 403 for a blocked user, 409 when it is not what was asked for: another
      * account's already ({@link SignIns#TAKEN}), or not the one to be signed in with once more
-     * ({@link SignIns#DIFFERENT}).
+     * ({@link SignIns#DIFFERENT}), or one more than may be added in a day ({@link SignIns#OFTEN}).
      */
     @PostMapping("/telegram")
     public void telegram(@RequestBody TelegramSignIn body, HttpServletRequest request,
@@ -146,7 +146,7 @@ public class AuthController {
         } catch (OAuth2AuthenticationException refused) {
             throw switch (refused.getError().getErrorCode()) {
                 // The browser stays signed in as it was: telegram-login.js says why, by the code
-                case SignIns.TAKEN, SignIns.DIFFERENT -> new ResponseStatusException(HttpStatus.CONFLICT,
+                case SignIns.TAKEN, SignIns.DIFFERENT, SignIns.OFTEN -> new ResponseStatusException(HttpStatus.CONFLICT,
                         refused.getError().getErrorCode());
                 default -> new ResponseStatusException(HttpStatus.FORBIDDEN, refused.getMessage());
             };
