@@ -42,7 +42,7 @@ class DeployScriptTests {
             #!/bin/sh
             sees() {
               if [ ! -f "$FAKE_DIR/old-$1" ]; then cat "$2"; return; fi
-              if [ "$(cat "$FAKE_DIR/old-$1")" = FAIL ]; then exit 1; fi
+              if [ "$(cat "$FAKE_DIR/old-$1")" = FAIL ]; then echo "said by $1" >&2; exit 1; fi
               cat "$FAKE_DIR/old-$1"
             }
             printf '%s\\n' "$*" >> "$FAKE_DIR/docker.log"
@@ -284,7 +284,7 @@ class DeployScriptTests {
 
         /** The services started again by themselves, in order. */
         private List<String> startedAgain() throws IOException {
-            String asked = "compose --env-file ../test.env up -d --force-recreate ";
+            String asked = "compose --env-file ../test.env up -d --no-deps --force-recreate ";
             return docker().stream().filter(line -> line.startsWith(asked))
                     .map(line -> line.substring(asked.length())).toList();
         }
@@ -311,9 +311,10 @@ class DeployScriptTests {
 
             assertThat(run.exit()).as(run.err()).isZero();
             assertThat(startedAgain()).containsExactly(service);
+            assertThat(run.out() + run.err()).doesNotContain("said by");
             // Only once the new version is up
             assertThat(docker().stream().filter(line -> line.contains(" up -d")).toList())
-                    .hasSize(2).last().asString().endsWith("--force-recreate " + service);
+                    .hasSize(2).last().asString().endsWith(" up -d --no-deps --force-recreate " + service);
         }
 
         @Test
@@ -324,6 +325,16 @@ class DeployScriptTests {
             assertThat(run("./deploy.sh", "../test.env").exit()).isZero();
 
             assertThat(startedAgain()).containsExactly("caddy", "backup");
+        }
+
+        /** Without one it would be production's: it is run by hand only for the stack that is named. */
+        @Test
+        void needsTheEnvFile() throws Exception {
+            Run run = run("./recreate-changed.sh");
+
+            assertThat(run.exit()).isNotZero();
+            assertThat(run.err()).contains("Usage: ./recreate-changed.sh ENV_FILE");
+            assertThat(docker()).isEmpty();
         }
 
         /** Every file docker-compose.yaml mounts by itself is looked at, where it is mounted. */
