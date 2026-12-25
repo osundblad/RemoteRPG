@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -9,14 +10,17 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.service.StoredPositions;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 
 /**
  * Puts right the drags that ended without their final move: the others were shown the item where the drag took it, but
  * only the final move stores a position, so they would keep showing it where the server never put it (until they
  * reload). Such a drag is ended, and everybody sent where the item is stored, as a finished move is sent, when the
  * connection that dragged closes, and when the drag has sent nothing for {@link #IDLE_MS} (far longer than anybody
- * holds a drag still). It is done in the campaign's turn (see {@link CampaignOrder}), as a command is; the sweep runs
+ * holds a drag still). It is done in the campaign's turn (see {@link CampaignOrder}), as a command is: for a closed
+ * connection on a thread of its own, as whoever closes a connection may have more to close; the sweep runs
  * on the one thread every {@code @Scheduled} task shares, so it does not wait for a turn another holds (a long import,
  * say) but leaves that campaign's drags for its next round.
  */
@@ -31,22 +35,40 @@ public class AbandonedDrags {
     private final StoredPositions positions;
     private final BoardEventPublisher publisher;
     private final CampaignOrder order;
+    private final Executor waiting;
 
+    @Autowired
     public AbandonedDrags(UnfinishedDrags drags, StoredPositions positions, BoardEventPublisher publisher,
                           CampaignOrder order) {
+        this(drags, positions, publisher, order,
+                command -> Thread.ofVirtual().name("abandoned-drags").start(command));
+    }
+
+    /** With what runs the work that waits for a campaign's turn, for tests. */
+    AbandonedDrags(UnfinishedDrags drags, StoredPositions positions, BoardEventPublisher publisher,
+                   CampaignOrder order, Executor waiting) {
+        this.waiting = waiting;
         this.drags = drags;
         this.positions = positions;
         this.publisher = publisher;
         this.order = order;
     }
 
-    /** The connection's drags under way end where the items are stored. */
+    /**
+     * The connection's drags under way end where the items are stored. Not waited for: this runs on the thread that
+     * closes the connection, and the campaign's turn may be held for long, while the other connections of somebody
+     * blocked are still to be closed.
+     */
     @EventListener
     public void onDisconnect(SessionDisconnectEvent event) {
-        drags.from(event.getSessionId()).forEach(drag -> {
+        List<UnfinishedDrags.Drag> left = List.copyOf(drags.from(event.getSessionId()));
+        if (left.isEmpty()) {
+            return;
+        }
+        waiting.execute(() -> left.forEach(drag -> {
             order.lock(drag.sessionId());
             putRightInTurn(drag);
-        });
+        }));
     }
 
     /** Drags that have sent nothing for long end where the items are stored. */

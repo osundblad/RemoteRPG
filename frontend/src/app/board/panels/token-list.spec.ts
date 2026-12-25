@@ -521,26 +521,30 @@ describe('TokenList', () => {
   it('lets the GM activate vision with the default range from the list', () => {
     const tokens = [token('1', 'Blind', 'PC', { visionRadius: 0 }), token('2', 'Pip', 'PC')];
     const { button, picked } = setup(tokens, { isGm: true, fogEnabled: true });
-    const changes: { tokenId: string; visionRadius: number }[] = [];
-    providedBoardActions().setVision.mockImplementation((tokenId, visionRadius) =>
-      changes.push({ tokenId, visionRadius }),
-    );
     expect(button('Activate vision for Pip')).toBeNull();
     button('Activate vision for Blind')!.click();
-    expect(changes).toEqual([{ tokenId: '1', visionRadius: 6 }]);
+    expect(providedBoardActions().activateVision).toHaveBeenCalledExactlyOnceWith(['1']);
     expect(picked).toEqual([]);
   });
 
   it("activates vision with the map's own default range", () => {
     const tokens = [token('1', 'Blind', 'PC', { visionRadius: 0 })];
     const { button } = setup(tokens, { isGm: true, fogEnabled: true, defaultVision: 12 });
-    const changes: { tokenId: string; visionRadius: number }[] = [];
-    providedBoardActions().setVision.mockImplementation((tokenId, visionRadius) =>
-      changes.push({ tokenId, visionRadius }),
-    );
     expect(button('Activate vision for Blind')!.title).toContain('12 squares');
     button('Activate vision for Blind')!.click();
-    expect(changes).toEqual([{ tokenId: '1', visionRadius: 12 }]);
+    expect(providedBoardActions().activateVision).toHaveBeenCalledExactlyOnceWith(['1']);
+  });
+
+  it.each([
+    ['PARTY', 'Click to bring Blind to the party and activate it (6 squares).'],
+    ['CORNER', 'Drag Blind to the start first, or click to activate it here (6 squares)'],
+  ] as const)('says what activating vision means for a PC in the corner (%s)', (place, words) => {
+    const tokens = [token('1', 'Blind', 'PC', { visionRadius: 0 })];
+    const { fixture, button } = setup(tokens, { isGm: true, fogEnabled: true });
+    providedBoardActions().visionPlace.mockReturnValue(place);
+    fixture.componentRef.setInput('tokens', [...tokens]);
+    fixture.detectChanges();
+    expect(button('Activate vision for Blind')!.title).toContain(words);
   });
 
   it('offers a filter once the list is long', () => {

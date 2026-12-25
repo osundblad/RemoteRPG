@@ -86,7 +86,7 @@ final class SheetFormulas {
         SampleSheet sheet = new SampleSheet();
         String result;
         try {
-            result = DiceExpression.evaluate(formula, sides -> 1, sheet);
+            result = DiceExpression.evaluate(formula, new Dice(_ -> 1), sheet);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(what + ": " + e.getMessage(), e);
         }
@@ -151,10 +151,17 @@ final class SheetFormulas {
         }
     }
 
-    /** The dice an expression rolls, kept as written together ({@code 2d20kl1}, {@code ndl(1, 2, 20)}), in order. */
+    /** The most dice one formula may roll, as what is written in the dice log may (see {@link DiceNotation}). */
+    static final int MAX_DICE = 100;
+
+    /**
+     * The dice an expression rolls, kept as written together ({@code 2d20kl1}, {@code ndl(1, 2, 20)}), in order; at
+     * most {@link #MAX_DICE} of them.
+     */
     static final class Dice implements DiceRecord {
 
         private final IntUnaryOperator random;
+        private int count;
         private final List<DiceNotation.RolledTerm> rolled = new ArrayList<>();
 
         Dice(IntUnaryOperator random) {
@@ -168,6 +175,10 @@ final class SheetFormulas {
 
         @Override
         public void rolled(DiceTerm.Rolled dice) {
+            count += Math.max(1, dice.term().count()); // a function may roll none, or fewer
+            if (count > MAX_DICE) {
+                throw new IllegalArgumentException("Roll at most %d dice at once".formatted(MAX_DICE));
+            }
             rolled.add(DiceNotation.RolledTerm.of(1, dice));
         }
 

@@ -74,6 +74,8 @@ public class SessionService {
     private final TokenApproaches approaches;
     /** The fights as the players last got them, forgotten with the campaign. */
     private final PlayersFights fights;
+    /** What is kept of the fights, forgotten with the campaign's maps. */
+    private final CombatTracker combats;
     /** What drags showed the players, forgotten with the campaign's maps. */
     private final ShownDrags shownDrags;
     private final PlayState state;
@@ -81,6 +83,7 @@ public class SessionService {
     private final KnownPictures pictures;
     private final CalendarFeedRepository calendarFeeds;
     private final AppUserRepository users;
+    private final Users accounts;
     /** The campaign's game master is one of its members, named and shown as they are. */
     private final CampaignMembers members;
 
@@ -91,8 +94,11 @@ public class SessionService {
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
                           CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
-                          ShownDrags shownDrags, DiscordChannels discordChannels, KnownPictures pictures) {
+                          ShownDrags shownDrags, Users accounts, DiscordChannels discordChannels,
+                          CombatTracker combats, KnownPictures pictures) {
         this.pictures = pictures;
+        this.combats = combats;
+        this.accounts = accounts;
         this.discordChannels = discordChannels;
         this.shownDrags = shownDrags;
         this.approaches = approaches;
@@ -177,6 +183,8 @@ public class SessionService {
         GameSession session = sessions.require(sessionId);
         Optional<Participant> previous = session.getOwnerUserId() == null ? Optional.empty()
                 : participants.findBySessionIdAndUserId(sessionId, session.getOwnerUserId());
+        // Again in the campaign's turn: one whose account is being deleted would take the campaign with them
+        accounts.requireMayReceive(ownerUserId);
         session.setOwnerUserId(ownerUserId);
         OwnerChange change = ownersGameMaster(session);
         List<BoardEvent> events = new ArrayList<>(change.events());
@@ -243,6 +251,7 @@ public class SessionService {
             lights.forget(mapIds);
             approaches.forgetMaps(mapIds);
             fights.forget(mapIds);
+            combats.forgetMaps(mapIds);
             shownDrags.forget(mapIds);
             discordChannels.forget(sessionId);
             pictures.deleted(sessionId);

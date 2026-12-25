@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -17,6 +18,7 @@ import java.util.UUID;
 public class GeneratorOwner {
 
     public static final String LOCAL = "local";
+    private static final String USER = "user:";
 
     private final RrpgAuthProperties auth;
     private final UserAccess users;
@@ -28,7 +30,12 @@ public class GeneratorOwner {
 
     /** The owner of the user's table projects (see migration V86). */
     public static @NonNull String ofUser(UUID userId) {
-        return "user:" + userId;
+        return USER + userId;
+    }
+
+    /** The id of the user the owner stands for (see {@link #ofUser}); empty for {@value #LOCAL}. */
+    public static @NonNull Optional<UUID> userOf(String owner) {
+        return owner.startsWith(USER) ? Optional.of(UUID.fromString(owner.substring(USER.length()))) : Optional.empty();
     }
 
     /**

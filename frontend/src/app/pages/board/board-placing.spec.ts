@@ -19,6 +19,11 @@ describe('placedText', () => {
     expect(placedText({ pc: 1, npc: 2, object: 4 }, null)).toBe(
       '1 new PC, 2 new NPCs and 4 new objects are in their placement areas.',
     );
+    expect(placedText({ party: 1 }, 'Aria')).toBe('Aria is beside the party.');
+    expect(placedText({ party: 2 }, null)).toBe('2 new PCs are beside the party.');
+    expect(placedText({ party: 1, npc: 2 }, null)).toBe(
+      '1 new PC beside the party and 2 new NPCs are on the map.',
+    );
   });
 });
 

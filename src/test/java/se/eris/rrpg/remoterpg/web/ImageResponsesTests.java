@@ -20,8 +20,10 @@ import se.eris.rrpg.remoterpg.service.Thumbnails;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
@@ -30,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -126,6 +129,46 @@ class ImageResponsesTests {
         verifyNoInteractions(pieces, whole);
     }
 
+    /** An answer read slowly does not hold a picture that is let go. */
+    @Test
+    void aPictureLetGoWhileItIsSentFromMemoryGoesOnFromTheDatabase() throws IOException {
+        int size = 2 * PictureStream.PIECE + 1;
+        byte[] picture = new byte[size];
+        new Random(1).nextBytes(picture);
+        WholePictures small = new WholePictures(4L * size, now::get);
+        ImageResponses answers = new ImageResponses(thumbnails, pieces, request, DataSize.ofKilobytes(2),
+                Duration.ofSeconds(30), now::get, small);
+        PicturePieces.Stored stored = new PicturePieces.Stored(false, UUID.randomUUID(), size);
+        when(pieces.ofCampaign(campaign, id)).thenReturn(stored);
+        when(pieces.piece(eq(stored), anyInt(), anyInt())).thenAnswer(call -> Arrays.copyOfRange(picture,
+                call.getArgument(1), call.<Integer>getArgument(1) + call.<Integer>getArgument(2)));
+        try (InputStream first = body(answers.ofCampaign(campaign, id, "image/png", whole, null))) {
+            first.readAllBytes();
+        }
+        clearInvocations(pieces);
+
+        try (InputStream body = body(answers.ofCampaign(campaign, id, "image/png", whole, null))) {
+            byte[] start = body.readNBytes(10);
+            verifyNoInteractions(pieces);
+            for (int i = 0; i < 4; i++) {
+                PictureStream.Pieces other = small.keeping(UUID.randomUUID(), size, (_, length) -> new byte[length]);
+                other.read(0, size);
+            }
+            assertThat(small.sizeOf(id)).as("let go").isNull();
+
+            byte[] rest = body.readAllBytes();
+
+            assertThat(start).isEqualTo(Arrays.copyOf(picture, 10));
+            assertThat(rest).isEqualTo(Arrays.copyOfRange(picture, 10, size));
+            verify(pieces, never()).piece(stored, 0, PictureStream.PIECE);
+            verify(pieces).piece(stored, PictureStream.PIECE, PictureStream.PIECE);
+        }
+    }
+
+    private static InputStream body(ResponseEntity<InputStreamResource> response) throws IOException {
+        return Objects.requireNonNull(response.getBody()).getInputStream();
+    }
+
     /** A campaign's picture never changes while it is there, so a browser that kept it needs no bytes. */
     @Test
     void aCampaignsPictureHasATag_andABrowserThatKeepsItIsToldSoWithoutReadingThePicture() {
@@ -149,6 +192,43 @@ class ImageResponsesTests {
         assertThat(responses.ofCampaign(campaign, id, "image/png", whole, 64).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         assertThat(responses.ofLibrary(id, "image/gif", whole, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    /** As Spring reads them: it would send the answer without its body, which nobody closed then. */
+    @Test
+    void theTagIsLookedForInEveryHeaderThatNamesSome() {
+        String tag = responses.ofCampaign(campaign, id, "image/png", whole, null).getHeaders().getETag();
+        clearInvocations(pieces);
+        request.addHeader(HttpHeaders.IF_NONE_MATCH, "\"another\"");
+        request.addHeader(HttpHeaders.IF_NONE_MATCH, tag);
+
+        assertThat(responses.ofCampaign(campaign, id, "image/png", whole, null).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_MODIFIED);
+        verifyNoInteractions(pieces);
+    }
+
+    /** The answer closed part-way, as when its client has gone: the next request collects the picture. */
+    @Test
+    void aPictureWhoseAnswerIsClosedPartWayIsCollectedByTheNext() throws IOException {
+        int size = 2 * PictureStream.PIECE + 1;
+        ImageResponses answers = new ImageResponses(thumbnails, pieces, request, DataSize.ofKilobytes(2),
+                Duration.ofSeconds(30), now::get, new WholePictures(4L * size, now::get));
+        PicturePieces.Stored stored = new PicturePieces.Stored(false, UUID.randomUUID(), size);
+        when(pieces.ofCampaign(campaign, id)).thenReturn(stored);
+        when(pieces.piece(eq(stored), anyInt(), anyInt())).thenAnswer(call -> new byte[call.<Integer>getArgument(2)]);
+        try (InputStream left = body(answers.ofCampaign(campaign, id, "image/png", whole, null))) {
+            assertThat(left.readNBytes(10)).hasSize(10);
+        }
+
+        try (InputStream next = body(answers.ofCampaign(campaign, id, "image/png", whole, null))) {
+            assertThat(next.readAllBytes()).hasSize(size);
+        }
+        clearInvocations(pieces);
+        try (InputStream fromMemory = body(answers.ofCampaign(campaign, id, "image/png", whole, null))) {
+            assertThat(fromMemory.readAllBytes()).hasSize(size);
+        }
+
+        verifyNoInteractions(pieces);
     }
 
     /** A HEAD request is answered with what a GET would be, without its body, and without reading the picture. */

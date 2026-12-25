@@ -27,10 +27,17 @@ spring:
       # (see LazyConnections): a move, a drawing or a change of hit points is kept in memory and written later (see
       # rrpg.store), and a measure, a ping or a read of the board reads what is in memory; none of them needs one.
       auto-commit: false
+      data-source-properties:
+        # What the driver says of a statement that failed, which goes to the log, is then without its values: a hidden
+        # roll, or a token's name only the game master sees.
+        logServerErrorDetail: false
       # How long a request waits for a connection when all are taken, or the database is away, before it fails, in
       # milliseconds. Short (Hikari's own is 30 s): a change to a campaign that needs the database holds the campaign's
       # turn while it waits (see CampaignOrder), and the campaign's play, which needs none, would wait behind it.
       connection-timeout: 3000
+      # How long the pool waits for the database to answer whether a connection that has been idle still works, before
+      # handing it out, in milliseconds. Shorter than the wait above (Hikari's own is 5 s), which it would outlast.
+      validation-timeout: 1000
       # More than one caller may have requests under way at once (rrpg.requests-in-flight, see RequestsInFlight), so
       # no one caller can take them all. A request holds one only while it reads or writes: a picture is sent a
       # piece at a time, each read in a transaction of its own. Postgres allows 100 unless told otherwise.

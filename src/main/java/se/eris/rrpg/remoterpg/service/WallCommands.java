@@ -453,7 +453,7 @@ public class WallCommands {
 
     /** A new wall with the id the client made for it, so it can remove it again to undo building it. */
     private Wall withId(Wall wall, @Nullable UUID id) {
-        requireNewId(walls, id, "A wall with that id exists");
+        requireNewId(walls, undo, id, "A wall with that id exists");
         if (id != null) {
             wall.setId(id);
         }

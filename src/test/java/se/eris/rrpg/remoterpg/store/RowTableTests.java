@@ -38,6 +38,21 @@ class RowTableTests {
     }
 
     @Test
+    void anUpdateTakesTheColumnsAndThenWhatTheRowIsFoundBy() {
+        RowTable<TokenStateRow> plain = RowTable.of("token_state", TokenStateRow.class, "token_id");
+        UUID token = UUID.randomUUID();
+        UUID state = UUID.randomUUID();
+        assertThat(plain.update()).isEqualTo("update token_state set state_id = ?, turns_left = ?, sort_order = ?, "
+                + "turn_of = ? where token_id = ?");
+        assertThat(plain.updateValues(new TokenStateRow(token, state, 3, 1, null)))
+                .containsExactly(state, 3, 1, null, token);
+        assertThat(plain.updateTypes()).hasSize(5);
+        assertThat(walls.update()).startsWith("update wall set session_id = ?, map_id = ?")
+                .endsWith(" where id = ? and session_id = ?");
+        assertThat(walls.updateTypes()).hasSize(walls.columns().size() + 1);
+    }
+
+    @Test
     void aChildTableIsWrittenByItsParent() {
         RowTable<TokenStateRow> states = RowTable.child("token_state", TokenStateRow.class, "token_id");
         assertThat(states.deleteByKey()).isEqualTo("delete from token_state where token_id = ?");

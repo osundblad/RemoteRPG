@@ -7,8 +7,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.function.LongSupplier;
 
 /**
@@ -29,12 +27,7 @@ public class WallStopPace {
     /** How often the participants who have moved all they owe are forgotten. */
     static final long FORGET_EVERY_MS = 60_000;
 
-    /**
-     * For each participant, when all their moves will have been paid back: each move adds {@link #INTERVAL_MS}, from
-     * now at the earliest, and a move is refused while that would be more than {@link #BURST} moves ahead.
-     */
-    private final ConcurrentMap<UUID, Long> paidAt = new ConcurrentHashMap<>();
-    private final LongSupplier clock;
+    private final Pace pace;
 
     @Autowired
     public WallStopPace() {
@@ -42,7 +35,7 @@ public class WallStopPace {
     }
 
     WallStopPace(LongSupplier clock) {
-        this.clock = clock;
+        this.pace = new Pace(BURST, INTERVAL_MS, clock);
     }
 
     /** Refuses the participant's move stopped by walls with 429 when they have made too many lately. */
@@ -52,18 +45,7 @@ public class WallStopPace {
 
     /** As {@link #require(UUID)}, for what looks at the walls as {@code moves} such moves do. */
     public void require(UUID participantId, int moves) {
-        long owed = moves * INTERVAL_MS;
-        long now = clock.getAsLong();
-        boolean[] allowed = {false};
-        paidAt.compute(participantId, (_, paid) -> {
-            long from = paid == null ? now : Math.max(paid, now);
-            if (from + owed - now > BURST * INTERVAL_MS) {
-                return paid;
-            }
-            allowed[0] = true;
-            return from + owed;
-        });
-        if (!allowed[0]) {
+        if (!pace.allow(participantId, moves)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Moving too fast, wait a moment");
         }
     }
@@ -71,12 +53,11 @@ public class WallStopPace {
     /** Forgets the participants whose moves are all paid back, so there is not an entry for everybody there has been. */
     @Scheduled(fixedRate = FORGET_EVERY_MS)
     public void forget() {
-        long now = clock.getAsLong();
-        paidAt.values().removeIf(paid -> paid <= now);
+        pace.forget();
     }
 
     /** How many participants are kept, for tests. */
     int kept() {
-        return paidAt.size();
+        return pace.kept();
     }
 }

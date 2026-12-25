@@ -66,14 +66,14 @@ final class SheetTests {
         int total = whole("The roll", DiceExpression.evaluate(rules.roll(stat), dice, withValue.child()));
         String targetFormula = rules.target(stat);
         Integer target = targetFormula.isEmpty() ? null
-                : whole("The target", DiceExpression.evaluate(targetFormula, random, withValue.child()));
+                : whole("The target", evaluate(targetFormula, random, withValue.child()));
         if (difficulty != null && !difficulty.target().isEmpty()) {
             VariableContext withTarget = withValue.child();
             if (target != null) {
                 withTarget.put("target", (double) target);
             }
             target = whole("The difficulty " + difficulty.name(),
-                    DiceExpression.evaluate(difficulty.target(), random, withTarget));
+                    evaluate(difficulty.target(), random, withTarget));
         }
 
         VariableContext judged = withValue.child();
@@ -86,7 +86,7 @@ final class SheetTests {
         String level = null;
         List<DiceNotation.RolledPart> confirmations = new ArrayList<>();
         for (TestRules.Level candidate : rules.levels()) {
-            if (!DiceExpression.truthy(DiceExpression.evaluate(candidate.when(), random, judged.child()).strip())) {
+            if (!DiceExpression.truthy(evaluate(candidate.when(), random, judged.child()).strip())) {
                 continue;
             }
             if (candidate.confirm() != null) {
@@ -119,7 +119,7 @@ final class SheetTests {
         SheetFormulas.Dice dice = new SheetFormulas.Dice(random);
         String what = label.isEmpty() ? "The confirmation" : label;
         int total = whole(what, DiceExpression.evaluate(check.roll(), dice, variables.child()));
-        int target = whole(what + "'s target", DiceExpression.evaluate(check.target(), random, variables.child()));
+        int target = whole(what + "'s target", evaluate(check.target(), random, variables.child()));
         DiceNotation.RolledPart shown = dice.shownPart(total);
         return new Checked(new DiceNotation.RolledPart(label.isEmpty() ? null : label, shown.terms(), total,
                 compared(rules, target), false), rules.compare().succeeds(total, target));
@@ -129,6 +129,11 @@ final class SheetTests {
     private static DiceNotation.@Nullable Compared compared(TestRules rules, @Nullable Integer target) {
         return target == null ? null : new DiceNotation.Compared(rules.compare().operator(),
                 List.of(new DiceNotation.RolledTerm(1, 0, 0, List.of(), target)), target);
+    }
+
+    /** Works out a formula whose dice the dice log does not show. */
+    private static String evaluate(String formula, IntUnaryOperator random, VariableContext variables) {
+        return DiceExpression.evaluate(formula, new SheetFormulas.Dice(random), variables);
     }
 
     private static int whole(String what, String result) {

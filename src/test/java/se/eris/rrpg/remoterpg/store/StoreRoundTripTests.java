@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -42,6 +43,7 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 
+import java.sql.Connection;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +51,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * What the store keeps of a campaign is what a load reads back from the database after it was written: every kind,
@@ -79,6 +82,19 @@ class StoreRoundTripTests {
             assertThat(read.all(kind).toList()).as(kind.name())
                     .containsExactlyInAnyOrderElementsOf(kept.all(kind).toList());
         }
+    }
+
+    /** A database that hangs would else hold up the writer, and the campaign it writes, for good. */
+    @Test
+    void theWriterGivesUpOnAnAnswerThatDoesNotCome_andTheNextTransactionWaitsAsBefore() {
+        assertThatThrownBy(() -> inTransaction(() -> {
+            state.writer().waitForAnswers(200);
+            jdbc.execute("select pg_sleep(5)");
+        })).satisfies(e -> assertThat(DatabaseAway.is(e)).isTrue());
+        inTransaction(() -> state.writer().waitForAnswers(200));
+
+        inTransaction(() -> assertThat(jdbc.execute((ConnectionCallback<Integer>) Connection::getNetworkTimeout))
+                .isZero());
     }
 
     @Test

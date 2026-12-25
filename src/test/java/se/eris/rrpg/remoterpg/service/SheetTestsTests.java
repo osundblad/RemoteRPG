@@ -250,6 +250,13 @@ class SheetTestsTests {
         }
 
         @Test
+        void aRollHasAtMostAHundredDice() {
+            assertThatThrownBy(() -> SheetTests.validate(withDifficulties(new TestRules.Difficulty("Kritisk", "",
+                    new TestRules.Check("50d6 + 51d6", "1"))), names))
+                    .hasMessage("The difficulty Kritisk's first roll: Roll at most 100 dice at once");
+        }
+
+        @Test
         void atMostTenDifficulties() {
             TestRules.Difficulty[] eleven = java.util.stream.IntStream.range(0, TestRules.MAX_DIFFICULTIES + 1)
                     .mapToObj(i -> new TestRules.Difficulty("D" + i, "", null))

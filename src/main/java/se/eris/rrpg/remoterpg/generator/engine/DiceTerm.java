@@ -166,8 +166,16 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
         return new Read(new DiceTerm(count, sides, explode, keep, counts), end);
     }
 
-    /** Rolls the dice, each with {@code random}, which gives a number from 1 to its argument. */
+    /**
+     * Rolls the dice, each with {@code random}, which gives a number from 1 to its argument.
+     *
+     * @throws IllegalArgumentException when they are more than {@link DiceExpression#MAX_DICE}, whatever limit of its
+     *                                  own the caller has
+     */
     public @NonNull Rolled roll(IntUnaryOperator random) {
+        if (count > DiceExpression.MAX_DICE) {
+            throw new IllegalArgumentException("At most %d dice".formatted(DiceExpression.MAX_DICE));
+        }
         List<Integer> faces = new ArrayList<>();
         List<Integer> exploded = new ArrayList<>();
         int extra = 0;

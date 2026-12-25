@@ -25,6 +25,10 @@ final class PictureStream extends InputStream {
     @FunctionalInterface
     interface Pieces {
         byte @Nullable [] read(int from, int length);
+
+        /** No more is read: the answer is sent, or its client has gone. */
+        default void close() {
+        }
     }
 
     private static final byte[] NONE = new byte[0];
@@ -43,6 +47,11 @@ final class PictureStream extends InputStream {
         if (size > 0 && !next()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found");
         }
+    }
+
+    @Override
+    public void close() {
+        pieces.close();
     }
 
     /** How many bytes the picture is. */

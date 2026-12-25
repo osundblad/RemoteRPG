@@ -22,6 +22,7 @@ import {
 } from './board-socket.service';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
+import { steadyInterval } from './steady-timer';
 import { setTabParticipant } from './tab-login';
 import { NoticeService } from '../ui/notices';
 import {
@@ -293,7 +294,20 @@ export class BoardStore {
 
   /** How often the browser tells the server it is still here, so others see a live presence indicator. */
   private static readonly PING_INTERVAL_MS = 5000;
-  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  /** Stops the heartbeat, while there is one. */
+  private stopPinging: (() => void) | null = null;
+
+  /**
+   * How often an open board uses the browser's login, which ends after 12 hours unused: what goes over the connection
+   * does not count, so without this the board would stay connected with a login that no longer is.
+   */
+  private static readonly LOGIN_INTERVAL_MS = 60 * 60_000;
+  /** How soon it is used again when the server could not say whether there still is one. */
+  private static readonly LOGIN_RETRY_MS = 5 * 60_000;
+  /** How old the last use may be when the board is shown again: whoever looks at it then may be somebody else. */
+  private static readonly LOGIN_FRESH_MS = 60_000;
+  /** When this board used the login last (entering counts). */
+  private loginUsedAt = 0;
 
   constructor() {
     if (typeof document !== 'undefined') {
@@ -372,6 +386,11 @@ export class BoardStore {
       this.showError(message);
       return;
     }
+    this.noLongerIn(message);
+  }
+
+  /** Ends the board of a tab that is no longer in the campaign, and says why. */
+  private noLongerIn(message: string | null): void {
     this.stopHeartbeat();
     this.socket.disconnect();
     this.showLastingError(
@@ -547,7 +566,37 @@ export class BoardStore {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.pingTimer = setInterval(() => this.heartbeat(), BoardStore.PING_INTERVAL_MS);
+    this.loginUsedAt = Date.now();
+    this.stopPinging = steadyInterval(() => {
+      this.heartbeat();
+      if (Date.now() - this.loginUsedAt >= BoardStore.LOGIN_INTERVAL_MS) {
+        void this.useLogin();
+      }
+    }, BoardStore.PING_INTERVAL_MS);
+  }
+
+  /**
+   * Uses the browser's login, so that it lasts while a board is open; ends the board when the login is gone, or is
+   * another's (the server answers for the browser's latest when the tab has forgotten its own).
+   */
+  private async useLogin(): Promise<void> {
+    this.loginUsedAt = Date.now();
+    const board = this.stopPinging;
+    let stillIn = true;
+    try {
+      const info = await firstValueFrom(this.authApi.me());
+      stillIn = info.participantId === this.me()?.participantId;
+    } catch (e) {
+      if (apiError(e)?.status === 401) {
+        stillIn = false;
+      } else if (this.stopPinging === board) {
+        // Any other failure says nothing of the login
+        this.loginUsedAt += BoardStore.LOGIN_RETRY_MS - BoardStore.LOGIN_INTERVAL_MS;
+      }
+    }
+    if (!stillIn && board && this.stopPinging === board) {
+      this.noLongerIn(null);
+    }
   }
 
   /**
@@ -558,18 +607,22 @@ export class BoardStore {
     this.socket.send('ping', { hidden: typeof document !== 'undefined' && document.hidden });
   }
 
-  /** A board shown or hidden tells the server at once, rather than with the next heartbeat. */
+  /**
+   * A board shown or hidden tells the server at once, rather than with the next heartbeat. One that is shown again
+   * asks whether its login still is there.
+   */
   private readonly visibilityChanged = (): void => {
-    if (this.pingTimer) {
+    if (this.stopPinging) {
       this.heartbeat();
+      if (!document.hidden && Date.now() - this.loginUsedAt >= BoardStore.LOGIN_FRESH_MS) {
+        void this.useLogin();
+      }
     }
   };
 
   private stopHeartbeat(): void {
-    if (this.pingTimer) {
-      clearInterval(this.pingTimer);
-      this.pingTimer = null;
-    }
+    this.stopPinging?.();
+    this.stopPinging = null;
   }
 
   // ---- dice ----

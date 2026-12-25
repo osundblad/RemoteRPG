@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Client, ReconnectionTimeMode } from '@stomp/stompjs';
+import { Client, ReconnectionTimeMode, TickerStrategy } from '@stomp/stompjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BoardSocketService,
@@ -85,6 +85,11 @@ describe('BoardSocketService', () => {
     expect(lastClient.reconnectTimeMode).toBe(ReconnectionTimeMode.EXPONENTIAL);
     expect(lastClient.maxReconnectDelay).toBe(MAX_RECONNECT_DELAY_MS);
     expect(MAX_RECONNECT_DELAY_MS).toBeGreaterThan(FIRST_RECONNECT_DELAY_MS);
+  });
+
+  it("sends its heartbeats by a worker's timer, which goes on at the same pace in a hidden tab", () => {
+    expect(lastClient.heartbeatOutgoing).toBe(10_000);
+    expect(lastClient.heartbeatStrategy).toBe(TickerStrategy.Worker);
   });
 
   it('ignores the close of a client it has already replaced', () => {

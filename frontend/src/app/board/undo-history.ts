@@ -1,4 +1,5 @@
 import { AddedThing, Floor, WallCap, WallThickness } from '../core/models';
+import type { Point } from '../core/point';
 import type { WallPlace } from '../core/commands/wall-commands';
 import type { StrokePlace } from '../core/commands/drawing-commands';
 
@@ -106,6 +107,11 @@ export type UndoStep =
   | { kind: 'floor-edit'; mapId: string; floor: Floor }
   /** A PC/NPC raised or lowered (by keys held or pressed again and again, one step), with how high it was before. */
   | { kind: 'elevation'; mapId: string; tokenId: string; before: number }
+  /**
+   * PCs brought from the corner to the party as their vision was turned on; {@code undone}: they are back in the
+   * corner, and the step brings them to the party again.
+   */
+  | { kind: 'join'; mapId: string; joined: JoinedPc[]; undone?: boolean }
   /** Walls whose look was changed, as they looked before (an empty color: the default look). */
   | { kind: 'wall-style'; mapId: string; walls: WallStyleBefore[] }
   /** Walls put elsewhere (turned), with where each was before. */
@@ -118,6 +124,15 @@ export type UndoStep =
   | { kind: 'stroke-place'; mapId: string; strokes: StrokePlace[] }
   /** Walls moved together this far. */
   | { kind: 'wall-move'; mapId: string; ids: string[]; dx: number; dy: number };
+
+/** A PC brought from the corner, where it saw nothing, to the party, and how far it sees there. */
+export interface JoinedPc {
+  id: string;
+  name: string;
+  corner: Point;
+  party: Point;
+  visionRadius: number;
+}
 
 /** How a wall looked before its look was changed. */
 export interface WallStyleBefore {

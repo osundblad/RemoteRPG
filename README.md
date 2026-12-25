@@ -224,13 +224,18 @@ is set to start when you log in), until you stop them with `down`. The app exits
 is restarted rather than left running half broken.
 
 The app keeps the campaigns in play in memory: what play changes (tokens moved, drawings, notes, sheets, fog, turns,
-fights, the game time, and the dice and fight logs) reaches the database up to half a minute later (`RRPG_STORE_FLUSHDELAY`, 30 s), all of a
-campaign at once, so the database has each campaign as it was at one moment. A planned stop (`down`, a deployment,
-`restore.sh`) writes everything first; a crash, or running out of memory, loses at most that half minute of play. What
-could not be written when the app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and
-the log says where. A new campaign, map or member, and a change to the campaign's settings, are written at once, with
-what waited of the campaign. A game in play goes on while the database cannot be reached: its changes wait, and are
-written when it can be again.
+fights, the game time, and the dice and fight logs) reaches the database about half a minute later at most
+(`RRPG_STORE_FLUSHDELAY`, 30 s), all of a campaign at once, so the database has each campaign as it was at one moment.
+Only a change the database refuses is left out: it waits by itself, is tried again, and the log names it. A planned
+stop (`down`, a deployment, `restore.sh`) writes everything first; a crash, or running out of memory, loses about that
+half minute of play, or all of it since the database was last reached. That goes for a player's control of a token
+taken away, and for a note, wall, object or clock hidden from the players, too. What could not be written when the
+app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says where. A new
+campaign, map or member, and a change to the settings of the campaign or a map (what the players may do, whether they
+see the map), are written at once, with what waited of the campaign. A game in play goes on while the database cannot
+be reached: its changes wait, and are written when it can be again. Of the logs only about 4 MB a campaign wait, of which
+rolls leave a quarter to the fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in
+all, and always 50 KB): what comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -590,7 +595,7 @@ Environment variables used by the app:
 | `BACKUP_LOCAL_DIR`                         | `./backups`                                  | Folder for backups kept on the computer only           |
 | `BACKUP_TIME_ZONE`, `BACKUP_HOUR`          | `UTC`, `4`                                   | When the nightly backup is made                        |
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
-| `RRPG_PICTURES_CACHE`                      | `64MB`                                       | How much of the campaigns' pictures sent lately is kept in memory, so that the players of a campaign fetch them without the database; `0` keeps none |
+| `RRPG_PICTURES_CACHE`                      | `64MB`                                       | How much of the campaigns' pictures sent lately is kept in memory, so that the players of a campaign fetch them without the database (and up to half as much more while they are read); `0` keeps none |
 | `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes a browser (or a user, or all the logins of one campaign), or an address, may try per window |
 | `RRPG_JOIN_MAXFAILURESTOTAL`               | `300`                                        | Wrong join codes the whole server takes per window (signed-in users' do not count, nor are they stopped by it) |
 | `RRPG_JOIN_MAXFAILURESKNOWNTOTAL`          | `300`                                        | Wrong join codes the whole server takes per window from guests with a campaign login, which the others' do not stop |
@@ -601,7 +606,7 @@ Environment variables used by the app:
 | `RRPG_MAXOPENBODY`                         | `16KB`                                       | Largest request body of the routes open to anybody (signing in, creating and joining a campaign) |
 | `RRPG_MAXBUFFERED`                         | `256MB`                                      | Request bodies held in memory at once by changes waiting for their campaign's turn; past it, 503 |
 | `RRPG_REQUESTSINFLIGHT`                    | `16`                                         | Requests one browser (or address without a session) has handled at once; more wait, then 429 |
-| `RRPG_STORE_FLUSHDELAY`                    | `30s`                                        | How long what play changes (moves, drawings, notes, sheets, fog, turns, fights, the game time) waits in memory before it is written, all of a campaign at once; a crash loses at most this much |
+| `RRPG_STORE_FLUSHDELAY`                    | `30s`                                        | How long what play changes (moves, drawings, notes, sheets, fog, turns, fights, the game time, the dice and fight logs) waits in memory before it is written, all of a campaign at once; a crash loses about this much |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |
 

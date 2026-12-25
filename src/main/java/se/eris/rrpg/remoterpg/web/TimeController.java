@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 
 import java.util.List;
 import java.util.UUID;
@@ -33,12 +34,15 @@ public class TimeController {
     private final TimeKeeper time;
     private final TokenCommands tokens;
     private final DiceRolls dice;
+    private final CommandThrottles throttles;
 
-    public TimeController(BoardEventPublisher publisher, TimeKeeper time, TokenCommands tokens, DiceRolls dice) {
+    public TimeController(BoardEventPublisher publisher, TimeKeeper time, TokenCommands tokens, DiceRolls dice,
+                          CommandThrottles throttles) {
         this.publisher = publisher;
         this.time = time;
         this.tokens = tokens;
         this.dice = dice;
+        this.throttles = throttles;
     }
 
     /** GM: saves how the campaign keeps its in-game time, and returns it as stored. */
@@ -54,6 +58,7 @@ public class TimeController {
     @PostMapping("/sessions/{sessionId}/time/move")
     public @NonNull TimeMovedDto move(@PathVariable UUID sessionId, @RequestBody TimeMove move,
                                       ParticipantPrincipal actor) {
+        throttles.logged(actor.participantId());
         TimeKeeper.Moved moved = time.move(actor, sessionId, move);
         moved.events().forEach(publisher.to(sessionId));
         publisher.publishRoll(sessionId, BoardEvent.rolled(dice.note(sessionId,

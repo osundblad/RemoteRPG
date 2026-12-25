@@ -173,6 +173,20 @@ class DiceNotationTests {
         void tellsWhatIsWrong(String notation, String message) {
             assertThatThrownBy(() -> DiceNotation.parse(notation)).hasMessage(message);
         }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"d6+9999999999d6", "9999999999d6", "d6 9999999999d6", "d6 >= d6+9999999999d6",
+                "50d6+2147483647d6", "sb: 60d6 60d6"})
+        void allTheDiceAreCounted_howeverManyAreWritten(String notation) {
+            assertThatThrownBy(() -> DiceNotation.parse(notation)).hasMessage("Roll at most 100 dice at once");
+        }
+
+        @Test
+        void aFunctionThatRollsNoDiceLeavesNoRoomForMore() {
+            assertThatThrownBy(() -> DiceNotation.parse("nd(-1000, 6) + 101d6").roll(_ -> 1))
+                    .hasMessage("Roll at most 100 dice at once");
+            assertThat(DiceNotation.parse("nd(0, 6) + 2d6").roll(_ -> 1).rolls().getFirst().total()).isEqualTo(2);
+        }
     }
 
     @Nested

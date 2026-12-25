@@ -13,13 +13,13 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -33,7 +33,7 @@ class KnownIdsTests {
     private static final String IDS = "select id from wall";
 
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final KnownIds ids = new KnownIds(jdbc);
+    private final KnownIds ids = new KnownIds(jdbc, Runnable::run);
     private final List<UUID> inDatabase = new ArrayList<>();
     private final List<UUID> inMemory = new ArrayList<>();
 
@@ -50,8 +50,10 @@ class KnownIdsTests {
         }).when(jdbc).query(any(PreparedStatementCreator.class), any(RowCallbackHandler.class));
     }
 
+    private final KnownIds.IdSet set = new KnownIds.IdSet(SET, COUNT, IDS, () -> inMemory);
+
     private boolean mayExist(UUID id) {
-        return ids.mayExist(SET, id, COUNT, IDS, () -> inMemory);
+        return ids.mayExist(set, id);
     }
 
     @Test
@@ -89,11 +91,11 @@ class KnownIdsTests {
     @Test
     void aDeletedThingsIdIsNobodys_untilAThingIsMadeWithItAgain() {
         UUID id = UUID.randomUUID();
-        ids.removed(SET, id); // no set yet: nothing to remember
+        ids.removed(SET, id, () -> false); // no set yet: nothing to remember
         inDatabase.add(id);
         assertThat(mayExist(id)).isTrue();
 
-        ids.removed(SET, id);
+        ids.removed(SET, id, () -> false);
         assertThat(mayExist(id)).isFalse();
         assertThat(ids.gone(SET)).containsExactly(id);
 
@@ -103,14 +105,28 @@ class KnownIdsTests {
         assertThat(ids.gone("another")).isEmpty();
     }
 
+    /** Another campaign found the id free and made a thing with it, before this is told of the deletion. */
+    @Test
+    void anIdAThingWasMadeWithAgainMeanwhileIsNotGone() {
+        UUID id = UUID.randomUUID();
+        inDatabase.add(id);
+        assertThat(mayExist(id)).isTrue();
+        ids.added(SET, id);
+
+        ids.removed(SET, id, () -> true);
+
+        assertThat(mayExist(id)).isTrue();
+        assertThat(ids.gone(SET)).isEmpty();
+    }
+
     @Test
     void onlySoManyDeletedIdsAreRemembered_theOthersMayBeSomebodysAgain() {
         UUID first = UUID.randomUUID();
         inDatabase.add(first);
         assertThat(mayExist(first)).isTrue();
-        ids.removed(SET, first);
+        ids.removed(SET, first, () -> false);
 
-        Stream.generate(UUID::randomUUID).limit(KnownIds.MAX_GONE).forEach(id -> ids.removed(SET, id));
+        Stream.generate(UUID::randomUUID).limit(KnownIds.MAX_GONE).forEach(id -> ids.removed(SET, id, () -> false));
 
         assertThat(ids.gone(SET)).hasSizeLessThanOrEqualTo(KnownIds.MAX_GONE);
         assertThat(mayExist(first)).as("forgotten: the database is asked, as before").isTrue();
@@ -123,7 +139,8 @@ class KnownIdsTests {
         doThrow(new DataAccessResourceFailureException("no connection")).when(jdbc)
                 .query(any(PreparedStatementCreator.class), any(RowCallbackHandler.class));
 
-        assertThatThrownBy(() -> mayExist(UUID.randomUUID())).isInstanceOf(DataAccessResourceFailureException.class);
+        assertThat(mayExist(UUID.randomUUID())).as("the database is to be asked").isTrue();
+        assertThat(ids.isFilled(SET)).isFalse();
 
         doAnswer(invocation -> {
             RowCallbackHandler handler = invocation.getArgument(1);
@@ -160,5 +177,40 @@ class KnownIdsTests {
         long taken = Stream.iterate(1L, i -> i + 2).limit(20_000).filter(i -> mayExist(new UUID(0, i))).count();
 
         assertThat(taken).isLessThan(20);
+    }
+
+    /** A large table takes its time to read, and who asks may hold up their campaign. */
+    @Test
+    void untilASetIsFilledNobodyWaits_theirIdMayBeSomebodys_andItIsReadOnce() {
+        List<Runnable> background = new ArrayList<>();
+        KnownIds later = new KnownIds(jdbc, background::add);
+        later.fill(set);
+        UUID id = UUID.randomUUID();
+
+        assertThat(later.mayExist(set, id)).isTrue();
+        assertThat(later.mayExist(set, id)).isTrue();
+        assertThat(background).hasSize(1);
+        verifyNoInteractions(jdbc);
+        inMemory.add(id);
+        background.getFirst().run();
+
+        assertThat(later.isFilled(SET)).isTrue();
+        assertThat(later.mayExist(set, id)).as("made meanwhile").isTrue();
+        assertThat(later.mayExist(set, UUID.randomUUID())).isFalse();
+        assertThat(background).hasSize(1);
+    }
+
+    @Test
+    void whoAsksWhileTheIdsAreReadIsToldThatItMayBeSomebodys() {
+        List<Boolean> meanwhile = new ArrayList<>();
+        KnownIds.IdSet asking = new KnownIds.IdSet(SET, COUNT, IDS, () -> {
+            meanwhile.add(ids.mayExist(set, UUID.randomUUID()));
+            return List.of();
+        });
+
+        ids.fill(asking);
+
+        assertThat(meanwhile).containsExactly(true);
+        assertThat(mayExist(UUID.randomUUID())).isFalse();
     }
 }

@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.BoardTool;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
  * Who is signed in, what they may do and whether they are blocked are answered from the users kept in memory, with no
@@ -113,12 +115,52 @@ class UserDirectoryTests {
     void aDeletedUserIsGoneAtTheNextQuestion() {
         asked();
 
-        users.delete(userId);
+        assertThat(users.delete(userId, startedDeletion())).isTrue();
 
         assertThat(users.userOf(account)).isEmpty();
         assertThat(users.roleOf(account)).isEqualTo(ServerRole.PENDING);
         assertThat(users.timesBlocked(Set.of(userId))).isEmpty();
         assertThat(users.displayNameOf(userId)).isEmpty();
+    }
+
+    /** The first step of the user's deletion of their own account. */
+    private Users.DeletionStarted startedDeletion() {
+        return users.startDeletion(new Users.Actor(ServerRole.USER, userId), userId, true);
+    }
+
+    /** The first step's block acts on the next question, and so does letting them back in when a later one fails. */
+    @Test
+    void aUserIsBlockedForAsLongAsTheirAccountIsBeingDeleted() {
+        asked();
+        users.requireMayReceive(userId);
+
+        Users.DeletionStarted started = startedDeletion();
+
+        assertThat(users.roleOf(account)).isEqualTo(ServerRole.BLOCKED);
+        assertThat(users.signInOf(account).user()).isNull();
+        assertThat(users.timesBlocked(Set.of(userId))).containsEntry(userId, Users.NEVER_COUNTS);
+        refused(() -> users.requireMayReceive(userId), HttpStatus.CONFLICT, "being deleted");
+
+        users.deletionFailed(userId, started);
+
+        assertThat(users.roleOf(account)).isEqualTo(ServerRole.USER);
+        assertThat(users.timesBlocked(Set.of(userId))).as("the logins from before stay ended")
+                .containsEntry(userId, 1);
+        users.requireMayReceive(userId);
+    }
+
+    /** What is given to a user is saved in the same transaction: a block meanwhile is told there too. */
+    @Test
+    void whoMayReceiveIsAskedAnewInATransactionThatBeganBeforeTheBlock() {
+        asked();
+
+        transactions.executeWithoutResult(transaction -> {
+            transaction.setRollbackOnly(); // as a refusal does
+            assertThat(users.isBlocked(userId)).isFalse();
+            CompletableFuture.runAsync(this::startedDeletion).join();
+
+            refused(() -> users.requireMayReceive(userId), HttpStatus.CONFLICT, "being deleted");
+        });
     }
 
     /** Not yet committed, the change is not what others are answered; and it is not answered from what is kept. */
