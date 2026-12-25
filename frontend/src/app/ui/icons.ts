@@ -455,6 +455,10 @@ export const ICONS = {
     paths: ['M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
     circles: [{ cx: 12, cy: 12, r: 10 }],
   },
+  /** A speech bubble with lines of text: telling the maker of RemoteRPG what one thinks. */
+  feedback: {
+    paths: ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', 'M8 8h8', 'M8 12h5'],
+  },
   /** A steaming cup: the link for buying the developer a tea. */
   cup: {
     paths: [

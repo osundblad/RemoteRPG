@@ -35,6 +35,7 @@ import { inviteLink } from './invite-link';
 import { PeoplePanel } from './panels/people-panel';
 import { anyModalOpen, Modal } from '../ui/modal';
 import { AboutCredits } from '../ui/about-credits';
+import { FEEDBACK_TITLE } from '../ui/feedback-link';
 import { DiscordAnnounce } from './discord-announce';
 import { BoardSchedule } from '../schedule/board-schedule';
 import { BoardTime } from './game-time/board-time';
@@ -68,8 +69,8 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
  * hand to raise, the safety card (a menu of what to ask for), the in-game time while the GM keeps it, the tool in hand with its color (with Move, a grid
  * while tokens snap), the player view switch (GM), the connection when it is lost (while connected only screen readers
  * hear of it), the GM's random tables and Campaign page and everybody's help (icons, with words where there is room),
- * and last who you are: a menu with what is seldom needed during play (Away, All campaigns, Settings, About, and
- * Leave).
+ * and last who you are: a menu with what is seldom needed during play (Away, All campaigns, Settings, About, Feedback,
+ * and Leave).
  */
 @Component({
   selector: 'app-board-header',
@@ -464,6 +465,16 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
           >
             <app-icon name="info" [size]="16" /> About
           </button>
+          <a
+            #menuItem
+            role="menuitem"
+            href="#/feedback"
+            appHelpTab
+            [title]="feedbackTitle"
+            (click)="menuOpen.set(false)"
+          >
+            <app-icon name="feedback" [size]="16" /> Feedback
+          </a>
           <div class="menu-divider" role="separator"></div>
           <!-- Off the board: last, apart from the pages. -->
           @if (guest()) {
@@ -991,16 +1002,17 @@ export class BoardHeader {
       this.cardOpen.set(false);
     }
   }
-  /** Whether the menu under the viewer's name is open: All campaigns (admins), Settings, About and Back to home. */
+  /** Whether the menu under the viewer's name is open: All campaigns (admins), Settings, About, Feedback and Back to home. */
   protected readonly menuOpen = signal(false);
   /** A GM who is an admin of the server too: the All campaigns page is for admins. */
   protected readonly seesAllCampaigns = computed(() => this.isGm() && this.serverAdmin());
+  protected readonly feedbackTitle = FEEDBACK_TITLE;
   protected readonly meTitle = computed(
     () =>
       `${this.displayName()}, ${this.isGm() ? 'Game Master' : 'Player'}: ` +
       (this.seesAllCampaigns()
-        ? 'Away, All campaigns, Settings, About and Back to home'
-        : 'Away, Settings, About and Back to home'),
+        ? 'Away, All campaigns, Settings, About, Feedback and Back to home'
+        : 'Away, Settings, About, Feedback and Back to home'),
   );
   private readonly meButton = viewChild<ElementRef<HTMLButtonElement>>('meButton');
   private readonly menuItems = viewChildren<ElementRef<HTMLElement>>('menuItem');

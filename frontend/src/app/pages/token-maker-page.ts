@@ -43,6 +43,7 @@ import { FileButton } from '../ui/file-button';
 import { fileSize } from '../ui/file-size';
 import { Icon } from '../ui/icon';
 import { NoticeService } from '../ui/notices';
+import { FeedbackLink } from '../ui/feedback-link';
 import { PageHeader } from '../ui/page-header';
 import { TeaLink } from '../ui/tea-link';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
@@ -96,6 +97,7 @@ interface Drawn {
     FileButton,
     Icon,
     PageHeader,
+    FeedbackLink,
     RouterLink,
     TeaLink,
     TokenEditor,
@@ -113,6 +115,7 @@ interface Drawn {
         heading="Token maker"
         subtitle="Round tokens with a border, cut out of your own pictures. All is done locally in your browser."
       >
+        <app-feedback-link newTab />
         <app-tea-link />
       </app-page-header>
       <div class="adding" [class.dropping]="dropping()">

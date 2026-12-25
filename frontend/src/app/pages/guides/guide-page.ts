@@ -85,7 +85,14 @@ import {
           There is no guide by that name. <a href="#/guide">All step-by-step guides</a> lists them.
         </p>
       }
-      <app-support-nav end />
+      <app-support-nav end>
+        @if (entry()) {
+          <p class="unclear">
+            Was something unclear or missing?
+            <a href="#/feedback" aria-label="Tell me what was unclear or missing">Tell me</a>
+          </p>
+        }
+      </app-support-nav>
     </main>
   `,
   styles: [
@@ -102,6 +109,10 @@ import {
         justify-content: space-between;
         gap: var(--space-sm);
         font-size: var(--text-sm);
+        color: var(--muted);
+      }
+      .unclear {
+        margin: 0 auto 0 0;
         color: var(--muted);
       }
       .before {

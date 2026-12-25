@@ -187,7 +187,7 @@ the game is in the tab you came from). Opened from the home page, the help leads
 pixels of width the GM's **Tables** and **Campaign** and everybody's **Help** show only their icons (hover one for its
 name).
 Your name at the right end of the top bar opens a menu with what is seldom needed during play: **All campaigns** (admins),
-**Settings**, **About** (who made RemoteRPG and what it is made with, in a dialog over the board) and, apart from them,
+**Settings**, **About** (who made RemoteRPG and what it is made with, in a dialog over the board), **Feedback** (see [Feedback](#feedback), in the help tab) and, apart from them,
 **Back to home**, which only takes you off the board: the campaign stays under **Your campaigns**. A guest also has
 **Forget me on this computer...** there (see [Rejoining](#rejoining)). The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
@@ -1581,7 +1581,7 @@ with), and the players' tabs to everyone else; nothing of a campaign shows there
 
 **Which version runs:** once an admin has approved your account, the menu with your name at the top right of the home
 page ends with the server's version, e.g. _Version 2026-12-15 · c570d8df_: the day it was built (UTC) and the commit it
-was built from; pointing at it gives the time too. Mention it when you report a problem. It is no secret: the app's
+was built from; pointing at it gives the time too. The [feedback page](#feedback) fills it in when you report a problem. It is no secret: the app's
 files and its source are public, so anyone can work out roughly which version a server runs, and what keeps a server
 safe is keeping it up to date. Whoever runs the server finds it in the server's log, at startup.
 
@@ -3200,3 +3200,17 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     pictures keep the label), click **show them** to filter the pictures by it, or delete it with the trashcan. A label
     on no picture goes at once; for one in use you are first told on how many pictures it is (they keep their other
     labels). With **Unused only** on, **Delete all … unused labels** deletes every label on no picture at once.
+
+## Feedback
+
+Something wrong, confusing or missing? **Feedback** at the top right of the home page tells how to reach the maker of
+RemoteRPG: by email, which needs no account and which nobody else reads, or as an issue on GitHub, which everybody can
+read and which needs a GitHub account. It is there too in the line of links at the top of these pages, in the menu with
+your name on the board (it opens in the help tab, so the game stays), and in the generators and the token maker (in a
+new tab, so what you are making stays). **Tell me** above the contents here and at the end of each step-by-step guide
+leads to it as well.
+
+The version of RemoteRPG is filled in for you when the server tells it, and nothing else about you or your game is. A
+problem in your game, such as a code that does not work, is for your Game Master; one with your account or with the
+server is for whoever runs it (**Terms & privacy** says who); and a security hole is reported in private, with the link
+at the end of the page.
