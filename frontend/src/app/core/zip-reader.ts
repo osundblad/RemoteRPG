@@ -1,0 +1,137 @@
+/** Reads ZIP archives in the browser: files stored or deflated, the methods archives use. */
+
+/** An archive's file unpacked to more than the reader takes. */
+export class ZipTooLarge extends Error {}
+
+/** How many bytes may still be unpacked; reading takes from it, also what comes to nothing. */
+export interface UnpackRoom {
+  left: number;
+}
+
+/** How many packed bytes are unpacked at a time, and the most that one can become. */
+const PIECE = 4096;
+const MOST_FROM_A_BYTE = 1032;
+
+/** A file in a ZIP archive, not unpacked until it is read. */
+export interface ZipEntry {
+  /** Its path in the archive; a folder's ends in a slash. */
+  readonly name: string;
+  /**
+   * Its bytes. Unpacking stops with {@link ZipTooLarge} once there is no {@code room} for more, counted as they come:
+   * the sizes an archive gives need not be true. Files may share one room, as a broken one takes of it too.
+   */
+  read(room?: UnpackRoom): Promise<Uint8Array<ArrayBuffer>>;
+}
+
+/** The files of a ZIP archive, in its order; an error when it is not one. */
+export function zipEntries(bytes: Uint8Array): ZipEntry[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = bytes.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) {
+    end--;
+  }
+  if (end < 0) {
+    throw new Error('Not a ZIP archive');
+  }
+  const count = view.getUint16(end + 10, true);
+  let entry = view.getUint32(end + 16, true);
+  const entries: ZipEntry[] = [];
+  const utf8 = new TextDecoder();
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(entry, true) !== 0x02014b50) {
+      throw new Error('Bad central directory');
+    }
+    const method = view.getUint16(entry + 10, true);
+    const size = view.getUint32(entry + 20, true);
+    const nameLength = view.getUint16(entry + 28, true);
+    const extraLength = view.getUint16(entry + 30, true);
+    const commentLength = view.getUint16(entry + 32, true);
+    const local = view.getUint32(entry + 42, true);
+    const name = utf8.decode(bytes.subarray(entry + 46, entry + 46 + nameLength));
+    entries.push({
+      name,
+      read: async (room = { left: Infinity }) => {
+        if (method !== 0 && method !== 8) {
+          throw new Error(`${name}: an unknown compression`);
+        }
+        const start =
+          local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+        const packed = bytes.subarray(start, start + size);
+        if (method === 0) {
+          take(room, packed.length, name);
+          return packed.slice();
+        }
+        return inflate(name, packed, room);
+      },
+    });
+    entry += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+/** The entries of a ZIP archive by name, all unpacked, as they are (e.g. pictures). */
+export async function readZipBytes(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+  const files = new Map<string, Uint8Array>();
+  for (const entry of zipEntries(bytes)) {
+    files.set(entry.name, await entry.read());
+  }
+  return files;
+}
+
+function take(room: UnpackRoom, bytes: number, name: string): void {
+  room.left -= bytes;
+  if (room.left < 0) {
+    throw new ZipTooLarge(name);
+  }
+}
+
+async function inflate(
+  name: string,
+  packed: Uint8Array,
+  room: UnpackRoom,
+): Promise<Uint8Array<ArrayBuffer>> {
+  let read = 0;
+  // Piece by piece, so that no more than a piece becomes is unpacked before it is counted.
+  const reader = new ReadableStream<BufferSource>({
+    pull(controller) {
+      if (read >= packed.length) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(packed.slice(read, read + PIECE));
+      read += PIECE;
+    },
+  })
+    .pipeThrough(new DecompressionStream('deflate-raw'))
+    .getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    let next: ReadableStreamReadResult<Uint8Array>;
+    try {
+      next = await reader.read();
+    } catch (e) {
+      // What the last piece became was thrown away with the error, uncounted.
+      room.left -= PIECE * MOST_FROM_A_BYTE;
+      throw e;
+    }
+    if (next.done) {
+      break;
+    }
+    length += next.value.length;
+    try {
+      take(room, next.value.length, name);
+    } catch (e) {
+      await reader.cancel();
+      throw e;
+    }
+    chunks.push(next.value);
+  }
+  const all = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.length;
+  }
+  return all;
+}

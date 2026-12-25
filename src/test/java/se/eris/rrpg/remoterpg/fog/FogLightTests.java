@@ -455,6 +455,11 @@ class FogLightTests {
         assertThat(open(10, 12, memo)).as("out of the pillar").isTrue();
         assertThat(open(12, 10, memo)).as("into the pillar").isFalse();
         assertThat(open(13, 15, memo)).as("into the darkness").isFalse();
+        MapObject inside = new MapObject(SESSION, MAP, "Statue", null, 9.6 * 70, 10 * 70, 0.2, 0.2, 3);
+        inside.setBlocksVision(true);
+        objects.add(MapObjectDto.from(inside));
+        assertThat(open(10, 9.4, new FogCalculator.Memo())).as("another object in the pillar").isFalse();
+        assertThat(open(10, 12, new FogCalculator.Memo())).as("away from it").isTrue();
         assertThat(open(15, 17, memo)).as("out of the darkness").isFalse();
         assertThat(memo.workedOut()).isZero();
     }

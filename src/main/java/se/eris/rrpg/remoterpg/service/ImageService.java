@@ -155,7 +155,8 @@ public class ImageService {
 
     /**
      * Reads an uploaded picture, refusing it when it is empty, larger than {@code maxBytes} (with the message
-     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses.
+     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses. What else a JPEG
+     * holds than its picture is left out ({@link JpegParts#firstPicture}).
      */
     static @NonNull Upload readImage(MultipartFile file, long maxBytes, String tooLarge) {
         if (file == null || file.isEmpty()) {
@@ -170,7 +171,9 @@ public class ImageService {
         } catch (IOException e) {
             throw Errors.badRequest("Could not read upload");
         }
-        return new Upload(data, pictureType(data, "Only PNG, JPEG, GIF and WebP images are supported", "The picture"));
+        byte[] picture = JpegParts.firstPicture(data);
+        return new Upload(picture,
+                pictureType(picture, "Only PNG, JPEG, GIF and WebP images are supported", "The picture"));
     }
 
     /**
@@ -203,7 +206,8 @@ public class ImageService {
         int[] existing = {0};
         int read;
         try {
-            read = Zips.forEachFile(Zips.open(in), Zips.Limits.ARCHIVE, path -> !isHidden(path), (path, data) -> {
+            read = Zips.forEachFile(Zips.open(in), Zips.Limits.ARCHIVE, path -> !isHidden(path), (path, file) -> {
+                byte[] data = JpegParts.firstPicture(file);
                 String contentType = detectContentType(data);
                 if (contentType == null || refusal(data) != null) {
                     return; // passed over, and counted as such
@@ -253,8 +257,13 @@ public class ImageService {
      * name, as the same type (and the same of the app's own textures, or none), that picture is returned instead, as
      * a picture of a library image if the new one was and it was not. So a caller tells a new picture from one found
      * by the id. The picture returned is no longer the transaction's, so what is changed in it later is not saved.
+     * Every picture of a campaign is stored here, a JPEG without what else its file holds
+     * ({@link JpegParts#firstPicture}): a browser may show that too, whatever its size, or fail at it. What is left
+     * is checked once more, since that is what browsers get.
      */
-    StoredImage save(StoredImage image, byte[] data) {
+    StoredImage save(StoredImage image, byte[] file) {
+        byte[] data = JpegParts.firstPicture(file);
+        requireSize(data, "The picture");
         UUID sessionId = image.getSessionId();
         // The campaign's turn: the same bytes stored twice at once are stored once (the unique key holds it too).
         sessions.require(sessionId);
@@ -309,8 +318,8 @@ public class ImageService {
 
     /**
      * Refuses a picture wider or higher than {@link #MAX_SIDE}, or a GIF or an animated one than
-     * {@link #MAX_ANIMATED_SIDE}, and one whose size is not clear from its bytes ({@link PictureHeader}): a browser
-     * may show it, and larger than that.
+     * {@link #MAX_ANIMATED_SIDE}, one whose size is not clear from its bytes ({@link PictureHeader}): a browser
+     * may show it, and larger than that; and a JPEG of more than {@link #MAX_PASSES}.
      */
     static void requireSize(byte[] data, String what) {
         String refusal = refusal(data);
@@ -319,10 +328,13 @@ public class ImageService {
         }
     }
 
+    /** The most passes a JPEG's data may take, several times what programs write: each takes time to show. */
+    static final int MAX_PASSES = 100;
+
     /** Why {@link #requireSize} refuses the picture, as what follows its name; null when it does not. */
     static @Nullable String refusal(byte[] data) {
         PictureHeader.Size size = PictureHeader.read(data);
-        if (size == null) {
+        if (size == null || JpegParts.passes(data) > MAX_PASSES) {
             return " cannot be read; save it again in a picture program and use that file";
         }
         if (size.redrawn() && !size.isWithin(MAX_ANIMATED_SIDE)) {

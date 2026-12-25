@@ -231,6 +231,12 @@ describe('page loading', () => {
     expect(route?.canDeactivate).toEqual([unsavedChangesGuard]);
   });
 
+  it('lets anybody make tokens, and asks before those not saved are left', () => {
+    const route = routes.find((r) => r.path === 'tokens');
+    expect(route?.canActivate).toBeUndefined();
+    expect(route?.canDeactivate).toEqual([unsavedChangesGuard]);
+  });
+
   it('loads the board page with the route', async () => {
     const route = routes.find((r) => r.path === 'board');
     const { BoardPage } = await import('./pages/board-page');

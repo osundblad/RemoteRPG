@@ -2,11 +2,11 @@ package se.eris.rrpg.remoterpg.fog;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Random;
@@ -99,8 +99,7 @@ class FogGridTests {
         assertThat(patch.cols()).isEqualTo(3);
         assertThat(patch.rows()).isEqualTo(2);
         assertThat(patch.bits().stream()).containsExactly(0, 5);
-        // Runs of 0, 1, 4 and 1: 0, 1, 4 and 0 longer than the ones two before.
-        assertThat(Base64.getDecoder().decode(patch.toRuns())).containsExactly(0, 2, 8, 0);
+        assertThat(patch.toRuns()).as("four bytes against one").isNull();
         assertThat(patch.toBase64()).isEqualTo("IQ==");
     }
 
@@ -143,6 +142,25 @@ class FogGridTests {
         assertThat(patch).isNotNull();
         assertThat(patch.bits().toByteArray()).hasSizeGreaterThan(10_000);
         assertThat(patch.toRuns()).hasSizeLessThan(1_000);
+    }
+
+    /** Every other cell: a byte for every cell, against a bit, and Base64 makes both up to three bytes. */
+    @ParameterizedTest
+    @CsvSource({"1, true", "2, false", "12, false", "50000, false"})
+    void runsLongerThanTheBitsAreGivenUp(int count, boolean written) {
+        BitSet bits = new BitSet();
+        for (int i = 0; i < count; i++) {
+            bits.set(2 * i);
+        }
+        FogGrid.Patch patch = new FogGrid.Patch(0, 0, 14, 2 * count, 1, bits);
+
+        String runs = patch.toRuns();
+
+        assertThat(runs != null).isEqualTo(written);
+        if (runs != null) {
+            assertThat(runs).hasSizeLessThanOrEqualTo(patch.toBase64().length());
+            assertThat(PatchRuns.cellsOf(runs)).isEqualTo(bits);
+        }
     }
 
     @Test

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readZipBytes } from '../../core/gear-files';
+import { readZipBytes } from '../../core/zip-reader';
 import { Creature } from '../../core/models';
 import { zip } from '../../objects/zip-writer';
 import { creatureArchive, creatureYaml, readCreatureFiles } from './creature-files';

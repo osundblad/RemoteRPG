@@ -62,9 +62,9 @@ import { CreateFromFile } from './home/create-from-file';
 import { HomeFooter } from './home/home-footer';
 import { NewSignIns } from './home/new-sign-ins';
 import { SignInForWays, SignInOption } from './home/sign-in-for-ways';
-import { TeaLink } from './home/tea-link';
 import { YourGames } from './home/your-games';
 import { NoticeService } from '../ui/notices';
+import { TeaLink } from '../ui/tea-link';
 import { SiteNotices } from '../core/site-notices';
 import { SiteNoticeCard } from '../site-notices/site-notice-card';
 

@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * before the build and again before the restart), goes on with --force or when the server cannot be asked, and
  * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there. recreate-changed.sh, run by
  * deploy.sh and deploy-stage.sh, starts again what still runs an old Caddyfile or backup script, and fails when either does not
- * stay up. deploy-production.sh, run as on
+ * stay up; check-caddyfile.sh, which both run first, stops a deploy whose Caddyfile Caddy does not take. deploy-production.sh, run as on
  * the owner's machine with a stand-in for ssh, tags what the server deployed from what it knows itself.
  * stage-refresh.sh fetches production's newest backup without forwarding the SSH agent, which may hold the owner's
  * signing key.
@@ -39,6 +39,7 @@ class DeployScriptTests {
      * files Caddy and the backup service see: the checkout's, or an old one the test put in old-SERVICE ("FAIL": it
      * cannot be read). Each is up in the state the test put in state-SERVICE ("NONE": it has no container), by itself
      * one that does not change, and cannot be started when there is a no-start-SERVICE.
+     * Caddy takes the Caddyfile unless the test put what it says of it in caddy-says.
      * The running app's Discord setting is what the test put in discord.
      */
     private static final String FAKE_DOCKER = """
@@ -64,6 +65,7 @@ class DeployScriptTests {
                 cat "$answer" ;;
               *"exec -T caddy cat /etc/caddy/Caddyfile"*) sees caddy Caddyfile ;;
               *"exec -T backup cat /backup.sh"*) sees backup backup/backup.sh ;;
+              *" caddy validate "*) [ ! -f "$FAKE_DIR/caddy-says" ] || { cat "$FAKE_DIR/caddy-says" >&2; exit 1; } ;;
               *" ps -q "*)
                 service="${asked##* }"
                 [ "$(cat "$FAKE_DIR/state-$service" 2>/dev/null)" = NONE ] || echo "id-$service" ;;
@@ -115,7 +117,7 @@ class DeployScriptTests {
         work = Files.createDirectories(dir.resolve("work"));
         Files.createDirectories(work.resolve("backup"));
         for (String file : List.of("deploy.sh", "deploy-production.sh", "deploy-stage.sh", "connected.sh",
-                "recreate-changed.sh", "Caddyfile", "backup/backup.sh")) {
+                "check-caddyfile.sh", "recreate-changed.sh", "Caddyfile", "backup/backup.sh")) {
             Files.copy(Path.of(file), work.resolve(file), StandardCopyOption.COPY_ATTRIBUTES);
         }
     }
@@ -400,13 +402,53 @@ class DeployScriptTests {
             assertThat(run.out()).doesNotContain("Deployed ").doesNotContain("Stage (");
         }
 
-        /** Without one it would be production's: it is run by hand only for the stack that is named. */
+        @ParameterizedTest
+        @ValueSource(strings = {"./deploy.sh", "./deploy-stage.sh"})
+        void hasCaddyReadTheCaddyfileBeforeAnythingIsBuiltOrStarted(String script) throws Exception {
+            Run run = run(script, "../test.env");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            List<String> asked = docker().stream().filter(line -> !line.contains("exec -T app")).toList();
+            assertThat(asked).first().asString()
+                    .startsWith("compose --env-file ../test.env run --rm --no-deps -T ")
+                    .endsWith(" caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"./deploy.sh", "./deploy-stage.sh"})
+        void deploysNothingWhenCaddyDoesNotTakeTheCaddyfile(String script) throws Exception {
+            Files.writeString(fake.resolve("caddy-says"), "Caddyfile:33: unrecognized \u001b]0;x\u0007directive\n");
+
+            Run run = run(script, "../test.env");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("Caddyfile:33: unrecognized ]0;xdirective\n", "nothing is deployed")
+                    .doesNotContain("\u001b", "\u0007");
+            assertThat(run.out()).doesNotContain("Deployed ").doesNotContain("Stage (");
+            assertThat(docker()).noneMatch(line -> line.endsWith(" build") || line.contains(" up -d"));
+        }
+
+        /** The certificates and the access log are the running Caddy's: the one that only reads the file has its own. */
         @Test
-        void needsTheEnvFile() throws Exception {
-            Run run = run("./recreate-changed.sh");
+        void readsTheCaddyfileWithoutTheVolumesOfTheRunningCaddy() throws IOException {
+            Map<String, Map<String, Map<String, Object>>> compose =
+                    new Yaml().load(Files.readString(Path.of("docker-compose.yaml")));
+            List<String> volumes = ((List<?>) compose.get("services").get("caddy").get("volumes")).stream()
+                    .map(Object::toString).filter(volume -> !volume.startsWith("./"))
+                    .map(volume -> "-v " + volume.split(":")[1] + " ").toList();
+
+            assertThat(volumes).hasSize(2);
+            assertThat(Files.readString(Path.of("check-caddyfile.sh"))).contains(volumes);
+        }
+
+        /** Without one it would be production's: it is run by hand only for the stack that is named. */
+        @ParameterizedTest
+        @ValueSource(strings = {"./recreate-changed.sh", "./check-caddyfile.sh"})
+        void needsTheEnvFile(String script) throws Exception {
+            Run run = run(script);
 
             assertThat(run.exit()).isNotZero();
-            assertThat(run.err()).contains("Usage: ./recreate-changed.sh ENV_FILE");
+            assertThat(run.err()).contains("Usage: " + script + " ENV_FILE");
             assertThat(docker()).isEmpty();
         }
 

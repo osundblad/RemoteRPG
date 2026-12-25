@@ -1,4 +1,4 @@
-import { Point } from 'pixi.js';
+import { Container, Point, Sprite, Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, press, renderState, token } from '../../../testing/pixi-board';
 import { Fog, KnownWall, Token, Wall } from '../../core/models';
@@ -89,6 +89,32 @@ describe('TokenLayer', () => {
     expect(alpha('hidden')).toBe(0.45);
     expect(alpha('dark')).toBe(0.45);
     expect(alpha('alice')).toBe(1); // PCs are always known
+  });
+
+  it('shows the whole of a picture inside the rim, so that a border drawn in the picture shows', async () => {
+    const { tokens } = layer();
+    const width = Texture.WHITE.width; // what the board's stand-in loads
+
+    tokens.sync(
+      renderState({
+        tokens: [
+          { ...orc, imageId: 'i1' },
+          { ...alice, imageId: 'i1', size: 2 },
+        ],
+      }),
+      null,
+      null,
+    );
+    await vi.waitFor(() => expect(spriteOf('alice')).toBeDefined());
+
+    function spriteOf(id: string): Sprite | undefined {
+      const face = tokens.views.get(id)!.face as Container;
+      return face.children.find((c): c is Sprite => c instanceof Sprite);
+    }
+    // As wide as the circle it shows in: the disc less the 2 pixels under the rim, on every side.
+    expect(spriteOf('orc')!.scale.x * width).toBeCloseTo(2 * (28 - 2));
+    expect(spriteOf('alice')!.scale.x * width).toBeCloseTo(2 * (56 - 2));
+    expect((spriteOf('orc')!.mask as Container).getLocalBounds().width).toBeCloseTo(2 * (28 - 2));
   });
 
   describe('sizes', () => {

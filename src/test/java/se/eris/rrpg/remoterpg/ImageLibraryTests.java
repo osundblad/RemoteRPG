@@ -239,6 +239,19 @@ class ImageLibraryTests {
         assertThat(result.skipped()).isEqualTo(1);
     }
 
+    /** A phone's photo may hold a second picture: only the first is stored, uploaded or in an archive. */
+    @Test
+    void ofAJpegOnlyItsFirstPictureIsStored() throws IOException {
+        byte[] first = TestImages.jpeg();
+        UUID stored = images.store(player, sessionId, upload(TestImages.jpegWithASecond()), ImageType.TOKEN);
+
+        assertThat(images.list(sessionId)).extracting(ImageDto::size).containsExactly((long) first.length);
+        assertThat(images.store(player, sessionId, upload(first), ImageType.TOKEN)).isEqualTo(stored);
+
+        ImageImportResult result = importLibrary(Map.of("Photo.jpg", TestImages.jpegWithASecond()));
+        assertThat(result.images()).extracting(ImageDto::size).containsExactly((long) first.length);
+    }
+
     @Test
     void anArchiveWithoutImagesIsRejected() {
         refused(() -> importLibrary(Map.of("notes.txt", "hello".getBytes())),
