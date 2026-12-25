@@ -22,6 +22,8 @@ if [ -n "$(git status --porcelain)" ]; then
   DIRTY=", with uncommitted changes"
 fi
 export GIT_COMMIT
+# A Caddyfile that Caddy does not take stops the deploy here, while everything still runs as before
+./check-caddyfile.sh "$ENV_FILE"
 docker compose --env-file "$ENV_FILE" up -d --build
 # Caddy and the backup service do not see a new Caddyfile or backup script by themselves
 ./recreate-changed.sh "$ENV_FILE"
