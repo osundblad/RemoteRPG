@@ -545,7 +545,9 @@ class SignInWaysTests {
         }
     }
 
-    /** The user is told of a change once it is made, and of none that is refused; what is told: {@link SignInNotices}. */
+    /**
+     * The user is told of a change once it is made, and of none that is refused; what is told: {@link SignInNotices}.
+     */
     @Nested
     @RecordApplicationEvents
     class Changes {
@@ -567,8 +569,25 @@ class SignInWaysTests {
 
             assertThat(changes()).singleElement().returns(user, SignInWayChanged::userId)
                     .returns(SignInWayChanged.Kind.ADDED, SignInWayChanged::kind)
+                    .returns(false, SignInWayChanged::approved)
                     .satisfies(change -> assertThat(change.told()).extracting(SignInWayChanged.Contact::address)
                             .containsExactly(email));
+        }
+
+        /** Emails about approved users are counted apart from everybody else's ({@link MailLimit}). */
+        @Test
+        void aChangeSaysWhetherTheUserIsApproved() {
+            Account first = telegram();
+            Account second = telegram();
+            UUID user = userWith(first);
+            AppUser stored = repository.findById(user).orElseThrow();
+            stored.setStatus(UserStatus.APPROVED);
+            repository.save(stored);
+
+            users.signedIn(second, user);
+            ways.removeOwn(user, justNow(first), idOf(second));
+
+            assertThat(changes()).hasSize(2).allMatch(SignInWayChanged::approved);
         }
 
         @Test

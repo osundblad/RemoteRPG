@@ -121,22 +121,26 @@ public class MailMessages {
      * Sends the text to the address, in the background; done at once when no mail server is configured. The future
      * completes normally whether or not the mail server took the email. One it does not take is tried again for a day,
      * as long as {@code wanted} (asked before each attempt, on another thread) says that it is still to be sent.
+     * {@code approved} says whether an admin has approved the user it is about: those have emails of a day of their own
+     * ({@link MailLimit}).
      */
-    public @NonNull CompletableFuture<Void> send(String to, String subject, String text, BooleanSupplier wanted) {
+    public @NonNull CompletableFuture<Void> send(String to, String subject, String text, boolean approved,
+                                                 BooleanSupplier wanted) {
         if (!enabled()) {
             return CompletableFuture.completedFuture(null);
         }
-        return CompletableFuture.runAsync(() -> Attempts.make(() -> mail(to, subject, text), wanted, waits),
-                command -> Thread.ofVirtual()
-                .name("mail-message")
-                .start(command));
+        return CompletableFuture.runAsync(() -> {
+            if (!Attempts.make(() -> mail(to, subject, text, approved), wanted, waits)) {
+                log.warn("An email is given up: it could not be sent for a day");
+            }
+        }, command -> Thread.ofVirtual().name("mail-message").start(command));
     }
 
     /**
      * Returns whether there is no more to do: the mail server took the email, or it cannot be written. One past the
      * day's limit is tried again later, as one the server does not take.
      */
-    private boolean mail(String to, String subject, String text) {
+    private boolean mail(String to, String subject, String text, boolean approved) {
         try {
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper mail = new MimeMessageHelper(message, StandardCharsets.UTF_8.name());
@@ -148,7 +152,7 @@ public class MailMessages {
             message.setHeader("Auto-Submitted", "auto-generated");
             turns.acquireUninterruptibly();
             try {
-                return sendWithinLimit(to, message);
+                return sendWithinLimit(to, approved, message);
             } finally {
                 turns.release();
             }
@@ -172,8 +176,8 @@ public class MailMessages {
     }
 
     /** Sends it, unless too many were sent today; returns whether it was sent. */
-    private boolean sendWithinLimit(String to, MimeMessage message) {
-        MailLimit.Counted counted = limit.take(to);
+    private boolean sendWithinLimit(String to, boolean approved, MimeMessage message) {
+        MailLimit.Counted counted = limit.take(to, approved);
         if (counted == null) {
             return false;
         }
@@ -188,11 +192,15 @@ public class MailMessages {
         }
     }
 
-    /** Whether the mail server did not even let us in: any other failure may have come after it took the email. */
-    private static boolean neverConnected(MailException e) {
+    /**
+     * Whether the mail server did not even let us in: any other failure may have come after it took the email. Then
+     * what failed is the connection, for each message the same; a goodbye that fails after a refusal has a cause of
+     * its own.
+     */
+    static boolean neverConnected(MailException e) {
         return e instanceof MailAuthenticationException
                 || e instanceof MailSendException failed && failed.getCause() instanceof MessagingException
-                && !failed.getFailedMessages().isEmpty();
+                && failed.getFailedMessages().containsValue(failed.getCause());
     }
 
     /** Sends it on a thread of its own, whose interruption closes the connection when it takes too long. */

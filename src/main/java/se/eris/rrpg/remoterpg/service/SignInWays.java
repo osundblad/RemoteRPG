@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.SignInWayDto;
 import se.eris.rrpg.remoterpg.dto.SignInWayDto.Removal;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -29,9 +30,10 @@ import java.util.function.Predicate;
  * one always stays. A user removes one only from a browser signed in with it or with an older one, and the one it is
  * signed in with only just after signing in with it, and only when an older one stays or one that has been there for a
  * week ({@link #WAIT}): so somebody who got at a signed-in browser and added a way of their own cannot remove the
- * owner's, who is told of the one added ({@link SignInNotices}) and has the week to remove it. An admin removes any but the last, for a user who can no longer sign in
- * with an old one; whether it is that user who asks is the admin's to know. Whoever removes one signs out the browsers
- * signed in with it, once this is committed ({@link se.eris.rrpg.remoterpg.web.SignInRemoval}).
+ * owner's, who is told of the one added ({@link SignInNotices}) and has the week to remove it. An admin removes any
+ * but the last, for a user who can no longer sign in with an old one; whether it is that user who asks is the admin's
+ * to know. Whoever removes one signs out the browsers signed in with it, once this is committed
+ * ({@link se.eris.rrpg.remoterpg.web.SignInRemoval}).
  */
 @Slf4j
 @Service
@@ -120,7 +122,7 @@ public class SignInWays {
                 identities.delete(way);
                 users.saveAndFlush(user);
                 events.publishEvent(SignInWayChanged.removed(way, without(ways, way), with == null,
-                        sameEmail(ways, way).isPresent()));
+                        sameEmail(ways, way).isPresent(), user.getStatus() == UserStatus.APPROVED));
             }
             case SIGN_IN_AGAIN -> throw Errors.conflict("Sign in with it again first, then remove it within "
                     + "10 minutes.");

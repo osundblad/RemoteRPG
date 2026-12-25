@@ -38,8 +38,8 @@ import java.util.stream.Stream;
  * The first change is told at once. Those within {@link #GAP} of it wait and are told together, and from the
  * {@link #OFTEN}th message of a day on those within {@link #LONG_GAP}. So nobody is sent many, and none is left out of
  * the messages, however many somebody makes to hide one: only so many are added in a day
- * ({@link Users#MOST_ADDED_A_DAY}), and so removed again. Each says when it was so, as one that could not be sent is tried again later. A restart forgets
- * those waiting.
+ * ({@link Users#MOST_ADDED_A_DAY}), and so removed again. Each says when it was so, as one that could not be sent is
+ * tried again later. A restart forgets those waiting.
  */
 @Component
 public class SignInNotices {
@@ -167,7 +167,7 @@ public class SignInNotices {
             if (contact.telegram()) {
                 telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text, wanted);
+                mail.send(contact.address(), SUBJECT, text, batch.changes().getLast().approved(), wanted);
             }
         }
     }
