@@ -18,6 +18,18 @@ import static org.mockito.Mockito.when;
 class RemovedSignInsTests {
 
     @Test
+    void onlySoManyAreRemembered() {
+        RemovedSignIns removed = new RemovedSignIns();
+        RemovedSignIn discord = new RemovedSignIn(SignInProvider.DISCORD, false);
+        for (int i = 0; i <= RemovedSignIns.MOST; i++) {
+            removed.ended("session-" + i, discord);
+        }
+
+        assertThat(removed.of("session-0")).contains(discord);
+        assertThat(removed.of("session-" + RemovedSignIns.MOST)).isEmpty();
+    }
+
+    @Test
     void isRememberedForItsSession_untilSwept() {
         AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-25T10:00:00Z"));
         Clock clock = mock(Clock.class);

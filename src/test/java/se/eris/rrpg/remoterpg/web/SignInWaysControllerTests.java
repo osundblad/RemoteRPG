@@ -42,6 +42,6 @@ class SignInWaysControllerTests {
                 mock(ParticipantSockets.class),
                 Clock.fixed(signedInAt.plus(Duration.ofSeconds(secondsAgo)), ZoneOffset.UTC)).own(browser);
 
-        verify(ways).own(eq(user.getId()), eq(new SignInWays.SignedInWith(account, fresh)), any());
+        verify(ways).own(eq(user.getId()), eq(new SignInWays.SignedInWith(account, fresh ? signedInAt : null)), any());
     }
 }

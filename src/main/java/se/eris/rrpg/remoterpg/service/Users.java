@@ -101,14 +101,22 @@ public class Users {
 
     /**
      * What a sign-in on a browser that is signed in was asked for: to be a way to sign in for the user, or, with
-     * {@code again}, to be the one of theirs with that id once more.
+     * {@code again}, to be the one of theirs with that id once more. The browser is signed in with the way {@code with}
+     * (null: not looked at), and the user had been blocked {@code timesBlocked} times then: both must still be so as
+     * the sign-in is recorded.
      */
-    public record AskedFor(UUID userId, @Nullable UUID again) {
+    public record AskedFor(UUID userId, @Nullable UUID again, @Nullable UUID with, int timesBlocked) {
+
+        /** Asked for by a browser whose own sign-in is not looked at. */
+        AskedFor(UUID userId, @Nullable UUID again) {
+            this(userId, again, null, 0);
+        }
     }
 
     /**
      * A sign-in that is not what was asked for ({@link AskedFor}): one to be added is another account's already, or one
-     * made once more is not the one of the user's it was to be ({@code again}).
+     * made once more is not the one of the user's it was to be ({@code again}), or no longer theirs; or the browser
+     * that asked is no longer signed in to the account.
      */
     public static final class AnotherAccount extends RuntimeException {
         private final boolean again;
@@ -234,7 +242,14 @@ public class Users {
                 identity.getId());
     }
 
+    /**
+     * Refuses a sign-in that is not what was asked for. The user is locked by now, so what is found here stays so: a
+     * removal or a block at the same moment is over, and what it took away is not given back, or waits.
+     */
     private void requireAsAsked(Account account, @Nullable String verifiedEmail, AskedFor asked) {
+        if (asked.with() != null && !stillSignedIn(asked)) {
+            throw new AnotherAccount(asked.again() != null);
+        }
         if (asked.again() != null) {
             identities.findByProviderAndSubject(account.provider(), account.subject())
                     .filter(way -> way.getId().equals(asked.again()) && way.getUserId().equals(asked.userId()))
@@ -242,6 +257,12 @@ public class Users {
         } else if (theirs(account, verifiedEmail).filter(owner -> !owner.equals(asked.userId())).isPresent()) {
             throw new AnotherAccount(false);
         }
+    }
+
+    /** Whether the browser that asked is signed in with a way the user still has, and they were not blocked since. */
+    private boolean stillSignedIn(AskedFor asked) {
+        return users.findById(asked.userId()).filter(user -> user.getTimesBlocked() == asked.timesBlocked()).isPresent()
+                && identities.findById(asked.with()).filter(way -> way.getUserId().equals(asked.userId())).isPresent();
     }
 
     /** The user the account is already: who signed in with it before, else who has its verified email. */
@@ -255,7 +276,8 @@ public class Users {
      * the way to sign in, the user with its verified email and the user signed in on the browser. Two sign-ins that
      * lock two of the same users then lock them in the same order, so neither waits for the other for good; the locks
      * below find them locked already. A user that changes meanwhile (a block taking an email away) is locked below
-     * where it is found, as before.
+     * where it is found, as before. The user signed in on the browser, who asked for the sign-in, is locked also when
+     * alone, for what is checked next ({@link #requireAsAsked}).
      */
     private void lockInOrder(Account account, @Nullable String verifiedEmail, @Nullable UUID signedInUserId) {
         Set<UUID> ids = new TreeSet<>();
@@ -267,7 +289,7 @@ public class Users {
         if (signedInUserId != null) {
             ids.add(signedInUserId);
         }
-        if (ids.size() > 1) {
+        if (ids.size() > 1 || signedInUserId != null) {
             ids.forEach(users::findLockedById);
         }
     }

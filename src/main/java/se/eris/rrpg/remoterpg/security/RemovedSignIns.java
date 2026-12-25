@@ -24,6 +24,9 @@ public class RemovedSignIns {
     private record Remembered(RemovedSignIn removed, long at) {
     }
 
+    /** How many are remembered at most, so that nobody fills the memory by signing in and removing over and over. */
+    static final int MOST = 10_000;
+
     private final Clock clock;
     private final Map<String, Remembered> bySession = new ConcurrentHashMap<>();
 
@@ -36,9 +39,14 @@ public class RemovedSignIns {
         this.clock = clock;
     }
 
-    /** The HTTP session has ended, as its way to sign in was removed. */
+    /**
+     * The HTTP session has ended, as its way to sign in was removed. Not remembered while {@link #MOST} are: its
+     * browser is then signed out without being told why.
+     */
     public void ended(String httpSessionId, RemovedSignIn removed) {
-        bySession.put(httpSessionId, new Remembered(removed, clock.millis()));
+        if (bySession.size() < MOST) {
+            bySession.put(httpSessionId, new Remembered(removed, clock.millis()));
+        }
     }
 
     /** Why the browser that names the HTTP session is signed out, when it is for this. */

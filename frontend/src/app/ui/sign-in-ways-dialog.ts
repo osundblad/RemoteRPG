@@ -10,7 +10,13 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { SIGN_IN_LABELS, SignInProvider, SignInWay, signInWayName } from '../core/models';
+import {
+  SIGN_IN_LABELS,
+  SignInProvider,
+  SignInWay,
+  signInWayName,
+  signInWayWho,
+} from '../core/models';
 import { Modal, ModalActions } from './modal';
 
 /**
@@ -39,7 +45,12 @@ import { Modal, ModalActions } from './modal';
                     <span class="name" [title]="way.name">{{ way.name }}</span>
                   }
                   @if (way.email) {
-                    <span class="email">{{ way.email }}</span>
+                    <span class="email"
+                      >{{ way.email }}
+                      @if (!way.emailVerified) {
+                        <span class="hint">(not verified)</span>
+                      }
+                    </span>
                   }
                   <span class="hint">Added {{ way.addedAt | date: 'yyyy-MM-dd' }}</span>
                   @if (way.current) {
@@ -243,7 +254,7 @@ export class SignInWaysDialog {
 
   /** A way to sign in as a screen reader says it: "Google, olle@example.com". */
   protected spoken(way: SignInWay): string {
-    const who = way.email ?? way.name;
+    const who = signInWayWho(way);
     return SIGN_IN_LABELS[way.provider] + (who ? `, ${who}` : '');
   }
 

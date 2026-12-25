@@ -8,17 +8,18 @@ import java.util.UUID;
 
 /**
  * One of the ways a user signs in, as they (or an admin) see it, and what removing it would do (see AccessControl.md):
- * the name and email its provider last gave (either may be null), when it was added, whether it is the one the asking
- * browser is signed in with ({@code current}), and whether they may remove it now ({@code removal}).
+ * the name and email its provider last gave (either may be null) and whether the provider verified the email, when it
+ * was added, whether it is the one the asking browser is signed in with ({@code current}), and whether they may remove
+ * it now ({@code removal}).
  * {@code boardOpen} tells that a board is open on a device signed in with it. The account's email is
  * {@code emailAfter} once it is removed (null for none), when {@code emailChanges}. {@code sameEmailAs} is the provider
  * of another way with the same verified email, by which signing in with this one later adds it again; null for none.
  * {@code endsSignUpMessages} tells that an admin gets no more messages about new accounts once it is removed.
  */
 public record SignInWayDto(UUID id, SignInProvider provider, @Nullable String name, @Nullable String email,
-                           Instant addedAt, boolean current, Removal removal, boolean boardOpen, boolean emailChanges,
-                           @Nullable String emailAfter, @Nullable SignInProvider sameEmailAs,
-                           boolean endsSignUpMessages) {
+                           boolean emailVerified, Instant addedAt, boolean current, Removal removal,
+                           boolean boardOpen, boolean emailChanges, @Nullable String emailAfter,
+                           @Nullable SignInProvider sameEmailAs, boolean endsSignUpMessages) {
 
     /** Whether the way to sign in may be removed by who asks. */
     public enum Removal {

@@ -165,6 +165,8 @@ export interface SignInWay {
   /** The name and email its provider last gave. */
   name: string | null;
   email: string | null;
+  /** Whether the provider verified the email: one that is not may be anybody's. */
+  emailVerified: boolean;
   addedAt: string;
   /** Whether this browser is signed in with it. */
   current: boolean;
@@ -184,9 +186,15 @@ export interface SignInWay {
   endsSignUpMessages: boolean;
 }
 
+/** Whose a way to sign in is: by the email its provider verified, else the name, else the email, said to be not verified. */
+export function signInWayWho(way: SignInWay): string | null {
+  const verified = way.emailVerified ? way.email : null;
+  return verified ?? way.name ?? (way.email && `${way.email}, not verified`);
+}
+
 /** A way to sign in by name, told from another of the same provider: "Google (olle@example.com)". */
 export function signInWayName(way: SignInWay): string {
-  const who = way.email ?? way.name ?? `added ${way.addedAt.slice(0, 10)}`;
+  const who = signInWayWho(way) ?? `added ${way.addedAt.slice(0, 10)}`;
   return `${SIGN_IN_LABELS[way.provider]} (${who})`;
 }
 

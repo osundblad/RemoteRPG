@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.SignInWayDto.Removal;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -43,10 +44,10 @@ public class SignInWays {
     }
 
     /**
-     * The sign-in a user asks with: the account the browser is signed in with, and whether it signed in just now
-     * ({@code fresh}).
+     * The sign-in a user asks with: the account the browser is signed in with, and when it signed in, if just now
+     * ({@code justNow}; null when it was a while ago).
      */
-    public record SignedInWith(Users.Account account, boolean fresh) {
+    public record SignedInWith(Users.Account account, @Nullable Instant justNow) {
     }
 
     /** The user's own ways to sign in, the oldest first; {@code boardOpen} says whether a board is open with one. */
@@ -113,8 +114,9 @@ public class SignInWays {
         UserIdentity current = currentOf(ways, with);
         return ways.stream().map(way -> {
             String emailAfter = emailWithout(user, ways, way);
-            return new SignInWayDto(way.getId(), way.getProvider(), way.getName(), way.getEmail(), way.getCreatedAt(),
-                    way == current, removal(user, ways, way, current, with), boardOpen.test(way.getId()),
+            return new SignInWayDto(way.getId(), way.getProvider(), shownName(way), way.getEmail(),
+                    way.isEmailVerified(), way.getCreatedAt(), way == current,
+                    removal(user, ways, way, current, with), boardOpen.test(way.getId()),
                     !Objects.equals(emailAfter, user.getEmail()), emailAfter,
                     sameEmail(ways, way).map(UserIdentity::getProvider).orElse(null),
                     endsSignUpMessages(user, ways, way));
@@ -134,8 +136,19 @@ public class SignInWays {
         if (with == null || current == null) {
             return Removal.ALLOWED; // an admin, asking for a user: currentOf refuses a user without a way of theirs
         }
-        int order = Users.OLDEST_FIRST.compare(way, current);
-        return order > 0 || order == 0 && with.fresh() ? Removal.ALLOWED : Removal.SIGN_IN_AGAIN;
+        boolean allowed = way == current ? mayRemoveCurrent(ways, way, with.justNow())
+                : Users.OLDEST_FIRST.compare(way, current) > 0;
+        return allowed ? Removal.ALLOWED : Removal.SIGN_IN_AGAIN;
+    }
+
+    /**
+     * Whether the way the browser is signed in with may go: just after signing in with it, and only when another was
+     * there by then. One added since came from a browser signed in already, perhaps not by its owner, who would be
+     * locked out by it.
+     */
+    private static boolean mayRemoveCurrent(List<UserIdentity> ways, UserIdentity current, @Nullable Instant justNow) {
+        return justNow != null
+                && without(ways, current).stream().anyMatch(other -> other.getCreatedAt().isBefore(justNow));
     }
 
     private List<UserIdentity> waysOf(AppUser user) {
@@ -165,16 +178,25 @@ public class SignInWays {
     }
 
     /**
-     * The user's email once the way is gone: the same, unless it came from this one alone; then that of the oldest way
-     * left with an email its provider verified, or none.
+     * The user's email once the way is gone: the same while one that is left has it verified, whatever the one removed
+     * has now (its account may have changed its email since it gave the user theirs); otherwise that of the oldest way
+     * left with an email its provider verified, or none. A sign-in with the user's email is theirs, so none may stay
+     * that no way of theirs has.
      */
     private static @Nullable String emailWithout(AppUser user, List<UserIdentity> ways, UserIdentity way) {
-        if (!way.isEmailVerified() || way.getEmail() == null || !way.getEmail().equals(user.getEmail())
-                || sameEmail(ways, way).isPresent()) {
+        List<UserIdentity> left = without(ways, way);
+        if (user.getEmail() != null && left.stream().anyMatch(one ->
+                one.isEmailVerified() && user.getEmail().equals(one.getEmail()))) {
             return user.getEmail();
         }
-        return without(ways, way).stream().filter(UserIdentity::isEmailVerified).map(UserIdentity::getEmail)
+        return left.stream().filter(UserIdentity::isEmailVerified).map(UserIdentity::getEmail)
                 .filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** The name the provider gave, shown as the app shows names: without what does not show or turns the text round. */
+    private static @Nullable String shownName(UserIdentity way) {
+        String name = DisplayNames.tidied(way.getName());
+        return name.isEmpty() ? null : name;
     }
 
     /** Whether the user is an admin whose only Telegram account it is, where the bot tells them of new accounts. */

@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.service.SignInWays.SignedInWith;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,11 +78,11 @@ class SignInWaysTests {
     }
 
     private static SignedInWith justNow(Account account) {
-        return new SignedInWith(account, true);
+        return new SignedInWith(account, Instant.now());
     }
 
     private static SignedInWith aWhileAgo(Account account) {
-        return new SignedInWith(account, false);
+        return new SignedInWith(account, null);
     }
 
     private List<SignInWayDto> list(UUID user, SignedInWith with) {
@@ -112,6 +113,19 @@ class SignInWaysTests {
                     .containsExactly(Removal.SIGN_IN_AGAIN, Removal.SIGN_IN_AGAIN, Removal.ALLOWED);
             assertThat(shown).extracting(SignInWayDto::boardOpen).containsExactly(false, false, true);
             assertThat(shown.getFirst().email()).isEqualTo(first.email());
+        }
+
+        /** A provider's name may hold what does not show, or turns the text round. */
+        @Test
+        void areShownByTheirNamesTidied() {
+            char turned = (char) 0x202E;
+            Account odd = new Account(SignInProvider.TELEGRAM, UUID.randomUUID().toString(), null, false,
+                    " Ol" + turned + "le ");
+            Account nameless = new Account(SignInProvider.TELEGRAM, UUID.randomUUID().toString(), null, false,
+                    String.valueOf(turned));
+            UUID user = userWith(odd, nameless);
+
+            assertThat(list(user, justNow(odd))).extracting(SignInWayDto::name).containsExactly("Olle", null);
         }
 
         @Test
@@ -159,6 +173,21 @@ class SignInWaysTests {
             assertThat(ways.removeOwn(user, justNow(old), idOf(old))).isPresent();
 
             assertThat(users.userOf(added)).get().returns(user, AppUser::getId);
+        }
+
+        /** One added since that sign-in, perhaps by somebody else at the browser, is not left as the only one. */
+        @Test
+        void theOneInUseStaysWhenTheOthersWereAddedSinceSigningInWithIt() {
+            Account owners = telegram();
+            users.signedIn(owners, null);
+            UUID user = users.userOf(owners).orElseThrow().getId();
+            SignedInWith before = justNow(owners);
+            users.signedIn(telegram(), user);
+
+            assertThat(list(user, before).getFirst()).returns(Removal.SIGN_IN_AGAIN, SignInWayDto::removal);
+            refused(() -> ways.removeOwn(user, before, idOf(owners)), HttpStatus.CONFLICT);
+
+            assertThat(ways.removeOwn(user, justNow(owners), idOf(owners))).as("signed in once more").isPresent();
         }
 
         @Test
@@ -221,6 +250,28 @@ class SignInWaysTests {
             ways.removeOwn(user, justNow(first), idOf(removed));
 
             assertThat(emailOf(user)).isEqualTo(left);
+        }
+
+        /**
+         * The account of the one removed has another email now, not verified, than the one it gave the user: that one
+         * does not stay the user's, or whoever has it at any provider would sign in to the account.
+         */
+        @Test
+        void doesNotStayWhenNoneLeftHasIt_whateverTheOneRemovedHasNow() {
+            String given = unique("given");
+            Account first = telegram();
+            Account removed = discord(given);
+            UUID user = userWith(first, removed);
+            users.signedIn(new Account(SignInProvider.DISCORD, removed.subject(), unique("changed"), false, "D"), null);
+            assertThat(emailOf(user)).isEqualTo(given);
+
+            assertThat(list(user, justNow(first)).getLast()).returns(true, SignInWayDto::emailChanges)
+                    .returns(false, SignInWayDto::emailVerified);
+            ways.removeOwn(user, justNow(first), idOf(removed));
+
+            assertThat(emailOf(user)).isNull();
+            assertThat(users.record(google(given), null).userId()).isNotEqualTo(user);
+            assertThat(users.record(removed, null).userId()).isNotEqualTo(user);
         }
 
         @Test
@@ -391,6 +442,30 @@ class SignInWaysTests {
                                 refusal -> assertThat(refusal.again()).isTrue());
             }
             assertThat(users.userOf(mistaken)).isEmpty();
+        }
+
+        /** Removed, or the user blocked, between the reading of the request and the recording of its sign-in. */
+        @Test
+        void theBrowserThatAskedMustStillBeSignedIn() {
+            Account first = telegram();
+            Account removed = telegram();
+            UUID user = userWith(first, removed);
+            UUID removedId = idOf(removed);
+            Account another = telegram();
+            ways.removeOwn(user, justNow(first), removedId);
+
+            for (Users.AskedFor asked : List.of(new Users.AskedFor(user, removedId, removedId, 0),
+                    new Users.AskedFor(user, null, removedId, 0), new Users.AskedFor(user, null, idOf(first), 1))) {
+                for (Account account : List.of(removed, another)) {
+                    assertThatThrownBy(() -> users.recordAsked(account, asked))
+                            .isInstanceOf(Users.AnotherAccount.class);
+                }
+            }
+
+            assertThat(users.userOf(removed)).isEmpty();
+            assertThat(users.userOf(another)).isEmpty();
+            assertThat(users.recordAsked(another, new Users.AskedFor(user, null, idOf(first), 0)).userId())
+                    .isEqualTo(user);
         }
     }
 }

@@ -7,6 +7,7 @@ export function signInWay(provider: SignInProvider, extra: Partial<SignInWay> = 
     provider,
     name: null,
     email: null,
+    emailVerified: true,
     addedAt: '2026-12-03T10:00:00Z',
     current: false,
     removal: 'ALLOWED',

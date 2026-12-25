@@ -135,6 +135,21 @@ describe('SignInWaysDialog', () => {
     });
   });
 
+  it('tells an email the provider has not verified from one it has', () => {
+    const typed = { name: 'Mallory', email: 'olle@example.com', emailVerified: false };
+    const { el, button } = render([
+      google,
+      signInWay('DISCORD', typed),
+      signInWay('TELEGRAM', { ...typed, name: null }),
+    ]);
+
+    const rows = [...el.querySelectorAll('li')].map((li) => li.textContent);
+    expect(rows[0]).not.toContain('not verified');
+    expect(rows[1]).toContain('(not verified)');
+    expect(button('Remove Discord, Mallory')).toBeDefined();
+    expect(button('Remove Telegram, olle@example.com, not verified')).toBeDefined();
+  });
+
   it('tells an admin what is left, offering neither to add nor to sign in', () => {
     const { el, press, question } = render(
       [{ ...google, current: false, endsSignUpMessages: true }, telegram],

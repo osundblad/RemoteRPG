@@ -1543,7 +1543,8 @@ use: every device signed in with it is signed out right away and its boards clos
 characters stay. At least one always stays. The one you are signed in with, and those older than it, can be removed just
 after signing in with them once more (**Sign in again to remove...**, then within 10 minutes). Sign in later with one you
 removed, and you get a new, empty account. If you can no longer sign in with an old one, ask an admin of the server to
-remove it. If you lost the only one, sign in another way, which makes a new account, and ask an admin to approve it and
+remove it. Your calendar address works as before; get a new one there if somebody else may have seen it. If you lost
+the only one, sign in another way, which makes a new account, and ask an admin to approve it and
 to make it the owner of your campaigns.
 
 **A user's ways to sign in (admins):** on the **Users** page, **Change...** beside **Signs in with** shows a user's ways

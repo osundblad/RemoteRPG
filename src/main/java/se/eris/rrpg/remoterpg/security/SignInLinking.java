@@ -72,13 +72,17 @@ public class SignInLinking {
         if (asked.isEmpty()) {
             return Optional.empty();
         }
-        Users.AskedFor target;
+        UUID userId;
+        UUID again;
         try {
             String[] ids = asked.get().value().split("/", 2);
-            target = new Users.AskedFor(UUID.fromString(ids[0]), ids.length == 1 ? null : UUID.fromString(ids[1]));
+            userId = UUID.fromString(ids[0]);
+            again = ids.length == 1 ? null : UUID.fromString(ids[1]);
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
-        return access.currentUserId(request).filter(target.userId()::equals).map(_ -> target);
+        return access.keptWithSignIn(request)
+                .filter(signedIn -> signedIn.way() != null && userId.equals(signedIn.userId()))
+                .map(signedIn -> new Users.AskedFor(userId, again, signedIn.way(), signedIn.timesBlocked()));
     }
 }

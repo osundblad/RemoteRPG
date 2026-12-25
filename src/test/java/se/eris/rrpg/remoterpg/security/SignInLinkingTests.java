@@ -23,24 +23,32 @@ class SignInLinkingTests {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID user = UUID.randomUUID();
 
+    private final UUID with = UUID.randomUUID();
+
+    /** The browser is signed in as the user, with the way {@code with}; the user was blocked twice before. */
+    private void signedInAs(UUID signedIn) {
+        when(access.currentUserId(request)).thenReturn(Optional.of(signedIn));
+        when(access.keptWithSignIn(request)).thenReturn(Optional.of(new UserAccess.KeptWith(signedIn, 2, with)));
+    }
+
     private SignInLinking at(Instant now) {
         return new SignInLinking(access, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     @Test
     void theAccountThatAskedGetsTheNextSignIn_once() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        signedInAs(user);
         SignInLinking linking = at(NOW);
 
         assertThat(linking.request(request, null)).isTrue();
 
-        assertThat(linking.target(request)).contains(new Users.AskedFor(user, null));
+        assertThat(linking.target(request)).contains(new Users.AskedFor(user, null, with, 2));
         assertThat(linking.target(request)).isEmpty();
     }
 
     @Test
     void withoutAskingASignInJoinsNoAccount() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        signedInAs(user);
 
         assertThat(at(NOW).target(request)).isEmpty();
     }
@@ -55,16 +63,27 @@ class SignInLinkingTests {
 
     @Test
     void anotherAccountSignedInMeanwhileGetsNothing() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        signedInAs(user);
         at(NOW).request(request, null);
-        when(access.currentUserId(request)).thenReturn(Optional.of(UUID.randomUUID()));
+        signedInAs(UUID.randomUUID());
+
+        assertThat(at(NOW).target(request)).isEmpty();
+    }
+
+    /** The way to sign in the browser is signed in with was removed meanwhile. */
+    @Test
+    void aBrowserNoLongerSignedInGetsNothing() {
+        signedInAs(user);
+        at(NOW).request(request, null);
+        when(access.keptWithSignIn(request)).thenReturn(Optional.of(new UserAccess.KeptWith(user,
+                Users.NEVER_COUNTS)));
 
         assertThat(at(NOW).target(request)).isEmpty();
     }
 
     @Test
     void askingLongAgoNoLongerCounts() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        signedInAs(user);
         at(NOW).request(request, null);
 
         assertThat(at(NOW.plus(SignInLinking.MAX_AGE).plusSeconds(1)).target(request)).isEmpty();
@@ -72,16 +91,16 @@ class SignInLinkingTests {
 
     @Test
     void askingToSignInOnceMoreNamesTheWayToSignIn() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        signedInAs(user);
         UUID way = UUID.randomUUID();
         at(NOW).request(request, way);
 
-        assertThat(at(NOW).target(request)).contains(new Users.AskedFor(user, way));
+        assertThat(at(NOW).target(request)).contains(new Users.AskedFor(user, way, with, 2));
     }
 
     @Test
     void whatCannotBeReadIsNoAsking() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        signedInAs(user);
         request.getSession().setAttribute(SignInLinking.ATTRIBUTE, user + "/nonsense " + NOW.getEpochSecond());
 
         assertThat(at(NOW).target(request)).isEmpty();

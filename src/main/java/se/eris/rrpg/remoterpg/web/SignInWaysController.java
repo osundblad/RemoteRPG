@@ -107,9 +107,9 @@ public class SignInWaysController {
      */
     private SignInWays.SignedInWith with(UserAccess.SignedIn me, HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        boolean fresh = session != null
-                && Instant.ofEpochMilli(session.getCreationTime()).isAfter(clock.instant().minus(FRESH));
-        return new SignInWays.SignedInWith(me.account(), fresh);
+        Instant signedInAt = session == null ? null : Instant.ofEpochMilli(session.getCreationTime());
+        boolean justNow = signedInAt != null && signedInAt.isAfter(clock.instant().minus(FRESH));
+        return new SignInWays.SignedInWith(me.account(), justNow ? signedInAt : null);
     }
 
     private Users.Actor actor(Authentication authentication, HttpServletRequest request) {
