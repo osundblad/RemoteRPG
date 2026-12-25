@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideBoardStore } from '../../testing/board-store';
 import { ApplicationRef } from '@angular/core';
@@ -23,6 +24,7 @@ import {
   SIGN_IN_REMOVED_KEY,
   SIGNING_IN_KEY,
 } from './home-page';
+import { KNOWN_SIGN_INS_KEY } from './home/new-sign-ins';
 import { signInWay } from '../../testing/sign-in-ways';
 import { NoticeService } from '../ui/notices';
 import { BROWSER_TOOLS_KEY } from '../core/tool-defaults';
@@ -47,6 +49,7 @@ async function render(
   key?: string,
   denied?: string,
   refused?: string,
+  ways?: boolean,
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -81,6 +84,9 @@ async function render(
   }
   if (refused !== undefined) {
     fixture.componentRef.setInput('refused', refused);
+  }
+  if (ways !== undefined) {
+    fixture.componentRef.setInput('ways', ways);
   }
   fixture.detectChanges();
   await fixture.whenStable();
@@ -728,6 +734,7 @@ describe('HomePage hosting gate', () => {
       leaveFor = vi.fn(),
       status = signedIn,
       refused?: string,
+      ways?: boolean,
     ) {
       const el = await render(
         status,
@@ -741,6 +748,7 @@ describe('HomePage hosting gate', () => {
         undefined,
         undefined,
         refused,
+        ways,
       );
       return el;
     }
@@ -758,10 +766,15 @@ describe('HomePage hosting gate', () => {
     }
 
     const dialog = (el: HTMLElement) => el.querySelector('app-sign-in-ways-dialog');
+    /** What is told of new ones. */
+    const newOnes = (el: HTMLElement) =>
+      el.querySelector('app-new-sign-ins')?.textContent?.replace(/\s+/g, ' ').trim();
+    const signedOut: AuthStatus = { ...signedIn, displayName: null, role: null, signInMethods: [] };
 
     afterEach(() => {
       sessionStorage.removeItem(SIGNING_IN_KEY);
       sessionStorage.removeItem(SIGN_IN_REMOVED_KEY);
+      localStorage.removeItem(KNOWN_SIGN_INS_KEY);
     });
 
     it('are opened from the account menu, which says what they are', async () => {
@@ -801,6 +814,100 @@ describe('HomePage hosting gate', () => {
       expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBeNull();
     });
 
+    it('says after adding one when the first may be removed, and tells of the new one only at the next visit', async () => {
+      sessionStorage.setItem(SIGNING_IN_KEY, 'add:DISCORD');
+      const wait = {
+        removal: 'WAIT',
+        removableAt: '2027-01-01T12:00:00Z',
+        current: false,
+      } as const;
+      const lately = new Date().toISOString();
+      const api = {
+        signInWays: () =>
+          of([
+            { ...google, ...wait },
+            { ...discord, current: true, addedAt: lately },
+          ]),
+      };
+      const both: AuthStatus = { ...signedIn, signInMethods: ['GOOGLE', 'DISCORD'] };
+
+      const el = await show(api, vi.fn(), both);
+      await settled();
+      expect(dialog(el)?.textContent).toContain('Want to remove Google? You can after 2027-01-01.');
+      expect(newOnes(el)).toBe('');
+
+      TestBed.resetTestingModule();
+      expect(newOnes(await show(api, vi.fn(), both))).toContain(
+        'has been able to sign in to your account since',
+      );
+    });
+
+    it('a new one is told of, with the first to sign in with to remove it, until the user says it was them', async () => {
+      const leaveFor = vi.fn();
+      const addNextSignIn = vi.fn((_?: string) => of(undefined));
+      const ways = [
+        { ...google, current: false, removal: 'WAIT' as const },
+        { ...discord, current: true, addedAt: new Date().toISOString() },
+      ];
+      const el = await show({ signInWays: () => of(ways), addNextSignIn }, leaveFor, {
+        ...signedIn,
+        signInMethods: ['GOOGLE', 'DISCORD'],
+      });
+
+      await press(el, 'Sign in with Google to remove it');
+      expect(addNextSignIn).toHaveBeenCalledExactlyOnceWith(google.id);
+      expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/google');
+
+      document.body.append(el);
+      el.querySelector<HTMLButtonElement>('app-new-sign-ins .mine')!.click();
+      await settled();
+      expect(newOnes(el)).toBe('');
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+      el.remove();
+    });
+
+    it('are not asked for on each visit by somebody with only one', async () => {
+      const signInWays = vi.fn(() => of([google]));
+
+      expect(newOnes(await show({ signInWays }))).toBe('');
+
+      expect(signInWays).not.toHaveBeenCalled();
+    });
+
+    it('open from the link in a message, once', async () => {
+      const replaceState = vi.spyOn(Location.prototype, 'replaceState');
+      const el = await show(
+        { signInWays: () => of([google, discord]) },
+        vi.fn(),
+        signedIn,
+        undefined,
+        true,
+      );
+      await settled();
+
+      expect(dialog(el)?.textContent).toContain('olle@example.com');
+      expect(replaceState).toHaveBeenCalledExactlyOnceWith('/');
+      replaceState.mockRestore();
+    });
+
+    it('ask who comes by the link to sign in first, then open', async () => {
+      const el = await show({}, vi.fn(), signedOut, undefined, true);
+      const section = el.querySelector('app-sign-in-for-ways')!;
+      expect(section.textContent).toContain('Use a way you had before');
+      const link = [...section.querySelectorAll('a')].find((a) =>
+        a.textContent?.includes('Google'),
+      )!;
+      link.addEventListener('click', (event) => event.preventDefault());
+      link.click();
+      await settled();
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBe('show');
+
+      TestBed.resetTestingModule();
+      const back = await show({ signInWays: () => of([google, discord]) });
+      await settled();
+      expect(dialog(back)).not.toBeNull();
+    });
+
     it('stay closed when none was added, as when it was canceled', async () => {
       sessionStorage.setItem(SIGNING_IN_KEY, 'add:DISCORD');
 
@@ -828,12 +935,12 @@ describe('HomePage hosting gate', () => {
       let left = [google, discord];
       const el = await show({ signInWays: () => of(left), removeSignInWay });
       await press(el, 'Ways to sign in...');
-      await press(el, 'Remove Discord, olle');
+      await press(el, 'Remove Discord, named "olle"');
       left = [{ ...google, removal: 'LAST' }];
       await press(el, 'Remove Discord');
 
       expect(removeSignInWay).toHaveBeenCalledExactlyOnceWith(discord.id);
-      expect(dialog(el)?.textContent).toContain('Discord (olle) removed.');
+      expect(dialog(el)?.textContent).toContain('Discord (named "olle") removed.');
       expect(dialog(el)?.querySelectorAll('li')).toHaveLength(1);
     });
 
@@ -844,7 +951,7 @@ describe('HomePage hosting gate', () => {
         );
       const el = await show({ signInWays: () => of([google, discord]), removeSignInWay });
       await press(el, 'Ways to sign in...');
-      await press(el, 'Remove Discord, olle');
+      await press(el, 'Remove Discord, named "olle"');
       await press(el, 'Remove Discord');
 
       expect(dialog(el)?.querySelector('[role="alert"]')?.textContent).toContain(
@@ -869,7 +976,7 @@ describe('HomePage hosting gate', () => {
       TestBed.resetTestingModule();
       const after = await show({}, vi.fn(), { ...signedIn, displayName: null, role: null });
       expect(after.querySelector('.banner.warning')?.textContent).toContain(
-        'To get back to your campaigns, sign in with Discord (olle).',
+        'To get back to your campaigns, sign in with Discord (named "olle").',
       );
       expect(sessionStorage.getItem(SIGN_IN_REMOVED_KEY)).toBeNull();
     });
@@ -891,6 +998,7 @@ describe('HomePage hosting gate', () => {
     it.each([
       ['taken', 'already has its own RemoteRPG account'],
       ['different', 'Nothing was changed'],
+      ['often', 'Not you? Sign in with your oldest one'],
       ['something-else', 'did not work'],
     ])('say why a sign-in was refused (%s), and stay closed', async (refused, why) => {
       sessionStorage.setItem(SIGNING_IN_KEY, 'again');

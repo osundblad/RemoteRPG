@@ -43,7 +43,7 @@ import { Modal, ModalActions } from './modal';
                 <strong>{{ labels[way.provider] }}</strong>
                 <span class="who">
                   @if (named(way); as name) {
-                    <span class="name" [title]="name">{{ name }}</span>
+                    <bdi class="name" [title]="name">{{ name }}</bdi>
                   }
                   @if (way.email) {
                     <span class="email"
@@ -59,6 +59,12 @@ import { Modal, ModalActions } from './modal';
                   }
                   @if (way.removal === 'SUPERADMIN') {
                     <span class="hint">Can't be removed: you would lose your superadmin role.</span>
+                  }
+                  @if (way.removal === 'WAIT') {
+                    <span class="hint wait"
+                      >Can be removed after {{ way.removableAt | date: 'yyyy-MM-dd' }}, a week after
+                      you added another. Sooner? Ask an admin.</span
+                    >
                   }
                 </span>
                 @if (asking() !== way.id) {
@@ -82,6 +88,19 @@ import { Modal, ModalActions } from './modal';
                       (click)="signInAgain.emit(way)"
                     >
                       Sign in again to remove...
+                    </button>
+                  } @else if (
+                    way.removal === 'WAIT' && !way.current && offered().includes(way.provider)
+                  ) {
+                    <!-- It cannot go yet, but the newer ones can be removed once signed in with it. -->
+                    <button
+                      type="button"
+                      class="small again"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'Sign in with ' + spoken(way)"
+                      (click)="signInAgain.emit(way)"
+                    >
+                      Sign in with {{ labels[way.provider] }}
                     </button>
                   }
                 }

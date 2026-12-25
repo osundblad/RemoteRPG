@@ -171,10 +171,12 @@ export interface SignInWay {
   /** Whether this browser is signed in with it. */
   current: boolean;
   /**
-   * Whether it may be removed: now, only just after signing in with it, never as it is the only one, or never as the
-   * superadmin role would go with it.
+   * Whether it may be removed: now, only just after signing in with it, not before {@link removableAt}, never as it is
+   * the only one, or never as the superadmin role would go with it.
    */
-  removal: 'ALLOWED' | 'SIGN_IN_AGAIN' | 'LAST' | 'SUPERADMIN';
+  removal: 'ALLOWED' | 'SIGN_IN_AGAIN' | 'WAIT' | 'LAST' | 'SUPERADMIN';
+  /** When the one that has to WAIT may be removed at the earliest; null for the others. */
+  removableAt: string | null;
   /** Whether a board is open on a device signed in with it. */
   boardOpen: boolean;
   /** Whether removing it changes the account's email, to {@link emailAfter} (null for none). */
@@ -186,9 +188,16 @@ export interface SignInWay {
   endsSignUpMessages: boolean;
 }
 
-/** The name its provider gave, said to be a name when it looks like an email, as anybody may call themselves that. */
+/** Quotation marks of every kind a name may hold, and what looks like them, also as several of them in a row. */
+const QUOTES =
+  /[\p{Quotation_Mark}\u02B9-\u02BF\u02DD\u02EE\u02F4-\u02F6\u05F3\u05F4\u1CD3\u2032-\u2037\u2057\u275B-\u2760\u3003`\u00B4\u{1F676}-\u{1F678}]+/gu;
+
+/**
+ * The name its provider gave, always said to be a name and in quotation marks, of which it holds none itself: anybody
+ * may call themselves what looks like an email.
+ */
 export function signInWayNamed(way: SignInWay): string | null {
-  return way.name?.includes('@') ? `named "${way.name}"` : way.name;
+  return way.name && `named "${way.name.replace(QUOTES, "'")}"`;
 }
 
 /** Whose a way to sign in is: the email its provider verified, else the name, else the email, said to be not verified. */

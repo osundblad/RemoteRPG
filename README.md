@@ -362,8 +362,8 @@ The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 
 #### More ways to sign in: Discord and Telegram
 
-Each way to sign in is offered only once it is set up. One person can have several ways to sign in and stays one user: a way they add while signed in (**Ways to sign in...**
-in the menu with their name on the home page), or one whose email Google or Discord verified for them already (see
+Each way to sign in is offered only once it is set up. One person can have several ways to sign in and stays one user: a
+way they add while signed in (**Ways to sign in...** in the menu with their name on the home page), or one whose email Google or Discord verified for them already (see
 [AccessControl.md](AccessControl.md)). The same menu changes their display name, signs them out, and deletes their
 account (**Delete account...**, which deletes the campaigns they own too).
 
@@ -375,7 +375,26 @@ account (**Delete account...**, which deletes the campaigns they own too).
   The bot also messages every admin and superadmin who has Telegram as a way to sign in (signed in with it once, or
   added it while signed in) when someone new signs up and waits for approval, with a link to the Users page. At most
   one such message comes per `RRPG_SIGNUP_INTERVAL` (10 minutes): those who sign up meanwhile are listed together
-  once it has passed.
+  once it has passed. It also tells a user with Telegram when a way to sign in is added to their account or removed.
+
+#### Emails about the ways to sign in
+
+Users are told by email too when a way to sign in is added to their account or removed, once the server has a mail server
+to send through; without one, everything else works the same. Use a mail service, or a mailbox that is only for this, not
+your own: its password is kept on the server. In `.env.prod`:
+
+```
+RRPG_MAIL_HOST=smtp.example.com
+RRPG_MAIL_PORT=587
+RRPG_MAIL_USER=your-user
+RRPG_MAIL_PASSWORD=your-password
+RRPG_MAIL_FROM="RemoteRPG <noreply@example.com>"
+```
+
+The connection is always encrypted: from its start on port 465, which is the better choice where the mail server offers
+it, with STARTTLS on any other. The mail service says which DNS records (SPF, DKIM) the domain of `RRPG_MAIL_FROM`
+needs, without which the emails may land among the spam. An email that could not be sent is tried again for a day, and
+is a warning in the app's log.
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 
@@ -595,7 +614,10 @@ Environment variables used by the app:
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | `unset`                                    | Discord sign-in (prod profile); unset leaves it out    |
 | `TELEGRAM_BOT_TOKEN`                       | (empty)                                      | Telegram sign-in: the bot's token; empty leaves it out |
 | `RRPG_SIGNUP_INTERVAL`                     | `10m`                                        | At most one Telegram message about sign-ups per this long; the others are told together |
-| `RRPG_PUBLIC_URL`                          | (empty; Compose: `https://<DOMAIN>`)         | The server's address, for links in its Telegram messages to the admins and in the campaigns' Discord posts |
+| `RRPG_MAIL_HOST`, `RRPG_MAIL_PORT`         | (empty), `587`                               | The mail server that emails about a user's ways to sign in are sent through; empty: none are sent |
+| `RRPG_MAIL_USER`, `RRPG_MAIL_PASSWORD`     | (empty)                                      | The user and password at the mail server               |
+| `RRPG_MAIL_FROM`                           | (empty)                                      | The address the emails are from, such as `RemoteRPG <noreply@example.com>`; empty: none are sent |
+| `RRPG_PUBLIC_URL`                          | (empty; Compose: `https://<DOMAIN>`)         | The server's address, for links in its Telegram messages and emails and in the campaigns' Discord posts |
 | `RRPG_DISCORD_ENABLED`                     | `true`                                       | Whether GMs may connect a Discord channel to a campaign (the server posts to Discord's webhooks); `false` hides it |
 | `BACKUP_GOOGLE_DRIVE_DIR`                  | (empty: no Google Drive)                     | Folder Google Drive syncs, for backups (see Backups)   |
 | `BACKUP_LOCAL_DIR`                         | `./backups`                                  | Folder for backups kept on the computer only           |
@@ -623,8 +645,8 @@ The sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILE
 
 Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`), `POSTGRES_PASSWORD` (required) and
 `SPRING_PROFILES_ACTIVE` (required, `prod` or empty); optionally the sign-in settings (`GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `RRPG_SUPERADMINS`) and the
-[backup](#backups) ones. Supply
+`GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `RRPG_SUPERADMINS`), the
+[mail](#emails-about-the-ways-to-sign-in) ones (`RRPG_MAIL_...`) and the [backup](#backups) ones. Supply
 them with an env file: `docker compose --env-file .env.prod up -d --build` (or `--env-file .env.dev` for a local
 trial). Compose reads the env file only for its own `${...}` substitution; nothing here is a Docker build
 argument, so the same image works for every environment.

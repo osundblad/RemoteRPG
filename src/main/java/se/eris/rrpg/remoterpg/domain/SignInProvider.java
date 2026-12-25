@@ -24,4 +24,9 @@ public enum SignInProvider {
     public @NonNull String registrationId() {
         return name().toLowerCase(Locale.ROOT);
     }
+
+    /** The provider's name as people know it: "Google". */
+    public @NonNull String label() {
+        return name().charAt(0) + name().substring(1).toLowerCase(Locale.ROOT);
+    }
 }

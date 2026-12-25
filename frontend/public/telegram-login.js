@@ -81,7 +81,9 @@
             fail(
               refusal.message === 'different'
                 ? 'That was a different Telegram account. Nothing was changed.'
-                : "That Telegram account already has its own RemoteRPG account, so it can't be added here.",
+                : refusal.message === 'often'
+                  ? 'Many ways to sign in were added to this account today. Try again tomorrow. Not you? Sign in with your oldest one, and remove what is not yours.'
+                  : "That Telegram account already has its own RemoteRPG account, so it can't be added here.",
             ),
           );
       } else {

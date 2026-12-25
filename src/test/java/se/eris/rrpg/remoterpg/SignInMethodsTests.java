@@ -68,6 +68,18 @@ class SignInMethodsTests {
     }
 
     @Test
+    void anEmailWithAnotherLetterIsAnotherUsers() {
+        String email = unique("viking");
+        Account viaGoogle = google(email);
+        users.signedIn(viaGoogle, null);
+
+        Account other = discord(email.replace('k', '\u212a'), true);
+        users.signedIn(other, null);
+
+        assertThat(userOf(other).getId()).isNotEqualTo(userOf(viaGoogle).getId());
+    }
+
+    @Test
     void anUnverifiedEmailNeverJoinsSomeoneElse() {
         String email = unique("victim");
         Account viaGoogle = google(email);

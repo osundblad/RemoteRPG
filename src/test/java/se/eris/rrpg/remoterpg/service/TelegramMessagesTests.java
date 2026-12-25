@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -68,8 +69,8 @@ class TelegramMessagesTests {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {400, 403, 500})
-    void aMessageTelegramRefusesIsLoggedNotThrown(int refusal) throws Exception {
+    @ValueSource(ints = {400, 403})
+    void aMessageTelegramRefusesIsLoggedNotThrown_norSentAgain(int refusal) throws Exception {
         status = refusal;
         TelegramMessages messages = new TelegramMessages("123:secret", apiUrl());
 
@@ -78,11 +79,34 @@ class TelegramMessagesTests {
         assertThat(requests).hasSize(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {429, 500, 502})
+    void oneTelegramCannotTakeNowIsSentAgain_untilItGivesUp(int refusal) throws Exception {
+        status = refusal;
+        List<Duration> waits = List.of(Duration.ofMillis(1), Duration.ofMillis(1));
+
+        new TelegramMessages("123:secret", apiUrl(), waits, List.of()).send("4711", "Hello", () -> true)
+                .get(10, TimeUnit.SECONDS);
+
+        assertThat(requests).hasSize(3);
+    }
+
+    @Test
+    void oneNoLongerWantedIsNotSentAgain() throws Exception {
+        status = 500;
+        List<Duration> waits = List.of(Duration.ofMillis(1), Duration.ofMillis(1));
+
+        new TelegramMessages("123:secret", apiUrl(), waits, List.of())
+                .send("4711", "Hello", () -> requests.size() < 2).get(10, TimeUnit.SECONDS);
+
+        assertThat(requests).hasSize(2);
+    }
+
     @Test
     void anUnreachableTelegramIsLoggedNotThrown() throws Exception {
         String gone = apiUrl();
         telegram.stop(0);
-        TelegramMessages messages = new TelegramMessages("123:secret", gone);
+        TelegramMessages messages = new TelegramMessages("123:secret", gone, List.of(), List.of(Duration.ofMillis(1)));
 
         messages.send("4711", "Hello").get(30, TimeUnit.SECONDS);
 

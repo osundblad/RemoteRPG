@@ -1550,11 +1550,17 @@ and no emoji, and only an admin's may read as admin, moderator, staff and the li
 added each. **Add** another the server offers, and you can still get in if you lose one. **Remove...** one you no longer
 use: every device signed in with it is signed out right away and its boards close, but your account, campaigns and
 characters stay. At least one always stays. The one you are signed in with, and those older than it, can be removed just
-after signing in with them once more (**Sign in again to remove...**, then within 10 minutes). Sign in later with one you
-removed, and you get a new, empty account. If you can no longer sign in with an old one, ask an admin of the server to
-remove it. Your calendar address works as before; get a new one there if somebody else may have seen it. If you lost
+after signing in with them once more (**Sign in again to remove...**, then within 10 minutes). To swap your first one for
+another, add the new one now and remove the old one a week later: the list shows the date. The wait keeps somebody at a
+browser you left signed in from locking you out. Sign in later with one you removed, and you get a new, empty account. If
+you can no longer sign in with an old one, or can't wait, ask an admin of the server to remove it. Your calendar address works as before; get a new one there if somebody else may have seen it. If you lost
 the only one, sign in another way, which makes a new account, and ask an admin to approve it and
 to make it the owner of your campaigns.
+
+When a way to sign in is added to your account or removed from it, you are told on Telegram and by email, at the accounts
+you had before (by email only if the server sends any, and not at an address your provider has not verified). The home
+page tells of one added in the last month too, until you press **It was me** there. Was it not you? Sign in with one you
+had before and remove the new one, right away. You can add five in a day.
 
 **A user's ways to sign in (admins):** on the **Users** page, **Change...** beside **Signs in with** shows a user's ways
 to sign in, and removes one they ask you to, such as one they can no longer use. The last one always stays, and you

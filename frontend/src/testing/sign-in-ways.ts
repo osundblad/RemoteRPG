@@ -11,6 +11,7 @@ export function signInWay(provider: SignInProvider, extra: Partial<SignInWay> = 
     addedAt: '2026-12-03T10:00:00Z',
     current: false,
     removal: 'ALLOWED',
+    removableAt: null,
     boardOpen: false,
     emailChanges: false,
     emailAfter: null,
