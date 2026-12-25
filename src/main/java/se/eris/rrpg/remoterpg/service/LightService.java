@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.GlowDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogCalculator;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.FogGrid;
@@ -26,8 +27,13 @@ import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -40,7 +46,8 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
  * Where the lights of a dark map shine, for the clients to draw: worked out from the walls and objects when it is asked
  * for, and sent when it changed. Nothing of it is stored. A GM gets all of it, the players the light that falls on what
  * they have explored, and of a light an NPC carries only what falls where the PCs see, as they see the NPC itself. Where a
- * light stands they are told only once they know the ground beside it.
+ * light stands they are told only once they know the ground beside it. In what order the lights come tells nobody what
+ * they are on.
  */
 @Slf4j
 @Service
@@ -65,9 +72,17 @@ public class LightService {
      */
     private static final double BESIDE = 2.0 * FogGrid.BASE_CELL;
 
-    /** What was last sent about a map. */
-    private record Sent(List<GlowDto> gm, List<GlowDto> players) {
+    /** What was last sent about a map, as a digest of each: the lights of a large map may be megabytes. */
+    private record Sent(String gm, String players) {
     }
+
+    /** One order for the same lights, whatever they are on: by what is sent of them. */
+    private static final Comparator<GlowDto> BY_CONTENT = Comparator.comparingInt(GlowDto::top)
+            .thenComparingInt(GlowDto::left).thenComparingInt(GlowDto::rows).thenComparingInt(GlowDto::cols)
+            .thenComparing(GlowDto::cells, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(GlowDto::runs, Comparator.nullsFirst(Comparator.naturalOrder())).thenComparingDouble(GlowDto::x).thenComparingDouble(GlowDto::y)
+            .thenComparingDouble(GlowDto::radius).thenComparing(GlowDto::color)
+            .thenComparingDouble(GlowDto::intensity);
 
     /** Where the lights of a map shine, kept with each state of its campaign. */
     private record ShoneView(UUID mapId) {
@@ -117,8 +132,8 @@ public class LightService {
     private static void add(List<Shining> lit, @Nullable Light light, double x, double y, double extraSquares,
                             Bearer bearer) {
         if (light != null && light.lit()) {
-            lit.add(new Shining(new Lamp(x, y, (light.range() + extraSquares) * SQUARE, light.shadows()), light,
-                    bearer));
+            lit.add(new Shining(new Lamp(x, y, (light.range() + extraSquares) * SQUARE, light.shadows(),
+                    bearer == Bearer.PC), light, bearer));
         }
     }
 
@@ -127,10 +142,13 @@ public class LightService {
         return glows(map, shone(map), known);
     }
 
-    /** The lights that are lit on a map and the polygon each shines on, in the same order. */
-    record Shone(List<Shining> lit, List<double[]> polygons) {
+    /**
+     * The lights that are lit on a map, the polygon each shines on, and whether each stands open: with nothing between
+     * it and the middle of its own cell. All in the same order.
+     */
+    record Shone(List<Shining> lit, List<double[]> polygons, List<Boolean> open) {
 
-        private static final Shone NONE = new Shone(List.of(), List.of());
+        private static final Shone NONE = new Shone(List.of(), List.of(), List.of());
     }
 
     /**
@@ -156,14 +174,29 @@ public class LightService {
         if (lit.isEmpty()) {
             return Shone.NONE;
         }
+        List<WallDto> walls = caches.walls().onMap(sessionId, map.getId());
+        FogCalculator.Memo memo = caches.walls().fogMemo(sessionId, map.getId());
+        List<Lamp> lamps = lit.stream().map(Shining::lamp).toList();
+        FogGrid board = board(map);
+        List<Boolean> open = lamps.stream().map(lamp -> {
+            double[] middle = board.middleOf(lamp.x(), lamp.y());
+            return FogCalculator.nothingBetween(walls, objects, lamp.x(), lamp.y(), middle[0], middle[1], memo);
+        }).toList();
         // A light that stays where it is shines where it did, whatever else moved: kept with the walls.
-        return new Shone(lit, FogCalculator.shine(caches.walls().onMap(sessionId, map.getId()), objects,
-                lit.stream().map(Shining::lamp).toList(), caches.walls().fogMemo(sessionId, map.getId())));
+        return new Shone(lit, FogCalculator.shine(walls, objects, lamps, memo), open);
     }
 
-    /** The glows of what shines, on the cells that {@code known} lets the players know; none where that is nowhere. */
+    /** The map's fog cells, none of them set. */
+    private static FogGrid board(GameMap map) {
+        return FogGrid.empty(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight());
+    }
+
+    /**
+     * The glows of what shines, on the cells that {@code known} lets the players know, by what they are; none where that
+     * is nowhere.
+     */
     private static List<GlowDto> glows(GameMap map, Shone shone, FogContext known) {
-        FogGrid board = FogGrid.empty(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight());
+        FogGrid board = board(map);
         List<GlowDto> glows = new ArrayList<>();
         for (int i = 0; i < shone.lit().size(); i++) {
             Shining shining = shone.lit().get(i);
@@ -176,20 +209,23 @@ public class LightService {
             }
             FogGrid.Patch patch = cells.patch();
             if (patch != null) {
-                boolean placeKnown = !known.enabled() || shining.bearer() == Bearer.PC || groundKnown(lamp, cells);
+                boolean placeKnown = !known.enabled() || shining.bearer() == Bearer.PC
+                        || groundKnown(lamp, shone.open().get(i), cells);
                 glows.add(placeKnown ? glow(shining, patch) : evenGlow(shining, patch));
             }
         }
+        glows.sort(BY_CONTENT);
         return glows;
     }
 
     /**
      * Whether the players know the ground a lamp stands on, or right beside it, by the {@code cells} it lights that
      * they know. What a light that walls do not stop lights may lie on the other side of one, so there only its own
-     * cell counts.
+     * cell counts, and only when the lamp stands {@code open} (see {@link Shone}).
      */
-    private static boolean groundKnown(Lamp lamp, FogGrid cells) {
-        return cells.at(lamp.x(), lamp.y()) || lamp.shadows() && cells.anyBeside(lamp.x(), lamp.y(), BESIDE);
+    private static boolean groundKnown(Lamp lamp, boolean open, FogGrid cells) {
+        boolean ownCell = cells.at(lamp.x(), lamp.y());
+        return lamp.shadows() ? ownCell || cells.anyBeside(lamp.x(), lamp.y(), BESIDE) : ownCell && open;
     }
 
     /** The light on the cells of the patch, fading out from where it stands. */
@@ -210,8 +246,11 @@ public class LightService {
     }
 
     private static GlowDto glow(double x, double y, double radius, Light light, double intensity, FogGrid.Patch patch) {
+        String cells = patch.toBase64();
+        String runs = patch.toRuns();
+        boolean shorter = runs.length() <= cells.length();
         return new GlowDto(x, y, radius, light.color(), intensity, patch.left(), patch.top(), patch.cell(),
-                patch.cols(), patch.rows(), patch.toBase64());
+                patch.cols(), patch.rows(), shorter ? null : cells, shorter ? runs : null);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -242,15 +281,28 @@ public class LightService {
         }
         // The light is worked out once; only the players' is cut to what they know.
         Shone shone = shone(map);
-        Sent now = new Sent(glows(map, shone, FogContext.disabled()), glows(map, shone, fog.context(mapId)));
+        List<GlowDto> gm = glows(map, shone, FogContext.disabled());
+        List<GlowDto> players = glows(map, shone, fog.context(mapId));
+        Sent now = new Sent(digest(gm), digest(players));
         // When nothing was sent about a map since the server started, its boards may show any light: they are told of
         // none too.
         Sent before = sent.put(mapId, now);
         if (!now.equals(before)) {
             events.publishEvent(new FogChanged(map.getSessionId(), mapId,
-                    before != null && now.gm().equals(before.gm()) ? null : BoardEvent.glowsUpdated(mapId, now.gm()),
+                    before != null && now.gm().equals(before.gm()) ? null : BoardEvent.glowsUpdated(mapId, gm),
                     before != null && now.players().equals(before.players()) ? null
-                            : BoardEvent.glowsUpdated(mapId, now.players())));
+                            : BoardEvent.glowsUpdated(mapId, players)));
+        }
+    }
+
+    /** The same for the same lights, and all but surely another for others. */
+    static String digest(List<GlowDto> glows) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            glows.forEach(glow -> digest.update((glow + "\n").getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java has SHA-256", e);
         }
     }
 }

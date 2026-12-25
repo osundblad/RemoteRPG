@@ -37,10 +37,10 @@ public final class FogCalculator {
 
     /**
      * The walls and objects that block or limit the PCs' view, as the calculation needs them: {@code all} is what blocks
-     * it from a spot outside every object.
+     * it from a spot outside every object, and {@code darkSides} the sides of the darknesses.
      */
     private record Scene(List<WallDto> blocking, List<double[]> outlines, Blockers all,
-                         List<Visibility.Darkness> darkness, Kept kept) {
+                         List<Visibility.Darkness> darkness, List<Segment> darkSides, Kept kept) {
     }
 
     /**
@@ -245,7 +245,8 @@ public final class FogCalculator {
                 }
                 Lit lit = without;
                 if (lit != null && walk.carried() != null) {
-                    Lamp here = new Lamp(eye.x(), eye.y(), walk.carried().radius(), walk.carried().shadows());
+                    Lamp here = new Lamp(eye.x(), eye.y(), walk.carried().radius(), walk.carried().shadows(),
+                            true);
                     lit = lit.withCarried(new Lit.Shining(here, shine(scene, here, false)));
                 }
                 look(scene, eye, lit, explored, explored, seenWalls, seenObjects, false);
@@ -319,6 +320,18 @@ public final class FogCalculator {
     }
 
     /**
+     * Whether nothing stands between the two spots: no wall, no object that blocks the view but those the first spot is
+     * in, and no side of a darkness. It asks each of them once, and works out no field of vision.
+     */
+    public static boolean nothingBetween(List<WallDto> walls, List<MapObjectDto> objects, double fromX, double fromY,
+                                         double toX, double toY, Memo memo) {
+        Scene scene = memo.scene(walls, objects);
+        Predicate<Segment> between = side -> side.standsBetween(fromX, fromY, toX, toY);
+        return blockers(scene, fromX, fromY).segments().stream().noneMatch(between)
+                && scene.darkSides().stream().noneMatch(between);
+    }
+
+    /**
      * What blocks the view stops a light too, and darkness swallows it; an object it stands in or on does not. A lamp
      * stays where it is more often than not: its light is kept as the fields of vision of the PCs are, when
      * {@code keep} says so.
@@ -349,7 +362,9 @@ public final class FogCalculator {
                 .filter(o -> o.blocksVision() && !o.darkness()).map(o -> o.outline(SQUARE)).toList();
         List<Visibility.Darkness> darkness = mapObjects.stream().filter(MapObjectDto::darkness)
                 .map(o -> new Visibility.Darkness(o.outline(SQUARE), (double) o.visionLimit() * SQUARE)).toList();
-        return new Scene(blocking, outlines, blockers(wallSegments, outlines, _ -> true), darkness, new Kept());
+        List<Segment> darkSides = darkness.stream().flatMap(d -> Polygon.edges(d.outline()).stream()).toList();
+        return new Scene(blocking, outlines, blockers(wallSegments, outlines, _ -> true), darkness, darkSides,
+                new Kept());
     }
 
     /**

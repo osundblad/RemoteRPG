@@ -119,4 +119,22 @@ class SegmentTests {
     void aSpotInsideTheBoxIsWhollyInside() {
         assertThat(new Segment(30, 40, 30, 40).insideBox(0, 0, 100, 100)).containsExactly(0, 1);
     }
+
+    /** A wall from (10, 0) to (10, 20), and lines from (x1, y1) to (x2, y2). */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            5  | 5  | 15 | 5  | true  | across it
+            15 | 5  | 5  | 5  | true  | the other way
+            5  | 5  | 10 | 5  | true  | ending on it
+            10 | 5  | 15 | 5  | false | starting on it
+            5  | 5  | 9  | 5  | false | short of it
+            5  | 25 | 15 | 25 | false | past its end
+            5  | 20 | 15 | 20 | true  | by its end
+            10 | 30 | 10 | 5  | false | along it
+            5  | 5  | 5  | 5  | false | nowhere
+            """)
+    void standsBetweenTheTwoSidesOfIt(double x1, double y1, double x2, double y2, boolean between, String why) {
+        assertThat(new Segment(10, 0, 10, 20).standsBetween(x1, y1, x2, y2)).as(why).isEqualTo(between);
+        assertThat(new Segment(10, 20, 10, 0).standsBetween(x1, y1, x2, y2)).as(why).isEqualTo(between);
+    }
 }

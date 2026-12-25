@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.fog;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.BitSet;
@@ -199,6 +200,34 @@ public final class FogGrid {
         public String toBase64() {
             return Base64.getEncoder().encodeToString(bits.toByteArray());
         }
+
+        /**
+         * The cells, row by row, as how long the runs of cells that are not set and set are in turn, up to the last set
+         * one: mostly far shorter than the bits, for the area a lamp lights is a run or two a row. Each length is
+         * written as how much longer the run is than the one two before it (0 before the first two), since a row is
+         * much as the one above it: 0, -1, 1, -2, ... as 0, 1, 2, 3, ..., in groups of seven bits, the lowest first,
+         * each in a byte whose highest bit says that more follow. All of it in Base64.
+         */
+        public String toRuns() {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            int before = 0;
+            int last = 0;
+            int at = 0;
+            for (boolean set = false; at < bits.length(); set = !set) {
+                int end = set ? bits.nextClearBit(at) : bits.nextSetBit(at);
+                int length = end - at;
+                int longer = length - before;
+                int written = longer < 0 ? -2 * longer - 1 : 2 * longer;
+                for (; written > 0x7f; written >>>= 7) {
+                    bytes.write(written & 0x7f | 0x80);
+                }
+                bytes.write(written);
+                before = last;
+                last = length;
+                at = end;
+            }
+            return Base64.getEncoder().encodeToString(bytes.toByteArray());
+        }
     }
 
     /** The set cells in the smallest box that holds them, which so tells of no other cell; null when none is set. */
@@ -225,6 +254,12 @@ public final class FogGrid {
     private boolean sameCells(FogGrid other) {
         return originX == other.originX && originY == other.originY && cell == other.cell && cols == other.cols
                 && rows == other.rows;
+    }
+
+    /** The middle of the cell containing the world position, {x, y}; of the one there would be outside the board. */
+    public double @NonNull [] middleOf(double x, double y) {
+        return new double[]{originX + (Math.floor((x - originX) / cell) + 0.5) * cell,
+                originY + (Math.floor((y - originY) / cell) + 0.5) * cell};
     }
 
     /** Whether the cell containing the world position is set; false outside the board. */

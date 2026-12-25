@@ -83,3 +83,37 @@ export function decodeBits(base64: string): Uint8Array {
 export function bitAt(bits: Uint8Array, index: number): boolean {
   return ((bits[index >> 3] ?? 0) & (1 << (index & 7))) !== 0;
 }
+
+/** The cells of a box, row by row, from their bits: {@code value} for a set one, 0 for another. */
+export function decodeCells(cells: string, count: number, value: number): Uint8ClampedArray {
+  const bits = decodeBits(cells);
+  return new Uint8ClampedArray(count).map((_, i) => (bitAt(bits, i) ? value : 0));
+}
+
+/**
+ * The cells of a box, row by row, from how long the runs of cells that are not set and set are in turn, as the server
+ * writes them for a light: {@code value} for a set one, 0 for another. Each length is written as how much longer the run
+ * is than the one two before it (0 before the first two), 0, -1, 1, -2, ... as 0, 1, 2, 3, ..., in groups of seven bits,
+ * the lowest first, each in a byte whose highest bit says that more follow; all of it in Base64. The cells after the last
+ * run are not set.
+ */
+export function decodeRuns(runs: string, count: number, value: number): Uint8ClampedArray {
+  const cells = new Uint8ClampedArray(count);
+  let [before, last, at] = [0, 0, 0];
+  let set = false;
+  let [written, shift] = [0, 0];
+  for (const byte of decodeBits(runs)) {
+    written |= (byte & 0x7f) << shift;
+    shift += 7;
+    if (byte & 0x80) {
+      continue;
+    }
+    const length = before + (written & 1 ? -(written + 1) / 2 : written / 2);
+    if (set) {
+      cells.fill(value, at, at + length);
+    }
+    at += length;
+    [before, last, set, written, shift] = [last, length, !set, 0, 0];
+  }
+  return cells;
+}

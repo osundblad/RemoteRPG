@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bitAt, decodeBits, FogMask, unexploredFog } from './fog-mask';
+import { bitAt, decodeBits, decodeRuns, FogMask, unexploredFog } from './fog-mask';
 
 /** 4 x 2 cells of 10 px; visible: (1,0) and (3,1); explored: the whole top row plus (3,1). */
 const fog = {
@@ -50,6 +50,23 @@ describe('bitAt', () => {
     const bits = decodeBits(btoa(String.fromCharCode(0b00000101, 0b10000000)));
     const set = Array.from({ length: 20 }, (_, i) => i).filter((i) => bitAt(bits, i));
     expect(set).toEqual([0, 2, 15]);
+  });
+});
+
+describe('decodeRuns', () => {
+  /** As the server writes them: `FogGridTests` has the same runs. */
+  it('reads how much longer each run is than the one two before', () => {
+    const cells = decodeRuns('2ATIAdMExQE=', 500, 255);
+
+    expect(cells).toHaveLength(500);
+    const set = [...cells.keys()].filter((i) => cells[i]);
+    expect(set).toEqual([...Array.from({ length: 100 }, (_, i) => 300 + i), 402]);
+    expect(cells[402]).toBe(255);
+  });
+
+  it('has nothing set without runs, and nothing past the last cell', () => {
+    expect([...decodeRuns('', 3, 1)]).toEqual([0, 0, 0]);
+    expect([...decodeRuns(btoa(String.fromCharCode(2, 20)), 3, 1)]).toEqual([0, 1, 1]);
   });
 });
 
