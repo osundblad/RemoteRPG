@@ -29,10 +29,13 @@ class JpegPartsTests {
     private static final byte[] DATA = join(segment(0xda, new byte[]{1, 1, 0, 0, 63, 0}),
             new byte[]{5, (byte) 0xff, 0, (byte) 0xd9, 6, (byte) 0xff, (byte) 0xd0, 7, (byte) 0xe1});
     private static final byte[] PICTURE = join(START, SIZE, DATA, END);
+    private static final byte[] NOTES = segment(0xe1, join(ascii("Exif\0\0"), CameraNotes.turned(6)));
+    /** What is kept of {@link #NOTES}: only how the picture is turned. */
+    private static final byte[] TURNED = segment(0xe1, join(ascii("Exif\0\0"), Exif.of(6)));
 
     @Test
     void aPictureWithNothingMoreInItsFileIsTheSameFile() {
-        byte[] whole = join(START, named(0xe0, "JFIF\0"), named(0xe1, "Exif\0\0"), named(0xe1, "Exif\0\u007f"), named(0xe2, "ICC_PROFILE\0"),
+        byte[] whole = join(START, named(0xe0, "JFIF\0"), TURNED, named(0xe2, "ICC_PROFILE\0"),
                 named(0xee, "Adobe"), segment(0xdb, new byte[65]), SIZE, segment(0xc4, new byte[18]), DATA,
                 segment(0xc4, new byte[18]), DATA, END);
 
@@ -60,7 +63,8 @@ class JpegPartsTests {
     void whatApplicationsAddIsLeftOut_butForWhatTellsHowThePictureLooks() {
         for (byte[] added : List.of(named(0xe1, "http://ns.adobe.com/xap/1.0/\0"), named(0xe2, "MPF\0"),
                 named(0xe2, "urn:iso:std:iso:ts:21496:-1\0"), named(0xe0, "JFXX\0"), segment(0xef, PICTURE),
-                segment(0xfe, PICTURE), segment(0xe1, ascii("Exif")), segment(0xe1, new byte[0]))) {
+                segment(0xfe, PICTURE), segment(0xe1, ascii("Exif")), named(0xe1, "Exif\0\0"),
+                named(0xe1, "Exif\0\u007f"), segment(0xe1, new byte[0]))) {
             assertThat(JpegParts.firstPicture(join(START, added, SIZE, added, added, DATA, END))).isEqualTo(PICTURE);
             assertThat(JpegParts.firstPicture(join(START, SIZE, DATA, added, DATA, END)))
                     .isEqualTo(join(START, SIZE, DATA, DATA, END));
@@ -91,13 +95,24 @@ class JpegPartsTests {
     void aPartThatIsKeptKeepsItsLastBytes_beforeOneLeftOut() {
         byte[] full = {1, (byte) 0xff, (byte) 0xff};
         byte[] left = segment(0xfe, PICTURE);
-        byte[] exif = segment(0xe1, join(ascii("Exif\0\0"), full));
+        byte[] profile = segment(0xe2, join(ascii("ICC_PROFILE\0"), full));
         byte[] table = segment(0xdb, full);
         byte[] pass = segment(0xda, full);
 
-        assertThat(JpegParts.firstPicture(join(START, exif, left, table, left, left, SIZE, pass, left, pass, END, left)))
-                .isEqualTo(join(START, exif, table, SIZE, pass, pass, END));
+        assertThat(JpegParts.firstPicture(join(START, profile, left, table, left, left, SIZE, pass, left, pass, END, left)))
+                .isEqualTo(join(START, profile, table, SIZE, pass, pass, END));
         assertThat(JpegParts.firstPicture(join(START, SIZE, table, PICTURE))).isEqualTo(join(START, SIZE, table, END));
+    }
+
+    @Test
+    void ofACamerasNotesOnlyHowThePictureIsTurnedIsKept() {
+        byte[] upright = segment(0xe1, join(ascii("Exif\0\0"), CameraNotes.turned(1)));
+
+        assertThat(JpegParts.firstPicture(join(START, NOTES, SIZE, NOTES, DATA, END)))
+                .isEqualTo(join(START, TURNED, SIZE, DATA, END));
+        assertThat(JpegParts.firstPicture(join(START, upright, SIZE, DATA, END))).isEqualTo(PICTURE);
+        assertThat(JpegParts.firstPicture(join(START, SIZE, DATA, marker(0xff), NOTES, new byte[]{1}, DATA, END)))
+                .isEqualTo(join(START, SIZE, DATA, TURNED, DATA, END));
     }
 
     /** Files put together at random from parts, bytes that matter between them, and any end. */
@@ -116,7 +131,7 @@ class JpegPartsTests {
                 }
                 byte[] loose = Arrays.copyOf(new byte[]{between[random.nextInt(between.length)],
                         between[random.nextInt(between.length)]}, random.nextInt(3));
-                file = join(file, segment(markers[random.nextInt(markers.length)],
+                file = join(file, random.nextInt(8) == 0 ? NOTES : segment(markers[random.nextInt(markers.length)],
                         join(ascii(names.get(random.nextInt(names.size()))), own)), loose);
             }
             byte[] kept = JpegParts.firstPicture(file);
@@ -130,6 +145,7 @@ class JpegPartsTests {
     private static List<String> needed(byte[] file) {
         List<String> parts = new ArrayList<>();
         String hex = HexFormat.of().formatHex(file);
+        boolean noted = false;
         int at = 2;
         while (at + 4 <= file.length) {
             int marker = file[at + 1] & 0xff;
@@ -142,7 +158,12 @@ class JpegPartsTests {
                 break;
             }
             String part = hex.substring(2 * at, 2 * end);
-            if (marker < 0xe0 || part.matches("ffe0....4a46494600.*|ffe1....4578696600.*"
+            if (part.matches("ffe1....4578696600.*")) {
+                if (!noted && List.of(HexFormat.of().formatHex(NOTES), HexFormat.of().formatHex(TURNED)).contains(part)) {
+                    parts.add(HexFormat.of().formatHex(TURNED));
+                }
+                noted = true;
+            } else if (marker < 0xe0 || part.matches("ffe0....4a46494600.*"
                     + "|ffe2....4943435f50524f46494c4500.*|ffee....41646f6265.*")) {
                 parts.add(part);
             }

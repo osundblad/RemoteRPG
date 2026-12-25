@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { PictureFile, TokenPicture } from './token-batch';
+import { credited } from './token-credit';
 import { Circle, startCircle } from './token-frame';
 import { Cut, drawToken, encoded, makeCanvas, Source, TokenLook } from './token-rendering';
 
@@ -59,11 +60,11 @@ export class TokenPictures {
     return small(await this.source(picture), circle);
   }
 
-  /** A token as a file's bytes; of the type asked for, or PNG where the browser cannot write that. */
+  /** A token as a file's bytes, which say where it was made; of the type asked for, or PNG where the browser cannot. */
   async token(picture: TokenPicture, cut: Cut, look: TokenLook): Promise<Blob> {
     const { canvas, ctx } = makeCanvas(look.size, look.size);
     drawToken(ctx, await this.source(picture), cut, look.size, look);
-    return encoded(canvas, `image/${look.format}`, look.quality);
+    return credited(await encoded(canvas, `image/${look.format}`, look.quality));
   }
 
   /** Whether the browser can write WebP pictures; asked for another type, a canvas writes PNG. */

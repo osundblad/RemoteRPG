@@ -2225,8 +2225,10 @@ a token uploaded twice before files were kept once) into the oldest of them, and
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
 every picture of a ZIP file (up to 100 MB), the folders in the file becoming picture folders, and says how many were
 already there; **Token maker** opens the [page that makes tokens](#token-maker) of your own pictures. A picture may be up
-to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it is added. A phone's photo (JPEG) loses
-its extra brightness (HDR) and any film with it, but keeps what the camera noted, such as when and where it was taken.
+to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it is added. Only the picture
+itself is kept: what its file says besides, such as when and where a photo was taken or the text a program wrote in it,
+is left out of a PNG, JPEG or WebP, and a phone's photo (JPEG) loses its extra brightness (HDR) and any film with it.
+Pictures that were here before the game did so are as they were added.
 
 ### Discord (GM)
 
@@ -3124,7 +3126,9 @@ campaign or not; it draws in the browser, and nothing reaches the server until y
   how large its file is. The color behind them there is yours to pick, to see the token on the ground of your map:
   black, gray, white, brown and blue are offered, and the five others you used last. The browser remembers them; the
   token itself is not changed.
-- **Download** saves the token in the circle; **Download all** those you are done with, as `tokens.zip`.
+- **Download** saves the token in the circle; **Download all** those you are done with, as `tokens.zip`. The files say
+  that they were created by Token Maker, with the address of this page; a program that shows a picture's details shows
+  it.
 - **Add to campaign** (GM, when the tab is in a campaign) adds those you are done with to the campaign's token pictures,
   as **Import token images (zip)** does with the zip: find them by name where you pick a token's picture.
 - **Add to Library...** (admins; without the sign-in gate, any game master) adds them to the

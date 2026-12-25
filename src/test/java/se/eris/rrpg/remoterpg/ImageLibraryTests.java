@@ -22,7 +22,8 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.Arrays;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,9 +67,8 @@ class ImageLibraryTests {
 
     @Test
     void playersMayUploadImagesOfUpTo10Mb_theGmLarger() {
-        byte[] large = new byte[(int) ImageService.MAX_PLAYER_UPLOAD_BYTES + 1];
-        System.arraycopy(PNG, 0, large, 0, PNG.length);
-        byte[] limit = Arrays.copyOf(large, (int) ImageService.MAX_PLAYER_UPLOAD_BYTES);
+        byte[] large = TestImages.pngOfLength((int) ImageService.MAX_PLAYER_UPLOAD_BYTES + 1, 1);
+        byte[] limit = TestImages.pngOfLength((int) ImageService.MAX_PLAYER_UPLOAD_BYTES, 1);
 
         refused(() -> images.store(player, sessionId, upload(large), ImageType.TOKEN),
                 HttpStatus.BAD_REQUEST, "up to 10 MB");
@@ -130,10 +130,7 @@ class ImageLibraryTests {
 
     /** A PNG of {@code megabytes}, its bytes told apart from those of another {@code which}. */
     private static byte[] picture(int megabytes, int which) {
-        byte[] data = new byte[megabytes * 1024 * 1024];
-        System.arraycopy(PNG, 0, data, 0, PNG.length);
-        data[PNG.length] = (byte) which;
-        return data;
+        return TestImages.pngOfLength(megabytes * 1024 * 1024, which);
     }
 
     @Test
@@ -250,6 +247,21 @@ class ImageLibraryTests {
 
         ImageImportResult result = importLibrary(Map.of("Photo.jpg", TestImages.jpegWithASecond()));
         assertThat(result.images()).extracting(ImageDto::size).containsExactly((long) first.length);
+    }
+
+    /** Whoever sees a picture can save its file, so a text in it, such as where a photo was taken, is not stored. */
+    @Test
+    void whatAPicturesFileSaysBesidesThePictureIsNotStored() throws IOException {
+        byte[] picture = TestImages.pngBytes("Harbor");
+        byte[] text = TestImages.pngPart("tEXt", "Comment\0Where we live".getBytes(StandardCharsets.US_ASCII));
+        byte[] file = ByteBuffer.allocate(picture.length + text.length).put(picture).put(text).array();
+
+        UUID stored = images.store(player, sessionId, upload(file), ImageType.TOKEN);
+
+        assertThat(images.list(sessionId)).extracting(ImageDto::size).containsExactly((long) picture.length);
+        assertThat(images.store(player, sessionId, upload(picture), ImageType.TOKEN)).isEqualTo(stored);
+        assertThat(importLibrary(Map.of("Harbor.png", file)).images())
+                .extracting(ImageDto::size).containsExactly((long) picture.length);
     }
 
     @Test

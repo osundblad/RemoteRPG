@@ -30,10 +30,38 @@ final class TestImages {
         return new MockMultipartFile("file", filename, "image/png", pngBytes(filename));
     }
 
-    /** The bytes of {@link #png}: a PNG's signature and header, then the filename, as a picture's bytes past those. */
+    /** The bytes of {@link #png}: a PNG's signature and header, then the filename in place of the picture's data. */
     static byte[] pngBytes(String filename) {
-        byte[] name = filename.getBytes(StandardCharsets.UTF_8);
-        return ByteBuffer.allocate(PNG.length + name.length).put(PNG).put(name).array();
+        return pngWithData(1, 1, filename.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** {@link #pngOfSize} with this as its data, which is no picture. */
+    static byte[] pngWithData(int width, int height, byte[] data) {
+        byte[] start = pngOfSize(width, height);
+        byte[] part = pngPart("IDAT", data);
+        return ByteBuffer.allocate(start.length + part.length).put(start).put(part).array();
+    }
+
+    /** One of a single pixel, its data told apart from that of another {@code which}. */
+    static byte[] pngOfNumber(int which) {
+        return pngWithData(1, 1, ByteBuffer.allocate(4).putInt(which).array());
+    }
+
+    /** A PNG file of this many bytes, its data told apart from that of another {@code which}. */
+    static byte[] pngOfLength(int length, int which) {
+        byte[] data = new byte[length - PNG.length - 12];
+        data[0] = (byte) which;
+        return pngWithData(1, 1, data);
+    }
+
+    /** A part of a PNG file: its length, its name, its data and their checksum. */
+    static byte[] pngPart(String name, byte[] data) {
+        byte[] named = ByteBuffer.allocate(4 + data.length).put(name.getBytes(StandardCharsets.US_ASCII)).put(data)
+                .array();
+        CRC32 checksum = new CRC32();
+        checksum.update(named);
+        return ByteBuffer.allocate(8 + named.length).putInt(data.length).put(named).putInt((int) checksum.getValue())
+                .array();
     }
 
     /**

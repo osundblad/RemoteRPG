@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.Nullable;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
@@ -23,9 +24,9 @@ final class JpegParts {
 
     /**
      * The JPEG with only what its first picture needs: up to its end, and of what applications add only its color
-     * profile, how it is turned and how its colors are written. Its picture is the same, bit by bit. One that ends
-     * early, or goes on with something that is no part of a JPEG, is cut there. Any other file is returned as it is,
-     * and so is a JPEG with nothing to leave out.
+     * profile, how its colors are written, and of a camera's notes how it is turned. Its picture is the same, bit by
+     * bit. One that ends early, or goes on with something that is no part of a JPEG, is cut there. Any other file is
+     * returned as it is, and so is a JPEG with nothing to leave out.
      */
     static byte[] firstPicture(byte[] data) {
         // Gone through twice, to hold no more in memory than the file and what is kept of it
@@ -46,15 +47,22 @@ final class JpegParts {
         int length = 0;
         int from = 0; // what is before is copied or left out already
         int end = 2; // of the segment before, whose own last bytes may be 0xff
+        boolean noted = false;
         int at = next(data, end);
         while (at < data.length && isSegment(marker(data, at)) && after(data, at) <= data.length) {
             int before = end;
             end = after(data, at);
             int next = next(data, end);
-            if (!isNeeded(data, at)) {
+            boolean notes = marker(data, at) == 0xe1 && isNamed(data, at, "Exif\0");
+            byte[] turning = notes && !noted ? turning(data, at) : new byte[0];
+            noted |= notes;
+            boolean kept = notes ? turning.length > 0 && Arrays.equals(data, at, end, turning, 0, turning.length)
+                    : isNeeded(data, at);
+            if (!kept) {
                 // With what is between it and the parts beside it, or a 0xff before it and what follows it could
                 // make a marker that was none
                 length = copy(data, from, withoutFill(data, Math.max(from, before), at), to, length);
+                length = copy(turning, 0, turning.length, to, length);
                 from = next;
             }
             at = next;
@@ -64,6 +72,17 @@ final class JpegParts {
         }
         length = copy(data, from, withoutFill(data, Math.max(from, end), at), to, length);
         return copy(new byte[]{(byte) 0xff, (byte) END}, 0, 2, to, length);
+    }
+
+    /** A segment that says only how the notes in this one turn the picture; empty when they do not. */
+    private static byte[] turning(byte[] data, int at) {
+        int turning = Exif.turning(data, Math.min(at + 10, after(data, at)), after(data, at));
+        if (turning == Exif.UPRIGHT) {
+            return new byte[0];
+        }
+        byte[] notes = Exif.of(turning);
+        return ByteBuffer.allocate(10 + notes.length).putShort((short) 0xffe1).putShort((short) (8 + notes.length))
+                .put("Exif\0\0".getBytes(StandardCharsets.US_ASCII)).put(notes).array();
     }
 
     /** Copies these bytes to {@code to} from {@code at} on, unless that is null, and returns where they end there. */
@@ -171,7 +190,6 @@ final class JpegParts {
         int marker = marker(data, at);
         return switch (marker) {
             case 0xe0 -> isNamed(data, at, "JFIF\0"); // its shape
-            case 0xe1 -> isNamed(data, at, "Exif\0"); // how it is turned
             case 0xe2 -> isNamed(data, at, "ICC_PROFILE\0"); // its color profile
             case 0xee -> isNamed(data, at, "Adobe"); // how its colors are written
             default -> marker < 0xe0;
