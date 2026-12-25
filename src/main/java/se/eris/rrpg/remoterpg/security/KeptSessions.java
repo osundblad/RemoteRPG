@@ -259,10 +259,11 @@ public class KeptSessions implements SmartLifecycle {
     }
 
     /**
-     * Writes when the session was last used, if the database does not have it: before the session is read there
-     * again, which would otherwise find it unused for longer than it was.
+     * Writes that a request of the session that changes it used it then, if the database does not have it: before the
+     * session is read there again, which would otherwise find it unused for longer than it was.
      */
-    void write(Entry entry) {
+    void write(Entry entry, Instant at) {
+        entry.lastAccessed.accumulateAndGet(at.toEpochMilli(), Math::max);
         write(List.of(entry));
     }
 
@@ -363,11 +364,12 @@ public class KeptSessions implements SmartLifecycle {
     }
 
     /**
-     * Stops after the web server, once the requests under way finished, and before the database's connections
-     * close.
+     * Stops after the web server, once the requests under way finished, and after the play state is written or saved
+     * (lower phases stop later): when sessions were last used is not to take of the time that has. Before the
+     * database's connections close.
      */
     @Override
     public int getPhase() {
-        return WebServerApplicationContext.START_STOP_LIFECYCLE_PHASE - 1024;
+        return WebServerApplicationContext.START_STOP_LIFECYCLE_PHASE - 2048;
     }
 }

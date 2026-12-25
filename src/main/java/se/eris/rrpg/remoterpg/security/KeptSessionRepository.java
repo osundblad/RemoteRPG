@@ -27,9 +27,10 @@ import java.util.function.Function;
  * <ul>
  *     <li>A request that changed an attribute, how long the session is kept or its id has that written as it ends:
  *     the session is read from the database again, the request's changes alone are made to it, and it is saved, as
- *     Spring Session saves the changes of a request's own copy. The session is no longer kept from before that until
- *     the next request reads it again, however the write went; and for a minute after a write that failed every
- *     request reads it there, as the database may have made it all the same.</li>
+ *     Spring Session saves the changes of a request's own copy. A request saves its copy more than once (as its
+ *     answer is sent, and as it ends): each change is written the first time only. The session is no longer kept
+ *     from before that until the next request reads it again, however the write went; and for a minute after a
+ *     write that failed every request reads it there, as the database may have made it all the same.</li>
  *     <li>A session without a login or sign-in (anybody can make one) is never kept: its requests read and write it
  *     as before ({@link PassedOn}).</li>
  *     <li>Ending a session deletes it in the database; it is no longer kept from before that.</li>
@@ -137,28 +138,36 @@ public final class KeptSessionRepository<S extends Session>
         }
     }
 
-    /** Saves a request's copy of a kept session: nothing but when it was used, unless the request changed it. */
+    /**
+     * Saves a request's copy of a kept session: nothing but when it was used, unless the request changed it since it
+     * read the session, or since it saved it last.
+     */
     private void saveKept(Kept copy) {
         KeptSessions.Entry entry = copy.entry;
-        Map<String, Optional<Object>> changes = copy.changes(write);
-        boolean asLong = copy.maxInactive.equals(entry.maxInactive());
+        Map<String, Change> changes = copy.changes(write);
+        boolean asLong = copy.maxInactive.equals(copy.savedMaxInactive);
         if (changes.isEmpty() && asLong && copy.newId == null) {
-            kept.used(entry, copy.lastAccessed);
+            if (!copy.saved) {
+                kept.used(entry, copy.lastAccessed);
+            }
             return;
         }
-        String id = entry.id();
+        String id = copy.savedId;
         ReentrantLock lock = kept.lock(id);
         lock.lock();
         try {
             kept.changed(id);
             try {
-                // So that the database does not find it unused for longer than it was, and ended
-                kept.write(entry);
+                if (!copy.saved) {
+                    // So that the database does not find it unused for longer than it was, and ended
+                    kept.write(entry, copy.lastAccessed);
+                }
                 S fresh = sessions.findById(id);
                 if (fresh == null) {
-                    return; // ended meanwhile: nothing is written of it, as an update of no row
+                    copy.saved(changes); // ended meanwhile: nothing is written of it, as an update of no row
+                    return;
                 }
-                changes.forEach((name, value) -> fresh.setAttribute(name, value.orElse(null)));
+                changes.forEach((name, change) -> fresh.setAttribute(name, change.value().orElse(null)));
                 if (!asLong) {
                     fresh.setMaxInactiveInterval(copy.maxInactive);
                 }
@@ -179,6 +188,7 @@ public final class KeptSessionRepository<S extends Session>
         if (copy.newId != null) {
             kept.changed(copy.newId);
         }
+        copy.saved(changes);
     }
 
     @Override
@@ -284,6 +294,13 @@ public final class KeptSessionRepository<S extends Session>
     }
 
     /**
+     * What a request changed an attribute to, none ({@code Optional.empty}) for one it removed; and that as it is
+     * stored, null for one removed.
+     */
+    private record Change(Optional<Object> value, byte @Nullable [] stored) {
+    }
+
+    /**
      * A request's copy of a kept session: what was kept when the request read it, with the request's own changes.
      * Each copy reads its attributes from what is stored, so no object is shared between requests.
      */
@@ -300,6 +317,11 @@ public final class KeptSessionRepository<S extends Session>
         private Instant lastAccessed;
         private Duration maxInactive;
         private @Nullable String newId;
+        /** Whether the request saved a change; what of the session is saved is then what follows, not the entry. */
+        private boolean saved;
+        private Map<String, byte[]> savedAttributes;
+        private Duration savedMaxInactive;
+        private String savedId;
 
         Kept(KeptSessions.Entry entry, KeptSessions kept, NextSessionId ids,
              Function<byte[], @Nullable Object> stored) {
@@ -309,28 +331,49 @@ public final class KeptSessionRepository<S extends Session>
             this.stored = stored;
             this.lastAccessed = entry.lastAccessed();
             this.maxInactive = entry.maxInactive();
+            this.savedAttributes = entry.attributes();
+            this.savedMaxInactive = entry.maxInactive();
+            this.savedId = entry.id();
         }
 
         /**
-         * What this request changed of the session as it was kept: not an attribute set to what is stored already,
-         * nor one removed that was not there.
+         * What this request changed of the session as it was kept, or as the request saved it last: not an attribute
+         * set to what is stored already, nor one removed that was not there.
          */
-        Map<String, Optional<Object>> changes(Function<Object, byte[]> write) {
-            Map<String, Optional<Object>> changes = new LinkedHashMap<>();
+        Map<String, Change> changes(Function<Object, byte[]> write) {
+            Map<String, Change> changes = new LinkedHashMap<>();
             changed.forEach((name, value) -> {
-                byte[] stored = entry.attributes().get(name);
-                boolean same = value.map(now -> stored != null && Arrays.equals(stored, write.apply(now)))
-                        .orElse(stored == null);
-                if (!same) {
-                    changes.put(name, value);
+                byte[] now = value.map(write).orElse(null);
+                if (!Arrays.equals(savedAttributes.get(name), now)) {
+                    changes.put(name, new Change(value, now));
                 }
             });
             return changes;
         }
 
+        /**
+         * All this request changed until now, these attributes among it, is saved, or the session has ended: none of
+         * it is written again, over what another request changed since. The request still reads it as it is.
+         */
+        void saved(Map<String, Change> changes) {
+            Map<String, byte[]> attributes = new HashMap<>(savedAttributes);
+            changes.forEach((name, change) -> {
+                if (change.stored() == null) {
+                    attributes.remove(name);
+                } else {
+                    attributes.put(name, change.stored());
+                }
+            });
+            savedAttributes = attributes;
+            savedMaxInactive = maxInactive;
+            savedId = getId();
+            newId = null;
+            saved = true;
+        }
+
         @Override
         public String getId() {
-            return newId != null ? newId : entry.id();
+            return newId != null ? newId : savedId;
         }
 
         @Override

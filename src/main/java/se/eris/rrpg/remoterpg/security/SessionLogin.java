@@ -194,8 +194,8 @@ public class SessionLogin {
     }
 
     /**
-     * Whether a session with attributes of these names holds a campaign login or a sign-in: one whose id nobody else
-     * knows, and which is kept in memory ({@link KeptSessionRepository}).
+     * Whether a session with attributes of these names holds a campaign login or a sign-in: such a session is kept in
+     * memory ({@link KeptSessionRepository}).
      */
     static boolean holdsLoginOrSignIn(Collection<String> attributeNames) {
         return attributeNames.contains(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)

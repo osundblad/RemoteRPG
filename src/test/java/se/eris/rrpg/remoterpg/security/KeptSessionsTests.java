@@ -199,10 +199,10 @@ class KeptSessionsTests {
 
         KeptSessions.Entry waiting = keep(kept, "b");
         kept.used(waiting, NOW.plusSeconds(5));
-        kept.write(waiting);
-        kept.write(waiting);
+        kept.write(waiting, NOW);
+        kept.write(waiting, NOW);
         verify(jdbc, times(2)).batchUpdate(eq(KeptSessions.TOUCH), anyList());
-        kept.write(entry("c", NOW));
+        kept.write(entry("c", NOW), NOW);
         verify(jdbc, times(2)).batchUpdate(eq(KeptSessions.TOUCH), anyList());
     }
 

@@ -1,14 +1,19 @@
 package se.eris.rrpg.remoterpg.security;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.MapSession;
 import org.springframework.session.Session;
+import org.springframework.session.web.http.HeaderHttpSessionIdResolver;
+import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.charset.StandardCharsets;
@@ -28,7 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -349,6 +357,111 @@ class KeptSessionRepositoryTests {
                     .containsExactlyInAnyOrder(LOGIN, OTHER_LOGIN, "joined");
         }
 
+        /** A request saves its copy as its answer is sent, and again as it ends. */
+        @Test
+        void whatARequestSavedIsNotWrittenAgainOverWhatAnotherChangedSince() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy one = sessions.findById(id);
+            one.setAttribute(OTHER_LOGIN, "Bo");
+            one.setMaxInactiveInterval(Duration.ofHours(1));
+            sessions.save(one);
+            KeptSessionRepository.Copy two = sessions.findById(id);
+            two.removeAttribute(OTHER_LOGIN);
+            two.setMaxInactiveInterval(HALF_A_DAY);
+            sessions.save(two);
+            database.asked.clear();
+
+            sessions.save(one);
+
+            assertThat(database.asked).isEmpty();
+            assertThat(database.stored.get(id).getAttributeNames()).containsExactly(LOGIN);
+            assertThat(database.stored.get(id).getMaxInactiveInterval()).isEqualTo(HALF_A_DAY);
+            assertThat(one.<String>getAttribute(OTHER_LOGIN)).as("to the request itself").isEqualTo("Bo");
+            assertThat(one.getMaxInactiveInterval()).isEqualTo(Duration.ofHours(1));
+        }
+
+        @Test
+        void whatARequestChangesAfterItSavedIsWrittenByTheNextSave_alone() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+            copy.setAttribute(OTHER_LOGIN, "Bo");
+            copy.setAttribute("joined", "a third thing");
+            sessions.save(copy);
+            database.stored.get(id).removeAttribute("joined"); // by another request
+
+            copy.removeAttribute(OTHER_LOGIN);
+            String given = copy.changeSessionId();
+            sessions.save(copy);
+            copy.setAttribute(LOGIN, "Ann, again");
+            sessions.save(copy);
+            database.asked.clear();
+            sessions.save(copy);
+
+            assertThat(database.asked).isEmpty();
+            assertThat(copy.getId()).isEqualTo(given);
+            assertThat(database.stored).containsOnlyKeys(given);
+            assertThat(database.stored.get(given).getAttributeNames()).containsExactly(LOGIN);
+            assertThat(database.stored.get(given).<String>getAttribute(LOGIN)).isEqualTo("Ann, again");
+        }
+
+        @Test
+        void aChangeThatCouldNotBeWrittenIsWrittenByTheNextSave() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+            copy.setAttribute(OTHER_LOGIN, "Bo");
+            database.failure = new IllegalStateException("The database is away");
+            assertThatThrownBy(() -> sessions.save(copy)).hasMessage("The database is away");
+            database.failure = null;
+
+            sessions.save(copy);
+
+            assertThat(database.stored.get(id).getAttributeNames()).containsExactlyInAnyOrder(LOGIN, OTHER_LOGIN);
+        }
+
+        /** It was let in before the session ran out, and is what keeps it. */
+        @Test
+        void aChangeByARequestDuringWhichTheSessionWouldHaveRunOutIsWritten() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy copy = sessions.findById(id);
+            now.set(now.get().plus(HALF_A_DAY).minusMillis(1));
+            copy.setLastAccessedTime(now.get());
+            copy.setAttribute(OTHER_LOGIN, "Bo");
+            long used = now.get().toEpochMilli();
+            now.set(now.get().plusSeconds(1));
+
+            sessions.save(copy);
+
+            verify(jdbc).batchUpdate(eq(KeptSessions.TOUCH), argThat((List<Object[]> rows) -> rows.size() == 1
+                    && rows.getFirst()[0].equals(used) && rows.getFirst()[2].equals(id)));
+            assertThat(database.stored.get(id).getAttributeNames()).containsExactlyInAnyOrder(LOGIN, OTHER_LOGIN);
+        }
+
+        /** The filter saves the session as the answer is sent, and once more when the request is over. */
+        @Test
+        void aRequestsChangesAreSavedOnceByTheFilter_thoughAnotherRequestChangesThemBeforeItIsOver() throws Exception {
+            String id = loggedIn();
+            sessions.findById(id);
+            SessionRepositoryFilter<KeptSessionRepository.Copy> filter = new SessionRepositoryFilter<>(sessions);
+            filter.setHttpSessionIdResolver(new HeaderHttpSessionIdResolver("session"));
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.addHeader("session", id);
+
+            filter.doFilter(request, new MockHttpServletResponse(), (asked, answer) -> {
+                ((HttpServletRequest) asked).getSession(false).setAttribute(OTHER_LOGIN, "Bo");
+                answer.flushBuffer();
+                assertThat(database.stored.get(id).getAttributeNames()).as("saved as it is answered")
+                        .containsExactlyInAnyOrder(LOGIN, OTHER_LOGIN);
+                KeptSessionRepository.Copy another = sessions.findById(id);
+                another.removeAttribute(OTHER_LOGIN);
+                sessions.save(another);
+                database.asked.clear();
+            });
+
+            assertThat(database.asked).as("read again, to see whether the browser has its id")
+                    .containsExactly("find " + id);
+            assertThat(database.stored.get(id).getAttributeNames()).containsExactly(LOGIN);
+        }
+
         @Test
         void aRequestsOwnObjectsAreNotAnotherRequests() {
             KeptSessionRepository<MapSession> lists = new KeptSessionRepository<>(database, kept, ids,
@@ -387,7 +500,10 @@ class KeptSessionRepositoryTests {
 
             underWay.setAttribute(OTHER_LOGIN, "Bo");
             sessions.save(underWay);
+            database.asked.clear();
+            sessions.save(underWay);
 
+            assertThat(database.asked).as("once is enough").isEmpty();
             assertThat(database.stored).isEmpty();
             assertThat(sessions.findById(id)).isNull();
         }

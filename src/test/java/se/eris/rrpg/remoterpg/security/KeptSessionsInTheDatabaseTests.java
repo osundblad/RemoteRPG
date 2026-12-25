@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.CountedSql;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.store.DelayedWrites;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -36,6 +37,8 @@ class KeptSessionsInTheDatabaseTests {
     FindByIndexNameSessionRepository<? extends Session> ofTheApp;
     @Autowired
     KeptSessions keptByTheApp;
+    @Autowired
+    DelayedWrites playState;
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
@@ -95,6 +98,12 @@ class KeptSessionsInTheDatabaseTests {
     void theAppsOwnSessionsAreKept() {
         assertThat(keptByTheApp.enabled()).isTrue();
         assertThat(keptByTheApp.isRunning()).isTrue();
+    }
+
+    /** There is only so much time at a stop, and the play state is what must not be lost. */
+    @Test
+    void theSessionsAreWrittenAtTheStopOnceThePlayStateIsSafe() {
+        assertThat(keptByTheApp.getPhase()).isLessThan(playState.getPhase());
     }
 
     @Test
