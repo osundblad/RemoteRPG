@@ -2235,7 +2235,6 @@ to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it 
 itself is kept: what its file says besides, such as when and where a photo was taken or the text a program wrote in it,
 is left out of a PNG, JPEG or WebP, and a phone's photo (JPEG) loses its extra brightness (HDR) and any film with it.
 Its color profile is kept, which may name the screen or program it was made for.
-Pictures that were here before the game did so are as they were added.
 
 ### Discord (GM)
 
