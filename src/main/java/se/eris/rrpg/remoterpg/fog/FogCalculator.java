@@ -84,8 +84,8 @@ public final class FogCalculator {
 
     /**
      * The fields of vision kept for a scene, by where they are from and how far they reach: the last ones asked for,
-     * as many as fit in what a map may keep. Most are small, a few hundred numbers; one among many darknesses, which
-     * add a ray every half degree each, can be a million, so they are counted by what they hold and not one by one.
+     * as many as fit in what a map may keep. Most are small, a few hundred numbers; one into darkness, or among very
+     * many walls, can be thousands, so they are counted by what they hold and not one by one.
      */
     private static final class Kept {
 

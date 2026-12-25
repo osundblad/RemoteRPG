@@ -14,7 +14,8 @@ import java.util.UUID;
  * {@code boardOpen} tells that a board is open on a device signed in with it. The account's email is
  * {@code emailAfter} once it is removed (null for none), when {@code emailChanges}. {@code sameEmailAs} is the provider
  * of another way with the same verified email, by which signing in with this one later adds it again; null for none.
- * {@code endsSignUpMessages} tells that an admin gets no more messages about new accounts once it is removed.
+ * {@code endsSignUpMessages} tells that an admin gets no more messages about new accounts and the
+ * database once it is removed.
  */
 public record SignInWayDto(UUID id, SignInProvider provider, @Nullable String name, @Nullable String email,
                            boolean emailVerified, Instant addedAt, boolean current, Removal removal,

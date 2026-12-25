@@ -249,12 +249,10 @@ class PictureSendingHttpTests {
         return count;
     }
 
-    /** A PNG's header, then random bytes, which nothing makes smaller. */
+    /** A PNG of this many bytes, its data random, which nothing makes smaller. */
     private static byte[] picture(int size) {
-        byte[] bytes = new byte[size];
-        new Random(size).nextBytes(bytes);
-        byte[] header = TestImages.pngOfSize(100, 100);
-        System.arraycopy(header, 0, bytes, 0, header.length);
-        return bytes;
+        byte[] data = new byte[size - TestImages.pngWithData(100, 100, new byte[0]).length];
+        new Random(size).nextBytes(data);
+        return TestImages.pngWithData(100, 100, data);
     }
 }

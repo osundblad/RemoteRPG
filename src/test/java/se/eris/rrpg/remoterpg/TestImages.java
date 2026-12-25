@@ -16,8 +16,7 @@ import java.util.zip.CRC32;
 /** Tiny stand-in images for tests that need something stored. */
 final class TestImages {
 
-    /** Just the start of a PNG: enough to pass the checks of an upload. */
-    private static final byte[] PNG = pngOfSize(1, 1);
+    private static final byte[] PNG_END = pngPart("IEND", new byte[0]);
 
     private TestImages() {
     }
@@ -30,10 +29,39 @@ final class TestImages {
         return new MockMultipartFile("file", filename, "image/png", pngBytes(filename));
     }
 
-    /** The bytes of {@link #png}: a PNG's signature and header, then the filename, as a picture's bytes past those. */
+    /** The bytes of {@link #png}: a PNG's signature and header, then the filename in place of the picture's data. */
     static byte[] pngBytes(String filename) {
-        byte[] name = filename.getBytes(StandardCharsets.UTF_8);
-        return ByteBuffer.allocate(PNG.length + name.length).put(PNG).put(name).array();
+        return pngWithData(1, 1, filename.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** {@link #pngOfSize} with this as its data, which is no picture. */
+    static byte[] pngWithData(int width, int height, byte[] data) {
+        byte[] picture = pngOfSize(width, height);
+        byte[] part = pngPart("IDAT", data);
+        return ByteBuffer.allocate(picture.length + part.length).put(picture, 0, picture.length - PNG_END.length)
+                .put(part).put(PNG_END).array();
+    }
+
+    /** One of a single pixel, its data told apart from that of another {@code which}. */
+    static byte[] pngOfNumber(int which) {
+        return pngWithData(1, 1, ByteBuffer.allocate(4).putInt(which).array());
+    }
+
+    /** A PNG file of this many bytes, its data told apart from that of another {@code which}. */
+    static byte[] pngOfLength(int length, int which) {
+        byte[] data = new byte[length - pngWithData(1, 1, new byte[0]).length];
+        data[0] = (byte) which;
+        return pngWithData(1, 1, data);
+    }
+
+    /** A part of a PNG file: its length, its name, its data and their checksum. */
+    static byte[] pngPart(String name, byte[] data) {
+        byte[] named = ByteBuffer.allocate(4 + data.length).put(name.getBytes(StandardCharsets.US_ASCII)).put(data)
+                .array();
+        CRC32 checksum = new CRC32();
+        checksum.update(named);
+        return ByteBuffer.allocate(8 + named.length).putInt(data.length).put(named).putInt((int) checksum.getValue())
+                .array();
     }
 
     /**
@@ -68,8 +96,8 @@ final class TestImages {
     }
 
     /**
-     * The PNG signature, a header declaring the size and the start of its data, without pixels: a picture that claims to be that large, as
-     * the server reads it before decoding anything.
+     * A PNG's signature, a header declaring the size, data without pixels and its end: a picture that claims to be
+     * that large, as the server reads it before decoding anything.
      */
     static byte[] pngOfSize(int width, int height) {
         ByteBuffer header = ByteBuffer.allocate(17);
@@ -77,11 +105,11 @@ final class TestImages {
                 .put((byte) 8).put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 0); // 8-bit gray
         CRC32 crc = new CRC32();
         crc.update(header.array());
-        return ByteBuffer.allocate(8 + 4 + 17 + 4 + 12)
+        return ByteBuffer.allocate(8 + 4 + 17 + 4 + 12 + PNG_END.length)
                 .put(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A})
                 .putInt(13).put(header.array()).putInt((int) crc.getValue())
                 .putInt(0).put("IDAT".getBytes(StandardCharsets.US_ASCII)).putInt(0x35af061e) // empty, its checksum
-                .array();
+                .put(PNG_END).array();
     }
 
     /** A GIF whose screen is that large, holding one frame of a single pixel. */

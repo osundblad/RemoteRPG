@@ -387,7 +387,7 @@ public class LibraryService {
             return existing.get().getId();
         }
         LibraryImage source = image(libraryImageId, false);
-        byte[] data = JpegParts.firstPicture(source.getData());
+        byte[] data = PictureOnly.of(source.getData());
         ImageService.requireSize(data, "The picture"); // it may be from before a limit
         if (!actor.isGm()) {
             if (data.length > ImageService.MAX_PLAYER_UPLOAD_BYTES) {

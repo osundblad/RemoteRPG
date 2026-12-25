@@ -42,6 +42,12 @@ class PolygonTests {
     }
 
     @Test
+    void itIsAsWideAsItsTwoFarthestCornersAreApart() {
+        assertThat(Polygon.width(new double[]{0, 0, 30, 0, 30, 40, 0, 40})).isEqualTo(50);
+        assertThat(Polygon.width(new double[0])).isZero();
+    }
+
+    @Test
     void nothingIsInsideAPolygonOfNoCorners() {
         assertThat(Polygon.contains(new double[0], 0, 0)).isFalse();
     }

@@ -36,6 +36,7 @@ class UnsavedCampaignsTests {
         verify(events).publishEvent(new SavingChanged(campaign, SINCE));
         assertThat(unsaved.since(campaign)).isEqualTo(SINCE);
         assertThat(unsaved.since(other)).isNull();
+        assertThat(unsaved.longest()).isEqualTo(SINCE);
 
         when(writes.unsavedFor(AFTER)).thenReturn(Map.of());
         unsaved.look();
@@ -43,6 +44,7 @@ class UnsavedCampaignsTests {
 
         verify(events).publishEvent(new SavingChanged(campaign, null));
         assertThat(unsaved.since(campaign)).isNull();
+        assertThat(unsaved.longest()).isNull();
         verifyNoMoreInteractions(events);
     }
 

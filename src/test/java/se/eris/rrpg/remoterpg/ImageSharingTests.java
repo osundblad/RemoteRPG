@@ -53,7 +53,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -132,7 +131,7 @@ class ImageSharingTests {
 
     /** A PNG's bytes, told apart from those of another {@code which}. */
     private static byte[] picture(int which) {
-        return ByteBuffer.allocate(PNG.length + 4).put(PNG).putInt(which).array();
+        return TestImages.pngOfNumber(which);
     }
 
     private UUID upload(String filename, byte[] data, ImageType type) {
