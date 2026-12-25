@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AccountDeletionPreview,
+  AdminMessages,
   AdminSession,
   AdminSiteNotice,
   AdminTrashedCampaign,
@@ -19,6 +20,7 @@ import {
   SessionInfo,
   SignInWay,
   SiteNoticeChange,
+  TestMessageSent,
   UserStatus,
 } from './models';
 import { tabQuery } from './api-urls';
@@ -104,6 +106,21 @@ export class AdminApiService {
     },
   ): Observable<AdminUser> {
     return this.http.patch<AdminUser>(`/api/admin/users/${userId}`, change);
+  }
+
+  /** Admin: the messages they get themselves on Telegram. */
+  adminMessages(): Observable<AdminMessages> {
+    return this.http.get<AdminMessages>('/api/admin/messages');
+  }
+
+  /** Admin: whether they are told on Telegram when the server cannot use its database. */
+  setOutageMessages(outages: boolean): Observable<AdminMessages> {
+    return this.http.put<AdminMessages>('/api/admin/messages', { outages });
+  }
+
+  /** Admin: sends them a message on Telegram now, and says whether it was taken. */
+  sendTestMessage(): Observable<{ sent: TestMessageSent }> {
+    return this.http.post<{ sent: TestMessageSent }>('/api/admin/messages/test', null);
   }
 
   /** Superadmin: where the database backups go and how the last one went. */

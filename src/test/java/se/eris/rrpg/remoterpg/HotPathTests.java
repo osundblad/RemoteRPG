@@ -113,7 +113,6 @@ import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -242,8 +241,6 @@ class HotPathTests {
         sheets.replace(gm, sessionId, orc, Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(15, Map.of())));
         StoreProbe.writeNow(state, sessionId);
     }
-
-    private static final byte[] PNG = TestImages.pngOfSize(1, 1);
 
     /** Runs the work, which must take no connection and send no statement. */
     private void withoutTheDatabase(Runnable work) {
@@ -626,7 +623,7 @@ class HotPathTests {
 
     private UUID picture(String filename, int which) {
         return images.store(gm, sessionId, new MockMultipartFile("file", filename, "image/png",
-                ByteBuffer.allocate(PNG.length + 4).put(PNG).putInt(which).array()), ImageType.TOKEN);
+                TestImages.pngOfNumber(which)), ImageType.TOKEN);
     }
 
     /** The orc shows the picture from now on. */

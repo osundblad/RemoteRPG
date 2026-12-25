@@ -97,13 +97,34 @@ class BoardToolTests {
     @Test
     void theUsersSettingsColumnReadsBackWhatItWrote() {
         UserSettingsColumn column = new UserSettingsColumn();
-        UserSettings settings = new UserSettings(Set.of(BoardTool.WALLS, BoardTool.CLOCKS));
+        UserSettings settings = UserSettings.NONE.withNewCampaignTools(Set.of(BoardTool.WALLS, BoardTool.CLOCKS));
 
         String stored = column.convertToDatabaseColumn(settings);
 
-        assertThat(stored).isEqualTo("{\"newCampaignTools\":[\"WALLS\",\"CLOCKS\"]}");
+        assertThat(stored).isEqualTo("{\"newCampaignTools\":[\"WALLS\",\"CLOCKS\"],\"outageMessages\":null}");
         assertThat(column.convertToEntityAttribute(stored)).isEqualTo(settings);
         assertThat(column.convertToEntityAttribute("{\"newCampaignTools\":[]}").newCampaignTools()).isEmpty();
+    }
+
+    /** Settings stored before there was a choice: the messages about the database are on until turned off. */
+    @Test
+    void theMessagesAboutTheDatabaseAreOnUntilTurnedOff() {
+        UserSettingsColumn column = new UserSettingsColumn();
+
+        assertThat(column.convertToEntityAttribute("{\"newCampaignTools\":[]}").wantsOutageMessages()).isTrue();
+        UserSettings off = UserSettings.NONE.withOutageMessages(false);
+        assertThat(column.convertToEntityAttribute(column.convertToDatabaseColumn(off))).isEqualTo(off);
+        assertThat(off.wantsOutageMessages()).isFalse();
+    }
+
+    /** After a rollback, say: saving one setting must not lose the others. */
+    @Test
+    void aToolThisVersionDoesNotKnowIsLeftOut_andTheOtherSettingsStay() {
+        UserSettings read = new UserSettingsColumn().convertToEntityAttribute(
+                "{\"newCampaignTools\":[\"WALLS\",\"LASER\"],\"outageMessages\":false}");
+
+        assertThat(read.newCampaignTools()).containsExactly(BoardTool.WALLS);
+        assertThat(read.wantsOutageMessages()).isFalse();
     }
 
     /** Settings that no longer read lock nobody out: they are taken as none. */
@@ -112,8 +133,7 @@ class BoardToolTests {
         UserSettingsColumn column = new UserSettingsColumn();
 
         assertThat(column.convertToEntityAttribute("not json")).isEqualTo(UserSettings.NONE);
-        assertThat(column.convertToEntityAttribute("{\"newCampaignTools\":[\"LASER\"]}"))
-                .isEqualTo(UserSettings.NONE);
+        assertThat(column.convertToEntityAttribute("{\"newCampaignTools\":7}")).isEqualTo(UserSettings.NONE);
         assertThat(column.convertToEntityAttribute("{\"other\":1}")).isEqualTo(UserSettings.NONE);
     }
 }

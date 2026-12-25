@@ -29,6 +29,18 @@ describe('AdminApiService', () => {
     expect(sent('POST', '/api/admin/notices/n1/put-back')).toBeNull();
   });
 
+  it('reads and saves which messages the admin gets on Telegram, and sends one to try', () => {
+    const { api, http } = setup();
+
+    api.adminMessages().subscribe();
+    expect(http.expectOne('/api/admin/messages').request.method).toBe('GET');
+    api.setOutageMessages(false).subscribe();
+    const saved = http.expectOne('/api/admin/messages').request;
+    expect([saved.method, saved.body]).toEqual(['PUT', { outages: false }]);
+    api.sendTestMessage().subscribe();
+    expect(http.expectOne('/api/admin/messages/test').request.method).toBe('POST');
+  });
+
   it("asks what deleting a user's account takes with it, and deletes it", () => {
     const { api, http } = setup();
 

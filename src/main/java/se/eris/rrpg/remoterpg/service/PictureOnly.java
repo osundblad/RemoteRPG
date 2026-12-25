@@ -1,0 +1,22 @@
+package se.eris.rrpg.remoterpg.service;
+
+/**
+ * Leaves out of a picture's file what does not tell how the picture looks: where and when a photo was taken, texts of
+ * the programs it went through, second pictures. Whoever may see a picture can save its file, and read all of that.
+ */
+final class PictureOnly {
+
+    private PictureOnly() {
+    }
+
+    /**
+     * The JPEG, PNG or WebP with its picture as it is, bit by bit, its colors and how it is turned. One with nothing
+     * more is returned as it is, and so is any other file, a GIF among them.
+     */
+    static byte[] of(byte[] data) {
+        if (PngParts.isPng(data)) {
+            return PngParts.pictureOnly(data);
+        }
+        return WebpParts.isWebp(data) ? WebpParts.pictureOnly(data) : JpegParts.firstPicture(data);
+    }
+}
