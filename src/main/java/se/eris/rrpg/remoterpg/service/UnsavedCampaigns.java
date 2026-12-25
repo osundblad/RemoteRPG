@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.store.StoreProperties;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -53,6 +54,11 @@ public class UnsavedCampaigns {
     /** Since when nothing done in the campaign has been saved, as its game masters were told; null when it is. */
     public @Nullable Instant since(UUID sessionId) {
         return told.get(sessionId);
+    }
+
+    /** Since when the longest of them is not saved, as their game masters were told; null when all campaigns are. */
+    public @Nullable Instant longest() {
+        return told.values().stream().min(Comparator.naturalOrder()).orElse(null);
     }
 
     /** Looks which campaigns have waited too long, or do no more, and tells their game masters. */

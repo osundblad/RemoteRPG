@@ -11,15 +11,32 @@ import java.util.Set;
  *
  * @param newCampaignTools the tools a campaign the user creates starts with; null while they have chosen none, when a
  *                         new campaign gets {@link BoardTool#FIRST_DEFAULTS}. Each campaign keeps its own set after.
+ * @param outageMessages   whether the user, while they are an admin, is told on Telegram when the server cannot use its
+ *                         database; null while they have not chosen, when they are
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record UserSettings(@Nullable Set<BoardTool> newCampaignTools) {
+public record UserSettings(@Nullable Set<BoardTool> newCampaignTools, @Nullable Boolean outageMessages) {
 
     /** A user who has chosen nothing. */
-    public static final UserSettings NONE = new UserSettings(null);
+    public static final UserSettings NONE = new UserSettings(null, null);
 
     public UserSettings {
         newCampaignTools = newCampaignTools == null ? null : BoardTool.setOf(newCampaignTools, BoardTool.ALL);
+    }
+
+    /** These settings with other tools for new campaigns. */
+    public UserSettings withNewCampaignTools(@Nullable Set<BoardTool> tools) {
+        return new UserSettings(tools, outageMessages);
+    }
+
+    /** These settings with the messages about the database wanted or not. */
+    public UserSettings withOutageMessages(boolean wanted) {
+        return new UserSettings(newCampaignTools, wanted);
+    }
+
+    /** Whether the user, while they are an admin, is told when the server cannot use its database. */
+    public boolean wantsOutageMessages() {
+        return outageMessages == null || outageMessages;
     }
 
     /** The tools a campaign the user creates starts with. */

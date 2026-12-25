@@ -473,6 +473,32 @@ public class Users {
         return auth.isSuperadmin(user.getEmail()) || (user.isAdmin() && user.getStatus() == UserStatus.APPROVED);
     }
 
+    /** What a user is sent on Telegram: the chat, null when they have no Telegram account here, and what they want. */
+    public record OnTelegram(@Nullable String chat, boolean outageMessages) {
+    }
+
+    /** Where the user is reached on Telegram: at the account there they added first, as {@link #chatsForOutages}. */
+    public @NonNull OnTelegram onTelegram(UUID userId) {
+        return directory.read(lookup -> new OnTelegram(lookup.waysOf(userId).stream()
+                .filter(way -> way.getProvider() == SignInProvider.TELEGRAM)
+                .sorted(OLDEST_FIRST)
+                .map(UserIdentity::getSubject).findFirst().orElse(null),
+                lookup.user(userId).map(user -> user.getSettings().wantsOutageMessages()).orElse(false)));
+    }
+
+    /** The Telegram chats of the admins and superadmins who want to know when the database is away, by their ids. */
+    public @NonNull Map<UUID, String> chatsForOutages() {
+        return directory.read(lookup -> {
+            Map<UUID, String> chats = new LinkedHashMap<>();
+            for (UserIdentity way : lookup.waysWith(SignInProvider.TELEGRAM).stream().sorted(OLDEST_FIRST).toList()) {
+                lookup.user(way.getUserId())
+                        .filter(user -> isAdmin(user) && user.getSettings().wantsOutageMessages())
+                        .ifPresent(user -> chats.putIfAbsent(user.getId(), way.getSubject()));
+            }
+            return chats;
+        });
+    }
+
     /** Every user, those waiting for approval first, then by display name; for admins (see AccessControl.md). */
     @Transactional(readOnly = true)
     public @NonNull List<AdminUserDto> list(Actor actor) {
