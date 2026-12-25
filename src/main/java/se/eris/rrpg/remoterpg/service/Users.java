@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
@@ -131,6 +132,13 @@ public class Users {
         }
     }
 
+    /** A sign-in would be the user's as one more way to sign in, and too many were added to them in the last day. */
+    public static final class TooManyAdded extends RuntimeException {
+        TooManyAdded() {
+            super("Too many ways to sign in were added in a day");
+        }
+    }
+
     /**
      * Someone new has signed up and waits for an admin's approval: published when their user is made, and heard once
      * the sign-in is committed ({@link SignUpNotices}). Their email is null when no provider verified one.
@@ -155,6 +163,13 @@ public class Users {
     /** How many numbered names {@link #freeDisplayName} asks about at most in one query. */
     private static final int MOST_NAMES_ASKED = 1024;
 
+    /**
+     * How many ways to sign in are added to a user in a day, those removed since counted: each is told of in messages
+     * ({@link SignInNotices}), of which nobody may have the server send as many as they like.
+     */
+    static final int MOST_ADDED_A_DAY = 5;
+
+    private final MissLimit added = new MissLimit(MOST_ADDED_A_DAY, Duration.ofDays(1), System::currentTimeMillis);
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
     private final GameSessionRepository campaigns;
@@ -201,6 +216,9 @@ public class Users {
     /**
      * Records a sign-in, as {@link #record}, on a browser where it was asked for ({@code asked}; null when it was not,
      * and is an account of its own).
+     *
+     * @throws TooManyAdded when it would add a way to sign in to a user who was given {@link #MOST_ADDED_A_DAY} in the
+     *                      last day
      */
     public @NonNull Recorded recordAsked(Account account, @Nullable AskedFor asked) {
         UUID signedInUserId = asked == null ? null : asked.userId();
@@ -247,6 +265,10 @@ public class Users {
         List<UserIdentity> before = identities.findByUserIdIn(List.of(way.getUserId())).stream()
                 .sorted(OLDEST_FIRST).toList();
         if (!before.isEmpty()) {
+            if (added.exhausted(way.getUserId())) {
+                throw new TooManyAdded();
+            }
+            added.miss(way.getUserId());
             events.publishEvent(SignInWayChanged.added(way, before));
         }
         return way;

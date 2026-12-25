@@ -9,9 +9,9 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.LongSupplier;
 
 /**
- * How many times something looked up for one key (a campaign) found nothing, within a window of time: past the limit,
- * {@link #exhausted} says so until the oldest miss leaves the window. Kept in this server's memory, as the join
- * throttle is.
+ * How many times something looked up for one key (a campaign) found nothing, or a user added a way to sign in, within a
+ * window of time: past the limit, {@link #exhausted} says so until the oldest miss leaves the window. Kept in this
+ * server's memory, as the join throttle is.
  */
 final class MissLimit {
 

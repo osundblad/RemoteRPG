@@ -388,9 +388,10 @@ RRPG_MAIL_PASSWORD=your-password
 RRPG_MAIL_FROM="RemoteRPG <noreply@example.com>"
 ```
 
-The connection is always encrypted: from its start on port 465, with STARTTLS on any other. The mail service says which
-DNS records (SPF, DKIM) the domain of `RRPG_MAIL_FROM` needs, without which the emails may land among the spam. An email
-that could not be sent is a warning in the app's log.
+The connection is always encrypted: from its start on port 465, which is the better choice where the mail server offers
+it, with STARTTLS on any other. The mail service says which DNS records (SPF, DKIM) the domain of `RRPG_MAIL_FROM`
+needs, without which the emails may land among the spam. An email that could not be sent is tried again for a day, and
+is a warning in the app's log.
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 

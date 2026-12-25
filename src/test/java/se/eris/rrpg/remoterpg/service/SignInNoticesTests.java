@@ -180,16 +180,39 @@ class SignInNoticesTests {
         clock.turn(Duration.ofSeconds(1));
         notices.tellWaiting();
 
-        assertThat(sentToChat()).contains("- Google was added\n- Discord was removed\n", LINK);
-        assertThat(mailedTo("eve@example.com")).as("the one removed")
-                .startsWith("The Discord account with this email address can no longer").doesNotContain("Google");
+        assertThat(sentToChat()).contains("- Google was added\n- Discord was removed\n"
+                + "Now it is signed in to with: Telegram, Google.\n", LINK);
+        assertThat(mailedTo("eve@example.com")).as("the one removed, with what came before it")
+                .startsWith("Google can now sign in to your RemoteRPG account.")
+                .contains("Since then: The Discord account with this email address can no longer");
         assertThat(mailedTo("ada@example.com")).as("the one added in between")
                 .startsWith("Discord can no longer sign in");
     }
 
-    /** Whoever adds and removes many to hide one only makes the messages fewer: each change is told all the same. */
+    /** One swapped for another of the same provider does not read as if nothing were left of it. */
+    @Test
+    void severalChangesEndWithWhatTheyComeTo() {
+        UserIdentity second = way(SignInProvider.DISCORD, "d2", null, false);
+        UserIdentity third = way(SignInProvider.DISCORD, "d3", null, false);
+        notices.changed(SignInWayChanged.added(discord, List.of(chat)));
+        clearInvocations(telegram);
+
+        notices.changed(SignInWayChanged.added(second, List.of(chat, discord)));
+        notices.changed(SignInWayChanged.added(third, List.of(chat, discord, second)));
+        notices.changed(SignInWayChanged.removed(discord, List.of(chat, second, third), false, false));
+        clock.turn(SignInNotices.GAP);
+        notices.tellWaiting();
+
+        assertThat(sentToChat()).contains("Now it is signed in to with: Telegram, 2 Discord accounts.");
+    }
+
+    /** Whoever adds and removes many to hide one only makes the messages fewer: each change is in one all the same. */
     @Test
     void manyChangesAreToldInFewMessages_butAllOfThem() {
+        for (int change = 0; change < 2000; change++) {
+            notices.changed(SignInWayChanged.added(discord, List.of(chat)));
+            notices.tellWaiting();
+        }
         for (int minute = 0; minute < 24 * 60; minute++) {
             notices.changed(SignInWayChanged.added(discord, List.of(chat)));
             clock.turn(Duration.ofMinutes(1));
@@ -202,8 +225,8 @@ class SignInNoticesTests {
         verify(telegram, atLeast(1)).send(eq(CHAT), texts.capture());
         long told = texts.getAllValues().stream().mapToLong(text -> text.startsWith("Discord can now") ? 1
                 : text.lines().filter("- Discord was added"::equals).count()).sum();
-        assertThat(told).isEqualTo(24 * 60);
-        assertThat(texts.getAllValues()).hasSizeLessThan(24 * 60 / SignInNotices.MOST_WAITING + 10);
+        assertThat(told).isEqualTo(2000 + 24 * 60);
+        assertThat(texts.getAllValues()).hasSizeLessThan(SignInNotices.OFTEN + 26);
     }
 
     @Test

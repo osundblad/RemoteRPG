@@ -34,25 +34,28 @@ All five phases below are built.
   stays; it takes a browser signed in with that one or with an older one; and the one the browser is signed in with
   goes only within 10 minutes of signing in with it (every sign-in makes a new session, whose age that is), and only
   when an older one stays, or one that has been there for a week. So somebody who got at a signed-in browser and added
-  a way of their own cannot remove the owner's with it, not even where the owner's account at the provider is signed
-  in too: the owner is told of the one added, and has the week to remove it. An admin removes any but the last for a
-  user who can no longer use one (never a superadmin's or their own, an admin's only as a superadmin); that it is that
-  user who asks is for the admin to know. The one a superadmin's role comes from stays; while no way of theirs has
-  that email verified, all do, until they sign in with it again. Removing one signs out the browsers signed in with it
-  at once, of their campaigns too, and tells them why. Each campaign login is kept with the way to sign in it was made
-  with (or its browser has signed in with as the same user since), and works only while the user still has it: so it
-  ends too where somebody else has signed in on the browser since. The account's email stays only while one that is
-  left has it verified; else it becomes that of the oldest one left with a verified email, or none. The address of the
-  user's calendar goes on: a new one ends it. Signing in with a removed one makes a new account, unless its verified
-  email is that of one that is left. A block after that keeps the oldest one left.
+  a way of their own cannot remove the owner's with it. Where the owner's account at the provider is signed in too,
+  they can sign in with that again, but one that was there before theirs always stays for the week: the owner is told,
+  and has that long to remove the one added. An admin removes any but the last for a user who can no longer use one
+  (never a superadmin's or their own, an admin's only as a superadmin); that it is that user who asks is for the admin
+  to know. The one a superadmin's role comes from stays; while no way of theirs has that email verified, all do, until
+  they sign in with it again. Removing one signs out the browsers signed in with it at once, of their campaigns too,
+  and tells them why. Each campaign login is kept with the way to sign in it was made with (or its browser has signed
+  in with as the same user since), and works only while the user still has it: so it ends too where somebody else has
+  signed in on the browser since. The account's email stays only while one that is left has it verified; else it
+  becomes that of the oldest one left with a verified email, or none. The address of the user's calendar goes on: a
+  new one ends it. Signing in with a removed one makes a new account, unless its verified email is that of one that is
+  left. A block after that keeps the oldest one left.
 
   **Being told of a change** (`SignInNotices`): when a way to sign in is added to a user who had one, or removed, the
   user is told by the sign-in bot on Telegram and by email (when a mail server is set up, see README), at every
-  account that could sign in before the change (the ten oldest at most; an email only when its provider verified it).
+  account that could sign in before the change (the five oldest at most; an email only when its provider verified it).
   The message names the provider, never the name or email of the one added, and links to the list (`#/ways`). Where
-  the one removed is read, only a neutral line comes, as it may be a stranger's. Changes soon after each other are
-  told together, and none goes untold, but for those waiting when the server restarts. The home page tells of one
-  added in the last 30 days too, on every browser of the user's (also one signed in with it) until "It was me" is
+  the one removed is read, only a neutral line comes, as it may be a stranger's, and nothing of what changes later.
+  Changes soon after each other are told together; those waiting when the server restarts are forgotten, and a message
+  that cannot be sent is tried again for a day. At most five ways are added to a user in a day, so that nobody has the
+  server send messages without end. A block, which removes all but the first, is not told of. The home page tells of
+  one added in the last 30 days too, on every browser of the user's (also one signed in with it) until "It was me" is
   pressed there; somebody at that browser can press it.
 
   A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way

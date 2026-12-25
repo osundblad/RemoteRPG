@@ -89,6 +89,7 @@ describe('telegram-login.js', () => {
   it.each([
     ['taken', 'already has its own RemoteRPG account'],
     ['different', 'Nothing was changed.'],
+    ['often', 'Try again tomorrow.'],
   ])('says why when it was not the sign-in asked for (%s)', async (reason, why) => {
     const page = await run(`#tgAuthResult=${telegramResult(fields)}`, 'tab-nonce', 409, reason);
 

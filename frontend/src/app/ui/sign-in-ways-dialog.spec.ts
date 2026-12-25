@@ -259,10 +259,12 @@ describe('SignInWaysDialog', () => {
   const names: [string, string, string | null][] = [
     ['a wide at-sign', `olle${String.fromCharCode(0xff20)}example.com`, null],
     ['a small at-sign', `olle${String.fromCharCode(0xfe6b)}example.com`, null],
+    ['two apostrophes', "O''lle", "O'lle"],
+    ['two quotation marks', 'O""lle', "O'lle"],
     ['quotation marks', 'Olle" (olle@example.com), "', "Olle' (olle@example.com), '"],
-    ...[0x201c, 0x201d, 0x201e, 0xab, 0xff02, 0x2033, 0x3003].map(
+    ...[0x201c, 0x201d, 0x201e, 0xab, 0xff02, 0x2033, 0x3003, 0x05f4, 0x2034, 0x2760, 0x1f676].map(
       (code): [string, string, string] => {
-        const mark = String.fromCharCode(code);
+        const mark = String.fromCodePoint(code);
         return [`the mark ${code.toString(16)}`, `O${mark}lle`, "O'lle"];
       },
     ),

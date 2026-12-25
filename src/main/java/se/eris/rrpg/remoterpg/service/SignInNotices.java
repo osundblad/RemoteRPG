@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -30,8 +31,9 @@ import java.util.stream.Stream;
  * as its name is of its owner's choosing.
  * <p>
  * The first change is told at once. Those within {@link #GAP} of it wait and are told together, and from the
- * {@link #OFTEN}th message of a day on those within {@link #LONG_GAP}. So nobody is sent many, and no change goes
- * untold, however many somebody makes to hide one; only a restart forgets those waiting.
+ * {@link #OFTEN}th message of a day on those within {@link #LONG_GAP}. So nobody is sent many, and none is left out of
+ * the messages, however many somebody makes to hide one: only so many are added in a day
+ * ({@link Users#MOST_ADDED_A_DAY}), and so removed again. A restart forgets those waiting.
  */
 @Component
 public class SignInNotices {
@@ -39,8 +41,6 @@ public class SignInNotices {
     static final Duration GAP = Duration.ofMinutes(5);
     static final Duration LONG_GAP = Duration.ofHours(1);
     static final int OFTEN = 5;
-    /** This many waiting are told without waiting longer, so that they do not pile up in memory. */
-    static final int MOST_WAITING = 20;
     private static final Duration DAY = Duration.ofDays(1);
 
     static final String SUBJECT = "A change to how you sign in to RemoteRPG";
@@ -56,7 +56,7 @@ public class SignInNotices {
             while (!at.isEmpty() && !at.getFirst().isAfter(now.minus(DAY))) {
                 at.removeFirst();
             }
-            return !waiting.isEmpty() && (at.isEmpty() || waiting.size() >= MOST_WAITING
+            return !waiting.isEmpty() && (at.isEmpty()
                     || !now.isBefore(at.getLast().plus(at.size() < OFTEN ? GAP : LONG_GAP)));
         }
 
@@ -146,29 +146,30 @@ public class SignInNotices {
     }
 
     /**
-     * What is told at one place. Where a way that was removed is read, only that: it may be somebody else's, whom the
-     * rest does not concern.
+     * What is told at one place. Where a way that was removed is read, only what came before that, and that it was: it
+     * may be somebody else's, whom the rest does not concern.
      */
     private @NonNull String text(Contact contact, List<SignInWayChanged> changes) {
         List<SignInWayChanged> theirs = new ArrayList<>();
-        SignInWayChanged own = null;
+        boolean gone = false;
         for (SignInWayChanged change : changes) {
             if (change.own().stream().anyMatch(contact::same)) {
-                own = change;
-                theirs.clear();
+                gone = true;
             } else if (change.told().stream().anyMatch(contact::same)) {
+                gone = false; // added again since
                 theirs.add(change);
             }
         }
-        if (theirs.isEmpty() && own != null) {
+        if (theirs.isEmpty()) {
             return ownText(contact);
         }
-        return theirs.size() == 1 ? text(theirs.getFirst()) : text(theirs);
+        String text = theirs.size() == 1 ? text(theirs.getFirst()) : text(theirs);
+        return gone ? text + "\n\nSince then: " + ownText(contact) : text;
     }
 
     private String text(SignInWayChanged change) {
         String who = change.provider().label();
-        String others = labels(change.left());
+        String others = change.now().stream().distinct().map(SignInProvider::label).collect(Collectors.joining(" or "));
         return switch (change.kind()) {
             case ADDED -> (change.sameProvider() ? "Another " + who + " account" : who)
                     + " can now sign in to your RemoteRPG account." + NOTHING_TO_DO
@@ -185,7 +186,7 @@ public class SignInNotices {
         };
     }
 
-    /** Several changes, a line each, in the order they were made. */
+    /** Several changes, a line each, in the order they were made, and what they come to. */
     private String text(List<SignInWayChanged> changes) {
         return "How your RemoteRPG account is signed in to has changed:\n"
                 + changes.stream().map(change -> "- " + switch (change.kind()) {
@@ -194,7 +195,8 @@ public class SignInNotices {
                     case REMOVED -> change.provider().label() + " was removed";
                     case REMOVED_BY_ADMIN -> change.provider().label() + " was removed by an admin";
                 }).collect(Collectors.joining("\n"))
-                + "\nIf this was you, there is nothing to do."
+                + "\nNow it is signed in to with: " + counted(changes.getLast().now())
+                + ".\nIf this was you, there is nothing to do."
                 + "\n\nNot you? Sign in with one you had before, and remove what is not yours " + where()
                 + "\nIf you can't get in, " + ASK;
     }
@@ -221,7 +223,11 @@ public class SignInNotices {
                 : "here: " + publicUrl + "/#/ways";
     }
 
-    private static String labels(List<SignInProvider> providers) {
-        return providers.stream().map(SignInProvider::label).collect(Collectors.joining(" or "));
+    /** "Google, 2 Discord accounts": the providers, with how many accounts at each when there are several. */
+    private static String counted(List<SignInProvider> providers) {
+        return providers.stream().distinct().map(provider -> {
+            int count = Collections.frequency(providers, provider);
+            return count == 1 ? provider.label() : count + " " + provider.label() + " accounts";
+        }).collect(Collectors.joining(", "));
     }
 }

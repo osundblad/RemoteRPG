@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import jakarta.mail.MessagingException;
+import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
@@ -8,6 +9,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
@@ -15,16 +18,22 @@ import org.springframework.stereotype.Component;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Sends emails through the mail server of the configuration ({@code rrpg.mail}, see README), always over an encrypted
  * connection. Without a mail server and an address to send from nothing is sent.
  * <p>
- * As a Telegram message ({@link TelegramMessages}), an email is sent on a virtual thread of its own, and a failure is
- * logged, never thrown. Spring's own mail settings ({@code spring.mail}) are not used: with them the server would count
- * as unwell while its mail server does not answer.
+ * As a Telegram message ({@link TelegramMessages}), an email is sent on a virtual thread of its own, a few at once at
+ * most; a failure is logged, never thrown, and the email sent once more later. Spring's own mail settings
+ * ({@code spring.mail}) are not used: with them the server would count as unwell while its mail server does not answer.
  */
 @Slf4j
 @Component
@@ -32,9 +41,17 @@ public class MailMessages {
 
     /** How long connecting to the mail server, and each of its answers, may take. */
     static final Duration TIMEOUT = Duration.ofSeconds(10);
-    /** The port where the connection is encrypted from its start; on any other it is made so before anything is sent. */
+    /** How long sending one may take in all, however slowly the mail server answers. */
+    static final Duration DEADLINE = Duration.ofSeconds(30);
+    /** The port where the connection is encrypted from its start; on others it is made so before anything is sent. */
     private static final int ENCRYPTED_PORT = 465;
 
+    /** How many are sent at the same moment. */
+    private static final int AT_ONCE = 4;
+
+    private final Semaphore turns = new Semaphore(AT_ONCE, true);
+    private final List<Duration> waits;
+    private final Duration deadline;
     private final JavaMailSenderImpl sender;
     private final @Nullable InternetAddress from;
 
@@ -42,11 +59,14 @@ public class MailMessages {
     public MailMessages(@Value("${rrpg.mail.host:}") String host, @Value("${rrpg.mail.port:587}") int port,
                         @Value("${rrpg.mail.user:}") String user, @Value("${rrpg.mail.password:}") String password,
                         @Value("${rrpg.mail.from:}") String from) {
-        this(host, port, user, password, from, true);
+        this(host, port, user, password, from, true, Attempts.WAITS, DEADLINE);
     }
 
     /** {@code encrypted} is false only for the tests, whose stand-in for a mail server speaks plainly. */
-    MailMessages(String host, int port, String user, String password, String from, boolean encrypted) {
+    MailMessages(String host, int port, String user, String password, String from, boolean encrypted,
+                 List<Duration> waits, Duration deadline) {
+        this.waits = waits;
+        this.deadline = deadline;
         this.from = host.isBlank() ? null : address(from.strip());
         this.sender = new JavaMailSenderImpl();
         sender.setHost(host.strip());
@@ -95,25 +115,61 @@ public class MailMessages {
         if (!enabled()) {
             return CompletableFuture.completedFuture(null);
         }
-        return CompletableFuture.runAsync(() -> mail(to, subject, text), command -> Thread.ofVirtual()
+        return CompletableFuture.runAsync(() -> Attempts.make(() -> mail(to, subject, text), waits),
+                command -> Thread.ofVirtual()
                 .name("mail-message")
                 .start(command));
     }
 
-    private void mail(String to, String subject, String text) {
+    /** Returns whether there is no more to do: the mail server took the email, or it cannot be written. */
+    private boolean mail(String to, String subject, String text) {
         try {
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper mail = new MimeMessageHelper(message, StandardCharsets.UTF_8.name());
             mail.setFrom(from);
-            mail.setTo(new InternetAddress(to, true));
+            mail.setTo(single(to));
             mail.setSubject(subject);
             mail.setText(text);
             // So that nobody's "I am away" answers it
             message.setHeader("Auto-Submitted", "auto-generated");
-            sender.send(message);
+            turns.acquireUninterruptibly();
+            try {
+                sendInTime(message);
+            } finally {
+                turns.release();
+            }
+            return true;
         } catch (MessagingException | RuntimeException e) {
             // Neither the address nor the exception's message, which may hold it
             log.warn("Could not send an email: {}", e.getClass().getSimpleName());
+            return e instanceof MessagingException;
+        }
+    }
+
+    /** The address, when it is one and nothing more: neither a group of them nor one with a name. */
+    private static InternetAddress single(String to) throws AddressException {
+        InternetAddress address = new InternetAddress(to, true);
+        if (address.isGroup() || !to.equals(address.getAddress())) {
+            throw new AddressException("Not one address");
+        }
+        return address;
+    }
+
+    /** Sends it on a thread of its own, whose interruption closes the connection when it takes too long. */
+    private void sendInTime(MimeMessage message) {
+        FutureTask<Void> sending = new FutureTask<>(() -> sender.send(message), null);
+        Thread.ofVirtual().name("mail-connection").start(sending);
+        try {
+            sending.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof MailException refused ? refused : new MailSendException("Not sent", e);
+        } catch (TimeoutException e) {
+            throw new MailSendException("The mail server is too slow", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MailSendException("Stopped", e);
+        } finally {
+            sending.cancel(true);
         }
     }
 }

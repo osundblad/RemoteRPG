@@ -188,8 +188,9 @@ export interface SignInWay {
   endsSignUpMessages: boolean;
 }
 
-/** Quotation marks of every kind a name may hold, and what looks like them. */
-const QUOTES = /[\p{Quotation_Mark}\u02BA\u02DD\u02EE\u02F6\u2033\u2036\u275D\u275E\u3003]/gu;
+/** Quotation marks of every kind a name may hold, and what looks like them, also as several of them in a row. */
+const QUOTES =
+  /[\p{Quotation_Mark}\u02B9-\u02BF\u02DD\u02EE\u02F4-\u02F6\u05F3\u05F4\u1CD3\u2032-\u2037\u2057\u275B-\u2760\u3003`\u00B4\u{1F676}-\u{1F678}]+/gu;
 
 /**
  * The name its provider gave, always said to be a name and in quotation marks, of which it holds none itself: anybody

@@ -46,7 +46,7 @@ class SignInWaysHttpTests {
     private final ObjectMapper json = new ObjectMapper();
 
     private static long uniqueId() {
-        return System.nanoTime();
+        return UniqueIds.next();
     }
 
     /** Signs the browser in with a Telegram account; returns the answer's status. */
@@ -255,6 +255,23 @@ class SignInWaysHttpTests {
 
         assertThat(status.statusCode()).isEqualTo(200);
         assertThat(status(browser).get("userId").asString()).isEqualTo(me);
+    }
+
+    @Test
+    void onlySoManyAreAddedInADay_andTheBrowserStaysSignedInAsItWas() throws Exception {
+        long firstId = uniqueId();
+        HttpTestClient browser = signedIn(firstId);
+        String me = status(browser).get("userId").asString();
+        for (int n = 0; n < 5; n++) {
+            add(browser, uniqueId());
+        }
+        long onceMoreId = uniqueId();
+        assertThat(browser.post("/api/auth/link", "{}").statusCode()).isEqualTo(200);
+
+        assertThat(signIn(browser, onceMoreId)).isEqualTo(409);
+
+        assertThat(status(browser).get("userId").asString()).isEqualTo(me);
+        assertThat(identities.findByProviderAndSubject(SignInProvider.TELEGRAM, String.valueOf(onceMoreId))).isEmpty();
     }
 
     @Test

@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.SignInWayDto;
 import se.eris.rrpg.remoterpg.dto.SignInWayDto.Removal;
+import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
@@ -544,7 +545,7 @@ class SignInWaysTests {
         }
     }
 
-    /** The user is told of a change once it is made, and of none that is refused; what is told is {@link SignInNotices}'. */
+    /** The user is told of a change once it is made, and of none that is refused; what is told: {@link SignInNotices}. */
     @Nested
     @RecordApplicationEvents
     class Changes {
@@ -580,6 +581,40 @@ class SignInWaysTests {
             users.signedIn(second, null);
             refused(() -> ways.removeOwn(user, justNow(second), idOf(first)), HttpStatus.CONFLICT);
 
+            assertThat(changes()).isEmpty();
+        }
+
+        /** Those removed since count too: or one added and removed over and over would send messages without end. */
+        @Test
+        void onlySoManyAreAddedInADay() {
+            Account first = google(unique("many"));
+            UUID user = userWith(first);
+            for (int n = 0; n < Users.MOST_ADDED_A_DAY; n++) {
+                Account added = telegram();
+                users.signedIn(added, user);
+                ways.removeOwn(user, justNow(first), idOf(added));
+            }
+            published.clear();
+            Account more = telegram();
+            Account sameEmail = discord(first.email());
+
+            assertThatThrownBy(() -> users.signedIn(more, user)).isInstanceOf(Users.TooManyAdded.class);
+            assertThatThrownBy(() -> users.signedIn(sameEmail, null)).isInstanceOf(Users.TooManyAdded.class);
+
+            assertThat(changes()).isEmpty();
+            assertThat(users.userOf(more)).isEmpty();
+            assertThat(users.record(first, null).userId()).as("signing in as before").isEqualTo(user);
+        }
+
+        @Test
+        void aBlockTellsOfNone() {
+            UUID user = userWith(telegram(), telegram());
+            published.clear();
+
+            users.update(new Users.Actor(ServerRole.ADMIN, UUID.randomUUID()), user,
+                    new UpdateUserRequest(UserStatus.BLOCKED, null, null, null));
+
+            assertThat(identities.findByUserIdIn(List.of(user))).hasSize(1);
             assertThat(changes()).isEmpty();
         }
 
