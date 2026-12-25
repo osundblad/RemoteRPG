@@ -44,6 +44,8 @@ stop_if_playing() {
 stop_if_playing
 GIT_COMMIT="$(git rev-parse HEAD)"
 export GIT_COMMIT
+# A Caddyfile that Caddy does not take stops the deploy here, while everything still runs as before
+./check-caddyfile.sh "$ENV_FILE"
 # Built while the running server goes on; only the swap below interrupts it
 docker compose --env-file "$ENV_FILE" build
 stop_if_playing
