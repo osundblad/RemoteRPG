@@ -114,9 +114,9 @@ The legal basis is that the data is needed to give you the service you asked for
 legitimate interest of keeping the server safe). Under the GDPR you may ask what is stored about you, have it corrected,
 have it deleted (also with **Delete account...** on the home page), or get a copy: write to the contact address below.
 Deleted data (a campaign once it is deleted for good) stays in the backups until they run out, about two months later.
-When the server stops while its database cannot be reached, what was not saved yet is kept in a file on the server, also
-for about two months. If you think your data is handled wrongly, you may complain to the Swedish Authority for Privacy
-Protection (IMY, [imy.se](https://www.imy.se)).
+When the server stops before everything could be saved (its database cannot be reached, say), what was not is kept in a
+file on the server, also for about two months. If you think your data is handled wrongly, you may complain to the
+Swedish Authority for Privacy Protection (IMY, [imy.se](https://www.imy.se)).
 
 ## 8. Liability
 

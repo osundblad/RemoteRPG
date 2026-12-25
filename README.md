@@ -235,18 +235,18 @@ in to which campaign) are always in the database before they count; only when ea
 too, so after a crash one may run out that much early. What could not be written when the app stopped (the database
 gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, with Compose in the volume `app-data`, which a deployment
 leaves alone. The log says so then and once a day after, and such a file is deleted after 60 days. To look at them:
-`docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten`, outside the checkout, as they hold what
-only the GMs may see, and invitation codes; delete the copy afterwards. Putting one back by hand may bring back what
-somebody has deleted since. A new campaign, map or member, and a change to the settings of the campaign or a map (what
-the players may do), are written at once, with what waited of the campaign; a map shown to the players or hidden from
-them, and the players paused, right after, as soon as the database can be reached. A game in play goes on while the
-database cannot be reached: its changes wait, and are written when it can be again. From the first that needs it in
-vain, the app asks it every five seconds whether it is back, and refuses at once what needs it (joining, a new map, an
-upload) rather than having everybody wait. After two minutes the campaign's game masters are told that the game is not
-saved. A single change the database refuses is not told them: only the log names it, and the app's `playState` health is
-down. Of the logs only about 4 MB a campaign wait, of which rolls leave a quarter to the fights, and 32 MB in all
-(whatever the others have, 250 KB of each campaign up to 64 MB in all, and always 50 KB): what comes after that is not
-kept.
+`docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after `down`, start the app first), outside
+the checkout, as they hold what only the GMs may see, and invitation codes; delete the copy afterwards. Putting one back
+by hand may bring back what somebody has deleted since. A new campaign, map or member, and a change to the settings of
+the campaign or a map (what the players may do), are written at once, with what waited of the campaign; a map shown to
+the players or hidden from them, and the players paused, right after, as soon as the database can be reached. A game in
+play goes on while the database cannot be reached: its changes wait, and are written when it can be again. From the
+first that needs it in vain, the app asks it every five seconds whether it is back, and refuses at once what needs it
+(joining, a new map, an upload) rather than having everybody wait. After two minutes the campaign's game masters are
+told that the game is not saved. A single change the database refuses is not told them: only the log names it, and the
+app's `playState` health is down. Of the logs only about 4 MB a campaign wait, of which rolls leave a quarter to the
+fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in all, and always 50 KB): what
+comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -293,6 +293,10 @@ When you go on to the newer version again, forget what the older one did not kee
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'UPDATE fog_state SET dim = NULL'`. Leave
 the two columns until the newer version runs, for the older one needs them until it stops; the newer one does not use them.
 
+A version from before the volume `app-data` neither reminds of the files of what could not be written nor deletes them
+after 60 days: before you go back past it, copy out those you need and delete them all, with
+`docker compose --env-file .env.prod exec app sh -c 'rm -f /var/lib/rrpg/rrpg-unwritten-*'`.
+
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new
@@ -308,8 +312,9 @@ docker compose --env-file .env.prod down        # stop (data is kept in Docker v
 docker compose --env-file .env.prod up -d       # start again
 ```
 
-Everything (campaigns and their pictures) is in the Docker volume `db-data`. Removing it, with `down -v` or by
-resetting Docker, deletes every campaign; see [Backups](#backups) first.
+Everything (campaigns and their pictures) is in the Docker volume `db-data`. What could not be saved in it when the app
+stopped is in `app-data`. Removing them, with `down -v` or by resetting Docker, deletes every campaign, and the only
+copy of what was not saved; see [Backups](#backups) first.
 
 ### Choosing an env file
 
@@ -554,10 +559,11 @@ Then:
 ```
 
 `deploy-stage.sh` takes any branch and tags nothing; the image's `revision` label is the commit, with `-dirty` when
-there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with
-`./restore.sh <file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the
-databases restores keep, it leaves only the newest. Other commands take the env file as production's do, e.g.
-`docker compose --env-file .env.stage logs app`.
+there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with `./restore.sh
+<file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the databases restores
+keep, it leaves only the newest. Both stop unless the env file has `RRPG_DISCORD_ENABLED=false`, and `stage-refresh.sh`
+unless the running app has it too: deploy stage first. Other commands take the env file as production's do, e.g. `docker
+compose --env-file .env.stage logs app`.
 
 Stage uses ports 80 and 443 and Postgres's 5432 on this computer, so it cannot run beside production or the
 `.env.dev` trial on the same computer. With production's data, its Users page says backups go to Google Drive, which

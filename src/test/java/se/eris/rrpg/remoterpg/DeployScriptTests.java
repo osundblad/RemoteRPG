@@ -34,9 +34,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DeployScriptTests {
 
     /**
-     * The stand-in for docker: records its arguments, answers the app's endpoint in turn, and the
-     * files Caddy and the backup service see: the checkout's, or an old one the test put in old-SERVICE ("FAIL": it
-     * cannot be read).
+     * The stand-in for docker: records its arguments, answers the app's endpoint in turn, and the files Caddy
+     * and the backup service see: the checkout's, or an old one the test put in old-SERVICE ("FAIL": it cannot
+     * be read). The running app's Discord setting is what the test put in discord.
      */
     private static final String FAKE_DOCKER = """
             #!/bin/sh
@@ -46,7 +46,9 @@ class DeployScriptTests {
               cat "$FAKE_DIR/old-$1"
             }
             printf '%s\\n' "$*" >> "$FAKE_DIR/docker.log"
+            echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-}" >> "$FAKE_DIR/docker-env.log"
             case "$*" in
+              *"exec -T app printenv RRPG_DISCORD_ENABLED") cat "$FAKE_DIR/discord" ;;
               *"exec -T app"*)
                 n=$(cat "$FAKE_DIR/asked" 2>/dev/null || echo 0)
                 n=$((n + 1))
@@ -594,6 +596,23 @@ class DeployScriptTests {
         assertThat(fake.resolve("ssh.log")).doesNotExist();
     }
 
+    /** Compose takes what the shell has exported before the env file, and more ways to write a line than the check. */
+    @ParameterizedTest
+    @ValueSource(strings = {"./deploy-stage.sh", "./stage-refresh.sh"})
+    void stageRunsWithWhatWasChecked(String script) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n");
+        run("git", "init", "-q", "-b", "main");
+        git("add", ".");
+        git("commit", "-q", "-m", "What runs");
+
+        run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", script);
+
+        assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).isNotEmpty()
+                .containsOnly("remoterpg-stage false");
+    }
+
     @Nested
     class StageRefresh {
 
@@ -625,6 +644,21 @@ class DeployScriptTests {
                     STAGE_PROD_BACKUP_DIR=/srv/backups
                     """);
             Files.writeString(fake.resolve("ssh-says"), "/srv/backups/remoterpg-20261222.dump\n");
+            Files.writeString(fake.resolve("discord"), "false\n");
+        }
+
+        /** After a restore a container starts as it was made, before the env file turned Discord off maybe. */
+        @ParameterizedTest
+        @ValueSource(strings = {"true", ""})
+        void fillsNoStageWhoseRunningAppCouldPostToDiscord(String setting) throws Exception {
+            Files.writeString(fake.resolve("discord"), setting + "\n");
+
+            Run run = run("./stage-refresh.sh");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("run ./deploy-stage.sh first");
+            assertThat(log("ssh.log")).isEmpty();
+            assertThat(log("restore.log")).isEmpty();
         }
 
         private List<String> log(String name) throws IOException {

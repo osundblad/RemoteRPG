@@ -101,6 +101,18 @@ class UnwrittenFilesTests {
     }
 
     @Test
+    void theLogSaysInTimeThatNothingCouldBeSavedInTheFolder(CapturedOutput output) throws IOException {
+        Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r-x------"));
+        try {
+            files(dir).look();
+        } finally {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        }
+
+        assertThat(output).contains(dir + " cannot be written in");
+    }
+
+    @Test
     void aFileIsWholeAndItsOwnersOnly_orThereIsNone() throws IOException {
         Path saved = UnwrittenFiles.in(dir.resolve("new"), NOW);
         UnwrittenFiles.save(saved, "[1]");
@@ -143,6 +155,7 @@ class UnwrittenFilesTests {
         files(dir).look();
         files(dir.resolve("missing")).look();
 
-        assertThat(output).doesNotContain("not written").doesNotContain("could not be written");
+        assertThat(output).doesNotContain("not written").doesNotContain("could not be written")
+                .doesNotContain("cannot be written");
     }
 }

@@ -6,10 +6,12 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
@@ -70,6 +72,10 @@ class UnwrittenFiles {
         }
         try {
             Files.writeString(part, text);
+            // On the disk before it has its name, also should the machine itself go down just after
+            try (FileChannel written = FileChannel.open(part, StandardOpenOption.WRITE)) {
+                written.force(true);
+            }
             Files.move(part, file);
         } catch (IOException | RuntimeException e) {
             try {
@@ -85,7 +91,10 @@ class UnwrittenFiles {
     @Scheduled(initialDelay = 1, fixedDelay = 24 * 60, timeUnit = TimeUnit.MINUTES)
     void look() {
         if (!Files.isDirectory(dir)) {
-            return;
+            return; // made when there is something to save
+        }
+        if (!Files.isWritable(dir)) {
+            log.error("{} cannot be written in: what is not in the database when the server stops would be lost", dir);
         }
         List<Path> waiting = new ArrayList<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, PREFIX + "*")) {
