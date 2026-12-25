@@ -490,8 +490,8 @@ interface Drawn {
     @if (toLibrary(); as tokens) {
       <app-add-to-library-dialog
         [tokens]="tokens"
-        [make]="makeFile"
-        (added)="batch.markSaved([$event])"
+        [make]="makeForLibrary"
+        (added)="addedOne($event)"
         (closed)="addedToLibrary($event)"
       />
     }
@@ -1097,6 +1097,20 @@ export class TokenMakerPage implements HasUnsavedChanges {
   /** A kept token as a file, by its id. */
   protected readonly makeFile = (id: number): Promise<File> =>
     this.fileOf(this.toDraw().find((t) => t.token.id === id)!);
+
+  /** The tokens as they were drawn for the library, by their ids: what is saved once they are added. */
+  private readonly drawnForLibrary = new Map<number, KeptToken>();
+
+  protected readonly makeForLibrary = (id: number): Promise<File> => {
+    const drawn = this.toDraw().find((t) => t.token.id === id)!;
+    this.drawnForLibrary.set(id, drawn.token);
+    return this.fileOf(drawn);
+  };
+
+  /** A token was added to the library: saved, unless it was changed while it was sent. */
+  protected addedOne(id: number): void {
+    this.batch.markSavedAs([this.drawnForLibrary.get(id)!]);
+  }
 
   /** The kept tokens with all it takes to draw them, whatever is changed or removed while they are drawn. */
   private toDraw(): { token: KeptToken; picture: TokenPicture; name: string }[] {

@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, withHashLocation } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { recordingContext } from '../../testing/recording-context';
@@ -615,6 +615,25 @@ describe('TokenMakerPage', () => {
       await page.click('Done');
       await page.click('Add to campaign');
       expect(page.notices()).toEqual(['Could not add the tokens to Lost Mine: no room']);
+      expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('still counts a token changed while it goes to the library as not saved', async () => {
+      const page = await render({ role: 'GM', canEdit: true });
+      const answer = new Subject<object>();
+      page.libraryApi.uploadLibraryImage.mockReturnValue(answer as never);
+      await page.add(file('orc.png'));
+      await page.click('Done');
+      await page.click('Add to Library...');
+      await page.click('Add to Library');
+      page.name().value = 'Grishnak';
+      page.name().dispatchEvent(new Event('change'));
+      await page.settle();
+      answer.next({});
+      answer.complete();
+      await page.settle();
+      expect(page.libraryApi.uploadLibraryImage.mock.calls[0][0].name).toBe('orc.webp');
+      expect(page.name().value).toBe('Grishnak');
       expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
     });
 
