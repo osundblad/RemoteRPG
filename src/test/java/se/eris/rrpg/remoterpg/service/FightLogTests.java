@@ -147,6 +147,26 @@ class FightLogTests {
         verify(kept, times(1)).going(any(), any());
     }
 
+    /** The fight ended, and its log was let go of as there was no room, before what was read is put there. */
+    @Test
+    void aFightThatEndsAndIsLetGoOfWhileTheMapsIsRead_isNotPutBack() {
+        FightLog small = limited(1_300); // three logs, not four
+        UUID ended = UUID.randomUUID();
+        when(kept.latest(eq(ended), anyInt())).thenReturn(List.of(line(1)));
+        when(kept.going(sessionId, mapId)).thenAnswer(_ -> {
+            small.end(sessionId, mapId, start);
+            for (int i = 0; i < 3; i++) {
+                small.add(sessionId, UUID.randomUUID(), List.of(line(2)), false);
+            }
+            return new FightLogRepository.GoingOn(Optional.of(ended), true);
+        }).thenReturn(new FightLogRepository.GoingOn(Optional.empty(), true));
+
+        assertThat(small.lines(sessionId, mapId, true)).isEmpty();
+
+        assertThat(small.lines(sessionId, mapId, true)).isEmpty();
+        verify(kept, times(2)).going(sessionId, mapId); // again, as the first may be from before; then it is kept
+    }
+
     @Test
     void ofTwoWhoReadTheMapsFightAtOnce_bothGetTheSameLog_andItCountsOnce() {
         FightLog small = limited(1_300); // a log of two lines and one of one, not three

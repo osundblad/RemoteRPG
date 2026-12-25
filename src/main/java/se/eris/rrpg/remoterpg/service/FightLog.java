@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.function.LongSupplier;
 
 /**
@@ -43,6 +44,11 @@ public class FightLog {
 
     private final FightLogRepository kept;
     private final Map<UUID, Going> byMap = new ConcurrentHashMap<>();
+    /**
+     * How many logs were let go of, of the maps of each stripe: changed in the map's own step of {@link #byMap}, so
+     * that whoever reads one from the database can tell that there was another meanwhile.
+     */
+    private final AtomicIntegerArray letGo = new AtomicIntegerArray(256);
     private final KeptSizes sizes;
     /** How many lines each campaign may still keep, and how many of what its players do. */
     private final Pace pace;
@@ -134,7 +140,18 @@ public class FightLog {
 
     /** The map's log is used, and its lines take this much: others are let go of when all of them take too much. */
     private void used(UUID mapId, long bytes) {
-        sizes.used(mapId, 300 + bytes).forEach(byMap::remove);
+        sizes.used(mapId, 300 + bytes).forEach(this::letGo);
+    }
+
+    private void letGo(UUID mapId) {
+        byMap.computeIfPresent(mapId, (_, _) -> {
+            letGo.incrementAndGet(stripe(mapId));
+            return null;
+        });
+    }
+
+    private int stripe(UUID mapId) {
+        return Math.floorMod(mapId.hashCode(), letGo.length());
     }
 
     /** About how many bytes the lines take. */
@@ -153,7 +170,7 @@ public class FightLog {
     void forget(Collection<UUID> mapIds) {
         mapIds.forEach(mapId -> {
             sizes.forget(mapId);
-            byMap.remove(mapId);
+            letGo(mapId);
         });
     }
 
@@ -170,18 +187,22 @@ public class FightLog {
         return lines;
     }
 
-    /** The fight going on on the map as in memory, read from the database the first time it is needed. */
+    /**
+     * The fight going on on the map as in memory, read from the database the first time it is needed. One put there
+     * meanwhile (a fight that starts or ends, or another who read it) is the one that counts; when that was let go of
+     * already, what was read may be from before it, and it is read again.
+     */
     private Going going(UUID sessionId, UUID mapId) {
         Going there = byMap.get(mapId);
-        if (there != null) {
-            return there;
+        while (there == null) {
+            int before = letGo.get(stripe(mapId));
+            FightLogRepository.GoingOn found = kept.going(sessionId, mapId);
+            Deque<CombatLogLine> lines = found.fight().map(fight -> new ArrayDeque<>(kept.latest(fight, MAX_LINES)))
+                    .orElseGet(ArrayDeque::new);
+            Going read = new Going(found.fight().orElse(null), lines, !found.sure());
+            there = byMap.compute(mapId, (_, now) -> now != null ? now
+                    : letGo.get(stripe(mapId)) == before ? read : null);
         }
-        FightLogRepository.GoingOn found = kept.going(sessionId, mapId);
-        Deque<CombatLogLine> lines = found.fight().map(fight -> new ArrayDeque<>(kept.latest(fight, MAX_LINES)))
-                .orElseGet(ArrayDeque::new);
-        // One put there meanwhile (a fight that starts, or another who read it) is the one that counts
-        Going read = new Going(found.fight().orElse(null), lines, !found.sure());
-        there = byMap.putIfAbsent(mapId, read);
-        return there == null ? read : there;
+        return there;
     }
 }

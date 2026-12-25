@@ -176,7 +176,8 @@ public class RowWriter {
             }
         }
         if (!missed.isEmpty() && strict) {
-            throw new IllegalStateException("Another campaign has the " + kind + " with the id of " + missed);
+            throw new IllegalStateException("Another campaign has a row with the id of " + missed.size()
+                    + " changes, the first of them the " + kind + " " + missed.iterator().next());
         }
         if (!missed.isEmpty() && update) {
             LOG.error("The database has no longer the {} with the id of {}: left out", kind, missed);

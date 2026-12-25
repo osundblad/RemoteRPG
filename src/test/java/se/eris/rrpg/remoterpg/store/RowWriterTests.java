@@ -74,6 +74,11 @@ class RowWriterTests {
                 .thenReturn(new int[]{1, 0, 1});
 
         assertThat(writer.write(campaign, tokens, false)).containsExactly(tokens.get(1));
+        when(jdbc.batchUpdate(eq(Kinds.TOKEN.table().upsert()), anyList(), any(int[].class)))
+                .thenReturn(new int[]{0, 0, 1});
+        assertThatThrownBy(() -> writer.write(campaign, tokens, true)).as("how many, and the first")
+                .hasMessageContaining("2 changes").hasMessageContaining(tokens.get(0).id().toString())
+                .hasMessageNotContaining(tokens.get(1).id().toString());
 
         for (RowTable<?> child : Kinds.TOKEN.children()) {
             verify(jdbc).batchUpdate(eq(child.deleteByKey()), rows(new Object[]{tokens.get(0).id()},
