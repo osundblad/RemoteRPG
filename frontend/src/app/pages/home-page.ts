@@ -36,7 +36,10 @@ import {
   CampaignDeletionPreview,
   Schedule,
   SessionInfo,
+  SIGN_IN_LABELS,
   SignInProvider,
+  SignInWay,
+  signInWayName,
   TrashedCampaign,
 } from '../core/models';
 import { ScheduleApiService } from '../core/schedule-api.service';
@@ -46,6 +49,7 @@ import { readString, remove, write } from '../core/storage';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
+import { SignInWaysDialog } from '../ui/sign-in-ways-dialog';
 import { DeleteCampaignDialog } from '../ui/delete-campaign-dialog';
 import { DeleteForGoodDialog } from '../ui/delete-for-good-dialog';
 import { LeaveCampaignDialog } from '../ui/leave-campaign-dialog';
@@ -75,6 +79,21 @@ interface SignInOption {
  */
 export const ACCOUNT_DELETED_KEY = 'rrpg.accountDeleted';
 
+/**
+ * Kept in the tab's storage while its user signs in to add a way to sign in ("add:DISCORD") or once more with one of
+ * theirs ("again"): the home page then opens the ways to sign in again, where they left them.
+ */
+export const SIGNING_IN_KEY = 'rrpg.signingIn';
+
+/** Kept in the tab's storage when its user has just removed the way it was signed in with: what the page then says. */
+export const SIGN_IN_REMOVED_KEY = 'rrpg.signInRemoved';
+
+/** What is said when a sign-in was not the one asked for: the browser stays signed in as it was. */
+const NOT_AS_ASKED: Readonly<Record<string, string>> = {
+  taken: "That account already has its own RemoteRPG account, so it can't be added here.",
+  different: 'That was a different account. Nothing was changed.',
+};
+
 /** Kept in this browser: whether the Game Master tools were left open, to open them so again. */
 export const GM_TOOLS_OPEN_KEY = 'rrpg.gmToolsOpen';
 
@@ -90,6 +109,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     RouterLink,
     ChangeNameDialog,
     DeleteAccountDialog,
+    SignInWaysDialog,
     DeleteCampaignDialog,
     DeleteForGoodDialog,
     LeaveCampaignDialog,
@@ -163,6 +183,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       }
       @if (accountDeleted()) {
         <p class="banner success" role="status">Your account has been deleted.</p>
+      }
+      @if (signedOutBecause(); as why) {
+        <p class="banner warning" role="status">{{ why }}</p>
       }
 
       <form class="join" [class.invited]="invited()" (submit)="$event.preventDefault(); join()">
@@ -390,6 +413,21 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       <app-calendar-address-dialog (closed)="calendarOpen.set(false)" />
     }
 
+    @if (signInWays(); as open) {
+      <app-sign-in-ways-dialog
+        [ways]="open.ways"
+        [offered]="offeredProviders()"
+        [busy]="busy()"
+        [message]="open.message"
+        [error]="open.error"
+        (add)="addSignIn($event)"
+        (signInAgain)="signInAgain($event)"
+        (remove)="removeSignInWay($event)"
+        (retry)="openSignInWays()"
+        (closed)="signInWays.set(null)"
+      />
+    }
+
     @if (accountDeletion(); as deletion) {
       <app-delete-account-dialog
         [preview]="deletion.preview"
@@ -459,15 +497,16 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       >
         <app-icon name="clock" [size]="16" /> Your calendar address...
       </button>
-      <!-- Signed in already: signing in another way from here makes it another way in to the same account. -->
-      @for (option of otherSignInOptions(); track option.provider) {
-        <a
+      @if (signInOptions().length) {
+        <button
+          type="button"
           role="menuitem"
-          [href]="option.href"
-          [title]="'Sign in with ' + option.label + ' too, to use it next time'"
-          (click)="signIn($event, option, true)"
-          ><app-icon name="plus" [size]="16" /> Also sign in with {{ option.label }}</a
+          class="sign-in-ways"
+          [title]="'See, add or remove how you sign in: ' + offeredNames()"
+          (click)="openSignInWays()"
         >
+          <app-icon name="lock" [size]="16" /> Ways to sign in...
+        </button>
       }
       @if (offerDevSignIn()) {
         <a role="menuitem" [href]="devSignInUrl" title="Switch made-up user"
@@ -780,6 +819,8 @@ export class HomePage implements OnInit {
    * is blocked. A refused Telegram sign-in says so on its own return page.
    */
   readonly denied = input<string>();
+  /** Why the server refused a Google or Discord sign-in to be added, or made once more: see {@link NOT_AS_ASKED}. */
+  readonly refused = input<string>();
 
   protected readonly sessionName = signal('');
   protected readonly gmName = signal('');
@@ -819,12 +860,6 @@ export class HomePage implements OnInit {
   private readonly scheduleApi = inject(ScheduleApiService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
-  /** The ways to sign in besides those the signed-in user has, offered to add to their account. */
-  protected readonly otherSignInOptions = computed(() => {
-    const theirs = this.auth.status()?.signInMethods ?? [];
-    return this.signInOptions().filter((option) => !theirs.includes(option.provider));
-  });
-
   /** The ways to sign in this server offers, as links to start each. */
   protected readonly signInOptions = computed((): SignInOption[] => {
     const auth = this.auth.status();
@@ -840,6 +875,12 @@ export class HomePage implements OnInit {
         : [];
     });
   });
+  protected readonly offeredProviders = computed(() => this.signInOptions().map((o) => o.provider));
+  protected readonly offeredNames = computed(() =>
+    this.signInOptions()
+      .map((o) => o.label)
+      .join(', '),
+  );
   private linkKey: string | null = null;
   private readonly leaveFor = inject(LEAVE_FOR);
 
@@ -860,19 +901,26 @@ export class HomePage implements OnInit {
   private readonly joinButton = viewChild<ElementRef<HTMLButtonElement>>('joinButton');
 
   /**
-   * Follows a sign-in link. With {@code add}, the server is told first that this sign-in is to be another way in to the
-   * account signed in now; without, a sign-in the server has not seen is an account of its own. Telegram's is started
-   * on the server first, and its nonce kept in this tab for the page Telegram sends the user back to; Google's and
-   * Discord's are plain links otherwise (the server starts those sign-ins itself).
+   * Follows a sign-in link. A sign-in the server has not seen is an account of its own. Telegram's is started by the
+   * app ({@link startSignIn}); Google's and Discord's are plain links (the server starts those sign-ins itself).
    */
-  protected async signIn(event: MouseEvent, option: SignInOption, add = false): Promise<void> {
-    if (option.provider !== 'TELEGRAM' && !add) {
-      return;
+  protected async signIn(event: MouseEvent, option: SignInOption): Promise<void> {
+    if (option.provider === 'TELEGRAM') {
+      event.preventDefault();
+      await this.startSignIn(option);
     }
-    event.preventDefault();
+  }
+
+  /**
+   * Sends the browser to sign in. When it is {@code asked} for from the ways to sign in, to add one ("add:DISCORD") or
+   * to sign in once more with one ("again", of the id {@code again}), the server is told so first. Telegram's is
+   * started on the server first too, and its nonce kept in this tab for the page Telegram sends the user back to.
+   */
+  private async startSignIn(option: SignInOption, asked?: string, again?: string): Promise<void> {
     try {
-      if (add) {
-        await firstValueFrom(this.authApi.addNextSignIn());
+      if (asked) {
+        await firstValueFrom(this.authApi.addNextSignIn(again));
+        write(SIGNING_IN_KEY, asked, 'session');
       }
       if (option.provider === 'TELEGRAM') {
         const { nonce } = await firstValueFrom(this.authApi.startTelegramSignIn());
@@ -892,6 +940,119 @@ export class HomePage implements OnInit {
    * Signs this browser out of the account and every campaign it is in, then starts the app afresh: on a shared
    * computer, the next person finds nobody signed in.
    */
+  /** The ways to sign in, while they are shown: the list (null while it loads), and what came of what was done. */
+  protected readonly signInWays = signal<{
+    ways: SignInWay[] | null;
+    message: string | null;
+    error: string | null;
+  } | null>(null);
+  private readonly waysDialog = viewChild(SignInWaysDialog);
+
+  /** Opens the ways to sign in, saying what was just done, if anything. */
+  protected async openSignInWays(message: string | null = null): Promise<void> {
+    this.signInWays.set({ ways: null, message, error: null });
+    await this.loadSignInWays(null);
+  }
+
+  /** Reads the ways to sign in again, with why something failed, if it did. */
+  private async loadSignInWays(error: string | null): Promise<void> {
+    try {
+      const ways = await firstValueFrom(this.authApi.signInWays());
+      this.signInWays.update((open) => open && { ...open, ways, error });
+    } catch (e) {
+      const failed = errorText(e, 'Could not load your ways to sign in.');
+      this.signInWays.update((open) => open && { ...open, ways: null, error: failed });
+    }
+  }
+
+  protected async addSignIn(provider: SignInProvider): Promise<void> {
+    const option = this.signInOptions().find((o) => o.provider === provider);
+    if (option) {
+      await this.startSignIn(option, `add:${provider}`);
+    }
+  }
+
+  /** Signs in once more with one of the user's ways to sign in, after which it can be removed. */
+  protected async signInAgain(way: SignInWay): Promise<void> {
+    const option = this.signInOptions().find((o) => o.provider === way.provider);
+    if (option) {
+      await this.startSignIn(option, 'again', way.id);
+    }
+  }
+
+  /**
+   * Removes one of the user's ways to sign in. When this browser is signed in with it, it is signed out now: the page
+   * starts afresh as after signing out, and says which to sign in with instead.
+   */
+  protected async removeSignInWay(way: SignInWay): Promise<void> {
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.authApi.removeSignInWay(way.id));
+      if (way.current) {
+        const left = (this.signInWays()?.ways ?? []).filter((w) => w !== way).map(signInWayName);
+        setTabParticipant(null);
+        write(
+          SIGN_IN_REMOVED_KEY,
+          `${SIGN_IN_LABELS[way.provider]} was removed from your account, and you are signed out here. ` +
+            `To get back to your campaigns, sign in with ${left.join(' or ')}.`,
+          'session',
+        );
+        this.leaveFor('/');
+        return;
+      }
+      const message = `${signInWayName(way)} removed. Devices signed in with it are signed out.`;
+      this.signInWays.update((open) => open && { ...open, message, error: null });
+      await this.loadSignInWays(null);
+      this.waysDialog()?.removed();
+      void this.auth.refresh();
+    } catch (e) {
+      this.signInWays.update((open) => open && { ...open, message: null });
+      const failed = `Could not remove ${SIGN_IN_LABELS[way.provider]}. Try again.`;
+      await this.loadSignInWays(errorText(e, failed));
+    }
+    this.busy.set(false);
+  }
+
+  /** What the user of this tab was told as they removed the way it was signed in with: said once. */
+  private readonly removedHere = signal<string | null>(null);
+  /** Why this browser is signed out, when the way it was signed in with was removed from the account. */
+  protected readonly signedOutBecause = computed(() => {
+    if (this.signedInName()) {
+      return null;
+    }
+    const removed = this.auth.status()?.removedSignIn;
+    if (this.removedHere() || !removed) {
+      return this.removedHere();
+    }
+    const label = SIGN_IN_LABELS[removed.provider];
+    return (
+      'You were signed out here because ' +
+      (removed.byAdmin
+        ? `an admin removed ${label} from your account. `
+        : `${label} was removed from your account. `) +
+      'To get back to your campaigns, sign in with another way you use.'
+    );
+  });
+
+  /** Back from signing in to add one, or once more with one: the ways to sign in open again, unless it was refused. */
+  private backFromSigningIn(refused: boolean): void {
+    const asked = readString(SIGNING_IN_KEY, 'session');
+    remove(SIGNING_IN_KEY, 'session');
+    if (!asked || !this.signedInName() || refused) {
+      return;
+    }
+    if (asked === 'again') {
+      void this.openSignInWays();
+      return;
+    }
+    const added = asked.slice('add:'.length) as SignInProvider;
+    if (this.auth.status()?.signInMethods?.includes(added)) {
+      void this.openSignInWays(
+        `${SIGN_IN_LABELS[added]} added. You are now signed in with it on this browser; the others still work too.`,
+      );
+    }
+  }
+
   /** The dialog that confirms deleting the account: what goes with it (null while it loads), and why it failed. */
   protected readonly accountDeletion = signal<{
     preview: AccountDeletionPreview | null;
@@ -994,11 +1155,22 @@ export class HomePage implements OnInit {
       remove(ACCOUNT_DELETED_KEY, 'session');
       this.accountDeleted.set(true);
     }
-    if (this.denied() !== undefined) {
-      this.error.set('That account is blocked.');
+    const removedHere = readString(SIGN_IN_REMOVED_KEY, 'session');
+    if (removedHere) {
+      remove(SIGN_IN_REMOVED_KEY, 'session');
+      this.removedHere.set(removedHere);
+    }
+    const refused = this.refused();
+    if (refused !== undefined) {
+      this.notices.error(NOT_AS_ASKED[refused] ?? 'That sign-in did not work. Try again.');
+    }
+    if (this.denied() !== undefined || refused !== undefined) {
+      if (this.denied() !== undefined) {
+        this.error.set('That account is blocked.');
+      }
       // Said once: not again on a reload, nor from the browser's history.
       void this.router.navigate([], {
-        queryParams: { denied: null },
+        queryParams: { denied: null, refused: null },
         queryParamsHandling: 'merge',
         replaceUrl: true,
       });
@@ -1006,6 +1178,7 @@ export class HomePage implements OnInit {
     // Asked afresh, not from the cache: an account an admin approved meanwhile can host without a reload. If the
     // server cannot be asked, hosting is assumed open; the server still enforces the real rule.
     await this.auth.refresh();
+    this.backFromSigningIn(refused !== undefined);
 
     const code = this.code();
     if (code) {

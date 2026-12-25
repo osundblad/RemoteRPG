@@ -38,6 +38,16 @@ public class SignIns {
 
     /** Why a blocked user's sign-in is refused. */
     public static final String BLOCKED = "This account is blocked";
+    /**
+     * The error of a sign-in to be added to the account signed in on the browser, of somebody who has an account of
+     * their own already; its description is the provider's name.
+     */
+    public static final String TAKEN = "taken";
+    /**
+     * The error of a sign-in that was to be made once more with one of the user's ways to sign in, and was made with
+     * another account; its description is the provider's name.
+     */
+    public static final String DIFFERENT = "different";
 
     private final Users users;
     private final SignInLinking linking;
@@ -58,14 +68,24 @@ public class SignIns {
      * Records the sign-in of the user the provider gave, made on the browser of {@code request} (null for none): when
      * the user signed in there asked for it, it becomes another way to sign in to their account (see
      * {@link SignInLinking}); otherwise it is an account of its own. What a superadmin signed in there before had
-     * switched to ends, also in tabs still open: it is not the next user's.
+     * switched to ends, also in tabs still open: it is not the next user's. The campaign logins of the user's own
+     * places go on with this way to sign in.
      *
-     * @throws OAuth2AuthenticationException ({@code blocked}) when the user is blocked
+     * @throws OAuth2AuthenticationException ({@code blocked}) when the user is blocked, ({@value #TAKEN}) when it is to
+     *                                       be added to the account signed in, and has another one already, or
+     *                                       ({@value #DIFFERENT}) when it is not the one to be signed in with once
+     *                                       more: the browser stays signed in as it was, and nothing is changed
      */
     public void record(SignInProvider provider, OAuth2User user, @Nullable HttpServletRequest request) {
-        UUID signedInUser = request == null ? null : linking.target(request).orElse(null);
+        Users.AskedFor asked = request == null ? null : linking.target(request).orElse(null);
         Users.Account account = UserAccess.accountOf(provider, user);
-        Users.Recorded recorded = users.record(account, signedInUser);
+        Users.Recorded recorded;
+        try {
+            recorded = users.recordAsked(account, asked);
+        } catch (Users.AnotherAccount taken) {
+            throw new OAuth2AuthenticationException(new OAuth2Error(taken.again() ? DIFFERENT : TAKEN,
+                    provider.name(), null), taken);
+        }
         if (recorded.role() == Users.ServerRole.BLOCKED) {
             throw new OAuth2AuthenticationException(new OAuth2Error("blocked"), BLOCKED);
         }
@@ -80,6 +100,7 @@ public class SignIns {
             visited.forEach(participantId -> sockets.close(participantId, ParticipantSockets.ROLE_CHANGED));
             // Kept with the sign-in, which counts only until its user is blocked next (see UserAccess)
             UserAccess.keepSignIn(request.getSession(true), account, recorded.timesBlocked());
+            logins.madeWith(request, recorded.userId(), recorded.way());
             // The browser's open connections were let in with whoever was signed in before, which the owner's rights
             // go by: they open again, with this sign-in
             logins.toSignOut(request).forEach(login ->

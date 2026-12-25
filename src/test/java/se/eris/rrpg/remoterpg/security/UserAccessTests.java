@@ -166,7 +166,7 @@ class UserAccessTests {
 
         @Test
         void worksWhileTheParticipantIsThere_aGuestOrAUserNotBlockedSinceItWasMade() {
-            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 2));
+            when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(2, Set.of())));
 
             assertThat(access.activeParticipant(guest.getId(), UserAccess.KeptWith.GUEST)).contains(guest);
             assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 2))).contains(member);
@@ -177,16 +177,35 @@ class UserAccessTests {
         @Test
         void stopsWorkingOnceTheParticipantIsGone_orTheirUserBlocked_alsoOnceLetBackIn() {
             assertThat(access.activeParticipant(UUID.randomUUID(), UserAccess.KeptWith.GUEST)).isEmpty();
-            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, Users.NEVER_COUNTS));
+            when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId,
+                    new Users.LoginsOf(Users.NEVER_COUNTS, Set.of())));
             assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 1))).isEmpty();
             assertThat(access.participantNow(member.getId())).hasValueSatisfying(now -> {
                 assertThat(now.blocked()).isTrue();
                 assertThat(now.counts(new UserAccess.KeptWith(userId, Users.NEVER_COUNTS))).isFalse();
             });
 
-            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 2));
+            when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(2, Set.of())));
             assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 1)))
                     .as("made before the last block").isEmpty();
+        }
+
+        /** A login made with a way to sign in works while the user still has it; one that says nothing of it, on. */
+        @Test
+        void stopsWorkingOnceTheWayToSignInItWasMadeWithIsRemoved() {
+            UUID left = UUID.randomUUID();
+            UUID removed = UUID.randomUUID();
+            when(users.loginsOf(any())).thenReturn(Map.of(userId, new Users.LoginsOf(0, Set.of(left))));
+            when(participants.findCommitted(any())).thenReturn(Map.of(member.getId(), member));
+
+            for (UserAccess.KeptWith works : List.of(new UserAccess.KeptWith(userId, 0, left),
+                    new UserAccess.KeptWith(userId, 0))) {
+                assertThat(access.activeParticipant(member.getId(), works)).contains(member);
+                assertThat(access.working(Map.of(member.getId(), works))).containsExactly(member.getId());
+            }
+            UserAccess.KeptWith ended = new UserAccess.KeptWith(userId, 0, removed);
+            assertThat(access.activeParticipant(member.getId(), ended)).isEmpty();
+            assertThat(access.working(Map.of(member.getId(), ended))).isEmpty();
         }
 
         /**
@@ -197,7 +216,8 @@ class UserAccessTests {
         @Test
         void stopsWorkingOnceThePlaceIsSomebodyElses() {
             UUID other = UUID.randomUUID();
-            when(users.timesBlocked(any())).thenReturn(Map.of(userId, 0, other, 0));
+            when(users.loginsOf(any())).thenReturn(Map.of(userId, new Users.LoginsOf(0, Set.of()), other,
+                    new Users.LoginsOf(0, Set.of())));
             guest.setUserId(other); // taken over
 
             assertThat(access.activeParticipant(guest.getId(), UserAccess.KeptWith.GUEST)).as("made as a guest's")
@@ -238,7 +258,7 @@ class UserAccessTests {
             UUID gone = UUID.randomUUID();
             when(participants.findCommitted(any())).thenReturn(Map.of(guest.getId(), guest, member.getId(), member,
                     earlier.getId(), earlier));
-            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 2));
+            when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(2, Set.of())));
 
             assertThat(access.working(Map.of(guest.getId(), UserAccess.KeptWith.GUEST, member.getId(),
                     new UserAccess.KeptWith(userId, 2), earlier.getId(), new UserAccess.KeptWith(userId, 1), gone,

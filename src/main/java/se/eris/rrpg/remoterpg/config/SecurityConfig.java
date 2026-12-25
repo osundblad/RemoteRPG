@@ -18,6 +18,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.DefaultRedirectStrategy;
@@ -54,6 +55,12 @@ class SecurityConfig {
      * (its {@code denied} query parameter).
      */
     static final String SIGN_IN_REFUSED_URL = "/#/?denied";
+    /**
+     * Where a Google or Discord sign-in that is not what was asked for sends the browser, which stays signed in as it
+     * was: the home page, which says why by the code after {@code refused=} ({@link SignIns#TAKEN} or
+     * {@link SignIns#DIFFERENT}).
+     */
+    static final String SIGN_IN_NOT_AS_ASKED_URL = "/#/?refused=";
 
     /**
      * Where the app may load things from: only from itself, so that even text that got past the markdown sanitizer
@@ -210,10 +217,15 @@ class SecurityConfig {
      * Sends a refused Google or Discord sign-in (a blocked user's) to the home page, which says so
      * ({@link #SIGN_IN_REFUSED_URL}): in the hash route, as a query of the app's own, since before the hash the app's
      * first navigation would drop it. Nothing of it is kept in the session, where Spring Security's own handler keeps
-     * the refusal, an exception with its stack trace, that nothing reads.
+     * the refusal, an exception with its stack trace, that nothing reads. One that is not what was asked for goes there
+     * too, with its reason ({@link #SIGN_IN_NOT_AS_ASKED_URL}).
      */
-    static final AuthenticationFailureHandler SIGN_IN_REFUSED = (request, response, _) ->
-            new DefaultRedirectStrategy().sendRedirect(request, response, SIGN_IN_REFUSED_URL);
+    static final AuthenticationFailureHandler SIGN_IN_REFUSED = (request, response, refusal) -> {
+        String code = refusal instanceof OAuth2AuthenticationException refused ? refused.getError().getErrorCode() : "";
+        new DefaultRedirectStrategy().sendRedirect(request, response,
+                code.equals(SignIns.TAKEN) || code.equals(SignIns.DIFFERENT) ? SIGN_IN_NOT_AS_ASKED_URL + code
+                        : SIGN_IN_REFUSED_URL);
+    };
 
     /**
      * Answers 403 Forbidden for a request Spring Security refuses (no CSRF token, or a role the route does not let

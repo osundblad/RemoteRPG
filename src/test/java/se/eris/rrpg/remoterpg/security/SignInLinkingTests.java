@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.security;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import se.eris.rrpg.remoterpg.service.Users;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -21,24 +23,32 @@ class SignInLinkingTests {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID user = UUID.randomUUID();
 
+    private final UUID with = UUID.randomUUID();
+
+    /** The browser is signed in as the user, with the way {@code with}; the user was blocked twice before. */
+    private void signedInAs(UUID signedIn) {
+        when(access.currentUserId(request)).thenReturn(Optional.of(signedIn));
+        when(access.keptWithSignIn(request)).thenReturn(Optional.of(new UserAccess.KeptWith(signedIn, 2, with)));
+    }
+
     private SignInLinking at(Instant now) {
         return new SignInLinking(access, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     @Test
     void theAccountThatAskedGetsTheNextSignIn_once() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        signedInAs(user);
         SignInLinking linking = at(NOW);
 
-        assertThat(linking.request(request)).isTrue();
+        assertThat(linking.request(request, null)).isTrue();
 
-        assertThat(linking.target(request)).contains(user);
+        assertThat(linking.target(request)).contains(new Users.AskedFor(user, null, with, 2));
         assertThat(linking.target(request)).isEmpty();
     }
 
     @Test
     void withoutAskingASignInJoinsNoAccount() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
+        signedInAs(user);
 
         assertThat(at(NOW).target(request)).isEmpty();
     }
@@ -47,24 +57,52 @@ class SignInLinkingTests {
     void nobodySignedInCannotAsk() {
         when(access.currentUserId(request)).thenReturn(Optional.empty());
 
-        assertThat(at(NOW).request(request)).isFalse();
+        assertThat(at(NOW).request(request, null)).isFalse();
         assertThat(at(NOW).target(request)).isEmpty();
     }
 
     @Test
     void anotherAccountSignedInMeanwhileGetsNothing() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
-        at(NOW).request(request);
-        when(access.currentUserId(request)).thenReturn(Optional.of(UUID.randomUUID()));
+        signedInAs(user);
+        at(NOW).request(request, null);
+        signedInAs(UUID.randomUUID());
+
+        assertThat(at(NOW).target(request)).isEmpty();
+    }
+
+    /** The way to sign in the browser is signed in with was removed meanwhile. */
+    @Test
+    void aBrowserNoLongerSignedInGetsNothing() {
+        signedInAs(user);
+        at(NOW).request(request, null);
+        when(access.keptWithSignIn(request)).thenReturn(Optional.of(new UserAccess.KeptWith(user,
+                Users.NEVER_COUNTS)));
 
         assertThat(at(NOW).target(request)).isEmpty();
     }
 
     @Test
     void askingLongAgoNoLongerCounts() {
-        when(access.currentUserId(request)).thenReturn(Optional.of(user));
-        at(NOW).request(request);
+        signedInAs(user);
+        at(NOW).request(request, null);
 
         assertThat(at(NOW.plus(SignInLinking.MAX_AGE).plusSeconds(1)).target(request)).isEmpty();
+    }
+
+    @Test
+    void askingToSignInOnceMoreNamesTheWayToSignIn() {
+        signedInAs(user);
+        UUID way = UUID.randomUUID();
+        at(NOW).request(request, way);
+
+        assertThat(at(NOW).target(request)).contains(new Users.AskedFor(user, way, with, 2));
+    }
+
+    @Test
+    void whatCannotBeReadIsNoAsking() {
+        signedInAs(user);
+        request.getSession().setAttribute(SignInLinking.ATTRIBUTE, user + "/nonsense " + NOW.getEpochSecond());
+
+        assertThat(at(NOW).target(request)).isEmpty();
     }
 }

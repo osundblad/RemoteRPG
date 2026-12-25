@@ -75,18 +75,26 @@ public class SessionLogin {
      * login kept before that was), and who that user was (null for a guest's place, and in a login kept before that
      * was). {@code visitMarked} is true when the login says for sure whether a superadmin's switch made it
      * ({@link ParticipantPrincipal#visiting}), as every login kept now does; null in one kept before that was, as a
-     * switch made before switches were marked says nothing (see {@link #maybeUnmarkedVisit}).
+     * switch made before switches were marked says nothing (see {@link #maybeUnmarkedVisit}). {@code way} is the id of
+     * the way to sign in it was made with ({@link UserAccess.KeptWith#way}).
      */
-    record Kept(ParticipantPrincipal login, long at, int timesBlocked, UUID userId, @Nullable Boolean visitMarked) {
+    record Kept(ParticipantPrincipal login, long at, int timesBlocked, @Nullable UUID userId,
+                @Nullable Boolean visitMarked, @Nullable UUID way) {
 
         /** A login kept now, which says for sure whether it is a switch's. */
         Kept(ParticipantPrincipal login, long at, int timesBlocked, @Nullable UUID userId) {
             this(login, at, timesBlocked, userId, Boolean.TRUE);
         }
 
+        /** A login that says nothing of the way to sign in it was made with. */
+        Kept(ParticipantPrincipal login, long at, int timesBlocked, @Nullable UUID userId,
+             @Nullable Boolean visitMarked) {
+            this(login, at, timesBlocked, userId, visitMarked, null);
+        }
+
         /** What the login was kept with. */
         UserAccess.@NonNull KeptWith keptWith() {
-            return new UserAccess.KeptWith(userId, timesBlocked);
+            return new UserAccess.KeptWith(userId, timesBlocked, way);
         }
 
         /**
@@ -101,7 +109,12 @@ public class SessionLogin {
         /** The login as a superadmin's switch to the place. */
         Kept asVisit() {
             return new Kept(new ParticipantPrincipal(login.participantId(), login.sessionId(), login.role(), false,
-                    true), at, timesBlocked, userId, visitMarked);
+                    true), at, timesBlocked, userId, visitMarked, way);
+        }
+
+        /** The login as one made with the way to sign in. */
+        Kept madeWith(UUID signedInWith) {
+            return new Kept(login, at, timesBlocked, userId, visitMarked, signedInWith);
         }
     }
 
@@ -133,7 +146,7 @@ public class SessionLogin {
         long latest = logins.stream().mapToLong(Kept::at).max().orElse(0);
         session.setAttribute(PREFIX + principal.participantId(),
                 new Kept(principal, Math.max(System.currentTimeMillis(), latest + 1), letInWith.timesBlocked(),
-                        letInWith.userId()));
+                        letInWith.userId(), Boolean.TRUE, letInWith.way()));
         logins.stream().sorted(Comparator.comparingLong(Kept::at).reversed()).skip(MAX_LOGINS - 1)
                 .forEach(oldest -> session.removeAttribute(PREFIX + oldest.login().participantId()));
     }
@@ -282,6 +295,30 @@ public class SessionLogin {
                 .map(ParticipantPrincipal::participantId).toList();
         visited.forEach(participantId -> session.removeAttribute(PREFIX + participantId));
         return visited;
+    }
+
+    /**
+     * The browser's logins of the user's places that still work, as made with the way to sign in the user has just
+     * signed in with there: they go on until that one is removed, not the one they were made with.
+     */
+    void madeWith(HttpServletRequest request, UUID userId, UUID way) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return;
+        }
+        List<Kept> theirs = stored(session).stream().filter(kept -> userId.equals(kept.userId())).toList();
+        Set<UUID> working = theirs.isEmpty() ? Set.of() : working(theirs, access::working);
+        theirs.stream().filter(kept -> working.contains(kept.login().participantId()))
+                .forEach(kept -> session.setAttribute(PREFIX + kept.login().participantId(), kept.madeWith(way)));
+    }
+
+    /** The participants of the campaign logins a stored session holds, working or not. */
+    static @NonNull List<UUID> participantsIn(Session session) {
+        return session.getAttributeNames().stream().filter(name -> name.startsWith(PREFIX))
+                .map(name -> session.<Object>getAttribute(name))
+                .filter(Kept.class::isInstance)
+                .map(kept -> ((Kept) kept).login().participantId())
+                .toList();
     }
 
     /**

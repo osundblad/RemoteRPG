@@ -1,0 +1,228 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { SignInProvider, SignInWay } from '../core/models';
+import { signInWay } from '../../testing/sign-in-ways';
+import { SignInWaysDialog } from './sign-in-ways-dialog';
+
+const google = signInWay('GOOGLE', { email: 'olle@example.com', current: true });
+const telegram = signInWay('TELEGRAM', { name: 'Olle', addedAt: '2026-12-12T10:00:00Z' });
+
+function render(
+  ways: SignInWay[] | null,
+  inputs: {
+    user?: string;
+    offered?: SignInProvider[];
+    message?: string;
+    error?: string;
+    busy?: boolean;
+  } = {},
+) {
+  const fixture = TestBed.createComponent(SignInWaysDialog);
+  document.body.append(fixture.nativeElement);
+  const told = {
+    remove: vi.fn(),
+    signInAgain: vi.fn(),
+    add: vi.fn(),
+    retry: vi.fn(),
+    closed: vi.fn(),
+  };
+  fixture.componentRef.setInput('ways', ways);
+  for (const [name, value] of Object.entries(inputs)) {
+    fixture.componentRef.setInput(name, value);
+  }
+  for (const name of Object.keys(told) as (keyof typeof told)[]) {
+    fixture.componentInstance[name].subscribe(told[name] as (value: unknown) => void);
+  }
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const button = (label: string) =>
+    [...el.querySelectorAll('button')].find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label,
+    );
+  const press = (label: string) => {
+    button(label)!.click();
+    fixture.detectChanges();
+  };
+  const question = () =>
+    el.querySelector('[role="group"]')?.textContent?.replace(/\s+/g, ' ') ?? null;
+  return { fixture, el, button, press, question, ...told };
+}
+
+describe('SignInWaysDialog', () => {
+  describe("for one's own", () => {
+    it('lists them, says which is in use here, and offers those the user has none of', () => {
+      const { el, press, add } = render([{ ...google, removal: 'SIGN_IN_AGAIN' }, telegram], {
+        offered: ['GOOGLE', 'DISCORD', 'TELEGRAM'],
+      });
+
+      const rows = [...el.querySelectorAll('li')].map((li) => li.textContent);
+      expect(rows[0]).toContain('olle@example.com');
+      expect(rows[0]).toContain('Signed in with this here');
+      expect(rows[1]).toContain('Added 2026-12-12');
+      expect(rows[1]).not.toContain('Signed in with this here');
+      expect([...el.querySelectorAll('.add button')].map((b) => b.textContent?.trim())).toEqual([
+        'Add Discord',
+      ]);
+      press('Add Discord');
+      expect(add).toHaveBeenCalledWith('DISCORD');
+    });
+
+    it('asks in the row before it removes one, saying what goes and what stays', () => {
+      const { press, question, remove } = render([google, { ...telegram, boardOpen: true }]);
+
+      press('Remove Telegram, Olle');
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(question()).toContain('Remove Telegram (Olle)?');
+      expect(question()).toContain('Your account, campaigns and characters stay.');
+      expect(question()).toContain('A board is open right now');
+      expect(question()).toContain('you get a new, empty account');
+      press('Remove Telegram');
+      expect(remove).toHaveBeenCalledWith(expect.objectContaining({ id: telegram.id }));
+    });
+
+    it('says that the one in use signs this browser out too, and which to use from then on', () => {
+      const { press, question, button } = render([google, telegram]);
+
+      press('Remove Google, olle@example.com');
+
+      expect(question()).toContain('You are signed out on this browser too');
+      expect(question()).toContain(
+        'From then on, sign in with Telegram (Olle): make sure you can.',
+      );
+      expect(button('Remove Google and sign out')).toBeDefined();
+    });
+
+    it('says when the account loses its email, or the one removed comes back by its email', () => {
+      const { press, question } = render([
+        { ...google, emailChanges: true, emailAfter: null },
+        { ...telegram, sameEmailAs: 'GOOGLE', emailChanges: true, emailAfter: 'b@example.com' },
+      ]);
+
+      press('Remove Google, olle@example.com');
+      expect(question()).toContain('Your account will have no email.');
+      press('Cancel');
+      press('Remove Telegram, Olle');
+      expect(question()).toContain('It has the same email as Google');
+      expect(question()).toContain("Your account's email becomes b@example.com.");
+      expect(question()).not.toContain('empty account');
+    });
+
+    it('offers to sign in again with one that can only be removed then, and says who else can', () => {
+      const old = signInWay('GOOGLE', { email: 'old@example.com', removal: 'SIGN_IN_AGAIN' });
+      const { el, press, signInAgain, button } = render([old, { ...telegram, current: true }], {
+        offered: ['GOOGLE', 'TELEGRAM'],
+      });
+
+      expect(button('Remove Google, old@example.com')).toBeUndefined();
+      press('Sign in again with Google, old@example.com to remove it');
+      expect(signInAgain).toHaveBeenCalledWith(old);
+      expect(el.textContent).toContain(
+        "Can't sign in with Google any more? Ask an admin of this server to remove it.",
+      );
+    });
+
+    it('offers no removal of the only one, nor of the one a superadmin is known by', () => {
+      const only = render([{ ...google, removal: 'LAST' }]);
+      expect(only.el.querySelector('li button')).toBeNull();
+      expect(only.el.textContent).toContain('Add another, and you can still get in');
+
+      const chief = render([{ ...google, removal: 'SUPERADMIN' }, telegram]);
+      expect(chief.el.querySelector('li button')?.getAttribute('aria-label')).toBe(
+        'Remove Telegram, Olle',
+      );
+      expect(chief.el.textContent).toContain('you would lose your superadmin role');
+    });
+  });
+
+  it('tells an email the provider has not verified from one it has', () => {
+    const typed = { name: 'Mallory', email: 'olle@example.com', emailVerified: false };
+    const { el, button } = render([
+      google,
+      signInWay('DISCORD', typed),
+      signInWay('TELEGRAM', { ...typed, name: null }),
+    ]);
+
+    const rows = [...el.querySelectorAll('li')].map((li) => li.textContent);
+    expect(rows[0]).not.toContain('not verified');
+    expect(rows[1]).toContain('(not verified)');
+    expect(button('Remove Discord, Mallory')).toBeDefined();
+    expect(button('Remove Telegram, olle@example.com, not verified')).toBeDefined();
+  });
+
+  it('tells a name that looks like an email from an email', () => {
+    const { el, press, question } = render([
+      google,
+      signInWay('TELEGRAM', { name: 'olle@example.com', emailVerified: false }),
+    ]);
+
+    expect(el.querySelectorAll('li')[1].textContent).toContain('named "olle@example.com"');
+    press('Remove Telegram, named "olle@example.com"');
+    expect(question()).toContain('Remove Telegram (named "olle@example.com")?');
+  });
+
+  it('tells an admin what is left, offering neither to add nor to sign in', () => {
+    const { el, press, question } = render(
+      [{ ...google, current: false, endsSignUpMessages: true }, telegram],
+      { user: 'Olle' },
+    );
+
+    expect(el.querySelector('h2')?.textContent).toContain('How Olle signs in');
+    expect(el.querySelector('.add')).toBeNull();
+    press('Remove Google, olle@example.com');
+    expect(question()).toContain(
+      "Remove Google (olle@example.com) from Olle's account? After this, only Telegram (Olle) opens it.",
+    );
+    expect(question()).toContain("You can't put it back for them.");
+    expect(question()).toContain('They will no longer get Telegram messages');
+  });
+
+  it('says to an admin that the last one stays', () => {
+    const { el } = render([{ ...google, removal: 'LAST' }], { user: 'Olle' });
+
+    expect(el.textContent).toContain('At least one way to sign in always stays.');
+    expect(el.querySelector('li button')).toBeNull();
+  });
+
+  it('puts the focus on Cancel as it asks, and back on the button; Escape answers no first', async () => {
+    const { fixture, press, question, closed, button } = render([google, telegram]);
+    press('Remove Telegram, Olle');
+    await fixture.whenStable();
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(question()).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button('Remove Telegram, Olle'));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it('puts the focus on what is next once one is removed', async () => {
+    const { fixture, press } = render([google, telegram]);
+    press('Remove Telegram, Olle');
+
+    fixture.componentRef.setInput('ways', [{ ...google, removal: 'LAST' }]);
+    fixture.componentRef.setInput('message', 'Telegram (Olle) removed.');
+    fixture.componentInstance.removed();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement?.textContent?.trim()).toBe('Close');
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
+      'Telegram (Olle) removed.',
+    );
+  });
+
+  it('says that it loads, and why it could not, to try again', () => {
+    expect(render(null).el.querySelector('[role="status"]')?.textContent).toContain('Finding');
+
+    const failed = render(null, { error: 'Could not load' });
+    expect(failed.el.querySelector('[role="alert"]')?.textContent).toContain('Could not load');
+    failed.press('Try again');
+    expect(failed.retry).toHaveBeenCalledOnce();
+  });
+});

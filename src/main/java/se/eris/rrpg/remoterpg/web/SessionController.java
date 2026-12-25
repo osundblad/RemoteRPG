@@ -131,7 +131,7 @@ public class SessionController {
      */
     private void logIn(SessionInfo info, HttpServletRequest request) {
         login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), request,
-                users.currentUser(request).map(me -> new UserAccess.KeptWith(me.getId(), me.getTimesBlocked()))
+                users.keptWithSignIn(request)
                         .orElse(UserAccess.KeptWith.GUEST));
     }
 
@@ -205,7 +205,7 @@ public class SessionController {
         // The login keeps what let this request in was made with: the browser's login of the place, or its sign-in
         // as the place's user
         UserAccess.KeptWith letInWith = (logged.isPresent() ? login.keptWith(request, participantId)
-                : users.currentUser(request).map(me -> new UserAccess.KeptWith(me.getId(), me.getTimesBlocked())))
+                : users.keptWithSignIn(request))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not your campaign"));
         // The role is checked again on every request; asPlayer makes a GM act as a player (see AccessControl.md).
         ParticipantPrincipal principal = new ParticipantPrincipal(known.participantId(), known.sessionId(),

@@ -1,0 +1,517 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.ApplicationTest;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.SignInWayDto;
+import se.eris.rrpg.remoterpg.dto.SignInWayDto.Removal;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+import se.eris.rrpg.remoterpg.service.SignInWays.SignedInWith;
+import se.eris.rrpg.remoterpg.service.Users.Account;
+import se.eris.rrpg.remoterpg.service.Users.ServerRole;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Listing and removing the ways a user signs in: who may remove which, and what goes with it. */
+@ApplicationTest
+class SignInWaysTests {
+
+    @Autowired
+    SignInWays ways;
+    @Autowired
+    Users users;
+    @Autowired
+    AppUserRepository repository;
+    @Autowired
+    UserIdentityRepository identities;
+    @Autowired
+    PlatformTransactionManager transactions;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private static String unique(String name) {
+        return name + "-" + UUID.randomUUID() + "@example.com";
+    }
+
+    private static Account google(String email) {
+        return Account.google(UUID.randomUUID().toString(), email, true, "Google name");
+    }
+
+    private static Account discord(String email) {
+        return new Account(SignInProvider.DISCORD, UUID.randomUUID().toString(), email, true, "Discord name");
+    }
+
+    private static Account telegram() {
+        return new Account(SignInProvider.TELEGRAM, UUID.randomUUID().toString(), null, false, "Telegram name");
+    }
+
+    /** A new user who signs in with the first account, and has added the others in that order. */
+    private UUID userWith(Account first, Account... added) {
+        users.signedIn(first, null);
+        UUID user = users.userOf(first).orElseThrow().getId();
+        for (Account account : added) {
+            users.signedIn(account, user);
+        }
+        return user;
+    }
+
+    private UUID idOf(Account account) {
+        return identities.findByProviderAndSubject(account.provider(), account.subject()).orElseThrow().getId();
+    }
+
+    private static SignedInWith justNow(Account account) {
+        return new SignedInWith(account, Instant.now());
+    }
+
+    private static SignedInWith aWhileAgo(Account account) {
+        return new SignedInWith(account, null);
+    }
+
+    private List<SignInWayDto> list(UUID user, SignedInWith with) {
+        return ways.own(user, with, _ -> false);
+    }
+
+    private static void refused(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, HttpStatus status) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode()).isEqualTo(status));
+    }
+
+    @Nested
+    class OnesOwn {
+
+        @Test
+        void areListedTheOldestFirst_withWhichIsInUseAndWhatMayBeRemoved() {
+            Account first = google(unique("first"));
+            Account second = discord(unique("second"));
+            Account third = telegram();
+            UUID user = userWith(first, second, third);
+
+            List<SignInWayDto> shown = ways.own(user, aWhileAgo(second), idOf(third)::equals);
+
+            assertThat(shown).extracting(SignInWayDto::provider)
+                    .containsExactly(SignInProvider.GOOGLE, SignInProvider.DISCORD, SignInProvider.TELEGRAM);
+            assertThat(shown).extracting(SignInWayDto::current).containsExactly(false, true, false);
+            assertThat(shown).extracting(SignInWayDto::removal)
+                    .containsExactly(Removal.SIGN_IN_AGAIN, Removal.SIGN_IN_AGAIN, Removal.ALLOWED);
+            assertThat(shown).extracting(SignInWayDto::boardOpen).containsExactly(false, false, true);
+            assertThat(shown.getFirst().email()).isEqualTo(first.email());
+        }
+
+        /** A provider's name may hold what does not show, or turns the text round. */
+        @Test
+        void areShownByTheirNamesTidied() {
+            char turned = (char) 0x202E;
+            Account odd = new Account(SignInProvider.TELEGRAM, UUID.randomUUID().toString(), null, false,
+                    " Ol" + turned + "le ");
+            Account nameless = new Account(SignInProvider.TELEGRAM, UUID.randomUUID().toString(), null, false,
+                    String.valueOf(turned));
+            UUID user = userWith(odd, nameless);
+
+            assertThat(list(user, justNow(odd))).extracting(SignInWayDto::name).containsExactly("Olle", null);
+        }
+
+        @Test
+        void theOnlyOneStays() {
+            Account only = telegram();
+            UUID user = userWith(only);
+
+            assertThat(list(user, justNow(only))).singleElement().returns(Removal.LAST, SignInWayDto::removal);
+            refused(() -> ways.removeOwn(user, justNow(only), idOf(only)), HttpStatus.CONFLICT);
+            assertThat(users.userOf(only)).isPresent();
+        }
+
+        @Test
+        void aNewerOneIsRemovedWithAnOlderOne() {
+            Account old = google(unique("old"));
+            Account added = telegram();
+            UUID user = userWith(old, added);
+
+            assertThat(ways.removeOwn(user, aWhileAgo(old), idOf(added))).get()
+                    .returns(added.subject(), UserIdentity::getSubject);
+
+            assertThat(users.userOf(added)).isEmpty();
+            assertThat(users.userOf(old)).isPresent();
+        }
+
+        /** Whoever got at a signed-in browser and added a way of their own cannot lock the owner out with it. */
+        @Test
+        void anOlderOneIsNotRemovedWithANewerOne_evenJustSignedInWith() {
+            Account owners = google(unique("owner"));
+            Account theirs = telegram();
+            UUID user = userWith(owners, theirs);
+
+            refused(() -> ways.removeOwn(user, justNow(theirs), idOf(owners)), HttpStatus.CONFLICT);
+
+            assertThat(users.userOf(owners)).isPresent();
+        }
+
+        @Test
+        void theOneInUseIsRemovedOnlyJustAfterSigningInWithIt() {
+            Account old = google(unique("retired"));
+            Account added = telegram();
+            UUID user = userWith(old, added);
+
+            refused(() -> ways.removeOwn(user, aWhileAgo(old), idOf(old)), HttpStatus.CONFLICT);
+            assertThat(ways.removeOwn(user, justNow(old), idOf(old))).isPresent();
+
+            assertThat(users.userOf(added)).get().returns(user, AppUser::getId);
+        }
+
+        /** One added since that sign-in, perhaps by somebody else at the browser, is not left as the only one. */
+        @Test
+        void theOneInUseStaysWhenTheOthersWereAddedSinceSigningInWithIt() {
+            Account owners = telegram();
+            users.signedIn(owners, null);
+            UUID user = users.userOf(owners).orElseThrow().getId();
+            SignedInWith before = justNow(owners);
+            users.signedIn(telegram(), user);
+
+            assertThat(list(user, before).getFirst()).returns(Removal.SIGN_IN_AGAIN, SignInWayDto::removal);
+            refused(() -> ways.removeOwn(user, before, idOf(owners)), HttpStatus.CONFLICT);
+
+            assertThat(ways.removeOwn(user, justNow(owners), idOf(owners))).as("signed in once more").isPresent();
+        }
+
+        @Test
+        void oneGoneAlreadyIsNoError_andOneOfSomebodyElseIsNotTouched() {
+            Account mine = telegram();
+            UUID user = userWith(mine, telegram());
+            Account others = telegram();
+            userWith(others, telegram());
+
+            assertThat(ways.removeOwn(user, justNow(mine), UUID.randomUUID())).isEmpty();
+            assertThat(ways.removeOwn(user, justNow(mine), idOf(others))).isEmpty();
+            assertThat(users.userOf(others)).isPresent();
+        }
+
+        /** The browser's own way was removed since its request was let in: it can neither list nor remove any more. */
+        @Test
+        void aBrowserSignedInWithARemovedOneIsRefused() {
+            Account old = telegram();
+            Account added = telegram();
+            Account third = telegram();
+            UUID user = userWith(old, added, third);
+            UUID thirdId = idOf(third);
+            ways.removeOwn(user, justNow(old), idOf(added));
+
+            refused(() -> ways.removeOwn(user, justNow(added), thirdId), HttpStatus.UNAUTHORIZED);
+            refused(() -> list(user, justNow(added)), HttpStatus.UNAUTHORIZED);
+        }
+
+        @Test
+        void aRemovedOneIsAnAccountOfItsOwnWhenSignedInWithAgain() {
+            Account old = google(unique("stays"));
+            Account added = telegram();
+            UUID user = userWith(old, added);
+            ways.removeOwn(user, justNow(old), idOf(added));
+
+            assertThat(users.signedIn(added, null)).isEqualTo(ServerRole.PENDING);
+
+            assertThat(users.userOf(added).orElseThrow().getId()).isNotEqualTo(user);
+        }
+    }
+
+    @Nested
+    class TheAccountsEmail {
+
+        private String emailOf(UUID user) {
+            return repository.findById(user).orElseThrow().getEmail();
+        }
+
+        @Test
+        void becomesThatOfTheOldestLeftWithOne_whenItCameFromTheOneRemoved() {
+            String left = unique("left");
+            String last = unique("last");
+            Account first = telegram();
+            Account removed = google(last);
+            UUID user = userWith(first, discord(left), removed);
+            assertThat(emailOf(user)).isEqualTo(last);
+
+            assertThat(list(user, justNow(first)).getLast()).returns(true, SignInWayDto::emailChanges)
+                    .returns(left, SignInWayDto::emailAfter);
+            ways.removeOwn(user, justNow(first), idOf(removed));
+
+            assertThat(emailOf(user)).isEqualTo(left);
+        }
+
+        /**
+         * The account of the one removed has another email now, not verified, than the one it gave the user: that one
+         * does not stay the user's, or whoever has it at any provider would sign in to the account.
+         */
+        @Test
+        void doesNotStayWhenNoneLeftHasIt_whateverTheOneRemovedHasNow() {
+            String given = unique("given");
+            Account first = telegram();
+            Account removed = discord(given);
+            UUID user = userWith(first, removed);
+            users.signedIn(new Account(SignInProvider.DISCORD, removed.subject(), unique("changed"), false, "D"), null);
+            assertThat(emailOf(user)).isEqualTo(given);
+
+            assertThat(list(user, justNow(first)).getLast()).returns(true, SignInWayDto::emailChanges)
+                    .returns(false, SignInWayDto::emailVerified);
+            ways.removeOwn(user, justNow(first), idOf(removed));
+
+            assertThat(emailOf(user)).isNull();
+            assertThat(users.record(google(given), null).userId()).isNotEqualTo(user);
+            assertThat(users.record(removed, null).userId()).isNotEqualTo(user);
+        }
+
+        @Test
+        void isNoneWhenNoneIsLeftWithOne() {
+            Account first = telegram();
+            Account removed = google(unique("gone"));
+            UUID user = userWith(first, removed);
+
+            assertThat(list(user, justNow(first)).getLast()).returns(true, SignInWayDto::emailChanges)
+                    .returns(null, SignInWayDto::emailAfter);
+            ways.removeOwn(user, justNow(first), idOf(removed));
+
+            assertThat(emailOf(user)).isNull();
+        }
+
+        @Test
+        void staysWhenAnotherHasTheSame_whichWouldAddTheRemovedOneAgain() {
+            String email = unique("both");
+            Account first = google(email);
+            Account same = discord(email);
+            UUID user = userWith(first, same);
+
+            assertThat(list(user, justNow(first)).getLast()).returns(false, SignInWayDto::emailChanges)
+                    .returns(SignInProvider.GOOGLE, SignInWayDto::sameEmailAs);
+            ways.removeOwn(user, justNow(first), idOf(same));
+
+            assertThat(emailOf(user)).isEqualTo(email);
+        }
+    }
+
+    @Nested
+    class ByAnAdmin {
+
+        private final Users.Actor admin = new Users.Actor(ServerRole.ADMIN, UUID.randomUUID());
+        private final Users.Actor superadmin = new Users.Actor(ServerRole.SUPERADMIN, UUID.randomUUID());
+
+        @Test
+        void anOldOneTheUserCanNoLongerUseIsRemoved_butNeverTheLast() {
+            Account lost = google(unique("lost"));
+            Account left = telegram();
+            UUID user = userWith(lost, left);
+
+            assertThat(ways.of(admin, user, _ -> false)).extracting(SignInWayDto::removal)
+                    .containsOnly(Removal.ALLOWED);
+            assertThat(ways.removeFor(admin, user, idOf(lost))).isPresent();
+
+            assertThat(users.userOf(lost)).isEmpty();
+            assertThat(ways.of(admin, user, _ -> false)).singleElement()
+                    .returns(Removal.LAST, SignInWayDto::removal);
+            refused(() -> ways.removeFor(admin, user, idOf(left)), HttpStatus.CONFLICT);
+        }
+
+        @Test
+        void onlyAnAdminMay_andOnlyASuperadminAnAdmins() {
+            Account first = telegram();
+            Account second = telegram();
+            UUID user = userWith(first, second);
+            Users.Actor player = new Users.Actor(ServerRole.USER, UUID.randomUUID());
+            refused(() -> ways.of(player, user, _ -> false), HttpStatus.FORBIDDEN);
+            refused(() -> ways.removeFor(player, user, idOf(first)), HttpStatus.FORBIDDEN);
+
+            AppUser stored = repository.findById(user).orElseThrow();
+            stored.setStatus(UserStatus.APPROVED);
+            stored.setAdmin(true);
+            repository.save(stored);
+            refused(() -> ways.of(admin, user, _ -> false), HttpStatus.FORBIDDEN);
+            refused(() -> ways.removeFor(admin, user, idOf(first)), HttpStatus.FORBIDDEN);
+
+            assertThat(ways.of(superadmin, user, _ -> false)).extracting(SignInWayDto::endsSignUpMessages)
+                    .as("the bot tells them in the other one still").containsOnly(false);
+            assertThat(ways.removeFor(superadmin, user, idOf(first))).isPresent();
+        }
+
+        @Test
+        void theirOwnAreNotRemovedHere_norAnUnknownUsers() {
+            Account first = telegram();
+            UUID user = userWith(first, telegram());
+            Users.Actor self = new Users.Actor(ServerRole.ADMIN, user);
+
+            refused(() -> ways.removeFor(self, user, idOf(first)), HttpStatus.BAD_REQUEST);
+            refused(() -> ways.of(admin, UUID.randomUUID(), _ -> false), HttpStatus.NOT_FOUND);
+            refused(() -> ways.removeFor(admin, UUID.randomUUID(), idOf(first)), HttpStatus.NOT_FOUND);
+        }
+    }
+
+    /**
+     * The one whose email makes the user a superadmin stays, and no admin changes a superadmin's. With repositories of
+     * its own: the superadmin of the shared database has more ways to sign in, from other tests.
+     */
+    @Nested
+    class ASuperadmins {
+
+        private final AppUser chief = new AppUser("root@example.com", "Chief", "Chief");
+        private final Account google = Account.google("g", "root@example.com", true, "Chief");
+        private final UserIdentity byEmail = new UserIdentity(chief.getId(), SignInProvider.GOOGLE, "g");
+        private final UserIdentity chat = new UserIdentity(chief.getId(), SignInProvider.TELEGRAM, "t");
+        private final AppUserRepository stored = mock(AppUserRepository.class);
+        private final UserIdentityRepository storedWays = mock(UserIdentityRepository.class);
+        private final SignInWays theirs = new SignInWays(new Users(stored, storedWays,
+                mock(GameSessionRepository.class), new RrpgAuthProperties(true, List.of("root@example.com")),
+                mock(ApplicationEventPublisher.class), UserDirectory.asking(stored, storedWays)), stored, storedWays);
+
+        ASuperadmins() {
+            byEmail.setEmail("root@example.com");
+            byEmail.setEmailVerified(true);
+            chat.setCreatedAt(byEmail.getCreatedAt().plusSeconds(60));
+            when(stored.findById(chief.getId())).thenReturn(Optional.of(chief));
+            when(stored.findLockedById(chief.getId())).thenReturn(Optional.of(chief));
+            when(storedWays.findByUserIdIn(any())).thenReturn(List.of(chat, byEmail));
+        }
+
+        @Test
+        void keepTheOneTheirRoleComesFrom() {
+            assertThat(theirs.own(chief.getId(), justNow(google), _ -> false)).extracting(SignInWayDto::removal)
+                    .containsExactly(Removal.SUPERADMIN, Removal.ALLOWED);
+
+            refused(() -> theirs.removeOwn(chief.getId(), justNow(google), byEmail.getId()), HttpStatus.CONFLICT);
+            verify(storedWays, never()).delete(any());
+        }
+
+        @Test
+        void areToldThatTheMessagesAboutNewAccountsEndWithTheirOnlyTelegram() {
+            assertThat(theirs.own(chief.getId(), justNow(google), _ -> false))
+                    .extracting(SignInWayDto::endsSignUpMessages).containsExactly(false, true);
+        }
+
+        @Test
+        void areNotChangedByAnotherSuperadmin() {
+            Users.Actor other = new Users.Actor(ServerRole.SUPERADMIN, UUID.randomUUID());
+
+            refused(() -> theirs.removeFor(other, chief.getId(), chat.getId()), HttpStatus.BAD_REQUEST);
+            refused(() -> theirs.of(other, chief.getId(), _ -> false), HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    @Nested
+    class SigningInAsAsked {
+
+        @Test
+        void oneToBeAddedThatIsAnotherAccountsIsRefused_byItselfOrItsVerifiedEmail() {
+            UUID user = userWith(telegram());
+            Account others = google(unique("others"));
+            UUID other = userWith(others);
+            Account sameEmail = discord(others.email());
+
+            assertThatThrownBy(() -> users.record(others, user)).isInstanceOfSatisfying(Users.AnotherAccount.class,
+                    refusal -> assertThat(refusal.again()).isFalse());
+            assertThatThrownBy(() -> users.record(sameEmail, user)).isInstanceOf(Users.AnotherAccount.class);
+
+            assertThat(users.userOf(others).orElseThrow().getId()).isEqualTo(other);
+            assertThat(users.userOf(sameEmail)).isEmpty();
+        }
+
+        /** Another account picked by mistake on the provider's page is neither added nor made an account. */
+        @Test
+        void onceMoreCountsOnlyForThatOne() {
+            Account first = telegram();
+            Account second = telegram();
+            UUID user = userWith(first, second);
+            Users.AskedFor again = new Users.AskedFor(user, idOf(first));
+            Account mistaken = telegram();
+
+            assertThat(users.recordAsked(first, again)).returns(user, Users.Recorded::userId)
+                    .returns(idOf(first), Users.Recorded::way);
+            for (Account other : List.of(second, mistaken)) {
+                assertThatThrownBy(() -> users.recordAsked(other, again))
+                        .isInstanceOfSatisfying(Users.AnotherAccount.class,
+                                refusal -> assertThat(refusal.again()).isTrue());
+            }
+            assertThat(users.userOf(mistaken)).isEmpty();
+        }
+
+        /**
+         * A sign-in with the way the browser is signed in with, or with its verified email elsewhere, waits while that
+         * way is removed: it read the way before it waited, and must not go by that once it is let on.
+         */
+        @Test
+        void oneThatWaitedForTheRemovalOfTheBrowsersOwnIsRefused() throws Exception {
+            for (boolean itself : new boolean[]{true, false}) {
+                Account first = telegram();
+                Account removed = google(unique("waited"));
+                UUID user = userWith(first, removed);
+                UUID removedId = idOf(removed);
+                Account signedInWith = itself ? removed : discord(removed.email());
+                Users.AskedFor asked = new Users.AskedFor(user, null, removedId, 0);
+
+                CompletableFuture<Users.Recorded> waiting = new TransactionTemplate(transactions).execute(_ -> {
+                    ways.removeOwn(user, justNow(first), removedId);
+                    int before = waitingForLocks();
+                    CompletableFuture<Users.Recorded> signIn = CompletableFuture.supplyAsync(() ->
+                            users.recordAsked(signedInWith, asked));
+                    Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLocks() > before);
+                    return signIn;
+                });
+
+                assertThatThrownBy(() -> waiting.get(10, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(Users.AnotherAccount.class);
+                assertThat(users.userOf(signedInWith)).isEmpty();
+            }
+        }
+
+        private int waitingForLocks() {
+            return Objects.requireNonNull(jdbc.queryForObject("select count(*) from pg_stat_activity where "
+                    + "wait_event_type = 'Lock' and datname = current_database()", Integer.class));
+        }
+
+        /** Removed, or the user blocked, between the reading of the request and the recording of its sign-in. */
+        @Test
+        void theBrowserThatAskedMustStillBeSignedIn() {
+            Account first = telegram();
+            Account removed = telegram();
+            UUID user = userWith(first, removed);
+            UUID removedId = idOf(removed);
+            Account another = telegram();
+            ways.removeOwn(user, justNow(first), removedId);
+
+            for (Users.AskedFor asked : List.of(new Users.AskedFor(user, removedId, removedId, 0),
+                    new Users.AskedFor(user, null, removedId, 0), new Users.AskedFor(user, null, idOf(first), 1))) {
+                for (Account account : List.of(removed, another)) {
+                    assertThatThrownBy(() -> users.recordAsked(account, asked))
+                            .isInstanceOf(Users.AnotherAccount.class);
+                }
+            }
+
+            assertThat(users.userOf(removed)).isEmpty();
+            assertThat(users.userOf(another)).isEmpty();
+            assertThat(users.recordAsked(another, new Users.AskedFor(user, null, idOf(first), 0)).userId())
+                    .isEqualTo(user);
+        }
+    }
+}

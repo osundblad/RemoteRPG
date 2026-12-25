@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.RemovedSignIns;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.SignInClients;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
@@ -64,7 +65,7 @@ class SignOutConnectionsTests {
     void signingOutClosesThemAll() {
         new AuthController(new RrpgAuthProperties(true, List.of()), access, mock(SignIns.class), new TelegramLogin(""),
                 mock(SignInLinking.class), logins, sockets, mock(SignInClients.class), mock(Users.class),
-                mock(AppBuild.class), new SignedInRequests()).signOut(browser);
+                mock(AppBuild.class), new SignedInRequests(), new RemovedSignIns()).signOut(browser);
 
         everyConnectionIsClosedAndTheSessionEnded();
     }
