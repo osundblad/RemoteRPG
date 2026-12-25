@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,12 +53,31 @@ class RowWriterTests {
         when(jdbc.batchUpdate(eq(Kinds.TOKEN.table().upsert()), anyList(), any(int[].class)))
                 .thenReturn(new int[]{0});
 
-        assertThatThrownBy(() -> writer.write(token.getSessionId(), List.of(change), false))
+        assertThatThrownBy(() -> writer.write(token.getSessionId(), List.of(change), true))
                 .hasMessageContaining("Another campaign has").hasMessageContaining(token.getId().toString());
+        assertThat(writer.write(token.getSessionId(), List.of(change), false)).containsExactly(change);
 
         for (RowTable<?> child : Kinds.TOKEN.children()) {
             verify(jdbc, never()).batchUpdate(eq(child.deleteByKey()), anyList(), any(int[].class));
             verify(jdbc, never()).batchUpdate(eq(child.insert()), anyList(), any(int[].class));
+        }
+    }
+
+    /** The others are written with their child rows, and only those of another campaign are given back. */
+    @Test
+    void ofManyRowsOnlyThoseOfAnotherCampaignAreGivenBack() {
+        UUID campaign = UUID.randomUUID();
+        List<Change> tokens = Stream.of("Hero", "Orc", "Rat").map(name -> new Token(campaign, UUID.randomUUID(),
+                TokenType.NPC, name, 0, 0, "#fff", null, null)).map(token -> new Change(Kinds.TOKEN, token.getId(),
+                Kinds.TOKEN.toStored().apply(token), true)).toList();
+        when(jdbc.batchUpdate(eq(Kinds.TOKEN.table().upsert()), anyList(), any(int[].class)))
+                .thenReturn(new int[]{1, 0, 1});
+
+        assertThat(writer.write(campaign, tokens, false)).containsExactly(tokens.get(1));
+
+        for (RowTable<?> child : Kinds.TOKEN.children()) {
+            verify(jdbc).batchUpdate(eq(child.deleteByKey()), rows(new Object[]{tokens.get(0).id()},
+                    new Object[]{tokens.get(2).id()}), any(int[].class));
         }
     }
 
@@ -94,7 +114,7 @@ class RowWriterTests {
         Change turn = new Change(Kinds.GAME_MAP, map.getId(), Kinds.GAME_MAP.toStored().apply(map), true);
         when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenReturn(new int[]{0});
 
-        writer.write(campaign, List.of(turn), false);
+        assertThat(writer.write(campaign, List.of(turn), false)).as("not tried again").isEmpty();
 
         verify(jdbc).batchUpdate(eq(Kinds.GAME_MAP.table().update()), anyList(), any(int[].class));
         verify(jdbc, never()).batchUpdate(eq(Kinds.GAME_MAP.table().upsert()), anyList(), any(int[].class));

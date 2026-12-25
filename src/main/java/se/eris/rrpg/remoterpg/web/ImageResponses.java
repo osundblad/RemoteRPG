@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
+import org.springframework.web.context.request.ServletWebRequest;
 import se.eris.rrpg.remoterpg.service.PicturePieces;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
@@ -128,19 +129,12 @@ public class ImageResponses {
         };
     }
 
-    /** Whether the browser says it keeps the picture with this tag (its {@code If-None-Match}). */
+    /**
+     * Whether the browser says it keeps the picture with this tag (its {@code If-None-Match}): asked as Spring asks it
+     * of the answer, which it would send without its body then, and so without closing that.
+     */
     private boolean kept(String tag) {
-        String asked = request.getHeader(HttpHeaders.IF_NONE_MATCH);
-        if (asked == null) {
-            return false;
-        }
-        for (String one : asked.split(",")) {
-            String given = one.strip();
-            if (given.equals(tag) || given.equals("W/" + tag)) {
-                return true;
-            }
-        }
-        return false;
+        return new ServletWebRequest(request).checkNotModified(tag);
     }
 
     private static boolean small(@Nullable Integer size) {

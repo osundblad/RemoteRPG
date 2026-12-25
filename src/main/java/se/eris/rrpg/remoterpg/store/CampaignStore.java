@@ -249,7 +249,7 @@ public class CampaignStore {
             }
             if (change.now() == null) {
                 if (kindIndex.remove(change.id(), campaignId)) { // else another campaign has made a thing with it
-                    ids.removed(change.kind().name(), change.id());
+                    ids.removed(change.kind().name(), change.id(), () -> kindIndex.containsKey(change.id()));
                 }
             } else {
                 kindIndex.put(change.id(), campaignId);

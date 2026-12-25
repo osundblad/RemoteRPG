@@ -26,7 +26,7 @@ import java.util.function.LongSupplier;
 @Component
 class WholePictures {
 
-    /** How long a picture being read may take before another request may collect it instead (its reader left). */
+    /** How long a picture being read may take before another request may collect it instead (its reader is slow). */
     private static final long COLLECT_NANOS = 120_000_000_000L;
 
     private final long maxBytes;
@@ -85,7 +85,8 @@ class WholePictures {
     /**
      * What reads a picture of {@code size} bytes piece by piece, so that the picture is kept once all of it has been
      * read in order: {@code pieces} itself when the picture is too large to keep, another request is reading it, or too
-     * much is being read already.
+     * much is being read already. When its reader closes it before that, or a piece cannot be read, what was read is
+     * let go of at once.
      */
     PictureStream.Pieces keeping(UUID imageId, int size, PictureStream.Pieces pieces) {
         if (size <= 0 || size > maxBytes / 4) {
@@ -95,17 +96,40 @@ class WholePictures {
         if (mine == null) {
             return pieces;
         }
-        return (from, length) -> {
-            byte[] piece = pieces.read(from, length);
-            byte[] whole = add(imageId, mine, from, piece);
-            if (whole != null) {
-                keep(imageId, whole);
+        return new PictureStream.Pieces() {
+            @Override
+            public byte @Nullable [] read(int from, int length) {
+                byte[] piece;
+                try {
+                    piece = pieces.read(from, length);
+                } catch (RuntimeException e) {
+                    giveUp(imageId, mine);
+                    throw e;
+                }
+                byte[] whole = add(imageId, mine, from, piece);
+                if (whole != null) {
+                    keep(imageId, whole);
+                }
+                return piece;
             }
-            return piece;
+
+            @Override
+            public void close() {
+                giveUp(imageId, mine);
+                pieces.close();
+            }
         };
     }
 
-    /** Begins to collect a picture; null when that is not to be. Those whose readers left long ago are given up. */
+    /** Lets go of what was collected, unless it is kept, or given up, already. */
+    private void giveUp(UUID imageId, Collected mine) {
+        synchronized (collecting) {
+            mine.bytes = null;
+            collecting.remove(imageId, mine);
+        }
+    }
+
+    /** Begins to collect a picture; null when that is not to be. Those that have been read for long are given up. */
     private @Nullable Collected collect(UUID imageId, int size) {
         long now = nanos.getAsLong();
         synchronized (collecting) {

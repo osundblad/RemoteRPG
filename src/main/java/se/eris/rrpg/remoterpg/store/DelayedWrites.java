@@ -187,6 +187,8 @@ public class DelayedWrites implements SmartLifecycle {
         private final List<LaterWrite> statements = new ArrayList<>();
         /** Those of the changes the database refuses. */
         private final Set<Key> refused = new LinkedHashSet<>();
+        /** Those of them whose id another campaign's row has, and which were not refused before. */
+        private final List<Key> taken = new ArrayList<>();
         /** How many statements were dropped, as the database refuses them, and why the first was. */
         private int dropped;
         private @Nullable RuntimeException whyDropped;
@@ -592,6 +594,7 @@ public class DelayedWrites implements SmartLifecycle {
             }
         }
         writeButTheRefused(campaignId, inWriteOrder(rest), known, left, () -> false);
+        sayTaken(campaignId, left);
         synchronized (w) {
             w.left = left;
         }
@@ -602,7 +605,8 @@ public class DelayedWrites implements SmartLifecycle {
      * {@code left}. They are found by halves: all are tried together, and when they are refused each half by itself,
      * so that one among thousands takes a few steps. Another transaction's lock is waited for once only, and then the
      * rest is left; so it is, between two steps, when {@code giveWay} says that somebody waits for the campaign's
-     * writing. Fails when the database cannot be reached.
+     * writing. Those whose id another campaign's row has the writer tells itself, however many, in one step. Fails when
+     * the database cannot be reached.
      */
     private void writeButTheRefused(UUID campaignId, List<Change> changes, Set<Key> refusedBefore, Left left,
                                     BooleanSupplier giveWay) {
@@ -610,7 +614,8 @@ public class DelayedWrites implements SmartLifecycle {
             return;
         }
         if (!left.over) {
-            RuntimeException failure = whyNot(() -> writer.writeOrLeave(campaignId, changes));
+            RuntimeException failure = whyNot(() -> leaveTaken(writer.writeOrLeave(campaignId, changes),
+                    refusedBefore, left));
             if (failure == null) {
                 return;
             }
@@ -635,6 +640,31 @@ public class DelayedWrites implements SmartLifecycle {
             }
         }
         changes.forEach(change -> left.changes.put(Key.of(change), change));
+    }
+
+    /**
+     * What the writer left out, as another campaign's row has the id: it waits as what the database refuses does. That
+     * row may only wait to be deleted, as in memory the id was free.
+     */
+    private static void leaveTaken(List<Change> taken, Set<Key> refusedBefore, Left left) {
+        for (Change change : taken) {
+            Key key = Key.of(change);
+            left.changes.put(key, change);
+            left.refused.add(key);
+            if (!refusedBefore.contains(key)) {
+                left.why = Why.REFUSED;
+                left.taken.add(key);
+            }
+        }
+    }
+
+    /** Says once for a save, and once for each thing, that another campaign has the ids of what was left out. */
+    private static void sayTaken(UUID campaignId, Left left) {
+        if (!left.taken.isEmpty()) {
+            Key first = left.taken.getFirst();
+            LOG.error("{} changes of campaign {} wait, as another campaign has a row with the id (the first is the {} "
+                    + "{}); its other changes are written", left.taken.size(), campaignId, first.kind(), first.id());
+        }
     }
 
     /**
@@ -995,6 +1025,7 @@ public class DelayedWrites implements SmartLifecycle {
                 } else {
                     writeTogether(campaignId, batch, left);
                 }
+                sayTaken(campaignId, left);
             });
         } catch (RuntimeException e) {
             notWritten(campaignId, w, batch, e);
@@ -1022,7 +1053,7 @@ public class DelayedWrites implements SmartLifecycle {
     private void writeTogether(UUID campaignId, Batch batch, Left left) {
         whileThereIsTime(batch.statements(), left, writer::send);
         if (!batch.changes().isEmpty()) {
-            writer.write(campaignId, batch.changes().values(), false);
+            leaveTaken(writer.write(campaignId, batch.changes().values(), false), Set.of(), left);
         }
     }
 

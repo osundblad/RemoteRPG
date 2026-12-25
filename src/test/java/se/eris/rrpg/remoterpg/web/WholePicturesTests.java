@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A campaign's picture is kept once a request has read all of it in order, within the cache's bytes: not one too
@@ -144,6 +145,33 @@ class WholePicturesTests {
         read(pictures.keeping(UUID.randomUUID(), ten.length, plain), ten);
         assertThat(pictures.keeping(left, ten.length, plain)).isNotSameAs(plain);
         assertThat(pictures.keeping(UUID.randomUUID(), ten.length, plain)).isNotSameAs(plain);
+    }
+
+    /** A client that has gone, or a database that does not answer, leaves the room to the next at once. */
+    @Test
+    void whatIsClosedOrFailsPartWayLeavesItsRoom() {
+        byte[] ten = new byte[10];
+        PictureStream.Pieces plain = of(ten);
+        PictureStream.Pieces closed = pictures.keeping(id, ten.length, plain);
+        PictureStream.Pieces failing = pictures.keeping(UUID.randomUUID(), ten.length, (_, _) -> {
+            throw new IllegalStateException("no connection");
+        });
+        UUID next = UUID.randomUUID();
+        assertThat(pictures.keeping(next, ten.length, plain)).as("half the cache is taken").isSameAs(plain);
+
+        closed.read(0, 2);
+        closed.close();
+        assertThatThrownBy(() -> failing.read(0, 2)).hasMessage("no connection");
+
+        PictureStream.Pieces again = pictures.keeping(id, ten.length, plain);
+        read(pictures.keeping(next, ten.length, plain), ten);
+        assertThat(kept(next)).isNotNull();
+        closed.close(); // it is another's to collect by now
+        closed.read(2, 2);
+        read(again, ten);
+        assertThat(kept(id)).isNotNull();
+        again.close();
+        assertThat(kept(id)).as("closed once it is kept").isNotNull();
     }
 
     @Test

@@ -91,11 +91,11 @@ class KnownIdsTests {
     @Test
     void aDeletedThingsIdIsNobodys_untilAThingIsMadeWithItAgain() {
         UUID id = UUID.randomUUID();
-        ids.removed(SET, id); // no set yet: nothing to remember
+        ids.removed(SET, id, () -> false); // no set yet: nothing to remember
         inDatabase.add(id);
         assertThat(mayExist(id)).isTrue();
 
-        ids.removed(SET, id);
+        ids.removed(SET, id, () -> false);
         assertThat(mayExist(id)).isFalse();
         assertThat(ids.gone(SET)).containsExactly(id);
 
@@ -105,14 +105,28 @@ class KnownIdsTests {
         assertThat(ids.gone("another")).isEmpty();
     }
 
+    /** Another campaign found the id free and made a thing with it, before this is told of the deletion. */
+    @Test
+    void anIdAThingWasMadeWithAgainMeanwhileIsNotGone() {
+        UUID id = UUID.randomUUID();
+        inDatabase.add(id);
+        assertThat(mayExist(id)).isTrue();
+        ids.added(SET, id);
+
+        ids.removed(SET, id, () -> true);
+
+        assertThat(mayExist(id)).isTrue();
+        assertThat(ids.gone(SET)).isEmpty();
+    }
+
     @Test
     void onlySoManyDeletedIdsAreRemembered_theOthersMayBeSomebodysAgain() {
         UUID first = UUID.randomUUID();
         inDatabase.add(first);
         assertThat(mayExist(first)).isTrue();
-        ids.removed(SET, first);
+        ids.removed(SET, first, () -> false);
 
-        Stream.generate(UUID::randomUUID).limit(KnownIds.MAX_GONE).forEach(id -> ids.removed(SET, id));
+        Stream.generate(UUID::randomUUID).limit(KnownIds.MAX_GONE).forEach(id -> ids.removed(SET, id, () -> false));
 
         assertThat(ids.gone(SET)).hasSizeLessThanOrEqualTo(KnownIds.MAX_GONE);
         assertThat(mayExist(first)).as("forgotten: the database is asked, as before").isTrue();

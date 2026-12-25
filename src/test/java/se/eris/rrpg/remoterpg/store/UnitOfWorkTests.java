@@ -46,7 +46,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -230,7 +230,7 @@ class UnitOfWorkTests {
                     .isInstanceOf(IllegalStateException.class);
             assertThat(delayed.unwritten()).as("the line waits again").isEqualTo(1);
 
-            doNothing().when(writer).write(any(), any(), anyBoolean());
+            doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
             transactions.inTransaction(() -> state.save(Kinds.PARTICIPANT,
                     new Participant(campaign.getId(), "Player", Role.PLAYER)));
 

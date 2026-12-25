@@ -194,6 +194,43 @@ class ImageResponsesTests {
         assertThat(responses.ofLibrary(id, "image/gif", whole, null).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    /** As Spring reads them: it would send the answer without its body, which nobody closed then. */
+    @Test
+    void theTagIsLookedForInEveryHeaderThatNamesSome() {
+        String tag = responses.ofCampaign(campaign, id, "image/png", whole, null).getHeaders().getETag();
+        clearInvocations(pieces);
+        request.addHeader(HttpHeaders.IF_NONE_MATCH, "\"another\"");
+        request.addHeader(HttpHeaders.IF_NONE_MATCH, tag);
+
+        assertThat(responses.ofCampaign(campaign, id, "image/png", whole, null).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_MODIFIED);
+        verifyNoInteractions(pieces);
+    }
+
+    /** The answer closed part-way, as when its client has gone: the next request collects the picture. */
+    @Test
+    void aPictureWhoseAnswerIsClosedPartWayIsCollectedByTheNext() throws IOException {
+        int size = 2 * PictureStream.PIECE + 1;
+        ImageResponses answers = new ImageResponses(thumbnails, pieces, request, DataSize.ofKilobytes(2),
+                Duration.ofSeconds(30), now::get, new WholePictures(4L * size, now::get));
+        PicturePieces.Stored stored = new PicturePieces.Stored(false, UUID.randomUUID(), size);
+        when(pieces.ofCampaign(campaign, id)).thenReturn(stored);
+        when(pieces.piece(eq(stored), anyInt(), anyInt())).thenAnswer(call -> new byte[call.<Integer>getArgument(2)]);
+        try (InputStream left = body(answers.ofCampaign(campaign, id, "image/png", whole, null))) {
+            assertThat(left.readNBytes(10)).hasSize(10);
+        }
+
+        try (InputStream next = body(answers.ofCampaign(campaign, id, "image/png", whole, null))) {
+            assertThat(next.readAllBytes()).hasSize(size);
+        }
+        clearInvocations(pieces);
+        try (InputStream fromMemory = body(answers.ofCampaign(campaign, id, "image/png", whole, null))) {
+            assertThat(fromMemory.readAllBytes()).hasSize(size);
+        }
+
+        verifyNoInteractions(pieces);
+    }
+
     /** A HEAD request is answered with what a GET would be, without its body, and without reading the picture. */
     @Test
     void theHeadersAloneAreServedWithoutReadingThePicture() throws IOException {

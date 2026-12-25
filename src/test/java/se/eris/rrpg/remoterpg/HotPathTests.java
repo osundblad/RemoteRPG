@@ -91,6 +91,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -630,6 +631,34 @@ class HotPathTests {
 
         assertThat(jdbc.queryForObject("select title from note where id = ? and session_id = ?", String.class, id,
                 another.sessionId())).isEqualTo("Mine");
+    }
+
+    /** Many at once, beside others whose ids are new: those are written, and the rest once the ids are free. */
+    @Test
+    void ofManyThingsMadeWithIdsAnotherCampaignJustDeletedTheOthersAreWritten() {
+        TestCampaign another = TestCampaign.create(sessions, snapshots, "Another board");
+        List<UUID> ids = Stream.generate(UUID::randomUUID).limit(150).toList();
+        ids.forEach(id -> noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(id, "Theirs", 70, 70)));
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isTrue();
+        ids.forEach(id -> noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(id, null)));
+        Stream.concat(ids.stream(), Stream.generate(UUID::randomUUID).limit(40)).forEach(id -> noteCommands
+                .addNote(another.gm(), another.sessionId(), another.mapId(), new AddNoteCommand(id, "Mine", 1, 1)));
+        sql.clear();
+
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isFalse();
+
+        assertThat(sql.statements()).as("one step, not some for each").hasSizeLessThan(10);
+        assertThat(notesNamed("Mine", another.sessionId())).isEqualTo(40);
+        assertThat(notesNamed("Theirs", sessionId)).isEqualTo(150);
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(StoreProbe.writeNow(state, another.sessionId())).isTrue();
+        assertThat(notesNamed("Mine", another.sessionId())).isEqualTo(190);
+    }
+
+    private Integer notesNamed(String title, UUID campaignId) {
+        return jdbc.queryForObject("select count(*) from note where title = ? and session_id = ?", Integer.class,
+                title, campaignId);
     }
 
     /** As a command that works out the sheets of several characters: what it reads the second time is kept. */

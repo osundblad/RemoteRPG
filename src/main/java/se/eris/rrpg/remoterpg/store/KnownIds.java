@@ -16,6 +16,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -195,14 +196,21 @@ final class KnownIds {
         }
     }
 
-    /** The thing with the id was deleted: the id is nobody's, until one is made with it again. */
-    void removed(String set, UUID id) {
+    /**
+     * The thing with the id was deleted: the id is nobody's, until one is made with it again. {@code madeAgain} says
+     * whether one has been already, by another campaign that found the id free meanwhile: it is asked last, so that
+     * whichever comes first, that one's {@link #added} or this, the id may be somebody's.
+     */
+    void removed(String set, UUID id, BooleanSupplier madeAgain) {
         Ids ids = sets.get(set);
         if (ids != null) {
             if (ids.gone.size() >= MAX_GONE) {
                 ids.gone.clear();
             }
             ids.gone.add(id);
+            if (madeAgain.getAsBoolean()) {
+                ids.add(id);
+            }
         }
     }
 
