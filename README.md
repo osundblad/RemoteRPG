@@ -595,6 +595,7 @@ Environment variables used by the app:
 | `BACKUP_LOCAL_DIR`                         | `./backups`                                  | Folder for backups kept on the computer only           |
 | `BACKUP_TIME_ZONE`, `BACKUP_HOUR`          | `UTC`, `4`                                   | When the nightly backup is made                        |
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
+| `RRPG_PICTURES_CACHE`                      | `64MB`                                       | How much of the campaigns' pictures sent lately is kept in memory, so that the players of a campaign fetch them without the database (and up to half as much more while they are read); `0` keeps none |
 | `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes a browser (or a user, or all the logins of one campaign), or an address, may try per window |
 | `RRPG_JOIN_MAXFAILURESTOTAL`               | `300`                                        | Wrong join codes the whole server takes per window (signed-in users' do not count, nor are they stopped by it) |
 | `RRPG_JOIN_MAXFAILURESKNOWNTOTAL`          | `300`                                        | Wrong join codes the whole server takes per window from guests with a campaign login, which the others' do not stop |

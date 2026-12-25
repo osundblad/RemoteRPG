@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -61,13 +62,14 @@ public class RowWriter {
     }
 
     /**
-     * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten: with
-     * {@code strict} that throws (the transaction rolls back), otherwise it is logged and left out, with its child rows
-     * (which are the other campaign's). Nor is it deleted. Without {@code strict} a campaign or a map (the policy
-     * {@link Kind.Policy#STRUCTURE}) is only updated, as it was written when it was made: one the database has no
-     * longer is not put back.
+     * Writes the changes of the campaign. A row that another campaign has under the same key is not overwritten, nor
+     * deleted. With {@code strict} this throws then (the transaction rolls back), as when the database refuses a row.
+     * Without it, the others are written, and the changes of such rows are given back, with nothing written of them:
+     * they are to be tried again, since the other campaign's row may only wait to be deleted. Without {@code strict} a
+     * campaign or a map (the policy {@link Kind.Policy#STRUCTURE}) is only updated, as it was written when it was made:
+     * one the database has no longer is not put back, but logged and left out.
      */
-    public void write(UUID campaign, Collection<Change> changes, boolean strict) {
+    public @NonNull List<Change> write(UUID campaign, Collection<Change> changes, boolean strict) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             // Connections come with auto-commit off: what is written without a transaction is rolled back.
             throw new IllegalStateException("The play state is written in a transaction only");
@@ -83,27 +85,34 @@ public class RowWriter {
                         : new int[]{java.sql.Types.OTHER});
             }
         }
+        List<Change> taken = new ArrayList<>();
         for (Kind<?> kind : order) {
             List<Change> saved = changes.stream().filter(c -> c.kind() == kind && c.now() != null).toList();
             if (saved.isEmpty()) {
                 continue;
             }
-            Set<UUID> refused = upsert(kind, saved, strict);
+            Set<UUID> missed = upsert(kind, saved, strict);
+            if (!missed.isEmpty() && !onlyUpdated(kind, strict)) {
+                saved.stream().filter(c -> missed.contains(c.id())).forEach(taken::add);
+            }
             List<Change> withChildren = saved.stream()
-                    .filter(c -> c.childrenChanged() && !refused.contains(c.id())).toList();
+                    .filter(c -> c.childrenChanged() && !missed.contains(c.id())).toList();
             for (int i = 0; i < kind.children().size(); i++) {
                 writeChildren(kind.children().get(i), i, withChildren);
             }
         }
+        return taken;
     }
 
     /**
      * {@link #write}, not strictly, in the middle of the caller's transaction, which goes on when the database refuses
      * them: then none of these changes is written, and this throws what it said. When the database cannot be reached
-     * the transaction is lost too.
+     * the transaction is lost too. Gives back the changes of the rows another campaign has, as that does.
      */
-    public void writeOrLeave(UUID campaign, Collection<Change> changes) {
-        orLeave(() -> write(campaign, changes, false));
+    public @NonNull List<Change> writeOrLeave(UUID campaign, Collection<Change> changes) {
+        List<Change> taken = new ArrayList<>();
+        orLeave(() -> taken.addAll(write(campaign, changes, false)));
+        return taken;
     }
 
     private void orLeave(Runnable work) {
@@ -143,30 +152,37 @@ public class RowWriter {
         });
     }
 
-    /** Upserts the rows; the ids of those another campaign has, which were not written. */
+    /** Whether rows of the kind are updated only, never inserted: see {@link #write}. */
+    private static boolean onlyUpdated(Kind<?> kind, boolean strict) {
+        return !strict && kind.policy() == Kind.Policy.STRUCTURE;
+    }
+
+    /**
+     * Upserts the rows, or updates them; the ids of those that were not written: another campaign has them, or, of
+     * those only updated, the database has them no longer.
+     */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Set<UUID> upsert(Kind<?> kind, List<Change> saved, boolean strict) {
         RowTable table = kind.table();
-        boolean update = !strict && kind.policy() == Kind.Policy.STRUCTURE;
+        boolean update = onlyUpdated(kind, strict);
         List<Object[]> values = saved.stream()
                 .map(c -> update ? table.updateValues(c.now().row()) : table.values(c.now().row())).toList();
         int[] counts = update ? jdbc.batchUpdate(table.update(), values, table.updateTypes())
                 : jdbc.batchUpdate(table.upsert(), values, table.sqlTypes());
-        Set<UUID> refused = new LinkedHashSet<>();
+        Set<UUID> missed = new LinkedHashSet<>();
         for (int i = 0; i < counts.length; i++) {
             if (counts[i] == 0) {
-                refused.add(saved.get(i).id());
+                missed.add(saved.get(i).id());
             }
         }
-        if (!refused.isEmpty()) {
-            String message = (update ? "The database has no longer the " : "Another campaign has the ") + kind
-                    + " with the id of " + refused;
-            if (strict) {
-                throw new IllegalStateException(message);
-            }
-            LOG.error("{}: left out", message);
+        if (!missed.isEmpty() && strict) {
+            throw new IllegalStateException("Another campaign has a row with the id of " + missed.size()
+                    + " changes, the first of them the " + kind + " " + missed.iterator().next());
         }
-        return refused;
+        if (!missed.isEmpty() && update) {
+            LOG.error("The database has no longer the {} with the id of {}: left out", kind, missed);
+        }
+        return missed;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

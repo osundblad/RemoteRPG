@@ -70,10 +70,12 @@ public class GeneratorService {
     private final JsonMapper json5;
     private final GeneratorUploads uploads;
     private final Users users;
+    private final TableProjectChanges changes;
 
     public GeneratorService(GeneratorProjectRepository projects, GeneratorTableRepository tables,
                             GeneratorFormRepository forms, ParticipantRepository participants, JsonMapper json,
-                            Users users) {
+                            Users users, TableProjectChanges changes) {
+        this.changes = changes;
         this.projects = projects;
         this.tables = tables;
         this.forms = forms;
@@ -146,6 +148,7 @@ public class GeneratorService {
     @Transactional
     public void delete(ParticipantPrincipal actor, String owner, UUID projectId) {
         projects.delete(owned(actor, owner, projectId));
+        changes.changed(projectId);
     }
 
     /** The owner's projects, by name: for deleting them with their owner's account ({@link AccountDeletion}). */
@@ -158,6 +161,7 @@ public class GeneratorService {
     @Transactional
     public void deleteProject(UUID projectId) {
         projects.deleteById(projectId);
+        changes.changed(projectId);
     }
 
     // ---- tables
@@ -550,9 +554,11 @@ public class GeneratorService {
         }
     }
 
+    /** Marks the project as changed now, by the actor: what is kept read of it is no longer current. */
     private void touch(ParticipantPrincipal actor, GeneratorProject project) {
         project.setOwnerName(displayName(actor));
         project.setUpdatedAt(Instant.now());
+        changes.changed(project.getId());
     }
 
     private String displayName(ParticipantPrincipal actor) {

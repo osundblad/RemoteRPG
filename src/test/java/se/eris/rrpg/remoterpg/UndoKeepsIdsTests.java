@@ -113,6 +113,7 @@ class UndoKeepsIdsTests {
 
     @BeforeEach
     void twoCampaigns() {
+        StoreProbe.awaitIds(state); // else the database is asked about each
         ours = TestCampaign.create(sessions, snapshots, "Ours");
         theirs = TestCampaign.create(sessions, snapshots, "Theirs");
     }

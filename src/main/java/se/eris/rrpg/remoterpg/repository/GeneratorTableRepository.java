@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,6 +13,18 @@ import java.util.UUID;
 public interface GeneratorTableRepository extends JpaRepository<GeneratorTable, UUID> {
 
     List<GeneratorTable> findByProjectIdOrderByNameAsc(UUID projectId);
+
+    /** A table as stored. */
+    record Stored(String name, @Nullable String content, @Nullable String problem) {
+    }
+
+    /**
+     * The project's tables by name, as the database has them now: a transaction that has read them as entities before
+     * would get those again, whatever was changed since.
+     */
+    @Query("select new se.eris.rrpg.remoterpg.repository.GeneratorTableRepository$Stored(t.name, t.content, t.problem)"
+            + " from GeneratorTable t where t.projectId = :projectId order by t.name")
+    List<Stored> findStoredByProjectId(@Param("projectId") UUID projectId);
 
     Optional<GeneratorTable> findByProjectIdAndName(UUID projectId, String name);
 

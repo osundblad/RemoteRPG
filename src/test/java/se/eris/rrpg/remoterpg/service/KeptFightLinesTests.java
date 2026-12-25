@@ -52,7 +52,7 @@ class KeptFightLinesTests {
         combats.start(campaign.gm(), sessionId, mapId, new CombatEntriesCommand(List.of(
                 new NewEntry(List.of(hero), null, 20, null, null), new NewEntry(null, "Trap", 12, null, null),
                 new NewEntry(null, "Fire", 5, null, null))));
-        UUID fight = kept.going(sessionId, mapId).orElseThrow();
+        UUID fight = kept.going(sessionId, mapId).fight().orElseThrow();
         log.add(sessionId, mapId, Collections.nCopies(FightLog.KEPT_AT_ONCE / 2,
                 new CombatLogLine(Instant.now(), 1, "Hero holds", false)), true);
         int before = lines(sessionId, mapId, fight);
@@ -67,7 +67,7 @@ class KeptFightLinesTests {
     }
 
     private int lines(UUID sessionId, UUID mapId, UUID fight) {
-        assertThat(kept.going(sessionId, mapId)).contains(fight); // has what waits sent first
+        assertThat(kept.going(sessionId, mapId).fight()).contains(fight); // has what waits sent first
         return kept.lines(List.of(fight), true, 100_000).size();
     }
 }

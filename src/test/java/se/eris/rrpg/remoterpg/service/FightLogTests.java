@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.repository.FightLogRepository;
@@ -12,6 +13,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -33,6 +35,11 @@ class FightLogTests {
     private final Instant start = Instant.parse("2026-12-24T18:00:00Z");
 
     private long now = 1_000_000;
+
+    @BeforeEach
+    void noFightGoesOnInTheDatabase() {
+        when(kept.going(any(), any())).thenReturn(new FightLogRepository.GoingOn(Optional.empty(), true));
+    }
 
     private CombatLogLine line(int minute) {
         return new CombatLogLine(start.plusSeconds(60L * minute), 1, "Line " + minute, false);
@@ -88,6 +95,99 @@ class FightLogTests {
         log.start(sessionId, mapId, start.plusSeconds(2));
 
         verify(kept).endAny(sessionId, mapId, start.plusSeconds(2));
+    }
+
+    /** Its start may wait to be written: a fight started anew beside it would leave two going on. */
+    @Test
+    void whenItIsNotSureWhichFightGoesOn_anyIsEndedBeforeOneIsStartedAnew() {
+        UUID anew = UUID.randomUUID();
+        when(kept.going(sessionId, mapId)).thenReturn(new FightLogRepository.GoingOn(Optional.empty(), false));
+        when(kept.endAny(any(), any(), any())).thenReturn(true);
+        when(kept.start(any(), any(), any())).thenReturn(anew);
+        assertThat(log.lines(sessionId, mapId, true)).isEmpty();
+
+        log.add(sessionId, mapId, List.of(line(1)), false);
+
+        verify(kept).endAny(sessionId, mapId, line(1).at());
+        verify(kept).add(sessionId, anew, List.of(line(1)));
+    }
+
+    @Test
+    void theFightGoingOnIsReadOnce_withItsLines() {
+        UUID fight = UUID.randomUUID();
+        when(kept.going(sessionId, mapId)).thenReturn(new FightLogRepository.GoingOn(Optional.of(fight), true));
+        when(kept.latest(eq(fight), anyInt())).thenReturn(List.of(line(1)));
+
+        assertThat(log.lines(sessionId, mapId, true)).containsExactly(line(1));
+        log.add(sessionId, mapId, List.of(line(2)), false);
+
+        assertThat(log.lines(sessionId, mapId, true)).containsExactly(line(1), line(2));
+        verify(kept, times(1)).going(any(), any());
+        verify(kept, never()).endAny(any(), any(), any());
+    }
+
+    /** What somebody put there, and wrote to, while the database was asked is not put away for what was read. */
+    @Test
+    void aFightThatStartsWhileTheMapsIsRead_isTheOneThatGoesOn() {
+        UUID old = UUID.randomUUID();
+        UUID started = UUID.randomUUID();
+        when(kept.start(any(), any(), any())).thenReturn(started);
+        when(kept.latest(eq(old), anyInt())).thenReturn(List.of(line(1)));
+        when(kept.going(sessionId, mapId)).thenAnswer(_ -> {
+            log.start(sessionId, mapId, start);
+            log.add(sessionId, mapId, List.of(line(2)), false);
+            return new FightLogRepository.GoingOn(Optional.of(old), true);
+        });
+
+        assertThat(log.lines(sessionId, mapId, true)).containsExactly(line(2));
+        log.add(sessionId, mapId, List.of(line(3)), false);
+
+        assertThat(log.lines(sessionId, mapId, true)).containsExactly(line(2), line(3));
+        verify(kept).add(sessionId, started, List.of(line(3)));
+        verify(kept, times(1)).going(any(), any());
+    }
+
+    /** The fight ended, and its log was let go of as there was no room, before what was read is put there. */
+    @Test
+    void aFightThatEndsAndIsLetGoOfWhileTheMapsIsRead_isNotPutBack() {
+        FightLog small = limited(1_300); // three logs, not four
+        UUID ended = UUID.randomUUID();
+        when(kept.latest(eq(ended), anyInt())).thenReturn(List.of(line(1)));
+        when(kept.going(sessionId, mapId)).thenAnswer(_ -> {
+            small.end(sessionId, mapId, start);
+            for (int i = 0; i < 3; i++) {
+                small.add(sessionId, UUID.randomUUID(), List.of(line(2)), false);
+            }
+            return new FightLogRepository.GoingOn(Optional.of(ended), true);
+        }).thenReturn(new FightLogRepository.GoingOn(Optional.empty(), true));
+
+        assertThat(small.lines(sessionId, mapId, true)).isEmpty();
+
+        assertThat(small.lines(sessionId, mapId, true)).isEmpty();
+        verify(kept, times(2)).going(sessionId, mapId); // again, as the first may be from before; then it is kept
+    }
+
+    @Test
+    void ofTwoWhoReadTheMapsFightAtOnce_bothGetTheSameLog_andItCountsOnce() {
+        FightLog small = limited(1_300); // a log of two lines and one of one, not three
+        UUID fight = UUID.randomUUID();
+        when(kept.latest(eq(fight), anyInt())).thenAnswer(_ -> List.of(line(1)));
+        FightLogRepository.GoingOn found = new FightLogRepository.GoingOn(Optional.of(fight), true);
+        when(kept.going(sessionId, mapId)).thenAnswer(_ -> {
+            small.add(sessionId, mapId, List.of(line(2)), false); // the other, who is done first
+            return found;
+        }).thenReturn(found);
+
+        assertThat(small.lines(sessionId, mapId, true)).containsExactly(line(1), line(2));
+        verify(kept, times(2)).going(sessionId, mapId);
+
+        small.add(sessionId, UUID.randomUUID(), List.of(line(3)), false);
+        small.lines(sessionId, mapId, true);
+        verify(kept, times(2)).going(sessionId, mapId); // still there: counted once
+        small.add(sessionId, UUID.randomUUID(), List.of(line(4)), false);
+        small.add(sessionId, UUID.randomUUID(), List.of(line(5)), false);
+        small.lines(sessionId, mapId, true);
+        verify(kept, times(3)).going(sessionId, mapId); // and was let go of, as what is read counts too
     }
 
     private FightLog limited(long maxBytes) {
@@ -182,7 +282,7 @@ class FightLogTests {
         small.lines(sessionId, mapId, true); // used last now
         small.add(sessionId, third, lines(2), false);
         UUID fight = UUID.randomUUID();
-        when(kept.going(sessionId, second)).thenReturn(Optional.of(fight));
+        when(kept.going(sessionId, second)).thenReturn(new FightLogRepository.GoingOn(Optional.of(fight), true));
         when(kept.latest(fight, FightLog.MAX_LINES)).thenReturn(List.of(line(2)));
         clearInvocations(kept);
 

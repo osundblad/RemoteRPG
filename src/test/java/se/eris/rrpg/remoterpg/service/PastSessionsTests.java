@@ -206,11 +206,11 @@ class PastSessionsTests {
 
             fights.add(sessionId, map, List.of(line(at, 3, "Round 3", false)), false);
 
-            assertThat(fightLog.going(sessionId, map)).isPresent();
+            assertThat(fightLog.going(sessionId, map).fight()).isPresent();
             assertThat(new FightLog(fightLog).lines(sessionId, map, false)).extracting(CombatLogLine::text)
                     .containsExactly("Round 3");
             fights.end(sessionId, map, now);
-            assertThat(fightLog.going(sessionId, map)).isEmpty();
+            assertThat(fightLog.going(sessionId, map).fight()).isEmpty();
             assertThat(new FightLog(fightLog).lines(sessionId, map, true)).isEmpty();
         }
 
@@ -300,7 +300,7 @@ class PastSessionsTests {
             fights.start(sessionId, mapId, start);
             fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", false)), false);
             // more than a campaign keeps at once now: from before that was limited, or of several days
-            UUID fight = fightLog.going(sessionId, mapId).orElseThrow();
+            UUID fight = fightLog.going(sessionId, mapId).fight().orElseThrow();
             for (int i = 0; i < 10; i++) {
                 fightLog.add(sessionId, fight, Collections.nCopies(PastSessions.MAX_FIGHT_LINES / 10,
                         line(start, 1, "Ghost", true)));

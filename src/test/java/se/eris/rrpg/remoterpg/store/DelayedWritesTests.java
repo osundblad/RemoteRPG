@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.stubbing.Answer;
@@ -35,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
@@ -42,6 +45,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.IntStream;
 
@@ -53,6 +57,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -74,7 +79,7 @@ class DelayedWritesTests {
     private final AtomicLong now = new AtomicLong(1_000_000);
     private final RowWriter writer = mock(RowWriter.class);
     private final CampaignLoader loader = mock(CampaignLoader.class);
-    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class), now::get);
+    private final CampaignStore store = new CampaignStore(loader, mock(JdbcTemplate.class), now::get, Runnable::run);
     private final CampaignOrder order = new CampaignOrder();
     private final FakeTransactions transactions = new FakeTransactions();
     private final UUID campaign = UUID.randomUUID();
@@ -127,7 +132,8 @@ class DelayedWritesTests {
     @Test
     void whatFailsWaitsAgainInFrontOfNewerChanges_andIsTriedAgainLater() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(5));
-        doThrow(new IllegalStateException("database down")).doNothing().when(writer).write(any(), any(), anyBoolean());
+        doThrow(new IllegalStateException("database down")).doReturn(List.of()).when(writer)
+                .write(any(), any(), anyBoolean());
         Change first = moved(1, true);
         delayed.changed(campaign, List.of(first));
         now.addAndGet(5_000);
@@ -180,7 +186,7 @@ class DelayedWritesTests {
         delayed.writeNow(campaign);
         assertThat(delayed.unwritten()).isEqualTo(1); // and keeps waiting, as before
         assertThat(delayed.failing(DelayedWrites.ISOLATE_AFTER + 2)).isEqualTo(1);
-        doNothing().when(writer).writeOrLeave(any(), any());
+        doReturn(List.of()).when(writer).writeOrLeave(any(), any());
         assertThat(delayed.writeNow(campaign)).isTrue();
         assertThat(delayed.hasUnwritten(campaign)).isFalse();
         assertThat(delayed.failing(1)).isZero();
@@ -225,7 +231,7 @@ class DelayedWritesTests {
                 await(() -> commit.get().getState() == Thread.State.TIMED_WAITING);
                 throw new IllegalStateException("refused");
             }
-            return null;
+            return List.of();
         }).when(writer).writeOrLeave(any(), any());
 
         assertThat(delayed.writeNow(campaign)).isFalse();
@@ -268,7 +274,7 @@ class DelayedWritesTests {
         assertThat(health.health().getStatus()).isEqualTo(Status.DOWN);
         assertThat(health.health().getDetails()).containsEntry("unwritten", 1).containsEntry("failingCampaigns", 1);
 
-        doNothing().when(writer).write(any(), any(), anyBoolean());
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
         delayed.writeNow(campaign);
         assertThat(health.health().getStatus()).isEqualTo(Status.UP);
     }
@@ -369,7 +375,7 @@ class DelayedWritesTests {
                     .contains("\"statement\":\"insert into dice_roll (id, roll) values (?, ?)\"")
                     .contains("\"values\":[\"a-roll\",null]");
         }
-        doNothing().when(writer).write(any(), any(), anyBoolean());
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
     }
 
     @Test
@@ -449,7 +455,7 @@ class DelayedWritesTests {
         commit(delayed, npc(bad));
         assertThat(tried(3)).as("changed by the commit").hasSize(3);
 
-        doNothing().when(writer).writeOrLeave(any(), any());
+        doReturn(List.of()).when(writer).writeOrLeave(any(), any());
         commit(delayed, npc(bad));
         assertThat(delayed.unwritten()).isZero();
         assertThat(delayed.failing(1)).isZero();
@@ -462,7 +468,7 @@ class DelayedWritesTests {
         Token bad = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Bad", 0, 0, "#000", null, null);
         refuse(bad.getId(), new IllegalStateException("refused"));
         commit(delayed, npc(bad));
-        doNothing().when(writer).writeOrLeave(any(), any());
+        doReturn(List.of()).when(writer).writeOrLeave(any(), any());
 
         for (int i = 0; i < 10 && delayed.hasUnwritten(campaign); i++) {
             now.addAndGet(900);
@@ -577,7 +583,7 @@ class DelayedWritesTests {
             if (busy.equals(invocation.getArgument(0))) {
                 throw new CannotAcquireLockException("locked");
             }
-            return null;
+            return List.of();
         }).when(writer).write(any(), any(), anyBoolean());
         DelayedWrites delayed = delayed(Duration.ofHours(1));
         delayed.changed(busy, List.of(moved(0, false)));
@@ -629,7 +635,7 @@ class DelayedWritesTests {
         try (var files = Files.list(unwrittenDir)) {
             assertThat(Files.readString(files.findFirst().orElseThrow()).split("\"campaign\"")).hasSize(21);
         }
-        doNothing().when(writer).write(any(), any(), anyBoolean());
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
     }
 
     @Test
@@ -658,7 +664,7 @@ class DelayedWritesTests {
             if (away.equals(invocation.getArgument(0))) {
                 throw new DataAccessResourceFailureException("no connection");
             }
-            return null;
+            return List.of();
         }).when(writer).write(any(), any(), anyBoolean());
         DelayedWrites delayed = delayed(Duration.ofHours(1));
         delayed.changed(away, List.of(moved(0, false)));
@@ -681,7 +687,7 @@ class DelayedWritesTests {
         doAnswer(_ -> {
             writing.countDown();
             answered.await();
-            return null;
+            return List.of();
         }).when(writer).write(any(), any(), anyBoolean());
         delayed.changed(campaign, List.of(moved(1, false)));
         delayed.later(campaign, line(1));
@@ -745,12 +751,12 @@ class DelayedWritesTests {
 
     /** The database refuses whatever is written with the thing, by itself and in a transaction that goes on. */
     private void refuse(UUID id, RuntimeException why) {
-        Answer<Void> refusal = invocation -> {
+        Answer<List<Change>> refusal = invocation -> {
             Collection<Change> changes = invocation.getArgument(1);
             if (changes.stream().anyMatch(c -> c.id().equals(id))) {
                 throw why;
             }
-            return null;
+            return List.of();
         };
         doAnswer(refusal).when(writer).write(any(), any(), anyBoolean());
         doAnswer(refusal).when(writer).writeOrLeave(any(), any());
@@ -761,6 +767,61 @@ class DelayedWritesTests {
         delayed.startCommit(campaign);
         delayed.writeInCommit(campaign, List.of(), List.of(later));
         delayed.committed(campaign);
+    }
+
+    /** Another campaign's rows have the ids of these: the writer leaves them out, however they are written. */
+    private void taken(Set<UUID> ids) {
+        Answer<List<Change>> leaves = invocation -> invocation.<Collection<Change>>getArgument(1).stream()
+                .filter(change -> ids.contains(change.id())).toList();
+        doAnswer(leaves).when(writer).write(any(), any(), anyBoolean());
+        doAnswer(leaves).when(writer).writeOrLeave(any(), any());
+    }
+
+    /** Looked for by halves, each would take some steps and a line of the log, and keep the writer from the others. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void manyWhoseIdsAnotherCampaignHasWaitAtOnce_andTheOthersAreWritten(int oneIn, CapturedOutput output) {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        List<Change> many = IntStream.range(0, 1_000).mapToObj(i -> npc(new Token(campaign, UUID.randomUUID(),
+                TokenType.NPC, "Orc " + i, 0, 0, "#000", null, null))).toList();
+        Set<UUID> ids = IntStream.range(0, 1_000).filter(i -> i % oneIn == 0).mapToObj(i -> many.get(i).id())
+                .collect(Collectors.toSet());
+        taken(ids);
+        delayed.changed(campaign, many);
+
+        assertThat(delayed.writeNow(campaign)).isFalse();
+        assertThat(delayed.unwritten()).as("the others are written the first time").isEqualTo(ids.size());
+        assertThat(delayed.writeNow(campaign)).isFalse();
+        commit(delayed, moved(1, false));
+
+        assertThat(delayed.unwritten()).isEqualTo(ids.size());
+        assertThat(written(1).getFirst()).hasSize(1_000);
+        assertThat(tried(2)).as("the second save, and the commit, which tries its own only").extracting(List::size)
+                .containsExactly(ids.size(), 1);
+        assertThat(transactions.rollbacks).isZero();
+        assertThat(output.getAll().lines().filter(line -> line.contains(" ERROR ") || line.startsWith("\tat ")))
+                .singleElement().asString().contains(ids.size() + " changes of campaign " + campaign);
+
+        taken(Set.of());
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+    }
+
+    @Test
+    void aCommitLeavesOutWhatAnotherCampaignHasTheIdOf() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        taken(Set.of(token.getId()));
+
+        commit(delayed, moved(1, false));
+
+        assertThat(delayed.unwritten()).isEqualTo(1);
+        assertThat(delayed.failing(1)).isEqualTo(1);
+        delayed.tick();
+        written(0); // tried again a little later only
+        now.addAndGet(5_000);
+        taken(Set.of());
+        delayed.tick();
+        assertThat(delayed.unwritten()).isZero();
     }
 
     /** Runs {@code meanwhile} while another thread commits to the campaign, which then ends with {@code end}. */
@@ -811,7 +872,7 @@ class DelayedWritesTests {
         assertThat(delayed.unwritten()).isEqualTo(2);
         assertThat(delayed.failing(DelayedWrites.ISOLATE_AFTER)).as("the health says so").isEqualTo(1);
 
-        doNothing().when(writer).write(any(), any(), anyBoolean());
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
         assertThat(delayed.writeNow(campaign)).isTrue();
         assertThat(delayed.unwritten()).isZero();
         assertThat(delayed.failing(1)).isZero();
@@ -1264,7 +1325,8 @@ class DelayedWritesTests {
         List<UUID> order = new ArrayList<>();
         doAnswer(invocation -> {
             now.addAndGet(invocation.getArgument(0).equals(slow) ? 100 : 1);
-            return order.add(invocation.getArgument(0));
+            order.add(invocation.getArgument(0));
+            return List.of();
         }).when(writer).write(any(), any(), anyBoolean());
         delayed.changed(slow, List.of(moved(1, false)));
         now.addAndGet(5_000);
@@ -1280,6 +1342,113 @@ class DelayedWritesTests {
         delayed.tick();
 
         assertThat(order).hasSize(22).endsWith(large, slow);
+    }
+
+    /** Else those that take less could keep it from the writer for as long as they go on. */
+    @Test
+    void aCampaignThatWaitedForTwiceTheDelayGoesFirst_andThenNotAgainBeforeTheOthers() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.tick(); // forgets idle ones not again so soon
+        UUID large = UUID.randomUUID();
+        List<UUID> others = Stream.generate(UUID::randomUUID).limit(20).toList();
+        List<UUID> order = new ArrayList<>();
+        doAnswer(invocation -> {
+            now.addAndGet(600); // so that each tick writes one
+            order.add(invocation.getArgument(0));
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+        List<Change> many = IntStream.range(0, 100_000).mapToObj(_ -> npc(new Token(campaign, UUID.randomUUID(),
+                TokenType.NPC, "Orc", 0, 0, "#000", null, null))).toList();
+        delayed.changed(large, many);
+        others.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+        now.addAndGet(5_000);
+
+        for (int i = 0; i < 60 && !order.contains(large); i++) {
+            others.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+            delayed.tick();
+        }
+        assertThat(order.getLast()).isEqualTo(large);
+        assertThat(order).as("after those that waited as long, each followed by one that has not")
+                .hasSizeBetween(2, 42);
+
+        delayed.changed(large, many);
+        now.addAndGet(5_000);
+        delayed.tick();
+        assertThat(order.getLast()).as("one that waited for longer").isNotEqualTo(large);
+    }
+
+    /** Many that take long are late all the time; those that take little are not to wait for all of them. */
+    @Test
+    void afterALateCampaignTheOthersGetAsMuchTime() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.tick(); // forgets idle ones not again so soon
+        List<UUID> dear = Stream.generate(UUID::randomUUID).limit(10).toList();
+        List<UUID> quick = Stream.generate(UUID::randomUUID).limit(20).toList();
+        List<UUID> order = new ArrayList<>();
+        doAnswer(invocation -> {
+            now.addAndGet(dear.contains(invocation.<UUID>getArgument(0)) ? 600 : 10);
+            order.add(invocation.getArgument(0));
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+        dear.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+        now.addAndGet(5_000);
+        quick.forEach(id -> delayed.changed(id, List.of(moved(1, false))));
+        now.addAndGet(5_000);
+
+        for (int i = 0; i < 20; i++) {
+            delayed.tick();
+        }
+
+        assertThat(order).hasSize(30);
+        assertThat(order.getFirst()).isIn(dear);
+        assertThat(order.subList(1, 21)).containsExactlyInAnyOrderElementsOf(quick);
+        assertThat(order.subList(21, 30)).as("the rest, as nobody else is due").isSubsetOf(dear);
+    }
+
+    /** What is left of its logs has waited since then too, and would have it go first each time. */
+    @Test
+    void aCampaignWithMoreLogsThanATurnTakesIsNotLateAgainAfterItsTurn() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        delayed.tick(); // forgets idle ones not again so soon
+        UUID talkative = UUID.randomUUID();
+        List<String> order = new ArrayList<>();
+        doAnswer(_ -> {
+            now.addAndGet(600);
+            return order.add("logs");
+        }).when(writer).send(any());
+        doAnswer(_ -> {
+            order.add("changes");
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+        IntStream.range(0, 500).forEach(n -> delayed.later(talkative, line(n)));
+        now.addAndGet(5_000);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(5_000);
+
+        delayed.tick();
+        delayed.tick();
+
+        assertThat(order).startsWith("logs", "logs", "changes");
+    }
+
+    @Test
+    void atTheStopThoseThatTakeTheLeastGoFirst_howeverLongTheyWaited() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        UUID large = UUID.randomUUID();
+        List<UUID> order = new ArrayList<>();
+        doAnswer(invocation -> {
+            order.add(invocation.getArgument(0));
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+        delayed.changed(large, IntStream.range(0, 2_000).mapToObj(_ -> npc(new Token(campaign, UUID.randomUUID(),
+                TokenType.NPC, "Orc", 0, 0, "#000", null, null))).toList());
+        now.addAndGet(1);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(20_000);
+
+        delayed.stop();
+
+        assertThat(order).containsExactly(campaign, large);
     }
 
     /** However many campaigns take long, one that takes little waits for the turn under way only. */
@@ -1298,7 +1467,8 @@ class DelayedWritesTests {
         delayed.changed(quick, List.of(moved(1, false)));
         doAnswer(invocation -> {
             now.addAndGet(600);
-            return order.add(invocation.getArgument(0));
+            order.add(invocation.getArgument(0));
+            return List.of();
         }).when(writer).write(any(), any(), anyBoolean());
         now.addAndGet(29_900); // the quick one is due in a moment
 
@@ -1356,7 +1526,10 @@ class DelayedWritesTests {
             delayed.changed(id, List.of(moved(1, false)));
         }
         List<String> order = new ArrayList<>();
-        doAnswer(_ -> order.add("changes")).when(writer).write(any(), any(), anyBoolean());
+        doAnswer(_ -> {
+            order.add("changes");
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
         doAnswer(_ -> {
             now.addAndGet(1_000);
             return order.add("logs");
@@ -1446,7 +1619,7 @@ class DelayedWritesTests {
             if (invocation.<Collection<Change>>getArgument(1).stream().anyMatch(c -> c.id().equals(bad.getId()))) {
                 throw new IllegalStateException("refused");
             }
-            return null;
+            return List.of();
         }).when(writer).writeOrLeave(any(), any());
 
         delayed.writeNow(campaign);
