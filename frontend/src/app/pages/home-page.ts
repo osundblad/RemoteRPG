@@ -64,6 +64,7 @@ import { NewSignIns } from './home/new-sign-ins';
 import { SignInForWays, SignInOption } from './home/sign-in-for-ways';
 import { YourGames } from './home/your-games';
 import { NoticeService } from '../ui/notices';
+import { FeedbackLink } from '../ui/feedback-link';
 import { TeaLink } from '../ui/tea-link';
 import { SiteNotices } from '../core/site-notices';
 import { SiteNoticeCard } from '../site-notices/site-notice-card';
@@ -116,6 +117,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     AccountMenu,
     YourGames,
     HomeFooter,
+    FeedbackLink,
     TeaLink,
     CreateFromFile,
     CalendarAddressDialog,
@@ -130,6 +132,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           <p class="tagline">Your shared tabletop for paper RPGs, over the internet.</p>
         </div>
         <nav class="corner" aria-label="Help, account and support">
+          <app-feedback-link />
           <app-tea-link />
           <a class="help-link" routerLink="/help"><app-icon name="help" [size]="20" />Help</a>
           @if (!signedInName()) {

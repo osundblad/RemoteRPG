@@ -174,7 +174,9 @@ describe('SignInWaysDialog', () => {
       `Remove Google (olle@example.com) from Olle's account? After this, only Telegram (named "Olle") opens it.`,
     );
     expect(question()).toContain("You can't put it back for them.");
-    expect(question()).toContain('They will no longer get Telegram messages');
+    expect(question()).toContain(
+      'They will no longer get Telegram messages about new accounts or the database.',
+    );
   });
 
   it('says to an admin that the last one stays', () => {

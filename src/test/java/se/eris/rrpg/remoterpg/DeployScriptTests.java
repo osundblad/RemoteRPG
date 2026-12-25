@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * before the build and again before the restart), goes on with --force or when the server cannot be asked, and
  * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there. recreate-changed.sh, run by
  * deploy.sh and deploy-stage.sh, starts again what still runs an old Caddyfile or backup script, and fails when either does not
- * stay up. deploy-production.sh, run as on
+ * stay up; check-caddyfile.sh, which both run first, stops a deploy whose Caddyfile Caddy does not take. deploy-production.sh, run as on
  * the owner's machine with a stand-in for ssh, tags what the server deployed from what it knows itself.
  * stage-refresh.sh fetches production's newest backup without forwarding the SSH agent, which may hold the owner's
  * signing key.
@@ -39,6 +39,7 @@ class DeployScriptTests {
      * files Caddy and the backup service see: the checkout's, or an old one the test put in old-SERVICE ("FAIL": it
      * cannot be read). Each is up in the state the test put in state-SERVICE ("NONE": it has no container), by itself
      * one that does not change, and cannot be started when there is a no-start-SERVICE.
+     * Caddy takes the Caddyfile unless the test put what it says of it in caddy-says.
      * The running app's Discord setting is what the test put in discord.
      */
     private static final String FAKE_DOCKER = """
@@ -50,9 +51,10 @@ class DeployScriptTests {
             }
             asked="$*"
             printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
-            echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-}" >> "$FAKE_DIR/docker-env.log"
+            echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-} ${TELEGRAM_BOT_TOKEN-}${RRPG_MAIL_HOST-}" \\
+              >> "$FAKE_DIR/docker-env.log"
             case "$*" in
-              *"exec -T app printenv RRPG_DISCORD_ENABLED") cat "$FAKE_DIR/discord" ;;
+              *"exec -T app printenv RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST") cat "$FAKE_DIR/discord" ;;
               *"exec -T app"*)
                 n=$(cat "$FAKE_DIR/asked" 2>/dev/null || echo 0)
                 n=$((n + 1))
@@ -63,6 +65,7 @@ class DeployScriptTests {
                 cat "$answer" ;;
               *"exec -T caddy cat /etc/caddy/Caddyfile"*) sees caddy Caddyfile ;;
               *"exec -T backup cat /backup.sh"*) sees backup backup/backup.sh ;;
+              *" caddy validate "*) [ ! -f "$FAKE_DIR/caddy-says" ] || { cat "$FAKE_DIR/caddy-says" >&2; exit 1; } ;;
               *" ps -q "*)
                 service="${asked##* }"
                 [ "$(cat "$FAKE_DIR/state-$service" 2>/dev/null)" = NONE ] || echo "id-$service" ;;
@@ -114,7 +117,7 @@ class DeployScriptTests {
         work = Files.createDirectories(dir.resolve("work"));
         Files.createDirectories(work.resolve("backup"));
         for (String file : List.of("deploy.sh", "deploy-production.sh", "deploy-stage.sh", "connected.sh",
-                "recreate-changed.sh", "Caddyfile", "backup/backup.sh")) {
+                "check-caddyfile.sh", "recreate-changed.sh", "Caddyfile", "backup/backup.sh")) {
             Files.copy(Path.of(file), work.resolve(file), StandardCopyOption.COPY_ATTRIBUTES);
         }
     }
@@ -399,13 +402,53 @@ class DeployScriptTests {
             assertThat(run.out()).doesNotContain("Deployed ").doesNotContain("Stage (");
         }
 
-        /** Without one it would be production's: it is run by hand only for the stack that is named. */
+        @ParameterizedTest
+        @ValueSource(strings = {"./deploy.sh", "./deploy-stage.sh"})
+        void hasCaddyReadTheCaddyfileBeforeAnythingIsBuiltOrStarted(String script) throws Exception {
+            Run run = run(script, "../test.env");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            List<String> asked = docker().stream().filter(line -> !line.contains("exec -T app")).toList();
+            assertThat(asked).first().asString()
+                    .startsWith("compose --env-file ../test.env run --rm --no-deps -T ")
+                    .endsWith(" caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"./deploy.sh", "./deploy-stage.sh"})
+        void deploysNothingWhenCaddyDoesNotTakeTheCaddyfile(String script) throws Exception {
+            Files.writeString(fake.resolve("caddy-says"), "Caddyfile:33: unrecognized \u001b]0;x\u0007directive\n");
+
+            Run run = run(script, "../test.env");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("Caddyfile:33: unrecognized ]0;xdirective\n", "nothing is deployed")
+                    .doesNotContain("\u001b", "\u0007");
+            assertThat(run.out()).doesNotContain("Deployed ").doesNotContain("Stage (");
+            assertThat(docker()).noneMatch(line -> line.endsWith(" build") || line.contains(" up -d"));
+        }
+
+        /** The certificates and the access log are the running Caddy's: the one that only reads the file has its own. */
         @Test
-        void needsTheEnvFile() throws Exception {
-            Run run = run("./recreate-changed.sh");
+        void readsTheCaddyfileWithoutTheVolumesOfTheRunningCaddy() throws IOException {
+            Map<String, Map<String, Map<String, Object>>> compose =
+                    new Yaml().load(Files.readString(Path.of("docker-compose.yaml")));
+            List<String> volumes = ((List<?>) compose.get("services").get("caddy").get("volumes")).stream()
+                    .map(Object::toString).filter(volume -> !volume.startsWith("./"))
+                    .map(volume -> "-v " + volume.split(":")[1] + " ").toList();
+
+            assertThat(volumes).hasSize(2);
+            assertThat(Files.readString(Path.of("check-caddyfile.sh"))).contains(volumes);
+        }
+
+        /** Without one it would be production's: it is run by hand only for the stack that is named. */
+        @ParameterizedTest
+        @ValueSource(strings = {"./recreate-changed.sh", "./check-caddyfile.sh"})
+        void needsTheEnvFile(String script) throws Exception {
+            Run run = run(script);
 
             assertThat(run.exit()).isNotZero();
-            assertThat(run.err()).contains("Usage: ./recreate-changed.sh ENV_FILE");
+            assertThat(run.err()).contains("Usage: " + script + " ENV_FILE");
             assertThat(docker()).isEmpty();
         }
 
@@ -665,6 +708,24 @@ class DeployScriptTests {
         assertThat(fake.resolve("ssh.log")).doesNotExist();
     }
 
+    /** Stage has production's users too: a bot or a mail server would write to them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"TELEGRAM_BOT_TOKEN=1:a", "RRPG_MAIL_HOST='smtp.example.com'"})
+    void stageIsNeitherDeployedNorFilledWhileItWouldWriteToUsers(String setting) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\n" + setting + "\n");
+
+        for (String script : List.of("./deploy-stage.sh", "./stage-refresh.sh")) {
+            Run run = run(script);
+
+            assertThat(run.exit()).as(script).isEqualTo(1);
+            assertThat(run.err()).as(script).contains("must not set " + setting.split("=")[0])
+                    .doesNotContain("1:a", "smtp");
+        }
+        assertThat(docker()).isEmpty();
+    }
+
     /** Compose takes what the shell has exported before the env file, and more ways to write a line than the check. */
     @ParameterizedTest
     @ValueSource(strings = {"./deploy-stage.sh", "./stage-refresh.sh"})
@@ -676,10 +737,11 @@ class DeployScriptTests {
         git("add", ".");
         git("commit", "-q", "-m", "What runs");
 
-        run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", script);
+        run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", "TELEGRAM_BOT_TOKEN=1:a",
+                "RRPG_MAIL_HOST=smtp.example.com", script);
 
         assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).isNotEmpty()
-                .containsOnly("remoterpg-stage false");
+                .containsOnly("remoterpg-stage false ");
     }
 
     @Nested
@@ -718,8 +780,8 @@ class DeployScriptTests {
 
         /** After a restore a container starts as it was made, before the env file turned Discord off maybe. */
         @ParameterizedTest
-        @ValueSource(strings = {"true", ""})
-        void fillsNoStageWhoseRunningAppCouldPostToDiscord(String setting) throws Exception {
+        @ValueSource(strings = {"true", "", "false\n1:a", "false\n\nsmtp.example.com"})
+        void fillsNoStageWhoseRunningAppCouldWriteToRealPeople(String setting) throws Exception {
             Files.writeString(fake.resolve("discord"), setting + "\n");
 
             Run run = run("./stage-refresh.sh");

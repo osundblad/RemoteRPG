@@ -63,12 +63,14 @@ describe('SupportNav', () => {
     expect(links.map((a) => `${a.textContent} ${a.getAttribute('href')}`)).toEqual([
       'Help #/help',
       'Step-by-step guides #/guide',
+      'Feedback #/feedback',
       'About #/about',
       'Terms & privacy #/terms',
     ]);
     expect(links.map((a) => a.getAttribute('title'))).toEqual([
       'How everything works',
       'One topic a page, with pictures, in a suggested order',
+      'Something wrong, confusing or missing? Tell the maker of RemoteRPG',
       'Who made it, and the open source it is made with',
       'The rules of this server, and what it keeps about you',
     ]);

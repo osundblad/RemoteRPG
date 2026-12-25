@@ -5,12 +5,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import se.eris.rrpg.remoterpg.service.TelegramMessages.Sent;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -127,5 +130,40 @@ class TelegramMessagesTests {
     @Test
     void noTokenAtAllIsNoBot() {
         assertThat(new TelegramMessages(null, apiUrl()).enabled()).isFalse();
+    }
+
+    /** It may have arrived: who is told that something began is then told that it is over. */
+    @Test
+    void oneTelegramDoesNotAnswerInTimeMayHaveArrived() throws Exception {
+        try (ServerSocket silent = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            TelegramMessages messages = new TelegramMessages("123:secret", "http://localhost:" + silent.getLocalPort(),
+                    List.of(), List.of(), Duration.ofMillis(300));
+
+            assertThat(messages.sendOnce("4711", "Hello").get(10, TimeUnit.SECONDS)).isEqualTo(Sent.NO_ANSWER);
+        }
+    }
+
+    /** For what would be wrong later: that the database is away, once it is back. */
+    @ParameterizedTest
+    @CsvSource({"200, TAKEN", "302, NOT_NOW", "400, REFUSED", "403, REFUSED", "429, NOT_NOW", "500, NOT_NOW"})
+    void oneSentOnceIsNotSentAgain_andWhatCameOfItIsTold(int answer, Sent expected) throws Exception {
+        status = answer;
+        TelegramMessages messages = new TelegramMessages("123:secret", apiUrl(), List.of(Duration.ofMillis(1)),
+                List.of(Duration.ofMillis(1)));
+
+        assertThat(messages.sendOnce("4711", "Hello").get(10, TimeUnit.SECONDS)).isEqualTo(expected);
+
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void oneSentOnceWithoutTelegramOrABotIsToldNotThrown() throws Exception {
+        String gone = apiUrl();
+        telegram.stop(0);
+
+        assertThat(new TelegramMessages("123:secret", gone).sendOnce("4711", "Hello").get(30, TimeUnit.SECONDS))
+                .isEqualTo(Sent.NOT_NOW);
+        assertThat(new TelegramMessages(" ", gone).sendOnce("4711", "Hello").get(10, TimeUnit.SECONDS))
+                .isEqualTo(Sent.NO_BOT);
     }
 }

@@ -35,6 +35,7 @@ import { tabParticipant } from '../core/tab-login';
 import { uploadFailure } from '../core/upload-failure';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
+import { FeedbackLink } from '../ui/feedback-link';
 import { PageHeader } from '../ui/page-header';
 import { FITTED, View } from '../ui/pan-zoom';
 
@@ -81,13 +82,15 @@ function draft(): BackgroundDesign {
  */
 @Component({
   selector: 'app-background-generator-page',
-  imports: [PageHeader, BackgroundDesigner, Icon, MaterialSelect, NgTemplateOutlet],
+  imports: [PageHeader, FeedbackLink, BackgroundDesigner, Icon, MaterialSelect, NgTemplateOutlet],
   template: `
     <main class="page">
       <app-page-header
         heading="Background generator"
         subtitle="Seamless map backgrounds of grass, stone, water and more, with roads, rivers, lakes, fields and walls drawn on them. Make one a map's background, or download it."
-      />
+      >
+        <app-feedback-link newTab />
+      </app-page-header>
       @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
       }

@@ -51,6 +51,16 @@ describe('GuidePage', () => {
     expect(end?.querySelector('a.back')?.getAttribute('href')).toBe('#/');
   });
 
+  it('asks at its end what was unclear or missing, but not where there is no such guide', () => {
+    const asks = open('first-game').querySelector('app-support-nav.end .unclear')!;
+    expect(asks.textContent).toContain('Was something unclear or missing?');
+    expect(asks.querySelector('a')?.getAttribute('href')).toBe('#/feedback');
+    expect(asks.querySelector('a')?.getAttribute('aria-label')).toBe(
+      'Tell me what was unclear or missing',
+    );
+    expect(open('no-such-guide').querySelector('.unclear')).toBeNull();
+  });
+
   it('says what comes next: the milestone, and the guides that build on it, in their groups', () => {
     const after = open('first-game').querySelector('.after')!;
     expect(after.querySelector('.milestone')?.textContent).toBe('★ You can play now.');
