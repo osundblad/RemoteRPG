@@ -72,6 +72,7 @@ async function render(
         userDeletion,
         deleteUser,
         siteNotices: () => of([]),
+        adminMessages: () => of({ bot: true, connected: true, outages: true }),
         backupStatus: () =>
           of({
             destination: 'GOOGLE_DRIVE',
@@ -434,6 +435,14 @@ describe('AdminUsersPage', () => {
     expect(field.value).toBe('Restart at 18:00');
   });
 
+  it('offers an admin their own Telegram messages, and nobody else', async () => {
+    expect((await render('ADMIN')).root.querySelector('app-admin-messages')).not.toBeNull();
+    TestBed.resetTestingModule();
+    expect(
+      (await render('USER', new Error('refused'))).root.querySelector('app-admin-messages'),
+    ).toBeNull();
+  });
+
   it('shows the backups to superadmins only', async () => {
     expect((await render('SUPERADMIN')).root.querySelector('app-admin-backups')).not.toBeNull();
     TestBed.resetTestingModule();
@@ -670,6 +679,7 @@ async function renderWays(list: AdminUser[], api: Record<string, unknown>) {
           of({ loginRequired: true, canHost: true, email: 'me@example.com', role: 'ADMIN' }),
         adminUsers: () => of(list),
         siteNotices: () => of([]),
+        adminMessages: () => of({ bot: true, connected: true, outages: true }),
         ...api,
       }),
       provideRouter([]),

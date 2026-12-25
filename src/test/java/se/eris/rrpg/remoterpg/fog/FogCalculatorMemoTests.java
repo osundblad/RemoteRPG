@@ -306,28 +306,34 @@ class FogCalculatorMemoTests {
 
     @Test
     void whatIsKeptOfAMapFullOfDarknessHoldsNoMoreThanAMapMay_theLastAskedForStaying() {
-        // Each darkness adds a ray every half degree: a field of vision among twenty holds tens of thousands of numbers.
-        List<MapObjectDto> objects = darknesses(20);
+        // The view ends in darkness all the way round: a field of vision holds thousands of numbers.
+        List<MapObjectDto> objects = darknesses(200);
         List<WallDto> walls = List.of();
         FogCalculator.Memo memo = new FogCalculator.Memo();
 
-        for (int spot = 0; spot < 8; spot++) {
-            List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(455 + 70 * spot, 665, 30, 0));
+        for (int spot = 0; spot < 50; spot++) {
+            List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(455 + 10 * spot, 665, 30, 0));
             assertThat(see(walls, objects, eyes, null, memo)).as("spot %d", spot)
                     .isEqualTo(see(walls, objects, eyes, null, null));
             assertThat(memo.keptNumbers()).as("after spot %d", spot).isPositive().isLessThanOrEqualTo(MOST_NUMBERS);
         }
 
-        assertThat(memo.kept()).as("kept of the eight").isBetween(1, 7);
+        assertThat(memo.kept()).as("kept of the fifty").isBetween(1, 49);
         // The last asked for is among those kept: asked again, it is not worked out again.
-        see(walls, objects, List.of(new FogCalculator.Eye(455 + 70 * 7, 665, 30, 0)), null, memo);
-        assertThat(memo.workedOut()).isEqualTo(8);
+        see(walls, objects, List.of(new FogCalculator.Eye(455 + 10 * 49, 665, 30, 0)), null, memo);
+        assertThat(memo.workedOut()).isEqualTo(50);
     }
 
     @Test
     void aFieldOfVisionThatHoldsMoreThanAMapMayKeepIsWorkedOutEveryTime() {
-        List<MapObjectDto> objects = darknesses(130);
-        List<WallDto> walls = List.of();
+        // Far more walls than a map may hold, side by side around the eye with gaps between, all of them in view.
+        List<MapObjectDto> objects = List.of();
+        List<WallDto> walls = new ArrayList<>();
+        double apart = 2 * Math.PI / 30_000;
+        for (int i = 0; i < 30_000; i++) {
+            walls.add(wall(665 + 600 * Math.cos(i * apart), 665 + 600 * Math.sin(i * apart),
+                    665 + 600 * Math.cos((i + 0.5) * apart), 665 + 600 * Math.sin((i + 0.5) * apart)));
+        }
         List<FogCalculator.Eye> eyes = List.of(new FogCalculator.Eye(665, 665, 30, 0));
         FogCalculator.Memo memo = new FogCalculator.Memo();
 

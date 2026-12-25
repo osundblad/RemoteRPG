@@ -47,6 +47,7 @@ import { FeedbackLink } from '../ui/feedback-link';
 import { PageHeader } from '../ui/page-header';
 import { TeaLink } from '../ui/tea-link';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
+import { UnsavedWork } from '../ui/unsaved-work';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
 /** Where the page keeps how tokens are made, in this browser only; the pictures are not kept. */
@@ -742,6 +743,10 @@ export class TokenMakerPage implements HasUnsavedChanges {
 
   constructor() {
     this.drafts.track(this.batch.dirty);
+    // Pictures added are kept nowhere but here, so no new version may load by itself over them.
+    const untrack = inject(UnsavedWork).trackOpen(
+      computed(() => this.batch.hasOwn() || this.busy() === 'reading'),
+    );
     void this.pictures.writesWebp().then((can) => this.webp.set(can));
     void this.findRights();
     void this.startWithExample();
@@ -751,6 +756,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
     });
     this.keepDrawn();
     inject(DestroyRef).onDestroy(() => {
+      untrack();
       this.left = true;
       this.pictures.forget();
     });

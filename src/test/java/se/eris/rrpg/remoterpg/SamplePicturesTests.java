@@ -53,8 +53,8 @@ class SamplePicturesTests {
         assertThat(list).extracting(SamplePictureDto::name).isSorted();
         assertThat(list).filteredOn(s -> s.type() == ImageType.BACKGROUND).extracting(SamplePictureDto::key)
                 .containsExactly("river-crossing");
-        assertThat(list).filteredOn(s -> s.type() == ImageType.TOKEN).hasSize(13)
-                .extracting(SamplePictureDto::key).contains("dwarf-fighter", "goblin-chief", "wizard");
+        assertThat(list).filteredOn(s -> s.type() == ImageType.TOKEN).hasSize(25)
+                .extracting(SamplePictureDto::key).contains("dwarf-fighter", "goblin-chief", "horse-black", "wizard");
         SamplePictureDto river = list.stream().filter(s -> s.key().equals("river-crossing")).findFirst().orElseThrow();
         assertThat(river.name()).isEqualTo("River crossing");
         assertThat(river.contentType()).isEqualTo("image/webp");

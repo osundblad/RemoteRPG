@@ -42,11 +42,18 @@ describe('TokenBatch', () => {
       expect(batch.dirty()).toBe(false); // nothing to lose
       batch.add([]);
       expect(batch.onlyExample()).toBe(true);
+      expect(batch.hasOwn()).toBe(false);
 
       batch.add([picture('wizard'), picture('orc')]);
       expect(batch.pictures().map((p) => p.name)).toEqual(['wizard', 'orc']);
       expect(batch.picture()!.name).toBe('wizard');
       expect(batch.onlyExample()).toBe(false);
+      expect(batch.hasOwn()).toBe(true);
+      const undo = batch.pictures().map((p) => batch.removePicture(p.id));
+      expect(batch.pictures()).toEqual([]);
+      expect(batch.hasOwn()).toBe(true); // Undo can still bring them back
+      undo.reverse().forEach((u) => u!());
+      expect(batch.picture()!.name).toBe('wizard');
       expect(names()).toEqual([]);
       keepAt(100);
       expect(batch.dirty()).toBe(true);

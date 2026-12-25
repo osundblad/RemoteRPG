@@ -8,14 +8,27 @@ import { computed, Injectable, Signal, signal } from '@angular/core';
 @Injectable({ providedIn: 'root' })
 export class UnsavedWork {
   private readonly drafts = signal<readonly Signal<boolean>[]>([]);
+  private readonly open = signal<readonly Signal<boolean>[]>([]);
   private readonly saves = new Set<() => Promise<void>>();
   /** Whether a draft somewhere differs from what is saved: only its page's Save or Revert settles it. */
   readonly anyDraft = computed(() => this.drafts().some((dirty) => dirty()));
+
+  /**
+   * Whether something is open that loading the page again would lose, though there is nothing to save yet: pictures
+   * added to the token maker. The app does not load itself again then; who asks for it, or leaves, is not held back.
+   */
+  readonly anyOpen = computed(() => this.open().some((has) => has()));
 
   /** Follows whether drafts are unsaved until the returned function is called. */
   trackDrafts(dirty: Signal<boolean>): () => void {
     this.drafts.update((drafts) => [...drafts, dirty]);
     return () => this.drafts.update((drafts) => drafts.filter((d) => d !== dirty));
+  }
+
+  /** Follows whether something is open that a reload would lose, until the returned function is called. */
+  trackOpen(has: Signal<boolean>): () => void {
+    this.open.update((open) => [...open, has]);
+    return () => this.open.update((open) => open.filter((o) => o !== has));
   }
 
   /** Something that saves by itself later, and how to save it now, until the returned function is called. */

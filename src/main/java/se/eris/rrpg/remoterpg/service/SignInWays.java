@@ -227,7 +227,7 @@ public class SignInWays {
         return name.isEmpty() ? null : name;
     }
 
-    /** Whether the user is an admin whose only Telegram account it is, where the bot tells them of new accounts. */
+    /** Whether the user is an admin whose only Telegram account it is, where the bot writes to them. */
     private boolean endsSignUpMessages(AppUser user, List<UserIdentity> ways, UserIdentity way) {
         return way.getProvider() == SignInProvider.TELEGRAM && access.isAdmin(user)
                 && without(ways, way).stream().noneMatch(other -> other.getProvider() == SignInProvider.TELEGRAM);

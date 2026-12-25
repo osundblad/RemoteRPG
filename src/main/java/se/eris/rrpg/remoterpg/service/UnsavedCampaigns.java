@@ -5,11 +5,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import se.eris.rrpg.remoterpg.config.SchedulingConfig;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.StoreProperties;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -55,8 +57,13 @@ public class UnsavedCampaigns {
         return told.get(sessionId);
     }
 
+    /** Since when the longest of them is not saved, as their game masters were told; null when all campaigns are. */
+    public @Nullable Instant longest() {
+        return told.values().stream().min(Comparator.naturalOrder()).orElse(null);
+    }
+
     /** Looks which campaigns have waited too long, or do no more, and tells their game masters. */
-    @Scheduled(fixedDelay = 2_000)
+    @Scheduled(fixedDelay = 2_000, scheduler = SchedulingConfig.WATCHES)
     public void look() {
         Map<UUID, Instant> unsaved = writes.unsavedFor(tellAfter);
         unsaved.forEach((campaign, since) -> {

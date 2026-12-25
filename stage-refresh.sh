@@ -24,14 +24,24 @@ if [ "$(setting RRPG_DISCORD_ENABLED)" != false ]; then
   echo "$ENV_FILE must set RRPG_DISCORD_ENABLED=false, or stage posts to the campaigns' real Discord channels" >&2
   exit 1
 fi
+# And a copy of its users, admins among them, whom a bot or a mail server would write to.
+# In any of the ways Compose reads a line, for the commands typed by hand too.
+for NAME in TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST; do
+  if grep -Eq "^[[:space:]]*(export[[:space:]]+)?${NAME}[[:space:]]*[=:][[:space:]]*[\"']?[^[:space:]\"']" \
+      "$ENV_FILE"; then
+    echo "$ENV_FILE must not set $NAME, or stage writes to production's users" >&2; exit 1
+  fi
+done
 # What Compose finds in the environment wins over the env file: it works on what was checked (see deploy-stage.sh)
-export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false
+export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_TOKEN= RRPG_MAIL_HOST=
 compose() {
   docker compose --env-file "$ENV_FILE" "$@"
 }
 # restore.sh starts the app's container again as it was made, with the settings the env file had then
-if [ "$(compose exec -T app printenv RRPG_DISCORD_ENABLED </dev/null)" != false ]; then
-  echo "Stage's app does not run, or could post to Discord: run ./deploy-stage.sh first" >&2; exit 1
+# (a line for each: "false" alone when the other two are empty)
+RUNS_WITH="$(compose exec -T app printenv RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST </dev/null || true)"
+if [ "$RUNS_WITH" != false ]; then
+  echo "Stage's app does not run, or could write to real people: run ./deploy-stage.sh first" >&2; exit 1
 fi
 
 TMP=""

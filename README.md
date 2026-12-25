@@ -266,8 +266,8 @@ each marked `server: `, and the SSH session forwards nothing and signs in with a
 `deployed-*` tags in). The tag records that the server reported the deployment as done (its exit status), not what it runs.
 
 A deployment restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
-only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the
-build, just before the restart; while anybody is, it stops and says how many, in how many campaigns. Deploy when the
+only in memory (Undo, dice logs). So `deploy.sh` asks the running server who is connected before the build, and again after
+it, just before the restart; while anybody is, it stops and says how many, in how many campaigns. Deploy when the
 game is over, or run `./deploy-production.sh HOST DIR --force` to deploy anyway. `./connected.sh` asks the same on its
 own. The server answers on a management port that listens only inside its container (`docker-compose.yaml`), never
 through Caddy; a server that cannot be asked (not running) does not stop a deployment.
@@ -278,9 +278,11 @@ file has changed (`recreate-changed.sh`). A backup under way then is cut short a
 again until the next night; the Users page shows it as interrupted, and **Back up now** there makes one at once.
 They then watch both for ten seconds: when one does not stay up, on a broken file say, the deployment fails and nothing
 is tagged, though the new version of the app runs by then. A `Caddyfile` that Caddy cannot read stops the deployment
-before that, with nothing built or started again: Caddy reads it first in a container of its own
-(`check-caddyfile.sh`). One it can read but not start with (an address the server does not have, say) is found only by
-those ten seconds.
+before that, with nothing built or started again, and before `deploy.sh` asks who is connected: Caddy reads it first in a
+container of its own (`check-caddyfile.sh`). Correct the file and deploy again soon: it stays in the checkout, and the
+site is down once Caddy starts again (after a crash or a reboot, say) and reads it. Correct it on `main`, not on the
+server, where a changed file stops the next deployment (stage deploys its checkout as it is). One it can read but not
+start with (an address the server does not have, say) is found only by those ten seconds.
 
 Going back to an older version: one from before the HTTP sessions were kept as JSON (V130) cannot read those this one
 keeps, and every request of a browser signed in or logged in to a campaign would fail until its session runs out
@@ -301,6 +303,9 @@ the two columns until the newer version runs, for the older one needs them until
 A version from before the volume `app-data` neither reminds of the files of what could not be written nor deletes them
 after 60 days: before you go back past it, copy out those you need and delete them all, with
 `docker compose --env-file .env.prod exec app sh -c 'rm -f /var/lib/rrpg/rrpg-unwritten-*'`.
+
+The pictures stored before are cleaned once, by V133. An older version, from before uploads were cleaned, stores the ones
+uploaded while it runs with all that their files say, and they stay so when you go on to the newer version.
 
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
@@ -407,6 +412,11 @@ account (**Delete account...**, which deletes the campaigns they own too).
   added it while signed in) when someone new signs up and waits for approval, with a link to the Users page. At most
   one such message comes per `RRPG_SIGNUP_INTERVAL` (10 minutes): those who sign up meanwhile are listed together
   once it has passed. It also tells a user with Telegram when a way to sign in is added to their account or removed.
+  It also tells those admins when the app has not been able to use its database for a minute, or a campaign has not been
+  saved for two, and once when it works again; each turns that off for themselves on the Users page, where **Send a test
+  message** shows whether messages arrive. The app sends these itself. None comes when the server, its network or the
+  app is down, or when the app can't start because the database is away. If the app restarts during an outage, no
+  message says that it is over. To be told of those too, have a service outside the server check its address.
 
 #### Emails about the ways to sign in
 
@@ -543,6 +553,10 @@ STAGE_PROD_BACKUP_DIR=/srv/backups/google-drive
 A subdomain of the real domain, rather than a made-up name, is what Google accepts as a sign-in redirect (only names
 under a public top-level domain, and localhost). Telegram's sign-in works on its bot's domain only, so not on stage.
 
+Leave `TELEGRAM_BOT_TOKEN` and `RRPG_MAIL_HOST` out of `.env.stage`: stage has a copy of production's users, and would
+write to real people. `deploy-stage.sh` and `stage-refresh.sh` stop when either is set. Without them it sends no
+Telegram messages and no emails.
+
 Once, on the development computer:
 
 1. Point the name at this computer: `echo '127.0.0.1 stage.example.com' | sudo tee -a /etc/hosts`.
@@ -574,8 +588,8 @@ Then:
 there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with `./restore.sh
 <file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the databases restores
 keep, it leaves only the newest. Both stop unless the env file has `RRPG_DISCORD_ENABLED=false`, and `stage-refresh.sh`
-unless the running app has it too: deploy stage first. Other commands take the env file as production's do, e.g. `docker
-compose --env-file .env.stage logs app`.
+unless the running app has it too, and neither a bot nor a mail server: deploy stage first. Other commands take the env
+file as production's do, e.g. `docker compose --env-file .env.stage logs app`.
 
 Stage uses ports 80 and 443 and Postgres's 5432 on this computer, so it cannot run beside production or the
 `.env.dev` trial on the same computer. With production's data, its Users page says backups go to Google Drive, which
