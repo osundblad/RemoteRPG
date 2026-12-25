@@ -2225,7 +2225,8 @@ a token uploaded twice before files were kept once) into the oldest of them, and
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
 every picture of a ZIP file (up to 100 MB), the folders in the file becoming picture folders, and says how many were
 already there. A picture may be up to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it is
-added.
+added. A phone's photo (JPEG) loses its extra brightness (HDR) and any film with it, but keeps what the camera noted,
+such as when and where it was taken.
 
 ### Discord (GM)
 

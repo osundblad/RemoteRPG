@@ -387,20 +387,21 @@ public class LibraryService {
             return existing.get().getId();
         }
         LibraryImage source = image(libraryImageId, false);
-        ImageService.requireSize(source.getData(), "The picture"); // it may be from before a limit
+        byte[] data = JpegParts.firstPicture(source.getData());
+        ImageService.requireSize(data, "The picture"); // it may be from before a limit
         if (!actor.isGm()) {
-            if (source.getData().length > ImageService.MAX_PLAYER_UPLOAD_BYTES) {
+            if (data.length > ImageService.MAX_PLAYER_UPLOAD_BYTES) {
                 throw Errors.badRequest("Players may use pictures of up to " + ImageService.MAX_PLAYER_UPLOAD_MB
                         + " MB");
 
             }
-            imageService.requirePlayerRoom(sessionId, source.getData(),
+            imageService.requirePlayerRoom(sessionId, data,
                     "The campaign's images are full; ask the game master to add the picture");
         }
         StoredImage copy = new StoredImage(sessionId, source.getName(), type, source.getContentType());
         copy.setFolder(COPY_FOLDER);
         copy.setLibraryImageId(source.getId());
-        return imageService.save(copy, source.getData()).getId();
+        return imageService.save(copy, data).getId();
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------------
