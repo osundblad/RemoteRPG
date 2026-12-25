@@ -3089,7 +3089,7 @@ campaign or not; it draws in the browser, and nothing reaches the server until y
 - The page starts with an example, a wizard, to try the tools on. The first pictures you add take its place, and that of
   any tokens you made of it.
 - **Add pictures**, or drop them anywhere on the page: any kind of picture your browser can show (PNG, JPEG, GIF and
-  WebP always), several at once, or a ZIP file of them (up to 500 MB unpacked); at most 200 at a time, each at most
+  WebP always), several at once, or ZIP files of them (up to 500 MB unpacked); at most 200 at a time, each at most
   16,384 pixels wide and high, and 100 million in all. Files that are no such pictures are left out, and a line says
   which (the first ten).
 - **Placing a token:** the circle stays where it is, and you move the picture behind it. Drag moves it; the mouse wheel

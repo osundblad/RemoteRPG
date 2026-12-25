@@ -4,7 +4,7 @@ import { PictureFile } from './token-batch';
 
 /** The most pictures worked on at a time. */
 export const MAX_PICTURES = 200;
-/** The most bytes the pictures of one ZIP file may unpack to: 500 MB. */
+/** The most bytes the pictures of the ZIP files added together may unpack to: 500 MB. */
 const MAX_UNPACKED_BYTES = 500 * 1024 * 1024;
 /** The most files of one ZIP file that are looked at, pictures or not; as many as the server takes. */
 const MAX_ZIP_FILES = 2000;
@@ -61,7 +61,7 @@ function pictureName(path: string): string {
 const typeOf = (name: string) => (/\.svg$/i.test(name) ? 'image/svg+xml' : '');
 
 interface ReadOptions {
-  /** The most bytes the files of one ZIP file may unpack to. */
+  /** The most bytes the files of the ZIP files may unpack to, all together. */
   readonly maxUnpacked?: number;
   /** Asked before each file: whether nobody waits for the pictures any more. */
   readonly stopped?: () => boolean;
@@ -83,6 +83,7 @@ export async function readPictures(
     problems: [],
     onlyZip: files.length === 1 && isZip(files[0]) ? baseName(files[0].name) : null,
   };
+  const unpacked = { left: maxUnpacked };
   let leftOut = 0;
   const take = async (path: string, blob: () => Promise<Blob>) => {
     if (stopped()) {
@@ -104,14 +105,19 @@ export async function readPictures(
     }
   };
   for (const file of files) {
+    if (stopped()) {
+      break;
+    }
     if (!isZip(file)) {
       await take(file.name, async () => file);
       continue;
     }
     try {
-      const unpacked = { left: maxUnpacked };
       let looked = 0;
       for (const entry of zipEntries(new Uint8Array(await file.arrayBuffer()))) {
+        if (stopped()) {
+          break;
+        }
         if (entry.name.endsWith('/') || isHidden(entry.name)) {
           continue;
         }
@@ -129,7 +135,7 @@ export async function readPictures(
     } catch (e) {
       read.problems.push(
         e instanceof ZipTooLarge
-          ? `${baseName(file.name)} holds more than 500 MB: the rest of it was left out.`
+          ? `At most 500 MB is unpacked at a time: the rest of ${baseName(file.name)} was left out.`
           : `${baseName(file.name)} could not be read as a ZIP file.`,
       );
     }

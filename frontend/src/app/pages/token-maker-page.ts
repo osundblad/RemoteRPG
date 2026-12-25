@@ -1061,14 +1061,20 @@ export class TokenMakerPage implements HasUnsavedChanges {
         return;
       }
       const result = await firstValueFrom(this.adminApi.importImages(me.sessionId, made.file));
-      this.batch.markSavedAs(made.tokens);
       const added = result.images.length;
       const existing = result.existing
         ? `; ${result.existing} ${result.existing === 1 ? 'was' : 'were'} already there`
         : '';
-      this.notices.success(
-        `Added ${added} token ${added === 1 ? 'picture' : 'pictures'} to ${me.sessionName}${existing}.`,
-      );
+      const told = `Added ${added} token ${added === 1 ? 'picture' : 'pictures'} to ${me.sessionName}${existing}`;
+      if (result.skipped) {
+        // Which ones is not told, so none counts as saved: added again, those there already stay as they are.
+        this.notices.warning(
+          `${told}; ${result.skipped} could not be added. Download the tokens to keep them.`,
+        );
+        return;
+      }
+      this.batch.markSavedAs(made.tokens);
+      this.notices.success(`${told}.`);
     });
   }
 
@@ -1121,10 +1127,11 @@ export class TokenMakerPage implements HasUnsavedChanges {
       const name = uniqueName(each.name, names);
       names.push(name);
       const file = await this.fileOf({ ...each, name }, look);
+      const data = new Uint8Array(await file.arrayBuffer());
       if (this.left) {
         return null;
       }
-      files.push({ path: file.name, data: new Uint8Array(await file.arrayBuffer()) });
+      files.push({ path: file.name, data });
     }
     const bytes = zip(files);
     return {

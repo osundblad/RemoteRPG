@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, withHashLocation } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { recordingContext } from '../../testing/recording-context';
 import { unzip } from '../../testing/zip';
@@ -624,5 +624,60 @@ describe('TokenMakerPage', () => {
       expect(page.el.querySelector('app-add-to-library-dialog')).toBeNull();
       expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(false);
     });
+  });
+
+  describe('while a made token is read', () => {
+    let waiting: (() => void)[];
+    let reading: MockInstance;
+
+    beforeEach(() => {
+      waiting = [];
+      const real = Blob.prototype.arrayBuffer;
+      reading = vi.spyOn(Blob.prototype, 'arrayBuffer').mockImplementation(function (this: Blob) {
+        return new Promise((resolve) => waiting.push(() => void real.call(this).then(resolve)));
+      });
+    });
+    afterEach(() => reading.mockRestore());
+
+    it('sends nothing to the campaign when the page is left', async () => {
+      const page = await render({ role: 'GM' });
+      await page.add(file('orc.png'));
+      await page.click('Done');
+      await page.click('Add to campaign');
+      expect(waiting).toHaveLength(1);
+      page.fixture.destroy();
+      waiting[0]();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(page.adminApi.importImages).not.toHaveBeenCalled();
+    });
+
+    it('draws no more tokens when the page is left', async () => {
+      const page = await render();
+      await page.add(file('orc.png'), file('elf.png'));
+      await page.click('Done, next image');
+      await page.click('Done');
+      await page.click('Download all (2)');
+      expect(waiting).toHaveLength(1);
+      page.pictures.token.mockClear();
+      page.fixture.destroy();
+      waiting[0]();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(page.pictures.token).not.toHaveBeenCalled();
+    });
+  });
+
+  it('tells how many tokens the campaign did not take, and counts none as saved', async () => {
+    const page = await render({ role: 'GM' });
+    page.adminApi.importImages.mockReturnValue(
+      of({ images: [{}], skipped: 1, existing: 0 }) as never,
+    );
+    await page.add(file('orc.png'), file('elf.png'));
+    await page.click('Done, next image');
+    await page.click('Done');
+    await page.click('Add to campaign');
+    expect(page.notices()).toContain(
+      'Added 1 token picture to Lost Mine; 1 could not be added. Download the tokens to keep them.',
+    );
+    expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
   });
 });
