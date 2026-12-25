@@ -194,10 +194,17 @@ class OwnCampaignHttpTests {
     /** What the player's board is closed with once {@code change} was answered with 200. */
     private String closeReasonOfTheBoard(Callable<HttpResponse<String>> change) throws Exception {
         CompletableFuture<String> closed = new CompletableFuture<>();
+        CompletableFuture<String> connected = new CompletableFuture<>();
         try (HttpClient http = HttpClient.newHttpClient()) {
             WebSocket board = http.newWebSocketBuilder().header("Cookie", player.cookieHeader())
                     .buildAsync(URI.create("ws://localhost:" + port + "/ws?participant="
                             + joined.get("participantId").asString()), new WebSocket.Listener() {
+                        @Override
+                        public CompletionStage<?> onText(WebSocket socket, CharSequence frame, boolean last) {
+                            connected.complete(frame.toString());
+                            return WebSocket.Listener.super.onText(socket, frame, last);
+                        }
+
                         @Override
                         public CompletionStage<?> onClose(WebSocket socket, int code, String reason) {
                             closed.complete(code + " " + reason);
@@ -205,6 +212,11 @@ class OwnCampaignHttpTests {
                         }
                     }).get(10, TimeUnit.SECONDS);
             try {
+                // The handshake is answered before the server has let the connection in: a change made in between
+                // would have it refused as somebody's who is not in the campaign, whatever the change was
+                board.sendText("CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0", true);
+                assertThat(connected.get(10, TimeUnit.SECONDS)).startsWith("CONNECTED");
+
                 assertThat(change.call().statusCode()).isEqualTo(200);
 
                 return closed.get(10, TimeUnit.SECONDS);

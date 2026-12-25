@@ -214,7 +214,9 @@ class SheetRollsTests {
         @Test
         void anUnknownDifficultyOrAModifierOutOfRangeIsRefused() {
             refused(() -> roll("Heroic", null), HttpStatus.BAD_REQUEST, "There is no difficulty Heroic");
-            refused(() -> roll(null, 100), HttpStatus.BAD_REQUEST, "A roll's modifier is at most 99 either way");
+            for (int mod : new int[]{100, -100, Integer.MAX_VALUE, Integer.MIN_VALUE}) {
+                refused(() -> roll(null, mod), HttpStatus.BAD_REQUEST, "A roll's modifier is at most 99 either way");
+            }
             assertThat(roll(null, -99, 1).label()).isEqualTo("Dodge 30, −99");
         }
     }

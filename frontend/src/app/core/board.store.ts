@@ -579,10 +579,19 @@ export class BoardStore {
     this.loginUsedAt = Date.now();
     this.stopPinging = steadyInterval(() => {
       this.heartbeat();
-      if (Date.now() - this.loginUsedAt >= BoardStore.LOGIN_INTERVAL_MS) {
+      if (this.loginUnusedFor(BoardStore.LOGIN_INTERVAL_MS)) {
         void this.useLogin();
       }
     }, BoardStore.PING_INTERVAL_MS);
+  }
+
+  /**
+   * Whether the login was last used so long ago, or cannot be told: the computer's clock was set back since. (A clock
+   * that only goes forward would stand still in some browsers while the computer sleeps.)
+   */
+  private loginUnusedFor(ms: number): boolean {
+    const since = Date.now() - this.loginUsedAt;
+    return since < 0 || since >= ms;
   }
 
   /**
@@ -624,7 +633,7 @@ export class BoardStore {
   private readonly visibilityChanged = (): void => {
     if (this.stopPinging) {
       this.heartbeat();
-      if (!document.hidden && Date.now() - this.loginUsedAt >= BoardStore.LOGIN_FRESH_MS) {
+      if (!document.hidden && this.loginUnusedFor(BoardStore.LOGIN_FRESH_MS)) {
         void this.useLogin();
       }
     }

@@ -488,4 +488,12 @@ public final class BoardValidation {
 
         return Math.round(value * 100.0) / 100.0;
     }
+
+    /**
+     * Whether a whole number is at most {@code most} from zero either way. {@code Math.abs} does not tell: the lowest
+     * int has no positive counterpart, and stays negative.
+     */
+    static boolean within(int value, int most) {
+        return value >= -most && value <= most;
+    }
 }

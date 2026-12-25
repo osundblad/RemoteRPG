@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import lombok.Builder;
 import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -17,6 +18,7 @@ import java.util.UUID;
  * stop the tokens the players drag across them. {@code exploreAlongWay} is whether what a PC sees on its way is explored
  * too, while the fog is worked out by itself.
  */
+@Builder(toBuilder = true)
 public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                      boolean revealed, int originX, int originY, int worldWidth, int worldHeight,
                      boolean showGrid, String gridColor,
@@ -41,5 +43,13 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                 m.getHatchingColor(), m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(),
                 m.getGridShape(), m.isWallsStopTokens(), m.isWallsRouteTokens(),
                 m.isExploreAlongWay());
+    }
+
+    /**
+     * The map as the players get it: without the areas for new NPCs and objects, which only the GM's tools use. A
+     * player's own PC goes in the PCs' area, so they know that one.
+     */
+    public @NonNull MapDto forPlayers() {
+        return toBuilder().npcArea(null).objectArea(null).build();
     }
 }

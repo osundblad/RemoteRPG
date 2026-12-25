@@ -22,7 +22,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -221,6 +224,19 @@ class SiteNoticesTests {
         assertThat(notices.takeDown(other.id())).isTrue();
         assertThat(notices.takeDown(other.id())).isFalse();
         assertThat(notices.up()).isEmpty();
+    }
+
+    @Test
+    void aNoticeUpWhenItIsTakenDownWasUp_howeverLongTheDatabaseTakes() {
+        Notice notice = notices.putUp(Level.INFO, "Tonight", START.plus(Duration.ofSeconds(1)));
+        JdbcTemplate slow = spy(jdbc);
+        doAnswer(delete -> {
+            clock.pass(Duration.ofSeconds(2));
+            return delete.callRealMethod();
+        }).when(slow).update(startsWith("delete"), eq(notice.id()));
+
+        assertThat(new SiteNotices(slow, transactions, clock).takeDown(notice.id())).isTrue();
+        assertThat(restarted().up()).isEmpty();
     }
 
     @Nested

@@ -7,13 +7,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Which of the app's files production's Caddy lets browsers keep for good: those Angular names with a hash of what
- * they hold, and no others. The Caddyfile is read by the Caddy image docker-compose.yaml pins, as production reads it
+ * they hold, and no others; and what it takes out of requests and answers. The Caddyfile is read by the Caddy image docker-compose.yaml pins, as production reads it
  * (see {@link LogRetentionTests}).
  */
 class HashedFilesTests {
@@ -46,7 +47,24 @@ class HashedFilesTests {
         // In place of what the app says, once the app has answered
         assertThat(response.path("deferred").asBoolean()).isTrue();
         assertThat(response.path("delete")).extracting(JsonNode::asString)
-                .containsExactlyInAnyOrder("Pragma", "Expires");
+                .contains("Pragma", "Expires");
+    }
+
+    /** Caches may share these files, so none of a visitor's cookies goes with one. */
+    @Test
+    void aHashedFileComesWithoutCookies() {
+        assertThat(route.path("handle").get(0).path("response").path("delete")).extracting(JsonNode::asString)
+                .contains("Set-Cookie");
+    }
+
+    /** What a caller says of the address it called, which only Caddy may say, is not passed on to the app. */
+    @Test
+    void theAppGetsNoForwardedHeadersOfTheCallers() throws IOException {
+        List<JsonNode> dropped = LogRetentionTests.adaptedCaddyfile().findValues("headers").stream()
+                .map(headers -> headers.path("request").path("delete")).filter(JsonNode::isArray).toList();
+
+        assertThat(dropped).singleElement().satisfies(names -> assertThat(names).extracting(JsonNode::asString)
+                .containsExactlyInAnyOrder("Forwarded", "X-Forwarded-Port"));
     }
 
     /** The names of a build: the app, its styles, its lazy parts and the background designer's worker. */

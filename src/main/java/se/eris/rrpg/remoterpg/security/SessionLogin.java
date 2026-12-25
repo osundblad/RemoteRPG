@@ -215,8 +215,8 @@ public class SessionLogin {
      * id: Spring Session keeps a session's id with its data, which every request of the session writes back as it
      * ends.
      * <p>
-     * The one it is moved to is made by this request, so nobody has seen its id: none of the sessions the request's
-     * cookies name is taken in its place, however many cookies there are, and those stay as they are. Should the
+     * The one it is moved to is made by this request, so nobody has seen its id: none of the other sessions the
+     * request's cookies name is taken in its place, however many cookies there are, and those are not ended. Should the
      * session handed out not be new all the same, it ends too, and the login or sign-in is refused.
      */
     private static void moveToNewSession(HttpServletRequest request) {

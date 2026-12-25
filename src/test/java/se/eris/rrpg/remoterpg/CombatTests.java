@@ -392,6 +392,8 @@ class CombatTests {
                     "An entry's name must be 1-100 characters");
             refused(() -> start(new NewEntry(List.of(hero), null, 10_000, null, null)), HttpStatus.BAD_REQUEST,
                     "A value is from -9999 to 9999");
+            refused(() -> start(new NewEntry(List.of(hero), null, Integer.MIN_VALUE, null, null)),
+                    HttpStatus.BAD_REQUEST, "A value is from -9999 to 9999");
             refused(() -> combats.start(gm, sessionId, mapId, null), HttpStatus.BAD_REQUEST, "Entries are required");
             assertThat(map().combat()).isNull();
 

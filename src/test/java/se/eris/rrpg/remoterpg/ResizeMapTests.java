@@ -138,6 +138,8 @@ class ResizeMapTests {
                 HttpStatus.BAD_REQUEST, "at least one square");
         refused(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 90, 0, 91)),
                 HttpStatus.BAD_REQUEST, "at most 200 squares");
+        refused(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(Integer.MIN_VALUE, 0, 0, 0)),
+                HttpStatus.BAD_REQUEST, "A side can move at most 200 squares");
         refused(() -> maps.resizeMap(gm, sessionId, town, null), HttpStatus.BAD_REQUEST, "Missing board size");
         maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(100, 90, 70, 90));
         assertThat(map(gm, town).worldWidth()).isEqualTo(14_000);
