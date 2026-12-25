@@ -56,10 +56,21 @@ class WebpPartsTests {
     void aPartHasNoRoomForMore_andOnlyTheFirstOfItsKindIsKept() {
         byte[] picture = webp(extended(0), LOSSY);
 
-        assertThat(WebpParts.pictureOnly(webp(extended(0), part("ANIM", new byte[9]), LOSSY, LOSSY, LOSSLESS, extended(0))))
-                .isEqualTo(picture);
-        assertThat(WebpParts.pictureOnly(webp(part("VP8X", new byte[12]), LOSSY))).as("no picture to any reader")
-                .isEqualTo(webp());
+        assertThat(WebpParts.pictureOnly(webp(extended(0), LOSSY, LOSSY, LOSSLESS, extended(0)))).isEqualTo(picture);
+        for (int more : new int[]{1, 2, 7}) {
+            byte[] longer = part("VP8X", join(new byte[]{2, 0, 0, 0, 3, 0, 0, 2, 0, 0}, new byte[more]));
+            assertThat(WebpParts.pictureOnly(webp(longer, part("ANIM", new byte[6 + more]), part("ANMF", FRAME))))
+                    .isEqualTo(webp(extended(2), part("ANIM", new byte[6]), part("ANMF", FRAME)));
+        }
+        assertThat(WebpParts.pictureOnly(webp(part("VP8X", new byte[9]), LOSSY))).as("no size").isEqualTo(webp());
+    }
+
+    @Test
+    void aFrameWithoutAPictureIsLeftOut() {
+        byte[] empty = part("ANMF", join(new byte[16], part("VP8?", new byte[4])));
+
+        assertThat(WebpParts.pictureOnly(webp(extended(2), empty, part("ANMF", FRAME), part("ANMF", new byte[3]))))
+                .isEqualTo(webp(extended(2), part("ANMF", FRAME)));
     }
 
     @Test

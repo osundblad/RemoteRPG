@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -24,6 +25,8 @@ final class WebpParts {
     private static final int HAS_EDITING = 0x04;
     /** What a frame has before its parts: its place, its size and how long it is shown. */
     private static final int FRAME_HEADER_LENGTH = 16;
+    /** Of the first part of an extended one: what else there is, and its size. */
+    private static final int EXTENSION_LENGTH = 10;
     private static final Set<String> STILL = Set.of("VP8 ", "VP8L");
 
     private WebpParts() {
@@ -54,7 +57,7 @@ final class WebpParts {
             long filled = end + partLength % 2;
             boolean whole = end <= fileEnd;
             if (at == HEADER_LENGTH) {
-                extended = name.equals("VP8X") && partLength == 10 && whole;
+                extended = name.equals("VP8X") && partLength >= EXTENSION_LENGTH && whole;
                 if (!extended && !STILL.contains(name)) {
                     break;
                 }
@@ -67,8 +70,11 @@ final class WebpParts {
             } else if (name.equals("ANMF")) {
                 int from = at + PART_HEADER_LENGTH;
                 int until = (int) Math.min(end, fileEnd);
-                int leftOut = until - from - keepFrame(data, from, until, null);
-                if (leftOut > 0) {
+                int frameLength = keepFrame(data, from, until, null);
+                int leftOut = until - from - frameLength;
+                if (frameLength == 0) {
+                    form = new byte[0];
+                } else if (leftOut > 0) {
                     long said = partLength - leftOut;
                     kept.add(partHeader(name, (int) said));
                     keepFrame(data, from, until, kept);
@@ -77,8 +83,11 @@ final class WebpParts {
                     at = (int) Math.min(filled, fileEnd);
                     continue;
                 }
-            } else if (!isNeeded(name, partLength, seen)) {
+            } else if (!isNeeded(name, seen)) {
                 form = new byte[0];
+            } else if (whole && lengthOf(name) < partLength) {
+                int from = at + PART_HEADER_LENGTH;
+                form = part(name, Arrays.copyOfRange(data, from, from + lengthOf(name)));
             }
             if (form == null) {
                 kept.keep(at, (int) Math.min(filled, fileEnd));
@@ -104,14 +113,21 @@ final class WebpParts {
         }
     }
 
-    /** Whether a part tells how the picture looks: of each kind the first, but every frame. */
-    private static boolean isNeeded(String name, long length, Set<String> seen) {
+    /** Whether a part tells how the picture looks: of each kind the first. */
+    private static boolean isNeeded(String name, Set<String> seen) {
         return switch (name) {
-            case "ANMF" -> true;
             case "VP8 ", "VP8L" -> seen.add("the picture");
-            case "VP8X", "ALPH", "ICCP" -> seen.add(name);
-            case "ANIM" -> length == 6 && seen.add(name); // what is behind the frames, and how often they are shown
+            case "VP8X", "ALPH", "ICCP", "ANIM" -> seen.add(name);
             default -> false;
+        };
+    }
+
+    /** How long a part is that always has the same length: readers take that much of a longer one. */
+    private static int lengthOf(String name) {
+        return switch (name) {
+            case "VP8X" -> EXTENSION_LENGTH;
+            case "ANIM" -> 6; // what is behind the frames, and how often they are shown
+            default -> Integer.MAX_VALUE;
         };
     }
 
@@ -122,7 +138,7 @@ final class WebpParts {
 
     /**
      * Keeps of a frame's data, unless {@code kept} is null, its picture and what is see-through of it; returns how
-     * long that is.
+     * long that is, 0 when it has no picture: one such frame, and a browser shows none.
      */
     private static int keepFrame(byte[] data, int from, int end, @Nullable KeptParts kept) {
         ByteBuffer bytes = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
@@ -144,7 +160,7 @@ final class WebpParts {
             }
             at = filled;
         }
-        return length;
+        return seen.contains("the picture") ? length : 0;
     }
 
     private static String name(byte[] data, int at) {

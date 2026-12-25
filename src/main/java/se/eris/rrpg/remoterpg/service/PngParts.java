@@ -15,8 +15,8 @@ final class PngParts {
      * The parts that tell how the picture looks: its size, its data, what is see-through, its colors, and the frames
      * of an animated one.
      */
-    private static final Set<String> NEEDED = Set.of("IHDR", "PLTE", "IDAT", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "cICP", "mDCV",
-            "mDCv", "cLLI", "cLLi", "acTL", "fcTL", "fdAT");
+    private static final Set<String> NEEDED = Set.of("IHDR", "PLTE", "IDAT", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP",
+            "sBIT", "cICP", "mDCV", "mDCv", "cLLI", "cLLi", "acTL", "fcTL", "fdAT");
 
     private PngParts() {
     }
@@ -27,7 +27,8 @@ final class PngParts {
 
     /**
      * The PNG with only what tells how it looks, up to its end: without texts, times and notes, but for how it is
-     * turned. One that ends early or goes on with something else is cut there.
+     * turned. One that ends early or goes on with something else is cut there, as is one with a part that every reader
+     * has to know and that PNG does not have.
      */
     static byte[] pictureOnly(byte[] data) {
         return KeptParts.of(data, kept -> keepPicture(data, kept));
@@ -59,6 +60,8 @@ final class PngParts {
                 return;
             } else if (NEEDED.contains(name)) {
                 kept.keep(at, (int) end);
+            } else if (Character.isUpperCase(name.charAt(0))) {
+                return; // one that a reader has to know, or cannot read what follows
             }
             at = (int) end;
         }

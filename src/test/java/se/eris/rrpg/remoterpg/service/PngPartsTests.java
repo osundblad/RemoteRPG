@@ -36,7 +36,7 @@ class PngPartsTests {
 
     @Test
     void textsTimesAndWhatIsUnknownAreLeftOut_beforeThePictureAndAfterIt() {
-        for (String name : List.of("tEXt", "zTXt", "iTXt", "tIME", "pHYs", "caBX", "gmAP", "vpAg", "teXt", "TEXT", "SEcR")) {
+        for (String name : List.of("tEXt", "zTXt", "iTXt", "tIME", "pHYs", "caBX", "gmAP", "vpAg", "teXt")) {
             byte[] added = part(name, PICTURE);
             assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, added, added, DATA, added, END)))
                     .as(name).isEqualTo(PICTURE);
@@ -50,6 +50,14 @@ class PngPartsTests {
         assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, part("eXIf", CameraNotes.turned(1)), DATA, END)))
                 .isEqualTo(PICTURE);
         assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, part("eXIf"), DATA, END))).isEqualTo(PICTURE);
+    }
+
+    /** As Xcode writes a PNG for an app: its data is another, and without that part it would be taken for a PNG. */
+    @Test
+    void aPictureWithAPartThatEveryReaderHasToKnowIsCutThere() {
+        assertThat(PngParts.pictureOnly(join(SIGNATURE, part("CgBI", 1), HEADER, DATA, END))).isEqualTo(SIGNATURE);
+        assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, part("SEcR", 1), DATA, END)))
+                .isEqualTo(join(SIGNATURE, HEADER));
     }
 
     @Test
