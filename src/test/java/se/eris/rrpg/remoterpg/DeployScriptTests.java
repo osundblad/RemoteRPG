@@ -26,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * answers the app's management endpoint as each test says: a deploy waits while somebody has a board open (asked
  * before the build and again before the restart), goes on with --force or when the server cannot be asked, and
  * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there. recreate-changed.sh, run by
- * deploy.sh and deploy-stage.sh, starts again what still runs an old Caddyfile or backup script. deploy-production.sh, run as on
+ * deploy.sh and deploy-stage.sh, starts again what still runs an old Caddyfile or backup script, and fails when either does not
+ * stay up. deploy-production.sh, run as on
  * the owner's machine with a stand-in for ssh, tags what the server deployed from what it knows itself.
  * stage-refresh.sh fetches production's newest backup without forwarding the SSH agent, which may hold the owner's
  * signing key.
@@ -36,7 +37,8 @@ class DeployScriptTests {
     /**
      * The stand-in for docker: records its arguments, answers the app's endpoint in turn, and the
      * files Caddy and the backup service see: the checkout's, or an old one the test put in old-SERVICE ("FAIL": it
-     * cannot be read).
+     * cannot be read). Each is up in the state the test put in state-SERVICE ("NONE": it has no container), by itself
+     * one that does not change, and cannot be started when there is a no-start-SERVICE.
      */
     private static final String FAKE_DOCKER = """
             #!/bin/sh
@@ -45,7 +47,8 @@ class DeployScriptTests {
               if [ "$(cat "$FAKE_DIR/old-$1")" = FAIL ]; then echo "said by $1" >&2; exit 1; fi
               cat "$FAKE_DIR/old-$1"
             }
-            printf '%s\\n' "$*" >> "$FAKE_DIR/docker.log"
+            asked="$*"
+            printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
             case "$*" in
               *"exec -T app"*)
                 n=$(cat "$FAKE_DIR/asked" 2>/dev/null || echo 0)
@@ -57,8 +60,22 @@ class DeployScriptTests {
                 cat "$answer" ;;
               *"exec -T caddy cat /etc/caddy/Caddyfile"*) sees caddy Caddyfile ;;
               *"exec -T backup cat /backup.sh"*) sees backup backup/backup.sh ;;
+              *" ps -q "*)
+                service="${asked##* }"
+                [ "$(cat "$FAKE_DIR/state-$service" 2>/dev/null)" = NONE ] || echo "id-$service" ;;
+              inspect*" id-"*) cat "$FAKE_DIR/state-${asked##*id-}" 2>/dev/null || echo "running since noon" ;;
+              *" up -d "*) [ ! -f "$FAKE_DIR/no-start-${asked##* }" ] || exit 1 ;;
             esac
             exit 0
+            """;
+
+    /** The stand-in for sleep: no wait, but what the test put in later-SERVICE is that service's state afterwards. */
+    private static final String FAKE_SLEEP = """
+            #!/bin/sh
+            printf '%s\\n' "$*" >> "$FAKE_DIR/sleep.log"
+            for service in caddy backup; do
+              if [ -f "$FAKE_DIR/later-$service" ]; then cp "$FAKE_DIR/later-$service" "$FAKE_DIR/state-$service"; fi
+            done
             """;
 
     /**
@@ -87,6 +104,8 @@ class DeployScriptTests {
         assertThat(bin.resolve("docker").toFile().setExecutable(true)).isTrue();
         Files.writeString(bin.resolve("ssh"), FAKE_SSH);
         assertThat(bin.resolve("ssh").toFile().setExecutable(true)).isTrue();
+        Files.writeString(bin.resolve("sleep"), FAKE_SLEEP);
+        assertThat(bin.resolve("sleep").toFile().setExecutable(true)).isTrue();
         // An empty git configuration, so that the tests run the same whatever the computer's own says
         Files.writeString(dir.resolve("gitconfig"), "");
         work = Files.createDirectories(dir.resolve("work"));
@@ -325,6 +344,55 @@ class DeployScriptTests {
             assertThat(run("./deploy.sh", "../test.env").exit()).isZero();
 
             assertThat(startedAgain()).containsExactly("caddy", "backup");
+        }
+
+        /**
+         * Docker calls a container started that ends at once and is started again and again: it is up only when the
+         * same start still runs after a while. A deploy that leaves Caddy or the backup service like that has failed.
+         */
+        @ParameterizedTest(name = "{0}, {1}: {2}, then {3}")
+        @CsvSource({
+                "./deploy.sh, caddy, restarting since noon, restarting since noon",
+                "./deploy.sh, caddy, running since noon, restarting since one",
+                "./deploy.sh, backup, running since noon, running since one",
+                "./deploy.sh, backup, running since noon, NONE",
+                "./deploy.sh, backup, NONE, NONE",
+                "./deploy-stage.sh, caddy, running since noon, running since one",
+                "./deploy-stage.sh, backup, restarting since noon, running since one"})
+        void failsWhenOneDoesNotStayUp(String script, String service, String before, String after) throws Exception {
+            Files.writeString(fake.resolve("state-" + service), before);
+            Files.writeString(fake.resolve("later-" + service), after);
+
+            Run run = run(script, "../test.env");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains(service + " does not stay up: see docker compose --env-file ../test.env logs "
+                    + service).doesNotContain((service.equals("caddy") ? "backup" : "caddy") + " does not stay up");
+            assertThat(run.out()).doesNotContain("Deployed ").doesNotContain("Stage (");
+            assertThat(Files.readAllLines(fake.resolve("sleep.log"))).containsExactly("10");
+        }
+
+        @Test
+        void namesBothWhenNeitherStaysUp() throws Exception {
+            Files.writeString(fake.resolve("state-caddy"), "restarting since noon");
+            Files.writeString(fake.resolve("state-backup"), "restarting since noon");
+
+            Run run = run("./deploy.sh", "../test.env");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("caddy does not stay up", "backup does not stay up");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"./deploy.sh, caddy", "./deploy.sh, backup", "./deploy-stage.sh, caddy"})
+        void failsWhenOneCannotBeStartedAgain(String script, String service) throws Exception {
+            Files.writeString(fake.resolve("old-" + service), "an old one");
+            Files.writeString(fake.resolve("no-start-" + service), "");
+
+            Run run = run(script, "../test.env");
+
+            assertThat(run.exit()).isNotZero();
+            assertThat(run.out()).doesNotContain("Deployed ").doesNotContain("Stage (");
         }
 
         /** Without one it would be production's: it is run by hand only for the stack that is named. */
