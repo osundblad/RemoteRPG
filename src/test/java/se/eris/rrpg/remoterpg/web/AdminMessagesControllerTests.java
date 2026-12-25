@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,8 +36,9 @@ class AdminMessagesControllerTests {
     private final Principal principal = mock(Principal.class);
     private final HttpServletRequest request = mock(HttpServletRequest.class);
     private final UUID me = UUID.randomUUID();
+    private long millis = 5;
     private final AdminMessagesController controller = new AdminMessagesController(mock(Authorization.class), access,
-            users, mock(UserSettingsService.class), telegram);
+            users, mock(UserSettingsService.class), telegram, () -> millis);
 
     @BeforeEach
     void signedIn() {
@@ -50,6 +52,29 @@ class AdminMessagesControllerTests {
                 .thenReturn(CompletableFuture.completedFuture(Sent.REFUSED));
 
         assertThat(controller.test(principal, request).sent()).isEqualTo(Sent.REFUSED);
+    }
+
+    /** The bot's other messages, to every admin and user, must not wait for one admin's many tests. */
+    @Test
+    void anAdminSendsOneTestMessageInTenSeconds() {
+        UUID other = UUID.randomUUID();
+        when(users.onTelegram(me)).thenReturn(new OnTelegram("4711", true));
+        when(users.onTelegram(other)).thenReturn(new OnTelegram("4712", true));
+        when(telegram.sendOnce(anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(Sent.TAKEN));
+
+        controller.test(principal, request);
+        for (long wait : new long[]{0, 5_000, 4_999}) {
+            millis += wait;
+            assertThatThrownBy(() -> controller.test(principal, request))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        }
+        verify(telegram, times(1)).sendOnce(anyString(), anyString());
+
+        millis++;
+        assertThat(controller.test(principal, request).sent()).isEqualTo(Sent.TAKEN);
+        when(access.currentUserId(request)).thenReturn(Optional.of(other));
+        assertThat(controller.test(principal, request).sent()).isEqualTo(Sent.TAKEN);
     }
 
     @Test

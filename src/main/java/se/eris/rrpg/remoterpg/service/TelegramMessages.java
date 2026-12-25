@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -11,6 +12,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +43,8 @@ public class TelegramMessages {
         REFUSED,
         /** Telegram could not be reached, or cannot take it now: it may later. */
         NOT_NOW,
+        /** Telegram was reached but did not answer in time: the message may have arrived. */
+        NO_ANSWER,
         /** There is no bot to send it. */
         NO_BOT
     }
@@ -55,14 +60,18 @@ public class TelegramMessages {
         this(botToken, apiUrl, Attempts.WAITS, Attempts.SOON);
     }
 
-    /** With the waits between the attempts: {@code waits} for a message that may come late, {@code soon} for others. */
     TelegramMessages(String botToken, String apiUrl, List<Duration> waits, List<Duration> soon) {
+        this(botToken, apiUrl, waits, soon, TIMEOUT);
+    }
+
+    /** With the waits between the attempts: {@code waits} for a message that may come late, {@code soon} for others. */
+    TelegramMessages(String botToken, String apiUrl, List<Duration> waits, List<Duration> soon, Duration timeout) {
         this.waits = waits;
         this.soon = soon;
         this.botToken = botToken == null ? "" : botToken.trim();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
-        requests.setReadTimeout(TIMEOUT);
+                HttpClient.newBuilder().connectTimeout(timeout).build());
+        requests.setReadTimeout(timeout);
         this.client = RestClient.builder().baseUrl(apiUrl).requestFactory(requests).build();
     }
 
@@ -92,7 +101,10 @@ public class TelegramMessages {
             return CompletableFuture.completedFuture(null);
         }
         return CompletableFuture.runAsync(
-                () -> Attempts.make(() -> post(chatId, text) != Sent.NOT_NOW, wanted, between),
+                () -> Attempts.make(() -> {
+                    Sent sent = post(chatId, text);
+                    return sent != Sent.NOT_NOW && sent != Sent.NO_ANSWER;
+                }, wanted, between),
                 TelegramMessages::inBackground);
     }
 
@@ -110,12 +122,16 @@ public class TelegramMessages {
 
     private Sent post(String chatId, String text) {
         try {
-            client.post()
+            HttpStatusCode answer = client.post()
                     .uri("/bot{token}/sendMessage", botToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("chat_id", chatId, "text", text))
                     .retrieve()
-                    .toBodilessEntity();
+                    .toBodilessEntity().getStatusCode();
+            if (!answer.is2xxSuccessful()) { // somebody between here and Telegram sends the request elsewhere
+                log.warn("Telegram was not reached with the message to chat {}: {}", chatId, answer);
+                return Sent.NOT_NOW;
+            }
             return Sent.TAKEN;
         } catch (RestClientResponseException e) {
             log.warn("Telegram did not take the message to chat {}: {}", chatId, e.getStatusCode());
@@ -124,7 +140,8 @@ public class TelegramMessages {
         } catch (RuntimeException e) {
             // Not the exception itself: its message may hold the address, with the bot's token in it.
             log.warn("Could not send a Telegram message to chat {}: {}", chatId, e.getClass().getSimpleName());
-            return Sent.NOT_NOW;
+            return e.getCause() instanceof HttpTimeoutException
+                    && !(e.getCause() instanceof HttpConnectTimeoutException) ? Sent.NO_ANSWER : Sent.NOT_NOW;
         }
     }
 }

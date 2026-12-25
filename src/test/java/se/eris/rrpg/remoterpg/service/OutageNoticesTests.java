@@ -52,7 +52,8 @@ class OutageNoticesTests {
         when(telegram.sendOnce(anyString(), anyString())).thenAnswer(call -> {
             String text = call.getArgument(1);
             String chat = call.getArgument(0);
-            sent.add(chat + ": " + (text.equals(OutageNotices.AWAY) ? "away" : text));
+            sent.add(chat + ": " + (text.equals(OutageNotices.AWAY) ? "away"
+                    : text.equals(OutageNotices.UNSAVED) ? "some unsaved" : text));
             return CompletableFuture.completedFuture(answers.getOrDefault(chat, Sent.TAKEN));
         });
         notices = notices("https://rpg.example.com/");
@@ -90,7 +91,7 @@ class OutageNoticesTests {
     }
 
     private static String back(String after) {
-        return "anna: RemoteRPG's database works again, after " + after + ". The games are saved."
+        return "anna: RemoteRPG works and saves its games again, after " + after + "."
                 + "\n\nTurn these messages on or off: https://rpg.example.com/#/admin/users";
     }
 
@@ -121,14 +122,14 @@ class OutageNoticesTests {
     void aCampaignThatIsNotSavedIsToldAtOnce_andIsNotOverUntilItIsSaved() {
         when(campaigns.longest()).thenReturn(START.minus(minutes(2)));
         pass(LOOK, false);
-        assertThat(sent).containsExactly("anna: away");
+        assertThat(sent).containsExactly("anna: some unsaved");
 
         pass(minutes(8), false);
         assertThat(sent).hasSize(1);
 
         when(campaigns.longest()).thenReturn(null);
         pass(minutes(2), false);
-        assertThat(sent).containsExactly("anna: away", back("10 minutes"));
+        assertThat(sent).containsExactly("anna: some unsaved", back("10 minutes"));
     }
 
     @Test
@@ -155,21 +156,64 @@ class OutageNoticesTests {
     }
 
     @Test
-    void whileTelegramCannotBeReachedItIsTriedEveryMinute() {
+    void whileTelegramCannotBeReachedItIsTriedAgain_lessAndLessOften() {
         answers.put("anna", Sent.NOT_NOW);
-        pass(minutes(4), true);
-        assertThat(sent).containsExactly("anna: away", "anna: away", "anna: away");
+        pass(minutes(5), true);
+        assertThat(sent).as("after 1, 2 and 3 minutes").containsExactly("anna: away", "anna: away", "anna: away");
+
+        pass(minutes(4 * 60), true);
+        assertThat(sent).as("then at most every quarter").hasSizeBetween(17, 22);
 
         answers.clear();
-        pass(minutes(5), true);
-        assertThat(sent).hasSize(4);
+        pass(minutes(16), true);
+        int tried = sent.size();
+        pass(minutes(60), true);
+        assertThat(sent).as("once it has arrived").hasSize(tried);
 
         answers.put("anna", Sent.NOT_NOW);
         pass(minutes(3), false);
+        assertThat(sent.subList(tried, sent.size())).hasSize(2);
         answers.clear();
-        pass(minutes(10), false);
-        assertThat(sent.subList(4, sent.size())).containsExactly(back("9 minutes"), back("9 minutes"),
-                back("9 minutes"));
+        pass(minutes(60), false);
+        assertThat(sent.subList(tried, sent.size())).hasSize(3).allMatch(text -> text.contains("works and saves"));
+    }
+
+    @Test
+    void aDatabaseThatIsHardlyEverThereIsTold() {
+        for (int i = 0; i < 3; i++) {
+            pass(Duration.ofSeconds(55), true);
+            pass(LOOK, false);
+        }
+        assertThat(sent).containsExactly("anna: away");
+    }
+
+    @Test
+    void whoMayHaveBeenToldIsToldTheEnd() {
+        answers.put("anna", Sent.NO_ANSWER);
+        pass(Duration.ofSeconds(90), true);
+        answers.clear();
+        pass(minutes(2), false);
+
+        assertThat(sent).hasSize(2).first().isEqualTo("anna: away");
+        assertThat(sent.getLast()).contains("works and saves its games again");
+    }
+
+    /** Away for two minutes in every five, all night: soon that is one outage, not a pair of messages each time. */
+    @Test
+    void aDatabaseThatComesAndGoesAllNightIsToldAFewTimesOnly() {
+        for (int i = 0; i < 100; i++) {
+            pass(minutes(2), true);
+            pass(minutes(3), false);
+        }
+        assertThat(sent).hasSize(5);
+
+        pass(minutes(40), false);
+        assertThat(sent).as("over in the end").hasSize(6);
+
+        pass(minutes(4 * 60), false);
+        pass(minutes(2), true);
+        pass(minutes(2), false);
+        assertThat(sent).as("later, as the first").hasSize(8);
     }
 
     @Test
@@ -234,7 +278,7 @@ class OutageNoticesTests {
         pass(minutes(2), true);
         pass(minutes(2), false);
 
-        assertThat(sent.getLast()).endsWith("The games are saved.");
+        assertThat(sent.getLast()).endsWith("again, after 2 minutes.");
     }
 
     @Test

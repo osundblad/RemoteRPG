@@ -11,6 +11,7 @@ const TRIED: Record<TestMessageSent, string> = {
   REFUSED:
     'Telegram did not take the message. Open the bot in Telegram, unblock or start it, and try again.',
   NOT_NOW: 'The server could not reach Telegram. Try again in a few minutes.',
+  NO_ANSWER: 'Telegram did not answer in time. Look there whether the message came.',
   NO_BOT: 'The server has no bot to send messages with.',
 };
 

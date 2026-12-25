@@ -1613,10 +1613,10 @@ then, or press **Take down**, which **Undo** takes back. Each notice says when i
 spot.
 
 **Telegram messages to you (admins):** on a server with a Telegram bot, an admin who has Telegram among their ways to
-sign in gets a message there when somebody new waits for approval, and when RemoteRPG can't use its database: one when
-it stops working and one when it works again. Under **Telegram messages to you** on the **Users** page each admin turns
-the messages about the database off or on for themselves, and **Send a test message** shows whether messages arrive.
-None comes if the whole server is down.
+sign in gets a message there when somebody new waits for approval, and when RemoteRPG can't use its database or can't
+save a game: one when that begins and one when all works again. Under **Telegram messages to you** on the **Users** page
+each admin turns the messages about the database off or on for themselves, and **Send a test message** shows whether
+messages arrive. None comes if the whole server is down.
 
 ### Planning sessions
 

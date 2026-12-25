@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,7 +19,11 @@ import se.eris.rrpg.remoterpg.service.UserSettingsService;
 import se.eris.rrpg.remoterpg.service.Users;
 
 import java.security.Principal;
+import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 /**
  * The messages the server's bot sends an admin or superadmin on Telegram, each their own, on the Users page: whether
@@ -27,6 +32,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/admin/messages")
 public class AdminMessagesController {
+
+    /** How long after a test message the same admin may send the next: the bot's other messages wait for no flood. */
+    static final Duration TEST_GAP = Duration.ofSeconds(10);
 
     static final String TEST = "Test from RemoteRPG: messages to you arrive.";
 
@@ -53,9 +61,19 @@ public class AdminMessagesController {
     private final Users users;
     private final UserSettingsService settings;
     private final TelegramMessages telegram;
+    private final LongSupplier millis;
+    /** When each admin last sent one: as many as there are admins. */
+    private final Map<UUID, Long> tested = new ConcurrentHashMap<>();
 
+    @Autowired
     public AdminMessagesController(Authorization authorization, UserAccess access, Users users,
                                    UserSettingsService settings, TelegramMessages telegram) {
+        this(authorization, access, users, settings, telegram, () -> System.nanoTime() / 1_000_000);
+    }
+
+    AdminMessagesController(Authorization authorization, UserAccess access, Users users,
+                            UserSettingsService settings, TelegramMessages telegram, LongSupplier millis) {
+        this.millis = millis;
         this.authorization = authorization;
         this.access = access;
         this.users = users;
@@ -78,11 +96,26 @@ public class AdminMessagesController {
     /** Sends the admin a message now, and says once Telegram has answered. */
     @PostMapping("/test")
     public @NonNull Tried test(Principal principal, HttpServletRequest request) {
-        String chat = users.onTelegram(me(principal, request)).chat();
+        UUID me = me(principal, request);
+        String chat = users.onTelegram(me).chat();
         if (chat == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add Telegram to your ways to sign in first");
         }
+        if (!mayTest(me)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Wait ten seconds before you send another test message");
+        }
         return new Tried(telegram.sendOnce(chat, TEST).join());
+    }
+
+    private boolean mayTest(UUID me) {
+        long now = millis.getAsLong();
+        boolean[] may = {false};
+        tested.compute(me, (_, last) -> {
+            may[0] = last == null || now - last >= TEST_GAP.toMillis();
+            return may[0] ? Long.valueOf(now) : last;
+        });
+        return may[0];
     }
 
     private Messages messages(UUID me) {

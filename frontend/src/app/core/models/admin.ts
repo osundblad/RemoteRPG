@@ -65,8 +65,11 @@ export interface AdminMessages {
   outages: boolean;
 }
 
-/** What became of a test message: NOT_NOW when Telegram could not be reached or cannot take it now. */
-export type TestMessageSent = 'TAKEN' | 'REFUSED' | 'NOT_NOW' | 'NO_BOT';
+/**
+ * What became of a test message: NOT_NOW when Telegram could not be reached or cannot take it now, NO_ANSWER when it
+ * was reached but did not answer in time, so that the message may have arrived.
+ */
+export type TestMessageSent = 'TAKEN' | 'REFUSED' | 'NOT_NOW' | 'NO_ANSWER' | 'NO_BOT';
 
 /** The database backups as superadmins see them (see README, "Backups"). */
 export interface BackupStatus {

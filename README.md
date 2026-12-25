@@ -539,7 +539,8 @@ A subdomain of the real domain, rather than a made-up name, is what Google accep
 under a public top-level domain, and localhost). Telegram's sign-in works on its bot's domain only, so not on stage.
 
 Leave `TELEGRAM_BOT_TOKEN` and `RRPG_MAIL_HOST` out of `.env.stage`: stage has a copy of production's users, and would
-write to real people. Without them it sends no Telegram messages and no emails.
+write to real people. `deploy-stage.sh` and `stage-refresh.sh` stop when either is set. Without them it sends no
+Telegram messages and no emails.
 
 Once, on the development computer:
 
@@ -572,8 +573,8 @@ Then:
 there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with `./restore.sh
 <file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the databases restores
 keep, it leaves only the newest. Both stop unless the env file has `RRPG_DISCORD_ENABLED=false`, and `stage-refresh.sh`
-unless the running app has it too: deploy stage first. Other commands take the env file as production's do, e.g. `docker
-compose --env-file .env.stage logs app`.
+unless the running app has it too, and neither a bot nor a mail server: deploy stage first. Other commands take the env
+file as production's do, e.g. `docker compose --env-file .env.stage logs app`.
 
 Stage uses ports 80 and 443 and Postgres's 5432 on this computer, so it cannot run beside production or the
 `.env.dev` trial on the same computer. With production's data, its Users page says backups go to Google Drive, which

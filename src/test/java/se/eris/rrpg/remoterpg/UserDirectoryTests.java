@@ -110,6 +110,22 @@ class UserDirectoryTests {
         assertThat(users.onTelegram(userId)).isEqualTo(new Users.OnTelegram(chat, false));
     }
 
+    /** The test message shows whether the others arrive only when it goes where they do. */
+    @Test
+    void anAdminWithSeveralTelegramAccountsIsWrittenToAtTheFirst() {
+        String first = String.valueOf(System.nanoTime());
+        users.signedIn(new Account(SignInProvider.TELEGRAM, first, null, false, "Kept"), userId);
+        for (int i = 1; i <= 3; i++) {
+            users.signedIn(new Account(SignInProvider.TELEGRAM, first + i, null, false, "Kept"), userId);
+        }
+        AppUser user = repository.findById(userId).orElseThrow();
+        user.setAdmin(true);
+        repository.save(user);
+
+        assertThat(users.chatsForOutages()).containsEntry(userId, first);
+        assertThat(users.onTelegram(userId).chat()).isEqualTo(first);
+    }
+
     @Test
     void theQuestionsOfEveryRequestSendNoStatement_andTakeNoConnection() {
         sql.clear();

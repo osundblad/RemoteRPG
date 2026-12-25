@@ -77,6 +77,7 @@ describe('AdminMessagesSection', () => {
     ['TAKEN', 'Sent. Look in Telegram.', false],
     ['REFUSED', 'unblock or start it', true],
     ['NOT_NOW', 'could not reach Telegram', true],
+    ['NO_ANSWER', 'did not answer in time', true],
     ['NO_BOT', 'no bot', true],
   ] as const)('says what became of the test message: %s', async (sent, text, problem) => {
     const { root, test } = await render({}, { sendTestMessage: () => of({ sent }) });
