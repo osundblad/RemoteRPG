@@ -67,7 +67,7 @@ class BodyArrivedCheckHttpTests {
     private final ObjectMapper json = new ObjectMapper();
 
     private static long uniqueId() {
-        return TelegramIds.next();
+        return UniqueIds.next();
     }
 
     private void signIn(HttpTestClient on, long telegramId, String name) throws Exception {

@@ -53,7 +53,7 @@ class ConcurrentChangesHttpTests {
     private final ObjectMapper json = new ObjectMapper();
 
     private static long uniqueId() {
-        return TelegramIds.next();
+        return UniqueIds.next();
     }
 
     private String start(HttpTestClient on) throws Exception {

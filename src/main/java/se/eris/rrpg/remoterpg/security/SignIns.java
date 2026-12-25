@@ -48,6 +48,8 @@ public class SignIns {
      * another account; its description is the provider's name.
      */
     public static final String DIFFERENT = "different";
+    /** The error of a sign-in that would add one more way to sign in than a user may add in a day. */
+    public static final String OFTEN = "often";
 
     private final Users users;
     private final SignInLinking linking;
@@ -74,7 +76,8 @@ public class SignIns {
      * @throws OAuth2AuthenticationException ({@code blocked}) when the user is blocked, ({@value #TAKEN}) when it is to
      *                                       be added to the account signed in, and has another one already, or
      *                                       ({@value #DIFFERENT}) when it is not the one to be signed in with once
-     *                                       more: the browser stays signed in as it was, and nothing is changed
+     *                                       more, or ({@value #OFTEN}) when too many were added in a day:
+     *                                       the browser stays signed in as it was, and nothing is changed
      */
     public void record(SignInProvider provider, OAuth2User user, @Nullable HttpServletRequest request) {
         Users.AskedFor asked = request == null ? null : linking.target(request).orElse(null);
@@ -85,6 +88,8 @@ public class SignIns {
         } catch (Users.AnotherAccount taken) {
             throw new OAuth2AuthenticationException(new OAuth2Error(taken.again() ? DIFFERENT : TAKEN,
                     provider.name(), null), taken);
+        } catch (Users.TooManyAdded tooMany) {
+            throw new OAuth2AuthenticationException(new OAuth2Error(OFTEN, provider.name(), null), tooMany);
         }
         if (recorded.role() == Users.ServerRole.BLOCKED) {
             throw new OAuth2AuthenticationException(new OAuth2Error("blocked"), BLOCKED);

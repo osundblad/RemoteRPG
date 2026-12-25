@@ -98,6 +98,8 @@ export const requireSignedIn: CanActivateFn = async () => {
 export const routes: Routes = [
   { path: '', component: HomePage },
   { path: 'join/:code', component: HomePage },
+  // The ways to sign in, opened on the home page: the link in the messages about a change to them
+  { path: 'ways', component: HomePage, data: { ways: true } },
   {
     path: 'board',
     loadComponent: loadBoardPage,

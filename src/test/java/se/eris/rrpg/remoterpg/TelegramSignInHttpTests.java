@@ -158,7 +158,7 @@ class TelegramSignInHttpTests {
     }
 
     private static long uniqueId() {
-        return TelegramIds.next();
+        return UniqueIds.next();
     }
 
     /**
