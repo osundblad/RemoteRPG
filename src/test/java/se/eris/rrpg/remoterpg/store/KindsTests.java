@@ -137,7 +137,7 @@ class KindsTests {
     }
 
     @Test
-    void ofACampaignOnlyTheTimeThatMovesWaits() {
+    void ofACampaignOnlyTheTimeThatMovesAndThePauseWait_andThePauseNotForLong() {
         GameSession session = new GameSession("Campaign", "JOIN1");
         session.setTime(session.getTime().withKept(true).withNow(60L));
         Stored before = Kinds.GAME_SESSION.toStored().apply(session);
@@ -147,11 +147,22 @@ class KindsTests {
         assertThat(Kinds.GAME_SESSION.atOnce(null, before)).as("made").isTrue();
         assertThat(Kinds.GAME_SESSION.atOnce(before, null)).as("deleted").isTrue();
         assertThat(Kinds.GAME_SESSION.atOnce(before, played)).as("the time moved").isFalse();
+        assertThat(Kinds.GAME_SESSION.soon(before, played)).isFalse();
+
+        session.setRules(session.getRules().withPlayersFrozen(true));
+        Stored paused = Kinds.GAME_SESSION.toStored().apply(session);
+        assertThat(Kinds.GAME_SESSION.atOnce(played, paused)).as("paused").isFalse();
+        assertThat(Kinds.GAME_SESSION.soon(played, paused)).isTrue();
+        assertThat(Kinds.GAME_SESSION.soon(paused, played)).as("and going on").isTrue();
+        session.setRules(session.getRules().withPlayersFrozen(false).withPlayersDraw(false));
+        assertThat(Kinds.GAME_SESSION.atOnce(paused, Kinds.GAME_SESSION.toStored().apply(session)))
+                .as("another rule with it").isTrue();
+        assertThat(Kinds.GAME_SESSION.soon(null, paused)).as("made: written at once").isFalse();
     }
 
     /** What decides who may do or see what is not lost by a crash, nor is what the database checks or finds rows by. */
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"name", "joinCode", "owner", "trash", "players may draw", "players frozen",
+    @ValueSource(strings = {"name", "joinCode", "owner", "trash", "players may draw",
             "players see the time", "time kept", "sheet layout"})
     void anythingElseOfACampaignIsWrittenAtOnce(String changed) {
         GameSession session = new GameSession("Campaign", "JOIN1");
@@ -162,7 +173,6 @@ class KindsTests {
             case "owner" -> session.setOwnerUserId(UUID.randomUUID());
             case "trash" -> session.setTrashedAt(Instant.parse("2026-12-24T10:00:00Z"));
             case "players may draw" -> session.setRules(session.getRules().withPlayersDraw(false));
-            case "players frozen" -> session.setRules(session.getRules().withPlayersFrozen(true));
             case "players see the time" -> session.setTime(session.getTime().withPlayersSee(false));
             case "time kept" -> session.setTime(session.getTime().withKept(true));
             default -> session.setSheetLayout(SheetLayoutNode.part("hp", "hp"));
@@ -172,7 +182,7 @@ class KindsTests {
     }
 
     @Test
-    void ofAMapOnlyTheTurnAndTheFightWait() {
+    void ofAMapOnlyTheTurnTheFightAndWhetherThePlayersSeeItWait_andTheLastNotForLong() {
         GameMap map = new GameMap(campaign, "Map", 0, true);
         Stored before = Kinds.GAME_MAP.toStored().apply(map);
         map.setTurn(7);
@@ -182,7 +192,13 @@ class KindsTests {
         assertThat(Kinds.GAME_MAP.atOnce(null, before)).isTrue();
         assertThat(Kinds.GAME_MAP.atOnce(before, null)).isTrue();
         assertThat(Kinds.GAME_MAP.atOnce(before, played)).isFalse();
-        for (Consumer<GameMap> setting : List.<Consumer<GameMap>>of(m -> m.setRevealed(false),
+        assertThat(Kinds.GAME_MAP.soon(before, played)).isFalse();
+        GameMap hidden = Kinds.GAME_MAP.toEntity().apply(played);
+        hidden.setRevealed(false);
+        assertThat(Kinds.GAME_MAP.atOnce(played, Kinds.GAME_MAP.toStored().apply(hidden))).isFalse();
+        assertThat(Kinds.GAME_MAP.soon(played, Kinds.GAME_MAP.toStored().apply(hidden))).isTrue();
+        assertThat(Kinds.GAME_MAP.soon(Kinds.GAME_MAP.toStored().apply(hidden), played)).isTrue();
+        for (Consumer<GameMap> setting : List.<Consumer<GameMap>>of(
                 m -> m.setFogEnabled(true), m -> m.setName("Renamed"), m -> m.setStateTurnsGmOnly(false))) {
             GameMap changed = Kinds.GAME_MAP.toEntity().apply(played);
             setting.accept(changed);
@@ -209,6 +225,8 @@ class KindsTests {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("STRUCTURE");
         assertThatThrownBy(() -> walls(Kind.Policy.STRUCTURE, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("STRUCTURE");
+        assertThat(Kinds.WALL.soon(Kinds.WALL.toStored().apply(new Wall()), Kinds.WALL.toStored().apply(new Wall())))
+                .isFalse();
         assertThat(walls(Kind.Policy.STRUCTURE, row -> row).settled()).isNotNull();
     }
 
@@ -216,6 +234,6 @@ class KindsTests {
         Kind<Wall> walls = Kinds.WALL;
         return new Kind<>("wall", Wall.class, walls.table(), List.of(), policy, walls.campaignColumn(),
                 walls.groupColumn(), walls.idOf(), walls.scopeOf(), walls.groupOf(), walls.toStored(),
-                walls.toEntity(), settled);
+                walls.toEntity(), settled, settled);
     }
 }

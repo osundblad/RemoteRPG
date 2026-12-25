@@ -8,7 +8,8 @@ import java.util.UUID;
 
 /**
  * A map with its content, already filtered for the requester: players do not get hidden NPC tokens, unexplored
- * drawings, walls, secret doors, objects or floors, and {@code glows} only as far as they have explored. {@code combat}
+ * drawings, walls, secret doors, objects or floors, nor the areas for new NPCs and objects, and {@code glows} only as
+ * far as they have explored. {@code combat}
  * is the fight on the map, null when there is none; players get what they may know of it. {@code combatLog} is its
  * log, oldest first, without the GM's lines for players; empty without a fight. {@code hatching} is whether the map is
  * drawn with Dyson hatching, which each viewer draws from what they know of the map, in {@code hatchingColor} (null:

@@ -20,9 +20,12 @@ import java.util.Set;
  */
 public final class DatabaseAway {
 
-    /** What somebody is told whose change needs the database, which gave no connection for it. */
-    public static final String CANNOT_SAVE =
-            "The server can't save right now, so nothing was changed. Try again in a few minutes.";
+    /**
+     * What somebody is told whose change needs the database, which gave no connection for it. Not that nothing was
+     * changed: the database may have gone away between two transactions of the same request.
+     */
+    public static final String CANNOT_SAVE = "The server can't save right now, so this was probably not done. "
+            + "Try again in a few minutes, and check first.";
     /** What somebody is told who asked for something that has to be read from the database. */
     public static final String CANNOT_READ = "The server can't get this right now. Try again in a few minutes.";
 

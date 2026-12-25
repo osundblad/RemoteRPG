@@ -235,14 +235,15 @@ minute too, so after a crash one may run out that much early. What could not be 
 database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, with Compose in the volume `app-data`, which a
 deployment leaves alone. The log says so then and once a day after, and such a file is deleted after 60 days. To look at
 them: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ./unwritten`. A new campaign, map or member, and a
-change to the settings of the campaign or a map (what the players may do, whether they see the map), are written at
-once, with what waited of the campaign. A game in play goes on while the database cannot be reached: its changes wait,
-and are written when it can be again. From the first that needs it in vain, the app asks it every five seconds whether
-it is back, and refuses at once what needs it (joining, a new map, an upload) rather than having everybody wait. After
-two minutes the campaign's game masters are told that the game is not saved. A single change the database refuses is not
-told them: only the log names it, and the app's `playState` health is down. Of the logs only about 4 MB a campaign wait,
-of which rolls leave a quarter to the fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to
-64 MB in all, and always 50 KB): what comes after that is not kept.
+change to the settings of the campaign or a map (what the players may do), are written at once, with what waited of the
+campaign; a map shown to the players or hidden from them, and the players paused, right after, as soon as the database
+can be reached. A game in play goes on while the database cannot be reached: its changes wait, and are written when it
+can be again. From the first that needs it in vain, the app asks it every five seconds whether it is back, and refuses
+at once what needs it (joining, a new map, an upload) rather than having everybody wait. After two minutes the
+campaign's game masters are told that the game is not saved. A single change the database refuses is not told them: only
+the log names it, and the app's `playState` health is down. Of the logs only about 4 MB a campaign wait, of which rolls
+leave a quarter to the fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in all,
+and always 50 KB): what comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -427,7 +428,7 @@ certificate (your browser will warn about it once). Nobody else can reach it thi
 
 ## Backups
 
-The `backup` service in `docker-compose.yaml` backs up the whole database (every campaign and picture) every night,
+The `backup` service in `docker-compose.yaml` backs up the database (every campaign, picture and user) every night,
 with `pg_dump`, and whenever a superadmin presses **Back up now** on the **Users** page. That page also says where the
 backups go and how the last one went, and lets superadmins choose:
 
@@ -462,9 +463,9 @@ file changes nothing. The backup's SQL runs as a role that may only make tables 
 holds more than RemoteRPG's tables (a function, a trigger, a view) is refused. It shows that database next to the live
 one (schema version, campaigns, users) and asks you to type `restore`. Only then does it stop the app and the backup
 service, swap the two databases by renaming them, and start both again, which takes about a minute. As it starts, the
-app migrates an older backup to its own schema version. Everybody signs in again afterwards: the sign-ins in the backup
-are not restored. A backup made by a newer RemoteRPG than the one running is refused: deploy that version first. Where
-the backups go and how the last one went (the Users page) stay as they were.
+app migrates an older backup to its own schema version. Everybody signs in again afterwards: a backup holds no
+sign-ins, and those of an older one are not restored. A backup made by a newer RemoteRPG than the one running is
+refused: deploy that version first. Where the backups go and how the last one went (the Users page) stay as they were.
 
 The replaced database is kept as `remoterpg_before_<time>`, and `./restore.sh remoterpg_before_<time>` puts it back (the
 one it replaces is kept in turn). Each kept database takes as much disk as the live one; drop it once you are sure:

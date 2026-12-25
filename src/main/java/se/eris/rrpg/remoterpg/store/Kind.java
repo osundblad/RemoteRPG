@@ -25,12 +25,14 @@ import java.util.function.Function;
  * @param settled        for a kind of the policy {@link Policy#STRUCTURE}, a row without what play changes all the
  *                       time: a change of anything in it is written in the transaction that commits it; null for the
  *                       other policies
+ * @param soon           for a kind of the policy {@link Policy#STRUCTURE}, what of a row that may wait is written as
+ *                       soon as it can be, rather than with the next save; null for the other policies
  * @param <E>            the entity
  */
 public record Kind<E>(String name, Class<E> type, RowTable<?> table, List<RowTable<?>> children, Policy policy,
                       String campaignColumn, String groupColumn, Function<E, UUID> idOf, Function<E, UUID> scopeOf,
                       Function<E, UUID> groupOf, Function<E, Stored> toStored, Function<Stored, E> toEntity,
-                      @Nullable Function<Record, Object> settled) {
+                      @Nullable Function<Record, Object> settled, @Nullable Function<Record, Object> soon) {
 
     /** When a kind's changes are written. */
     public enum Policy {
@@ -44,8 +46,10 @@ public record Kind<E>(String name, Class<E> type, RowTable<?> table, List<RowTab
         /**
          * What other rows point at and play changes a part of all the time (a campaign with its game time, a map with
          * its turn and its fight). Only that part is written later, as {@link #DELAYED}: a new one, a
-         * deleted one and any other change (see {@link Kind#settled()}: who may do what, what the players may see, what
-         * the database checks or finds rows by) in the transaction that commits it.
+         * deleted one and any other change (see {@link Kind#settled()}: who may do what, what the database checks or
+         * finds rows by) in the transaction that commits it. In between is what the GM must be able to do while the
+         * database is away, and a crash should not undo (see {@link Kind#soon()}: a map shown or hidden, the players
+         * paused): it does not wait for the database, but is written right after.
          */
         STRUCTURE
     }
@@ -55,12 +59,12 @@ public record Kind<E>(String name, Class<E> type, RowTable<?> table, List<RowTab
                 String campaignColumn, String groupColumn, Function<E, UUID> idOf, Function<E, UUID> scopeOf,
                 Function<E, UUID> groupOf, Function<E, Stored> toStored, Function<Stored, E> toEntity) {
         this(name, type, table, children, policy, campaignColumn, groupColumn, idOf, scopeOf, groupOf, toStored,
-                toEntity, null);
+                toEntity, null, null);
     }
 
     public Kind {
         children = List.copyOf(children);
-        if ((policy == Policy.STRUCTURE) != (settled != null)) {
+        if ((policy == Policy.STRUCTURE) != (settled != null) || (settled != null) != (soon != null)) {
             throw new IllegalArgumentException("A kind of the policy STRUCTURE, and no other, tells what of it may wait");
         }
     }
@@ -75,6 +79,15 @@ public record Kind<E>(String name, Class<E> type, RowTable<?> table, List<RowTab
             case DELAYED -> false;
             case STRUCTURE -> before == null || now == null || !sameButForPlay(before, now);
         };
+    }
+
+    /**
+     * Whether the change of a thing from {@code before} to {@code now} (either null: made, or gone), when it is not
+     * written {@link #atOnce}, is written as soon as it can be, rather than with the next save.
+     */
+    public boolean soon(@Nullable Stored before, @Nullable Stored now) {
+        return soon != null && before != null && now != null
+                && !soon.apply(before.row()).equals(soon.apply(now.row()));
     }
 
     /** Whether two states of a thing of a kind of the policy {@link Policy#STRUCTURE} differ only in what may wait. */

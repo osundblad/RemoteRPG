@@ -288,7 +288,7 @@ class SessionLoginTests {
 
     /**
      * Should what makes the sessions ever hand out one that is there already, the login or sign-in is refused, and
-     * that session ends, so that the answer does not name it as the browser's.
+     * that session ends.
      */
     @Test
     void aSessionThatIsNotNewIsRefused_andEnds() {

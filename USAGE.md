@@ -198,9 +198,9 @@ The server saves the game about every half minute. When it has not been able to 
 page (only the sign below about 1100 pixels of width); the players see nothing. Keep playing: the server keeps trying,
 the warning goes by itself, and a notice says **The game is saved again.** Click the warning to read what it means. If
 the server stops before that, what has happened since then may be lost. Meanwhile nobody new can join, and what is saved
-at once (making, showing or changing a map, uploads, what the players may do, the Campaign page) is refused, with a
-message that says so; what you typed on the Campaign page is kept there, to be saved later. Stay in the campaign: you
-may not get back in until saving works again.
+at once (making or changing a map, uploads, what the players may do, the Campaign page) is refused, with a message that
+says so; showing or hiding a map and pausing the players still work; what you typed on the Campaign page is kept there,
+to be saved later. Stay in the campaign: you may not get back in until saving works again.
 
 When a new version of RemoteRPG is out, **Reload for new version** shows in the top bar (where Reconnecting... was)
 and at the top of the other pages, and a notice says so once, after what you are typing. Reloading keeps the game:
@@ -1229,8 +1229,9 @@ tag already, which a notice tells you.
 Where walls stop the players' tokens, stairs count as being where they are walked: on the flight of an L-turn, or of
 stairs with walls of their own, when they got their tag in the object generator, else at their middle. So give an L-turn
 with walls its tag in the generator rather than on the map (a copy of it loses the tag, and that spot with it). A wall
-of the room or a closed door over that spot shuts the stairs: none of the players' tokens gets to them or arrives there
-until you open it.
+of the room, a window or a closed door over that spot shuts the stairs, and so does a secret door the players have not
+found: none of the players' tokens gets to them or arrives there until you open it. Its line has to go through the very
+spot; one drawn a little beside it does not shut them. The stairs' own walls do not.
 
 Players never move stairs, whatever else you let them do with the object, and where walls stop their tokens they cannot
 take stairs from the other side of a wall, nor go back by them past one put up since. They are never told the tags,

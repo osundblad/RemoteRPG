@@ -94,7 +94,7 @@ public class SheetRolls {
             throw Errors.badRequest("The character has no sheet");
         }
         int mod = cmd.mod() == null ? 0 : cmd.mod();
-        if (Math.abs(mod) > SheetRollCommand.MAX_MOD) {
+        if (!BoardValidation.within(mod, SheetRollCommand.MAX_MOD)) {
             throw Errors.badRequest("A roll's modifier is at most %d either way".formatted(SheetRollCommand.MAX_MOD));
         }
         SheetCampaign campaign = campaigns.load(sessionId);

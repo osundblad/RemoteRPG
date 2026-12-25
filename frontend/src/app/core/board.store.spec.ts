@@ -1687,6 +1687,19 @@ describe('BoardStore', () => {
       expect(api.me).toHaveBeenCalledTimes(2);
     });
 
+    it("uses the login at once when the computer's clock was set back, and then once an hour again", async () => {
+      const { api, connected } = setup(withPlayers);
+      await connected();
+      api.me.mockClear();
+      vi.setSystemTime(Date.now() - 24 * 60 * 60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(api.me).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(58 * 60_000);
+      expect(api.me).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(api.me).toHaveBeenCalledTimes(2);
+    });
+
     it('ends the board when the login is gone, but not when the server cannot say', async () => {
       const { store, api, socket, connected } = setup(withPlayers);
       const disconnect = vi.spyOn(socket, 'disconnect');
