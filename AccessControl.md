@@ -20,7 +20,9 @@ All five phases below are built.
   first one's verified email is theirs again by itself). **Sign out** (in the same menu) ends the browser's sign-in and every
   campaign login on it. Every sign-in moves the browser to a new session, also when somebody was signed in there
   already, and ends the one before, so a copy of its cookie from before holds no sign-in of the next person (not even
-  through a request of it still under way); the browser's open board connections open again with the new sign-in. The
+  through a request of it still under way); a browser's first campaign login, on a session without a login or
+  sign-in, does the same. The session the browser is moved to is always a new one, made by that request, whatever
+  cookies the request has. At a sign-in the browser's open board connections open again with it. The
   database keeps a session as JSON of the few kinds it holds (`SessionAttributeJson`: the sign-in without the provider's
   signed token, a sign-in under way, the campaign logins, one-time values), never as Java serialization, so a row
   written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and

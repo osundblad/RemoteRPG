@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -55,8 +56,11 @@ public class SignInLinking {
      * in on this browser, not long ago. Empty otherwise. Asking is used up either way.
      */
     public Optional<UUID> target(HttpServletRequest request) {
-        Optional<OneTimeValues.Kept> asked = OneTimeValues.take(request.getSession(false), ATTRIBUTE)
-                .filter(kept -> !kept.olderThan(MAX_AGE, clock));
+        HttpSession session = request.getSession(false);
+        // As the session is stored: taking it changes this request's copy only
+        boolean stands = session != null && SessionLogin.heldNow(request, session).contains(ATTRIBUTE);
+        Optional<OneTimeValues.Kept> asked = OneTimeValues.take(session, ATTRIBUTE)
+                .filter(kept -> stands && !kept.olderThan(MAX_AGE, clock));
         if (asked.isEmpty()) {
             return Optional.empty();
         }

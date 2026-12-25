@@ -216,6 +216,23 @@ public final class KeptSessionRepository<S extends Session>
         }
     }
 
+    /**
+     * Ends the session; the names of what it held as it ended, none when it had ended already. Reading and ending it
+     * are one step for whoever else writes the session.
+     */
+    @NonNull Set<String> end(@NonNull String id) {
+        ReentrantLock lock = kept.lock(id);
+        lock.lock();
+        try {
+            Copy now = findById(id);
+            Set<String> held = now == null ? Set.of() : Set.copyOf(now.getAttributeNames());
+            deleteById(id);
+            return held;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** Asked of the database, which has every session, and each as it is: none of them is kept by this. */
     @Override
     public @NonNull Map<String, Copy> findByIndexNameAndIndexValue(@NonNull String indexName,

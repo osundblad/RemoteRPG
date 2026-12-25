@@ -157,7 +157,7 @@ class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
                         .accessDeniedHandler(FORBIDDEN))
-                // A sign-in gives the session a new id, kept as long as a login (see
+                // A sign-in moves the browser to a new session, kept as long as a login (see
                 // RENEW_ID_AT_SIGN_IN)
                 .sessionManagement(session -> session.withObjectPostProcessor(RENEW_ID_AT_SIGN_IN))
                 // Nothing is kept to go back to after signing in (it goes to the start page), and keeping a request

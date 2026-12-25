@@ -6,6 +6,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.stereotype.Component;
 
 import java.net.URLDecoder;
@@ -34,9 +37,11 @@ import java.util.stream.Collectors;
  * two tabs logging in at once each add their own, rather than each writing the whole list as it read it, which would
  * keep only the one that ended last. (A lock here would not help: each request has its own copy.)
  * <p>
- * The session gets a new id when it gets its first campaign login, against session fixation (see
- * {@link #renewIdOnFirstLogin}), and not at the next ones: a request of another tab that read the session before would
- * write the old id back when it ends, and the browser, which has the new one, would lose its session. That leaves a
+ * The browser is moved to a new session when it gets its first campaign login, against session fixation (see
+ * {@link #newSessionOnFirstLogin}), and not at the next ones: what a request of another tab that read the session
+ * before changes as it ends (a login of its own, say) would be written to a session that has ended, and be lost.
+ * (Two tabs whose first logins come at once are each moved to a session of their own, and the browser keeps the one
+ * whose answer it got last, with that tab's login.) That leaves a
  * session somebody else planted once it holds their login (a guest's, say) to whoever logs in on it later; so in
  * production its cookie is named {@code __Host-SESSION} (see docker-compose.yaml), which browsers take only from this
  * host itself over HTTPS, for every path and no other domain: neither a sibling subdomain nor a plain-HTTP response can
@@ -134,57 +139,102 @@ public class SessionLogin {
     }
 
     /**
-     * Readies the browser's HTTP session for a campaign login about to be kept in it: a new id when it is the first
-     * login or sign-in ({@link #renewIdOnFirstLogin}), and kept {@link #KEPT_LOGGED_IN} while unused. A session without
-     * one (a sign-in under way, which anybody can start) is kept only {@code server.servlet.session.timeout}, 30
-     * minutes.
+     * Readies the browser's HTTP session for a campaign login about to be kept in it: a new session when it is the
+     * first login or sign-in ({@link #newSessionOnFirstLogin}), and kept {@link #KEPT_LOGGED_IN} while unused. A
+     * session without one (a sign-in under way, which anybody can start) is kept only
+     * {@code server.servlet.session.timeout}, 30 minutes.
      */
     public static void prepareForLogin(HttpServletRequest request) {
-        renewIdOnFirstLogin(request);
+        newSessionOnFirstLogin(request);
         request.getSession(true).setMaxInactiveInterval((int) KEPT_LOGGED_IN.toSeconds());
     }
 
     /**
      * Readies the browser's HTTP session for a sign-in (Google, Discord or Telegram) about to be kept in it: a new
-     * session every time, with what the one before held, also when somebody is signed in there or it holds campaign
-     * logins already; and kept {@link #KEPT_LOGGED_IN} while unused. The one before ends, rather than taking a new id:
-     * a request of it under way would write the old id back as it ends (Spring Session keeps a session's id with its
-     * data), and an id from before, which whoever used the browser then may have kept, would hold this sign-in.
+     * session every time ({@link #moveToNewSession}), also when somebody is signed in there or it holds campaign
+     * logins already; and kept {@link #KEPT_LOGGED_IN} while unused.
      */
     public static void prepareForSignIn(HttpServletRequest request) {
-        HttpSession before = request.getSession(false);
-        if (before != null) {
-            Map<String, Object> held = new LinkedHashMap<>();
-            for (String name : Collections.list(before.getAttributeNames())) {
-                try {
-                    Object value = before.getAttribute(name);
-                    if (value != null) {
-                        held.put(name, value);
-                    }
-                } catch (RuntimeException unreadable) {
-                    // One that cannot be read (its session store failing on it, say) is left behind, rather
-                    // than every sign-in on the browser failing until the session runs out
-                    log.warn("A session attribute could not be read at a sign-in, so it is left out: {}",
-                            unreadable.getMessage());
-                }
-            }
-            before.invalidate();
-            HttpSession after = request.getSession(true);
-            held.forEach(after::setAttribute);
-        }
+        moveToNewSession(request);
         request.getSession(true).setMaxInactiveInterval((int) KEPT_LOGGED_IN.toSeconds());
     }
 
     /**
-     * Gives the browser's HTTP session a new id, against session fixation (someone who made the browser use a session
+     * Moves the browser to a new HTTP session, against session fixation (someone who made the browser use a session
      * whose id they know, and then shares what is logged in to it), when it is not logged in nor signed in yet: once
-     * it is, it had a new id then, which nobody else knows.
+     * it is, it was moved to a new one then, whose id nobody else knows.
      */
-    public static void renewIdOnFirstLogin(HttpServletRequest request) {
+    public static void newSessionOnFirstLogin(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null && !holdsLoginOrSignIn(session)) {
-            request.changeSessionId();
+            moveToNewSession(request);
         }
+    }
+
+    /**
+     * The names of what the browser's session holds now, as it is stored; none when it has ended. Of a session this
+     * request made, which is not stored yet, the names of what it holds.
+     */
+    static Set<String> heldNow(HttpServletRequest request, HttpSession session) {
+        if (session.isNew() || !(request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR)
+                instanceof SessionRepository<?> sessions)) {
+            return Set.copyOf(Collections.list(session.getAttributeNames()));
+        }
+        Session now = sessions.findById(session.getId());
+        return now == null ? Set.of() : now.getAttributeNames();
+    }
+
+    /**
+     * Ends the browser's session; the names of what it held as it ended ({@link #heldNow}). Where the sessions are
+     * kept in memory, that is one step ({@link KeptSessionRepository#end}).
+     */
+    private static Set<String> end(HttpServletRequest request, HttpSession session) {
+        Object sessions = request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR);
+        Set<String> held = !session.isNew() && sessions instanceof KeptSessionRepository<?> kept
+                ? kept.end(session.getId()) : heldNow(request, session);
+        session.invalidate();
+        return held;
+    }
+
+    /**
+     * Moves the browser to a new HTTP session with what the one before holds as it ends, if it has one, and what the
+     * sign-in being made is kept with ({@link UserAccess#SIGN_IN_KEPT}). The one before ends, rather than taking a new
+     * id: Spring Session keeps a session's id with its data, which every request of the session writes back as it
+     * ends.
+     * <p>
+     * The one it is moved to is made by this request, so nobody has seen its id: none of the sessions the request's
+     * cookies name is taken in its place, however many cookies there are, and those stay as they are. Should the
+     * session handed out not be new all the same, it ends too, and the login or sign-in is refused.
+     */
+    private static void moveToNewSession(HttpServletRequest request) {
+        HttpSession before = request.getSession(false);
+        if (before == null) {
+            return;
+        }
+        Map<String, Object> held = new LinkedHashMap<>();
+        for (String name : Collections.list(before.getAttributeNames())) {
+            try {
+                Object value = before.getAttribute(name);
+                if (value != null) {
+                    held.put(name, value);
+                }
+            } catch (RuntimeException unreadable) {
+                // One that cannot be read (its session store failing on it, say) is left behind, rather
+                // than every sign-in or first login on the browser failing until the session runs out
+                log.warn("A session attribute could not be read for the browser's new session, so it is left out: {}",
+                        unreadable.getMessage());
+            }
+        }
+        Set<String> stillHeld = end(request, before);
+        held.keySet().removeIf(name -> !stillHeld.contains(name) && !name.equals(UserAccess.SIGN_IN_KEPT));
+        // Spring Session looks no further among the request's cookies for a session, and makes one
+        request.setAttribute(SessionRepositoryFilter.INVALID_SESSION_ID_ATTR, "true");
+        HttpSession after = request.getSession(true);
+        if (!after.isNew()) {
+            after.invalidate();
+            throw new IllegalStateException("The browser could not be moved to a new session");
+        }
+        held.forEach(after::setAttribute);
     }
 
     private static boolean holdsLoginOrSignIn(HttpSession session) {
