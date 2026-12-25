@@ -46,6 +46,17 @@ final class TestImages {
                 + "ffc0000b080003000401011100" + "ffda0008010100003f00");
     }
 
+    /** {@link #unmeasured} with its end, as a whole file. */
+    static byte[] jpeg() {
+        return HexFormat.of().parseHex(HexFormat.of().formatHex(unmeasured()) + "ffd9");
+    }
+
+    /** A file as a phone writes: {@link #jpeg}, and after its end a second picture. */
+    static byte[] jpegWithASecond() {
+        byte[] jpeg = jpeg();
+        return ByteBuffer.allocate(2 * jpeg.length).put(jpeg).put(jpeg).array();
+    }
+
     /** An uploaded file of {@link #unmeasured}. */
     static MockMultipartFile unmeasured(String filename) {
         return new MockMultipartFile("file", filename, "image/jpeg", unmeasured());

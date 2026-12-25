@@ -31,7 +31,8 @@ import java.util.function.Supplier;
  * Small copies of stored images for lists (image search, token list, administration), so a search that matches twenty
  * map backgrounds does not download twenty full-size maps. Stored images never change, so the copies are cached.
  * WebP, which the JDK cannot decode, anything that fails to decode, images too large to decode safely (more than
- * {@link #MAX_SOURCE_PIXELS} in all, or {@link #MAX_DECODED_PIXELS} even when subsampled), and those whose copy would
+ * {@link #MAX_SOURCE_PIXELS} in all, or {@link #MAX_DECODED_PIXELS} even when subsampled), JPEGs that take too many
+ * passes ({@link #MAX_PASSES}) or too much memory for them ({@link #MAX_HELD_PIXELS}), and those whose copy would
  * not be small ({@link #MAX_COPY_BYTES}) have no copy, and the original is served; the cache remembers that too, so
  * such an image is not tried again, and only ever holds small copies.
  * <p>
@@ -71,6 +72,14 @@ public class Thumbnails {
      * ImageService#MAX_SIDE).
      */
     static final long MAX_SOURCE_PIXELS = (long) ImageService.MAX_SIDE * ImageService.MAX_SIDE;
+
+    /** The most passes over a JPEG's data for a copy: each goes over the whole picture. Most take ten or fewer. */
+    static final int MAX_PASSES = 16;
+    /**
+     * The most pixels a JPEG may have that is held whole until its last pass, at six bytes a pixel however few are
+     * kept ({@link JpegParts#isHeldWhole}): 8192 by 8192.
+     */
+    static final long MAX_HELD_PIXELS = 8_192L * 8_192;
 
     public record Thumbnail(String contentType, byte[] data) {
     }
@@ -236,14 +245,18 @@ public class Thumbnails {
     /**
      * Decodes the first frame, skipping pixels while reading so that a huge map is never fully held in memory: the
      * result is at most about twice the wanted size before the final smooth scaling. Null when it cannot be decoded,
-     * when it has more than {@link #MAX_SOURCE_PIXELS}, or when even subsampled it would be more than
-     * {@link #MAX_DECODED_PIXELS}.
+     * when it has more than {@link #MAX_SOURCE_PIXELS} ({@link #MAX_HELD_PIXELS} for a JPEG held whole), when it
+     * takes more than {@link #MAX_PASSES}, or when even subsampled it would be more than {@link #MAX_DECODED_PIXELS}.
      */
     static BufferedImage read(byte[] data, int size) throws IOException {
+        if (JpegParts.passes(data) > MAX_PASSES) {
+            return null;
+        }
+        long maxPixels = JpegParts.isHeldWhole(data) ? MAX_HELD_PIXELS : MAX_SOURCE_PIXELS;
         return ImageReaders.read(data, reader -> {
             int width = reader.getWidth(0);
             int height = reader.getHeight(0);
-            if ((long) width * height > MAX_SOURCE_PIXELS) {
+            if ((long) width * height > maxPixels) {
                 return null;
             }
             int shorter = Math.min(width, height);
