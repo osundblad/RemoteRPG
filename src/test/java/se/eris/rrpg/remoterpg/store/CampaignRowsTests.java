@@ -239,10 +239,18 @@ class CampaignRowsTests {
     @ValueSource(longs = {1, 2, 3, 4, 5})
     void afterAnyChangesAGroupViewIsWhatItsStateMakesAfresh(long seed) {
         Random random = new Random(seed);
-        List<UUID> maps = List.of(mapA, mapB, UUID.randomUUID());
-        List<Wall> made = new ArrayList<>(List.of(wall, other));
+        List<GameMap> caves = List.of(new GameMap(session.getId(), "A", 0, true),
+                new GameMap(session.getId(), "B", 1, true), new GameMap(session.getId(), "C", 2, true));
+        List<UUID> maps = caves.stream().map(GameMap::getId).toList();
+        List<Wall> made = new ArrayList<>();
         CampaignRows state = rows;
         for (int step = 0; step < 300; step++) {
+            if (random.nextInt(4) == 0) { // a map added, or deleted and its walls after it
+                GameMap cave = caves.get(random.nextInt(3));
+                Map<UUID, Stored> change = new HashMap<>();
+                change.put(cave.getId(), state.hasMap(cave.getId()) ? null : Kinds.GAME_MAP.toStored().apply(cave));
+                state = state.with(Map.of(Kinds.GAME_MAP, change));
+            }
             Map<UUID, Stored> changes = new HashMap<>();
             for (int n = random.nextInt(3); n >= 0; n--) {
                 int what = random.nextInt(4);

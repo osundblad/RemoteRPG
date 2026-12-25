@@ -1,6 +1,9 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
@@ -11,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** What of an archive's fight is imported ({@link MapArchive#importedCombat}). */
 class ImportedCombatTests {
@@ -64,5 +68,40 @@ class ImportedCombatTests {
 
         assertThat(combat.getStage()).isEqualTo(Combat.Stage.ROUND_OVER);
         assertThat(combat.getCurrent()).isNull();
+    }
+
+    private List<CombatEntry> imported() {
+        return MapArchive.importedCombat(archived, tokenIds, new HashMap<>()).getEntries();
+    }
+
+    @Test
+    void aProblemIsKeptAsRollingWouldHaveMadeIt_andAFreeEntryHasNone() {
+        char control = 1;
+        entry(orc).setProblem(control + "No " + control + "DEX");
+        entry(elf).setProblem("x".repeat(500));
+        CombatEntry free = new CombatEntry(List.of(), "The ceiling falls");
+        free.setProblem("Typed");
+        archived.getEntries().add(free);
+
+        List<CombatEntry> entries = imported();
+
+        assertThat(entries).extracting(CombatEntry::getProblem).startsWith("No DEX").endsWith((String) null)
+                .hasSize(3);
+        assertThat(entries.get(1).getProblem()).hasSize(InitiativeRolls.MAX_PROBLEM);
+    }
+
+    @Test
+    void aProblemWithNothingToShowIsNone() {
+        entry(orc).setProblem(String.valueOf((char) 1));
+
+        assertThat(imported().getFirst().getProblem()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {InitiativeRolls.MAX_VALUE + 1, -InitiativeRolls.MAX_VALUE - 1, Integer.MIN_VALUE})
+    void aValueFurtherFromZeroThanOneTypedIsRefused(int value) {
+        entry(orc).setValue(value);
+
+        refused(this::imported, HttpStatus.BAD_REQUEST, "A fight's value is from -9999 to 9999");
     }
 }

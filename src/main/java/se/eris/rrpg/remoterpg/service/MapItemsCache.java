@@ -51,7 +51,7 @@ public abstract class MapItemsCache<E, D> {
     }
 
     private List<D> onMap(@Nullable CampaignRows rows, @Nullable UUID mapId) {
-        if (rows == null || mapId == null) {
+        if (rows == null || mapId == null || !rows.hasMap(mapId)) { // nothing is kept for a map just deleted
             return List.of();
         }
         return rows.groupView(kind, mapId, RECORDS, things -> things.stream().map(kind.toEntity())
@@ -75,7 +75,7 @@ public abstract class MapItemsCache<E, D> {
 
     private <T> T view(@Nullable CampaignRows rows, @Nullable UUID mapId, String key, Function<List<E>, T> make,
                        T none) {
-        if (rows == null || mapId == null) {
+        if (rows == null || mapId == null || !rows.hasMap(mapId)) {
             return none;
         }
         return rows.groupView(kind, mapId, key, things -> make.apply(things.stream().map(kind.toEntity())

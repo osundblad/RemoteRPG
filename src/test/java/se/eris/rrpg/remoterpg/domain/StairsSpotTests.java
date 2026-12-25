@@ -273,6 +273,26 @@ class StairsSpotTests {
             assertThat(StairsSpot.isShut(flight, StairsWay.UP, ofTheRoom(List.of(further)))).isFalse();
         }
 
+        /** The rounding grows with the stairs: here the spot is 0.063 px beyond the line the door is on. */
+        @ParameterizedTest
+        @ValueSource(ints = {0, 90, 180, 270})
+        void soDoesOneOverTheSpotOfVeryWideStairs(int turned) {
+            MapObject wide = stairs(1750, 385, 19, 3);
+            wide.setStairs(new Stairs(new Stairs.Way("A", -0.0789, 0.0), null));
+            wide.setRotation(turned);
+            ObjectFrame frame = new ObjectFrame(1750, 385, turned, 1, 1);
+
+            assertThat(StairsSpot.isShut(wide, StairsWay.UP, ofTheRoom(List.of(across(frame, 1645))))).isTrue();
+            assertThat(StairsSpot.isShut(wide, StairsWay.UP, ofTheRoom(List.of(across(frame, 1644))))).isFalse();
+        }
+
+        /** A door across the wide stairs, at {@code x} before they are turned. */
+        private static Segment across(ObjectFrame frame, double x) {
+            double[] from = frame.toBoard((x - 1750) / 70, -1.5);
+            double[] to = frame.toBoard((x - 1750) / 70, 1.5);
+            return new Segment(from[0], from[1], to[0], to[1]);
+        }
+
         @Test
         void onARoundObjectTheSpotIsNeverBesideIt() {
             MapObject round = stairs(385, 385, 4, 4);

@@ -17,7 +17,9 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +40,8 @@ class PlacementAreaTests {
     BoardSnapshots snapshots;
     @Autowired
     MapService maps;
+    @Autowired
+    PlayerFilter filter;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -78,6 +82,28 @@ class PlacementAreaTests {
         assertThat(map(gm).objectArea()).isEqualTo(objects);
         // A player adding their own PC puts it in the PCs' area, so players know it.
         assertThat(map(player).pcArea()).isEqualTo(pcs);
+    }
+
+    /** A map added or changed, as the players get it from an event, and the board as they load it. */
+    @Test
+    void theAreasForNpcsAndObjectsAreTheGmsAlone() {
+        AreaDto pcs = new AreaDto(140, 70, 420, 140);
+        AreaDto npcs = new AreaDto(700, 70, 420, 140);
+        AreaDto objects = new AreaDto(700, 1260, 700, 140);
+
+        BoardEvent event = maps.setPlacementAreas(gm, sessionId, mapId, new PlacementAreasCommand(pcs, npcs, objects));
+
+        assertThat(event.map().revealed()).isTrue();
+        for (BoardEvent changed : List.of(event, BoardEvent.mapAdded(event.map()))) {
+            BoardEvent shown = filter.forPlayers(changed);
+            assertThat(shown.type()).isEqualTo(changed.type());
+            assertThat(shown.map()).isEqualTo(event.map().toBuilder().npcArea(null).objectArea(null).build());
+            assertThat(shown.map().pcArea()).isEqualTo(pcs);
+        }
+        assertThat(map(player).npcArea()).isNull();
+        assertThat(map(player).objectArea()).isNull();
+        assertThat(map(gm).npcArea()).isEqualTo(npcs);
+        assertThat(map(gm).objectArea()).isEqualTo(objects);
     }
 
     @Test

@@ -40,8 +40,13 @@ public final class StairsSpot {
     private static final int MAX_WALLS_LOOKED_AT = 100_000;
     /** How far in from the edge of the stairs a token has to come to be on them, as a part of their width or height. */
     private static final double INSIDE = 0.05;
-    /** How near a wall runs to where stairs are walked to run over it, in board pixels: that spot is kept rounded. */
+    /**
+     * How near a wall runs to where stairs are walked to run over it, in board pixels, besides what the rounding of
+     * that spot moves it ({@link #ROUNDED}).
+     */
     private static final double OVER = 0.05;
+    /** How far the spot may be from where it was put, as a part of the stairs' size: it is kept to a ten thousandth. */
+    private static final double ROUNDED = 0.00005;
     /** Tokens side by side touch without standing on each other; this much, in board pixels, is let pass. */
     private static final double SLACK = 1;
 
@@ -84,16 +89,19 @@ public final class StairsSpot {
     }
 
     /**
-     * Whether a wall or a closed door runs over where the stairs are open (see {@link #open}): then the players' tokens
-     * neither get to them nor arrive by them.
+     * Whether something that stops tokens (a wall, a closed door, a window, or a secret door not found yet) runs over
+     * where the stairs are open (see {@link #open}), its line through that very spot rather than beside it: then the
+     * players' tokens neither get to them nor arrive by them. The stairs' own walls over their middle do not shut them,
+     * as they are open beside those.
      */
     public static boolean isShut(MapObject stairs, StairsWay way, Walls round) {
         BoardPoint walked = walked(stairs, way);
-        return isShut(open(stairs, way, walked, round.near(walked)), round);
+        return isShut(stairs, open(stairs, way, walked, round.near(walked)), round);
     }
 
-    private static boolean isShut(BoardPoint open, Walls round) {
-        return round.stopping().stream().anyMatch(wall -> WallStop.distance(wall, open.x(), open.y()) <= OVER);
+    private static boolean isShut(MapObject stairs, BoardPoint open, Walls round) {
+        double over = OVER + Math.hypot(stairs.getWidth(), stairs.getHeight()) * SQUARE * ROUNDED;
+        return round.stopping().stream().anyMatch(wall -> WallStop.distance(wall, open.x(), open.y()) <= over);
     }
 
     /**
@@ -108,7 +116,7 @@ public final class StairsSpot {
                                         @Nullable BoardPoint cameFrom) {
         BoardPoint walked = walked(stairs, way);
         BoardPoint open = open(stairs, way, walked, round.near(walked));
-        if (isShut(open, round)) {
+        if (isShut(stairs, open, round)) {
             return false;
         }
         List<Segment> walls = roundStairsAnd(at, stairs, round.stopping());

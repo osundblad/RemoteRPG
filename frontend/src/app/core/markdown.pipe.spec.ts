@@ -35,6 +35,13 @@ describe('MarkdownPipe', () => {
     expect(link.getAttribute('title')).toBe('Map');
   });
 
+  it('drops the title of a link that shows nothing, which only a screen reader would tell', () => {
+    const titled = (markdown: string) => render(markdown).querySelector('a')!.hasAttribute('title');
+    expect(titled('[](https://example.com "Read me")')).toBe(false);
+    expect(titled('[ *&nbsp;* ](https://example.com "Read me")')).toBe(false);
+    expect(titled('[![](/api/map.png)](https://example.com "Read me")')).toBe(true);
+  });
+
   it('opens links in a new tab that cannot reach back to the game', () => {
     const link = render('[sign in again](https://example.com/login)').querySelector('a')!;
     expect(link.getAttribute('target')).toBe('_blank');

@@ -176,6 +176,8 @@ class MapImageScaleTests {
                 HttpStatus.BAD_REQUEST, "at most 20000 pixels");
         refused(() -> maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(0, -20_001)),
                 HttpStatus.BAD_REQUEST, "at most 20000 pixels");
+        refused(() -> maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(Integer.MIN_VALUE, 0)),
+                HttpStatus.BAD_REQUEST, "at most 20000 pixels");
         refused(() -> maps.setImageOffset(gm, sessionId, town, null), HttpStatus.BAD_REQUEST, "at most 20000 pixels");
         maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(-20_000, 20_000));
         assertThat(map(gm, town).imageOffsetX()).isEqualTo(-20_000);

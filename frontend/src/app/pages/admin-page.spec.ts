@@ -196,6 +196,25 @@ describe('AdminPage', () => {
     expect(root.querySelector('tbody')?.textContent).toContain('alice@example.com');
   });
 
+  it('sends a letter outside A to Z in the new owner as it was typed, as the server keeps it', async () => {
+    const { root, fixture, setCampaignOwner } = await render([campaign], {
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@example.com',
+      role: 'SUPERADMIN',
+    });
+    ownerOf(root).dispatchEvent(new MouseEvent('dblclick'));
+    fixture.detectChanges();
+    const input = root.querySelector(
+      'input[aria-label="New owner of The Lost Mine"]',
+    ) as HTMLInputElement;
+    input.value = '\u00c5sa@Example.com';
+    (input.closest('form') as HTMLFormElement).requestSubmit();
+    await fixture.whenStable();
+
+    expect(setCampaignOwner).toHaveBeenCalledWith('session-2', '\u00c5sa@example.com');
+  });
+
   it('puts the cursor in the email when changing the owner, and Escape leaves it as it was', async () => {
     const { root, fixture, setCampaignOwner } = await render(
       [{ ...campaign, ownerEmail: 'olle@example.com' }],

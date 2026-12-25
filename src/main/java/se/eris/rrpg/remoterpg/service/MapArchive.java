@@ -475,11 +475,12 @@ class MapArchive {
 
     /** What an archived entry had done this round, its value and its card, checked; {@code cards}: those held. */
     private static void importedState(CombatEntry archived, CombatEntry entry, Set<Integer> cards) {
-        if (archived.getValue() != null && Math.abs(archived.getValue()) > InitiativeRolls.MAX_VALUE) {
+        Integer value = archived.getValue();
+        if (value != null && !BoardValidation.within(value, InitiativeRolls.MAX_VALUE)) {
             throw Errors.badRequest("A fight's value is from -%d to %d".formatted(InitiativeRolls.MAX_VALUE,
                     InitiativeRolls.MAX_VALUE));
         }
-        entry.setValue(archived.getValue());
+        entry.setValue(value);
         Integer card = archived.getCard();
         if (card != null && card >= 1 && card <= MAX_CARD && cards.add(card)) {
             entry.setCard(card);
@@ -494,16 +495,13 @@ class MapArchive {
         entry.setStarted(archived.isStarted());
         entry.setEnded(archived.isEnded());
         entry.setKeepCard(archived.isKeepCard() && entry.getCard() != null);
-        String problem = archived.getProblem();
-        entry.setProblem(problem == null || problem.length() <= MAX_COMBAT_PROBLEM ? problem
-                : problem.substring(0, MAX_COMBAT_PROBLEM));
+        // Only a value worked out for a token has a problem: a free entry's is typed
+        String problem = entry.isFree() ? "" : VisibleText.cleaned(archived.getProblem());
+        entry.setProblem(problem.isEmpty() ? null : RollSize.cut(problem, InitiativeRolls.MAX_PROBLEM));
     }
 
     /** The highest card of any deck: the second Joker of the playing cards. */
     private static final int MAX_CARD = InitiativeCards.size(InitiativeRules.Deck.PLAYING_CARDS);
-
-    /** The longest problem with an entry's value an archive brings. */
-    private static final int MAX_COMBAT_PROBLEM = 500;
 
     /**
      * Stores the tokens, and gives {@code descriptions} the description of each new character: that of the first of its

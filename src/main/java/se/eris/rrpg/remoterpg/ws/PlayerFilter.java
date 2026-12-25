@@ -47,8 +47,8 @@ public class PlayerFilter {
         return switch (event.type()) {
             // Players only know about revealed maps: of a hidden one they hear nothing, not even that it changed. A map
             // they knew that got hidden or deleted disappears from their tabs.
-            case MAP_ADDED -> event.map().revealed() ? event : null;
-            case MAP_UPDATED -> event.map().revealed() ? event
+            case MAP_ADDED -> event.map().revealed() ? withMapForPlayers(event) : null;
+            case MAP_UPDATED -> event.map().revealed() ? withMapForPlayers(event)
                     : event.playersKnew() ? BoardEvent.mapRemoved(event.mapId(), true) : null;
             case MAP_REMOVED -> event.playersKnew() ? event : null;
             // Likewise clocks: only shown ones, and one hidden or deleted that they knew disappears.
@@ -140,6 +140,10 @@ public class PlayerFilter {
             case MEASURED -> onRevealedMap(event, (_, _) -> event.measure().shown() ? event : null);
             case TEMPLATE_PLACED -> onRevealedMap(event, (_, _) -> event.template().shown() ? event : null);
         };
+    }
+
+    private static BoardEvent withMapForPlayers(BoardEvent event) {
+        return event.toBuilder().map(event.map().forPlayers()).build();
     }
 
     /** What the players get of an event on a map: nothing on a map they do not know, else what {@code shown} gives. */

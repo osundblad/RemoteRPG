@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
 
 /**
- * Two requests of one browser at once, one of which logs in to a campaign (which moves it to a new HTTP session):
+ * Two requests of one browser at once, one of which logs in to a campaign (its second, which keeps its HTTP session):
  * the other, which read the session before and ends after, does not undo the login, nor lose the session. The first
  * is held up in a campaign's turn, which the test holds, once it has read the session.
  */
@@ -90,7 +90,7 @@ class SessionLoginRaceTests {
 
     /**
      * A change to a campaign that read the session, held up, while another tab of the browser creates a campaign
-     * (logged in to it, under a new session id); the change ends after.
+     * (logged in to it, in the same session); the change ends after.
      */
     @Test
     void aRequestEndingAfterALoginKeepsTheSession() throws Exception {

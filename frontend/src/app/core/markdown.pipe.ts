@@ -81,6 +81,10 @@ purify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('target', '_blank');
     node.setAttribute('rel', 'noopener noreferrer');
   }
+  // A link that shows nothing would have a screen reader read out its title, which nobody else sees
+  if (node.tagName === 'A' && !node.textContent?.trim() && !node.querySelector('img')) {
+    node.removeAttribute('title');
+  }
 });
 
 /** Markdown as HTML cleaned by DOMPurify, keeping only {@link MARKDOWN_SANITIZE}, or what {@code allowed} says. */

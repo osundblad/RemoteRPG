@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextImpl;
@@ -73,16 +74,18 @@ class ProdSignInConfigTests {
 
         MockHttpServletRequest fresh = new MockHttpServletRequest();
         fresh.getSession(true).setAttribute("an authorization request", "...");
-        String freshId = fresh.getSession().getId();
+        MockHttpSession before = (MockHttpSession) fresh.getSession();
         strategy.onAuthentication(google, fresh, new MockHttpServletResponse());
-        assertThat(fresh.getSession().getId()).as("renewed").isNotEqualTo(freshId);
+        assertThat(fresh.getSession()).as("a new one").isNotSameAs(before);
+        assertThat(before.isInvalid()).as("the one before ended, rather than getting a new id").isTrue();
 
         MockHttpServletRequest loggedIn = new MockHttpServletRequest();
         loggedIn.getSession(true).setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
                 new SecurityContextImpl(google));
-        String loggedInId = loggedIn.getSession().getId();
+        MockHttpSession signedIn = (MockHttpSession) loggedIn.getSession();
         strategy.onAuthentication(google, loggedIn, new MockHttpServletResponse());
-        assertThat(loggedIn.getSession().getId()).as("renewed too").isNotEqualTo(loggedInId);
+        assertThat(loggedIn.getSession()).as("a new one too").isNotSameAs(signedIn);
+        assertThat(signedIn.isInvalid()).as("the one signed in before ended too").isTrue();
     }
 
     private Optional<Filter> signInFilter() {
