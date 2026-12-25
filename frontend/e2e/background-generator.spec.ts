@@ -36,3 +36,25 @@ test('a background with a lake drawn on it is rendered in workers and downloaded
   expect(workers.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test('the picture stays where it is when a tool is chosen, in a window scrolled to the bottom', async ({
+  page,
+}) => {
+  await page.goto('/#/backgrounds');
+  const canvas = page.locator('app-background-designer canvas');
+  await expect(canvas).toBeVisible();
+  const top = async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    return (await canvas.boundingBox())!.y;
+  };
+  // The tool chosen first has the longest hint, so every other one could make the page shorter.
+  const before = await top();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const tools = page.locator('app-background-designer .toolbar button[aria-pressed]');
+  const count = await tools.count();
+  expect(count).toBeGreaterThan(3);
+  for (let i = 0; i < count; i++) {
+    await tools.nth(i).click();
+    expect(await top()).toBe(before);
+  }
+});

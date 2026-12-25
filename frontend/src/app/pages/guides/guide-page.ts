@@ -1,12 +1,4 @@
-import {
-  afterNextRender,
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  input,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { helpGuide } from '../markdown-guide';
 import { GUIDE_STYLES, PICTURE_STYLES } from '../page-styles';
@@ -31,7 +23,7 @@ import {
   selector: 'app-guide-page',
   imports: [SupportNav],
   template: `
-    <main #top class="page">
+    <main class="page">
       <app-support-nav />
       <nav class="trail" aria-label="Step-by-step guides">
         <a href="#/guide">All step-by-step guides</a>
@@ -180,16 +172,4 @@ export class GuidePage {
   protected readonly href = guideHref;
 
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly top = viewChild.required<ElementRef<HTMLElement>>('top');
-
-  constructor() {
-    // Each guide is a page of its own (the route makes a new one per name): it opens at its top, not where the last
-    // one was left, at its Next.
-    afterNextRender(() => {
-      const top = this.top().nativeElement;
-      if (typeof top.scrollIntoView === 'function') {
-        top.scrollIntoView();
-      }
-    });
-  }
 }

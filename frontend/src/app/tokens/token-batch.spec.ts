@@ -42,11 +42,13 @@ describe('TokenBatch', () => {
       expect(batch.dirty()).toBe(false); // nothing to lose
       batch.add([]);
       expect(batch.onlyExample()).toBe(true);
+      expect(batch.hasOwn()).toBe(false);
 
       batch.add([picture('wizard'), picture('orc')]);
       expect(batch.pictures().map((p) => p.name)).toEqual(['wizard', 'orc']);
       expect(batch.picture()!.name).toBe('wizard');
       expect(batch.onlyExample()).toBe(false);
+      expect(batch.hasOwn()).toBe(true);
       expect(names()).toEqual([]);
       keepAt(100);
       expect(batch.dirty()).toBe(true);

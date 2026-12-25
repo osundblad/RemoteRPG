@@ -424,6 +424,17 @@ describe('AppVersionService', () => {
       expect(reload).not.toHaveBeenCalled();
     });
 
+    it('does not with something open that would be lost, but Reload does', async () => {
+      TestBed.inject(UnsavedWork).trackOpen(signal(true));
+
+      await awayAndBack('/other', 1000);
+      await settle();
+      expect(reload).not.toHaveBeenCalled();
+
+      await TestBed.inject(AppVersionService).reload();
+      expect(reload).toHaveBeenCalledOnce();
+    });
+
     it('loads it on the board only after an hour away', async () => {
       await awayAndBack('/board', BOARD_AWAY_RELOAD_MS - 60_000);
       await settle();

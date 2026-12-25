@@ -12,6 +12,7 @@ import {
 import { GuardsCheckEnd, NavigationError, NavigationStart, Router } from '@angular/router';
 import { NoticeService } from '../ui/notices';
 import { AppVersion } from './models';
+import { pathOf } from './path-of';
 import { UnsavedWork } from '../ui/unsaved-work';
 import { BoardSocketService } from './board-socket.service';
 
@@ -76,11 +77,6 @@ export function isCodeMissing(error: unknown): boolean {
   );
 }
 
-/** The route's path, without its query or fragment: the page it opens. */
-function pathOf(url: string): string {
-  return url.split(/[?#;]/)[0];
-}
-
 /** How many characters of a commit the version line shows, as git's short form does. */
 const SHORT_COMMIT = 8;
 
@@ -124,7 +120,8 @@ export class PageLoad {
  * Once a new version is out, the headers offer Reload and a notice says so, once per version (after the typing, if
  * any). Opening another page loads the new version with it, as does a page whose code failed to load; a page other
  * than the board loads it by itself when it comes back in sight, and the board only after an hour out of sight, both
- * only with nothing unsaved. Reload saves first what waits to save by itself, and refuses while drafts are unsaved.
+ * only with nothing unsaved and nothing open that would be lost (pictures added to the token maker). Reload saves first
+ * what waits to save by itself, and refuses while drafts are unsaved.
  */
 @Injectable({ providedIn: 'root' })
 export class AppVersionService {
@@ -286,10 +283,15 @@ export class AppVersionService {
   /**
    * Back in sight with a new version out: a page other than the board loads it at once, before anything is done on it;
    * the board only after {@link BOARD_AWAY_RELOAD_MS} away (a tab left open since the last game). Only with nothing
-   * unsaved and nothing being typed.
+   * unsaved, nothing open that would be lost, and nothing being typed.
    */
   private loadIfUnnoticed(awayFor: number): void {
-    if (this.newer() === null || this.unsaved.anyDraft() || isTyping(this.document.activeElement)) {
+    if (
+      this.newer() === null ||
+      this.unsaved.anyDraft() ||
+      this.unsaved.anyOpen() ||
+      isTyping(this.document.activeElement)
+    ) {
       return;
     }
     if (pathOf(this.router.url) === '/board' && awayFor < BOARD_AWAY_RELOAD_MS) {

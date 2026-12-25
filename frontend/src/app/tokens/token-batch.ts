@@ -76,6 +76,8 @@ export class TokenBatch {
     () =>
       this.allPictures().length > 0 && this.allPictures().every((p) => p.id === this.exampleId()),
   );
+  /** Whether there are pictures the user added, whatever became of them. */
+  readonly hasOwn = computed(() => this.allPictures().length > 0 && !this.onlyExample());
   /** Its place among the pictures, from 1. */
   readonly position = computed(() => this.allPictures().indexOf(this.picture()!) + 1);
   private readonly placing = computed(() => {
