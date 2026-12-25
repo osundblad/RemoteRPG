@@ -61,11 +61,18 @@ import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UserChanges;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.UsersProbe;
+import se.eris.rrpg.remoterpg.service.UnsavedCampaigns;
+import se.eris.rrpg.remoterpg.store.DatabaseAway;
+import se.eris.rrpg.remoterpg.store.DatabaseWatch;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import javax.sql.DataSource;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
@@ -74,13 +81,17 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
  * A game in play goes on while the database cannot be reached: what play changes is kept in memory, waits, and is
- * written once the database is back. Only what is written as it commits (a new map) fails meanwhile.
+ * written once the database is back. Only what is written as it commits (a new map) fails meanwhile, at once and in
+ * words.
  */
 @Import({TestcontainersConfiguration.class, PlayWhileTheDatabaseIsAwayTests.Away.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
@@ -167,6 +178,10 @@ class PlayWhileTheDatabaseIsAwayTests {
     CampaignMembers members;
     @Autowired
     UserAccess access;
+    @Autowired
+    DatabaseWatch database;
+    @MockitoSpyBean
+    UnsavedCampaigns unsaved;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -193,8 +208,62 @@ class PlayWhileTheDatabaseIsAwayTests {
 
     @AfterEach
     void theDatabaseIsBack() {
-        AWAY.set(false);
+        comeBack();
         StoreProbe.writeNow(state, sessionId);
+    }
+
+    /** The database can be reached again, and has been asked. */
+    private void comeBack() {
+        AWAY.set(false);
+        assertThat(database.ping()).isTrue();
+    }
+
+    /** What the board tells its GMs, and players, of what is not saved. */
+    private @Nullable Instant toldUnsaved(ParticipantPrincipal viewer, boolean asPlayers) {
+        return snapshots.snapshot(viewer, sessionId, asPlayers, null).unsavedSince();
+    }
+
+    /** The first to need the database finds out that it is away; the pool is not asked for the others. */
+    @Test
+    void theBrowserIsToldInWordsWhatFails_andNobodyWaitsForThePoolAgain() throws Exception {
+        Cookie browser = browserOf(null, gm);
+        assertThat(hpOverHttp(browser, 12)).isEqualTo(200);
+        AWAY.set(true);
+
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(MockMvcRequestBuilders.put("/api/sessions/{campaign}/name", sessionId).cookie(browser)
+                            .header("X-Participant-Id", gm.participantId()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Renamed\"}").with(MockMvcCsrf.xsrfToken()))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.message").value(DatabaseAway.CANNOT_SAVE));
+        }
+
+        assertThat(database.isAway()).isTrue();
+        assertThat(hpOverHttp(browser, 9)).as("play goes on").isEqualTo(200);
+        assertThat(board(snapshots, gm, sessionId).sessionName()).isEqualTo("Through an outage");
+        comeBack();
+        assertThat(database.isAway()).isFalse();
+    }
+
+    @Test
+    void theGmsAreToldSinceWhenNothingIsSaved_untilItIs_andThePlayersNever() {
+        ParticipantDto joined = members.join(new JoinSessionRequest(joinCode, "Pia", null), null).participant();
+        ParticipantPrincipal player = new ParticipantPrincipal(joined.id(), sessionId, joined.role());
+        AWAY.set(true);
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(orc, 140, 70, null, true));
+        Instant since = delayed.unsavedFor(Duration.ZERO).get(sessionId);
+        assertThat(since).isBetween(before, Instant.now());
+        assertThat(toldUnsaved(gm, false)).as("not yet: it has only just changed").isNull();
+
+        doReturn(since).when(unsaved).since(sessionId);
+
+        assertThat(toldUnsaved(gm, false)).isEqualTo(since);
+        assertThat(toldUnsaved(gm, true)).as("in the player view too").isEqualTo(since);
+        assertThat(toldUnsaved(player, false)).isNull();
+        comeBack();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(delayed.unsavedFor(Duration.ZERO)).doesNotContainKey(sessionId);
     }
 
     /** A browser's HTTP session as saved when the request that logged it in ended; the cookie that names it. */
@@ -248,15 +317,14 @@ class PlayWhileTheDatabaseIsAwayTests {
 
         assertThat(hpOverHttp(browser, 9)).isEqualTo(200);
         assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(200);
-        assertThatThrownBy(() -> mvc.perform(MockMvcRequestBuilders.post("/api/logout").cookie(browser)
-                .header("X-Participant-Id", gm.participantId()).with(MockMvcCsrf.xsrfToken())))
-                .as("the logout, which is written as its request ends").rootCause()
-                .isInstanceOf(SQLTransientConnectionException.class);
-        assertThatThrownBy(() -> getOverHttp(browser, gm, "/api/me"))
-                .as("the session is no longer kept: the database decides, and cannot be asked").rootCause()
-                .isInstanceOf(SQLTransientConnectionException.class);
+        mvc.perform(MockMvcRequestBuilders.post("/api/logout").cookie(browser)
+                        .header("X-Participant-Id", gm.participantId()).with(MockMvcCsrf.xsrfToken()))
+                .andExpect(status().isServiceUnavailable()) // it is written as its request ends
+                .andExpect(jsonPath("$.message").value(DatabaseAway.CANNOT_SAVE));
+        assertThat(getOverHttp(browser, gm, "/api/me"))
+                .as("the session is no longer kept: the database decides, and cannot be asked").isEqualTo(503);
 
-        AWAY.set(false);
+        comeBack();
         assertThat(getOverHttp(browser, gm, "/api/me")).as("still logged in").isEqualTo(200);
         assertThat(sheets.get(gm, sessionId, orc).total().current()).isEqualTo(9);
     }
@@ -267,10 +335,9 @@ class PlayWhileTheDatabaseIsAwayTests {
         Cookie browser = browserOf(null, gm);
         AWAY.set(true);
 
-        assertThatThrownBy(() -> getOverHttp(browser, gm, "/api/me")).rootCause()
-                .isInstanceOf(SQLTransientConnectionException.class);
+        assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(503);
 
-        AWAY.set(false);
+        comeBack();
         assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(200);
     }
 
@@ -298,7 +365,7 @@ class PlayWhileTheDatabaseIsAwayTests {
         assertThat(delayed.unwritten()).isPositive();
         assertThat(delayed.hasUnwritten(sessionId)).isTrue();
 
-        AWAY.set(false);
+        comeBack();
 
         assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
         assertThat(delayed.hasUnwritten(sessionId)).isFalse();
@@ -342,7 +409,7 @@ class PlayWhileTheDatabaseIsAwayTests {
         assertThat(map().combat()).isNull();
         assertThat(StoreProbe.writeNow(state, sessionId)).as("written while it is away").isFalse();
 
-        AWAY.set(false);
+        comeBack();
 
         assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
         assertThat(jdbc.queryForObject("select count(*) from fight where session_id = ? and ended_at is not null",
@@ -363,7 +430,7 @@ class PlayWhileTheDatabaseIsAwayTests {
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(orc, 210, 70, null, true));
         assertThat(delayed.hasUnwritten(sessionId)).isTrue();
 
-        AWAY.set(false);
+        comeBack();
         maps.addMap(gm, sessionId, new AddMapCommand("Cellar"));
 
         assertThat(board(snapshots, gm, sessionId).maps()).hasSize(2);

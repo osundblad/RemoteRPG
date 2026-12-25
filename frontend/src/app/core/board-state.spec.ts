@@ -575,7 +575,19 @@ describe('applyEvent', () => {
   });
 
   it('takes where the lights of a map shine', () => {
-    const glow = { x: 1, y: 2, radius: 3, color: '#ffffff', intensity: 1, polygon: '' };
+    const glow = {
+      x: 1,
+      y: 2,
+      radius: 3,
+      color: '#ffffff',
+      intensity: 1,
+      left: 0,
+      top: 0,
+      cellSize: 14,
+      cols: 1,
+      rows: 1,
+      cells: 'AQ==',
+    };
     const lit = applyEvent(empty, event({ type: 'GLOWS_UPDATED', glows: [glow] }));
     expect(lit.maps[0].glows).toEqual([glow]);
     const out = applyEvent(lit, event({ type: 'GLOWS_UPDATED', glows: [] }));
@@ -628,7 +640,6 @@ describe('applyEvent', () => {
       rows: 1,
       visible: 'AQ==',
       explored: 'AQ==',
-      sight: '',
     };
     const door = {
       id: 'd1',
@@ -861,7 +872,6 @@ describe('applyEvent', () => {
       rows: 1,
       visible: 'AQ==',
       explored: 'AQ==',
-      sight: '',
     };
     const state = applyEvent(
       withContent({ fog }),

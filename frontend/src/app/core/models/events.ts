@@ -88,6 +88,16 @@ export interface BoardSnapshot {
    * a player (missing: none).
    */
   clocks?: Clock[];
+  /** GM: since when nothing done in the campaign is saved, once that has been so for a while (null or missing: it is). */
+  unsavedSince?: string | null;
+}
+
+/** Whether the game is saved, as the server last told a GM: normally it is, and both are null. */
+export interface Saving {
+  /** Since when nothing done in the campaign is saved; null when it is. */
+  readonly unsavedSince: string | null;
+  /** When the server said that it is saved again, after it was not; null when it did not, or is not since. */
+  readonly savedAgainAt: string | null;
 }
 
 /** Someone pointed at a spot on a map. With {@code pull} (GM only) everybody's view jumps there. */
@@ -362,6 +372,10 @@ export type DiscordChanged = EventOf<'DISCORD_CHANGED'>;
 
 /** The campaign's planned sessions changed: what shows them asks for them again. */
 export type ScheduleChanged = EventOf<'SCHEDULE_CHANGED'>;
+/** GM: what was done in the campaign since {@code unsavedSince} is not saved, or (missing) all of it is again. */
+export interface SavingChanged extends EventOf<'SAVING_CHANGED'> {
+  unsavedSince?: string | null;
+}
 /** Rolls or fights of the campaign's logs were deleted or put back: the dice log and past sessions are asked for again. */
 export type LogsChanged = EventOf<'LOGS_CHANGED'>;
 
@@ -489,6 +503,7 @@ export type BoardEvent =
   | DiscordChanged
   | ScheduleChanged
   | LogsChanged
+  | SavingChanged
   | LightsOut
   | GmViewEvent
   | PingEvent

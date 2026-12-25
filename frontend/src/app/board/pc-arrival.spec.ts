@@ -37,7 +37,6 @@ function fogOf(seen: (col: number, row: number) => boolean): Fog {
     rows: ROWS,
     visible,
     explored: visible,
-    sight: '',
   };
 }
 

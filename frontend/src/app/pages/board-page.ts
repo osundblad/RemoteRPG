@@ -57,7 +57,7 @@ import { ObjectMenu } from '../board/object-menu';
 import { TokenMenu } from '../board/token-menu';
 import { StatesTip } from '../board/states-tip';
 import { HitPointFigure } from '../board/hit-point-figure';
-import { errorText } from '../core/api-error';
+import { apiError, errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { HandoutReads } from '../core/handout-reads';
 import { DISCORD_SETUP_QUERY, DiscordChannel } from '../core/discord-channel.service';
@@ -202,6 +202,7 @@ interface SheetSource {
       [settings]="store.board()?.settings ?? null"
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
+      [saving]="store.saving()"
       [tool]="tools.toolShown()"
       [toolColor]="tools.toolColor()"
       [toolSnap]="tools.toolSnap()"
@@ -1236,9 +1237,16 @@ export class BoardPage implements BoardView {
   protected async enterAs(asPlayer: boolean): Promise<void> {
     try {
       await this.store.enterAs(asPlayer);
-    } catch {
+    } catch (e) {
+      const later = apiError(e)?.status === 503;
       this.store.showError(
-        asPlayer ? 'Could not enter as a player.' : 'Could not go back to being GM.',
+        asPlayer
+          ? later
+            ? "Can't enter as a player right now. Try again in a few minutes."
+            : 'Could not enter as a player.'
+          : later
+            ? "Can't go back to being GM right now. Try again in a few minutes."
+            : 'Could not go back to being GM.',
       );
     }
   }

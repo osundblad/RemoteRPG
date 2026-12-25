@@ -52,11 +52,11 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -75,7 +75,7 @@ import java.util.zip.ZipOutputStream;
 @Component
 class MapArchive {
 
-    /** The fog bitmaps are at most {@code FogGrid.MAX_CELLS} bits; the fields of vision are larger. */
+    /** The fog bitmaps are at most {@code FogGrid.MAX_CELLS} bits; what is seen of the walls may be larger. */
     private static final int MAX_FOG_BITMAP_BYTES = 64 * 1024;
     private static final int MAX_FOG_BYTES = 4 * 1024 * 1024;
 
@@ -184,8 +184,7 @@ class MapArchive {
                         .toList(),
                 fogStates.findById(mapId)
                         .map(f -> new FogEntry(base64(f.getVisible()), base64(f.getExplored()),
-                                base64(f.getSeenWalls()), base64(f.getSight()),
-                                f.getLitSight() == null ? null : base64(f.getLitSight())))
+                                f.getDim() == null ? null : base64(f.getDim()), base64(f.getSeenWalls())))
                         .orElse(null),
                 objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream()
                         .map(o -> new ObjectEntry(o.getName(), o.getImageId(), o.getX(), o.getY(), o.getWidth(),
@@ -691,33 +690,9 @@ class MapArchive {
     private void importFog(UUID mapId, FogEntry entry, Map<UUID, UUID> wallIds) {
         byte[] visible = decode(entry.visible(), MAX_FOG_BITMAP_BYTES);
         byte[] explored = decode(entry.explored(), MAX_FOG_BITMAP_BYTES);
+        byte[] dim = entry.dim() == null ? null : decode(entry.dim(), MAX_FOG_BITMAP_BYTES);
         byte[] seenWalls = SeenWalls.fromBytes(decode(entry.seenWalls(), MAX_FOG_BYTES)).renamed(wallIds).toBytes();
-        byte[] sight = decode(entry.sight(), MAX_FOG_BYTES);
-        requireSight(sight);
-        byte[] litSight = entry.litSight() == null ? null : decode(entry.litSight(), MAX_FOG_BYTES);
-        if (litSight != null) {
-            requireSight(litSight);
-        }
-        FogState fog = new FogState(mapId, visible, explored, seenWalls, sight);
-        fog.setLitSight(litSight);
-        fogStates.save(fog);
-    }
-
-    /** Checks the fields of vision have the layout of {@code Sights.encode}, since clients draw them as they are. */
-    private static void requireSight(byte[] sight) {
-        ByteBuffer buffer = ByteBuffer.wrap(sight);
-        while (buffer.hasRemaining()) {
-            if (buffer.remaining() < 4 * Float.BYTES) {
-                throw Errors.badRequest("Invalid fog of war");
-            }
-            buffer.position(buffer.position() + 3 * Float.BYTES);
-            float points = buffer.getFloat();
-            if (!(points >= 0) || points != Math.floor(points)
-                    || (long) points * 2 * Float.BYTES > buffer.remaining()) {
-                throw Errors.badRequest("Invalid fog of war");
-            }
-            buffer.position(buffer.position() + (int) points * 2 * Float.BYTES);
-        }
+        fogStates.save(new FogState(mapId, visible, explored, dim == null ? null : both(dim, visible), seenWalls));
     }
 
     private static @Nullable UUID imageId(@Nullable UUID archived, Map<UUID, UUID> imageIds) {
@@ -742,6 +717,13 @@ class MapArchive {
 
     private static Instant createdAt(@Nullable Instant archived) {
         return archived == null ? Instant.now() : archived;
+    }
+
+    /** The bits set in both. */
+    private static byte[] both(byte[] a, byte[] b) {
+        BitSet bits = BitSet.valueOf(a);
+        bits.and(BitSet.valueOf(b));
+        return bits.toByteArray();
     }
 
     private static String base64(byte[] data) {

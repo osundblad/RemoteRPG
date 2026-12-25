@@ -646,7 +646,6 @@ describe("BoardTokens: a map's limits above and below the ground", () => {
             rows: 20,
             visible: ALL,
             explored: ALL,
-            sight: '',
           },
           tokens,
         },

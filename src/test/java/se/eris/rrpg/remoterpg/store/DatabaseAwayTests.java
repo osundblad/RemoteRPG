@@ -55,6 +55,15 @@ class DatabaseAwayTests {
         assertThat(DatabaseAway.refusesValues(new IllegalStateException("no"))).isFalse();
     }
 
+    @Test
+    void onlyThePoolGivesNoConnection_aBrokenOneMayHaveSentSomething() {
+        assertThat(DatabaseAway.gaveNoConnection(new CannotCreateTransactionException("could not open one",
+                new SQLTransientConnectionException("request timed out after 3000ms")))).isTrue();
+        assertThat(DatabaseAway.gaveNoConnection(new UncategorizedSQLException("write", "insert",
+                new SQLException("broken", "08006")))).isFalse();
+        assertThat(DatabaseAway.gaveNoConnection(new IllegalStateException("something else"))).isFalse();
+    }
+
     static Stream<Throwable> refused() {
         Throwable deep = new IllegalStateException("the innermost");
         for (int i = 0; i < 40; i++) {

@@ -193,6 +193,15 @@ Your name at the right end of the top bar opens a menu with what is seldom neede
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
 is back.
 
+The server saves the game about every half minute. When it has not been able to for two minutes, the game masters see
+**Not saved since 18:42** with a warning sign in the top bar, left of **Player view**, and at the top of the Campaign
+page (only the sign below about 1100 pixels of width); the players see nothing. Keep playing: the server keeps trying,
+the warning goes by itself, and a notice says **The game is saved again.** Click the warning to read what it means. If
+the server stops before that, what has happened since then may be lost. Meanwhile nobody new can join, and what is saved
+at once (making, showing or changing a map, uploads, what the players may do, the Campaign page) is refused, with a
+message that says so; what you typed on the Campaign page is kept there, to be saved later. Stay in the campaign: you
+may not get back in until saving works again.
+
 When a new version of RemoteRPG is out, **Reload for new version** shows in the top bar (where Reconnecting... was)
 and at the top of the other pages, and a notice says so once, after what you are typing. Reloading keeps the game:
 hit points typed and not yet saved are saved first, though open windows close; with changes not saved on the page

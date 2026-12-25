@@ -1,9 +1,20 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 /**
- * Where a light of a dark map shines, for drawing: from ({@code x}, {@code y}) as far as {@code radius} board pixels within
- * the polygon (Base64 encoded big-endian 32-bit floats: x, y of each corner). The players' reaches only as far as they have
- * explored.
+ * Where a light of a dark map shines, for drawing: from ({@code x}, {@code y}) as far as {@code radius} board pixels, on
+ * the {@code cells} it lights. Those are fog cells, {@code cellSize} pixels wide, in a box of {@code cols} by
+ * {@code rows} of them whose top left corner is at ({@code left}, {@code top}): bit {@code row * cols + col} of the
+ * Base64 encoded little-endian bit array says whether a cell is lit. The players' are only cells they have explored, and
+ * the box is no larger than those. The exact polygon is sent to nobody, since its corners tell where walls end.
  */
-public record GlowDto(double x, double y, double radius, String color, double intensity, String polygon) {
+public record GlowDto(double x, double y, double radius, String color, double intensity, int left, int top,
+                      int cellSize, int cols, int rows, String cells) {
+
+    /** Always empty: a browser tab still on the version before this one looks for a polygon here, and fails without. */
+    @JsonProperty("polygon")
+    public String polygon() {
+        return "";
+    }
 }
