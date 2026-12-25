@@ -144,7 +144,8 @@ public class LightService {
 
     /**
      * The lights that are lit on a map, the polygon each shines on, and whether each stands open: with nothing between
-     * it and the middle of its own cell. All in the same order.
+     * it and the middle of its own cell. That is asked only of those that walls do not stop, and said of no other. All
+     * in the same order.
      */
     record Shone(List<Shining> lit, List<double[]> polygons, List<Boolean> open) {
 
@@ -180,7 +181,7 @@ public class LightService {
         FogGrid board = board(map);
         List<Boolean> open = lamps.stream().map(lamp -> {
             double[] middle = board.middleOf(lamp.x(), lamp.y());
-            return FogCalculator.nothingBetween(walls, objects, lamp.x(), lamp.y(), middle[0], middle[1], memo);
+            return !lamp.shadows() && FogCalculator.nothingBetween(walls, objects, lamp.x(), lamp.y(), middle[0], middle[1], memo);
         }).toList();
         // A light that stays where it is shines where it did, whatever else moved: kept with the walls.
         return new Shone(lit, FogCalculator.shine(walls, objects, lamps, memo), open);
@@ -246,11 +247,9 @@ public class LightService {
     }
 
     private static GlowDto glow(double x, double y, double radius, Light light, double intensity, FogGrid.Patch patch) {
-        String cells = patch.toBase64();
         String runs = patch.toRuns();
-        boolean shorter = runs.length() <= cells.length();
         return new GlowDto(x, y, radius, light.color(), intensity, patch.left(), patch.top(), patch.cell(),
-                patch.cols(), patch.rows(), shorter ? null : cells, shorter ? runs : null);
+                patch.cols(), patch.rows(), runs == null ? patch.toBase64() : null, runs);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

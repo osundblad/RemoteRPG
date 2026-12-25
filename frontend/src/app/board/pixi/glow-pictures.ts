@@ -62,11 +62,12 @@ export class GlowPictures {
   begin(board: LitBoard): void {
     const fineness = finenessFor(board.glows);
     const grid = cellsOf(board);
-    const same = sameWalls(board.walls, this.walls);
-    this.before = same && fineness.pixel === this.fineness.pixel ? this.kept : new Map();
-    if (!same || !grid || !this.grid || !sameCells(grid, this.grid)) {
+    const same =
+      !!grid && !!this.grid && sameCells(grid, this.grid) && sameWalls(board.walls, this.walls);
+    if (!same) {
       this.among = null;
     }
+    this.before = same && fineness.pixel === this.fineness.pixel ? this.kept : new Map();
     this.fineness = fineness;
     this.grid = grid;
     this.kept = new Map();
