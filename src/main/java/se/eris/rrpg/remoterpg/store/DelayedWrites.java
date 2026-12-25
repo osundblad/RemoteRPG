@@ -93,6 +93,8 @@ public class DelayedWrites implements SmartLifecycle {
     private static final long FORGET_EVERY_MS = 30_000;
     /** How long the stop tries to write what waits. */
     private static final long STOP_TRIES_MS = 15_000;
+    /** How long asking a database that does not answer may take: the pool's wait, and that for its answer. */
+    private static final long PING_TAKES_MS = 4_000;
     /** How long the stop waits for whoever writes a campaign's changes just then, before it goes on to the next. */
     private static final long STOP_WAITS_MS = 2_000;
     /** How long after a failure at most a campaign's changes are tried again: what comes meanwhile waits as long. */
@@ -1200,11 +1202,11 @@ public class DelayedWrites implements SmartLifecycle {
     }
 
     /**
-     * A campaign that is to be written: {@code first} are those whose changes have waited long enough, then come those
-     * with logs only, or whose logs would pile up; and in both those that take the least. Those that have waited for
-     * twice the delay since their latest turn are late, the longest first ({@code lateSince}), and take turns with the
-     * others (see {@link #tick}): however many that take less there are, everybody gets a turn. None is late at the
-     * stop, where as many as can be are to be written.
+     * A campaign that is to be written: {@code first} are those whose changes have waited long enough, or hurry, then
+     * come those with logs only, or whose logs would pile up; and in both those that take the least. Those that have
+     * waited for twice the delay since their latest turn are late, the longest first ({@code lateSince}), and take
+     * turns with the others (see {@link #tick}): however many that take less there are, everybody gets a turn. None is
+     * late at the stop, where as many as can be are to be written.
      */
     private record Turn(UUID campaignId, Waiting w, long lateSince, boolean first, long cost) {
 
@@ -1231,7 +1233,7 @@ public class DelayedWrites implements SmartLifecycle {
                     long waitsSince = Math.max(w.since, w.turnAt);
                     boolean late = !stopped && now - waitsSince >= 2 * delay;
                     turns.add(new Turn(campaignId, w, late ? waitsSince : Turn.NOT_LATE,
-                            !w.changes.isEmpty() && now - w.since >= delay, w.cost()));
+                            w.soon || !w.changes.isEmpty() && now - w.since >= delay, w.cost()));
                 }
             }
         });
@@ -1336,7 +1338,7 @@ public class DelayedWrites implements SmartLifecycle {
             Set<UUID> known = new HashSet<>(campaigns);
             turns((_, w) -> !w.isEmpty()).stream().map(Turn::campaignId).filter(id -> !known.contains(id))
                     .forEach(campaigns::add);
-            if (database.isAway()) {
+            if (database.isAway() && until - clock.getAsLong() >= PING_TAKES_MS) {
                 database.ping(); // else what is tried is refused until it is asked next, which may be too late
             }
             boolean all = true;

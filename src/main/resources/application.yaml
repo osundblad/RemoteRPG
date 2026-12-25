@@ -106,7 +106,8 @@ rrpg:
   store:
     # How long what play changes (tokens, walls, objects, drawings, notes, sheets, fog, turns, fights, the game time)
     # waits in memory before it is written, all of a campaign at once; a crash loses at most this much. A planned stop
-    # writes everything first, and so does a change written at once (a new member or map, a setting), for its campaign.
+    # writes everything first, and so does a change written at once (a new member or map, a setting), for its campaign;
+    # a map shown or hidden, and the players paused, are written right after.
     flush-delay: 30s
     # How long a campaign nobody uses stays in memory, once everything of it is written.
     campaign-idle: 30m
