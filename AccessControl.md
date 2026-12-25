@@ -38,7 +38,7 @@ All five phases below are built.
   does not stop somebody at a browser where the owner's account at the provider is signed in too, who can sign in with
   it again there. An admin removes any but the last for a user who can no longer use one (never a superadmin's or their
   own, an admin's only as a superadmin); that it is that user who asks is for the admin to know. The one a superadmin's
-  role comes from stays. Removing one signs out the browsers signed in with it at once, of their campaigns too, and
+  role comes from stays; while no way of theirs has that email verified, all do, until they sign in with it again. Removing one signs out the browsers signed in with it at once, of their campaigns too, and
   tells them why. Each campaign login is kept with the way to sign in it was made with (or its browser has signed in
   with as the same user since), and works only while the user still has it: so it ends too where somebody else has
   signed in on the browser since. The account's email stays only while one that is left has it verified; else it becomes that

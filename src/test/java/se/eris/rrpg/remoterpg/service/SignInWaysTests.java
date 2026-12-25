@@ -1,10 +1,14 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
@@ -21,10 +25,14 @@ import se.eris.rrpg.remoterpg.service.SignInWays.SignedInWith;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,6 +54,10 @@ class SignInWaysTests {
     AppUserRepository repository;
     @Autowired
     UserIdentityRepository identities;
+    @Autowired
+    PlatformTransactionManager transactions;
+    @Autowired
+    JdbcTemplate jdbc;
 
     private static String unique(String name) {
         return name + "-" + UUID.randomUUID() + "@example.com";
@@ -442,6 +454,40 @@ class SignInWaysTests {
                                 refusal -> assertThat(refusal.again()).isTrue());
             }
             assertThat(users.userOf(mistaken)).isEmpty();
+        }
+
+        /**
+         * A sign-in with the way the browser is signed in with, or with its verified email elsewhere, waits while that
+         * way is removed: it read the way before it waited, and must not go by that once it is let on.
+         */
+        @Test
+        void oneThatWaitedForTheRemovalOfTheBrowsersOwnIsRefused() throws Exception {
+            for (boolean itself : new boolean[]{true, false}) {
+                Account first = telegram();
+                Account removed = google(unique("waited"));
+                UUID user = userWith(first, removed);
+                UUID removedId = idOf(removed);
+                Account signedInWith = itself ? removed : discord(removed.email());
+                Users.AskedFor asked = new Users.AskedFor(user, null, removedId, 0);
+
+                CompletableFuture<Users.Recorded> waiting = new TransactionTemplate(transactions).execute(_ -> {
+                    ways.removeOwn(user, justNow(first), removedId);
+                    int before = waitingForLocks();
+                    CompletableFuture<Users.Recorded> signIn = CompletableFuture.supplyAsync(() ->
+                            users.recordAsked(signedInWith, asked));
+                    Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLocks() > before);
+                    return signIn;
+                });
+
+                assertThatThrownBy(() -> waiting.get(10, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(Users.AnotherAccount.class);
+                assertThat(users.userOf(signedInWith)).isEmpty();
+            }
+        }
+
+        private int waitingForLocks() {
+            return Objects.requireNonNull(jdbc.queryForObject("select count(*) from pg_stat_activity where "
+                    + "wait_event_type = 'Lock' and datname = current_database()", Integer.class));
         }
 
         /** Removed, or the user blocked, between the reading of the request and the recording of its sign-in. */

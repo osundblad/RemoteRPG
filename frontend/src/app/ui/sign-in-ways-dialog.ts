@@ -15,6 +15,7 @@ import {
   SignInProvider,
   SignInWay,
   signInWayName,
+  signInWayNamed,
   signInWayWho,
 } from '../core/models';
 import { Modal, ModalActions } from './modal';
@@ -41,8 +42,8 @@ import { Modal, ModalActions } from './modal';
               <div class="way">
                 <strong>{{ labels[way.provider] }}</strong>
                 <span class="who">
-                  @if (way.name) {
-                    <span class="name" [title]="way.name">{{ way.name }}</span>
+                  @if (named(way); as name) {
+                    <span class="name" [title]="name">{{ name }}</span>
                   }
                   @if (way.email) {
                     <span class="email"
@@ -57,9 +58,7 @@ import { Modal, ModalActions } from './modal';
                     <span class="hint current">Signed in with this here</span>
                   }
                   @if (way.removal === 'SUPERADMIN') {
-                    <span class="hint"
-                      >Can't be removed: your superadmin role comes from its email.</span
-                    >
+                    <span class="hint">Can't be removed: you would lose your superadmin role.</span>
                   }
                 </span>
                 @if (asking() !== way.id) {
@@ -206,6 +205,7 @@ export class SignInWaysDialog {
   readonly closed = output<void>();
 
   protected readonly labels = SIGN_IN_LABELS;
+  protected readonly named = signInWayNamed;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 

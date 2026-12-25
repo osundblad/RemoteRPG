@@ -131,7 +131,7 @@ describe('SignInWaysDialog', () => {
       expect(chief.el.querySelector('li button')?.getAttribute('aria-label')).toBe(
         'Remove Telegram, Olle',
       );
-      expect(chief.el.textContent).toContain('your superadmin role comes from its email');
+      expect(chief.el.textContent).toContain('you would lose your superadmin role');
     });
   });
 
@@ -148,6 +148,17 @@ describe('SignInWaysDialog', () => {
     expect(rows[1]).toContain('(not verified)');
     expect(button('Remove Discord, Mallory')).toBeDefined();
     expect(button('Remove Telegram, olle@example.com, not verified')).toBeDefined();
+  });
+
+  it('tells a name that looks like an email from an email', () => {
+    const { el, press, question } = render([
+      google,
+      signInWay('TELEGRAM', { name: 'olle@example.com', emailVerified: false }),
+    ]);
+
+    expect(el.querySelectorAll('li')[1].textContent).toContain('named "olle@example.com"');
+    press('Remove Telegram, named "olle@example.com"');
+    expect(question()).toContain('Remove Telegram (named "olle@example.com")?');
   });
 
   it('tells an admin what is left, offering neither to add nor to sign in', () => {

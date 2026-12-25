@@ -104,7 +104,7 @@ public class SignInWays {
             case SIGN_IN_AGAIN -> throw Errors.conflict("Sign in with it again first, then remove it within "
                     + "10 minutes.");
             case LAST -> throw Errors.conflict("It is the only way to sign in, so it stays.");
-            case SUPERADMIN -> throw Errors.conflict("It can't be removed: the superadmin role comes from its email.");
+            case SUPERADMIN -> throw Errors.conflict("It can't be removed: you would lose your superadmin role.");
         }
         return Optional.of(way);
     }

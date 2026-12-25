@@ -259,10 +259,14 @@ public class Users {
         }
     }
 
-    /** Whether the browser that asked is signed in with a way the user still has, and they were not blocked since. */
+    /**
+     * Whether the browser that asked is signed in with a way the user still has, and they were not blocked since: as
+     * the database has it now that the user is locked. The user's row was read first as it was locked; the way may
+     * have been read before.
+     */
     private boolean stillSignedIn(AskedFor asked) {
         return users.findById(asked.userId()).filter(user -> user.getTimesBlocked() == asked.timesBlocked()).isPresent()
-                && identities.findById(asked.with()).filter(way -> way.getUserId().equals(asked.userId())).isPresent();
+                && identities.isOf(asked.with(), asked.userId());
     }
 
     /** The user the account is already: who signed in with it before, else who has its verified email. */

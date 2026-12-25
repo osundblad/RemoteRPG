@@ -77,11 +77,11 @@ class UsersLockOrderTests {
         user(low);
         UserIdentity removed = new UserIdentity(low, SignInProvider.TELEGRAM, "42");
         when(identities.findByProviderAndSubject(SignInProvider.TELEGRAM, "42")).thenReturn(Optional.of(removed));
-        when(identities.findById(removed.getId())).thenReturn(Optional.of(removed));
+        when(identities.isOf(removed.getId(), low)).thenReturn(true);
         AppUser locked = userRows.findById(low).orElseThrow();
         when(userRows.findLockedById(low)).thenAnswer(_ -> {
             when(identities.findByProviderAndSubject(SignInProvider.TELEGRAM, "42")).thenReturn(Optional.empty());
-            when(identities.findById(removed.getId())).thenReturn(Optional.empty());
+            when(identities.isOf(removed.getId(), low)).thenReturn(false);
             return Optional.of(locked);
         });
 

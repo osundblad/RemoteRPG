@@ -172,7 +172,7 @@ export interface SignInWay {
   current: boolean;
   /**
    * Whether it may be removed: now, only just after signing in with it, never as it is the only one, or never as the
-   * superadmin role comes from its email.
+   * superadmin role would go with it.
    */
   removal: 'ALLOWED' | 'SIGN_IN_AGAIN' | 'LAST' | 'SUPERADMIN';
   /** Whether a board is open on a device signed in with it. */
@@ -186,10 +186,15 @@ export interface SignInWay {
   endsSignUpMessages: boolean;
 }
 
-/** Whose a way to sign in is: by the email its provider verified, else the name, else the email, said to be not verified. */
+/** The name its provider gave, said to be a name when it looks like an email, as anybody may call themselves that. */
+export function signInWayNamed(way: SignInWay): string | null {
+  return way.name?.includes('@') ? `named "${way.name}"` : way.name;
+}
+
+/** Whose a way to sign in is: the email its provider verified, else the name, else the email, said to be not verified. */
 export function signInWayWho(way: SignInWay): string | null {
   const verified = way.emailVerified ? way.email : null;
-  return verified ?? way.name ?? (way.email && `${way.email}, not verified`);
+  return verified ?? signInWayNamed(way) ?? (way.email && `${way.email}, not verified`);
 }
 
 /** A way to sign in by name, told from another of the same provider: "Google (olle@example.com)". */

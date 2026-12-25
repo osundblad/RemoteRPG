@@ -29,7 +29,7 @@ public record SignInWayDto(UUID id, SignInProvider provider, @Nullable String na
         SIGN_IN_AGAIN,
         /** It is the only one, which stays. */
         LAST,
-        /** The user is a superadmin by its email. */
+        /** The user would be no superadmin without it: by its email, or by one no other way of theirs has verified. */
         SUPERADMIN
     }
 }
