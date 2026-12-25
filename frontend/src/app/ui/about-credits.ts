@@ -35,6 +35,7 @@ export const OPEN_SOURCE: readonly Project[] = [
   { name: 'PixiJS', url: 'https://pixijs.com', license: 'MIT' },
   { name: 'STOMP.js', url: 'https://github.com/stomp-js/stompjs', license: 'Apache-2.0' },
   { name: 'marked', url: 'https://marked.js.org', license: 'MIT' },
+  { name: 'markdown-it', url: 'https://github.com/markdown-it/markdown-it', license: 'MIT' },
   {
     name: 'DOMPurify',
     url: 'https://github.com/cure53/DOMPurify',
