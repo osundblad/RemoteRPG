@@ -54,10 +54,25 @@ class PngPartsTests {
 
     /** Chrome draws the last row of a picture only when something follows its data. */
     @Test
-    void aPictureWithoutItsEndGetsOne() {
-        for (byte[] end : List.of(new byte[0], Arrays.copyOf(END, 8), Arrays.copyOf(END, 11), part("tEXt", 1),
-                part("SEcR", 1), Arrays.copyOf(NOTES, 30), new byte[20])) {
-            assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, DATA, end))).isEqualTo(PICTURE);
+    void whatIsLeftOutAfterTheDataLeavesAnEnd() {
+        for (byte[] rest : List.of(Arrays.copyOf(END, 8), Arrays.copyOf(END, 11), part("tEXt", 1), part("SEcR", 1),
+                Arrays.copyOf(NOTES, 30), new byte[20])) {
+            assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, DATA, rest))).isEqualTo(PICTURE);
+        }
+    }
+
+    /** Such a one may lack the rest of its data, and with an end after it Chrome would not show what there is. */
+    @Test
+    void aPictureThatStopsAfterAPartOfItsDataGetsNoEnd() {
+        byte[] stops = join(SIGNATURE, HEADER, DATA);
+
+        assertThat(PngParts.pictureOnly(stops)).isSameAs(stops);
+        assertThat(PngParts.pictureOnly(join(stops, new byte[3]))).isEqualTo(stops);
+        byte[] beforeAFrame = join(stops, part("fcTL", 1));
+        assertThat(PngParts.pictureOnly(beforeAFrame)).isSameAs(beforeAFrame);
+        for (int length : new int[]{8, 11, 13}) {
+            byte[] cut = join(stops, Arrays.copyOf(DATA, length));
+            assertThat(PngParts.pictureOnly(cut)).isSameAs(cut);
         }
     }
 

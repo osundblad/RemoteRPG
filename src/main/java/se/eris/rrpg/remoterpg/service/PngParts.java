@@ -11,6 +11,8 @@ final class PngParts {
     private static final int SIGNATURE_LENGTH = 8;
     /** What a part has besides its data. */
     private static final int PART_LENGTH = 12;
+    /** Its length and its name. */
+    private static final int PART_HEADER_LENGTH = 8;
     /**
      * The parts that tell how the picture looks: its size, its data, what is see-through, its colors, and the frames
      * of an animated one.
@@ -36,27 +38,34 @@ final class PngParts {
 
     private static void keepPicture(byte[] data, KeptParts kept) {
         if (!keepUntilEnd(data, kept)) {
-            kept.add(part("IEND", new byte[0])); // a browser draws the last row only when something follows the data
+            // Chrome draws the last row only when something follows the data, as it did in the file
+            kept.add(part("IEND", new byte[0]));
         }
     }
 
-    /** Keeps the parts until the file ends or is cut; false when its data is whole then and has no end after it. */
+    /**
+     * Keeps the parts until the file ends or is cut; false when what follows its data there is left out. One that
+     * stops after a part of its data may lack the rest of it: with an end, Chrome would show nothing of it.
+     */
     private static boolean keepUntilEnd(byte[] data, KeptParts kept) {
         ByteBuffer bytes = ByteBuffer.wrap(data);
         kept.keep(0, SIGNATURE_LENGTH);
         boolean noted = false;
-        boolean open = false;
+        boolean started = false;
+        boolean followed = false; // the picture's data, by something else that is left out
         int at = SIGNATURE_LENGTH;
-        while (at + PART_LENGTH <= data.length) {
+        while (at + PART_HEADER_LENGTH <= data.length) {
             String name = new String(data, at + 4, 4, StandardCharsets.ISO_8859_1);
             long end = at + PART_LENGTH + Integer.toUnsignedLong(bytes.getInt(at));
+            boolean picture = name.equals("IDAT") || name.equals("fdAT");
+            started |= picture;
+            followed = started && !picture;
             if (!name.chars().allMatch(PngParts::isLetter)) {
                 break;
             }
             if (end > data.length) {
-                if (name.equals("IDAT") || name.equals("fdAT")) {
-                    kept.keep(at, data.length); // a picture cut short: what there is of it is shown
-                    return true;
+                if (picture) {
+                    kept.keep(at, data.length); // cut short: what there is of it is shown
                 }
                 break;
             }
@@ -69,13 +78,13 @@ final class PngParts {
                 return true;
             } else if (NEEDED.contains(name)) {
                 kept.keep(at, (int) end);
-                open |= name.equals("IDAT") || name.equals("fdAT");
+                followed = false;
             } else if (Character.isUpperCase(name.charAt(0))) {
                 break; // one that a reader has to know, or cannot read what follows
             }
             at = (int) end;
         }
-        return !open;
+        return !followed;
     }
 
     private static boolean isLetter(int c) {
