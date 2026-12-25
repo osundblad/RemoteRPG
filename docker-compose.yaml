@@ -95,6 +95,8 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-unset}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-unset}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # false on stage: the campaigns' Discord channels are in the database, so a copy of production's has real ones.
+      RRPG_DISCORD_ENABLED: ${RRPG_DISCORD_ENABLED:-true}
       # For links in the server's messages (to the admins, on Telegram): the address Caddy serves.
       RRPG_PUBLIC_URL: https://${DOMAIN:-localhost}
       # The management endpoints (health, and connections: who has the board open, which deploy.sh asks through
