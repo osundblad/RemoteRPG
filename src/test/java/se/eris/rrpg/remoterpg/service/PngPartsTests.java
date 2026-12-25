@@ -52,6 +52,15 @@ class PngPartsTests {
         assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, part("eXIf"), DATA, END))).isEqualTo(PICTURE);
     }
 
+    /** Chrome draws the last row of a picture only when something follows its data. */
+    @Test
+    void aPictureWithoutItsEndGetsOne() {
+        for (byte[] end : List.of(new byte[0], Arrays.copyOf(END, 8), Arrays.copyOf(END, 11), part("tEXt", 1),
+                part("SEcR", 1), Arrays.copyOf(NOTES, 30), new byte[20])) {
+            assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, DATA, end))).isEqualTo(PICTURE);
+        }
+    }
+
     /** As Xcode writes a PNG for an app: its data is another, and without that part it would be taken for a PNG. */
     @Test
     void aPictureWithAPartThatEveryReaderHasToKnowIsCutThere() {
@@ -79,7 +88,7 @@ class PngPartsTests {
         assertThat(PngParts.pictureOnly(Arrays.copyOf(whole, whole.length - 2)))
                 .isEqualTo(join(SIGNATURE, HEADER, Arrays.copyOf(DATA, DATA.length - 2)));
         assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, DATA, Arrays.copyOf(NOTES, 30))))
-                .isEqualTo(join(SIGNATURE, HEADER, DATA));
+                .isEqualTo(PICTURE);
         assertThat(PngParts.pictureOnly(SIGNATURE)).isSameAs(SIGNATURE);
     }
 
@@ -97,7 +106,7 @@ class PngPartsTests {
             }
             file = Arrays.copyOf(file, Math.max(8, file.length - random.nextInt(4)));
             byte[] kept = PngParts.pictureOnly(file);
-            if (PngParts.pictureOnly(kept) != kept || kept.length > file.length
+            if (PngParts.pictureOnly(kept) != kept || kept.length > file.length + 12
                     || new String(kept, StandardCharsets.ISO_8859_1).contains(CameraNotes.SECRET)
                     && !new String(file, StandardCharsets.ISO_8859_1).contains("\u00ff\u00ff\u00ff\u00ffIDAT")) {
                 fail(HexFormat.of().formatHex(file) + " became " + HexFormat.of().formatHex(kept));
