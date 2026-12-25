@@ -8,7 +8,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.web.http.SessionRepositoryFilter;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 
@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SignInSessionMoveTests {
 
     @Autowired
-    JdbcIndexedSessionRepository sessions;
+    FindByIndexNameSessionRepository<? extends Session> sessions;
 
     @Test
     void aRequestUnderWayAsSomebodySignsIn_leavesTheOldIdHoldingNothingOfTheSignIn() throws Exception {

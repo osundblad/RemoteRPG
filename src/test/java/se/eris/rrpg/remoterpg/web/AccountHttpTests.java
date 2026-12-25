@@ -10,7 +10,7 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -50,7 +50,7 @@ class AccountHttpTests {
     @Autowired
     AppUserRepository appUsers;
     @Autowired
-    JdbcIndexedSessionRepository httpSessions;
+    FindByIndexNameSessionRepository<? extends Session> httpSessions;
 
     /** A browser: its cookies as the server last set them, and the sign-in it sends with each request, if any. */
     private final class Browser {

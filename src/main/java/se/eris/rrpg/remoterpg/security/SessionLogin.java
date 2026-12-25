@@ -13,6 +13,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -190,6 +191,15 @@ public class SessionLogin {
     private static boolean holdsLoginOrSignIn(HttpSession session) {
         return session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY) != null
                 || holdsLogins(session);
+    }
+
+    /**
+     * Whether a session with attributes of these names holds a campaign login or a sign-in: such a session is kept in
+     * memory ({@link KeptSessionRepository}).
+     */
+    static boolean holdsLoginOrSignIn(Collection<String> attributeNames) {
+        return attributeNames.contains(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)
+                || attributeNames.stream().anyMatch(name -> name.startsWith(PREFIX));
     }
 
     /** Whether the session holds a campaign login, working or not (one of a campaign in the trash, say). */

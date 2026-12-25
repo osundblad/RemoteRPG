@@ -249,8 +249,17 @@ All five phases below are built.
   them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads that user
   again when it has ended (a minute later when it did not end committed, as the database may have it all the same), so
   a block acts on the same request as if every check asked the database. The users are changed only through the app
-  while it runs: one changed straight in the database is not seen until the next change of a user through the app, or
-  a restart.
+  while it runs: one changed straight in the database is not seen until that user is next changed through the app, or
+  a restart, so whoever does that restarts the app.
+- A browser's HTTP session (its sign-in and its campaign logins) is in the database (Spring Session), and, once it
+  holds a sign-in or a campaign login, kept read in memory too (`KeptSessionRepository`), so that a request in play
+  reads none. What a session holds is in the database before it counts: a sign-in, a login, a logout and the end of a
+  session are written as their request ends, which fails when they cannot be, and the session is read again by the
+  next request (by every request for a minute, when such a write failed). So while the database is away nobody new
+  gets in, and a browser that tried to log out is refused until it is back. Only when a session was last used waits to
+  be written (`rrpg.store.flush-delay`): after a crash one may run out that much earlier, never later. A session
+  without a login or sign-in, which anybody can make, is never kept, and the sessions of a sign-in (to end them all)
+  are always asked of the database.
 - Who may do what is decided in one place, `security/Authorization`: the server roles (admin, superadmin, approved
   users who may host, who may change the image library) and, in a campaign, its members, game masters and owner.
   Services and controllers ask it, giving who is asking. The URL rules in `SecurityConfig` only say who must be signed

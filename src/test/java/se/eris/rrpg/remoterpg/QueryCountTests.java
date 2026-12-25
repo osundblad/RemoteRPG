@@ -14,7 +14,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -84,7 +84,7 @@ class QueryCountTests {
     @Autowired
     TransactionTemplate transaction;
     @Autowired
-    JdbcIndexedSessionRepository httpSessions;
+    FindByIndexNameSessionRepository<? extends Session> httpSessions;
     @Autowired
     Users users;
     @Autowired
@@ -125,7 +125,7 @@ class QueryCountTests {
     /** It would run at every full minute, and what it does be counted as the test's. */
     @Test
     void theCleanupOfExpiredSessionsIsOffWhereSqlIsCounted() {
-        assertThat(httpSessions).extracting("taskScheduler").isNull();
+        assertThat(httpSessions).extracting("sessions.taskScheduler").isNull(); // the ones in the database
     }
 
     /**

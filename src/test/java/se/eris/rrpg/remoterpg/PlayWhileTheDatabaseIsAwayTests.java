@@ -1,5 +1,23 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.security.SessionLogin;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.session.web.http.SessionRepositoryFilter;
+import org.springframework.session.Session;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.http.MediaType;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.jspecify.annotations.Nullable;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,6 +84,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  */
 @Import({TestcontainersConfiguration.class, PlayWhileTheDatabaseIsAwayTests.Away.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
+@AutoConfigureMockMvc
 class PlayWhileTheDatabaseIsAwayTests {
 
     /** The pool gives no connection while {@link #AWAY}, as when the database is down or the network is. */
@@ -114,6 +133,12 @@ class PlayWhileTheDatabaseIsAwayTests {
     UserChanges userChanges;
     @Autowired
     SessionService sessions;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    FindByIndexNameSessionRepository<? extends Session> httpSessions;
+    @Autowired
+    SessionLogin logins;
     @Autowired
     BoardSnapshots snapshots;
     @Autowired
@@ -170,6 +195,83 @@ class PlayWhileTheDatabaseIsAwayTests {
     void theDatabaseIsBack() {
         AWAY.set(false);
         StoreProbe.writeNow(state, sessionId);
+    }
+
+    /** A browser's HTTP session as saved when the request that logged it in ended; the cookie that names it. */
+    private Cookie browserOf(@Nullable SecurityContext signIn, ParticipantPrincipal... loggedInAs) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new SessionRepositoryFilter<>(httpSessions).doFilter(new MockHttpServletRequest(), response, (request, _) -> {
+            HttpServletRequest http = (HttpServletRequest) request;
+            if (signIn != null) {
+                http.getSession().setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                        signIn);
+            }
+            for (ParticipantPrincipal login : loggedInAs) {
+                logins.login(login, http);
+            }
+        });
+        Cookie made = response.getCookie("SESSION");
+        assertThat(made).isNotNull();
+        return new Cookie("SESSION", made.getValue());
+    }
+
+    /** Sets the orc's hit points over HTTP, as the browser logged in as the GM; the answer's status. */
+    private int hpOverHttp(Cookie browser, int hp) {
+        try {
+            return mvc.perform(MockMvcRequestBuilders.put("/api/sessions/{campaign}/tokens/{token}/sheet/hp",
+                            sessionId, orc).cookie(browser).header("X-Participant-Id", gm.participantId())
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"locationId\":null,\"current\":" + hp + "}")
+                    .with(MockMvcCsrf.xsrfToken())).andReturn().getResponse().getStatus();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private int getOverHttp(Cookie browser, ParticipantPrincipal as, String path) {
+        try {
+            return mvc.perform(MockMvcRequestBuilders.get(path).cookie(browser)
+                    .header("X-Participant-Id", as.participantId())).andReturn().getResponse().getStatus();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A browser in play goes on, its HTTP session being kept in memory. What changes the session is written as its
+     * request ends, so a campaign logout fails meanwhile, and the browser is still logged in.
+     */
+    @Test
+    void aBrowserLoggedInToTheCampaignPlaysOn_andCannotLogOutMeanwhile() throws Exception {
+        Cookie browser = browserOf(null, gm);
+        assertThat(hpOverHttp(browser, 12)).as("the first request, which reads the session").isEqualTo(200);
+        AWAY.set(true);
+
+        assertThat(hpOverHttp(browser, 9)).isEqualTo(200);
+        assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(200);
+        assertThatThrownBy(() -> mvc.perform(MockMvcRequestBuilders.post("/api/logout").cookie(browser)
+                .header("X-Participant-Id", gm.participantId()).with(MockMvcCsrf.xsrfToken())))
+                .as("the logout, which is written as its request ends").rootCause()
+                .isInstanceOf(SQLTransientConnectionException.class);
+        assertThatThrownBy(() -> getOverHttp(browser, gm, "/api/me"))
+                .as("the session is no longer kept: the database decides, and cannot be asked").rootCause()
+                .isInstanceOf(SQLTransientConnectionException.class);
+
+        AWAY.set(false);
+        assertThat(getOverHttp(browser, gm, "/api/me")).as("still logged in").isEqualTo(200);
+        assertThat(sheets.get(gm, sessionId, orc).total().current()).isEqualTo(9);
+    }
+
+    /** A browser whose session the server has not read yet is not told that it has none, which would log it out. */
+    @Test
+    void aBrowserWhoseSessionWasNotReadYetIsNotLoggedOut() throws Exception {
+        Cookie browser = browserOf(null, gm);
+        AWAY.set(true);
+
+        assertThatThrownBy(() -> getOverHttp(browser, gm, "/api/me")).rootCause()
+                .isInstanceOf(SQLTransientConnectionException.class);
+
+        AWAY.set(false);
+        assertThat(getOverHttp(browser, gm, "/api/me")).isEqualTo(200);
     }
 
     private MapBoardDto map() {

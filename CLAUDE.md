@@ -174,10 +174,21 @@ a project, its tables or its forms calls `changed`). A new writer of those table
 The users and their ways to sign in (`app_user`, `user_identity`) are kept read in memory too (`UserDirectory`), for
 who is signed in, their role and whether they are blocked, asked on every request and every frame of a socket. They
 are written only as entities: `UserChangeListener` tells `UserChanges` before each such statement is sent, the
-database is asked while a transaction that changes a user is under way, and the users it changed are read again when it
-has ended (a minute later when it did not end committed: a test that counts statements calls `UsersProbe.keepAgain`
-first). So blocking acts on the request it acted on before. A statement of a repository's own or SQL that changes those tables
-would tell nobody (`UserWritersTests` refuses both); neither may anything outside the app change them while it runs.
+database is asked while a transaction that changes a user is under way, and the users it changed are read again when
+it has ended (a minute later when it did not end committed: a test that counts statements calls `UsersProbe.keepAgain`
+first). So blocking acts on the request it acted on before. A statement of a repository's own or SQL that changes
+those tables would tell nobody (`UserWritersTests` refuses both); neither may anything outside the app change them
+while it runs.
+
+The HTTP sessions that hold a sign-in or a campaign login are kept read in memory as well
+(`security/KeptSessionRepository`, in front of Spring Session's own in the database; `rrpg.sessions.in-memory=false`
+switches it off), so that a request of a browser in play reads and writes none. What a session holds is in the
+database before it counts: a change of an attribute, of its id or of how long it is kept, and its end, are written as
+the request ends, and let go of the kept session before the write and after it (`KeptSessions.changed`), so the next
+request reads it again. Only when a session was last used waits (`rrpg.store.flush-delay`, and a planned stop). A
+session without a login or sign-in, which anybody can make, is never kept. Sessions are written only through that
+repository: SQL that changes `spring_session` would tell nobody, and rows are deleted by hand only with the app
+stopped.
 
 ## Development data
 
