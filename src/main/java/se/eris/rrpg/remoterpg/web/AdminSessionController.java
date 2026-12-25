@@ -194,8 +194,7 @@ public class AdminSessionController {
         UserAccess.KeptWith place = users.keptWithFor(gm.participantId());
         UserAccess.KeptWith letInWith = login.filter(own -> own.participantId().equals(gm.participantId()))
                 .flatMap(own -> logins.keptWith(request, own.participantId()))
-                .or(() -> users.currentUser(request).filter(me -> me.getId().equals(place.userId()))
-                        .map(me -> new UserAccess.KeptWith(me.getId(), me.getTimesBlocked())))
+                .or(() -> users.keptWithSignIn(request).filter(me -> me.userId().equals(place.userId())))
                 .or(() -> Optional.of(place).filter(_ -> authorization.superadmin(principal)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Only the campaign's owner or a superadmin can switch to it"));

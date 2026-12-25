@@ -7,8 +7,9 @@ import {
   AuthStatus,
   CampaignDeletionPreview,
   SessionInfo,
-  UserSettings,
+  SignInWay,
   TrashedCampaign,
+  UserSettings,
 } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
@@ -79,9 +80,25 @@ export class AuthApiService {
     return this.http.post<{ nonce: string }>('/api/auth/telegram/start', null);
   }
 
-  /** Makes the next sign-in on this browser another way to sign in to the account signed in now. */
-  addNextSignIn(): Observable<void> {
-    return this.http.post<void>('/api/auth/link', null);
+  /**
+   * Makes the next sign-in on this browser another way to sign in to the account signed in now; or, with
+   * {@code again}, the one of the account's with that id once more, which lets it be removed.
+   */
+  addNextSignIn(again?: string): Observable<void> {
+    return this.http.post<void>('/api/auth/link', null, { params: again ? { again } : {} });
+  }
+
+  /** The ways the signed-in user signs in, the oldest first. */
+  signInWays(): Observable<SignInWay[]> {
+    return this.http.get<SignInWay[]>('/api/me/sign-ins');
+  }
+
+  /**
+   * Removes one of the signed-in user's ways to sign in: every browser signed in with it is signed out, this one too
+   * when it is.
+   */
+  removeSignInWay(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/me/sign-ins/${id}`);
   }
 
   /** Signs this browser out of the account and every campaign it is logged in to. */

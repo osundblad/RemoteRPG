@@ -249,9 +249,14 @@ public class UserAccess {
     /**
      * A participant as they are now, and how many times their user has been blocked ({@link Users#timesBlocked}:
      * {@link Users#NEVER_COUNTS} while blocked; null for a guest, or a user who no longer exists, whose logins do not
-     * count).
+     * count), and the ids of the ways that user signs in now (none for a guest).
      */
-    public record ParticipantNow(Participant participant, Integer timesBlocked) {
+    public record ParticipantNow(Participant participant, @Nullable Integer timesBlocked, Set<UUID> ways) {
+
+        /** A participant whose user's ways to sign in are none that a login was kept with. */
+        public ParticipantNow(Participant participant, @Nullable Integer timesBlocked) {
+            this(participant, timesBlocked, Set.of());
+        }
 
         /**
          * Whether the participant's user is blocked now.
@@ -264,17 +269,27 @@ public class UserAccess {
          * Whether a login of the participant kept with {@code kept} still works.
          */
         public boolean counts(KeptWith kept) {
-            return UserAccess.counts(participant.getUserId(), timesBlocked, kept);
+            return UserAccess.counts(participant.getUserId(), timesBlocked, ways, kept);
         }
     }
 
     /**
      * What a campaign login is kept with, and counts only while it is still so: the user whose place it was when it was
-     * made (null for a guest's place), and how many times that user had been blocked then (0 for a guest's).
+     * made (null for a guest's place), how many times that user had been blocked then (0 for a guest's), and the id of
+     * the way to sign in ({@link UserIdentity}) the browser was signed in with as that user, which must still be one of
+     * theirs: removing a way to sign in ends the logins made with it, also on a browser signed in as somebody else by
+     * then. A null {@code way} says nothing of it, and counts whichever ways they have: a guest's place, a superadmin's
+     * switch, or a login kept before this was.
      */
-    public record KeptWith(UUID userId, int timesBlocked) implements Serializable {
+    public record KeptWith(@Nullable UUID userId, int timesBlocked, @Nullable UUID way) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
+
+        /** One that says nothing of the way to sign in. */
+        public KeptWith(@Nullable UUID userId, int timesBlocked) {
+            this(userId, timesBlocked, null);
+        }
+
         /**
          * What a login of a guest's place is kept with.
          */
@@ -285,9 +300,12 @@ public class UserAccess {
      * The participant as they are now (see {@link ParticipantNow}), while they still exist.
      */
     public Optional<ParticipantNow> participantNow(UUID participantId) {
-        return participants.findById(participantId).map(participant -> new ParticipantNow(participant,
-                participant.getUserId() == null ? null
-                        : users.timesBlocked(Set.of(participant.getUserId())).get(participant.getUserId())));
+        return participants.findById(participantId).map(participant -> {
+            Users.LoginsOf user = participant.getUserId() == null ? null
+                    : users.loginsOf(Set.of(participant.getUserId())).get(participant.getUserId());
+            return user == null ? new ParticipantNow(participant, null)
+                    : new ParticipantNow(participant, user.timesBlocked(), user.ways());
+        });
     }
 
     /**
@@ -314,23 +332,41 @@ public class UserAccess {
     }
 
     private Set<UUID> working(Map<UUID, KeptWith> logins, Map<UUID, Participant> found) {
-        Map<UUID, Integer> timesBlocked = users.timesBlocked(found.values().stream().map(Participant::getUserId)
+        Map<UUID, Users.LoginsOf> theirs = users.loginsOf(found.values().stream().map(Participant::getUserId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));
         return found.values().stream()
-                .filter(participant -> counts(participant.getUserId(), participant.getUserId() == null ? null
-                        : timesBlocked.get(participant.getUserId()), logins.get(participant.getId())))
+                .filter(participant -> {
+                    Users.LoginsOf user = participant.getUserId() == null ? null : theirs.get(participant.getUserId());
+                    return counts(participant.getUserId(), user == null ? null : user.timesBlocked(),
+                            user == null ? Set.of() : user.ways(), logins.get(participant.getId()));
+                })
                 .map(Participant::getId)
                 .collect(Collectors.toSet());
     }
 
     /**
      * Whether a login kept with {@code kept} counts, given whose place the participant is now ({@code userNow}; null
-     * for a guest's) and how many times that user has been blocked now ({@code timesBlockedNow}; null for a guest, or a
-     * user who no longer exists: a login of theirs ended with them).
+     * for a guest's), how many times that user has been blocked now ({@code timesBlockedNow}; null for a guest, or a
+     * user who no longer exists: a login of theirs ended with them) and the ids of the ways they sign in now.
      */
-    private static boolean counts(UUID userNow, @Nullable Integer timesBlockedNow, KeptWith kept) {
+    public static boolean counts(@Nullable UUID userNow, @Nullable Integer timesBlockedNow, Set<UUID> waysNow,
+                                 KeptWith kept) {
         return Objects.equals(userNow, kept.userId()) && (userNow == null || timesBlockedNow != null
-                && timesBlockedNow != Users.NEVER_COUNTS && timesBlockedNow == kept.timesBlocked());
+                && timesBlockedNow != Users.NEVER_COUNTS && timesBlockedNow == kept.timesBlocked()
+                && (kept.way() == null || waysNow.contains(kept.way())));
+    }
+
+    /**
+     * What a login of a place of the user signed in on this browser is kept with now: the user, how many times they had
+     * been blocked as the request was let in, and the way they are signed in with ({@link KeptWith#way}). Empty when
+     * nobody is.
+     */
+    public Optional<KeptWith> keptWithSignIn(HttpServletRequest request) {
+        return currentSignIn(request).filter(signedIn -> signedIn.user() != null)
+                .map(signedIn -> users.wayOf(signedIn.account())
+                        .map(way -> new KeptWith(signedIn.user().getId(), signedIn.user().getTimesBlocked(), way))
+                        // Taken from them since the request was let in: a login made with it is none
+                        .orElseGet(() -> new KeptWith(signedIn.user().getId(), Users.NEVER_COUNTS)));
     }
 
     /**

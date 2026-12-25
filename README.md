@@ -359,7 +359,7 @@ The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 
 #### More ways to sign in: Discord and Telegram
 
-Each way to sign in is offered only once it is set up. One person can have several ways to sign in and stays one user: a way they add while signed in (**Also sign in with ...**
+Each way to sign in is offered only once it is set up. One person can have several ways to sign in and stays one user: a way they add while signed in (**Ways to sign in...**
 in the menu with their name on the home page), or one whose email Google or Discord verified for them already (see
 [AccessControl.md](AccessControl.md)). The same menu changes their display name, signs them out, and deletes their
 account (**Delete account...**, which deletes the campaigns they own too).

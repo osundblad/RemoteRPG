@@ -15,7 +15,7 @@ import java.security.Principal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -62,9 +62,9 @@ public class ConnectionCheck {
 
     /**
      * What was found of a participant: their role, whether they are gone, their user (or null) and that user's times
-     * blocked (null for none, and for a user who no longer exists).
+     * blocked (null for none, and for a user who no longer exists) and ways to sign in, by their ids.
      */
-    private record Known(Role role, boolean gone, UUID userId, Integer timesBlocked, Instant at) {
+    private record Known(Role role, boolean gone, UUID userId, Integer timesBlocked, Set<UUID> ways, Instant at) {
     }
 
     /** Whether an account was a superadmin's, and when that was found. */
@@ -171,17 +171,15 @@ public class ConnectionCheck {
     private Known lookUp(UUID participantId) {
         return users.participantNow(participantId)
                 .map(now -> new Known(now.participant().getRole(), now.blocked(), now.participant().getUserId(),
-                        now.timesBlocked(), clock.instant()))
-                .orElseGet(() -> new Known(null, true, null, null, clock.instant()));
+                        now.timesBlocked(), now.ways(), clock.instant()))
+                .orElseGet(() -> new Known(null, true, null, null, Set.of(), clock.instant()));
     }
 
     private static Verdict verdict(ParticipantPrincipal login, UserAccess.KeptWith kept, Known found) {
         if (found.gone()) {
             return Verdict.GONE;
         }
-        if (!Objects.equals(found.userId(), kept.userId())
-                || found.userId() != null
-                && (found.timesBlocked() == null || found.timesBlocked() != kept.timesBlocked())) {
+        if (!UserAccess.counts(found.userId(), found.timesBlocked(), found.ways(), kept)) {
             return Verdict.ENDED;
         }
         return login.isGm() && found.role() != Role.GM ? Verdict.DEMOTED : Verdict.HOLDS;

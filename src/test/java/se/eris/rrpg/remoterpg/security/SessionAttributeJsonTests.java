@@ -173,7 +173,7 @@ class SessionAttributeJsonTests {
     void theAppsOwnValues_readAsTheyWereWritten() {
         UserAccess.SignInKept signInKept = new UserAccess.SignInKept(SignInProvider.DISCORD, "d-1", 2);
         SessionLogin.Kept login = new SessionLogin.Kept(new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(),
-                Role.GM, false, true), 1234L, 1, UUID.randomUUID(), Boolean.TRUE);
+                Role.GM, false, true), 1234L, 1, UUID.randomUUID(), Boolean.TRUE, UUID.randomUUID());
         SessionLogin.Kept guestsLogin = new SessionLogin.Kept(new ParticipantPrincipal(UUID.randomUUID(),
                 UUID.randomUUID(), Role.PLAYER), 5L, 0, null, null);
 
@@ -229,6 +229,13 @@ class SessionAttributeJsonTests {
                 UUID.fromString("00000000-0000-0000-0000-000000000002"), Role.GM), 1L, 0, null));
         assertThat(json).contains(from);
         return json.replace(from, to);
+    }
+
+    /** One kept before a login said which way to sign in it was made with: it says nothing of it. */
+    @Test
+    void aLoginKeptWithoutItsWayToSignIn_readsBack() {
+        assertThat(read(loginWith(",\"way\":null", ""))).isInstanceOfSatisfying(SessionLogin.Kept.class,
+                kept -> assertThat(kept.way()).isNull());
     }
 
     @Test

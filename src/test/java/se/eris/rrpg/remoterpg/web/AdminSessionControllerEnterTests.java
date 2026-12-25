@@ -152,6 +152,7 @@ class AdminSessionControllerEnterTests {
         when(user.getTimesBlocked()).thenReturn(timesBlocked);
         when(users.currentUserId(request)).thenReturn(Optional.of(id));
         when(users.currentUser(request)).thenReturn(Optional.of(user));
+        when(users.keptWithSignIn(request)).thenReturn(Optional.of(new UserAccess.KeptWith(id, timesBlocked)));
         return id;
     }
 }
