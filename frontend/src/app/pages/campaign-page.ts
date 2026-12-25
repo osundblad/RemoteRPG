@@ -13,6 +13,8 @@ import { CampaignWallsEditor } from './campaign-walls-editor';
 import { ToolSwitch } from '../core/tool-switch';
 import { isArray, readJson, writeJson } from '../core/storage';
 import { InfoTip } from '../ui/info-tip';
+import { NotSaved } from '../board/not-saved';
+import { BoardStore } from '../core/board.store';
 import { PageHeader } from '../ui/page-header';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
@@ -105,6 +107,7 @@ function storeOpen(open: readonly Fold[]): void {
   providers: [UnsavedDrafts],
   imports: [
     PageHeader,
+    NotSaved,
     CampaignGearEditor,
     CampaignCreaturesEditor,
     CampaignNameEditor,
@@ -137,7 +140,9 @@ function storeOpen(open: readonly Fold[]): void {
       <app-page-header
         heading="Campaign"
         subtitle="Set up for the whole campaign. Your own preferences are in Settings."
-      />
+      >
+        <app-not-saved [saving]="store.saving()" [connected]="store.connection() === 'connected'" />
+      </app-page-header>
       <div class="panel">
         <app-campaign-name-editor class="campaign-name" />
         <app-campaign-picture-editor class="campaign-picture" aria-labelledby="picture-heading" />
@@ -574,6 +579,8 @@ function storeOpen(open: readonly Fold[]): void {
   ],
 })
 export class CampaignPage implements HasUnsavedChanges {
+  /** Whether the game is saved, as the board's top bar tells too. */
+  protected readonly store = inject(BoardStore);
   protected readonly discord = inject(DiscordChannel);
   protected readonly toolSwitch = inject(ToolSwitch);
   /** The Discord channel in a word, for its heading; null until it is loaded. */

@@ -20,6 +20,7 @@ import {
   NO_SIGNALS,
   Participant,
   SafetyCardKind,
+  Saving,
   SessionSettings,
   TableSignals,
   TokenSnap,
@@ -37,6 +38,7 @@ import { AboutCredits } from '../ui/about-credits';
 import { DiscordAnnounce } from './discord-announce';
 import { BoardSchedule } from '../schedule/board-schedule';
 import { BoardTime } from './game-time/board-time';
+import { NotSaved } from './not-saved';
 import { PlayerRules } from './player-rules';
 import { menuItemFor } from '../ui/menu-keys';
 
@@ -82,6 +84,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
     DiscordAnnounce,
     BoardSchedule,
     BoardTime,
+    NotSaved,
     PlayerRules,
   ],
   template: `
@@ -283,6 +286,8 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
     }
     <span class="spacer"></span>
     @if (isGm()) {
+      <!-- First after the space, which it grows into, so that no button moves when it comes. -->
+      <app-not-saved [saving]="saving()" [connected]="connection() === 'connected'" />
       <button
         type="button"
         class="small view-toggle"
@@ -819,6 +824,8 @@ export class BoardHeader {
     return names.length ? `${people}. Hands up: ${names.join(', then ')}` : people;
   });
   readonly connection = input.required<ConnectionState>();
+  /** GM: whether the game is saved. */
+  readonly saving = input<Saving>({ unsavedSince: null, savedAgainAt: null });
   /** The board tool in hand, shown after the invite; null hides it. */
   readonly tool = input<ToolDisplay | null>(null);
   /** The color the tool puts on the board, or null when it puts none. */

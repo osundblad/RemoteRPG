@@ -1560,6 +1560,12 @@ describe('HomePage joining', () => {
     );
   });
 
+  it("says that it is the server's problem when nobody can join for now", async () => {
+    expect((await joinFailingWith(503)).textContent).toContain(
+      "You can't join right now: the server has a problem. Try again in a few minutes.",
+    );
+  });
+
   it('says when there were too many wrong invitation codes', async () => {
     expect((await joinFailingWith(429)).textContent).toContain('Too many wrong invitation codes.');
   });
@@ -1958,6 +1964,24 @@ describe('HomePage games of this browser', () => {
 
     expect(enterLogin).toHaveBeenCalledWith('p1', true);
     expect(enter).toHaveBeenCalledWith(expect.objectContaining({ asPlayer: true }));
+  });
+
+  it('says to try again later when the server cannot open a game for now', async () => {
+    const el = await render(
+      open,
+      [login('Gone', 'p3', 'PLAYER')],
+      { restore: async () => false, enter: vi.fn() },
+      async () => true,
+      { enterLogin: () => throwError(() => new HttpErrorResponse({ status: 503 })) },
+    );
+
+    (el.querySelector('[aria-label="Enter Gone as Olle"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+
+    expect(told()).toEqual([
+      "error: Can't open Gone right now: the server has a problem. Try again in a few minutes.",
+    ]);
   });
 
   it('says so when a game cannot be opened', async () => {

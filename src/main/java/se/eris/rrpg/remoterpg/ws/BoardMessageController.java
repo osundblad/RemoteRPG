@@ -146,6 +146,7 @@ import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
+import se.eris.rrpg.remoterpg.store.DatabaseAway;
 
 import java.security.Principal;
 import java.util.List;
@@ -1233,11 +1234,16 @@ public class BoardMessageController {
 
     /**
      * Anything else is the server's fault, not the command's (the database, say): a 500, as over HTTP, so the client
-     * does not take it for a command it should not have sent. It loads the board again either way.
+     * does not take it for a command it should not have sent. It loads the board again either way. While the database
+     * is away it is told so, as over HTTP: a 503.
      */
     @MessageExceptionHandler(Exception.class)
     @SendToUser(destinations = "/queue/errors", broadcast = false)
     public @NonNull ErrorMessage onError(Exception e) {
+        if (DatabaseAway.gaveNoConnection(e)) {
+            log.warn("A board command needs the database, which is away");
+            return new ErrorMessage(503, DatabaseAway.CANNOT_SAVE);
+        }
         log.warn("Failed to handle board command", e);
         return new ErrorMessage(500, SERVER_FAULT);
     }

@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatChanged;
 import se.eris.rrpg.remoterpg.service.DiscordChanged;
 import se.eris.rrpg.remoterpg.service.LogsChanged;
+import se.eris.rrpg.remoterpg.service.SavingChanged;
 import se.eris.rrpg.remoterpg.service.ScheduleChanged;
 import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
@@ -213,6 +214,12 @@ public class BoardEventPublisher {
     @EventListener
     public void onDiscordChanged(DiscordChanged changed) {
         toGm(changed.sessionId(), BoardEvent.discordChanged());
+    }
+
+    /** The campaign has not been saved for a while, or is again: for its GMs only, who may tell the table. */
+    @EventListener
+    public void onSavingChanged(SavingChanged changed) {
+        toGm(changed.sessionId(), BoardEvent.savingChanged(changed.unsavedSince()));
     }
 
     /** The campaign's planned sessions changed: everybody asks for them again, once the change has been committed. */
