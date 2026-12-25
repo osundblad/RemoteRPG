@@ -110,6 +110,18 @@ describe('credited', () => {
     expect(parts[0][1]).toEqual([0x34, 0, 0, 0, ...size]);
   });
 
+  it('can hold every name a site may have', async () => {
+    const made = await credited(new Blob([webp(LOSSY)], { type: 'image/webp' }), 'a&b.example');
+    const xmp = webpParts(new Uint8Array(await made.arrayBuffer()))[2][1];
+    const description = new DOMParser().parseFromString(
+      text(new Uint8Array(xmp)),
+      'application/xml',
+    );
+    expect(description.documentElement.textContent).toBe(
+      'Created by Token Maker at a&b.example/#/tokens',
+    );
+  });
+
   it('makes the same file of the same token', async () => {
     expect(await credit(PNG, 'image/png')).toEqual(await credit(PNG, 'image/png'));
   });

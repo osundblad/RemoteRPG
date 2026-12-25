@@ -12,10 +12,10 @@ final class PngParts {
     /** What a part has besides its data. */
     private static final int PART_LENGTH = 12;
     /**
-     * The parts that tell how the picture looks, besides those every reader has to know (whose names start with a
-     * capital): what is see-through, its colors, and the frames of an animated one.
+     * The parts that tell how the picture looks: its size, its data, what is see-through, its colors, and the frames
+     * of an animated one.
      */
-    private static final Set<String> NEEDED = Set.of("tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "cICP", "mDCV",
+    private static final Set<String> NEEDED = Set.of("IHDR", "PLTE", "IDAT", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "cICP", "mDCV",
             "mDCv", "cLLI", "cLLi", "acTL", "fcTL", "fdAT");
 
     private PngParts() {
@@ -54,11 +54,11 @@ final class PngParts {
                 int turning = noted ? Exif.UPRIGHT : Exif.turning(data, at + 8, (int) end - 4);
                 kept.keepAs(at, (int) end, turning == Exif.UPRIGHT ? new byte[0] : part(name, Exif.of(turning)));
                 noted = true;
-            } else if (Character.isUpperCase(name.charAt(0)) || NEEDED.contains(name)) {
-                kept.keep(at, (int) end);
-            }
-            if (name.equals("IEND")) {
+            } else if (name.equals("IEND")) {
+                kept.keepAs(at, (int) end, part(name, new byte[0]));
                 return;
+            } else if (NEEDED.contains(name)) {
+                kept.keep(at, (int) end);
             }
             at = (int) end;
         }

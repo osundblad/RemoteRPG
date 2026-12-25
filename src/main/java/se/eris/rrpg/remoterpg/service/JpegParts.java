@@ -54,15 +54,13 @@ final class JpegParts {
             end = after(data, at);
             int next = next(data, end);
             boolean notes = marker(data, at) == 0xe1 && isNamed(data, at, "Exif\0");
-            byte[] turning = notes && !noted ? turning(data, at) : new byte[0];
+            byte[] form = notes ? noted ? new byte[0] : turning(data, at) : form(data, at);
             noted |= notes;
-            boolean kept = notes ? turning.length > 0 && Arrays.equals(data, at, end, turning, 0, turning.length)
-                    : isNeeded(data, at);
-            if (!kept) {
+            if (form != null && !Arrays.equals(data, at, end, form, 0, form.length)) {
                 // With what is between it and the parts beside it, or a 0xff before it and what follows it could
                 // make a marker that was none
                 length = copy(data, from, withoutFill(data, Math.max(from, before), at), to, length);
-                length = copy(turning, 0, turning.length, to, length);
+                length = copy(form, 0, form.length, to, length);
                 from = next;
             }
             at = next;
@@ -74,13 +72,12 @@ final class JpegParts {
         return copy(new byte[]{(byte) 0xff, (byte) END}, 0, 2, to, length);
     }
 
-    /** A segment that says only how the notes in this one turn the picture; empty when they do not. */
+    /**
+     * A segment that says only how the notes in this one turn the picture, also when they do not: Java takes the
+     * colors of some for others when a file has no notes.
+     */
     private static byte[] turning(byte[] data, int at) {
-        int turning = Exif.turning(data, Math.min(at + 10, after(data, at)), after(data, at));
-        if (turning == Exif.UPRIGHT) {
-            return new byte[0];
-        }
-        byte[] notes = Exif.of(turning);
+        byte[] notes = Exif.of(Exif.turning(data, Math.min(at + 10, after(data, at)), after(data, at)));
         return ByteBuffer.allocate(10 + notes.length).putShort((short) 0xffe1).putShort((short) (8 + notes.length))
                 .put("Exif\0\0".getBytes(StandardCharsets.US_ASCII)).put(notes).array();
     }
@@ -185,15 +182,35 @@ final class JpegParts {
                 || marker >= 0xe0 && marker <= 0xef || marker == 0xfe;
     }
 
-    /** Whether the segment tells how the first picture looks. */
-    private static boolean isNeeded(byte[] data, int at) {
+    /**
+     * How the segment is kept: null for as it is, and empty when it is left out, since it does not tell how the first
+     * picture looks. Two of those that do may hold more, after what every reader takes.
+     */
+    private static byte @Nullable [] form(byte[] data, int at) {
         int marker = marker(data, at);
         return switch (marker) {
-            case 0xe0 -> isNamed(data, at, "JFIF\0"); // its shape
-            case 0xe2 -> isNamed(data, at, "ICC_PROFILE\0"); // its color profile
-            case 0xee -> isNamed(data, at, "Adobe"); // how its colors are written
-            default -> marker < 0xe0;
+            case 0xe0 -> { // its shape, and a small copy, whose width and height are the last two bytes
+                byte[] shape = start(data, at, "JFIF\0", 14);
+                if (shape.length > 0) {
+                    Arrays.fill(shape, shape.length - 2, shape.length, (byte) 0);
+                }
+                yield shape;
+            }
+            case 0xe2 -> isNamed(data, at, "ICC_PROFILE\0") ? null : new byte[0]; // its color profile
+            case 0xee -> start(data, at, "Adobe", 12); // how its colors are written
+            default -> marker < 0xe0 ? null : new byte[0];
         };
+    }
+
+    /** A segment of the first bytes of this one's data; empty when it has another name or less data. */
+    private static byte[] start(byte[] data, int at, String name, int length) {
+        if (!isNamed(data, at, name) || after(data, at) < at + 4 + length) {
+            return new byte[0];
+        }
+        byte[] start = Arrays.copyOfRange(data, at, at + 4 + length);
+        start[2] = 0;
+        start[3] = (byte) (length + 2);
+        return start;
     }
 
     private static boolean isNamed(byte[] data, int at, String name) {

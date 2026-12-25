@@ -36,7 +36,7 @@ class PngPartsTests {
 
     @Test
     void textsTimesAndWhatIsUnknownAreLeftOut_beforeThePictureAndAfterIt() {
-        for (String name : List.of("tEXt", "zTXt", "iTXt", "tIME", "pHYs", "caBX", "gmAP", "vpAg", "teXt")) {
+        for (String name : List.of("tEXt", "zTXt", "iTXt", "tIME", "pHYs", "caBX", "gmAP", "vpAg", "teXt", "TEXT", "SEcR")) {
             byte[] added = part(name, PICTURE);
             assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, added, added, DATA, added, END)))
                     .as(name).isEqualTo(PICTURE);
@@ -50,6 +50,11 @@ class PngPartsTests {
         assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, part("eXIf", CameraNotes.turned(1)), DATA, END)))
                 .isEqualTo(PICTURE);
         assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, part("eXIf"), DATA, END))).isEqualTo(PICTURE);
+    }
+
+    @Test
+    void theEndHoldsNothing() {
+        assertThat(PngParts.pictureOnly(join(SIGNATURE, HEADER, DATA, part("IEND", 1, 2, 3)))).isEqualTo(PICTURE);
     }
 
     @Test

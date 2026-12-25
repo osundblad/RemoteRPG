@@ -1,8 +1,11 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -19,10 +22,9 @@ final class WebpParts {
     private static final int FLAGS = HEADER_LENGTH + PART_HEADER_LENGTH;
     private static final int HAS_NOTES = 0x08;
     private static final int HAS_EDITING = 0x04;
-    /** Still pictures and frames: one cut short is shown as far as it goes. */
-    private static final Set<String> PICTURES = Set.of("VP8 ", "VP8L", "ALPH", "ANMF");
-    /** The colors, and how the frames are repeated. */
-    private static final Set<String> NEEDED = Set.of("ICCP", "ANIM");
+    /** What a frame has before its parts: its place, its size and how long it is shown. */
+    private static final int FRAME_HEADER_LENGTH = 16;
+    private static final Set<String> STILL = Set.of("VP8 ", "VP8L");
 
     private WebpParts() {
     }
@@ -41,8 +43,8 @@ final class WebpParts {
         int fileEnd = (int) Math.min(data.length, PART_HEADER_LENGTH + Integer.toUnsignedLong(bytes.getInt(4)));
         kept.keep(0, HEADER_LENGTH);
         long length = HEADER_LENGTH;
+        Set<String> seen = new HashSet<>();
         boolean extended = false;
-        boolean noted = false;
         boolean turned = false;
         int at = HEADER_LENGTH;
         while (at + PART_HEADER_LENGTH <= fileEnd) {
@@ -50,26 +52,43 @@ final class WebpParts {
             long partLength = Integer.toUnsignedLong(bytes.getInt(at + 4));
             long end = at + PART_HEADER_LENGTH + partLength;
             long filled = end + partLength % 2;
-            boolean first = at == HEADER_LENGTH;
-            extended |= first && name.equals("VP8X") && partLength >= 10 && end <= fileEnd;
-            if (first ? extended || PICTURES.contains(name) : PICTURES.contains(name) || NEEDED.contains(name)) {
+            boolean whole = end <= fileEnd;
+            if (at == HEADER_LENGTH) {
+                extended = name.equals("VP8X") && partLength == 10 && whole;
+                if (!extended && !STILL.contains(name)) {
+                    break;
+                }
+            }
+            byte[] form = null; // as it is
+            if (whole && name.equals("EXIF")) {
+                int turning = seen.add(name) ? turning(data, at + PART_HEADER_LENGTH, (int) end) : Exif.UPRIGHT;
+                turned |= turning != Exif.UPRIGHT;
+                form = turning == Exif.UPRIGHT ? new byte[0] : part(name, Exif.of(turning));
+            } else if (name.equals("ANMF")) {
+                int from = at + PART_HEADER_LENGTH;
+                int until = (int) Math.min(end, fileEnd);
+                int leftOut = until - from - keepFrame(data, from, until, null);
+                if (leftOut > 0) {
+                    long said = partLength - leftOut;
+                    kept.add(partHeader(name, (int) said));
+                    keepFrame(data, from, until, kept);
+                    kept.add(new byte[whole ? (int) (said % 2) : 0]);
+                    length += PART_HEADER_LENGTH + said + said % 2;
+                    at = (int) Math.min(filled, fileEnd);
+                    continue;
+                }
+            } else if (!isNeeded(name, partLength, seen)) {
+                form = new byte[0];
+            }
+            if (form == null) {
                 kept.keep(at, (int) Math.min(filled, fileEnd));
                 if (end == fileEnd && filled > end) {
                     kept.add(new byte[1]);
                 }
                 length += filled - at;
-            } else if (name.equals("EXIF") && end <= fileEnd && !noted) {
-                noted = true;
-                int from = at + PART_HEADER_LENGTH;
-                // Some programs write the notes as in a JPEG, with their name before them
-                int turning = Exif.turning(data, partLength > 6 && name(data, from).equals("Exif") ? from + 6 : from,
-                        (int) end);
-                if (turning != Exif.UPRIGHT) {
-                    byte[] part = part(name, Exif.of(turning));
-                    kept.keepAs(at, (int) end, part);
-                    length += part.length;
-                    turned = true;
-                }
+            } else {
+                kept.keepAs(at, (int) Math.min(end, fileEnd), form);
+                length += form.length;
             }
             if (filled >= fileEnd || !extended) {
                 break;
@@ -85,13 +104,61 @@ final class WebpParts {
         }
     }
 
+    /** Whether a part tells how the picture looks: of each kind the first, but every frame. */
+    private static boolean isNeeded(String name, long length, Set<String> seen) {
+        return switch (name) {
+            case "ANMF" -> true;
+            case "VP8 ", "VP8L" -> seen.add("the picture");
+            case "VP8X", "ALPH", "ICCP" -> seen.add(name);
+            case "ANIM" -> length == 6 && seen.add(name); // what is behind the frames, and how often they are shown
+            default -> false;
+        };
+    }
+
+    /** How the notes in these bytes say the picture is turned; some programs write them with their name in a JPEG. */
+    private static int turning(byte[] data, int from, int until) {
+        return Exif.turning(data, until - from > 6 && name(data, from).equals("Exif") ? from + 6 : from, until);
+    }
+
+    /**
+     * Keeps of a frame's data, unless {@code kept} is null, its picture and what is see-through of it; returns how
+     * long that is.
+     */
+    private static int keepFrame(byte[] data, int from, int end, @Nullable KeptParts kept) {
+        ByteBuffer bytes = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        int at = Math.min(end, from + FRAME_HEADER_LENGTH);
+        int length = at - from;
+        if (kept != null) {
+            kept.keep(from, at);
+        }
+        Set<String> seen = new HashSet<>();
+        while (at + PART_HEADER_LENGTH <= end) {
+            long partLength = Integer.toUnsignedLong(bytes.getInt(at + 4));
+            int filled = (int) Math.min(end, at + PART_HEADER_LENGTH + partLength + partLength % 2);
+            String name = name(data, at);
+            if (STILL.contains(name) ? seen.add("the picture") : name.equals("ALPH") && seen.add(name)) {
+                length += filled - at;
+                if (kept != null) {
+                    kept.keep(at, filled);
+                }
+            }
+            at = filled;
+        }
+        return length;
+    }
+
     private static String name(byte[] data, int at) {
         return new String(data, at, 4, StandardCharsets.ISO_8859_1);
     }
 
     /** A part of an even length. */
     private static byte[] part(String name, byte[] data) {
-        return ByteBuffer.allocate(PART_HEADER_LENGTH + data.length).order(ByteOrder.LITTLE_ENDIAN)
-                .put(name.getBytes(StandardCharsets.ISO_8859_1)).putInt(data.length).put(data).array();
+        return ByteBuffer.allocate(PART_HEADER_LENGTH + data.length).put(partHeader(name, data.length)).put(data)
+                .array();
+    }
+
+    private static byte[] partHeader(String name, int length) {
+        return ByteBuffer.allocate(PART_HEADER_LENGTH).order(ByteOrder.LITTLE_ENDIAN)
+                .put(name.getBytes(StandardCharsets.ISO_8859_1)).putInt(length).array();
     }
 }

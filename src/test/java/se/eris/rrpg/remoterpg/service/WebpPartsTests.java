@@ -19,6 +19,8 @@ class WebpPartsTests {
 
     private static final byte[] LOSSY = part("VP8 ", new byte[]{0, 0, 0, (byte) 0x9d, 1, 0x2a, 4, 0, 3, 0, 9});
     private static final byte[] LOSSLESS = part("VP8L", new byte[]{0x2f, 3, (byte) 0x80, 0, 0, 9, 9, 9, 9, 9});
+    /** The data of a frame: where it stands and how long, then its picture. */
+    private static final byte[] FRAME = join(new byte[16], part("ALPH", new byte[3]), LOSSY);
     private static final byte[] NOTES = part("EXIF", CameraNotes.turned(6));
     private static final byte[] TURNED = part("EXIF", Exif.of(6));
     private static final byte[] EDITING = part("XMP ", ascii("Secret text"));
@@ -27,7 +29,7 @@ class WebpPartsTests {
     void aPictureWithNothingMoreInItsFileIsTheSameFile() {
         for (byte[] whole : List.of(webp(LOSSY), webp(LOSSLESS),
                 webp(extended(0x30), part("ICCP", new byte[3]), part("ALPH", new byte[5]), LOSSY),
-                webp(extended(0x02), part("ANIM", new byte[6]), part("ANMF", new byte[20]), part("ANMF", new byte[21])),
+                webp(extended(0x02), part("ANIM", new byte[6]), part("ANMF", FRAME), part("ANMF", FRAME)),
                 webp(extended(0x08), LOSSY, TURNED))) {
             assertThat(WebpParts.pictureOnly(whole)).isSameAs(whole);
         }
@@ -38,6 +40,26 @@ class WebpPartsTests {
         assertThat(WebpParts.pictureOnly(webp(extended(0x34), EDITING, part("ICCP", new byte[3]), part("ABCD", LOSSY),
                 LOSSY, EDITING))).isEqualTo(webp(extended(0x30), part("ICCP", new byte[3]), LOSSY));
         assertThat(WebpParts.pictureOnly(webp(LOSSY, EDITING, LOSSY))).isEqualTo(webp(LOSSY));
+    }
+
+    /** A frame has parts of its own, among them what some program may add. */
+    @Test
+    void ofAFrameOnlyItsPictureIsKept() {
+        byte[] full = part("ANMF", join(new byte[16], EDITING, part("ALPH", new byte[3]), NOTES, LOSSY, LOSSY, EDITING));
+
+        assertThat(WebpParts.pictureOnly(webp(extended(0x06), part("ANIM", new byte[6]), full, part("ANMF", FRAME), full)))
+                .isEqualTo(webp(extended(0x02), part("ANIM", new byte[6]), part("ANMF", FRAME), part("ANMF", FRAME),
+                        part("ANMF", FRAME)));
+    }
+
+    @Test
+    void aPartHasNoRoomForMore_andOnlyTheFirstOfItsKindIsKept() {
+        byte[] picture = webp(extended(0), LOSSY);
+
+        assertThat(WebpParts.pictureOnly(webp(extended(0), part("ANIM", new byte[9]), LOSSY, LOSSY, LOSSLESS, extended(0))))
+                .isEqualTo(picture);
+        assertThat(WebpParts.pictureOnly(webp(part("VP8X", new byte[12]), LOSSY))).as("no picture to any reader")
+                .isEqualTo(webp());
     }
 
     @Test
@@ -67,13 +89,19 @@ class WebpPartsTests {
 
         assertThat(WebpParts.pictureOnly(Arrays.copyOf(whole, whole.length - 3)))
                 .isEqualTo(Arrays.copyOf(without, without.length - 3));
+
+        byte[] frame = webp(extended(2), part("ANMF", join(new byte[16], EDITING, LOSSY)));
+        byte[] frameWithout = webp(extended(2), part("ANMF", join(new byte[16], LOSSY)));
+        assertThat(WebpParts.pictureOnly(Arrays.copyOf(frame, frame.length - 3)))
+                .isEqualTo(Arrays.copyOf(frameWithout, frameWithout.length - 3));
     }
 
     /** Files put together at random, with lengths that are wrong. */
     @Test
     void whatIsKeptHasNothingMoreToLeaveOut_andSaysHowLongItIs() {
         List<byte[]> parts = List.of(extended(0x0c), extended(0), LOSSY, LOSSLESS, NOTES, TURNED, EDITING,
-                part("ANMF", new byte[17]), part("ICCP", new byte[1]), new byte[]{0}, ascii("VP8X\0\0\0\0"),
+                part("ANMF", new byte[17]), part("ANMF", join(FRAME, EDITING)), part("ANMF", join(FRAME, NOTES, new byte[1])),
+                part("ICCP", new byte[1]), new byte[]{0}, ascii("VP8X\0\0\0\0"),
                 new byte[]{'V', 'P', '8', ' ', (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff},
                 new byte[]{'E', 'X', 'I', 'F', (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x7f});
         Random random = new Random(5);
