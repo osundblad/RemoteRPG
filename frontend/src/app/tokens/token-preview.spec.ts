@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_BACKGROUND_PALETTE } from '../core/settings.service';
-import { DEFAULT_GROUND, GROUND_KEY, TokenPreview } from './token-preview';
+import { GROUND_KEY, TokenPreview } from './token-preview';
 
 function render() {
   const fixture = TestBed.createComponent(TokenPreview);
@@ -48,15 +47,19 @@ describe('TokenPreview', () => {
     expect(el.querySelector('img')).toBeNull();
   });
 
-  it('offers the colors of the background palette behind the token', () => {
-    const { swatch, ground, fixture } = render();
-    expect(ground()).toBe('rgb(109, 115, 88)');
-    for (const color of DEFAULT_BACKGROUND_PALETTE) {
-      expect(swatch(color)).not.toBeNull();
-    }
-    swatch('#000000')!.click();
-    fixture.detectChanges();
+  it('starts on black, and offers black, gray and white first, then brown and blue', () => {
+    const { el, swatch, ground, fixture } = render();
     expect(ground()).toBe('rgb(0, 0, 0)');
+    expect([...el.querySelectorAll('.swatch')].map((s) => s.getAttribute('aria-label'))).toEqual([
+      'Use color #000000',
+      'Use color #808080',
+      'Use color #ffffff',
+      'Use color #7a6a4f',
+      'Use color #1f3b57',
+    ]);
+    swatch('#ffffff')!.click();
+    fixture.detectChanges();
+    expect(ground()).toBe('rgb(255, 255, 255)');
   });
 
   it('remembers the color and the five used last for the next visit', () => {
@@ -73,8 +76,7 @@ describe('TokenPreview', () => {
   it('leaves out what is kept and is no color', () => {
     localStorage.setItem(GROUND_KEY, '{"color":"url(x)","recent":["#123456",7,"red"]}');
     const { ground, recent } = render();
-    expect(ground()).toBe('rgb(109, 115, 88)');
-    expect(recent()).toContain('Use color #123456');
-    expect(recent()).toEqual([`Use color ${DEFAULT_GROUND}`, 'Use color #123456']);
+    expect(ground()).toBe('rgb(0, 0, 0)');
+    expect(recent()).toEqual(['Use color #123456']);
   });
 });

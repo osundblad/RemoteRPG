@@ -1,14 +1,15 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { ColorPalette } from '../board/color-palette';
 import { TOKEN_RADIUS, tokenPictureRadius } from '../board/pixi/board-context';
 import { isRecord } from '../core/plain-values';
-import { SettingsService } from '../core/settings.service';
 import { readJson, writeJson } from '../core/storage';
 
 /** Where the preview keeps the color behind the tokens and those used last, in this browser only. */
 export const GROUND_KEY = 'rrpg.tokenMaker.preview';
-/** About the ground of a map, so that a dark and a light border both show as they will. */
-export const DEFAULT_GROUND = '#6d7358';
+/** The colors always offered: black, gray and white, then the brown and the blue of the background palette. */
+export const GROUNDS = ['#000000', '#808080', '#ffffff', '#7a6a4f', '#1f3b57'];
+/** Black, on which the gray border a token starts with shows; on gray it does not. */
+export const DEFAULT_GROUND = GROUNDS[0];
 const RECENT_COLORS = 5;
 
 interface Ground {
@@ -31,7 +32,7 @@ function storedGround(): Ground {
 
 /**
  * A token's picture alone, without the rim the board draws round it, at the board's own size and at twice that, on a
- * color the user picks: the presets are those for the board of a map, and the five used last are offered too.
+ * color the user picks: {@link GROUNDS} and the five others used last are offered.
  */
 @Component({
   selector: 'app-token-preview',
@@ -48,7 +49,7 @@ function storedGround(): Ground {
     </div>
     <app-color-palette
       label="Background of the preview"
-      [presetColors]="presets()"
+      [presetColors]="presets"
       [color]="ground().color"
       [recent]="ground().recent"
       (colorChange)="setGround({ color: $event })"
@@ -81,7 +82,7 @@ export class TokenPreview {
 
   /** How wide a token's picture is on the board, in pixels. */
   protected readonly across = 2 * tokenPictureRadius(TOKEN_RADIUS);
-  protected readonly presets = inject(SettingsService).backgroundPaletteColors;
+  protected readonly presets = GROUNDS;
   protected readonly ground = signal(storedGround());
 
   protected setGround(changed: Partial<Ground>): void {

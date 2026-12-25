@@ -3116,9 +3116,9 @@ campaign or not; it draws in the browser, and nothing reaches the server until y
   - **Format** and **Quality:** WebP makes small files, smaller with less quality; PNG larger ones, without loss. Where
     the browser cannot save WebP, the tokens are PNG.
 - **Preview** shows the token alone, without the rim the board draws round it, at the board's size and at twice that, and
-  how large its file is. The color behind them there is yours to pick, to see the token on the ground of your map: the
-  colors of the **Background palette** (settings page, **Maps** tab) are offered, and the five others you used last. The
-  browser remembers them; the token itself is not changed.
+  how large its file is. The color behind them there is yours to pick, to see the token on the ground of your map:
+  black, gray, white, brown and blue are offered, and the five others you used last. The browser remembers them; the
+  token itself is not changed.
 - **Download** saves the token in the circle; **Download all** those you are done with, as `tokens.zip`.
 - **Add to campaign** (GM, when the tab is in a campaign) adds those you are done with to the campaign's token pictures,
   as **Import token images (zip)** does with the zip: find them by name where you pick a token's picture.
