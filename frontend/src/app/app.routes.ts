@@ -182,6 +182,10 @@ export const routes: Routes = [
     data: NEW_PAGE_PER_PARAMS,
   },
   // Open to everybody: who made it, and the open source it is made with.
+  {
+    path: 'feedback',
+    loadComponent: () => import('./pages/feedback-page').then((m) => m.FeedbackPage),
+  },
   { path: 'about', loadComponent: () => import('./pages/about-page').then((m) => m.AboutPage) },
   // Open to everybody: the terms of use, which people accept by signing in or joining.
   { path: 'terms', loadComponent: () => import('./pages/terms-page').then((m) => m.TermsPage) },

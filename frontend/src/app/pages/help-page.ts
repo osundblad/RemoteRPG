@@ -35,6 +35,10 @@ const GUIDE = helpGuide(usage);
   template: `
     <div class="layout">
       <nav #nav id="contents" class="contents" aria-label="Contents">
+        <p class="unclear">
+          Something unclear or missing?
+          <a href="#/feedback" aria-label="Tell me what is unclear or missing">Tell me</a>
+        </p>
         <details [open]="wide() || contentsOpen()" (toggle)="toggled($event)">
           <summary>Contents</summary>
           <ul class="plain-list">
@@ -70,6 +74,15 @@ const GUIDE = helpGuide(usage);
         --page-width: 56rem;
         line-height: 1.5;
         min-width: 0;
+      }
+      .unclear {
+        margin: 0 0 var(--space-md);
+        font-size: var(--text-sm);
+        color: var(--muted);
+      }
+      .contents .unclear a {
+        text-decoration: underline;
+        white-space: nowrap;
       }
       .contents ul {
         margin: var(--space-sm) 0 0;
