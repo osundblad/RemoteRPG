@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -23,10 +22,10 @@ import java.util.concurrent.CompletableFuture;
  * A message is sent on a virtual thread of its own, so a slow or unreachable Telegram holds up nobody, and a failure
  * (say, a user who has blocked the bot) is logged, never thrown.
  */
+@Slf4j
 @Component
 public class TelegramMessages {
 
-    private static final Logger log = LoggerFactory.getLogger(TelegramMessages.class);
     /** How long connecting to Telegram, and its answer, may take. */
     static final Duration TIMEOUT = Duration.ofSeconds(10);
 

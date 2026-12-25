@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageHandler;
@@ -64,10 +63,9 @@ import java.util.concurrent.ConcurrentMap;
  * comes back for a dropped one), and an exception here would be logged as an error with its stack trace for every
  * frame, so a client sending refused frames over and over could fill the server's log. It is logged at debug level.
  */
+@Slf4j
 @Component
 public class InboundGuard implements ExecutorChannelInterceptor {
-
-    private static final Logger log = LoggerFactory.getLogger(InboundGuard.class);
 
     private final ConnectionCheck check;
     private final ParticipantSockets sockets;

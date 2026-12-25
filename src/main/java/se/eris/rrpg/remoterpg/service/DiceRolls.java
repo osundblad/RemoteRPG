@@ -319,7 +319,7 @@ public class DiceRolls {
             Joinable last = joinable.get(sessionId);
             RollDto previous = log.lines.peekLast();
             Instant now = Instant.now();
-            if (key != null && last != null && previous != null && previous.id().equals(last.id())
+            if (last != null && previous != null && previous.id().equals(last.id())
                     && !previous.undone() && last.key().equals(key)
                     && previous.participantId().equals(noted.participantId())
                     && Duration.between(last.at(), now).compareTo(NOTE_JOIN) < 0) {

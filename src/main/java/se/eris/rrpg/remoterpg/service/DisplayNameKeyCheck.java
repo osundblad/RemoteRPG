@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -20,10 +19,9 @@ import java.util.UUID;
  * users' ids (never their names), for whoever runs the server to work the keys out again; nothing is changed. Guests'
  * names keep no key, as they need not be unique.
  */
+@Slf4j
 @Component
 public class DisplayNameKeyCheck {
-
-    private static final Logger LOG = LoggerFactory.getLogger(DisplayNameKeyCheck.class);
 
     private final AppUserRepository users;
 
@@ -36,7 +34,7 @@ public class DisplayNameKeyCheck {
     public void checkStoredKeys() {
         List<UUID> stale = staleKeys();
         if (!stale.isEmpty()) {
-            LOG.warn("Stored display name keys that are not what this JDK's Unicode data makes of the names (a JDK "
+            log.warn("Stored display name keys that are not what this JDK's Unicode data makes of the names (a JDK "
                     + "with another Unicode version?), so those users are not found by their names: {}, users {}. "
                     + "Work their keys out again.", stale.size(), stale);
         }

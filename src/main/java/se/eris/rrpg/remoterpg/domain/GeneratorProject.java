@@ -4,9 +4,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.NonNull;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -23,7 +25,8 @@ import java.util.UUID;
 public class GeneratorProject extends NewEntity {
 
     @Id
-    private UUID id;
+    @Setter(AccessLevel.NONE)
+    private @NonNull UUID id;
 
     /** Who owns it: "user:" and the user's id, or {@value se.eris.rrpg.remoterpg.security.GeneratorOwner#LOCAL}. */
     @Column(nullable = false)

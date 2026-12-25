@@ -175,7 +175,7 @@ public class PlayState {
      * are as committed; nothing is written for it, as a reader may hold a connection already and there may be many.
      * What the transaction under way changed is not in them yet.
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({"rawtypes"})
     public <E> List<E> fromDatabase(Kind<E> kind, String condition, Object... args) {
         if (kind.policy() == Kind.Policy.DELAYED) {
             throw new IllegalArgumentException("The " + kind + " is written later: the database may not have it yet");

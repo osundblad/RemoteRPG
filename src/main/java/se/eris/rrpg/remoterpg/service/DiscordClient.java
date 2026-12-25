@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
@@ -26,10 +25,10 @@ import java.util.Map;
  * named. What Discord answered comes back as an {@link Answer}, never as an exception; the webhook's token is never
  * logged, nor the exceptions, whose messages may hold the address with the token in it.
  */
+@Slf4j
 @Component
 public class DiscordClient {
 
-    private static final Logger log = LoggerFactory.getLogger(DiscordClient.class);
     /** How long connecting to Discord, and its answer, may take. */
     static final Duration TIMEOUT = Duration.ofSeconds(10);
     /** The most characters of a message Discord takes. */

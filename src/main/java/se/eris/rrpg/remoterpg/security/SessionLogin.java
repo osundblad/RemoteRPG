@@ -7,7 +7,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Component;
-import se.eris.rrpg.remoterpg.service.Users;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;

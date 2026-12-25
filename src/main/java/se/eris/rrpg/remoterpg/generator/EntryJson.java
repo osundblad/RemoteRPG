@@ -94,7 +94,7 @@ public record EntryJson(Integer weight,
         }
         Map<String, String> renamed = new LinkedHashMap<>();
         forms.forEach((form, count) -> renamed.merge(form.equals(from) ? to : form, count == null ? "" : count,
-                (a, b) -> "(%s) + (%s)".formatted(a, b)));
+                "(%s) + (%s)"::formatted));
         return new EntryJson(weight, range, result, attributes, weightMods, parameters, expressions, limit, limits,
                 fallback, renamed);
     }

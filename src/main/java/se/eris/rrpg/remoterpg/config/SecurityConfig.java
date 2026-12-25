@@ -194,7 +194,7 @@ class SecurityConfig {
      * strategy, as that would add a filter reading the session for every request, the app's files too.
      */
     static final ObjectPostProcessor<SessionAuthenticationStrategy> RENEW_ID_AT_SIGN_IN =
-            new ObjectPostProcessor<SessionAuthenticationStrategy>() {
+            new ObjectPostProcessor<>() {
                 @Override
                 @SuppressWarnings("unchecked")
                 public <O extends SessionAuthenticationStrategy> O postProcess(O strategy) {

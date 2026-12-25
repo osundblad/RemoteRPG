@@ -1,12 +1,11 @@
 package se.eris.rrpg.remoterpg.config;
 
+import lombok.extern.slf4j.Slf4j;
 import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.callback.Callback;
 import org.flywaydb.core.api.callback.Context;
 import org.flywaydb.core.api.callback.Event;
 import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.sql.ResultSet;
@@ -22,10 +21,9 @@ import java.sql.Statement;
  * others get " (2)", " (3)" and so on, a name none of that user's projects has. Nothing happens on any other migration,
  * or when there is nothing to rename.
  */
+@Slf4j
 @Component
 public class BeforeV86ProjectNames implements Callback {
-
-    private static final Logger log = LoggerFactory.getLogger(BeforeV86ProjectNames.class);
 
     private static final MigrationVersion V86 = MigrationVersion.fromVersion("86");
 

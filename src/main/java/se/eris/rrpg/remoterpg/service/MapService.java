@@ -1,30 +1,30 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.Nullable;
-import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
-import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
-import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
-import se.eris.rrpg.remoterpg.domain.SquareScale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
+import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
-import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.FogSettings;
+import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
+import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
-import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.LightSettings;
 import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
+import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
+import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
 import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
-import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
@@ -38,7 +38,6 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;

@@ -126,7 +126,6 @@ public final class CampaignRows {
      * order, and nothing else of the state, since a change to anything else leaves what it made standing; it must give
      * the same for the same things, and what it gives must not change.
      */
-    @SuppressWarnings("unchecked")
     public <T> T groupView(Kind<?> kind, UUID group, Object key, Function<Collection<Stored>, T> make) {
         return view(new GroupView(kind, group, key), () -> make.apply(group(kind, group)));
     }

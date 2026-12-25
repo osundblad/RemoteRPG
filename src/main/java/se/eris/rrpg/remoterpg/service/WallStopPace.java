@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.service;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -29,7 +28,6 @@ public class WallStopPace {
 
     private final Pace pace;
 
-    @Autowired
     public WallStopPace() {
         this(System::currentTimeMillis);
     }

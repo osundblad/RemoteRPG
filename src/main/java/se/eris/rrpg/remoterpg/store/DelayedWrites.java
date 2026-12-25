@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.SmartLifecycle;
@@ -83,10 +82,10 @@ import java.util.stream.Stream;
  * <p>When the server stops, everything is written after the last request. What cannot be written then is saved as JSON
  * in {@link StoreProperties#unwrittenDir()} rather than lost.
  */
+@Slf4j
 @Component
 public class DelayedWrites implements SmartLifecycle {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DelayedWrites.class);
     /** How often a campaign that idles is looked for. */
     private static final long FORGET_EVERY_MS = 30_000;
     /** How long the stop tries to write what waits. */
@@ -438,7 +437,7 @@ public class DelayedWrites implements SmartLifecycle {
         long now = clock.getAsLong();
         long said = saidFullAt.get();
         if (now - said >= SAY_FULL_EVERY_MS && saidFullAt.compareAndSet(said, now)) {
-            LOG.error("Too much of the logs waits to be written, of campaign {} among others maybe: what comes until "
+            log.error("Too much of the logs waits to be written, of campaign {} among others maybe: what comes until "
                     + "it is, is not kept", campaignId);
         }
     }
@@ -491,7 +490,7 @@ public class DelayedWrites implements SmartLifecycle {
         try {
             tick();
         } catch (RuntimeException e) {
-            LOG.error("Writing the play state failed", e);
+            log.error("Writing the play state failed", e);
         }
     }
 
@@ -634,7 +633,7 @@ public class DelayedWrites implements SmartLifecycle {
                 if (!refusedBefore.contains(key)) {
                     left.why = Why.REFUSED;
                     // Said once for each thing: it is tried again every half minute
-                    LOG.error("Writing the {} {} of campaign {} failed; it waits, the campaign's other changes are "
+                    log.error("Writing the {} {} of campaign {} failed; it waits, the campaign's other changes are "
                             + "written", key.kind(), key.id(), campaignId, failure);
                 }
             }
@@ -662,7 +661,7 @@ public class DelayedWrites implements SmartLifecycle {
     private static void sayTaken(UUID campaignId, Left left) {
         if (!left.taken.isEmpty()) {
             Key first = left.taken.getFirst();
-            LOG.error("{} changes of campaign {} wait, as another campaign has a row with the id (the first is the {} "
+            log.error("{} changes of campaign {} wait, as another campaign has a row with the id (the first is the {} "
                     + "{}); its other changes are written", left.taken.size(), campaignId, first.kind(), first.id());
         }
     }
@@ -676,7 +675,7 @@ public class DelayedWrites implements SmartLifecycle {
     private void sendWhatCanBe(UUID campaignId, List<LaterWrite> statements, Left left, BooleanSupplier giveWay) {
         whileThereIsTime(statements, left, some -> sendButTheRefused(campaignId, some, left, giveWay));
         if (left.dropped > 0) {
-            LOG.error("The database refuses {} lines of the logs of campaign {}; they are dropped, the campaign's "
+            log.error("The database refuses {} lines of the logs of campaign {}; they are dropped, the campaign's "
                     + "other changes are written", left.dropped, campaignId, left.whyDropped);
         }
     }
@@ -718,7 +717,7 @@ public class DelayedWrites implements SmartLifecycle {
                 return;
             } else {
                 left.why = Why.REFUSED;
-                LOG.error("Writing a line of the logs of campaign {} failed; it waits, with those after it",
+                log.error("Writing a line of the logs of campaign {} failed; it waits, with those after it",
                         campaignId, failure);
             }
         }
@@ -756,7 +755,7 @@ public class DelayedWrites implements SmartLifecycle {
     private void ended(UUID campaignId, Waiting w, Left left) {
         if (left.isFine()) {
             if (w.why == Why.AWAY || w.why == Why.BUSY) {
-                LOG.info("The changes of campaign {} that had to wait are written", campaignId);
+                log.info("The changes of campaign {} that had to wait are written", campaignId);
             }
             w.waitAgain(Map.of(), left.statements);
             w.failures = 0;
@@ -918,7 +917,7 @@ public class DelayedWrites implements SmartLifecycle {
             sent = left.isFine();
         } catch (RuntimeException e) {
             unsent = statements;
-            LOG.warn("The logs of campaign {} could not be sent by themselves; they wait ({})", campaignId,
+            log.warn("The logs of campaign {} could not be sent by themselves; they wait ({})", campaignId,
                     e.toString());
         }
         synchronized (w) {
@@ -1085,11 +1084,11 @@ public class DelayedWrites implements SmartLifecycle {
             }
             w.failed(why, clock.getAsLong());
             if (why == Why.REFUSED) {
-                LOG.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
+                log.warn("Writing {} changes of campaign {} failed ({} times in a row); tried again later",
                         batch.size(), campaignId, w.failures, e);
             } else if (why != before) {
                 // Once per time it is, and without the trace: every campaign in play says the same.
-                LOG.warn("The database cannot be reached, or is busy: the changes of campaign {} wait, and are "
+                log.warn("The database cannot be reached, or is busy: the changes of campaign {} wait, and are "
                         + "tried again until they are written ({})", campaignId, e.toString());
             }
         }
@@ -1344,10 +1343,10 @@ public class DelayedWrites implements SmartLifecycle {
             Files.createDirectories(file.getParent());
             createForOwnerOnly(file);
             Files.writeString(file, JsonMapper.builder().build().writeValueAsString(things));
-            LOG.error("{} changes of the play state could not be written when the server stopped: saved in {}",
+            log.error("{} changes of the play state could not be written when the server stopped: saved in {}",
                     things.size(), file);
         } catch (IOException | RuntimeException e) {
-            LOG.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
+            log.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
                     things.size(), file, e);
         }
     }

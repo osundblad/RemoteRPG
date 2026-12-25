@@ -1,8 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
@@ -25,10 +24,9 @@ import java.util.UUID;
  * thing's child rows are written again as a whole when they changed. Runs in the caller's transaction, which there
  * must be.
  */
+@Slf4j
 @Component
 public class RowWriter {
-
-    private static final Logger LOG = LoggerFactory.getLogger(RowWriter.class);
 
     /** How long a transaction that writes the play state waits for a row another transaction has locked. */
     static final long LOCK_WAITS_MS = 2_000;
@@ -180,7 +178,7 @@ public class RowWriter {
                     + " changes, the first of them the " + kind + " " + missed.iterator().next());
         }
         if (!missed.isEmpty() && update) {
-            LOG.error("The database has no longer the {} with the id of {}: left out", kind, missed);
+            log.error("The database has no longer the {} with the id of {}: left out", kind, missed);
         }
         return missed;
     }

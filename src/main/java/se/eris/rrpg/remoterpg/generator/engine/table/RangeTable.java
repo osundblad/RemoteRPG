@@ -130,7 +130,7 @@ public final class RangeTable extends Table {
                     .formatted(getName(), variable, text));
         }
         if (number != Math.rint(number)) {
-            throw new IllegalArgumentException("Table %s: $%s is %s, not a whole number (floor or round it)"
+            throw new IllegalArgumentException("Table %s: $%s is %s, not a whole number (floor, ceil, or round it)"
                     .formatted(getName(), variable, text));
         }
         return (int) number;

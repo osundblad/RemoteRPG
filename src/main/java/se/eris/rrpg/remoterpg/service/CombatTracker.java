@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
+import se.eris.rrpg.remoterpg.dto.EntryCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
@@ -91,6 +92,8 @@ public class CombatTracker {
     private static final int MAX_ROLL_NAME = 80;
     /** Why an extra turn is refused what only a PC/NPC's own entry does. */
     static final String EXTRA_TURN = "An extra turn goes with its PC/NPC's own entry: do that with its own";
+    /** Why a command without an entry's id is refused. */
+    private static final String ENTRY_REQUIRED = "Entry id is required";
 
     private final BoardAccess access;
     private final GameMapRepository maps;
@@ -111,11 +114,11 @@ public class CombatTracker {
     /** What the players see of a map, which decides what they learn of the fight on it. */
     private final FogService fog;
 
-    public CombatTracker(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
-                         GameSessionRepository sessions, ParticipantRepository participants, TurnTracker turns,
-                         TokenCache tokenCache, SheetCampaigns sheetCampaigns, InitiativeRolls rolls,
-                         ApplicationEventPublisher publisher, FightLog fightLog, FightHistory history,
-                         PlayState state, TimeKeeper time, FogService fog) {
+    CombatTracker(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
+                  GameSessionRepository sessions, ParticipantRepository participants, TurnTracker turns,
+                  TokenCache tokenCache, SheetCampaigns sheetCampaigns, InitiativeRolls rolls,
+                  ApplicationEventPublisher publisher, FightLog fightLog, FightHistory history,
+                  PlayState state, TimeKeeper time, FogService fog) {
         this.access = access;
         this.fog = fog;
         this.time = time;
@@ -247,7 +250,7 @@ public class CombatTracker {
      */
     public Change setValue(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable SetInitiativeCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, false);
-        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        CombatEntry entry = fight.entry(cmd);
         if (!actor.isGm()) {
             fight.requireControls(entry, "You can only give your own PCs a value");
             if (!fight.rules.playersRoll()) {
@@ -369,7 +372,7 @@ public class CombatTracker {
     /** Moves an entry to just before another, or to the end (GM). Its value stays, and so does whose turn it is. */
     public Change move(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable MoveEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
-        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        CombatEntry entry = fight.entry(cmd);
         List<CombatEntry> entries = fight.combat.getEntries();
         if (cmd.before() == null) {
             entries.remove(entry);
@@ -404,7 +407,7 @@ public class CombatTracker {
     public Change actNow(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable ActNowCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, false);
         Combat combat = fight.combat;
-        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        CombatEntry entry = fight.entry(cmd);
         if (entry.isHeld()) {
             fight.requireControls(entry, "You can only act with your own PCs");
         } else {
@@ -457,7 +460,7 @@ public class CombatTracker {
     /** Takes an entry out of the fight (GM); when it is its turn, the turn passes on. Its tokens stay on the map. */
     public Change remove(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable CombatEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
-        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        CombatEntry entry = fight.entry(cmd);
         fight.log("%s leaves the fight", entry);
         fight.leave(entry, !fight.hiddenFromPlayers(entry));
         return fight.finish();
@@ -514,7 +517,7 @@ public class CombatTracker {
      */
     public Change split(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable SplitEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
-        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        CombatEntry entry = fight.entry(cmd);
         if (entry.isExtra()) {
             throw Errors.badRequest(EXTRA_TURN);
         }
@@ -573,7 +576,7 @@ public class CombatTracker {
             throw Errors.badRequest("The rules do not let an entry wait");
         }
         if (cmd == null) {
-            throw Errors.badRequest("Entry id is required");
+            throw Errors.badRequest(ENTRY_REQUIRED);
         }
         CombatEntry current = fight.turnOf(new CombatEntryCommand(cmd.entryId()));
         fight.requireControls(current, "You can only wait on your own turn");
@@ -623,7 +626,7 @@ public class CombatTracker {
         if (!fight.rules.cards()) {
             throw Errors.badRequest("The values are not drawn from cards in this campaign");
         }
-        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        CombatEntry entry = fight.entry(cmd);
         Integer card = cmd.card();
         if (!InitiativeCards.valid(fight.rules.deck(), card)) {
             throw Errors.badRequest("The deck has no such card");
@@ -665,7 +668,7 @@ public class CombatTracker {
         if (!fight.rules.cardsKept()) {
             throw Errors.badRequest("The rules do not let a card be kept for the next round");
         }
-        CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
+        CombatEntry entry = fight.entry(cmd);
         fight.requireControls(entry, "You can only keep your own PCs' cards");
         if (cmd.isKeep() && entry.getCard() == null) {
             throw Errors.badRequest("It has no card to keep");
@@ -825,7 +828,7 @@ public class CombatTracker {
         private int roundBefore;
         private Map<UUID, FightHistory.TokenSnap> tokensBefore;
 
-        Fight(ParticipantPrincipal actor, GameMap map, InitiativeRules rules) {
+        Fight(@Nullable ParticipantPrincipal actor, GameMap map, InitiativeRules rules) {
             this.actor = actor;
             this.map = map;
             this.combat = map.getCombat();
@@ -1044,10 +1047,21 @@ public class CombatTracker {
             }
         }
 
-        /** The entry with the id; for a player only one the players know of, as if there were no other. */
-        @NonNull CombatEntry entry(UUID id) {
+        /** The entry the command is about, as {@link #entry(UUID)} finds it; 400 without a command. */
+        @NonNull CombatEntry entry(@Nullable EntryCommand cmd) {
+            if (cmd == null) {
+                throw Errors.badRequest(ENTRY_REQUIRED);
+            }
+            return entry(cmd.entryId());
+        }
+
+        /**
+         * The entry with the id; for a player only one the players know of, as if there were no other. 400 without an
+         * id, 404 when there is none.
+         */
+        @NonNull CombatEntry entry(@Nullable UUID id) {
             if (id == null) {
-                throw Errors.badRequest("Entry id is required");
+                throw Errors.badRequest(ENTRY_REQUIRED);
             }
             return combat.entry(id).filter(e -> actor == null || actor.isGm() || !hiddenFromPlayers(e))
                     .orElseThrow(() -> Errors.notFound("Entry not found"));

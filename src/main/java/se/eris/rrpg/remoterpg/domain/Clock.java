@@ -54,10 +54,4 @@ public class Clock {
         this.shown = shown;
         this.createdAt = Instant.now();
     }
-
-    /** Whether every segment is filled. */
-    public boolean isFull() {
-        return filled >= segments;
-    }
-
 }

@@ -1,9 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -49,6 +48,7 @@ import java.util.regex.Pattern;
  * after it was replaced. At most {@link #MADE_AT_MOST} are made for one owner a day. Each fetch is noted, Google's
  * apart from the others', so a player can be told when Google's copy may be behind.
  */
+@Slf4j
 @Service
 public class CalendarFeeds {
 
@@ -61,7 +61,6 @@ public class CalendarFeeds {
     /** How many addresses are made at most for one owner (a user, or a place) within {@link #MADE_WITHIN}. */
     static final int MADE_AT_MOST = 5;
     static final Duration MADE_WITHIN = Duration.ofDays(1);
-    private static final Logger log = LoggerFactory.getLogger(CalendarFeeds.class);
     /**
      * The locks of the owners (users and places) whose addresses requests are counting, replacing or making now, one
      * request at a time for each owner (in memory: one instance, see CLAUDE.md), so that requests at the same moment
@@ -254,10 +253,7 @@ public class CalendarFeeds {
         requireNotBlockedSince(userId, participantId, placeUser, letInWith);
         Optional<CalendarFeed> inUse = current(userId, participantId)
                 .filter(feed -> madeAs(feed, placeUser, letInWith));
-        if (inUse.isPresent()) {
-            return inUse.get();
-        }
-        return asOwner(userId, participantId, () -> {
+        return inUse.orElseGet(() -> asOwner(userId, participantId, () -> {
             try {
                 return inUseOrMade(userId, participantId, placeUser, letInWith);
             } catch (DataIntegrityViolationException e) {
@@ -265,7 +261,7 @@ public class CalendarFeeds {
                 // in as it was made, and one made before a block is replaced
                 return inUseOrMade(userId, participantId, placeUser, letInWith);
             }
-        });
+        }));
     }
 
     /** Whether the feed was made as a request let in as {@code placeUser}'s place (if a place's) with the count. */

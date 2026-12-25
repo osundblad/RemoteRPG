@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -239,6 +240,11 @@ class CombatTests {
 
     private void heroRolls() {
         combats.roll(player, sessionId, mapId, new RollInitiativeCommand(List.of(entryId(hero)), null));
+    }
+
+    /** The call is refused for want of the entry it is about. */
+    private static void needsAnEntry(ThrowingCallable call) {
+        refused(call, HttpStatus.BAD_REQUEST, "Entry id is required");
     }
 
     private void next(ParticipantPrincipal who) {
@@ -542,6 +548,23 @@ class CombatTests {
 
     @Nested
     class ChangingTheOrder {
+
+        @Test
+        void changingAnEntryNeedsACommandWithItsId() {
+            running();
+
+            needsAnEntry(() -> combats.setValue(gm, sessionId, mapId, null));
+            needsAnEntry(() -> combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(null, 5)));
+            needsAnEntry(() -> combats.move(gm, sessionId, mapId, null));
+            needsAnEntry(() -> combats.move(gm, sessionId, mapId, new MoveEntryCommand(null, null)));
+            needsAnEntry(() -> combats.actNow(gm, sessionId, mapId, null));
+            needsAnEntry(() -> combats.actNow(gm, sessionId, mapId, new ActNowCommand(null, null)));
+            needsAnEntry(() -> combats.remove(gm, sessionId, mapId, null));
+            needsAnEntry(() -> combats.remove(gm, sessionId, mapId, new CombatEntryCommand(null)));
+            needsAnEntry(() -> combats.split(gm, sessionId, mapId, null));
+            needsAnEntry(() -> combats.split(gm, sessionId, mapId, new SplitEntryCommand(null, List.of(hero))));
+            assertThat(order()).containsExactly(hero, orc1, orc2);
+        }
 
         @Test
         void draggingAnEntryKeepsWhoseTurnItIs() {
@@ -1598,6 +1621,17 @@ class CombatTests {
             assertThat(entry(hero).keepCard()).isFalse();
             assertThat(cards()).doesNotContainNull().doesNotHaveDuplicates();
             assertThat(combat().cardsLeft()).isEqualTo(7);
+        }
+
+        @Test
+        void choosingAndKeepingACardNeedACommandWithTheEntrysId() {
+            rules(CARDS);
+            start(hero, orc1);
+
+            needsAnEntry(() -> combats.chooseCard(gm, sessionId, mapId, null));
+            needsAnEntry(() -> combats.chooseCard(gm, sessionId, mapId, new ChooseCardCommand(null, 1)));
+            needsAnEntry(() -> combats.keepCard(gm, sessionId, mapId, null));
+            needsAnEntry(() -> combats.keepCard(gm, sessionId, mapId, new KeepCardCommand(null, true)));
         }
 
         @Test

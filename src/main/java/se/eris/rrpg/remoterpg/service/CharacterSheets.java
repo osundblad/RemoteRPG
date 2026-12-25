@@ -279,8 +279,7 @@ public class CharacterSheets {
         boolean capped = !actor.isGm() && request.undo() == null && max != null;
         int after = Math.clamp(wanted, 0, capped ? Math.max(max, before) : Resource.MOST);
         Map<UUID, ResourceValue> values = new HashMap<>(sheet.getResources());
-        ResourceValue kept = values.get(resource.id());
-        values.put(resource.id(), new ResourceValue(after, kept == null ? null : kept.max()));
+        values.compute(resource.id(), (k, kept) -> new ResourceValue(after, kept == null ? null : kept.max()));
         sheet.setResources(values);
         sheets.save(sheet);
         Change change = projection.change(campaign, characterId, sheet, false);

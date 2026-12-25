@@ -70,6 +70,25 @@ class ZipsTests {
                 HttpStatus.BAD_REQUEST, "a.png in the archive is too large");
     }
 
+    @Test
+    void aStoredEntryIsWrittenUncompressed_andReadBackAsItWas() throws IOException {
+        byte[] data = new byte[1_000];
+        ZipEntry entry = Zips.storedEntry("a.png", data);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(entry);
+            zip.write(data);
+            zip.closeEntry();
+        }
+
+        assertThat(entry.getMethod()).isEqualTo(ZipEntry.STORED);
+        assertThat(bytes.size()).as("a thousand zeros would shrink if compressed").isGreaterThan(data.length);
+        try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(bytes.toByteArray()))) {
+            assertThat(zip.getNextEntry().getName()).isEqualTo("a.png");
+            assertThat(zip.readAllBytes()).isEqualTo(data);
+        }
+    }
+
     @Nested
     class ForEachFile {
 

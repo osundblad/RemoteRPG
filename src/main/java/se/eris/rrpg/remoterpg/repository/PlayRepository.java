@@ -185,8 +185,6 @@ public abstract class PlayRepository<E> {
      * {@link #allInCampaign} and {@link #allOnMap}.
      */
     protected static <T> List<T> sortedWhere(List<T> all, Predicate<T> test, Comparator<T> order) {
-        List<T> found = all.stream().filter(test).collect(Collectors.toCollection(ArrayList::new));
-        found.sort(order);
-        return found;
+        return all.stream().filter(test).sorted(order).collect(Collectors.toCollection(ArrayList::new));
     }
 }
