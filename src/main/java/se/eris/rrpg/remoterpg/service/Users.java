@@ -26,7 +26,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -883,9 +882,9 @@ public class Users {
         return account.emailVerified() && auth.isSuperadmin(account.email());
     }
 
-    /** The email trimmed and in lower case; null for none. */
+    /** The email as it is kept ({@link RrpgAuthProperties#key}); null for none. */
     static @Nullable String normalized(@Nullable String email) {
-        String trimmed = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        String trimmed = email == null ? "" : RrpgAuthProperties.key(email);
         return trimmed.isEmpty() ? null : trimmed;
     }
 }
