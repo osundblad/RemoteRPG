@@ -403,7 +403,7 @@ interface Drawn {
                 />
               </label>
             }
-            <h2>On the board</h2>
+            <h2>Preview</h2>
             <app-token-preview [src]="drawn()?.url ?? null" />
             <p class="hint">
               @if (drawn(); as token) {
@@ -728,6 +728,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
       untracked(() => void this.show(picture));
     });
     this.keepDrawn();
+    inject(DestroyRef).onDestroy(() => this.pictures.forget());
   }
 
   hasUnsavedChanges(): boolean {

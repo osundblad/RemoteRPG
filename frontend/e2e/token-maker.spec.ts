@@ -2,18 +2,23 @@ import { readFileSync } from 'node:fs';
 import { expect, Page, test } from '@playwright/test';
 import { zip } from '../src/app/objects/zip-writer';
 
-/** A green PNG, drawn by the browser. */
-async function png(page: Page, width: number, height: number): Promise<Uint8Array> {
+/** A PNG of one color, drawn by the browser. */
+async function png(
+  page: Page,
+  width: number,
+  height: number,
+  color = '#00ff00',
+): Promise<Uint8Array> {
   const base64 = await page.evaluate(
-    ([w, h]) => {
+    ({ w, h, color }) => {
       const canvas = document.createElement('canvas');
       [canvas.width, canvas.height] = [w, h];
       const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#00ff00';
+      ctx.fillStyle = color;
       ctx.fillRect(0, 0, w, h);
       return canvas.toDataURL('image/png').split(',')[1];
     },
-    [width, height],
+    { w: width, h: height, color },
   );
   return new Uint8Array(Buffer.from(base64, 'base64'));
 }
@@ -28,6 +33,27 @@ function stored(bytes: Buffer): Map<string, Buffer> {
     at = start + size;
   }
   return files;
+}
+
+/** What the browser sees in a token's file: its width, and the colors at some spots of it. */
+function seenIn(page: Page, file: Buffer) {
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/webp;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [image.naturalWidth, image.naturalHeight];
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
+    return {
+      width: canvas.width,
+      corner: at(2, 2),
+      border: at(128, 3),
+      middle: at(128, 128),
+      side: at(30, 128),
+    };
+  }, file.toString('base64'));
 }
 
 test('tokens are cut out of the pictures of a zip, two of one of them, and downloaded', async ({
@@ -90,23 +116,7 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
 
   // The browser reads each back: 256 pixels across, round, with the gray border over the green picture.
   for (const file of files.values()) {
-    const seen = await page.evaluate(async (base64) => {
-      const image = new Image();
-      image.src = `data:image/webp;base64,${base64}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      [canvas.width, canvas.height] = [image.naturalWidth, image.naturalHeight];
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(image, 0, 0);
-      const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
-      return {
-        width: canvas.width,
-        corner: at(2, 2),
-        border: at(128, 3),
-        middle: at(128, 128),
-        side: at(30, 128),
-      };
-    }, file.toString('base64'));
+    const seen = await seenIn(page, file);
     expect(seen.width).toBe(256);
     expect(seen.corner[3]).toBe(0);
     [0x81, 0x83, 0x8a].forEach((part, i) =>
@@ -117,5 +127,19 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
     expect(seen.side[1]).toBeGreaterThan(230); // of the orc, beside its picture
     expect(seen.side[3]).toBe(255);
   }
+
+  // Another visit, without loading the page anew, starts afresh: its picture is the one shown, not the first one's.
+  await page.getByRole('link', { name: 'Home' }).click();
+  await page.getByRole('link', { name: 'Token maker' }).click();
+  await page.locator('input[name=tokenPictures]').setInputFiles({
+    name: 'demon.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(await png(page, 300, 300, '#ff0000')),
+  });
+  const again = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  const demon = await seenIn(page, readFileSync((await (await again).path())!));
+  expect(demon.middle[0]).toBeGreaterThan(230);
+  expect(demon.middle[1]).toBeLessThan(40);
   expect(errors).toEqual([]);
 });

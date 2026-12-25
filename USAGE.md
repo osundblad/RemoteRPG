@@ -3086,8 +3086,8 @@ Pictures page, on its **Tokens** tab) cuts round tokens with a border out of you
 campaign or not; it draws in the browser, and nothing reaches the server until you add tokens somewhere.
 
 - **Add pictures**, or drop them anywhere on the page: any kind of picture your browser can show (PNG, JPEG, GIF and
-  WebP always), several at once, or a ZIP file of them; at most 200 at a time. Files that are no pictures are left out,
-  and a line says which (the first ten).
+  WebP always), several at once, or a ZIP file of them (up to 500 MB unpacked); at most 200 at a time, each at most
+  16,384 pixels wide and high. Files that are no such pictures are left out, and a line says which (the first ten).
 - **Placing a token:** the circle stays where it is, and you move the picture behind it. Drag moves it; the mouse wheel
   or a pinch zooms it round the pointer, out until the whole picture is in the circle; a double-click brings that spot
   to the middle. The arrow keys move it a pixel (ten with Shift) and **+** and **−** zoom. The arrow button puts it back
@@ -3115,8 +3115,10 @@ campaign or not; it draws in the browser, and nothing reaches the server until y
     at 256 are 3.5 at 128.
   - **Format** and **Quality:** WebP makes small files, smaller with less quality; PNG larger ones, without loss. Where
     the browser cannot save WebP, the tokens are PNG.
-- **On the board** shows the token as a PC and as an NPC, with the rim the board draws round them, at the board's size
-  and at twice that, and how large its file is.
+- **Preview** shows the token alone, without the rim the board draws round it, at the board's size and at twice that, and
+  how large its file is. The color behind them there is yours to pick, to see the token on the ground of your map: the
+  colors of the **Background palette** (settings page, **Maps** tab) are offered, and the five others you used last. The
+  browser remembers them; the token itself is not changed.
 - **Download** saves the token in the circle; **Download all** those you are done with, as `tokens.zip`.
 - **Add to campaign** (GM, when the tab is in a campaign) adds those you are done with to the campaign's token pictures,
   as **Import token images (zip)** does with the zip: find them by name where you pick a token's picture.

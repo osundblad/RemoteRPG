@@ -6,6 +6,10 @@ import { PictureFile } from './token-batch';
 export const MAX_PICTURES = 200;
 /** The most bytes the pictures of one ZIP file may unpack to: 500 MB. */
 const MAX_UNPACKED_BYTES = 500 * 1024 * 1024;
+/** The most files of one ZIP file that are looked at, pictures or not; as many as the server takes. */
+const MAX_ZIP_FILES = 2000;
+/** How much of a file's name is shown, in characters. */
+const SHOWN_NAME = 80;
 /** How many of the files that are no pictures a message names. */
 const NAMED_FILES = 10;
 
@@ -35,16 +39,20 @@ function isHidden(path: string): boolean {
   );
 }
 
-/** The name of a file without its folders. */
-const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+/**
+ * The name of a file without its folders, as it is shown: a ZIP file may hold any, so without what cannot be seen or
+ * turns the text round, and no longer than fits a message.
+ */
+function baseName(path: string): string {
+  const name = [
+    ...path.slice(path.lastIndexOf('/') + 1).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ''),
+  ];
+  return name.length > SHOWN_NAME ? `${name.slice(0, SHOWN_NAME - 3).join('')}...` : name.join('');
+}
 
 /** What a picture is called: its file's name without the extension. */
 function pictureName(path: string): string {
-  return (
-    baseName(path)
-      .replace(/\.[^.]*$/, '')
-      .trim() || 'token'
-  );
+  return baseName(path.replace(/\.[^./]*$/, '')).trim() || 'token';
 }
 
 /** An SVG picture is known only by its type; every other kind the browser knows by its bytes. */
@@ -64,7 +72,7 @@ export async function readPictures(
     pictures: [],
     unread: [],
     problems: [],
-    onlyZip: files.length === 1 && isZip(files[0]) ? files[0].name : null,
+    onlyZip: files.length === 1 && isZip(files[0]) ? baseName(files[0].name) : null,
   };
   let leftOut = 0;
   const take = async (path: string, blob: () => Promise<Blob>) => {
@@ -89,22 +97,28 @@ export async function readPictures(
       continue;
     }
     try {
-      let bytesLeft = maxUnpacked;
+      const unpacked = { left: maxUnpacked };
+      let looked = 0;
       for (const entry of zipEntries(new Uint8Array(await file.arrayBuffer()))) {
         if (entry.name.endsWith('/') || isHidden(entry.name)) {
           continue;
         }
-        await take(entry.name, async () => {
-          const bytes = await entry.read(bytesLeft);
-          bytesLeft -= bytes.length;
-          return new Blob([bytes], { type: typeOf(entry.name) });
-        });
+        if (++looked > MAX_ZIP_FILES) {
+          read.problems.push(
+            `${baseName(file.name)} holds more than ${MAX_ZIP_FILES} files: the rest of it was left out.`,
+          );
+          break;
+        }
+        await take(
+          entry.name,
+          async () => new Blob([await entry.read(unpacked)], { type: typeOf(entry.name) }),
+        );
       }
     } catch (e) {
       read.problems.push(
         e instanceof ZipTooLarge
-          ? `${file.name} holds more than 500 MB: the rest of it was left out.`
-          : `${file.name} could not be read as a ZIP file.`,
+          ? `${baseName(file.name)} holds more than 500 MB: the rest of it was left out.`
+          : `${baseName(file.name)} could not be read as a ZIP file.`,
       );
     }
   }

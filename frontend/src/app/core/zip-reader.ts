@@ -3,15 +3,24 @@
 /** An archive's file unpacked to more than the reader takes. */
 export class ZipTooLarge extends Error {}
 
+/** How many bytes may still be unpacked; reading takes from it, also what comes to nothing. */
+export interface UnpackRoom {
+  left: number;
+}
+
+/** How many packed bytes are unpacked at a time, and the most that one can become. */
+const PIECE = 4096;
+const MOST_FROM_A_BYTE = 1032;
+
 /** A file in a ZIP archive, not unpacked until it is read. */
 export interface ZipEntry {
   /** Its path in the archive; a folder's ends in a slash. */
   readonly name: string;
   /**
-   * Its bytes. Unpacking stops with {@link ZipTooLarge} once there are more than {@code maxBytes}, counted as they
-   * come: the sizes an archive gives need not be true.
+   * Its bytes. Unpacking stops with {@link ZipTooLarge} once there is no {@code room} for more, counted as they come:
+   * the sizes an archive gives need not be true. Files may share one room, as a broken one takes of it too.
    */
-  read(maxBytes?: number): Promise<Uint8Array<ArrayBuffer>>;
+  read(room?: UnpackRoom): Promise<Uint8Array<ArrayBuffer>>;
 }
 
 /** The files of a ZIP archive, in its order; an error when it is not one. */
@@ -41,20 +50,18 @@ export function zipEntries(bytes: Uint8Array): ZipEntry[] {
     const name = utf8.decode(bytes.subarray(entry + 46, entry + 46 + nameLength));
     entries.push({
       name,
-      read: async (maxBytes = Infinity) => {
-        const start =
-          local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-        const packed = bytes.slice(start, start + size);
-        if (method === 0) {
-          if (packed.length > maxBytes) {
-            throw new ZipTooLarge(name);
-          }
-          return packed;
-        }
-        if (method !== 8) {
+      read: async (room = { left: Infinity }) => {
+        if (method !== 0 && method !== 8) {
           throw new Error(`${name}: an unknown compression`);
         }
-        return inflate(name, packed, maxBytes);
+        const start =
+          local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+        const packed = bytes.subarray(start, start + size);
+        if (method === 0) {
+          take(room, packed.length, name);
+          return packed.slice();
+        }
+        return inflate(name, packed, room);
       },
     });
     entry += 46 + nameLength + extraLength + commentLength;
@@ -71,15 +78,28 @@ export async function readZipBytes(bytes: Uint8Array): Promise<Map<string, Uint8
   return files;
 }
 
+function take(room: UnpackRoom, bytes: number, name: string): void {
+  room.left -= bytes;
+  if (room.left < 0) {
+    throw new ZipTooLarge(name);
+  }
+}
+
 async function inflate(
   name: string,
-  packed: Uint8Array<ArrayBuffer>,
-  maxBytes: number,
+  packed: Uint8Array,
+  room: UnpackRoom,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  let read = 0;
+  // Piece by piece, so that no more than a piece becomes is unpacked before it is counted.
   const reader = new ReadableStream<BufferSource>({
-    start(controller) {
-      controller.enqueue(packed);
-      controller.close();
+    pull(controller) {
+      if (read >= packed.length) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(packed.slice(read, read + PIECE));
+      read += PIECE;
     },
   })
     .pipeThrough(new DecompressionStream('deflate-raw'))
@@ -87,16 +107,25 @@ async function inflate(
   const chunks: Uint8Array[] = [];
   let length = 0;
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
+    let next: ReadableStreamReadResult<Uint8Array>;
+    try {
+      next = await reader.read();
+    } catch (e) {
+      // What the last piece became was thrown away with the error, uncounted.
+      room.left -= PIECE * MOST_FROM_A_BYTE;
+      throw e;
+    }
+    if (next.done) {
       break;
     }
-    length += value.length;
-    if (length > maxBytes) {
+    length += next.value.length;
+    try {
+      take(room, next.value.length, name);
+    } catch (e) {
       await reader.cancel();
-      throw new ZipTooLarge(name);
+      throw e;
     }
-    chunks.push(value);
+    chunks.push(next.value);
   }
   const all = new Uint8Array(length);
   let at = 0;

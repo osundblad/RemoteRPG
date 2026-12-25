@@ -1,76 +1,77 @@
-import { Component, input } from '@angular/core';
-import {
-  TOKEN_RADIUS,
-  TOKEN_RIM_COLORS,
-  tokenPictureRadius,
-  tokenRimWidth,
-} from '../board/pixi/board-context';
+import { Component, inject, input, signal } from '@angular/core';
+import { ColorPalette } from '../board/color-palette';
+import { TOKEN_RADIUS, tokenPictureRadius } from '../board/pixi/board-context';
+import { isRecord } from '../core/plain-values';
+import { SettingsService } from '../core/settings.service';
+import { readJson, writeJson } from '../core/storage';
 
-const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+/** Where the preview keeps the color behind the tokens and those used last, in this browser only. */
+export const GROUND_KEY = 'rrpg.tokenMaker.preview';
+/** About the ground of a map, so that a dark and a light border both show as they will. */
+export const DEFAULT_GROUND = '#6d7358';
+const RECENT_COLORS = 5;
+
+interface Ground {
+  readonly color: string;
+  readonly recent: readonly string[];
+}
+
+const isColor = (value: unknown): value is string =>
+  typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+/** What is kept in this browser; the default for whatever of it is missing or cannot be used. */
+function storedGround(): Ground {
+  const kept = readJson(GROUND_KEY, isRecord, {});
+  const recent = kept['recent'];
+  return {
+    color: isColor(kept['color']) ? kept['color'] : DEFAULT_GROUND,
+    recent: Array.isArray(recent) ? recent.filter(isColor).slice(0, RECENT_COLORS) : [],
+  };
+}
 
 /**
- * How a token looks on the board: as a PC and as an NPC, with the rim the board draws round it, at the board's own size
- * and at twice that.
+ * A token's picture alone, without the rim the board draws round it, at the board's own size and at twice that, on a
+ * color the user picks: the presets are those for the board of a map, and the five used last are offered too.
  */
 @Component({
   selector: 'app-token-preview',
+  imports: [ColorPalette],
   template: `
-    @for (zoom of [1, 2]; track zoom) {
-      <div class="row">
-        @for (kind of kinds; track kind.name) {
-          <figure>
-            <div
-              class="disc"
-              [style.width.px]="2 * picture * zoom"
-              [style.height.px]="2 * picture * zoom"
-              [style.border]="rim * zoom + 'px solid ' + kind.rim"
-            >
-              @if (src(); as url) {
-                <img [src]="url" [alt]="'The token as ' + kind.article" />
-              }
-            </div>
-            @if (zoom === 2) {
-              <figcaption>{{ kind.name }}</figcaption>
-            }
-          </figure>
-        }
-      </div>
-    }
+    <div class="ground" [style.background-color]="ground().color">
+      @for (zoom of [1, 2]; track zoom) {
+        <div class="token" [style.width.px]="across * zoom" [style.height.px]="across * zoom">
+          @if (src(); as url) {
+            <img [src]="url" [alt]="zoom === 1 ? 'The token' : 'The token, twice as large'" />
+          }
+        </div>
+      }
+    </div>
+    <app-color-palette
+      label="Background of the preview"
+      [presetColors]="presets()"
+      [color]="ground().color"
+      [recent]="ground().recent"
+      (colorChange)="setGround({ color: $event })"
+      (recentChange)="setGround({ recent: $event })"
+    />
   `,
   styles: `
     :host {
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
-      padding: var(--space-md);
-      border-radius: var(--radius);
-      /* About the ground of a map, so that a dark and a light rim both show as they will. */
-      background: #6d7358;
     }
-    .row {
+    .ground {
       display: flex;
       justify-content: space-around;
       align-items: center;
-    }
-    figure {
-      margin: 0;
-      color: #fff;
-      font-size: var(--text-xs);
-      text-align: center;
-    }
-    .disc {
-      box-sizing: content-box;
-      margin: auto;
-      border-radius: 50%;
-      /* A token's own color shows where its picture is see-through. */
-      background: #4562e0;
-      overflow: hidden;
+      padding: var(--space-md);
+      border-radius: var(--radius);
     }
     img {
       display: block;
       width: 100%;
       height: 100%;
-      border-radius: 50%;
     }
   `,
 })
@@ -78,10 +79,13 @@ export class TokenPreview {
   /** The token's picture; null while it is being drawn. */
   readonly src = input.required<string | null>();
 
-  protected readonly kinds = [
-    { name: 'PC', article: 'a PC', rim: css(TOKEN_RIM_COLORS.PC) },
-    { name: 'NPC', article: 'an NPC', rim: css(TOKEN_RIM_COLORS.NPC) },
-  ];
-  protected readonly picture = tokenPictureRadius(TOKEN_RADIUS);
-  protected readonly rim = tokenRimWidth(TOKEN_RADIUS);
+  /** How wide a token's picture is on the board, in pixels. */
+  protected readonly across = 2 * tokenPictureRadius(TOKEN_RADIUS);
+  protected readonly presets = inject(SettingsService).backgroundPaletteColors;
+  protected readonly ground = signal(storedGround());
+
+  protected setGround(changed: Partial<Ground>): void {
+    this.ground.update((ground) => ({ ...ground, ...changed }));
+    writeJson(GROUND_KEY, this.ground());
+  }
 }

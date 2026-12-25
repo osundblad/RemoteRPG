@@ -170,7 +170,10 @@ describe('TokenPictures', () => {
     vi.stubGlobal(
       'Image',
       class {
-        src = '';
+        onload: () => void = () => undefined;
+        set src(_url: string) {
+          queueMicrotask(() => this.onload());
+        }
         naturalWidth = sides.naturalWidth;
         naturalHeight = sides.naturalHeight;
         async decode() {
@@ -192,16 +195,38 @@ describe('TokenPictures', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:x');
   });
 
-  it('takes a picture without a size for none', async () => {
-    sides = { naturalWidth: 0, naturalHeight: 0 };
-    await expect(new TokenPictures().open(new Blob(['x']))).rejects.toThrow('without a size');
+  it('refuses a picture without a size, or a huge one, before its pixels are made', async () => {
+    for (const [naturalWidth, naturalHeight] of [
+      [0, 0],
+      [16_385, 1],
+      [1, 40_000],
+    ]) {
+      sides = { naturalWidth, naturalHeight };
+      await expect(new TokenPictures().open(new Blob(['x']))).rejects.toThrow('without a size');
+    }
+    expect(decoded).toBe(0);
+    expect(HTMLCanvasElement.prototype.getContext).not.toHaveBeenCalled();
+    sides = { naturalWidth: 16_384, naturalHeight: 1 };
+    expect((await new TokenPictures().open(new Blob(['x']))).width).toBe(16_384);
+  });
+
+  it('never gives an earlier picture for another with its id, as ids start over with the page', async () => {
+    const pictures = new TokenPictures();
+    const [first, second] = [picture(1), picture(1)];
+    const source = await pictures.source(first);
+    expect(await pictures.source(second)).not.toBe(source);
+    expect(decoded).toBe(2);
+    pictures.forget();
+    await pictures.source(second);
+    expect(decoded).toBe(3);
   });
 
   it('decodes a picture once for all its tokens', async () => {
     writes('image/webp');
     const pictures = new TokenPictures();
-    await pictures.token(picture(1), { circle, behind: null }, DEFAULT_LOOK);
-    expect(await pictures.thumbnail(picture(1), circle)).toBe('data:small');
+    const first = picture(1);
+    await pictures.token(first, { circle, behind: null }, DEFAULT_LOOK);
+    expect(await pictures.thumbnail(first, circle)).toBe('data:small');
     expect(decoded).toBe(1);
     await pictures.source(picture(2));
     expect(decoded).toBe(2);

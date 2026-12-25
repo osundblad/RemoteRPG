@@ -30,12 +30,37 @@ describe('zipEntries', () => {
     view.setUint32(directory + 24, 1, true);
     const [bomb] = zipEntries(lying);
 
-    await expect(bomb.read(999_999)).rejects.toBeInstanceOf(ZipTooLarge);
-    expect((await bomb.read(1_000_000)).length).toBe(1_000_000);
+    await expect(bomb.read({ left: 999_999 })).rejects.toBeInstanceOf(ZipTooLarge);
+    expect((await bomb.read({ left: 1_000_000 })).length).toBe(1_000_000);
 
     const [stored] = zipEntries(zip([{ path: 'x', data: new Uint8Array(10) }]));
-    await expect(stored.read(9)).rejects.toBeInstanceOf(ZipTooLarge);
-    expect((await stored.read(10)).length).toBe(10);
+    await expect(stored.read({ left: 9 })).rejects.toBeInstanceOf(ZipTooLarge);
+    expect((await stored.read({ left: 10 })).length).toBe(10);
+  });
+
+  it('takes what it unpacks from the room files share, also of one that breaks at its end', async () => {
+    const zeros = '0'.repeat(1_000_000);
+    const bytes = await deflatedZip([
+      { path: 'whole', text: zeros },
+      { path: 'broken', text: zeros },
+    ]);
+    const view = new DataView(bytes.buffer, bytes.byteOffset);
+    const first = view.getUint32(bytes.length - 6, true);
+    const second = first + 46 + 'whole'.length;
+    view.setUint32(second + 20, view.getUint32(second + 20, true) - 1, true);
+    const [whole, broken] = zipEntries(bytes);
+    const room = { left: 10_000_000 };
+
+    await whole.read(room);
+    expect(room.left).toBe(9_000_000);
+    await expect(broken.read(room)).rejects.toThrow();
+    expect(room.left).toBeLessThanOrEqual(8_000_000);
+  });
+
+  it('unpacks a file of many pieces whole', async () => {
+    const content = Array.from({ length: 40_000 }, (_, i) => (i * 7919) % 100_003).join(' ');
+    const [entry] = zipEntries(await deflatedZip([{ path: 'long', text: content }]));
+    expect(text.decode(await entry.read())).toBe(content);
   });
 
   it('fails only for the file whose compression it does not know', async () => {

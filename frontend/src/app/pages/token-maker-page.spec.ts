@@ -58,6 +58,7 @@ async function render({ role = null, email = null, canEdit = false, webp = true 
         new Blob([`x=${circle.x}`], { type: `image/${look.format}` }),
     ),
     writesWebp: vi.fn(async () => webp),
+    forget: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -299,6 +300,13 @@ describe('TokenMakerPage', () => {
     await page.press('Start over');
     await page.press('Zoom out');
     expect(page.el.textContent).not.toContain('may look blurry');
+  });
+
+  it('lets go of the pictures when it is left', async () => {
+    const page = await render();
+    expect(page.pictures.forget).not.toHaveBeenCalled();
+    page.fixture.destroy();
+    expect(page.pictures.forget).toHaveBeenCalledOnce();
   });
 
   it('takes files dropped anywhere on the page, but not other things dragged over it', async () => {

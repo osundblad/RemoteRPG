@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deflatedZip } from '../../testing/zip';
 import { zip } from '../objects/zip-writer';
 import {
   FilesRead,
@@ -60,6 +61,45 @@ describe('readPictures', () => {
     expect(found.pictures.map((p) => p.name)).toEqual(['a']);
     expect(readMessage(found)).toBe('At most 200 pictures at a time: 2 files were left out.');
     expect(readMessage(await read([file('a'), file('b')], 1))).toContain('1 file was left out');
+  });
+
+  it('stops at broken files too, once they may have unpacked to more than the limit', async () => {
+    const zeros = '0'.repeat(1_000_000);
+    const bytes = await deflatedZip(['a', 'b', 'c'].map((path) => ({ path, text: zeros })));
+    const view = new DataView(bytes.buffer, bytes.byteOffset);
+    let entry = view.getUint32(bytes.length - 6, true);
+    for (let i = 0; i < 3; i++) {
+      view.setUint32(entry + 20, view.getUint32(entry + 20, true) - 1, true); // its end cut off
+      entry += 47;
+    }
+    const broken = new File([bytes as Uint8Array<ArrayBuffer>], 'broken.zip');
+    const found = await readPictures([broken], MAX_PICTURES, open, 1_500_000);
+
+    expect(found.unread).toEqual(['a']);
+    expect(found.problems).toEqual([
+      'broken.zip holds more than 500 MB: the rest of it was left out.',
+    ]);
+  });
+
+  it('looks at no more than 2000 files of a zip', async () => {
+    const many = Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`${i}.txt`, 'x']));
+    const found = await read([zipFile('many.zip', many)]);
+    expect(found.unread).toHaveLength(2000);
+    expect(readMessage(found)).toContain(
+      'many.zip holds more than 2000 files: the rest of it was left out.',
+    );
+  });
+
+  it('shows names short, without what cannot be seen or turns them round', async () => {
+    const found = await read([
+      zipFile('z\u202ex.zip', {
+        [`a\u202e\n\u200b${'b'.repeat(10_000)}.txt`]: 'x',
+        'or\u202ec.png': 'pic',
+      }),
+    ]);
+    expect(found.unread).toEqual([`a${'b'.repeat(76)}...`]);
+    expect(found.pictures[0].name).toBe('orc');
+    expect(found.onlyZip).toBe('zx.zip');
   });
 
   it('says so when a zip is none, and still reads the others', async () => {

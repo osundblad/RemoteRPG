@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { failure } from '../core/upload-failure';
 import { LibraryApiService } from '../core/library-api.service';
@@ -85,8 +85,11 @@ export class AddToLibraryDialog {
   /** Asked to stop: the one being sent is still added, those after it are not. */
   protected readonly stopping = signal(false);
   private count = 0;
+  private destroyed = false;
 
   constructor() {
+    // The page was left: nothing more is sent.
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     void this.loadLabels();
   }
 
@@ -128,10 +131,19 @@ export class AddToLibraryDialog {
       this.sent.set(i + 1);
       try {
         const file = await this.make()(token.id);
+        if (this.destroyed) {
+          return;
+        }
         await firstValueFrom(this.api.uploadLibraryImage(file, this.chosenIds()));
+        if (this.destroyed) {
+          return;
+        }
         this.count++;
         this.added.emit(token.id);
       } catch (e) {
+        if (this.destroyed) {
+          return;
+        }
         failed.push(token);
         why = e;
       }

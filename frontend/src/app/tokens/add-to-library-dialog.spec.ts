@@ -36,7 +36,7 @@ function render() {
   };
   const click = (text: string) =>
     [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === text)!.click();
-  return { api, make, added, closed, el, settle, click };
+  return { api, make, added, closed, el, settle, click, fixture };
 }
 
 describe('AddToLibraryDialog', () => {
@@ -96,6 +96,23 @@ describe('AddToLibraryDialog', () => {
     expect(added).toEqual([1]);
     expect(closed).toEqual([1]);
     expect(api.uploadLibraryImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing more once the page is left', async () => {
+    const { api, added, closed, settle, click, fixture } = render();
+    const sending = new Subject<LibraryImage>();
+    api.uploadLibraryImage.mockReturnValueOnce(sending);
+    await settle();
+    click('Add to Library');
+    await settle();
+    fixture.destroy();
+    sending.next(image);
+    sending.complete();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(api.uploadLibraryImage).toHaveBeenCalledTimes(1);
+    expect(added).toEqual([]);
+    expect(closed).toEqual([]);
   });
 
   it('creates a label and chooses it, or says why not', async () => {
