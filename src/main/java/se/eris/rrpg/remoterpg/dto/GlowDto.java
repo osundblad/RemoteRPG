@@ -8,6 +8,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * {@code rows} of them whose top left corner is at ({@code left}, {@code top}): bit {@code row * cols + col} of the
  * Base64 encoded little-endian bit array says whether a cell is lit. The players' are only cells they have explored, and
  * the box is no larger than those. The exact polygon is sent to nobody, since its corners tell where walls end.
+ * Players who do not know where a light stands get one as bright on all of its cells: from the middle of the box, with a
+ * radius that is much larger than it.
  */
 public record GlowDto(double x, double y, double radius, String color, double intensity, int left, int top,
                       int cellSize, int cols, int rows, String cells) {

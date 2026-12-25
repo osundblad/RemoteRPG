@@ -11,6 +11,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.GlowDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -38,15 +39,31 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 /**
  * Where the lights of a dark map shine, for the clients to draw: worked out from the walls and objects when it is asked
  * for, and sent when it changed. Nothing of it is stored. A GM gets all of it, the players the light that falls on what
- * they have explored.
+ * they have explored, and of a light an NPC carries only what falls where the PCs see, as they see the NPC itself. Where a
+ * light stands they are told only once they know the ground beside it.
  */
 @Slf4j
 @Service
 public class LightService {
 
+    /** What a light is on: an object, or the token that carries it. */
+    enum Bearer { OBJECT, PC, NPC }
+
     /** A light that is lit, as a lamp on the map. */
-    record Shining(Lamp lamp, Light light) {
+    record Shining(Lamp lamp, Light light, Bearer bearer) {
     }
+
+    /** How bright a light is whose place the players do not know, as part of its brightness: as well out from a lamp. */
+    private static final double EVEN = 0.5;
+
+    /** How far off, in lengths of the cells it lights, an even light is said to fade: too far for it to show. */
+    private static final int EVEN_REACH = 100;
+
+    /**
+     * How near a light, in board pixels, the ground must be known for its place to be: a lamp at a wall may not light
+     * the middle of its own cell, but that of one next to it.
+     */
+    private static final double BESIDE = 2.0 * FogGrid.BASE_CELL;
 
     /** What was last sent about a map. */
     private record Sent(List<GlowDto> gm, List<GlowDto> players) {
@@ -91,14 +108,17 @@ public class LightService {
      */
     static List<Shining> lit(List<MapObjectDto> objects, List<TokenDto> tokens) {
         List<Shining> lit = new ArrayList<>();
-        objects.forEach(o -> add(lit, o.light(), o.x(), o.y(), 0));
-        tokens.forEach(t -> add(lit, t.light(), t.x(), t.y(), TokenSize.extraReach(t.size())));
+        objects.forEach(o -> add(lit, o.light(), o.x(), o.y(), 0, Bearer.OBJECT));
+        tokens.forEach(t -> add(lit, t.light(), t.x(), t.y(), TokenSize.extraReach(t.size()),
+                t.type() == TokenType.PC ? Bearer.PC : Bearer.NPC));
         return lit;
     }
 
-    private static void add(List<Shining> lit, @Nullable Light light, double x, double y, double extraSquares) {
+    private static void add(List<Shining> lit, @Nullable Light light, double x, double y, double extraSquares,
+                            Bearer bearer) {
         if (light != null && light.lit()) {
-            lit.add(new Shining(new Lamp(x, y, (light.range() + extraSquares) * SQUARE, light.shadows()), light));
+            lit.add(new Shining(new Lamp(x, y, (light.range() + extraSquares) * SQUARE, light.shadows()), light,
+                    bearer));
         }
     }
 
@@ -144,24 +164,54 @@ public class LightService {
     /** The glows of what shines, on the cells that {@code known} lets the players know; none where that is nowhere. */
     private static List<GlowDto> glows(GameMap map, Shone shone, FogContext known) {
         FogGrid board = FogGrid.empty(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight());
-        List<Shining> lit = shone.lit();
-        List<double[]> polygons = shone.polygons();
         List<GlowDto> glows = new ArrayList<>();
-        for (int i = 0; i < lit.size(); i++) {
-            Lamp lamp = lit.get(i).lamp();
-            Light light = lit.get(i).light();
+        for (int i = 0; i < shone.lit().size(); i++) {
+            Shining shining = shone.lit().get(i);
+            Lamp lamp = shining.lamp();
             FogGrid cells = known.enabled() ? known.explored().emptied() : board.emptied();
-            cells.addPolygon(polygons.get(i), lamp.x(), lamp.y(), lamp.radius());
+            cells.addLit(shone.polygons().get(i), lamp.x(), lamp.y(), lamp.radius());
             if (known.enabled()) {
-                cells.and(known.explored());
+                // An NPC is known only while the PCs see it, so its light must not show where it walks meanwhile.
+                cells.and(shining.bearer() == Bearer.NPC ? known.visible() : known.explored());
             }
             FogGrid.Patch patch = cells.patch();
             if (patch != null) {
-                glows.add(new GlowDto(lamp.x(), lamp.y(), lamp.radius(), light.color(), light.intensity(),
-                        patch.left(), patch.top(), patch.cell(), patch.cols(), patch.rows(), patch.toBase64()));
+                boolean placeKnown = !known.enabled() || shining.bearer() == Bearer.PC || groundKnown(lamp, cells);
+                glows.add(placeKnown ? glow(shining, patch) : evenGlow(shining, patch));
             }
         }
         return glows;
+    }
+
+    /**
+     * Whether the players know the ground a lamp stands on, or right beside it, by the {@code cells} it lights that
+     * they know. What a light that walls do not stop lights may lie on the other side of one, so there only its own
+     * cell counts.
+     */
+    private static boolean groundKnown(Lamp lamp, FogGrid cells) {
+        return cells.at(lamp.x(), lamp.y()) || lamp.shadows() && cells.anyBeside(lamp.x(), lamp.y(), BESIDE);
+    }
+
+    /** The light on the cells of the patch, fading out from where it stands. */
+    private static GlowDto glow(Shining shining, FogGrid.Patch patch) {
+        Lamp lamp = shining.lamp();
+        return glow(lamp.x(), lamp.y(), lamp.radius(), shining.light(), shining.light().intensity(), patch);
+    }
+
+    /**
+     * The light on the cells of the patch, as bright on all of them: for players who do not know where it stands. How it
+     * fades, in steps too, would tell them. What is said of its place is worked out from the patch alone.
+     */
+    private static GlowDto evenGlow(Shining shining, FogGrid.Patch patch) {
+        double width = patch.cols() * patch.cell();
+        double height = patch.rows() * patch.cell();
+        return glow(patch.left() + width / 2, patch.top() + height / 2, EVEN_REACH * Math.max(width, height),
+                shining.light(), shining.light().intensity() * EVEN, patch);
+    }
+
+    private static GlowDto glow(double x, double y, double radius, Light light, double intensity, FogGrid.Patch patch) {
+        return new GlowDto(x, y, radius, light.color(), intensity, patch.left(), patch.top(), patch.cell(),
+                patch.cols(), patch.rows(), patch.toBase64());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -193,14 +243,14 @@ public class LightService {
         // The light is worked out once; only the players' is cut to what they know.
         Shone shone = shone(map);
         Sent now = new Sent(glows(map, shone, FogContext.disabled()), glows(map, shone, fog.context(mapId)));
-        Sent before = now.gm().isEmpty() && now.players().isEmpty() ? sent.remove(mapId) : sent.put(mapId, now);
-        if (before == null) {
-            before = new Sent(List.of(), List.of());
-        }
+        // When nothing was sent about a map since the server started, its boards may show any light: they are told of
+        // none too.
+        Sent before = sent.put(mapId, now);
         if (!now.equals(before)) {
             events.publishEvent(new FogChanged(map.getSessionId(), mapId,
-                    now.gm().equals(before.gm()) ? null : BoardEvent.glowsUpdated(mapId, now.gm()),
-                    now.players().equals(before.players()) ? null : BoardEvent.glowsUpdated(mapId, now.players())));
+                    before != null && now.gm().equals(before.gm()) ? null : BoardEvent.glowsUpdated(mapId, now.gm()),
+                    before != null && now.players().equals(before.players()) ? null
+                            : BoardEvent.glowsUpdated(mapId, now.players())));
         }
     }
 }

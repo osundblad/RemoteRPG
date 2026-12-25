@@ -59,6 +59,7 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static se.eris.rrpg.remoterpg.QuickWaits.await;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -491,6 +492,157 @@ class LightTests {
         MapBoardDto after = map(player);
         assertThat(after.glows()).isEqualTo(before.glows());
         assertThat(after.fog()).isEqualTo(before.fog());
+    }
+
+    /** Two rooms with an opening between them, a PC that sees five squares in the left one, and the map dark and foggy. */
+    private UUID pcBesideAnotherRoom() {
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(8 * 70, 0, 8 * 70, 5 * 70, WallKind.WALL));
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(8 * 70, 7 * 70, 8 * 70, 17 * 70, WallKind.WALL));
+        UUID pc = pc(4.5, 6, 5);
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 5, 5));
+        foggy();
+        dark(true);
+        return pc;
+    }
+
+    private void light(UUID token, Light light) {
+        tokens.setLight(gm, sessionId, mapId, new SetTokenLightCommand(token, light));
+    }
+
+    /** Fades from where it stands. */
+    private static void fadesFrom(GlowDto glow, double x, double y) {
+        assertThat(glow.x()).isCloseTo(x * 70, within(0.01));
+        assertThat(glow.y()).isCloseTo(y * 70, within(0.01));
+        assertThat(glow.intensity()).isEqualTo(0.8);
+    }
+
+    /** As bright on all of its cells, with nothing in it but them, the color and half the brightness. */
+    private static void isEven(GlowDto glow) {
+        double width = glow.cols() * glow.cellSize();
+        double height = glow.rows() * glow.cellSize();
+        assertThat(glow).isEqualTo(new GlowDto(glow.left() + width / 2, glow.top() + height / 2,
+                100 * Math.max(width, height), "#ffcc88", 0.4, glow.left(), glow.top(), glow.cellSize(), glow.cols(),
+                glow.rows(), glow.cells()));
+    }
+
+    @Test
+    void aLightFromWhereNobodyHasBeenIsEven_andFadesFromItsPlaceOnceTheGroundThereIsKnown() {
+        UUID pc = pcBesideAnotherRoom();
+        lamp(12, 6, new Light(6, "#ffcc88", 0.8, true, true));
+
+        assertThat(map(player).glows()).singleElement().satisfies(LightTests::isEven);
+        assertThat(map(gm).glows()).singleElement().satisfies(glow -> fadesFrom(glow, 12, 6));
+
+        tokens.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 9 * 70, 6 * 70, null, true));
+        assertThat(map(player).glows()).singleElement().satisfies(glow -> fadesFrom(glow, 12, 6));
+
+        tokens.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 2 * 70, 12 * 70, null, true));
+        assertThat(map(player).glows()).as("a lamp they know, while they look away").singleElement()
+                .satisfies(glow -> fadesFrom(glow, 12, 6));
+    }
+
+    @Test
+    void anNpcsLightShowsWhereThePcsSeeIt_notWhereTheyHaveBeen() {
+        UUID pc = pcBesideAnotherRoom();
+        UUID guard = npc(3, 6);
+        tokens.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(guard, false));
+        light(guard, TORCH);
+        assertThat(map(player).glows()).as("in view").singleElement().satisfies(glow -> fadesFrom(glow, 3, 6));
+
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 5, 0));
+        tokens.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 20 * 70, 6 * 70, null, true));
+        sentGlows();
+        assertThat(map(player).glows()).as("where they were").isEmpty();
+        assertThat(map(gm).glows()).hasSize(1);
+
+        tokens.moveToken(gm, sessionId, mapId, new MoveTokenCommand(guard, 4 * 70, 6 * 70, null, true));
+        assertThat(sentGlows()).isNotEmpty().allSatisfy(changed -> assertThat(changed.players()).isNull());
+    }
+
+    @Test
+    void aPcsLightAlwaysFadesFromThePc() {
+        pcBesideAnotherRoom();
+        UUID scout = pc(12, 6, 0);
+        light(scout, new Light(6, "#ffcc88", 0.8, true, true));
+
+        assertThat(map(player).glows()).singleElement().satisfies(glow -> fadesFrom(glow, 12, 6));
+    }
+
+    /**
+     * The one wall runs through the cells from 560 to 574 px across, right of their middles, which the PC sees; the other
+     * through those from 560 to 574 px down, whose middles are behind it.
+     */
+    @Test
+    void aLampOnAWallLightsItsOwnSideOfItAlone() {
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(570, 0, 570, 17 * 70, WallKind.WALL));
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(0, 563, 570, 563, WallKind.WALL));
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc(5, 6, 5), 5, 5));
+        foggy();
+        dark(true);
+
+        lamp(571 / 70.0, 6, TORCH);
+        FogDto known = map(player).fog();
+        assertThat(at(known, known.explored(), 571 / 70.0, 6)).as("its cell, from the other side").isTrue();
+        assertThat(map(player).glows()).as("behind the wall").isEmpty();
+
+        lamp(5, 562 / 70.0, TORCH);
+        assertThat(at(known, known.explored(), 5, 562 / 70.0)).as("its cell").isFalse();
+        assertThat(map(player).glows()).singleElement().satisfies(glow -> fadesFrom(glow, 5, 562 / 70.0));
+    }
+
+    @Test
+    void aLightThatWallsDoNotStopIsEvenOnTheOtherSideOfOne() {
+        walls.addWall(gm, sessionId, mapId, Dtos.addWall(8 * 70, 0, 8 * 70, 17 * 70, WallKind.WALL));
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc(5, 6, 5), 5, 5));
+        foggy();
+        dark(true);
+        UUID lamp = lamp(8.1, 6, new Light(3, "#ffcc88", 0.8, false, true));
+        assertThat(map(player).glows()).singleElement().satisfies(LightTests::isEven);
+
+        objects.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(lamp, null));
+        lamp(7.9, 6, new Light(3, "#ffcc88", 0.8, false, true));
+        assertThat(map(player).glows()).singleElement().satisfies(glow -> fadesFrom(glow, 7.9, 6));
+    }
+
+    /** The board is 200 squares across, so its fog cells are larger; the lamp is a square beyond what the PC sees. */
+    @Test
+    void theGroundBesideALightIsAsNearOnALargeMap() {
+        MapBoardDto small = map(gm);
+        maps.resizeMap(gm, sessionId, mapId, new ResizeMapCommand(0, 0, 200 - small.worldWidth() / 70,
+                200 - small.worldHeight() / 70));
+        tokens.setVision(gm, sessionId, mapId, new SetVisionCommand(pc(5, 6, 5), 5, 5));
+        foggy();
+        dark(true);
+        assertThat(map(gm).fog().cellSize()).isGreaterThan(40);
+
+        lamp(11, 6, TORCH);
+
+        assertThat(map(player).glows()).singleElement().satisfies(LightTests::isEven);
+    }
+
+    @Test
+    void aLampBesideTheBoardFadesFromThereForTheGm_andWithoutFog() {
+        dark(true);
+        maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
+        lamp(-1, 6, TORCH);
+
+        assertThat(map(gm).glows()).singleElement().satisfies(glow -> fadesFrom(glow, -1, 6));
+        assertThat(map(player).glows()).singleElement().satisfies(glow -> fadesFrom(glow, -1, 6));
+    }
+
+    @Test
+    void boardsAreToldOfNoLight_whenNothingWasSentSinceTheServerStarted() {
+        lamp(9, 5, TORCH);
+        dark(true);
+        sentGlows();
+        lights.forget(List.of(mapId)); // as after a restart
+
+        maps.setLight(gm, sessionId, mapId, Dtos.lightSettings(true, "#000000", true));
+
+        assertThat(sentGlows()).singleElement().satisfies(changed -> {
+            assertThat(changed.gm().glows()).isEmpty();
+            assertThat(changed.players().glows()).isEmpty();
+        });
     }
 
     /** The corner of a cell that is lit. */
