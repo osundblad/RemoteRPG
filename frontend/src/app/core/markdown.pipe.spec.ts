@@ -81,30 +81,16 @@ describe('MarkdownPipe', () => {
     expect(render('one\ntwo').querySelectorAll('p br')).toHaveLength(1);
   });
 
-  it("keeps embedded pictures and this server's, but not pictures from elsewhere", () => {
+  it("keeps this server's pictures, but none embedded in the text or from elsewhere", () => {
     const html = render(
       '![embedded](data:image/png;base64,AA==) ![ours](/api/sessions/s1/images/i1) ' +
         '![tracker](https://tracker.example/pixel.png) ![sneaky](//tracker.example/p.png)',
     );
     const src = (alt: string) => html.querySelector(`img[alt="${alt}"]`)?.getAttribute('src');
-    expect(src('embedded')).toBe('data:image/png;base64,AA==');
+    expect(src('embedded')).toBeNull();
     expect(src('ours')).toBe('/api/sessions/s1/images/i1');
     expect(src('tracker')).toBeNull();
     expect(src('sneaky')).toBeNull();
-  });
-
-  it.each([
-    ['data:image/png;base64,AA==', true],
-    ['data:image/jpeg;base64,AA==', true],
-    ['data:image/gif;base64,AA==', true],
-    ['data:image/webp;base64,AA==', true],
-    ['data:image/svg+xml;base64,PHN2Zz4=', false],
-    ['data:image/svg+xml,<svg/>', false],
-    ['data:image/png+xml,<svg/>', false],
-    ['data:text/html,x', false],
-  ])('takes an embedded picture made of pixels only: %s', (address, shown) => {
-    expect(localPicture(address)).toBe(shown);
-    expect(render(`![x](${address})`).querySelectorAll('img[src]')).toHaveLength(shown ? 1 : 0);
   });
 
   it.each([
@@ -113,8 +99,15 @@ describe('MarkdownPipe', () => {
     ['/\\tracker.example/p.png', false],
     ['/\t/tracker.example/p.png', false],
     ['https://tracker.example/p.png', false],
+    ['data:image/png;base64,AA==', false],
+    ['DATA:image/webp;base64,AA==', false],
+    ['data:image/svg+xml,<svg/>', false],
+    ['blob:https://tracker.example/1', false],
   ])('takes a picture of this server only: %j', (address, shown) => {
     expect(localPicture(address)).toBe(shown);
+    for (const img of render(`![x](${address})`).querySelectorAll<HTMLImageElement>('img[src]')) {
+      expect(new URL(img.src).origin).toBe(location.origin); // the backslash is written as %5C
+    }
   });
 
   describe('within limits', () => {
