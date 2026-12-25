@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kind;
+import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.Comparator;
@@ -35,7 +36,7 @@ public abstract class MapItemsCache<E, D> {
     protected MapItemsCache(PlayState state, Kind<E> kind, Comparator<E> order, Function<E, D> record) {
         this.state = state;
         this.kind = kind;
-        this.reads = Set.of(kind);
+        this.reads = Set.of(kind, Kinds.GAME_MAP); // the maps too: one may be made in the same transaction
         this.order = order;
         this.record = record;
     }
