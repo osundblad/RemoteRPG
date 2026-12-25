@@ -3149,9 +3149,9 @@ The **Image library** page (linked from the home page, the object generator and 
 pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an account or in a campaign, can browse it.
 
 - **Samples:** above the library's own pictures, **Samples** holds pictures that come with RemoteRPG, so there is
-  something to start with on any server: a map (River crossing) and tokens for heroes, goblins and a forest spirit.
-  Where a picture is chosen for a campaign, it shows only those for that use (the map for a background, the tokens for
-  a token). The name search finds them too; they carry no labels, so they are hidden while labels are chosen. Click
+  something to start with on any server: a map (River crossing) and tokens for heroes, goblins, undead, dogs, horses, a
+  cow and a forest spirit. Where a picture is chosen for a campaign, it shows only those for that use (the map for a
+  background, the tokens for a token). The name search finds them too; they carry no labels, so they are hidden while labels are chosen. Click
   **Samples** to fold them away; the library remembers it in this browser. A sample used in a campaign is copied
   there once, in the folder "Samples", as a library picture is, and players can use the token samples for their own
   tokens.
