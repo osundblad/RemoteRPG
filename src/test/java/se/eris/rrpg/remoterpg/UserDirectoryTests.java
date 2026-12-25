@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.BoardTool;
@@ -19,8 +20,15 @@ import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 import se.eris.rrpg.remoterpg.service.UsersProbe;
 
+import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.List;
+import java.util.Queue;
+import java.util.Random;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -237,5 +245,141 @@ class UserDirectoryTests {
         assertThat(identities.findByUserIdIn(List.of(userId))).hasSize(1);
         assertThat(users.roleOf(second)).as("taken away with the block").isEqualTo(ServerRole.PENDING);
         assertThat(users.roleOf(account)).isEqualTo(ServerRole.BLOCKED);
+    }
+
+    /** Another user, with the account they sign in with. */
+    private UUID anotherUser(Account theirs) {
+        users.signedIn(theirs, null);
+        return users.signInOf(theirs).user().getId();
+    }
+
+    private static Account someAccount() {
+        return Account.google(UUID.randomUUID().toString(), "kept-" + UUID.randomUUID() + "@example.com", true,
+                "K" + UUID.randomUUID().toString().substring(0, 20));
+    }
+
+    private void saveSettings(UUID id, int tool) {
+        settings.save(id, new UserSettingsChange(List.of(BoardTool.values()[tool].name())));
+    }
+
+    /** What is kept is what a read of all users gives. */
+    private void keptIsWhatIsStored() {
+        UsersProbe.keepAgain(userChanges);
+        users.isBlocked(userId); // has them read, those that were still to be
+        assertThat(UsersProbe.keptRows(userChanges)).isNotNull()
+                .isEqualTo(transactions.execute(_ -> UsersProbe.rows(repository.findAll(), identities.findAll())));
+    }
+
+    @Test
+    void aSaveHasTheOneUserReadAgain_notAll() {
+        asked();
+        sql.clear();
+
+        saveSettings(userId, 0);
+
+        assertThat(sql.statements())
+                .filteredOn(statement -> statement.matches("(?s)select.* from (app_user|user_identity).*"))
+                .isNotEmpty().allMatch(statement -> statement.contains(" where "));
+        assertThat(UsersProbe.kept(userChanges)).isTrue();
+        keptIsWhatIsStored();
+    }
+
+    @Test
+    void aWayToSignInThatMovesToAnotherUserSignsThemInAtTheNextQuestion() {
+        UUID other = anotherUser(someAccount());
+        asked();
+
+        transactions.executeWithoutResult(_ -> identities
+                .findByProviderAndSubject(account.provider(), account.subject()).orElseThrow().setUserId(other));
+
+        assertThat(users.signInOf(account).user().getId()).isEqualTo(other);
+        assertThat(UsersProbe.kept(userChanges)).isTrue();
+        keptIsWhatIsStored();
+        transactions.executeWithoutResult(_ -> identities.delete(
+                identities.findByProviderAndSubject(account.provider(), account.subject()).orElseThrow()));
+        assertThat(users.userOf(account)).isEmpty();
+        keptIsWhatIsStored();
+    }
+
+    /** The other's saves have only the other read again; the admin is among those changed all the same. */
+    @Test
+    void anAdminMarkTakenAwayIsSeenWhileAnotherSavesOverAndOver() throws InterruptedException {
+        UUID other = anotherUser(someAccount());
+        Users.Actor superadmin = new Users.Actor(ServerRole.SUPERADMIN, UUID.randomUUID());
+        AtomicBoolean stop = new AtomicBoolean();
+        AtomicInteger saves = new AtomicInteger();
+        Thread saving = Thread.ofVirtual().start(() -> {
+            while (!stop.get()) {
+                saveSettings(other, saves.incrementAndGet() % 2);
+            }
+        });
+        try {
+            for (int i = 0; i < 40; i++) {
+                users.update(superadmin, userId, new UpdateUserRequest(null, i % 2 == 0, null, null));
+                for (int n = 0; n < 5; n++) {
+                    assertThat(users.isAdmin(userId)).isEqualTo(i % 2 == 0);
+                }
+            }
+        } finally {
+            stop.set(true);
+            saving.join();
+        }
+        assertThat(saves).hasPositiveValue();
+        keptIsWhatIsStored();
+    }
+
+    /** Settings, blocks, sign-ins, new users, deleted ones and changes rolled back, from several threads at once. */
+    @Test
+    void afterManyChangesAtOnceWhatIsKeptIsWhatIsStored() throws InterruptedException {
+        Users.Actor superadmin = new Users.Actor(ServerRole.SUPERADMIN, UUID.randomUUID());
+        List<Account> accounts = Stream.generate(UserDirectoryTests::someAccount).limit(6).toList();
+        List<UUID> ids = accounts.stream().map(this::anotherUser).toList();
+        Queue<Throwable> failed = new ConcurrentLinkedQueue<>();
+        for (int round = 0; round < 4; round++) {
+            List<Thread> threads = new ArrayList<>();
+            for (int thread = 0; thread < 6; thread++) {
+                Random random = new Random(100L * round + thread);
+                threads.add(Thread.ofVirtual().start(() -> {
+                    for (int i = 0; i < 15; i++) {
+                        int one = random.nextInt(ids.size());
+                        UUID id = ids.get(one);
+                        try {
+                            switch (random.nextInt(6)) {
+                                case 0 -> users.update(superadmin, id,
+                                        new UpdateUserRequest(UserStatus.BLOCKED, null, null, null));
+                                case 1 -> users.update(superadmin, id,
+                                        new UpdateUserRequest(UserStatus.APPROVED, random.nextBoolean(), null, null));
+                                case 2 -> users.signedIn(accounts.get(one), null);
+                                case 3 -> {
+                                    UUID gone = anotherUser(someAccount());
+                                    users.delete(gone, users.startDeletion(new Users.Actor(ServerRole.USER, gone),
+                                            gone, true));
+                                }
+                                case 4 -> {
+                                    transactions.executeWithoutResult(transaction -> {
+                                        AppUser user = repository.findLockedById(id).orElseThrow();
+                                        user.setAdmin(!user.isAdmin());
+                                        repository.saveAndFlush(user);
+                                        transaction.setRollbackOnly();
+                                    });
+                                    UsersProbe.keepAgain(userChanges); // it was rolled back for sure
+                                }
+                                default -> saveSettings(id, random.nextInt(2));
+                            }
+                            users.timesBlocked(ids);
+                        } catch (OAuth2AuthenticationException blocked) {
+                            // a sign-in of one who is blocked just then
+                        } catch (Throwable e) {
+                            failed.add(e);
+                        }
+                    }
+                }));
+            }
+            for (Thread thread : threads) {
+                thread.join();
+            }
+            assertThat(failed).isEmpty();
+            keptIsWhatIsStored();
+        }
     }
 }

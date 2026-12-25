@@ -82,9 +82,9 @@ class UserDirectory {
         TransactionTemplate own = new TransactionTemplate(transactions);
         own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         own.setReadOnly(true);
-        Supplier<UserRows> read = () -> Objects.requireNonNull(own.execute(
-                _ -> UserRows.of(users.findAll(), identities.findAll())));
-        this.kept = () -> changes.rows(() -> oneAtATime(read));
+        this.kept = () -> changes.rows((rows, changed) -> oneAtATime(() -> Objects.requireNonNull(own.execute(
+                _ -> rows == null ? UserRows.of(users.findAll(), identities.findAll())
+                        : rows.with(changed, users.findAllById(changed), identities.findByUserIdIn(changed))))));
         changes.afterChange(kept::get);
     }
 
@@ -99,7 +99,7 @@ class UserDirectory {
         return new UserDirectory(users, identities);
     }
 
-    /** Reads every user, unless another thread is doing so: then null, and the database is asked this once. */
+    /** Reads users again, unless another thread is doing so: then null, and the database is asked this once. */
     private @Nullable UserRows oneAtATime(Supplier<UserRows> read) {
         if (!reading.tryLock()) {
             return null;

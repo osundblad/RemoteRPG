@@ -246,7 +246,7 @@ All five phases below are built.
   name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests and
   WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
   something about its participant changes. The check goes by the users as the database holds them: the server keeps
-  them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads them
+  them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads that user
   again when it has ended (a minute later when it did not end committed, as the database may have it all the same), so
   a block acts on the same request as if every check asked the database. The users are changed only through the app
   while it runs: one changed straight in the database is not seen until the next change of a user through the app, or

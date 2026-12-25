@@ -174,9 +174,9 @@ a project, its tables or its forms calls `changed`). A new writer of those table
 The users and their ways to sign in (`app_user`, `user_identity`) are kept read in memory too (`UserDirectory`), for
 who is signed in, their role and whether they are blocked, asked on every request and every frame of a socket. They
 are written only as entities: `UserChangeListener` tells `UserChanges` before each such statement is sent, the
-database is asked while a transaction that changes a user is under way, and all are read again when it has ended (a
-minute later when it did not end committed: a test that counts statements calls `UsersProbe.keepAgain` first). So
-blocking acts on the request it acted on before. A statement of a repository's own or SQL that changes those tables
+database is asked while a transaction that changes a user is under way, and the users it changed are read again when it
+has ended (a minute later when it did not end committed: a test that counts statements calls `UsersProbe.keepAgain`
+first). So blocking acts on the request it acted on before. A statement of a repository's own or SQL that changes those tables
 would tell nobody (`UserWritersTests` refuses both); neither may anything outside the app change them while it runs.
 
 ## Development data
