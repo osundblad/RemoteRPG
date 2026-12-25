@@ -1224,6 +1224,16 @@ describe('BoardPage wiring', () => {
     expect(await banner()).toContain('error: Could not go back to being GM.');
   });
 
+  it('says to try again later when the server cannot let the GM change sides for now', async () => {
+    const away = () => throwError(() => new HttpErrorResponse({ status: 503 }));
+    const { fixture, child } = await setup({ enterLogin: away });
+    child(BoardHeader).backToGm.emit();
+    await fixture.whenStable();
+    expect(told().at(-1)).toContain(
+      "Can't go back to being GM right now. Try again in a few minutes.",
+    );
+  });
+
   it('forgets a guest on this computer only once they are sure', async () => {
     const { fixture, child } = await setup();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

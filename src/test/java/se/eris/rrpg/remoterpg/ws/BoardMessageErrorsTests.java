@@ -4,9 +4,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.converter.MessageConversionException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
+import se.eris.rrpg.remoterpg.store.DatabaseAway;
+
+import java.sql.SQLException;
+import java.sql.SQLTransientConnectionException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,6 +32,16 @@ class BoardMessageErrorsTests {
     void aCommandThatCannotBeReadIsTheClientsMistake() {
         assertThat(controller.onMalformed(new MessageConversionException("no JSON")))
                 .isEqualTo(new ErrorMessage(400, "Invalid command"));
+    }
+
+    @Test
+    void whileTheDatabaseIsAwayItIsToldThatNothingCanBeSaved() {
+        assertThat(controller.onError(new CannotCreateTransactionException("no connection",
+                new SQLTransientConnectionException("The database is away"))))
+                .isEqualTo(new ErrorMessage(503, DatabaseAway.CANNOT_SAVE));
+        assertThat(controller.onError(new IllegalStateException(new SQLException("broken", "08006"))))
+                .as("a connection that broke: nobody knows what was saved")
+                .isEqualTo(new ErrorMessage(500, BoardMessageController.SERVER_FAULT));
     }
 
     @Test

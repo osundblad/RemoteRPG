@@ -125,7 +125,7 @@ class CampaignPicturesTests {
             UUID png = upload("hall.png", encode(300, 200, "png"), ImageType.BACKGROUND);
             UUID webp = upload("leaf.webp", Base64.getDecoder().decode(WEBP), ImageType.OBJECT);
             UUID jpeg = upload("door.jpg", withLongComments(encode(40, 30, "jpeg")), ImageType.TOKEN);
-            UUID unreadable = upload("broken", ImageType.TOKEN);
+            UUID unreadable = images.store(gm, sessionId, TestImages.unmeasured("odd.jpg"), ImageType.TOKEN);
 
             CampaignPicturesDto all = pictures.pictures(sessionId);
 

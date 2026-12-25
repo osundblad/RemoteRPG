@@ -3,6 +3,7 @@ import { CampaignStat, Gear, SheetInput } from './models';
 import { withoutUnknownNames } from './sheet-yaml';
 import { gearFromYaml } from './gear-yaml';
 import { isYamlName } from './file-names';
+import { readZipBytes } from './zip-reader';
 
 /** A file to read gear from: its name and contents. */
 export interface GearFileData {
@@ -33,55 +34,6 @@ export async function readZip(bytes: Uint8Array): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   for (const [name, content] of await readZipBytes(bytes)) {
     files.set(name, utf8.decode(content));
-  }
-  return files;
-}
-
-/** The entries of a ZIP archive by name, as they are (e.g. pictures): stored or deflated. */
-export async function readZipBytes(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let end = bytes.length - 22;
-  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) {
-    end--;
-  }
-  if (end < 0) {
-    throw new Error('Not a ZIP archive');
-  }
-  const count = view.getUint16(end + 10, true);
-  let entry = view.getUint32(end + 16, true);
-  const files = new Map<string, Uint8Array>();
-  const utf8 = new TextDecoder();
-  for (let i = 0; i < count; i++) {
-    if (view.getUint32(entry, true) !== 0x02014b50) {
-      throw new Error('Bad central directory');
-    }
-    const method = view.getUint16(entry + 10, true);
-    const size = view.getUint32(entry + 20, true);
-    const nameLength = view.getUint16(entry + 28, true);
-    const extraLength = view.getUint16(entry + 30, true);
-    const commentLength = view.getUint16(entry + 32, true);
-    const local = view.getUint32(entry + 42, true);
-    const name = utf8.decode(bytes.subarray(entry + 46, entry + 46 + nameLength));
-    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-    const data = bytes.slice(start, start + size);
-    if (method !== 0 && method !== 8) {
-      throw new Error(`${name}: an unknown compression`);
-    }
-    const content =
-      method === 0
-        ? data
-        : new Uint8Array(
-            await new Response(
-              new ReadableStream<BufferSource>({
-                start(controller) {
-                  controller.enqueue(data);
-                  controller.close();
-                },
-              }).pipeThrough(new DecompressionStream('deflate-raw')),
-            ).arrayBuffer(),
-          );
-    files.set(name, content);
-    entry += 46 + nameLength + extraLength + commentLength;
   }
   return files;
 }

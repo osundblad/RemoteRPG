@@ -47,8 +47,8 @@ public class PlayerFilter {
         return switch (event.type()) {
             // Players only know about revealed maps: of a hidden one they hear nothing, not even that it changed. A map
             // they knew that got hidden or deleted disappears from their tabs.
-            case MAP_ADDED -> event.map().revealed() ? event : null;
-            case MAP_UPDATED -> event.map().revealed() ? event
+            case MAP_ADDED -> event.map().revealed() ? withMapForPlayers(event) : null;
+            case MAP_UPDATED -> event.map().revealed() ? withMapForPlayers(event)
                     : event.playersKnew() ? BoardEvent.mapRemoved(event.mapId(), true) : null;
             case MAP_REMOVED -> event.playersKnew() ? event : null;
             // Likewise clocks: only shown ones, and one hidden or deleted that they knew disappears.
@@ -74,9 +74,10 @@ public class PlayerFilter {
             // An imported map is hidden from the players.
             // Fog and lights come with an event of their own for the players (see BoardEventPublisher.onFogChanged).
             // Handouts go privately to the players they are for (see BoardEvent.privately).
-            // The campaign's Discord channel is the GM's business, and so is who left rather than was removed.
+            // The campaign's Discord channel is the GM's business, and so is whether the game is saved, and who left
+            // rather than was removed.
             case GM_VIEW_REQUEST, GM_VIEW, SHEET_CHANGED, MAP_IMPORTED, FOG_UPDATED, GLOWS_UPDATED, HANDOUT_UPDATED,
-                 HANDOUT_OPENED, HANDOUT_REMOVED, DISCORD_CHANGED, PARTICIPANT_LEFT -> null;
+                 HANDOUT_OPENED, HANDOUT_REMOVED, DISCORD_CHANGED, SAVING_CHANGED, PARTICIPANT_LEFT -> null;
             // A hidden roll goes privately to the player who rolled it (see BoardEventPublisher.publishRoll).
             case ROLLED -> event.roll().hidden() ? null : event;
             case WALL_ADDED, WALL_UPDATED -> onRevealedMap(event, this::wall);
@@ -139,6 +140,10 @@ public class PlayerFilter {
             case MEASURED -> onRevealedMap(event, (_, _) -> event.measure().shown() ? event : null);
             case TEMPLATE_PLACED -> onRevealedMap(event, (_, _) -> event.template().shown() ? event : null);
         };
+    }
+
+    private static BoardEvent withMapForPlayers(BoardEvent event) {
+        return event.toBuilder().map(event.map().forPlayers()).build();
     }
 
     /** What the players get of an event on a map: nothing on a map they do not know, else what {@code shown} gives. */

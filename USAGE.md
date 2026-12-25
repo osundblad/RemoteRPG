@@ -193,6 +193,15 @@ Your name at the right end of the top bar opens a menu with what is seldom neede
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
 is back.
 
+The server saves the game about every half minute. When it has not been able to for two minutes, the game masters see
+**Not saved since 18:42** with a warning sign in the top bar, left of **Player view**, and at the top of the Campaign
+page (only the sign below about 1100 pixels of width); the players see nothing. Keep playing: the server keeps trying,
+the warning goes by itself, and a notice says **The game is saved again.** Click the warning to read what it means. If
+the server stops before that, what has happened since then may be lost. Meanwhile nobody new can join, and what is saved
+at once (making or changing a map, uploads, what the players may do, the Campaign page) is refused, with a message that
+says so; showing or hiding a map and pausing the players still work; what you typed on the Campaign page is kept there,
+to be saved later. Stay in the campaign: you may not get back in until saving works again.
+
 When a new version of RemoteRPG is out, **Reload for new version** shows in the top bar (where Reconnecting... was)
 and at the top of the other pages, and a notice says so once, after what you are typing. Reloading keeps the game:
 hit points typed and not yet saved are saved first, though open windows close; with changes not saved on the page
@@ -406,8 +415,10 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   ground.
 - **Descriptions** are written in Markdown (`**bold**`, `*italic*`, `- lists`, `[links](https://...)`) and are
   shown to everybody who can see the token. Pictures from other websites are not shown (they would tell that site
-  who is looking), and neither are inline styles or forms. Descriptions written before they became public (when they
-  were the GM's private notes) are now visible to the players too, so check them.
+  who is looking), nor are pictures written into the text itself (`data:`). An address needs its `https://` to
+  become a link, and HTML is shown as the text it is. A very long or deeply nested text is shown as it is written.
+  Descriptions written before they became public (when they were the GM's private notes) are now visible to the
+  players too, so check them.
 
 ### Sheet layout (GM)
 
@@ -1185,7 +1196,8 @@ and can move, turn and resize it like any other object; with automatic recalcula
 
 **Gives light** makes an object shine on a [dark map](#light-and-darkness): how far it **reaches** in squares, its
 **brightness** and **color**, whether it is **stopped by walls**, and whether it is **lit**. The light is in the middle of the
-object and follows it when it is moved, by a player too. A hidden object shines all the same. The light bulb on its row
+object and follows it when it is moved, by a player too. A hidden object shines all the same (its place is
+[not told](#light-and-darkness) until the players know the ground there). The light bulb on its row
 in the list lights it or puts it out. An object without a picture whose color is wholly see-through (the opacity in the
 color picker at 0) shows nothing but its light; the GM sees a small lamp in the light's color, pale when it is out.
 
@@ -1219,8 +1231,9 @@ tag already, which a notice tells you.
 Where walls stop the players' tokens, stairs count as being where they are walked: on the flight of an L-turn, or of
 stairs with walls of their own, when they got their tag in the object generator, else at their middle. So give an L-turn
 with walls its tag in the generator rather than on the map (a copy of it loses the tag, and that spot with it). A wall
-of the room or a closed door over that spot shuts the stairs: none of the players' tokens gets to them or arrives there
-until you open it.
+of the room, a window or a closed door over that spot shuts the stairs, and so does a secret door the players have not
+found: none of the players' tokens gets to them or arrives there until you open it. Its line has to go through the very
+spot; one drawn a little beside it does not shut them. The stairs' own walls do not.
 
 Players never move stairs, whatever else you let them do with the object, and where walls stop their tokens they cannot
 take stairs from the other side of a wall, nor go back by them past one put up since. They are never told the tags,
@@ -1433,6 +1446,10 @@ light are only drawn.
 - **Lights:** objects that [give light](#the-objects-panel), and lights that PCs and NPCs carry. Walls, closed doors and
   windows, and objects that block the view throw shadows; darkness objects swallow light. A lit room is seen from the dark,
   as far as the PC's vision reaches.
+- **Lights the players do not see the source of:** with fog of war the players get the light that falls on what they have
+  explored. It fades out from where it stands once they know the ground beside it. Until then it is as bright everywhere it
+  falls, so only its shape hints at where it comes from. The light an NPC carries shows only where the PCs see right now,
+  whether the NPC is revealed or not; put it out to keep a hidden NPC in the dark.
 - **Carried lights and dark sight:** on a dark map the PC/NPC editor (the pencil) has **Carries a light**, for the GM and for the player
   controlling the PC, and for PCs **Dark sight (squares)**, for the GM: how far of its vision it sees without light.
   While the GM keeps the [in-game time](#in-game-time), a carried light can burn for a while and go out.
@@ -2207,7 +2224,9 @@ the meantime is kept, and the page says so.
 a token uploaded twice before files were kept once) into the oldest of them, and whatever showed the others shows it;
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
 every picture of a ZIP file (up to 100 MB), the folders in the file becoming picture folders, and says how many were
-already there.
+already there; **Token maker** opens the [page that makes tokens](#token-maker) of your own pictures. A picture may be up
+to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it is added. A phone's photo (JPEG) loses
+its extra brightness (HDR) and any film with it, but keeps what the camera noted, such as when and where it was taken.
 
 ### Discord (GM)
 
@@ -3061,6 +3080,57 @@ several workers at once, where the browser has them), and remembers what was mad
   deleted with the map. **Download** saves the picture as a file
   instead (WebP, or JPEG where the browser cannot write WebP). A very big picture may be too large for some browsers
   (an iPad's among them): then make it smaller.
+
+## Token maker
+
+The **Token maker** page (linked at the bottom of the front page, from the image library and from a campaign's
+Pictures page, on its **Tokens** tab) cuts round tokens with a border out of your own pictures. Anyone can use it, in a
+campaign or not; it draws in the browser, and nothing reaches the server until you add tokens somewhere.
+
+- The page starts with an example, a wizard, to try the tools on. The first pictures you add take its place, and that of
+  any tokens you made of it.
+- **Add pictures**, or drop them anywhere on the page: any kind of picture your browser can show (PNG, JPEG, GIF and
+  WebP always), several at once, or ZIP files of them (up to 500 MB unpacked); at most 200 at a time, each at most
+  16,384 pixels wide and high, and 100 million in all. Files that are no such pictures are left out, and a line says
+  which (the first ten).
+- **Placing a token:** the circle stays where it is, and you move the picture behind it. Drag moves it; the mouse wheel
+  or a pinch zooms it round the pointer, out until the whole picture is in the circle; a double-click brings that spot
+  to the middle. The arrow keys move it a pixel (ten with Shift) and **+** and **−** zoom. The arrow button puts it back
+  as it was.
+- **Done** (Shift+Enter) keeps the token. To make another from the same picture, move the picture to the next figure
+  and press **Done** again. The tokens you have are thin rings on the picture, each with its number.
+- **Done, next image** (Enter) keeps the token and goes on to the next picture that has none.
+- **Changing one:** click its number on the picture, or the token in the list on the left; **Done** changes it. The
+  trash can beside the name removes the token, the one in the list the picture with all its tokens; both have **Undo**.
+- **Color behind the picture** fills what is see-through in the picture, and where it does not reach the border, as
+  when a small picture is zoomed out. Without it, the color of the token on the board shows there. Every token has its
+  own, and the next one starts with the color used last:
+  - The **eyedropper** (or **I**, with the keyboard on the picture) takes the color from the picture: the circle shows
+    the color under the pointer, a click takes it, and Escape cancels. Meanwhile the picture can be moved and zoomed to
+    get at a small spot; the token stays as you placed it. The arrow keys move a crosshair, and Enter takes the color.
+  - The colored button beside it opens the color picker, for any other color.
+  - On a token you are done with, a new color counts at once, without **Done**.
+  - **Use for all** gives every token you are done with the color shown. It is there when some have another, and has
+    **Undo**.
+- **Names** come from the files: "goblins", or "goblins 1" and "goblins 2" once there are two. Type another in the name
+  field; it is the name of the token's file, too.
+- **For all tokens** is how they look, all alike, also those already done; the browser remembers it:
+  - **Size:** 128, 256 or 512 pixels across. 256 is sharp for most; 512 suits large creatures.
+  - **Border:** its width and color; 0 for none. The border is as wide a part of the token in every size, so 7 pixels
+    at 256 are 3.5 at 128.
+  - **Format** and **Quality:** WebP makes small files, smaller with less quality; PNG larger ones, without loss. Where
+    the browser cannot save WebP, the tokens are PNG.
+- **Preview** shows the token alone, without the rim the board draws round it, at the board's size and at twice that, and
+  how large its file is. The color behind them there is yours to pick, to see the token on the ground of your map:
+  black, gray, white, brown and blue are offered, and the five others you used last. The browser remembers them; the
+  token itself is not changed.
+- **Download** saves the token in the circle; **Download all** those you are done with, as `tokens.zip`.
+- **Add to campaign** (GM, when the tab is in a campaign) adds those you are done with to the campaign's token pictures,
+  as **Import token images (zip)** does with the zip: find them by name where you pick a token's picture.
+- **Add to Library...** (admins; without the sign-in gate, any game master) adds them to the
+  [image library](#image-library), with the labels you choose for all of them.
+
+The pictures are not kept: leaving the page with tokens you have not downloaded or added asks first.
 
 ## Image library
 

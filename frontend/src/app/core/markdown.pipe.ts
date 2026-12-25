@@ -1,7 +1,7 @@
 import { inject, Pipe, PipeTransform } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import DOMPurify, { Config } from 'dompurify';
-import { marked } from 'marked';
+import { formattedMarkdown } from './markdown-text';
 
 /**
  * Only the attributes a list names: DOMPurify otherwise keeps every aria- and data- one too, and an aria-label would
@@ -12,7 +12,7 @@ const ONLY_LISTED_ATTR: Config = { ALLOW_ARIA_ATTR: false, ALLOW_DATA_ATTR: fals
 /**
  * What markdown may turn into. Descriptions and notes are written by players too, so only plain formatting is kept:
  * no inline styles (which could lay a fake dialog over the whole app) and no forms or buttons. Links stay, as
- * documented, and pictures too, but only embedded ones or this server's (see {@link localPicture}).
+ * documented, and pictures too, but only this server's (see {@link localPicture}).
  */
 export const MARKDOWN_SANITIZE: Config = {
   ALLOWED_TAGS: [
@@ -60,11 +60,12 @@ export const NOTICE_SANITIZE: Config = {
 };
 
 /**
- * Whether a picture's address is embedded (a data: image) or on this server. A picture from anywhere else would tell
- * its server who is looking at the description, and when.
+ * Whether a picture's address is on this server. One embedded in the text (a data: address) has passed none of the
+ * checks of an upload, and one from anywhere else would tell its server who is looking at the description, and when; a
+ * browser reads a backslash as a slash, and leaves out tabs and line breaks.
  */
 export function localPicture(src: string): boolean {
-  return /^data:image\//i.test(src) || (src.startsWith('/') && !src.startsWith('//'));
+  return /^\/(?![/\\\t\n\r])/.test(src);
 }
 
 /**
@@ -83,13 +84,28 @@ purify.addHook('afterSanitizeAttributes', (node) => {
   }
 });
 
-/** Markdown as HTML cleaned by DOMPurify, keeping only {@link MARKDOWN_SANITIZE}, or what {@code allowed} says. */
+/**
+ * Users' Markdown as HTML cleaned by DOMPurify, keeping only {@link MARKDOWN_SANITIZE}, or what {@code allowed} says. A
+ * text that cannot be formatted (see {@link formattedMarkdown}) is shown as it is written.
+ */
 export function markdownHtml(
   source: string | null | undefined,
   allowed: Config = MARKDOWN_SANITIZE,
 ): string {
-  const html = marked.parse(source ?? '', { async: false, gfm: true, breaks: true }) as string;
+  const text = source ?? '';
+  return cleanHtml(formattedMarkdown(text) ?? asWritten(text), allowed);
+}
+
+/** HTML cleaned by DOMPurify, whatever made it: the second lock, as {@link formattedMarkdown} lets no HTML through. */
+export function cleanHtml(html: string, allowed: Config): string {
   return purify.sanitize(html, { ...allowed, RETURN_TRUSTED_TYPE: false }) as string;
+}
+
+/** A text as HTML that shows it as it is written, line by line. */
+function asWritten(text: string): string {
+  const words = document.createElement('p');
+  words.textContent = text;
+  return words.outerHTML.replace(/\n/g, '<br>');
 }
 
 /** The characters that set the direction of the text after them, and could have an address read backwards. */

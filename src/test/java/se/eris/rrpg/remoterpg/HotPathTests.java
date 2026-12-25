@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.MockMvc;
@@ -83,6 +84,7 @@ import se.eris.rrpg.remoterpg.repository.HomeRecapRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -114,6 +116,7 @@ import se.eris.rrpg.remoterpg.store.StoreProbe;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +128,7 @@ import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -161,6 +165,8 @@ class HotPathTests {
     TimeKeeper time;
     @Autowired
     MapService maps;
+    @Autowired
+    BoardSettings boardSettings;
     @Autowired
     GameSessionRepository campaigns;
     @Autowired
@@ -237,7 +243,7 @@ class HotPathTests {
         StoreProbe.writeNow(state, sessionId);
     }
 
-    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+    private static final byte[] PNG = TestImages.pngOfSize(1, 1);
 
     /** Runs the work, which must take no connection and send no statement. */
     private void withoutTheDatabase(Runnable work) {
@@ -357,13 +363,18 @@ class HotPathTests {
         assertThat(jdbc.queryForObject("select turn from game_map where id = ?", Integer.class, mapId)).isEqualTo(7);
     }
 
-    /** What the players may see is a setting, not play: a crash must not show them the map again. */
+    /** Nobody waits for it, but a crash must not show the players the map again, or let them move on. */
     @Test
-    void aMapHiddenFromThePlayersIsWrittenAtOnce() {
+    void aMapHiddenFromThePlayers_andTheirPause_areWrittenRightAfter() {
         maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
-
         assertThat(map().revealed()).isFalse();
-        assertThat(jdbc.queryForObject("select revealed from game_map where id = ?", Boolean.class, mapId)).isFalse();
+        await().atMost(Duration.ofSeconds(10)).until(() -> !jdbc.queryForObject(
+                "select revealed from game_map where id = ?", Boolean.class, mapId));
+
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, null, null, null, true));
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+                "select rules from game_session where id = ?", String.class, sessionId)
+                .contains("\"playersFrozen\":true"));
     }
 
     @Test

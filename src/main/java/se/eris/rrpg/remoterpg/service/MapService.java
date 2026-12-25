@@ -226,7 +226,7 @@ public class MapService {
 
     /** Refuses a picture moved more than {@link #MAX_IMAGE_OFFSET} pixels either way. */
     static void requireImageOffset(int x, int y) {
-        if (Math.abs(x) > MAX_IMAGE_OFFSET || Math.abs(y) > MAX_IMAGE_OFFSET) {
+        if (!BoardValidation.within(x, MAX_IMAGE_OFFSET) || !BoardValidation.within(y, MAX_IMAGE_OFFSET)) {
             throw imageOffsetOutOfRange();
         }
     }
@@ -469,7 +469,7 @@ public class MapService {
             throw Errors.badRequest("Missing board size");
         }
         for (int side : new int[]{cmd.left(), cmd.right(), cmd.top(), cmd.bottom()}) {
-            if (Math.abs(side) > MAX_SQUARES) {
+            if (!BoardValidation.within(side, MAX_SQUARES)) {
                 throw Errors.badRequest("A side can move at most " + MAX_SQUARES + " squares");
             }
         }

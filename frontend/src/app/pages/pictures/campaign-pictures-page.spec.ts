@@ -537,9 +537,17 @@ describe('CampaignPicturesPage', () => {
     expect(told()).toEqual([
       {
         kind: 'success',
-        text: 'Imported 1 token picture; 2 were already there; skipped 1 file that is not an image.',
+        text: 'Imported 1 token picture; 2 were already there; skipped 1 file that is not an image, or not one that can be used.',
       },
     ]);
+  });
+
+  it('links to the token maker on the Tokens tab only', async () => {
+    const { root, chooseTab } = await render();
+    await chooseTab('Backgrounds');
+    expect(root.querySelector('a[href="/tokens"]')).toBeNull();
+    await chooseTab('Tokens');
+    expect(root.querySelector('a[href="/tokens"]')?.textContent).toBe('Token maker');
   });
 
   it('leads back to the Campaign page when opened from it, else to All campaigns', async () => {

@@ -116,6 +116,14 @@ class LibraryTests {
         }
 
         @Test
+        void keepsOnlyTheFirstPictureOfAJpeg() {
+            LibraryImageDto photo = library.upload(new MockMultipartFile("file", tag + ".jpg", "image/jpeg",
+                    TestImages.jpegWithASecond()), null, List.of(), null);
+
+            assertThat(libraryImages.findById(photo.id()).orElseThrow().getData()).isEqualTo(TestImages.jpeg());
+        }
+
+        @Test
         void refusesAPictureLargerThanTheServerDecodes() {
             MockMultipartFile vast = new MockMultipartFile("file", "vast.png", "image/png",
                     TestImages.pngOfSize(ImageService.MAX_SIDE + 1, ImageService.MAX_SIDE + 1));
@@ -531,6 +539,29 @@ class LibraryTests {
             assertThat(library.copyToCampaign(player, campaign.sessionId(), lion.id(), ImageType.TOKEN)).isNotNull();
             assertThatThrownBy(() -> library.copyToCampaign(player, campaign.sessionId(), lion.id(), ImageType.OBJECT))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+
+        /** One the library has from before a limit is not handed on. */
+        @Test
+        void cannotTakeOneLargerThanAnUploadMayBe() {
+            LibraryImage vast = libraryImages.save(new LibraryImage(tag + " vast", "image/gif",
+                    TestImages.gifOfSize(ImageService.MAX_ANIMATED_SIDE + 1, 10), 1, 1, null));
+
+            for (ParticipantPrincipal actor : List.of(gm, player)) {
+                refused(() -> library.copyToCampaign(actor, campaign.sessionId(), vast.getId(), ImageType.TOKEN),
+                        HttpStatus.BAD_REQUEST, "at most " + ImageService.MAX_ANIMATED_SIDE);
+            }
+        }
+
+        /** One the library has from before only the first picture of a JPEG was kept is handed on without the rest. */
+        @Test
+        void copiesOnlyTheFirstPictureOfAJpeg() {
+            LibraryImage photo = libraryImages.save(new LibraryImage(tag + " photo", "image/jpeg",
+                    TestImages.jpegWithASecond(), 4, 3, null));
+
+            library.copyToCampaign(player, campaign.sessionId(), photo.getId(), ImageType.TOKEN);
+
+            assertThat(imageData.totalSizeBySessionId(campaign.sessionId())).isEqualTo(TestImages.jpeg().length);
         }
 
         @Test

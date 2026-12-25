@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -10,13 +11,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -88,8 +89,15 @@ public class DelayedWrites implements SmartLifecycle {
 
     /** How often a campaign that idles is looked for. */
     private static final long FORGET_EVERY_MS = 30_000;
+    /**
+     * What is saved as the server stops is looked at in a terminal: in ASCII, a name or a text cannot hold a character
+     * the terminal acts on, or one that turns the direction of what follows.
+     */
+    private static final JsonMapper JSON = JsonMapper.builder().enable(JsonWriteFeature.ESCAPE_NON_ASCII).build();
     /** How long the stop tries to write what waits. */
-    private static final long STOP_TRIES_MS = 15_000;
+    static final long STOP_TRIES_MS = 15_000;
+    /** How long asking a database that does not answer may take: the pool's wait, and that for its answer. */
+    private static final long PING_TAKES_MS = 4_000;
     /** How long the stop waits for whoever writes a campaign's changes just then, before it goes on to the next. */
     private static final long STOP_WAITS_MS = 2_000;
     /** How long after a failure at most a campaign's changes are tried again: what comes meanwhile waits as long. */
@@ -166,10 +174,10 @@ public class DelayedWrites implements SmartLifecycle {
         }
     }
 
-    /** What is taken to be written, and when the oldest of it came. */
-    private record Batch(Map<Key, Change> changes, List<LaterWrite> statements, long since) {
+    /** What is taken to be written, when the oldest of it came, and whether some of it hurries (see {@link #soon}). */
+    private record Batch(Map<Key, Change> changes, List<LaterWrite> statements, long since, boolean soon) {
 
-        private static final Batch NOTHING = new Batch(Map.of(), List.of(), 0);
+        private static final Batch NOTHING = new Batch(Map.of(), List.of(), 0, false);
 
         boolean isEmpty() {
             return changes.isEmpty() && statements.isEmpty();
@@ -218,6 +226,13 @@ public class DelayedWrites implements SmartLifecycle {
         private List<LaterWrite> statements = new ArrayList<>();
         /** When the oldest of these came. */
         private long since;
+        /** Whether some of these are to be written as soon as they can be (see {@link #soon}). */
+        private boolean soon;
+        /** When what is being written was taken, and whether that was all that waited. */
+        private long takenAt;
+        private boolean tookAll;
+        /** What changed before this is written, but for what the database refuses. */
+        private long savedUntil;
         /** About how many bytes of statements there are, those being sent too. */
         private long logBytes;
         /** About how long, in milliseconds, its latest turns took: the latest, or half of what it was before. */
@@ -261,9 +276,9 @@ public class DelayedWrites implements SmartLifecycle {
                     || logBytes >= STATEMENT_BYTES_AT_ONCE || all >= LOGS_PILE_UP);
         }
 
-        /** Whether it is to be written now: the oldest has waited the delay, or the logs would pile up. */
+        /** Whether it is to be written now: the oldest has waited the delay, some hurry, or the logs would pile up. */
         private boolean isDue(long at, long delay, long all) {
-            return !isEmpty() && (at - since >= delay || logsPileUp(all)) && at >= retryAt;
+            return !isEmpty() && (soon || at - since >= delay || logsPileUp(all)) && at >= retryAt;
         }
 
         /** Whether its logs are to be sent now by themselves, as its changes wait only because some were refused. */
@@ -272,8 +287,11 @@ public class DelayedWrites implements SmartLifecycle {
         }
 
         /** Takes the changes that wait, to be written, with as many of the statements as go at once if {@code logs}. */
-        private Batch take(boolean logs) {
-            now = new Batch(changes, logs ? takeStatements() : List.of(), since);
+        private Batch take(boolean logs, long at) {
+            now = new Batch(changes, logs ? takeStatements() : List.of(), since, soon);
+            takenAt = at;
+            soon = false;
+            tookAll = statements.isEmpty();
             changes = new LinkedHashMap<>();
             return now;
         }
@@ -292,6 +310,7 @@ public class DelayedWrites implements SmartLifecycle {
         /** What was taken and is not written waits again, in front of what came meanwhile, which is newer. */
         private void waitAgain(Map<Key, Change> unwritten, List<LaterWrite> unsent) {
             long from = now.isEmpty() ? since : now.since();
+            boolean hurry = now.soon();
             now = Batch.NOTHING;
             if (deleted || unwritten.isEmpty() && unsent.isEmpty()) {
                 return;
@@ -303,6 +322,19 @@ public class DelayedWrites implements SmartLifecycle {
             all.addAll(statements);
             statements = all;
             since = from;
+            soon |= hurry;
+        }
+
+        /**
+         * Since when something has waited that the database does not refuse by itself: what was done since is lost if
+         * the server stops without a word; {@link Long#MAX_VALUE} when nothing has. A change it refuses keeps
+         * {@link #since} as it was while all else is written, so the latest save counts too.
+         */
+        private long unsavedSince() {
+            boolean unsaved = hasLogs() || !refused.containsAll(changes.keySet())
+                    || !refused.containsAll(now.changes().keySet());
+            long oldest = Math.min(isEmpty() ? Long.MAX_VALUE : since, now.isEmpty() ? Long.MAX_VALUE : now.since());
+            return unsaved ? Math.max(oldest, savedUntil) : Long.MAX_VALUE;
         }
 
         private void failed(Why reason, long at) {
@@ -319,6 +351,7 @@ public class DelayedWrites implements SmartLifecycle {
     private final CampaignOrder order;
     private final StoreProperties properties;
     private final LongSupplier clock;
+    private final DatabaseWatch database;
     private final ConcurrentMap<UUID, Waiting> waiting = new ConcurrentHashMap<>();
     /** So that readers of many campaigns' logs, who may hold a connection each, never ask for as many more. */
     private final Semaphore readers = new Semaphore(4);
@@ -340,12 +373,18 @@ public class DelayedWrites implements SmartLifecycle {
 
     @Autowired
     public DelayedWrites(RowWriter writer, PlatformTransactionManager transactions, CampaignStore store,
-                         CampaignOrder order, StoreProperties properties) {
-        this(writer, transactions, store, order, properties, System::currentTimeMillis);
+                         CampaignOrder order, StoreProperties properties, DatabaseWatch database) {
+        this(writer, transactions, store, order, properties, System::currentTimeMillis, database);
     }
 
     DelayedWrites(RowWriter writer, PlatformTransactionManager transactions, CampaignStore store, CampaignOrder order,
                   StoreProperties properties, LongSupplier clock) {
+        this(writer, transactions, store, order, properties, clock, new DatabaseWatch());
+    }
+
+    DelayedWrites(RowWriter writer, PlatformTransactionManager transactions, CampaignStore store, CampaignOrder order,
+                  StoreProperties properties, LongSupplier clock, DatabaseWatch database) {
+        this.database = database;
         this.writer = writer;
         this.transactions = transactions;
         // Its own transaction, also when called after a commit, while the committed one is still bound.
@@ -386,6 +425,27 @@ public class DelayedWrites implements SmartLifecycle {
                 w.refused.remove(key); // as it is now it may be written
             }
         });
+    }
+
+    /**
+     * What just {@link #changed} is written as soon as it can be, with all that waits of the campaign: right away, or
+     * once the database is back. Nobody waits for that.
+     */
+    void soon(UUID campaignId) {
+        Waiting w = waiting.get(campaignId);
+        if (w == null) {
+            return;
+        }
+        synchronized (w) {
+            w.soon = !w.isEmpty();
+            if (!w.now.isEmpty()) { // the writer was quicker, and may fail
+                w.now = new Batch(w.now.changes(), w.now.statements(), w.now.since(), true);
+            }
+            if (w.why == Why.REFUSED) {
+                w.retryAt = 0; // it is not what the database refused
+            }
+        }
+        wake();
     }
 
     /**
@@ -565,7 +625,7 @@ public class DelayedWrites implements SmartLifecycle {
             if (w.isEmpty()) {
                 w.since = clock.getAsLong();
             }
-            batch = w.take(true);
+            batch = w.take(true, clock.getAsLong());
             known = new LinkedHashSet<>(w.refused);
         }
         Set<Key> skipped = new LinkedHashSet<>(known);
@@ -753,6 +813,9 @@ public class DelayedWrites implements SmartLifecycle {
 
     /** A transaction that wrote all but what is {@code left} has committed. Called holding {@code w}. */
     private void ended(UUID campaignId, Waiting w, Left left) {
+        if (w.tookAll && left.statements.isEmpty() && left.refused.containsAll(left.changes.keySet())) {
+            w.savedUntil = w.takenAt;
+        }
         if (left.isFine()) {
             if (w.why == Why.AWAY || w.why == Why.BUSY) {
                 log.info("The changes of campaign {} that had to wait are written", campaignId);
@@ -903,7 +966,7 @@ public class DelayedWrites implements SmartLifecycle {
                 return true;
             }
             statements = w.takeStatements();
-            w.now = new Batch(Map.of(), statements, w.since);
+            w.now = new Batch(Map.of(), statements, w.since, false);
         }
         List<LaterWrite> unsent;
         Left left = new Left();
@@ -948,6 +1011,38 @@ public class DelayedWrites implements SmartLifecycle {
             }
         }
         return count;
+    }
+
+    /**
+     * The campaigns with something that has waited to be written for {@code atLeast} or longer, and since when each
+     * has: what was done in it since would be lost if the server stopped without a word. What the database refuses by
+     * itself does not count, as it would be for good.
+     */
+    public @NonNull Map<UUID, Instant> unsavedFor(Duration atLeast) {
+        long until = clock.getAsLong() - atLeast.toMillis();
+        Map<UUID, Instant> unsaved = new HashMap<>();
+        waiting.forEach((campaignId, w) -> {
+            synchronized (w) {
+                long since = w.unsavedSince();
+                if (since <= until) {
+                    unsaved.put(campaignId, Instant.ofEpochMilli(since));
+                }
+            }
+        });
+        return unsaved;
+    }
+
+    /** The database can be reached again: what waited for it is written now, not when it was to be tried next. */
+    void databaseIsBack() {
+        for (Waiting w : waiting.values()) {
+            synchronized (w) {
+                if (w.why == Why.AWAY) {
+                    w.retryAt = 0;
+                }
+                w.logsRetryAt = 0;
+            }
+        }
+        wake();
     }
 
     /** How many campaigns' changes failed to be written {@code times} times in a row, or more. */
@@ -1003,7 +1098,7 @@ public class DelayedWrites implements SmartLifecycle {
                 if (w.deleted || w.changes.isEmpty() && (!logs || w.statements.isEmpty())) {
                     return true;
                 }
-                batch = w.take(logs);
+                batch = w.take(logs, clock.getAsLong());
                 refused = new LinkedHashSet<>(w.refused);
                 isolate = !refused.isEmpty() || w.failures >= ISOLATE_AFTER && w.why == Why.REFUSED;
             }
@@ -1110,11 +1205,11 @@ public class DelayedWrites implements SmartLifecycle {
     }
 
     /**
-     * A campaign that is to be written: {@code first} are those whose changes have waited long enough, then come those
-     * with logs only, or whose logs would pile up; and in both those that take the least. Those that have waited for
-     * twice the delay since their latest turn are late, the longest first ({@code lateSince}), and take turns with the
-     * others (see {@link #tick}): however many that take less there are, everybody gets a turn. None is late at the
-     * stop, where as many as can be are to be written.
+     * A campaign that is to be written: {@code first} are those whose changes have waited long enough, or hurry, then
+     * come those with logs only, or whose logs would pile up; and in both those that take the least. Those that have
+     * waited for twice the delay since their latest turn are late, the longest first ({@code lateSince}), and take
+     * turns with the others (see {@link #tick}): however many that take less there are, everybody gets a turn. None is
+     * late at the stop, where as many as can be are to be written.
      */
     private record Turn(UUID campaignId, Waiting w, long lateSince, boolean first, long cost) {
 
@@ -1141,7 +1236,7 @@ public class DelayedWrites implements SmartLifecycle {
                     long waitsSince = Math.max(w.since, w.turnAt);
                     boolean late = !stopped && now - waitsSince >= 2 * delay;
                     turns.add(new Turn(campaignId, w, late ? waitsSince : Turn.NOT_LATE,
-                            !w.changes.isEmpty() && now - w.since >= delay, w.cost()));
+                            w.soon || !w.changes.isEmpty() && now - w.since >= delay, w.cost()));
                 }
             }
         });
@@ -1246,6 +1341,9 @@ public class DelayedWrites implements SmartLifecycle {
             Set<UUID> known = new HashSet<>(campaigns);
             turns((_, w) -> !w.isEmpty()).stream().map(Turn::campaignId).filter(id -> !known.contains(id))
                     .forEach(campaigns::add);
+            if (database.isAway() && until - clock.getAsLong() >= PING_TAKES_MS) {
+                database.ping(); // else what is tried is refused until it is asked next, which may be too late
+            }
             boolean all = true;
             boolean mayHelp = false;
             boolean more = false;
@@ -1300,6 +1398,7 @@ public class DelayedWrites implements SmartLifecycle {
         stopped = false;
         long tick = Math.clamp(properties.flushDelay().toMillis() / 5, 100, 1_000);
         executor = thread;
+        database.whenBack(this::databaseIsBack);
         executor.scheduleWithFixedDelay(this::tickOrLog, tick, tick, TimeUnit.MILLISECONDS);
         running = true;
     }
@@ -1338,23 +1437,14 @@ public class DelayedWrites implements SmartLifecycle {
                 statements.forEach(statement -> things.add(json(campaignId, statement)));
             }
         });
-        Path file = properties.unwrittenDir().resolve("rrpg-unwritten-" + Instant.now().toEpochMilli() + ".json");
+        Path file = UnwrittenFiles.in(properties.unwrittenDir(), Instant.now());
         try {
-            Files.createDirectories(file.getParent());
-            createForOwnerOnly(file);
-            Files.writeString(file, JsonMapper.builder().build().writeValueAsString(things));
+            UnwrittenFiles.save(file, JSON.writeValueAsString(things));
             log.error("{} changes of the play state could not be written when the server stopped: saved in {}",
                     things.size(), file);
         } catch (IOException | RuntimeException e) {
             log.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
                     things.size(), file, e);
-        }
-    }
-
-    /** What is in it is for the game's players only, or for the GM's: no other user of the machine may read it. */
-    private static void createForOwnerOnly(Path file) throws IOException {
-        if (Files.getFileStore(file.getParent()).supportsFileAttributeView(PosixFileAttributeView.class)) {
-            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         }
     }
 

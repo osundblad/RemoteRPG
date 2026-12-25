@@ -202,7 +202,7 @@ class FitBoardToPictureTests {
 
     @Test
     void aPictureWhoseSizeCannotBeReadIsRefused() {
-        UUID image = TestImages.storeBackground(images, gm, sessionId); // a PNG signature and no header
+        UUID image = images.store(gm, sessionId, TestImages.unmeasured("m.jpg"), ImageType.BACKGROUND);
         maps.setImage(gm, sessionId, town, image, 700, 700);
 
         refused(() -> maps.fitBoardToPicture(gm, sessionId, town), HttpStatus.BAD_REQUEST,

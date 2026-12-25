@@ -18,7 +18,16 @@ import java.util.Set;
  * pool gave no connection in time, the time the transaction had is up), rather than that it refused what was written:
  * then nothing is wrong with the changes, and they are written once it can be reached again.
  */
-final class DatabaseAway {
+public final class DatabaseAway {
+
+    /**
+     * What somebody is told whose change needs the database, which gave no connection for it. Not that nothing was
+     * changed: the database may have gone away between two transactions of the same request.
+     */
+    public static final String CANNOT_SAVE = "The server can't save right now, so this was probably not done. "
+            + "Try again in a few minutes, and check first.";
+    /** What somebody is told who asked for something that has to be read from the database. */
+    public static final String CANNOT_READ = "The server can't get this right now. Try again in a few minutes.";
 
     /** The longest chain of causes looked through. */
     private static final int DEPTH = 16;
@@ -34,7 +43,7 @@ final class DatabaseAway {
     private DatabaseAway() {
     }
 
-    static boolean is(Throwable failure) {
+    public static boolean is(Throwable failure) {
         boolean seemsSo = false;
         Throwable cause = failure;
         for (int depth = 0; cause != null && depth < DEPTH; depth++) {
@@ -54,6 +63,22 @@ final class DatabaseAway {
             cause = cause.getCause();
         }
         return seemsSo;
+    }
+
+    /**
+     * Whether something failed as no connection to the database was to be had, so that nothing was sent on it; when a
+     * connection breaks, nobody knows what the database still did. Only the pool and {@link DatabaseWatch} fail so,
+     * never Postgres' driver.
+     */
+    public static boolean gaveNoConnection(Throwable failure) {
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < DEPTH; depth++) {
+            if (cause instanceof SQLTransientConnectionException) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+        return false;
     }
 
     /** Whether the database refuses the values of a statement, and will each time it is sent. */

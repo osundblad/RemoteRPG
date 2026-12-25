@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -16,13 +17,16 @@ import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.store.TestPlayState;
 
 import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
  * The board's records (tokens with their characters' descriptions, walls, objects, drawings, notes), worked out of a
@@ -129,6 +133,20 @@ class BoardViewsTests {
         });
         assertThat(tokens.committedOnMap(campaign, map.getId())).extracting(TokenDto::label)
                 .containsExactly("Renamed");
+    }
+
+    @Test
+    void aMapMadeInTheTransactionHasTheWallsMadeOnIt() {
+        GameMap cellar = new GameMap(campaign, "Cellar", 2, true);
+        Wall inIt = new Wall(campaign, cellar.getId(), 0, 0, 1, 1, WallKind.WALL);
+        play.inTransaction(() -> {
+            new GameMapRepository(play.state(), mock(JdbcTemplate.class)).save(cellar);
+            new WallRepository(play.state()).save(inIt);
+
+            assertThat(walls.onMap(campaign, cellar.getId())).extracting(WallDto::id).containsExactly(inIt.getId());
+            assertThat(walls.committedOnMap(campaign, cellar.getId())).isEmpty();
+        });
+        assertThat(walls.committedOnMap(campaign, cellar.getId())).hasSize(1);
     }
 
     @Test

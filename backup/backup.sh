@@ -68,8 +68,10 @@ backup() {
     fi
     name="remoterpg-$(echo "select to_char(now(), 'YYYY-MM-DD-HH24MI');" | sql).dump"
     log "Backing up ($reason) to $destination: $name"
-    # Written under another name first, so a half-written backup never looks like a finished one
-    if pg_dump -Fc -f "$dir/.$name.part" 2>/tmp/pg_dump.err && mv "$dir/.$name.part" "$dir/$name"; then
+    # Written under another name first, so a half-written backup never looks like a finished one. Without the rows of
+    # the browsers' sessions, whose ids let someone in; a restore has everybody sign in again anyway (restore-db.sh)
+    if pg_dump -Fc --exclude-table-data='public.spring_session*' -f "$dir/.$name.part" 2>/tmp/pg_dump.err \
+        && mv "$dir/.$name.part" "$dir/$name"; then
         size=$(stat -c %s "$dir/$name")
         prune "$dir"
         echo "update backup_state set last_finished_at = now(), last_succeeded = true, last_file = :'file',

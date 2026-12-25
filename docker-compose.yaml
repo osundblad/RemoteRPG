@@ -21,7 +21,7 @@ services:
   db:
     # Images are pinned to a digest so that a deploy never brings a new version unasked (a new Postgres or Caddy
     # comes when the digest is changed here); the tag says which version it is.
-    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     # Back after a crash or when Docker starts again (after a reboot), unless stopped by hand
     restart: unless-stopped
     logging: *logging
@@ -50,8 +50,10 @@ services:
     restart: unless-stopped
     logging: *logging
     # Docker kills a container 10 s after asking it to stop; the app's graceful shutdown takes up to 20 s per phase
-    # (see application.yaml), and a fog recalculation under way is waited for (see SchedulingConfig).
-    stop_grace_period: 30s
+    # (see application.yaml), and a fog recalculation under way is waited for (see SchedulingConfig). Only after the
+    # requests under way does it write what waits, which takes 15 s when the database is away, and then save it in a
+    # file: killed before that, it loses all of it.
+    stop_grace_period: 60s
     # Healthy once it answers HTTP; the image has no curl, so bash asks. Caddy waits for it.
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/auth/status HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200'"]
@@ -95,6 +97,8 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-unset}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-unset}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # false on stage: the campaigns' Discord channels are in the database, so a copy of production's has real ones.
+      RRPG_DISCORD_ENABLED: ${RRPG_DISCORD_ENABLED:-true}
       # The mail server for emails about a user's ways to sign in (see README); without it none are sent.
       RRPG_MAIL_HOST: ${RRPG_MAIL_HOST:-}
       RRPG_MAIL_PORT: ${RRPG_MAIL_PORT:-587}
@@ -110,11 +114,16 @@ services:
       MANAGEMENT_SERVER_PORT: "8081"
       MANAGEMENT_SERVER_ADDRESS: 127.0.0.1
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,connections
+      # Where what could not be written when the app stopped (the database away) is saved: in the volume below, as a
+      # deployment throws the container away.
+      RRPG_STORE_UNWRITTENDIR: /var/lib/rrpg
+    volumes:
+      - app-data:/var/lib/rrpg
 
   # Backs up the database every night, to Google Drive or a local folder as superadmins choose in the app (see README,
   # "Backups"). Set BACKUP_GOOGLE_DRIVE_DIR to a folder that Google Drive syncs, so the backups leave this computer.
   backup:
-    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -159,5 +168,6 @@ services:
 
 volumes:
   db-data:
+  app-data:
   caddy-data:
   caddy-logs:

@@ -70,7 +70,7 @@ public class SiteNotices implements SmartInitializingSingleton {
     /** The connections come with auto-commit off (see application.yaml): a change is written in a transaction. */
     private final TransactionTemplate transaction;
     private final Clock clock;
-    /** The notices as last read or written, in the order shown, those whose time has passed too; null until asked for. */
+    /** The notices as last read or written, in the order shown, those whose time has passed too; null until read. */
     private volatile @Nullable List<Notice> known;
     /** The notices taken down last, by id, the oldest first. */
     private final Map<UUID, Notice> takenDown = new LinkedHashMap<>();
@@ -140,13 +140,14 @@ public class SiteNotices implements SmartInitializingSingleton {
         if (notice == null) {
             return false;
         }
+        boolean wasUp = notice.upAt(clock.instant()); // before the database is waited for
         transaction.executeWithoutResult(_ -> jdbc.update("delete from home_notice where id = ?", id));
         keep(without(id));
         takenDown.put(id, notice);
         if (takenDown.size() > KEPT_FOR_UNDO) {
             takenDown.remove(takenDown.keySet().iterator().next());
         }
-        return notice.upAt(clock.instant());
+        return wasUp;
     }
 
     /**
@@ -215,7 +216,7 @@ public class SiteNotices implements SmartInitializingSingleton {
         return notices != null ? notices : read();
     }
 
-    /** Reads the notices the first time they are asked for; in turn with the changes, so none is lost. */
+    /** Reads the notices, unless they have been read; in turn with the changes, so none is lost. */
     private synchronized List<Notice> read() {
         List<Notice> notices = known;
         if (notices == null) {

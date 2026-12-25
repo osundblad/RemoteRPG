@@ -276,6 +276,65 @@ describe('BoardStore', () => {
       expect(store.rolls().find((r) => r.id === 'n')?.undone).toBe(true);
     });
 
+    describe('whether the game is saved', () => {
+      const since = '2026-12-25T17:42:00Z';
+      const notices = () =>
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => [n.kind, n.text]);
+
+      it('keeps since when it is not, also in the player view, and tells once that it is again', async () => {
+        const { store, connected, event } = setup(() => of(snapshot('m1')));
+        await connected();
+        expect(store.saving()).toEqual({ unsavedSince: null, savedAgainAt: null });
+        store.setViewAsPlayers(true);
+
+        event({ type: 'SAVING_CHANGED', mapId: null, unsavedSince: since });
+        expect(store.saving().unsavedSince).toBe(since);
+        expect(notices()).toEqual([]);
+
+        event({ type: 'SAVING_CHANGED', mapId: null });
+        event({ type: 'SAVING_CHANGED', mapId: null });
+        expect(store.saving().unsavedSince).toBeNull();
+        expect(store.saving().savedAgainAt).not.toBeNull();
+        expect(notices()).toEqual([['success', 'The game is saved again.']]);
+      });
+
+      it('takes it from the board as it is loaded, telling nobody that it was saved when that says nothing', async () => {
+        let unsavedSince: string | null = since;
+        const { store, connected } = setup(() => of({ ...snapshot('m1'), unsavedSince }));
+        await connected();
+        expect(store.saving().unsavedSince).toBe(since);
+
+        unsavedSince = null; // the server started again, maybe without what was not saved
+        await connected();
+        expect(store.saving()).toEqual({ unsavedSince: null, savedAgainAt: null });
+        expect(notices()).toEqual([]);
+      });
+
+      it('goes by what it was told while the board was loading, which is newer than what came with it', async () => {
+        const loads = new Subject<BoardSnapshot>();
+        const { store, connected, event } = setup(() => loads);
+        await connected();
+        event({ type: 'SAVING_CHANGED', mapId: null, unsavedSince: since });
+        loads.next(snapshot('m1'));
+        loads.complete();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(store.board()).not.toBeNull();
+        expect(store.saving().unsavedSince).toBe(since);
+      });
+
+      it('forgets it with the campaign', async () => {
+        const { store, connected, event } = setup(() => of(snapshot('m1')));
+        await connected();
+        event({ type: 'SAVING_CHANGED', mapId: null, unsavedSince: since });
+        store.goHome();
+        expect(store.saving().unsavedSince).toBeNull();
+      });
+    });
+
     it('counts the changes of the planned sessions, so what shows them loads them again', async () => {
       const { store, connected, event } = setup(() => of(snapshot('m1')));
       await connected();
@@ -1625,6 +1684,19 @@ describe('BoardStore', () => {
 
       store.goHome();
       await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+      expect(api.me).toHaveBeenCalledTimes(2);
+    });
+
+    it("uses the login at once when the computer's clock was set back, and then once an hour again", async () => {
+      const { api, connected } = setup(withPlayers);
+      await connected();
+      api.me.mockClear();
+      vi.setSystemTime(Date.now() - 24 * 60 * 60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(api.me).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(58 * 60_000);
+      expect(api.me).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
       expect(api.me).toHaveBeenCalledTimes(2);
     });
 

@@ -41,12 +41,12 @@ class FogCalculatorMemoTests {
     }
 
     /** All that a calculation gives. */
-    private record Result(byte[] visible, byte[] seenWalls, byte[] sight, byte[] litSight) {
+    private record Result(byte[] visible, byte[] seenWalls) {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Result(byte[] v, byte[] w, byte[] s, byte[] l) && Arrays.equals(visible, v)
-                    && Arrays.equals(seenWalls, w) && Arrays.equals(sight, s) && Arrays.equals(litSight, l);
+            return other instanceof Result(byte[] v, byte[] w) && Arrays.equals(visible, v)
+                    && Arrays.equals(seenWalls, w);
         }
 
         @Override
@@ -74,9 +74,12 @@ class FogCalculatorMemoTests {
                               List<Lamp> lamps, FogCalculator.Memo memo) {
         FogGrid visible = FogGrid.empty(0, 0, SIZE, SIZE);
         SeenWalls seenWalls = SeenWalls.none();
-        FogCalculator.Seen seen = memo == null ? FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls)
-                : FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls, memo);
-        return new Result(visible.toBytes(), seenWalls.toBytes(), seen.sight(), seen.litSight());
+        if (memo == null) {
+            FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls);
+        } else {
+            FogCalculator.see(walls, objects, eyes, lamps, visible, null, seenWalls, memo);
+        }
+        return new Result(visible.toBytes(), seenWalls.toBytes());
     }
 
     private static List<WallDto> walls(Random random, int count) {

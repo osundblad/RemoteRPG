@@ -2,10 +2,12 @@ package se.eris.rrpg.remoterpg.fog;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Random;
 
@@ -40,6 +42,125 @@ class FogGridTests {
         assertThat(grid.anyAlong(0, 49, 100, 49, 0, 0)).as("short of it").isFalse();
         assertThat(grid.anyAlong(0, 20, 300, 20, 0, 0)).as("above it").isFalse();
         assertThat(grid.anyAlong(0, 20, 300, 20, 0, 29)).as("above it, moved onto it").isTrue();
+    }
+
+    /** A lamp a pixel left of a wall at 105 px, and the middle of its cell, 98 to 112 px, a hair right of what it lights. */
+    @Test
+    void aLampLightsNotItsOwnCellWhenTheMiddleIsBehindAWall_andTheEyeSeesIt() {
+        double[] leftOfTheWall = {0, 0, 104.5, 0, 104.5, 200, 0, 200};
+        FogGrid lit = FogGrid.empty(0, 0, 210, 210);
+        lit.addLit(leftOfTheWall, 104, 105, 70);
+        FogGrid seen = FogGrid.empty(0, 0, 210, 210);
+        seen.addPolygon(leftOfTheWall, 104, 105, 70);
+
+        assertThat(lit.at(104, 105)).isFalse();
+        assertThat(lit.at(90, 105)).isTrue();
+        assertThat(seen.at(104, 105)).isTrue();
+    }
+
+    @Test
+    void theMiddleOfACellIsThatOfEveryPointInIt_andOutsideTheBoardAsIfThereWereCells() {
+        FogGrid grid = FogGrid.empty(-70, 140, 700, 700);
+
+        assertThat(grid.middleOf(-70, 140)).containsExactly(-63, 147);
+        assertThat(grid.middleOf(-56.1, 153.9)).containsExactly(-63, 147);
+        assertThat(grid.middleOf(-71, 139)).containsExactly(-77, 133);
+    }
+
+    @Test
+    void aCellIsBesideAPointWhenItsMiddleIsNear_onTheBoardOrNot() {
+        FogGrid grid = FogGrid.empty(0, 0, 210, 210);
+        assertThat(grid.anyBeside(105, 105, 28)).isFalse();
+        grid.addLit(new double[]{98, 98, 112, 98, 112, 112, 98, 112}, 105, 105, 10); // one cell, its middle at 105
+
+        assertThat(grid.anyBeside(105, 105, 28)).isTrue();
+        assertThat(grid.anyBeside(77, 105, 28)).isTrue();
+        assertThat(grid.anyBeside(76, 105, 28)).isFalse();
+        assertThat(grid.anyBeside(85, 85, 28)).as("within two cells each way, but further off").isFalse();
+        assertThat(grid.anyBeside(-500, 105, 28)).isFalse();
+        assertThat(grid.anyBeside(105, 5000, 28)).isFalse();
+    }
+
+    /** Two cells set, at column 10 and row 3 and at column 12 and row 4, on a board that starts at (-70, 140). */
+    @Test
+    void aPatchIsTheSetCellsInTheSmallestBoxThatHoldsThem() {
+        FogGrid grid = FogGrid.empty(-70, 140, 700, 700);
+        assertThat(grid.patch()).as("nothing set").isNull();
+        grid.addPolygon(new double[]{70, 182, 84, 182, 84, 196, 70, 196}, 77, 189, 100);
+        grid.addPolygon(new double[]{98, 196, 112, 196, 112, 210, 98, 210}, 105, 203, 100);
+        assertThat(grid.cardinality()).isEqualTo(2);
+
+        FogGrid.Patch patch = grid.patch();
+
+        assertThat(patch).isNotNull();
+        assertThat(patch.left()).isEqualTo(70);
+        assertThat(patch.top()).isEqualTo(182);
+        assertThat(patch.cell()).isEqualTo(14);
+        assertThat(patch.cols()).isEqualTo(3);
+        assertThat(patch.rows()).isEqualTo(2);
+        assertThat(patch.bits().stream()).containsExactly(0, 5);
+        assertThat(patch.toRuns()).as("four bytes against one").isNull();
+        assertThat(patch.toBase64()).isEqualTo("IQ==");
+    }
+
+    /** As the browser reads them: {@code fog-mask.spec.ts} has the same runs. */
+    @Test
+    void theRunsOfAPatchAreHowMuchLongerEachIsThanTheOneTwoBefore() {
+        BitSet bits = new BitSet();
+        bits.set(300, 400);
+        bits.set(402);
+        FogGrid.Patch patch = new FogGrid.Patch(0, 0, 14, 500, 1, bits);
+
+        // Runs of 300, 100, 2 and 1: 300, 100, -298 and -99, as 600, 200, 595 and 197.
+        assertThat(patch.toRuns()).isEqualTo("2ATIAdMExQE=");
+        assertThat(PatchRuns.cellsOf(patch.toRuns())).isEqualTo(bits);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8})
+    void theRunsOfAPatchTellItsCells(long seed) {
+        Random random = new Random(seed);
+        BitSet bits = new BitSet();
+        int cols = 1 + random.nextInt(300);
+        for (int at = random.nextInt(3); at < cols * 60; at += 1 + random.nextInt(200)) {
+            int end = at + 1 + random.nextInt(seed % 2 == 0 ? 3 : 400);
+            bits.set(at, end);
+            at = end;
+        }
+
+        assertThat(PatchRuns.cellsOf(new FogGrid.Patch(0, 0, 14, cols, bits.length() / cols + 1, bits).toRuns()))
+                .isEqualTo(bits);
+    }
+
+    @Test
+    void whatAFarReachingLampLightsIsShortToWrite() {
+        FogGrid grid = FogGrid.empty(0, 0, 4400, 4400);
+        grid.addLit(Visibility.polygon(2200, 2200, 2100, List.of()), 2200, 2200, 2100);
+
+        FogGrid.Patch patch = grid.patch();
+
+        assertThat(patch).isNotNull();
+        assertThat(patch.bits().toByteArray()).hasSizeGreaterThan(10_000);
+        assertThat(patch.toRuns()).hasSizeLessThan(1_000);
+    }
+
+    /** Every other cell: a byte for every cell, against a bit, and Base64 makes both up to three bytes. */
+    @ParameterizedTest
+    @CsvSource({"1, true", "2, false", "12, false", "50000, false"})
+    void runsLongerThanTheBitsAreGivenUp(int count, boolean written) {
+        BitSet bits = new BitSet();
+        for (int i = 0; i < count; i++) {
+            bits.set(2 * i);
+        }
+        FogGrid.Patch patch = new FogGrid.Patch(0, 0, 14, 2 * count, 1, bits);
+
+        String runs = patch.toRuns();
+
+        assertThat(runs != null).isEqualTo(written);
+        if (runs != null) {
+            assertThat(runs).hasSizeLessThanOrEqualTo(patch.toBase64().length());
+            assertThat(PatchRuns.cellsOf(runs)).isEqualTo(bits);
+        }
     }
 
     @Test

@@ -2,10 +2,17 @@ import type { Fog, Wall } from '../../core/models';
 import { blocksView } from '../../core/walls';
 import type { Segment } from '../geometry';
 
-/** At most this many board pixels per pixel of the fog's picture near walls: under half a wall's width. */
-const PIXEL = 2;
-/** The longest side of the fog's picture, in pixels. */
-const MAX_SIDE = 2048;
+/** The cells a picture is of: how many, how large, and from which corner. */
+export type CellGrid = Pick<Fog, 'originX' | 'originY' | 'cellSize' | 'cols' | 'rows'>;
+
+/** How fine a picture is: at most so many board pixels per pixel, unless its longest side gets more pixels than that. */
+export interface Fineness {
+  pixel: number;
+  maxSide: number;
+}
+
+/** The fog's: a pixel is under half a wall's width. */
+const FOG_FINENESS: Fineness = { pixel: 2, maxSide: 2048 };
 
 /** A picture of the fog: its RGBA bytes row by row, its size in pixels, and how many pixels a cell is. */
 export interface FogPicture {
@@ -30,13 +37,44 @@ const REACH = 2;
  * RGBA bytes, row by row, and how many pixels a cell is.
  */
 export function fogPicture(
-  fog: Fog,
+  fog: CellGrid,
   alphas: Uint8ClampedArray,
   color: number,
   walls: readonly Wall[],
+  fineness = FOG_FINENESS,
 ): FogPicture {
-  const picture = blankPicture(fog, color);
-  paintCells(picture, fog, alphas, wallsNearCells(fog, walls.filter(blocksView)), null);
+  const nearby = wallsNearCells(fog, walls.filter(blocksView));
+  return fogPictureAmong(fog, alphas, color, { grid: fog, nearby }, fineness);
+}
+
+/** The walls near the cells of a grid (see {@link wallsAmong}), for the pictures of any number of parts of it. */
+export interface WallsAmong {
+  grid: CellGrid;
+  nearby: WallsNearCells;
+}
+
+/** The walls near each of the grid's cells that stop the view. */
+export function wallsAmong(grid: CellGrid, walls: readonly Wall[]): WallsAmong {
+  return { grid, nearby: wallsNearCells(grid, walls.filter(blocksView)) };
+}
+
+/**
+ * As {@link fogPicture}, of cells that are a part of the grid that {@code among} has the walls of: as large, and a whole
+ * number of cells from its corner.
+ */
+export function fogPictureAmong(
+  part: CellGrid,
+  alphas: Uint8ClampedArray,
+  color: number,
+  among: WallsAmong,
+  fineness: Fineness,
+): FogPicture {
+  const { grid, nearby } = among;
+  const right = Math.round((part.originX - grid.originX) / grid.cellSize);
+  const down = Math.round((part.originY - grid.originY) / grid.cellSize);
+  const picture = blankPicture(part, color, fineness);
+  const near = (col: number, row: number) => nearby.get((row + down) * grid.cols + col + right);
+  paintCells(picture, part, alphas, near, null);
   return picture;
 }
 
@@ -47,7 +85,7 @@ export function fogPicture(
  */
 export class FogPainter {
   private last: {
-    fog: Fog;
+    fog: CellGrid;
     color: number;
     walls: readonly Wall[];
     alphas: Uint8ClampedArray;
@@ -62,7 +100,7 @@ export class FogPainter {
    * bytes are the painter's own, written over by the next picture: they are copied (onto a canvas) before that.
    */
   paint(
-    fog: Fog,
+    fog: CellGrid,
     alphas: Uint8ClampedArray,
     color: number,
     walls: readonly Wall[],
@@ -70,9 +108,9 @@ export class FogPainter {
     const blocking = walls.filter(blocksView);
     const last = this.last;
     if (!last || !sameCells(last.fog, fog) || last.color !== color) {
-      const picture = blankPicture(fog, color);
+      const picture = blankPicture(fog, color, FOG_FINENESS);
       const nearby = wallsNearCells(fog, blocking);
-      paintCells(picture, fog, alphas, nearby, null);
+      paintCells(picture, fog, alphas, (col, row) => nearby.get(row * fog.cols + col), null);
       this.last = { fog, color, walls: blocking, alphas: alphas.slice(), nearby, picture };
       return { picture, changed: true };
     }
@@ -84,7 +122,9 @@ export class FogPainter {
       last.nearby = nearby;
     }
     if (changed) {
-      paintCells(last.picture, fog, alphas, last.nearby, changed);
+      const { nearby } = last;
+      const near = (col: number, row: number) => nearby.get(row * fog.cols + col);
+      paintCells(last.picture, fog, alphas, near, changed);
       last.alphas.set(alphas);
     }
     return { picture: last.picture, changed: !!changed };
@@ -107,8 +147,23 @@ export function sameWalls(a: readonly Wall[], b: readonly Wall[]): boolean {
   );
 }
 
+/** The picture on a canvas of its own; null without one. */
+export function canvasOf(picture: FogPicture): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = picture.width;
+  canvas.height = picture.height;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    return null;
+  }
+  const image = context.createImageData(picture.width, picture.height);
+  image.data.set(picture.data);
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
 /** Whether two fogs have the same cells: as many, as large, from the same corner. */
-function sameCells(a: Fog, b: Fog): boolean {
+export function sameCells(a: CellGrid, b: CellGrid): boolean {
   return (
     a.cols === b.cols &&
     a.rows === b.rows &&
@@ -173,13 +228,21 @@ function cellsWithOtherWalls(
   return near;
 }
 
-/** A picture of the fog's size in the color, with no shade yet. */
-function blankPicture(fog: Fog, color: number): FogPicture {
-  const { cols, rows, cellSize } = fog;
-  const perCell = Math.max(
+/** How many pixels a cell is in a picture as fine as that, each way. */
+export function pixelsPerCell(fog: CellGrid, fineness: Fineness): number {
+  return Math.max(
     1,
-    Math.min(Math.ceil(cellSize / PIXEL), Math.floor(MAX_SIDE / Math.max(cols, rows))),
+    Math.min(
+      Math.ceil(fog.cellSize / fineness.pixel),
+      Math.floor(fineness.maxSide / Math.max(fog.cols, fog.rows)),
+    ),
   );
+}
+
+/** A picture of the fog's size in the color, with no shade yet. */
+function blankPicture(fog: CellGrid, color: number, fineness: Fineness): FogPicture {
+  const { cols, rows } = fog;
+  const perCell = pixelsPerCell(fog, fineness);
   const width = cols * perCell;
   const height = rows * perCell;
   const data = new Uint8ClampedArray(width * height * 4);
@@ -192,12 +255,16 @@ function blankPicture(fog: Fog, color: number): FogPicture {
   return { data, width, height, perCell };
 }
 
-/** Sets the shade of the pixels of the cells that {@code only} marks, or of every cell without it. */
+/**
+ * Sets the shade of the pixels of the cells that {@code only} marks, or of every cell without it; {@code near} has the
+ * walls near a cell. A cell of a single pixel has its own shade, and so has one with more walls near it than
+ * {@link MOST_WALLS}.
+ */
 function paintCells(
   picture: FogPicture,
-  fog: Fog,
+  fog: CellGrid,
   alphas: Uint8ClampedArray,
-  nearby: WallsNearCells,
+  near: (col: number, row: number) => readonly Wall[] | undefined,
   only: Uint8Array | null,
 ): void {
   const { cols, rows } = fog;
@@ -210,15 +277,20 @@ function paintCells(
       if (only && !only[row * cols + col]) {
         continue;
       }
+      const own = alphas[row * cols + col];
+      if (perCell === 1) {
+        data[(row * width + col) * 4 + 3] = own;
+        continue;
+      }
       // A cell whose neighbors all have its shade is that shade all over, walls or none.
       let uniform = true;
-      const own = alphaAt(col, row);
       for (let dr = -1; dr <= 1 && uniform; dr++) {
         for (let dc = -1; dc <= 1 && uniform; dc++) {
           uniform = alphaAt(col + dc, row + dr) === own;
         }
       }
-      const lines = uniform ? null : nearby.get(row * cols + col);
+      const lines = uniform ? null : near(col, row);
+      uniform ||= !!lines && lines.length > MOST_WALLS;
       for (let sy = 0; sy < perCell; sy++) {
         for (let sx = 0; sx < perCell; sx++) {
           const px = col * perCell + sx;
@@ -256,7 +328,7 @@ function blend(fx: number, fy: number, alphaAt: (col: number, row: number) => nu
  * every pixel of every cell at an edge near a wall, so it makes no lists or functions of its own.
  */
 function seenBlend(
-  fog: Fog,
+  fog: CellGrid,
   fx: number,
   fy: number,
   lines: readonly Wall[],
@@ -311,7 +383,7 @@ function seenBlend(
 
 /** Whether the point (x, y) sees the center of a cell past the walls. */
 function sees(
-  fog: Fog,
+  fog: CellGrid,
   x: number,
   y: number,
   col: number,
@@ -353,31 +425,39 @@ type WallsNearCells = ReadonlyMap<number, readonly Wall[]>;
 
 const NO_WALLS: readonly Wall[] = [];
 
-/** The walls near each cell, within the two cells a pixel there may take from, in the walls' order. */
-function wallsNearCells(fog: Fog, walls: readonly Wall[]): WallsNearCells {
+/**
+ * Among how many walls near a cell its pixels are still asked what they see. A map has a few near any cell; one made with
+ * thousands of walls across the board would keep the browser busy for minutes.
+ */
+const MOST_WALLS = 64;
+
+/**
+ * The walls near each cell, within the two cells a pixel there may take from, in the walls' order: no more of them than
+ * tell that there are more than {@link MOST_WALLS}.
+ */
+function wallsNearCells(fog: CellGrid, walls: readonly Wall[]): WallsNearCells {
   const { cols, rows, cellSize, originX, originY } = fog;
   const buckets = new Map<number, Wall[]>();
   for (const wall of walls) {
     const length = Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1);
     const steps = Math.max(1, Math.ceil((2 * length) / cellSize));
-    const marked = new Set<number>();
+    let lastCol = NaN;
+    let lastRow = NaN;
     for (let i = 0; i <= steps; i++) {
       const col = Math.floor((wall.x1 + ((wall.x2 - wall.x1) * i) / steps - originX) / cellSize);
       const row = Math.floor((wall.y1 + ((wall.y2 - wall.y1) * i) / steps - originY) / cellSize);
-      for (let r = row - 2; r <= row + 2; r++) {
-        for (let c = col - 2; c <= col + 2; c++) {
-          if (r < 0 || r >= rows || c < 0 || c >= cols) {
-            continue;
-          }
-          const key = r * cols + c;
-          if (!marked.has(key)) {
-            marked.add(key);
-            const list = buckets.get(key);
-            if (list) {
-              list.push(wall);
-            } else {
-              buckets.set(key, [wall]);
-            }
+      if (col === lastCol && row === lastRow) {
+        continue;
+      }
+      lastCol = col;
+      lastRow = row;
+      for (let r = Math.max(0, row - 2); r <= Math.min(rows - 1, row + 2); r++) {
+        for (let c = Math.max(0, col - 2); c <= Math.min(cols - 1, col + 2); c++) {
+          const list = buckets.get(r * cols + c);
+          if (!list) {
+            buckets.set(r * cols + c, [wall]);
+          } else if (list.length <= MOST_WALLS && list[list.length - 1] !== wall) {
+            list.push(wall); // the walls come one at a time, so one that is there already is the last
           }
         }
       }

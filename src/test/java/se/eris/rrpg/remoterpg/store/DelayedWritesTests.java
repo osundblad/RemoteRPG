@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -356,6 +357,58 @@ class DelayedWritesTests {
         assertThat(written(2)).hasSize(2);
     }
 
+    /** Until it is asked, everything is refused at once, and its own next ping may come after the stop. */
+    @Test
+    void stoppingAsksADatabaseThatIsAwayWhetherItIsBack() {
+        DatabaseWatch watch = mock(DatabaseWatch.class);
+        when(watch.isAway()).thenReturn(true);
+        when(watch.ping()).then(_ -> {
+            when(watch.isAway()).thenReturn(false);
+            return true;
+        });
+        doAnswer(_ -> {
+            if (watch.isAway()) {
+                throw new DataAccessResourceFailureException("no connection");
+            }
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir), now::get, watch);
+        delayed.changed(campaign, List.of(moved(1, false)));
+
+        delayed.stop();
+
+        assertThat(written(1)).hasSize(1);
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+    }
+
+    /** The stop has only so long: what is left of it is for saving what could not be written. */
+    @Test
+    void stoppingAsksADatabaseThatIsAwayOnlyWhileThereIsTimeForTheAnswer() throws IOException {
+        DatabaseWatch watch = mock(DatabaseWatch.class);
+        when(watch.isAway()).thenReturn(true);
+        when(watch.ping()).then(_ -> {
+            now.addAndGet(4_000);
+            return false;
+        });
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                () -> now.addAndGet(100), watch);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        long began = now.get();
+
+        delayed.stop();
+
+        assertThat(now.get() - began).isLessThan(16_500);
+        verify(watch, times(3)).ping();
+        try (var files = Files.list(unwrittenDir)) {
+            assertThat(files).hasSize(1);
+        }
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+    }
+
     @Test
     void whatCannotBeWrittenWhenStoppingIsSavedAsJson() throws IOException {
         doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
@@ -365,6 +418,8 @@ class DelayedWritesTests {
                 () -> now.addAndGet(20_000));
         delayed.changed(campaign, List.of(moved(1, false)));
         delayed.later(campaign, LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
+        String unseen = "" + (char) 0x9b + (char) 0x202e;
+        delayed.later(campaign, LaterWrite.of("update dice_roll set roll = ?", unseen));
         delayed.stop();
 
         try (var files = Files.list(unwrittenDir)) {
@@ -373,7 +428,8 @@ class DelayedWritesTests {
             assertThat(Files.readString(saved.getFirst())).contains("\"table\":\"token\"")
                     .contains(token.getId().toString()).contains(campaign.toString())
                     .contains("\"statement\":\"insert into dice_roll (id, roll) values (?, ?)\"")
-                    .contains("\"values\":[\"a-roll\",null]");
+                    .contains("\"values\":[\"a-roll\",null]").isASCII()
+                    .containsIgnoringCase("\\u009b\\u202e");
         }
         doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
     }
@@ -407,13 +463,80 @@ class DelayedWritesTests {
         written(0);
     }
 
+    /** A map hidden, say: it does not wait for the next save, but nor does the one who hid it. */
+    @Test
+    void whatHurriesIsWrittenAtTheNextLook_withAllThatWaits() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.tick();
+        written(0);
+
+        delayed.changed(campaign, List.of(moved(2, false)));
+        delayed.soon(campaign);
+        delayed.tick();
+
+        written(1);
+        assertThat(delayed.unwritten()).isZero();
+        delayed.changed(campaign, List.of(moved(3, false)));
+        delayed.tick();
+        written(1); // that one waits as ever
+    }
+
+    @Test
+    void whatHurriesStillDoesOnceTheDatabaseIsBack() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.soon(campaign);
+        delayed.tick();
+        assertThat(delayed.unwritten()).isEqualTo(1);
+
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+        delayed.databaseIsBack();
+        delayed.tick();
+
+        assertThat(delayed.unwritten()).isZero();
+    }
+
+    /** Anybody can roll on and on, and a map just hidden is not to wait for the rolls of another campaign. */
+    @Test
+    void whatHurriesGoesBeforeTheLogsOfOthers_thoughItTakesLonger() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        UUID rolling = UUID.randomUUID();
+        for (int i = 0; i < DelayedWrites.STATEMENTS_AT_ONCE; i++) {
+            delayed.later(rolling, LaterWrite.of("insert into dice_roll (id) values (?)", i));
+        }
+        delayed.changed(campaign, Stream.generate(() -> npc(new Token(campaign, UUID.randomUUID(), TokenType.NPC,
+                "Orc", 0, 0, "#000", null, null))).limit(2 * DelayedWrites.STATEMENTS_AT_ONCE).toList());
+        delayed.soon(campaign);
+        doAnswer(_ -> {
+            now.addAndGet(DelayedWrites.ROUND_MS); // nobody else has a turn in this round
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+
+        delayed.tick();
+
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+        assertThat(delayed.hasUnwritten(rolling)).isTrue();
+    }
+
+    @Test
+    void nothingHurriesInACampaignNothingWaitsOf() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        delayed.soon(campaign);
+        delayed.changed(campaign, List.of(moved(1, false)));
+        delayed.tick();
+        written(0);
+    }
+
     @Test
     void whatWaitedOfAThingACommitWritesAtOnceIsWrittenWithIt() {
         DelayedWrites delayed = delayed(Duration.ofSeconds(30));
         GameMap map = new GameMap(campaign, "Map", 0, true);
         map.setTurn(4);
         delayed.changed(campaign, List.of(change(map)));
-        map.setRevealed(false);
+        map.setName("Renamed");
 
         delayed.startCommit(campaign);
         delayed.writeInCommit(campaign, List.of(change(map)), List.of());
@@ -876,6 +999,119 @@ class DelayedWritesTests {
         assertThat(delayed.writeNow(campaign)).isTrue();
         assertThat(delayed.unwritten()).isZero();
         assertThat(delayed.failing(1)).isZero();
+    }
+
+    private static Instant at(long millis) {
+        return Instant.ofEpochMilli(millis);
+    }
+
+    @Test
+    void whatWaitsTooLongIsUnsavedSinceItsOldestChange_untilAllOfItIsWritten() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        Duration minute = Duration.ofMinutes(1);
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false)));
+        long first = now.get();
+        now.addAndGet(59_999);
+        delayed.tick();
+        delayed.changed(campaign, List.of(moved(2, false)));
+        assertThat(delayed.unsavedFor(minute)).isEmpty();
+
+        now.addAndGet(1);
+        assertThat(delayed.unsavedFor(minute)).containsExactly(Map.entry(campaign, at(first)));
+
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        assertThat(delayed.unsavedFor(Duration.ZERO)).isEmpty();
+
+        now.addAndGet(3_600_000);
+        delayed.changed(campaign, List.of(moved(3, false)));
+        assertThat(delayed.unsavedFor(Duration.ZERO)).as("not since the save an hour ago")
+                .containsExactly(Map.entry(campaign, at(now.get())));
+    }
+
+    @Test
+    void whatIsBeingWrittenIsNotSavedYet() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        long first = now.get();
+        delayed.changed(campaign, List.of(moved(1, false)));
+        List<Map<UUID, Instant>> meanwhile = new ArrayList<>();
+        doAnswer(_ -> {
+            now.addAndGet(1_000);
+            delayed.changed(campaign, List.of(moved(2, false)));
+            meanwhile.add(delayed.unsavedFor(Duration.ZERO));
+            return List.of();
+        }).doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+
+        delayed.writeNow(campaign);
+
+        assertThat(meanwhile).containsExactly(Map.of(campaign, at(first)));
+        assertThat(delayed.unsavedFor(Duration.ZERO)).isEmpty();
+    }
+
+    /** One change the database refuses would otherwise be a warning for good, though all else is saved. */
+    @Test
+    void whatTheDatabaseRefusesDoesNotCount_andWhatComesAfterItCountsFromItsOwnTime() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        Token other = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Orc", 0, 0, "#000", null, null);
+        refuse(other.getId(), new IllegalStateException("refused"));
+        delayed.changed(campaign, List.of(npc(other), moved(1, false)));
+        for (int i = 0; i <= DelayedWrites.ISOLATE_AFTER; i++) {
+            delayed.writeNow(campaign);
+        }
+        assertThat(delayed.unwritten()).isEqualTo(1);
+        assertThat(delayed.unsavedFor(Duration.ZERO)).isEmpty();
+
+        now.addAndGet(3_600_000);
+        delayed.writeNow(campaign); // the refused one is tried again now and then
+        long saved = now.get();
+        now.addAndGet(2_000);
+        delayed.changed(campaign, List.of(moved(2, false)));
+        assertThat(delayed.unsavedFor(Duration.ofSeconds(3))).as("not since the refused one, an hour old").isEmpty();
+        assertThat(delayed.unsavedFor(Duration.ZERO)).containsExactly(Map.entry(campaign, at(saved)));
+
+        delayed.changed(campaign, List.of(npc(other)));
+        delayed.writeNow(campaign);
+        assertThat(delayed.unsavedFor(Duration.ZERO)).as("refused again").isEmpty();
+    }
+
+    @Test
+    void theLogsCountToo_untilTheLastLineIsSent() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        long first = now.get();
+        for (int i = 0; i <= DelayedWrites.STATEMENTS_AT_ONCE; i++) {
+            delayed.later(campaign, line(i));
+        }
+        now.addAndGet(1_000);
+
+        delayed.tick();
+        assertThat(delayed.unwritten()).as("more than go at once").isEqualTo(1);
+        assertThat(delayed.unsavedFor(Duration.ZERO)).containsExactly(Map.entry(campaign, at(first)));
+
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        assertThat(delayed.unsavedFor(Duration.ZERO)).isEmpty();
+    }
+
+    @Test
+    void onceTheDatabaseIsBackWhatWaitedForItIsWritten_ratherThanWhenItWasToBeTriedNext() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(5_000);
+        for (int i = 0; i < 8; i++) {
+            delayed.writeNow(campaign);
+        }
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+        now.addAndGet(5_000);
+        delayed.tick();
+        assertThat(delayed.unwritten()).as("tried again later").isEqualTo(1);
+
+        delayed.databaseIsBack();
+        delayed.tick();
+
+        assertThat(delayed.unwritten()).isZero();
     }
 
     @Test

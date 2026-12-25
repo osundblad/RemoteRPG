@@ -62,14 +62,13 @@ class FogCalculatorBenchmarkTests {
         FogGrid visible = FogGrid.empty(0, 0, SIZE, SIZE);
 
         long started = System.nanoTime();
-        byte[] sight = assertTimeoutPreemptively(BUDGET,
+        assertTimeoutPreemptively(BUDGET,
                 () -> FogCalculator.see(walls.stream().map(WallDto::from).toList(),
-                        objects.stream().map(MapObjectDto::from).toList(), eyes, null, visible, SeenWalls.none())
-                        .sight());
+                        objects.stream().map(MapObjectDto::from).toList(), eyes, null, visible, SeenWalls.none()));
         System.out.printf("Fog of %d PCs among %d walls and %d objects: %d ms%n", PCS, WALLS, OBJECTS,
                 (System.nanoTime() - started) / 1_000_000);
 
-        assertThat(sight).isNotEmpty();
+        assertThat(visible.cardinality()).isPositive();
     }
 
     /** A dark map with more lights than any has, on walls at the limit, and a party of PCs: some 40 ms, less once warm. */
@@ -95,12 +94,12 @@ class FogCalculatorBenchmarkTests {
         FogGrid visible = FogGrid.empty(0, 0, 7_000, 7_000);
 
         long started = System.nanoTime();
-        FogCalculator.Seen seen = assertTimeoutPreemptively(BUDGET,
+        assertTimeoutPreemptively(BUDGET,
                 () -> FogCalculator.see(walls, List.of(), eyes, lamps, visible, SeenWalls.none()));
         System.out.printf("Light of %d lamps among %d walls for %d PCs: %d ms%n", lamps.size(), WALLS, eyes.size(),
                 (System.nanoTime() - started) / 1_000_000);
 
-        assertThat(seen.litSight()).isNotEmpty();
+        assertThat(visible.cardinality()).isPositive();
     }
 
     /**

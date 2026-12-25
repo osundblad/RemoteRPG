@@ -72,7 +72,7 @@ function focusLost(): boolean {
       <form (submit)="$event.preventDefault(); submit(field.value)" (keydown.escape)="cancel()">
         <input
           #field
-          [type]="type()"
+          type="text"
           [attr.name]="name() || null"
           [attr.maxlength]="maxLength() ?? null"
           [attr.placeholder]="placeholder() || null"
@@ -156,8 +156,6 @@ export class InlineEdit {
    * and how it is changed (e.g. "Owner of Dragons: ada@example.com. Double-click or press F2 to change.").
    */
   readonly triggerLabel = input<string>();
-  /** The field's type: text, or an email address. */
-  readonly type = input<'text' | 'email'>('text');
   /** The field's name, for a page's own lookups (and its specs). */
   readonly name = input<string>();
   /** The most characters the field takes. */

@@ -39,6 +39,12 @@ describe('LibraryPage', () => {
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
   });
 
+  it('links to the token maker, for tokens the library does not have', async () => {
+    const el = (await render(false)).nativeElement as HTMLElement;
+    const link = [...el.querySelectorAll('a')].find((a) => a.textContent === 'Token maker');
+    expect(link?.getAttribute('href')).toBe('/tokens');
+  });
+
   it('gives an admin the tools for changing the library', async () => {
     const el = (await render(true)).nativeElement as HTMLElement;
     expect(el.querySelector('input[name="libraryUpload"]')).not.toBeNull();

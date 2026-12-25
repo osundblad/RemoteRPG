@@ -13,7 +13,7 @@ import { FORMULA_LOCK, hasDice } from '../core/creature-form';
 import { CreatureLibrary } from '../core/creature-library';
 import { CreatureSpread, npcForms, spreadOf } from '../core/creatures';
 import { libraryBodies } from '../core/library-bodies';
-import { readZipBytes } from '../core/gear-files';
+import { readZipBytes } from '../core/zip-reader';
 import {
   CampaignStat,
   CampaignTableProject,

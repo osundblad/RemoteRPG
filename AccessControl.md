@@ -122,7 +122,8 @@ All five phases below are built.
   turn and transaction, so a deletion that fails half way leaves each campaign whole, and deleting again finishes it.
   The dialog says first what goes, and asks for the display name to be typed.
 - **Afterwards** signing in with the same Google, Discord or Telegram account makes a new user, pending approval. The
-  database backups keep the deleted data until they run out.
+  database backups keep the deleted data until they run out, and so does a file of what could not be written when the
+  server stopped (`UnwrittenFiles`), for 60 days.
 
 ## Campaign roles (ACL, per campaign)
 
@@ -185,8 +186,9 @@ All five phases below are built.
   its messages against the role of the account the superadmin was signed in with as it opened, and against a sign-in on
   the browser since; it is not ended when the browser's session runs out unused. An open board uses that session once
   an hour, and when it is shown again, so the sign-in and the logins in it last while a board is open, and the board
-  closes when its login is gone. A switch made before switches were marked as such counts as one, in a guest game
-  master's place, while a superadmin is signed in on the browser.
+  closes when its login is gone: a connection outlives a session that ran out by an hour at most, as long as the page
+  asks. The server does not end it by itself then. A switch made before switches were marked as such counts as one, in a
+  guest game master's place, while a superadmin is signed in on the browser.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
   masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
@@ -212,11 +214,11 @@ All five phases below are built.
 - **Objects, walls, fog, notes, maps:** the GMs'. Players see what is revealed to them; objects marked as movable by
   players can be moved by them, except while they are paused, and never stairs (an object with a tag).
 - **Stairs:** only the GMs make them, tag them and move them. A player takes a PC they may move up or down stairs they
-  see, unless paused; where walls stop the players' tokens the PC needs a way to them past no wall, and a wall or a
-  closed door over where the stairs are walked shuts them at either end, which a player who tries is told. Players are
-  told which ways of the stairs they see work, never the tags, where stairs lead, whether they arrive on hidden ones, or
-  that a tag has no match. Only the one who took them undoes it, a player only while the stairs at both ends are where
-  they were and still open to them.
+  see, unless paused; where walls stop the players' tokens the PC needs a way to them past no wall, and a wall, a
+  window or a closed door (a secret one not found yet too) over where the stairs are walked shuts them at either end,
+  which a player who tries is told. Players are told which ways of the stairs they see work, never the tags, where
+  stairs lead, whether they arrive on hidden ones, or that a tag has no match. Only the one who took them undoes it, a
+  player only while the stairs at both ends are where they were and still open to them.
 - **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits.
   A GM makes one of them the campaign's picture. The home page lists the campaigns with their pictures, which it is
   in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own

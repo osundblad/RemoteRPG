@@ -226,18 +226,27 @@ is restarted rather than left running half broken.
 The app keeps the campaigns in play in memory: what play changes (tokens moved, drawings, notes, sheets, fog, turns,
 fights, the game time, and the dice and fight logs) reaches the database about half a minute later at most
 (`RRPG_STORE_FLUSHDELAY`, 30 s), all of a campaign at once, so the database has each campaign as it was at one moment.
-Only a change the database refuses is left out: it waits by itself, is tried again, and the log names it. A planned
-stop (`down`, a deployment, `restore.sh`) writes everything first; a crash, or running out of memory, loses about that
-half minute of play, or all of it since the database was last reached. That goes for a player's control of a token
-taken away, and for a note, wall, object or clock hidden from the players, too. The browsers' sessions (who is signed
-in, and logged in to which campaign) are always in the database before they count; only when each was last used waits
-that half minute too, so after a crash one may run out that much early. What could not be written when the app stopped
-(the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says where. A new
-campaign, map or member, and a change to the settings of the campaign or a map (what the players may do, whether they
-see the map), are written at once, with what waited of the campaign. A game in play goes on while the database cannot
-be reached: its changes wait, and are written when it can be again. Of the logs only about 4 MB a campaign wait, of which
-rolls leave a quarter to the fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in
-all, and always 50 KB): what comes after that is not kept.
+Only a change the database refuses is left out: it waits by itself, is tried again, and the log names it. A planned stop
+(`down`, a deployment, `restore.sh`) writes everything first; a crash, or running out of memory, loses about that half
+minute of play, or all of it since the database was last reached. That goes for a player's control of a token taken
+away, and for a note, wall, object or clock hidden from the players, too; for a map hidden from them, and for the
+players paused, when the database could not be reached meanwhile. The browsers' sessions (who is signed in, and logged
+in to which campaign) are always in the database before they count; only when each was last used waits that half minute
+too, so after a crash one may run out that much early. What could not be written when the app stopped (the database
+gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, with Compose in the volume `app-data`, which a deployment
+leaves alone. The log says so then and once a day after, and such a file is deleted after 60 days. To look at them:
+`docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after `down`, start the app first), outside
+the checkout, as they hold what only the GMs may see, and invitation codes; delete the copy afterwards. Putting one back
+by hand may bring back what somebody has deleted since. A new campaign, map or member, and a change to the settings of
+the campaign or a map (what the players may do), are written at once, with what waited of the campaign; a map shown to
+the players or hidden from them, and the players paused, right after, as soon as the database can be reached. A game in
+play goes on while the database cannot be reached: its changes wait, and are written when it can be again. From the
+first that needs it in vain, the app asks it every five seconds whether it is back, and refuses at once what needs it
+(joining, a new map, an upload) rather than having everybody wait. After two minutes the campaign's game masters are
+told that the game is not saved. A single change the database refuses is not told them: only the log names it, and the
+app's `playState` health is down. Of the logs only about 4 MB a campaign wait, of which rolls leave a quarter to the
+fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in all, and always 50 KB): what
+comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -263,11 +272,35 @@ game is over, or run `./deploy-production.sh HOST DIR --force` to deploy anyway.
 own. The server answers on a management port that listens only inside its container (`docker-compose.yaml`), never
 through Caddy; a server that cannot be asked (not running) does not stop a deployment.
 
+Caddy and the backup service each read one file of the checkout, the `Caddyfile` and `backup/backup.sh`. A running
+container does not see a new version of it, so `deploy.sh` and `deploy-stage.sh` end by starting again the one whose
+file has changed (`recreate-changed.sh`). A backup under way then is cut short and not made
+again until the next night; the Users page shows it as interrupted, and **Back up now** there makes one at once.
+They then watch both for ten seconds: when one does not stay up, on a broken file say, the deployment fails and nothing
+is tagged, though the new version of the app runs by then. A `Caddyfile` that Caddy cannot read stops the deployment
+before that, with nothing built or started again: Caddy reads it first in a container of its own
+(`check-caddyfile.sh`). One it can read but not start with (an address the server does not have, say) is found only by
+those ten seconds.
+
 Going back to an older version: one from before the HTTP sessions were kept as JSON (V130) cannot read those this one
 keeps, and every request of a browser signed in or logged in to a campaign would fail until its session runs out
 (12 hours unused). So, as you go back past V130, empty them too (everybody signs in again):
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'DELETE FROM spring_session'`.
 Do that while the app is stopped, or restart it right after: it keeps the sessions in use in memory.
+
+An older version also needs the two columns that V132 dropped: as you go back past it, add them again, empty, before the
+older version starts:
+`docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c "ALTER TABLE fog_state ADD COLUMN IF NOT
+EXISTS sight BYTEA NOT NULL DEFAULT ''::bytea, ADD COLUMN IF NOT EXISTS lit_sight BYTEA" -c "UPDATE fog_state SET
+sight = ''::bytea, lit_sight = NULL"` (the second part empties them when they are left from an earlier time). Reload the
+boards that are open.
+When you go on to the newer version again, forget what the older one did not keep up, just before you deploy:
+`docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'UPDATE fog_state SET dim = NULL'`. Leave
+the two columns until the newer version runs, for the older one needs them until it stops; the newer one does not use them.
+
+A version from before the volume `app-data` neither reminds of the files of what could not be written nor deletes them
+after 60 days: before you go back past it, copy out those you need and delete them all, with
+`docker compose --env-file .env.prod exec app sh -c 'rm -f /var/lib/rrpg/rrpg-unwritten-*'`.
 
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
@@ -284,8 +317,9 @@ docker compose --env-file .env.prod down        # stop (data is kept in Docker v
 docker compose --env-file .env.prod up -d       # start again
 ```
 
-Everything (campaigns and their pictures) is in the Docker volume `db-data`. Removing it, with `down -v` or by
-resetting Docker, deletes every campaign; see [Backups](#backups) first.
+Everything (campaigns and their pictures) is in the Docker volume `db-data`. What could not be saved in it when the app
+stopped is in `app-data`. Removing them, with `down -v` or by resetting Docker, deletes every campaign, and the only
+copy of what was not saved; see [Backups](#backups) first.
 
 ### Choosing an env file
 
@@ -416,7 +450,7 @@ certificate (your browser will warn about it once). Nobody else can reach it thi
 
 ## Backups
 
-The `backup` service in `docker-compose.yaml` backs up the whole database (every campaign and picture) every night,
+The `backup` service in `docker-compose.yaml` backs up the database (every campaign, picture and user) every night,
 with `pg_dump`, and whenever a superadmin presses **Back up now** on the **Users** page. That page also says where the
 backups go and how the last one went, and lets superadmins choose:
 
@@ -451,9 +485,9 @@ file changes nothing. The backup's SQL runs as a role that may only make tables 
 holds more than RemoteRPG's tables (a function, a trigger, a view) is refused. It shows that database next to the live
 one (schema version, campaigns, users) and asks you to type `restore`. Only then does it stop the app and the backup
 service, swap the two databases by renaming them, and start both again, which takes about a minute. As it starts, the
-app migrates an older backup to its own schema version. Everybody signs in again afterwards: the sign-ins in the backup
-are not restored. A backup made by a newer RemoteRPG than the one running is refused: deploy that version first. Where
-the backups go and how the last one went (the Users page) stay as they were.
+app migrates an older backup to its own schema version. Everybody signs in again afterwards: a backup holds no
+sign-ins, and those of an older one are not restored. A backup made by a newer RemoteRPG than the one running is
+refused: deploy that version first. Where the backups go and how the last one went (the Users page) stay as they were.
 
 The replaced database is kept as `remoterpg_before_<time>`, and `./restore.sh remoterpg_before_<time>` puts it back (the
 one it replaces is kept in turn). Each kept database takes as much disk as the live one; drop it once you are sure:
@@ -494,6 +528,8 @@ GOOGLE_CLIENT_SECRET=...
 DISCORD_CLIENT_ID=...
 DISCORD_CLIENT_SECRET=...
 RRPG_SUPERADMINS=...
+# Stage has a copy of production's campaigns, with their Discord channels: nothing is posted there.
+RRPG_DISCORD_ENABLED=false
 # Stage's own nightly backups stay on this computer.
 BACKUP_LOCAL_DIR=./backups/stage
 # Where ./stage-refresh.sh fetches production's newest backup (an ssh host and its backup folder).
@@ -532,10 +568,11 @@ Then:
 ```
 
 `deploy-stage.sh` takes any branch and tags nothing; the image's `revision` label is the commit, with `-dirty` when
-there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with
-`./restore.sh <file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the
-databases restores keep, it leaves only the newest. Other commands take the env file as production's do, e.g.
-`docker compose --env-file .env.stage logs app`.
+there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with `./restore.sh
+<file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the databases restores
+keep, it leaves only the newest. Both stop unless the env file has `RRPG_DISCORD_ENABLED=false`, and `stage-refresh.sh`
+unless the running app has it too: deploy stage first. Other commands take the env file as production's do, e.g. `docker
+compose --env-file .env.stage logs app`.
 
 Stage uses ports 80 and 443 and Postgres's 5432 on this computer, so it cannot run beside production or the
 `.env.dev` trial on the same computer. With production's data, its Users page says backups go to Google Drive, which
@@ -640,7 +677,7 @@ Environment variables used by the app:
 | `RRPG_SESSIONS_KEPT`                       | `20000`                                      | How many such sessions are kept in memory at most; the others are read and written on every request |
 | `RRPG_STORE_FLUSHDELAY`                    | `30s`                                        | How long what play changes (moves, drawings, notes, sheets, fog, turns, fights, the game time, the dice and fight logs) waits in memory before it is written, all of a campaign at once; a crash loses about this much |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
-| `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |
+| `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder; Compose: `/var/lib/rrpg`) | Where what could not be written when the app stopped is saved, as JSON, for 60 days |
 
 The sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).

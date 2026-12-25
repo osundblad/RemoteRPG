@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 
 /**
  * The quiet links at the bottom of the home page: the tools on the left (help, the step-by-step guides, the
- * generators, the image library), the server's own pages on the right (about, the terms of use and what it keeps about you). What each is for shows
+ * generators, the token maker, the image library), the server's own pages on the right (about, the terms of use and what it keeps about you). What each is for shows
  * as its title.
  */
 @Component({
@@ -25,6 +25,9 @@ import { RouterLink } from '@angular/router';
           routerLink="/objects"
           title="Trees, ponds, pools, furniture, statues, buildings, effects, barrels and chests for your maps"
           >Object generator</a
+        >
+        <a routerLink="/tokens" title="Round tokens with a border, cut out of your own pictures"
+          >Token maker</a
         >
         <a
           routerLink="/library"

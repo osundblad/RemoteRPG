@@ -15,6 +15,18 @@ export const TOKEN_RADIUS = 28;
 export function tokenRadius(size = 1): number {
   return TOKEN_RADIUS * size;
 }
+/** How far inside the edge of a token's disc its picture ends, in board pixels: the rim's inner half lies there. */
+const TOKEN_PICTURE_INSET = 2;
+/** The radius of the picture on a token whose disc has this radius: the whole picture shows, inside the rim. */
+export function tokenPictureRadius(radius: number): number {
+  return radius - TOKEN_PICTURE_INSET;
+}
+/** How wide the rim of a token is: as thick on every token of a square or more, thinner on a ½ token. */
+export function tokenRimWidth(radius: number): number {
+  return Math.min(2 * TOKEN_PICTURE_INSET, radius / 7);
+}
+/** The color of the rim of a PC and of an NPC. */
+export const TOKEN_RIM_COLORS = { PC: 0xffffff, NPC: 0x1a1a1a } as const;
 /** A note's booklet, in board pixels. */
 export const NOTE_WIDTH = 30;
 export const NOTE_HEIGHT = 38;

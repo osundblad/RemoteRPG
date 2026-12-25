@@ -1,7 +1,7 @@
 # 1) Build the Angular app
 # Base images are pinned to a digest (the tag says which version), so a build makes the same image until they are
 # changed here.
-FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS frontend
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS frontend
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -35,7 +35,11 @@ FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f1
 # The commit this was built from (deploy.sh passes it): `docker inspect --format '{{index .Config.Labels "revision"}}'`
 ARG GIT_COMMIT=unknown
 LABEL revision=$GIT_COMMIT
-RUN useradd --system --create-home rrpg
+# What could not be written to the database when the app stopped is saved in this folder, which docker-compose.yaml
+# keeps in a volume of its own: a new volume gets the folder's owner, so the app may write there.
+# The user's number is fixed, as the files in the volume belong to the number: a newer base image may not shift it.
+RUN groupadd --system --gid 999 rrpg && useradd --system --uid 999 --gid 999 --create-home rrpg \
+    && install -d -o rrpg -g rrpg -m 700 /var/lib/rrpg
 USER rrpg
 WORKDIR /app
 COPY --from=backend /build/app.jar app.jar

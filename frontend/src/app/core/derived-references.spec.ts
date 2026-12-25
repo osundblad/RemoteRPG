@@ -25,6 +25,15 @@ describe('fillDerived', () => {
     expect(fillDerived(text, VALUES)).toBe(shown);
   });
 
+  it('fills in long values too, until they are 20,000 characters together', () => {
+    const values: SheetValue[] = [
+      { name: 'long', section: 'none', value: 'x'.repeat(9_000) },
+      { name: 'short', section: 'none', value: '+T4' },
+    ];
+    const shown = fillDerived('{long}, {long}, {long}, {short}', values);
+    expect(shown).toBe(`${'x'.repeat(9_000)}, ${'x'.repeat(9_000)}, {long}, +T4`);
+  });
+
   it('shows null and undefined as nothing', () => {
     expect(fillDerived(null, VALUES)).toBe('');
     expect(fillDerived(undefined, VALUES)).toBe('');

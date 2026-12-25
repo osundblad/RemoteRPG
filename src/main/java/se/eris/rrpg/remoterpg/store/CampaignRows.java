@@ -155,19 +155,14 @@ public final class CampaignRows {
         });
     }
 
-    /** Whether a map has the id. */
-    private boolean hasMap(UUID id) {
+    /** Whether the campaign has a map with the id. */
+    public boolean hasMap(UUID id) {
         return groups.getOrDefault(Kinds.GAME_MAP, Map.of()).containsKey(id);
     }
 
     /** How many things worked out from this state are kept with it. */
     int views() {
         return views.size();
-    }
-
-    /** Whether a thing of any kind has the id. */
-    private boolean has(UUID id) {
-        return groups.values().stream().anyMatch(byId -> byId.containsKey(id));
     }
 
     /**

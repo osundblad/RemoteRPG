@@ -117,10 +117,10 @@ import { AdminTrash } from './admin-trash';
                   </td>
                   <td>{{ session.gameMaster }}</td>
                   <td>
-                    <!-- Changed seldom, so no button: double-click (or F2) the owner, as a map tab is renamed. -->
+                    <!-- Changed seldom, so no button: double-click (or F2) the owner, as a map tab is renamed. A field
+                         of text, since one for emails refuses those with letters outside A to Z before the @. -->
                     <app-inline-edit
                       trigger="double-click"
-                      type="email"
                       required
                       placeholder="Email of an approved user"
                       [label]="'New owner of ' + session.name"
@@ -341,7 +341,8 @@ export class AdminPage implements OnInit {
 
   /** Gives the campaign to the approved user with the email. */
   protected async saveOwner(session: AdminSession, email: string): Promise<void> {
-    const owner = email.trim().toLowerCase();
+    // As the server compares and keeps emails: only A to Z in lower case
+    const owner = email.trim().replace(/[A-Z]/g, (letter) => letter.toLowerCase());
     if (!owner) {
       return;
     }

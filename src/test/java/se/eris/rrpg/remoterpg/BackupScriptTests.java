@@ -154,6 +154,30 @@ class BackupScriptTests {
                 "remoterpg-2026-02-22-2330.dump");
     }
 
+    /** The browsers' sessions let someone in, and a restore ends them all: a backup has their tables, but no rows. */
+    @Test
+    void aBackupHoldsNoSignIns() throws Exception {
+        execute("INSERT INTO spring_session (primary_id, session_id, creation_time, last_access_time,"
+                + " max_inactive_interval, expiry_time) VALUES ('p1', 'an-id-that-lets-in', 0, 0, 60, 60000)");
+        execute("INSERT INTO spring_session_attributes (session_primary_id, attribute_name, attribute_bytes)"
+                + " VALUES ('p1', 'a-login', '')");
+        try {
+            execute("UPDATE backup_state SET destination = 'LOCAL', requested_at = now() WHERE id = 1");
+
+            String run = runUntil("last_finished_at IS NOT NULL");
+
+            assertThat(value("SELECT last_succeeded::text FROM backup_state")).as(run).isEqualTo("true");
+            ExecResult sql = postgres.execInContainer("pg_restore", "-f", "-",
+                    "/backups/local/" + value("SELECT last_file FROM backup_state"));
+            assertThat(sql.getExitCode()).as(sql.getStderr()).isZero();
+            assertThat(sql.getStdout()).contains("CREATE TABLE public.spring_session ",
+                            "CREATE TABLE public.spring_session_attributes ", "COPY public.backup_state ")
+                    .doesNotContain("an-id-that-lets-in", "COPY public.spring_session");
+        } finally {
+            execute("DELETE FROM spring_session");
+        }
+    }
+
     /** To Google Drive, the default destination, with no folder set up for it (no GOOGLE_DRIVE_SET): it fails. */
     @Test
     void aBackupToGoogleDriveWithoutItsFolderFails_sayingSo() throws Exception {

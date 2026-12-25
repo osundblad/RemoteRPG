@@ -84,6 +84,33 @@ describe('fogPicture', () => {
     expect(picture.width).toBeLessThanOrEqual(2048);
   });
 
+  it('is a shade a cell where a cell is a single pixel, or has more walls near it than are looked at', () => {
+    const { fog, alphas } = fogOf(5);
+    const shades = Array.from({ length: 10 }, (_, i) => (i < 5 ? 60 : 255));
+    const row = (picture: ReturnType<typeof fogPicture>, y: number) =>
+      shades.map((_, i) => at(picture, fog, i * 14 + 1, y));
+    const coarse = fogPicture(fog, alphas, 0, [], { pixel: 14, maxSide: 512 });
+    expect(coarse.perCell).toBe(1);
+    expect(row(coarse, 20)).toEqual(shades);
+
+    const walls = Array.from({ length: 65 }, (_, i) =>
+      wall({ id: `${i}`, x1: 0, y1: 40 + i / 100, x2: 140, y2: 40 + i / 100 }),
+    );
+    expect(row(fogPicture(fog, alphas, 0, walls), 20)).toEqual(shades);
+    expect(row(fogPicture(fog, alphas, 0, walls.slice(1)), 20)).not.toEqual(shades);
+  });
+
+  it('is quick among thousands of walls across the board', () => {
+    const fog = { originX: 0, originY: 0, cellSize: 14, cols: 150, rows: 100 } as Fog;
+    const alphas = new Uint8ClampedArray(150 * 100).map((_, i) => (i % 7 < 4 ? 60 : 255));
+    const walls = Array.from({ length: 2000 }, (_, i) =>
+      wall({ id: `${i}`, x1: 0, y1: i * 0.7, x2: 2100, y2: 1400 - i * 0.7 }),
+    );
+    const started = performance.now();
+    fogPicture(fog, alphas, 0, walls);
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+
   it('is quick among many walls', () => {
     const fog = { originX: 0, originY: 0, cellSize: 14, cols: 150, rows: 100 } as Fog;
     // A checkerboard of explored squares: an edge in every square.

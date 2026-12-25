@@ -10,13 +10,6 @@ function bits(...bytes: number[]): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-/** The fields of vision as the server sends them: x, y, radius and the polygon's corners, as 32-bit floats. */
-function sights(values: number[]): string {
-  const view = new DataView(new ArrayBuffer(values.length * 4));
-  values.forEach((value, i) => view.setFloat32(i * 4, value));
-  return btoa(String.fromCharCode(...new Uint8Array(view.buffer)));
-}
-
 /** Fog of four by two cells of 70 pixels from (70, 0): the first cell seen, the first three explored. */
 const fog: Fog = {
   originX: 70,
@@ -26,7 +19,6 @@ const fog: Fog = {
   rows: 2,
   visible: bits(0b00000001),
   explored: bits(0b00000111),
-  sight: '',
 };
 
 describe('FogLayer', () => {
@@ -48,7 +40,7 @@ describe('FogLayer', () => {
     const picture = layer.picture!;
     expect(picture).toBeInstanceOf(Sprite);
     expect(picture.position).toMatchObject({ x: 70, y: 0 });
-    expect(picture.scale.x).toBe(70);
+    expect(picture.scale.x).toBe(2); // 35 pixels a cell
     expect(layer.mask!.isVisibleAt(100, 30)).toBe(true);
     expect(layer.mask!.isVisibleAt(180, 30)).toBe(false);
     expect(layer.mask!.isExploredAt(250, 30)).toBe(true);
@@ -72,128 +64,67 @@ describe('FogLayer', () => {
     expect(layer.layer.children.filter((c) => !c.destroyed)).toHaveLength(0);
   });
 
-  it('cuts the PCs’ fields of vision out of a picture at board size, at most 2048 pixels across', () => {
+  it('is at most 2048 pixels across on a large board', () => {
     const layer = new FogLayer();
-    const wide: Fog = {
-      ...fog,
-      cols: 64,
-      rows: 2,
-      sight: sights([105, 35, 70, 3, 70, 0, 140, 0, 140, 70]),
-    };
 
-    layer.sync(renderState({ fog: wide }));
+    layer.sync(renderState({ fog: { ...fog, cols: 100, rows: 2 } }));
 
-    const picture = layer.picture!;
-    const scale = 2048 / (64 * 70); // the board is 4480 pixels wide
-    expect(picture.scale.x).toBeCloseTo(1 / scale);
-    expect(picture.position).toMatchObject({ x: 70, y: 0 });
+    expect(layer.picture!.scale.x).toBe(70 / 20);
+    expect(layer.picture!.position).toMatchObject({ x: 70, y: 0 });
   });
 
-  it('lets the PCs see on a dark map what is lit: the visible cells, within their fields of vision', () => {
-    const contexts: { size: string; calls: { name: string; args: unknown[] }[] }[] = [];
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
-      this: HTMLCanvasElement,
-    ) {
-      const { ctx, calls } = recordingContext(1, 1);
-      const size = `${this.width}x${this.height}`;
-      contexts.push({ size, calls });
+  it('is clear where the PCs see, up to the walls they know, and never beyond them', () => {
+    const put: ImageData[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+      const { ctx } = recordingContext(1, 1);
+      ctx.putImageData = (image: ImageData) => put.push(image);
       return ctx as never;
     });
+    /** How dark the fog drawn last is over a board point, 0 to 255. */
+    const at = (x: number, y: number) => {
+      const image = put.at(-1)!;
+      return image.data[(Math.floor(y / 2) * image.width + Math.floor((x - 70) / 2)) * 4 + 3];
+    };
     const layer = new FogLayer();
-    const field = sights([105, 35, 70, 3, 70, 0, 140, 0, 140, 70]);
 
-    layer.sync(renderState({ fog: { ...fog, litSight: field } }));
+    layer.sync(renderState({ fog, isGm: false }));
+    expect(at(100, 30)).toBe(0);
+    expect(at(138, 30), 'soft at the edge of what is seen').toBeGreaterThan(20);
+    expect(at(142, 30)).toBeLessThan(130);
 
-    const board = contexts.find((c) => c.size === '280x140')!.calls;
-    expect(board.filter((c) => c.name === 'drawImage')).toHaveLength(2); // the fog, and what is lit
-    expect(board.filter((c) => c.name === 'clip')).toHaveLength(2); // to the circle, and the polygon
-
-    // Nothing lit at all: the fog has no hole, but it is not drawn as one from before there were fields of vision.
-    contexts.length = 0;
-    layer.sync(renderState({ fog: { ...fog, litSight: '' } }));
-    // The fog at board size alone: the cells blended softly are those of last time, as the same is explored.
-    expect(contexts.map((c) => c.size)).toEqual(['280x140']);
+    const walls = [wall({ id: 'w', x1: 140, y1: 0, x2: 140, y2: 140 })];
+    layer.sync(renderState({ fog, walls, isGm: false }));
+    expect(at(137, 30), 'up to the wall').toBe(0);
+    expect(at(143, 30), 'explored, but not seen now').toBe(153);
     vi.restoreAllMocks();
   });
 
-  describe('the picture of what is explored', () => {
-    /** The sizes of the canvases a sync draws on, in order. */
-    function canvasesOf(work: () => void): string[] {
-      const sizes: string[] = [];
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
-        this: HTMLCanvasElement,
-      ) {
-        sizes.push(`${this.width}x${this.height}`);
-        return recordingContext(1, 1).ctx as never;
-      });
-      try {
-        work();
-      } finally {
-        vi.restoreAllMocks();
-      }
-      return sizes;
-    }
-    const field = (x: number) => sights([x, 35, 70, 3, x - 35, 0, x + 35, 0, x + 35, 70]);
+  it('keeps its picture when a fog comes that looks the same, and makes it anew once it was gone', () => {
+    const layer = new FogLayer();
+    layer.sync(renderState({ fog }));
+    const first = layer.picture;
+    const same = { ...fog };
+    layer.sync(renderState({ fog: same }));
+    expect(layer.picture).toBe(first);
+    expect(layer.mask!.fog).toBe(same);
 
-    it('is drawn once for as long as the PCs move about where they have been', () => {
-      const layer = new FogLayer();
-      // The board at its own size, then the cells blended softly, 35 pixels a cell.
-      expect(
-        canvasesOf(() => layer.sync(renderState({ fog: { ...fog, sight: field(105) } }))),
-      ).toEqual(['280x140', '140x70']);
-      const first = layer.picture;
+    layer.sync(renderState({ fog: null }));
+    layer.sync(renderState({ fog: same }));
+    expect(layer.picture).not.toBeNull();
+    expect(layer.picture).not.toBe(first);
 
-      // The PC stepped a cell on: it sees other cells, and has explored the same.
-      const stepped = { ...fog, visible: bits(0b00000010), sight: field(175) };
-      expect(canvasesOf(() => layer.sync(renderState({ fog: stepped })))).toEqual(['280x140']);
+    layer.destroy();
+    expect(layer.picture).toBeNull();
+  });
 
-      expect(layer.picture).not.toBe(first); // the board's picture is new, with the field of vision elsewhere
-      expect(layer.mask!.isVisibleAt(180, 30)).toBe(true);
-    });
-
-    it('is drawn again when more is explored, when the walls change and for the other side of the screen', () => {
-      const layer = new FogLayer();
-      const seen = { ...fog, sight: field(105) };
-      canvasesOf(() => layer.sync(renderState({ fog: seen })));
-
-      const more = { ...seen, explored: bits(0b00001111) };
-      expect(canvasesOf(() => layer.sync(renderState({ fog: more })))).toEqual([
-        '280x140',
-        '140x70',
-      ]);
-
-      const walls = [wall({ id: 'w', x1: 140, y1: 0, x2: 140, y2: 140 })];
-      expect(canvasesOf(() => layer.sync(renderState({ fog: more, walls })))).toEqual([
-        '280x140',
-        '140x70',
-      ]);
-
-      // A player gets opaque darkness where the GM sees through the fog: other shades.
-      const asPlayer = { ...more };
-      expect(
-        canvasesOf(() => layer.sync(renderState({ fog: asPlayer, walls, isGm: false }))),
-      ).toEqual(['280x140', '140x70']);
-    });
-
-    it('is let go of with the fog, and made from nothing when the fog is back', () => {
-      const layer = new FogLayer();
-      const seen = { ...fog, sight: field(105) };
-      canvasesOf(() => layer.sync(renderState({ fog: seen })));
-
-      layer.sync(renderState({ fog: null }));
-
-      expect(canvasesOf(() => layer.sync(renderState({ fog: { ...seen } })))).toEqual([
-        '280x140',
-        '140x70',
-      ]);
-    });
-
-    it('is not made for fog from before there were fields of vision: a pixel a cell, stretched', () => {
-      const layer = new FogLayer();
-
-      expect(canvasesOf(() => layer.sync(renderState({ fog })))).toEqual(['4x2']);
-      expect(layer.picture!.scale.x).toBe(70);
-    });
+  it('draws nothing without a canvas, and the picture once there is one', () => {
+    const layer = new FogLayer();
+    const none = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    layer.sync(renderState({ fog }));
+    expect(layer.picture).toBeNull();
+    none.mockRestore();
+    layer.sync(renderState({ fog: { ...fog } }));
+    expect(layer.picture).not.toBeNull();
   });
 
   it('draws the fog anew when the walls it stops at change, and not for others', () => {
@@ -201,7 +132,7 @@ describe('FogLayer', () => {
     const walls = [wall({ id: 'w', x1: 140, y1: 0, x2: 140, y2: 140 })];
     layer.sync(
       renderState({
-        fog: { ...fog, sight: sights([105, 35, 70, 3, 70, 0, 140, 0, 140, 70]) },
+        fog,
         walls,
       }),
     );
@@ -215,7 +146,7 @@ describe('FogLayer', () => {
       }),
     );
     expect(layer.picture).toBe(first);
-    layer.sync(renderState({ fog: layer.mask!.fog, walls: [{ ...walls[0], x2: 210 }] }));
+    layer.sync(renderState({ fog: layer.mask!.fog, walls: [{ ...walls[0], x1: 210 }] }));
     expect(layer.picture).not.toBe(first);
   });
 });

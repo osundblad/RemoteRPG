@@ -23,8 +23,9 @@ import java.util.stream.Stream;
  * compared with what is committed when it commits. A commit with a change that is written at once (see
  * {@link Kind#atOnce}: a new member or map, a setting) writes its changes to the database in the transaction, with what
  * waited of the campaign in {@link DelayedWrites}; when one written at once fails, everything is rolled back. The
- * changes of any other commit (a move, a turn) wait there. After the commit the campaign's new state replaces the old
- * in the {@link CampaignStore}, first of all the work after the commit. A rollback leaves everything as it was.
+ * changes of any other commit (a move, a turn) wait there, some of them only until the writer gets to them (a map
+ * hidden, see {@link Kind#soon()}). After the commit the campaign's new state replaces the old in the
+ * {@link CampaignStore}, first of all the work after the commit. A rollback leaves everything as it was.
  *
  * <p>A transaction that changes a campaign holds its turn ({@code CampaignOrder}) from the first time it reads or
  * changes it until it ends, so what it read stays what is committed. It may change one campaign only (two turns taken
@@ -50,9 +51,10 @@ final class UnitOfWork implements TransactionSynchronization {
 
     /**
      * What {@link #beforeCommit} made ready for after the commit: {@code written} when the changes are written in the
-     * transaction, rather than waiting to be.
+     * transaction, rather than waiting to be, and {@code soon} when some that wait are written as soon as they can be.
      */
-    private record Commit(CampaignRows after, List<Change> changes, boolean written, boolean campaignDeleted) {
+    private record Commit(CampaignRows after, List<Change> changes, boolean written, boolean soon,
+                          boolean campaignDeleted) {
     }
 
     UnitOfWork(PlayState state, boolean readOnly) {
@@ -275,7 +277,7 @@ final class UnitOfWork implements TransactionSynchronization {
             state.writer().waitBrieflyForLocks();
             state.flushJpa();
             state.writer().write(campaign, List.of(new Change(Kinds.GAME_SESSION, campaign, null, false)), true);
-            commit = new Commit(null, List.of(), true, true);
+            commit = new Commit(null, List.of(), true, false, true);
             return;
         }
         Map<Kind<?>, Map<UUID, Stored>> all = Cascades.apply(base, direct);
@@ -285,8 +287,10 @@ final class UnitOfWork implements TransactionSynchronization {
         }
         List<Change> atOnce = new ArrayList<>();
         List<Change> later = new ArrayList<>();
+        boolean[] soon = new boolean[1];
         all.forEach((kind, byId) -> byId.forEach((id, now) -> {
             Stored before = base.get(kind, id);
+            soon[0] |= kind.soon(before, now);
             (kind.atOnce(before, now) ? atOnce : later).add(Change.of(kind, id, before, now));
         }));
         boolean written = writing || !atOnce.isEmpty();
@@ -299,7 +303,7 @@ final class UnitOfWork implements TransactionSynchronization {
         }
         List<Change> changes = new ArrayList<>(atOnce);
         changes.addAll(later);
-        commit = new Commit(after, changes, written, false);
+        commit = new Commit(after, changes, written, soon[0], false);
     }
 
     /** Before the first row this commit writes: whoever writes the campaign's changes now may need one it locks. */
@@ -338,6 +342,9 @@ final class UnitOfWork implements TransactionSynchronization {
                     state.delayed().committed(campaign);
                 } else {
                     state.delayed().changed(campaign, commit.changes());
+                    if (commit.soon()) {
+                        state.delayed().soon(campaign);
+                    }
                 }
             }
         }

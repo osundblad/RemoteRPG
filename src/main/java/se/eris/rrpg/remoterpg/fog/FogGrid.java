@@ -1,7 +1,9 @@
 package se.eris.rrpg.remoterpg.fog;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
+import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.BitSet;
@@ -188,9 +190,82 @@ public final class FogGrid {
                 originX + (maxCol + 2.0) * cell, originY + (maxRow + 2.0) * cell);
     }
 
+    /**
+     * Some cells of a grid in a box of their own, {@code cols} by {@code rows} cells of {@code cell} pixels with the top
+     * left corner at ({@code left}, {@code top}): bit {@code row * cols + col} says whether a cell is set.
+     */
+    public record Patch(int left, int top, int cell, int cols, int rows, BitSet bits) {
+
+        /** The bits as a Base64 encoded little-endian array. */
+        public String toBase64() {
+            return Base64.getEncoder().encodeToString(bits.toByteArray());
+        }
+
+        /**
+         * The cells, row by row, as how long the runs of cells that are not set and set are in turn, up to the last set
+         * one: mostly far shorter than the bits, for the area a lamp lights is a run or two a row. Each length is
+         * written as how much longer the run is than the one two before it (0 before the first two), since a row is
+         * much as the one above it: 0, -1, 1, -2, ... as 0, 1, 2, 3, ..., in groups of seven bits, the lowest first,
+         * each in a byte whose highest bit says that more follow. All of it in Base64. Null when that is longer than
+         * {@link #toBase64}, as of cells set here and there: it is given up as soon as it is.
+         */
+        public @Nullable String toRuns() {
+            // Base64 writes three bytes at a time, so runs as long as the bits, made up to threes, are no longer.
+            int most = Math.ceilDiv(Math.ceilDiv(bits.length(), 8), 3) * 3;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            int before = 0;
+            int last = 0;
+            int at = 0;
+            for (boolean set = false; at < bits.length(); set = !set) {
+                int end = set ? bits.nextClearBit(at) : bits.nextSetBit(at);
+                int length = end - at;
+                int longer = length - before;
+                int written = longer < 0 ? -2 * longer - 1 : 2 * longer;
+                for (; written > 0x7f; written >>>= 7) {
+                    bytes.write(written & 0x7f | 0x80);
+                }
+                bytes.write(written);
+                if (bytes.size() > most) {
+                    return null;
+                }
+                before = last;
+                last = length;
+                at = end;
+            }
+            return Base64.getEncoder().encodeToString(bytes.toByteArray());
+        }
+    }
+
+    /** The set cells in the smallest box that holds them, which so tells of no other cell; null when none is set. */
+    public @Nullable Patch patch() {
+        int minCol = cols;
+        int maxCol = -1;
+        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
+            minCol = Math.min(minCol, i % cols);
+            maxCol = Math.max(maxCol, i % cols);
+        }
+        if (maxCol < 0) {
+            return null;
+        }
+        int minRow = bits.nextSetBit(0) / cols;
+        int maxRow = (bits.length() - 1) / cols;
+        int width = maxCol - minCol + 1;
+        BitSet inBox = new BitSet();
+        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
+            inBox.set((i / cols - minRow) * width + i % cols - minCol);
+        }
+        return new Patch(originX + minCol * cell, originY + minRow * cell, cell, width, maxRow - minRow + 1, inBox);
+    }
+
     private boolean sameCells(FogGrid other) {
         return originX == other.originX && originY == other.originY && cell == other.cell && cols == other.cols
                 && rows == other.rows;
+    }
+
+    /** The middle of the cell containing the world position, {x, y}; of the one there would be outside the board. */
+    public double @NonNull [] middleOf(double x, double y) {
+        return new double[]{originX + (Math.floor((x - originX) / cell) + 0.5) * cell,
+                originY + (Math.floor((y - originY) / cell) + 0.5) * cell};
     }
 
     /** Whether the cell containing the world position is set; false outside the board. */
@@ -222,6 +297,17 @@ public final class FogGrid {
      * made smaller ({@link #movedTo}) start from seen points.
      */
     public void addPolygon(double[] polygon, double ox, double oy, double radius) {
+        addLit(polygon, ox, oy, radius);
+        if (cell == BASE_CELL) {
+            set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
+        }
+    }
+
+    /**
+     * Sets every cell whose center lies inside both the polygon and the circle, as {@link #addPolygon}, but not the cell
+     * the origin is in for its own sake: a lamp right behind a wall does not light the ground on the other side of it.
+     */
+    public void addLit(double[] polygon, double ox, double oy, double radius) {
         int minCol = Math.max(0, (int) Math.floor((ox - radius - originX) / cell));
         int maxCol = Math.min(cols - 1, (int) Math.floor((ox + radius - originX) / cell));
         int minRow = Math.max(0, (int) Math.floor((oy - radius - originY) / cell));
@@ -243,9 +329,23 @@ public final class FogGrid {
                 }
             }
         }
-        if (cell == BASE_CELL) {
-            set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
+    }
+
+    /** Whether any cell is set whose center lies at most {@code distance} board pixels from the point. */
+    public boolean anyBeside(double x, double y, double distance) {
+        int firstCol = Math.max(0, (int) Math.floor((x - distance - originX) / cell));
+        int lastCol = Math.min(cols - 1, (int) Math.floor((x + distance - originX) / cell));
+        int firstRow = Math.max(0, (int) Math.floor((y - distance - originY) / cell));
+        int lastRow = Math.min(rows - 1, (int) Math.floor((y + distance - originY) / cell));
+        for (int row = firstRow; row <= lastRow; row++) {
+            for (int col = firstCol; col <= lastCol; col++) {
+                if (bits.get(row * cols + col)
+                        && Math.hypot(originX + (col + 0.5) * cell - x, originY + (row + 0.5) * cell - y) <= distance) {
+                    return true;
+                }
+            }
         }
+        return false;
     }
 
     /**

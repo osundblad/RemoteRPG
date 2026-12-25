@@ -24,13 +24,22 @@ final class Lit {
 
     Lit(List<Shining> lamps, FogGrid cells) {
         this(cells, lamps, null);
-        lamps.forEach(s -> cells.addPolygon(s.polygon(), s.lamp().x(), s.lamp().y(), s.lamp().radius()));
+        lamps.forEach(s -> light(cells, s));
+    }
+
+    private static void light(FogGrid cells, Shining shining) {
+        Lamp lamp = shining.lamp();
+        if (lamp.carriedByPc()) {
+            cells.addPolygon(shining.polygon(), lamp.x(), lamp.y(), lamp.radius());
+        } else {
+            cells.addLit(shining.polygon(), lamp.x(), lamp.y(), lamp.radius());
+        }
     }
 
     /** This light with the lamp carried by the one who looks, standing where they do, on cells of its own. */
     Lit withCarried(Shining lamp) {
         FogGrid lit = cells.copy();
-        lit.addPolygon(lamp.polygon(), lamp.lamp().x(), lamp.lamp().y(), lamp.lamp().radius());
+        light(lit, lamp);
         return new Lit(lit, lamps, lamp.lamp());
     }
 

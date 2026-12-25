@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   MARKDOWN_SANITIZE,
   MarkdownPipe,
+  cleanHtml,
+  localPicture,
   markdownHtml,
   NOTICE_SANITIZE,
   noticeHtml,
@@ -41,53 +43,133 @@ describe('MarkdownPipe', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('does not take a target or rel written in the note', () => {
-    const link = render(
-      '<a href="https://example.com" target="_self" rel="opener">x</a>',
-    ).querySelector('a')!;
-    expect(link.getAttribute('target')).toBe('_blank');
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-  });
-
   it('keeps tables and headings', () => {
     const html = render('# Loot\n\n| Item | Gold |\n| :--- | ---: |\n| Ring | 50 |');
     expect(html.querySelector('h1')?.textContent).toBe('Loot');
     expect(html.querySelector('td[align="right"]')?.textContent).toBe('50');
   });
 
-  it('drops scripts and event handlers', () => {
+  it.each([
+    '<script>alert(1)</script>',
+    '<p onclick="alert(2)">hi</p>',
+    '<a href="https://example.com" target="_self" rel="opener">x</a>',
+    '<div style="position:fixed;inset:0;z-index:99999">Session expired</div>',
+    '<form action="https://evil.example/steal"><input name="password"><button>Sign in</button></form>',
+    'before <b>bold</b> <img src="/x.png"> after',
+  ])('shows HTML as the text it is: %s', (written) => {
+    const html = render(written);
+    expect(html.textContent?.trim()).toBe(written);
+    expect(html.querySelector(':not(p, a)')).toBeNull(); // an address in it may be a link
+  });
+
+  it('makes no link of an address that runs a script', () => {
+    const html = render('[x](javascript:alert(3)) [y](JaVaScRiPt&colon;alert(4))');
+    expect(html.querySelector('a[href^="javascript" i]')).toBeNull();
+  });
+
+  it('makes links of the addresses in a text, but not of a name with a dot or two slashes', () => {
     const html = render(
-      '<script>alert(1)</script><p onclick="alert(2)">hi</p><a href="javascript:alert(3)">x</a>',
+      'See https://example.com/map or kim@example.com, goblin.it and //example.org.',
     );
-    expect(html.querySelector('script')).toBeNull();
-    expect(html.querySelector('p')?.getAttribute('onclick')).toBeNull();
-    expect(html.querySelector('a')?.getAttribute('href')).toBeNull();
+    expect([...html.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+      'https://example.com/map',
+      'mailto:kim@example.com',
+    ]);
   });
 
-  it('drops inline styles, so player text cannot cover the app with a fake dialog', () => {
-    const html = render('<div style="position:fixed;inset:0;z-index:99999">Session expired</div>');
-    expect(html.querySelector('[style]')).toBeNull();
-    expect(html.textContent).toContain('Session expired');
+  it('keeps the lines of a text', () => {
+    expect(render('one\ntwo').querySelectorAll('p br')).toHaveLength(1);
   });
 
-  it('drops forms and their fields', () => {
-    const html = render(
-      '<form action="https://evil.example/steal"><input name="password"><button>Sign in</button></form>' +
-        '<textarea></textarea><select></select>',
-    );
-    expect(html.querySelector('form, input, button, textarea, select')).toBeNull();
-  });
-
-  it("keeps embedded pictures and this server's, but not pictures from elsewhere", () => {
+  it("keeps this server's pictures, but none embedded in the text or from elsewhere", () => {
     const html = render(
       '![embedded](data:image/png;base64,AA==) ![ours](/api/sessions/s1/images/i1) ' +
         '![tracker](https://tracker.example/pixel.png) ![sneaky](//tracker.example/p.png)',
     );
     const src = (alt: string) => html.querySelector(`img[alt="${alt}"]`)?.getAttribute('src');
-    expect(src('embedded')).toBe('data:image/png;base64,AA==');
+    expect(src('embedded')).toBeNull();
     expect(src('ours')).toBe('/api/sessions/s1/images/i1');
     expect(src('tracker')).toBeNull();
     expect(src('sneaky')).toBeNull();
+  });
+
+  it.each([
+    ['/api/sessions/s1/images/i1', true],
+    ['//tracker.example/p.png', false],
+    ['/\\tracker.example/p.png', false],
+    ['/\t/tracker.example/p.png', false],
+    ['https://tracker.example/p.png', false],
+    ['data:image/png;base64,AA==', false],
+    ['DATA:image/webp;base64,AA==', false],
+    ['data:image/svg+xml,<svg/>', false],
+    ['blob:https://tracker.example/1', false],
+  ])('takes a picture of this server only: %j', (address, shown) => {
+    expect(localPicture(address)).toBe(shown);
+    for (const img of render(`![x](${address})`).querySelectorAll<HTMLImageElement>('img[src]')) {
+      expect(new URL(img.src).origin).toBe(location.origin); // the backslash is written as %5C
+    }
+  });
+
+  describe('within limits', () => {
+    /** The words of a text, without its marks and white space. */
+    const letters = (text: string | null) => (text ?? '').replace(/[^a-z]/g, '');
+
+    it('shows twelve lists and twelve quotes inside each other', () => {
+      const list = Array.from({ length: 12 }, (_, i) => '  '.repeat(i) + '- item').join('\n');
+      expect(render(list).querySelectorAll('ul')).toHaveLength(12);
+      expect(render('>'.repeat(12) + ' far in').querySelectorAll('blockquote')).toHaveLength(12);
+    });
+
+    it.each([
+      ['quotes', (n: number) => '>'.repeat(n) + ' far in\n\nafter'],
+      ['lists', (n: number) => '- '.repeat(n) + 'far in\n\nafter'],
+      ['lists in quotes', (n: number) => '> - '.repeat(n) + 'far in\n\nafter'],
+    ])('shows a text as written rather than lose the words of %s past the deepest', (_, text) => {
+      for (let n = 1; n < 60; n++) {
+        expect(letters(render(text(n)).textContent), `${n} deep`).toBe('farinafter');
+      }
+      const deep = render(text(200));
+      expect(deep.textContent).toContain(text(200).split('\n')[0].trim());
+      expect(deep.querySelector('blockquote, ul')).toBeNull();
+    });
+
+    it('fills up the short rows of a table, but not to thousands of cells', () => {
+      const table = (columns: number, rows: number, blank = '') =>
+        `|${'a|'.repeat(columns)}\n|${'-|'.repeat(columns)}\n${blank}${'b\n'.repeat(rows)}`;
+      expect(render(table(10, 20)).querySelectorAll('td')).toHaveLength(200);
+      for (const blank of ['', '\t\n']) {
+        expect(render(table(250, 480, blank)).querySelectorAll('td').length).toBeLessThan(6_000);
+      }
+    });
+
+    it('writes out a long address at a few of the links that name it, not at every one', () => {
+      const text = `[a]: https://example.com/${'x'.repeat(5_000)}\n\n${'[a] '.repeat(1_200)}`;
+      expect(render(text).querySelectorAll('a').length).toBeGreaterThan(0);
+      expect(markdownHtml(text).length).toBeLessThan(200_000);
+    });
+
+    it('shows a text past the longest as written, line by line', () => {
+      const html = render('**line** <b>\n'.repeat(2_000));
+      expect(html.querySelector('strong, b')).toBeNull();
+      expect(html.querySelectorAll('br')).toHaveLength(2_000);
+      expect(html.textContent).toContain('**line** <b>');
+    });
+
+    it.each([
+      ['quotes that end one level at a time', () => '>'.repeat(22) + 'a' + stairs(22)],
+      ['lists on one line that goes on', () => '>>>>>' + '- '.repeat(700) + 'a' + stairs(5)],
+      ['marks inside each other', () => '*'.repeat(9_000) + 'a' + '*'.repeat(9_000)],
+      ['marks in such a quote', () => '>>>>>' + '*a_ '.repeat(480) + stairs(5)],
+      ['marks in links', () => '[[[' + '*'.repeat(640) + '*a)*.**'.repeat(180) + ' ](y)](y)](y)'],
+    ])('formats %s soon', (_, text) => {
+      const start = performance.now();
+      expect(render(text()).textContent).toContain('a');
+      expect(performance.now() - start).toBeLessThan(1_000);
+    });
+
+    /** Lines each one quote less deep than the one before, down to none. */
+    const stairs = (from: number) =>
+      Array.from({ length: from }, (_, i) => '\n' + '>'.repeat(from - 1 - i) + 'x').join('');
   });
 });
 
@@ -111,14 +193,13 @@ describe("an admin's notice", () => {
 
   it('keeps the words of a heading, a quote and code, but not what they look like, and no picture or script', () => {
     const html = render(
-      '# Big news\n\n> quoted `code`\n\n![pic](/logo.svg)\n\n<script>alert(1)</script>' +
-        '<a href="javascript:alert(2)">x</a>',
+      '# Big news\n\n> quoted `code`\n\n![pic](/logo.svg)\n\n<script>alert(1)</script>',
     );
 
     expect(html.querySelector('h1, blockquote, code, img, script')).toBeNull();
     expect(html.textContent).toContain('Big news');
     expect(html.textContent).toContain('quoted code');
-    expect(html.querySelector('a')?.getAttribute('href')).toBeNull();
+    expect(html.textContent).toContain('<script>');
   });
 
   it.each([
@@ -130,11 +211,6 @@ describe("an admin's notice", () => {
       'terms (evil.example)',
     ],
     ['an address without its scheme', '[terms](//evil.example/x)', 'terms (evil.example)'],
-    [
-      'one a browser reads the same',
-      '<a href="/\\evil.example/x">terms</a>',
-      'terms (evil.example)',
-    ],
     ['a letter of another script', '[terms](https://er\u0456s.se/)', 'terms (xn--ers-khd.se)'],
     [
       'words that name another host',
@@ -180,6 +256,7 @@ describe("an admin's notice", () => {
   it.each([
     ['of the app', '[terms](#/terms)', 'terms'],
     ['of this server', '[terms](/terms.html)', 'terms'],
+    ['with a backslash, which stays one', '[terms](/\\\\evil.example/x)', 'terms'],
     ['of this server, written in full', `[terms](${location.origin}/#/terms)`, 'terms'],
     ['to write an email', '[Kim](mailto:kim@example.com)', 'Kim'],
     ['that is no address', '[terms](https://)', 'terms'],
@@ -188,9 +265,7 @@ describe("an admin's notice", () => {
   });
 
   it('keeps the words of a link on one line of text, its host after them', () => {
-    const html = render(
-      `[terms<br><br>of${'&nbsp;'.repeat(60)}use](https://evil.example)<br>today`,
-    );
+    const html = render(`[terms\nof${'&nbsp;'.repeat(60)}use](https://evil.example)\ntoday`);
 
     expect(html.querySelector('a')?.textContent).toMatch(/^terms +of use$/);
     expect(html.querySelectorAll('br')).toHaveLength(1);
@@ -204,37 +279,21 @@ describe("an admin's notice", () => {
     },
   );
 
-  it('has no link in a link, however deep, so that each has its own host after it', () => {
-    const html = render(
-      `<ul><a href="https://evil.example"><table><td>${'<ul>'.repeat(9)}Status page` +
-        '<a href="https://github.com">.</a> rest',
-    );
-    const links = [...html.querySelectorAll('a')].filter((link) => link.textContent?.trim());
+  it('has no link in a link, so that each has its own host after it', () => {
+    const html = render('[Status <https://github.com> page](https://evil.example)');
 
-    expect(links.map((link) => link.textContent?.trim())).toContain('Status page. rest');
     expect(html.querySelector('a a')).toBeNull();
-    for (const link of links) {
+    for (const link of html.querySelectorAll('a')) {
       const { host } = new URL(link.href);
       expect(link.nextElementSibling?.textContent).toBe(`(${host})`);
     }
   });
 
-  it('keeps no list or paragraph in a link, whose host would be below it', () => {
-    const html = render(
-      '<p></p><a href="https://evil.example"><ul><li>eris.se</li><li>*terms*</li><li></li></ul></a>',
-    );
-    const link = html.querySelector('a')!;
-
-    expect(link.querySelector('p, ul, ol, li')).toBeNull();
-    expect(link.textContent?.replace(/\s+/g, ' ').trim()).toBe('eris.se *terms*');
-    expect(link.nextElementSibling?.textContent).toBe('(evil.example)');
-  });
-
   it.each([
     ['[terms](java&#8238;script:alert(1))'],
-    ['<a href="java&#8294;script:alert(1)">terms</a>'],
-    ['<a href="da&#1564;ta:text/html,x">terms</a>'],
-    ['<a href="ms-word&#8237;:ofe|u|https://evil.example/x">terms</a>'],
+    ['[terms](java&#8294;script:alert(1))'],
+    ['[terms](da&#1564;ta:text/html,x)'],
+    ['[terms](ms-word&#8237;:ofe|u|https://evil.example/x)'],
   ])('makes no other address of the one in %s', (markdown) => {
     const href = render(markdown).querySelector('a')!.getAttribute('href') ?? '';
     expect(href).not.toMatch(/^(javascript|data|ms-word):/i);
@@ -261,16 +320,34 @@ describe("an admin's notice", () => {
 describe.each([
   ['descriptions and notes', MARKDOWN_SANITIZE],
   ["an admin's notice", NOTICE_SANITIZE],
-])('the attributes kept in %s', (_, allowed) => {
-  it('are the listed ones only, so a link is read out as it is shown', () => {
+])('the attributes of a link in %s', (_, allowed) => {
+  it('are its address and how it opens only', () => {
     const div = document.createElement('div');
-    div.innerHTML = markdownHtml(
-      '<a href="https://example.com" aria-label="Terms of use" aria-hidden="true" data-id="x">map</a>',
-      allowed,
-    );
+    div.innerHTML = markdownHtml('[map](https://example.com)', allowed);
 
     const link = div.querySelector('a')!;
     expect(link.textContent).toBe('map');
     expect(link.getAttributeNames().sort()).toEqual(['href', 'rel', 'target']);
+  });
+
+  it('keep no style, script, form or other attribute, should HTML ever get that far', () => {
+    const div = document.createElement('div');
+    div.innerHTML = cleanHtml(
+      '<p style="position:fixed" class="x" onclick="alert(1)">hi</p><script>alert(2)</script>' +
+        '<form action="https://evil.example"><input name="password"><button>Sign in</button></form>' +
+        '<textarea></textarea><select></select><iframe src="https://evil.example"></iframe>' +
+        '<a href="https://example.com" target="_self" rel="opener" aria-label="Terms" data-id="x">map</a>' +
+        '<a href="javascript:alert(3)">x</a>',
+      allowed,
+    );
+
+    const others =
+      'script, form, input, button, textarea, select, iframe, [style], [class], [onclick]';
+    expect(div.querySelector(others)).toBeNull();
+    const [link, script] = div.querySelectorAll('a');
+    expect(link.getAttributeNames().sort()).toEqual(['href', 'rel', 'target']);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(script.hasAttribute('href')).toBe(false);
   });
 });

@@ -36,6 +36,19 @@ describe('SaveRun', () => {
     expect(run.saved()).toBe(false);
   });
 
+  it('says that the draft is kept when the server cannot save now but may in a while', async () => {
+    const run = new SaveRun();
+    const away = new HttpErrorResponse({
+      status: 503,
+      error: { message: "The server can't save right now." },
+    });
+
+    expect(await run.run(() => Promise.reject(away), 'Could not save the stats.')).toBe(false);
+    expect(run.error()).toBe(
+      "The server can't save right now. What you typed is kept on this page.",
+    );
+  });
+
   it('clears the last error when saving again, and keeps saved once a save has gone through', async () => {
     const run = new SaveRun();
     await run.run(() => Promise.resolve(), 'Could not save the skills.');

@@ -228,8 +228,7 @@ class StoreRoundTripTests {
         letter.setPlayers(new ArrayList<>(List.of(player.getId())));
         letter.setRevealed(true);
         letter.setShownAt(Instant.parse("2026-12-11T18:00:00.123456789Z"));
-        FogState fog = new FogState(map.getId(), new byte[]{1, 2, 3}, new byte[]{7}, new byte[0], new byte[]{9, 9});
-        fog.setLitSight(new byte[]{8});
+        FogState fog = new FogState(map.getId(), new byte[]{1, 2, 3}, new byte[]{7}, new byte[]{5}, new byte[]{9, 9});
 
         inTransaction(() -> {
             state.save(Kinds.GAME_SESSION, campaign);

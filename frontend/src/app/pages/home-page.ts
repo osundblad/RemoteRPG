@@ -62,9 +62,9 @@ import { CreateFromFile } from './home/create-from-file';
 import { HomeFooter } from './home/home-footer';
 import { NewSignIns } from './home/new-sign-ins';
 import { SignInForWays, SignInOption } from './home/sign-in-for-ways';
-import { TeaLink } from './home/tea-link';
 import { YourGames } from './home/your-games';
 import { NoticeService } from '../ui/notices';
+import { TeaLink } from '../ui/tea-link';
 import { SiteNotices } from '../core/site-notices';
 import { SiteNoticeCard } from '../site-notices/site-notice-card';
 
@@ -1308,8 +1308,13 @@ export class HomePage implements OnInit {
       this.store.enter(
         await firstValueFrom(this.authApi.enterLogin(login.participantId, asPlayer)),
       );
-    } catch {
-      this.notices.error(`Could not open ${login.sessionName}.`);
+    } catch (e) {
+      const later = apiError(e)?.status === 503;
+      this.notices.error(
+        later
+          ? `Can't open ${login.sessionName} right now: the server has a problem. Try again in a few minutes.`
+          : `Could not open ${login.sessionName}.`,
+      );
       return;
     }
     await this.router.navigate(['/board']);
@@ -1588,6 +1593,7 @@ export class HomePage implements OnInit {
           this.signedInName() ? undefined : this.toolDefaults.forNewGuestCampaign(),
         ),
       (info) => info.joinCode,
+      'make a campaign',
     );
   }
 
@@ -1598,12 +1604,14 @@ export class HomePage implements OnInit {
       () =>
         this.authApi.joinSession(code, this.signedInName() ? null : this.playerName().trim(), key),
       () => code,
+      'join',
     );
   }
 
   private async enter(
     request: () => ReturnType<AuthApiService['me']>,
     joinCodeOf: (info: SessionInfo) => string | null,
+    what: string,
   ): Promise<void> {
     this.busy.set(true);
     this.error.set(null);
@@ -1624,19 +1632,23 @@ export class HomePage implements OnInit {
       this.store.enter(info);
       await this.router.navigate(['/board']);
     } catch (e) {
-      this.error.set(this.describe(e));
+      this.error.set(this.describe(e, what));
     } finally {
       this.busy.set(false);
     }
   }
 
-  private describe(e: unknown): string {
+  /** Why {@code what} ("join") did not work. */
+  private describe(e: unknown, what: string): string {
     const failed = apiError(e);
     if (failed?.status === 404) {
       return 'No game found with that invitation code.';
     }
     if (failed?.status === 429) {
       return 'Too many wrong invitation codes. Wait a few minutes, then try again.';
+    }
+    if (failed?.status === 503) {
+      return `You can't ${what} right now: the server has a problem. Try again in a few minutes.`;
     }
     if (failed?.unreachable) {
       return 'Cannot reach the server.';

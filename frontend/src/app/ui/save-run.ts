@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { errorText } from '../core/api-error';
+import { apiError, errorText } from '../core/api-error';
 
 /**
  * The saving of a draft that is saved as a whole (the campaign's stats, skills, name, ...): whether a save is under
@@ -16,7 +16,8 @@ export class SaveRun {
 
   /**
    * Saves with {@code save}. When that fails, the error is the server's reason for refusing it or else
-   * {@code failed}, e.g. "Could not save the stats.". Resolves to whether it saved.
+   * {@code failed}, e.g. "Could not save the stats.". When the server cannot save now but may in a while, it also says
+   * that the draft is kept. Resolves to whether it saved.
    */
   async run(save: () => Promise<unknown>, failed: string): Promise<boolean> {
     this.saving.set(true);
@@ -26,7 +27,8 @@ export class SaveRun {
       this.saved.set(true);
       return true;
     } catch (e) {
-      this.error.set(errorText(e, failed));
+      const later = apiError(e)?.status === 503 ? ' What you typed is kept on this page.' : '';
+      this.error.set(errorText(e, failed) + later);
       return false;
     } finally {
       this.saving.set(false);
