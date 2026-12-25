@@ -3,7 +3,6 @@ package se.eris.rrpg.remoterpg.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -11,12 +10,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import javax.net.ssl.SSLHandshakeException;
+import java.io.IOException;
+import java.net.ConnectException;
 import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
-import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
@@ -33,7 +35,13 @@ import java.util.function.BooleanSupplier;
 @Component
 public class TelegramMessages {
 
-    /** How long connecting to Telegram, and its answer, may take. */
+    /**
+     * The answers in the 400s that are no refusal: Telegram's that it is asked too often, and those of a proxy between
+     * here and Telegram.
+     */
+    private static final Set<Integer> NO_REFUSALS = Set.of(407, 408, 429, 451);
+
+    /** How long a message and Telegram's answer may take in all; connecting to it, half of that. */
     static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     /** What became of a message sent once. */
@@ -43,7 +51,7 @@ public class TelegramMessages {
         REFUSED,
         /** Telegram could not be reached, or cannot take it now: it may later. */
         NOT_NOW,
-        /** Telegram was reached but did not answer in time: the message may have arrived. */
+        /** Telegram was reached, but its answer did not come: the message may have arrived. */
         NO_ANSWER,
         /** There is no bot to send it. */
         NO_BOT
@@ -70,7 +78,7 @@ public class TelegramMessages {
         this.soon = soon;
         this.botToken = botToken == null ? "" : botToken.trim();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(timeout).build());
+                HttpClient.newBuilder().connectTimeout(timeout.dividedBy(2)).build());
         requests.setReadTimeout(timeout);
         this.client = RestClient.builder().baseUrl(apiUrl).requestFactory(requests).build();
     }
@@ -136,12 +144,17 @@ public class TelegramMessages {
         } catch (RestClientResponseException e) {
             log.warn("Telegram did not take the message to chat {}: {}", chatId, e.getStatusCode());
             return e.getStatusCode().is4xxClientError()
-                    && e.getStatusCode().value() != HttpStatus.TOO_MANY_REQUESTS.value() ? Sent.REFUSED : Sent.NOT_NOW;
+                    && !NO_REFUSALS.contains(e.getStatusCode().value()) ? Sent.REFUSED : Sent.NOT_NOW;
         } catch (RuntimeException e) {
             // Not the exception itself: its message may hold the address, with the bot's token in it.
             log.warn("Could not send a Telegram message to chat {}: {}", chatId, e.getClass().getSimpleName());
-            return e.getCause() instanceof HttpTimeoutException
-                    && !(e.getCause() instanceof HttpConnectTimeoutException) ? Sent.NO_ANSWER : Sent.NOT_NOW;
+            return e.getCause() instanceof IOException broken && !neverConnected(broken)
+                    ? Sent.NO_ANSWER : Sent.NOT_NOW;
         }
+    }
+
+    private static boolean neverConnected(IOException failure) {
+        return failure instanceof ConnectException || failure instanceof HttpConnectTimeoutException
+                || failure instanceof SSLHandshakeException;
     }
 }

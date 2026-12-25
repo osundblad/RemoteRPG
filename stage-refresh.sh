@@ -25,8 +25,10 @@ if [ "$(setting RRPG_DISCORD_ENABLED)" != false ]; then
   exit 1
 fi
 # And a copy of its users, admins among them, whom a bot or a mail server would write to.
+# In any of the ways Compose reads a line, for the commands typed by hand too.
 for NAME in TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST; do
-  if [ -n "$(setting "$NAME")" ]; then
+  if grep -Eq "^[[:space:]]*(export[[:space:]]+)?${NAME}[[:space:]]*[=:][[:space:]]*[\"']?[^[:space:]\"']" \
+      "$ENV_FILE"; then
     echo "$ENV_FILE must not set $NAME, or stage writes to production's users" >&2; exit 1
   fi
 done

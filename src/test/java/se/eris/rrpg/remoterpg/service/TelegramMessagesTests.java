@@ -11,9 +11,11 @@ import se.eris.rrpg.remoterpg.service.TelegramMessages.Sent;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -143,9 +145,34 @@ class TelegramMessagesTests {
         }
     }
 
+    @Test
+    void oneWhoseConnectionBreaksBeforeTheAnswerMayHaveArrived() throws Exception {
+        try (ServerSocket breaking = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            Thread.ofVirtual().start(() -> {
+                try (Socket connection = breaking.accept()) {
+                    connection.getInputStream().read(new byte[4096]);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+
+            assertThat(new TelegramMessages("123:secret", "http://localhost:" + breaking.getLocalPort())
+                    .sendOnce("4711", "Hello").get(20, TimeUnit.SECONDS)).isEqualTo(Sent.NO_ANSWER);
+        }
+    }
+
+    /** Somebody between here and Telegram who does not have its certificate gets no message. */
+    @Test
+    void oneWithoutASecureConnectionWasNotSent() throws Exception {
+        assertThat(new TelegramMessages("123:secret", apiUrl().replace("http:", "https:"))
+                .sendOnce("4711", "Hello").get(20, TimeUnit.SECONDS)).isEqualTo(Sent.NOT_NOW);
+        assertThat(requests).isEmpty();
+    }
+
     /** For what would be wrong later: that the database is away, once it is back. */
     @ParameterizedTest
-    @CsvSource({"200, TAKEN", "302, NOT_NOW", "400, REFUSED", "403, REFUSED", "429, NOT_NOW", "500, NOT_NOW"})
+    @CsvSource({"200, TAKEN", "302, NOT_NOW", "400, REFUSED", "403, REFUSED",
+            "407, NOT_NOW", "408, NOT_NOW", "451, NOT_NOW", "429, NOT_NOW", "500, NOT_NOW"})
     void oneSentOnceIsNotSentAgain_andWhatCameOfItIsTold(int answer, Sent expected) throws Exception {
         status = answer;
         TelegramMessages messages = new TelegramMessages("123:secret", apiUrl(), List.of(Duration.ofMillis(1)),

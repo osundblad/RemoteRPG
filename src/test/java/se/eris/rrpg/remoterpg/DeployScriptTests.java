@@ -710,7 +710,9 @@ class DeployScriptTests {
 
     /** Stage has production's users too: a bot or a mail server would write to them. */
     @ParameterizedTest
-    @ValueSource(strings = {"TELEGRAM_BOT_TOKEN=1:a", "RRPG_MAIL_HOST='smtp.example.com'"})
+    @ValueSource(strings = {"TELEGRAM_BOT_TOKEN=1:a", "RRPG_MAIL_HOST='smtp.example.com'",
+            "export TELEGRAM_BOT_TOKEN=1:a", " RRPG_MAIL_HOST = smtp.example.com",
+            "\tRRPG_MAIL_HOST: \"smtp.example.com\""})
     void stageIsNeitherDeployedNorFilledWhileItWouldWriteToUsers(String setting) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
@@ -720,7 +722,8 @@ class DeployScriptTests {
             Run run = run(script);
 
             assertThat(run.exit()).as(script).isEqualTo(1);
-            assertThat(run.err()).as(script).contains("must not set " + setting.split("=")[0])
+            assertThat(run.err()).as(script).contains(setting.contains("MAIL") ? "must not set RRPG_MAIL_HOST"
+                            : "must not set TELEGRAM_BOT_TOKEN")
                     .doesNotContain("1:a", "smtp");
         }
         assertThat(docker()).isEmpty();
@@ -732,7 +735,8 @@ class DeployScriptTests {
     void stageRunsWithWhatWasChecked(String script) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
-                + "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n");
+                + "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n"
+                + "TELEGRAM_BOT_TOKEN=\nRRPG_MAIL_HOST=\"\"\n#RRPG_MAIL_HOST=smtp.example.com\n");
         run("git", "init", "-q", "-b", "main");
         git("add", ".");
         git("commit", "-q", "-m", "What runs");
