@@ -174,10 +174,12 @@ class QueryCountTests {
 
         transaction.executeWithoutResult(_ -> tokens.save(token));
 
-        // How long it waits for a lock, and just the insert: nothing read first, and no states, wounds or weapons.
+        // How long it waits for a lock, just the insert, and the id of the save: nothing read first, and no states, wounds or
+        // weapons.
         assertThat(sql.statements()).satisfiesExactly(
                 wait -> assertThat(wait).startsWith("set local lock_timeout"),
-                insert -> assertThat(insert).startsWith("insert into token "));
+                insert -> assertThat(insert).startsWith("insert into token "),
+                save -> assertThat(save).startsWith("insert into campaign_save "));
     }
 
     /** A signed-in user, an admin or not, joins the campaign. */
