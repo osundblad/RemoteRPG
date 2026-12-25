@@ -415,8 +415,10 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   ground.
 - **Descriptions** are written in Markdown (`**bold**`, `*italic*`, `- lists`, `[links](https://...)`) and are
   shown to everybody who can see the token. Pictures from other websites are not shown (they would tell that site
-  who is looking), and neither are inline styles or forms. Descriptions written before they became public (when they
-  were the GM's private notes) are now visible to the players too, so check them.
+  who is looking), nor SVG pictures written into the text. An address needs its `https://` to become a link, and
+  HTML is shown as the text it is. A very long or deeply nested text is shown as it is written. Descriptions written
+  before they became public (when they were the GM's private notes) are now visible to the players too, so check
+  them.
 
 ### Sheet layout (GM)
 
