@@ -101,10 +101,39 @@ describe('FeedbackPage', () => {
     expect(feedbackLinks(null).issue).not.toContain('?');
   });
 
+  it('says beside the way to write in public that a security hole is reported in private', () => {
+    const { el } = render();
+    const heading = [...el.querySelectorAll('h2')].find(
+      (h) => h.textContent === 'Write on GitHub',
+    )!;
+    const first = heading.nextElementSibling!;
+    expect(first.textContent).toContain('not for a security hole');
+    expect(first.querySelector('a')?.getAttribute('href')).toBe(
+      'https://github.com/osundblad/RemoteRPG/security/advisories/new',
+    );
+  });
+
+  it('names what must not be seen in a screenshot', () => {
+    const text = render().el.textContent!.replace(/\s+/g, ' ');
+    for (const secret of [
+      'invitation codes',
+      'rejoin links',
+      'calendar addresses',
+      'Discord webhook links',
+      'email addresses',
+    ]) {
+      expect(text).toContain(secret);
+    }
+  });
+
+  it('tells a mail site nothing of where the mail was started', () => {
+    expect(link(render().el, 'Write an email').rel).toBe('noreferrer');
+  });
+
   it('opens other sites in new tabs, as the page may be in the help tab the board uses', () => {
     const { el } = render();
     const outside = [...el.querySelectorAll<HTMLAnchorElement>('a[href^="https:"]')];
-    expect(outside).toHaveLength(3);
+    expect(outside).toHaveLength(4);
     for (const a of outside) {
       expect([a.target, a.rel]).toEqual(['_blank', 'noopener noreferrer']);
       expect(a.querySelector('.sr-only')?.textContent).toContain('opens in a new tab');
@@ -116,7 +145,7 @@ describe('FeedbackPage', () => {
     const elsewhere = el.querySelector<HTMLElement>('.elsewhere')!;
     expect(elsewhere.textContent).toContain('ask your Game Master');
     expect(elsewhere.querySelector('a[href="#/terms"]')).not.toBeNull();
-    expect(link(elsewhere, 'Report it privately').getAttribute('href')).toBe(
+    expect(link(elsewhere, 'report it privately').getAttribute('href')).toBe(
       'https://github.com/osundblad/RemoteRPG/security/advisories/new',
     );
   });

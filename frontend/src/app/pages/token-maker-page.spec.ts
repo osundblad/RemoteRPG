@@ -472,8 +472,12 @@ describe('TokenMakerPage', () => {
     };
     const status = (page: Awaited<ReturnType<typeof render>>) =>
       page.el.querySelector('.placing [role=status]')!.textContent!.trim();
+    /** The colors of the two tokens drawn last for the zip; the preview's drawings, of no kept token, are left out. */
     const colors = (page: Awaited<ReturnType<typeof render>>) =>
-      page.pictures.token.mock.calls.slice(-2).map(([, cut]) => cut.behind);
+      page.pictures.token.mock.calls
+        .filter(([, cut]) => 'id' in cut)
+        .slice(-2)
+        .map(([, cut]) => cut.behind);
     const box = (page: Awaited<ReturnType<typeof render>>) =>
       page.el.querySelector<HTMLInputElement>('[name=behind]')!;
     const forAll = (page: Awaited<ReturnType<typeof render>>) => page.button('Use for all')!;

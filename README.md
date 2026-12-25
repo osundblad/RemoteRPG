@@ -10,7 +10,7 @@ RemoteRPG is an ongoing project, and it's still under development. Things may ch
 
 ### 💬 Feedback is very welcome!
 
-I'd love to hear what you think! Please share feedback about anything, by [email](mailto:remoterpg@eris.se) or as an [issue](https://github.com/osundblad/RemoteRPG/issues) (public). The app's **Feedback** page has both:
+I'd love to hear what you think! Please share feedback about anything, by [email](mailto:remoterpg@eris.se) or as an [issue](https://github.com/osundblad/RemoteRPG/issues) (public). The app's **Feedback** page has both. Found a security hole? Please [report it privately](SECURITY.md) instead. Tell me:
 
 - What works well?
 - What is confusing or difficult to understand?

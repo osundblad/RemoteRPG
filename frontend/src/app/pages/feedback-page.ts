@@ -28,7 +28,8 @@ export function feedbackLinks(version: string | null): { mail: string; issue: st
  * How to tell the maker of RemoteRPG what works, what does not and what is missing: by email, which needs no account
  * and is read by nobody else, or as an issue on GitHub, which everybody sees. Open to everybody, linked from the home
  * page, the support pages, the tools and the board's menu. What the page is not for (one's game, one's account, a
- * security hole) says where to turn instead. Links elsewhere open new tabs, as the page may be in the board's help tab.
+ * security hole) says where to turn instead. Links to other sites open new tabs, as the page may be in the board's help tab; the mail's does not, as it
+ * would leave an empty one behind with a mail program.
  */
 @Component({
   selector: 'app-feedback-page',
@@ -49,15 +50,15 @@ export function feedbackLinks(version: string | null): { mail: string; issue: st
       </ul>
       <p>
         If something went wrong, tell me what you were doing and what happened. A screenshot helps,
-        but check it first: no invitation codes, no rejoin links, and no names of people who have
-        not said yes.
+        but check it first: no invitation codes, no rejoin links, calendar addresses or Discord
+        webhook links, and no names or email addresses of people who have not said yes.
       </p>
       <p>English or Swedish are both fine. I read everything, but may be slow to answer.</p>
 
       <h2>Send an email</h2>
       <p>Only I read it.</p>
       <p class="way">
-        <a class="button primary" [href]="links().mail">Write an email</a>
+        <a class="button primary" [href]="links().mail" rel="noreferrer">Write an email</a>
         <span class="address">{{ address }}</span>
         <app-copy-button
           [text]="address"
@@ -69,7 +70,12 @@ export function feedbackLinks(version: string | null): { mail: string; issue: st
       </p>
 
       <h2>Write on GitHub</h2>
-      <p>Everybody can read it and join in. You need a GitHub account.</p>
+      <p>
+        Everybody can read it and join in, so not for a security hole:
+        <a [href]="securityUrl" target="_blank" rel="noopener noreferrer"
+          >report that privately<span class="sr-only"> (opens in a new tab)</span></a
+        >. You need a GitHub account.
+      </p>
       <p class="way">
         <a class="button" [href]="links().issue" target="_blank" rel="noopener noreferrer"
           >Write on GitHub (public)<span class="sr-only"> (opens in a new tab)</span></a
@@ -96,9 +102,10 @@ export function feedbackLinks(version: string | null): { mail: string; issue: st
           this server. <a href="#/terms">Terms &amp; privacy</a> says who.
         </li>
         <li>
-          <strong>A security hole:</strong> please don't write about it in public.
+          <strong>A security hole:</strong> please don't write about it in public. With a GitHub
+          account,
           <a [href]="securityUrl" target="_blank" rel="noopener noreferrer"
-            >Report it privately on GitHub<span class="sr-only"> (opens in a new tab)</span></a
+            >report it privately on GitHub<span class="sr-only"> (opens in a new tab)</span></a
           >.
         </li>
       </ul>
