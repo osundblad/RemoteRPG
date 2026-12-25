@@ -44,6 +44,7 @@ import { fileSize } from '../ui/file-size';
 import { Icon } from '../ui/icon';
 import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
+import { TeaLink } from '../ui/tea-link';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
@@ -96,6 +97,7 @@ interface Drawn {
     Icon,
     PageHeader,
     RouterLink,
+    TeaLink,
     TokenEditor,
     TokenPreview,
   ],
@@ -110,7 +112,9 @@ interface Drawn {
       <app-page-header
         heading="Token maker"
         subtitle="Round tokens with a border, cut out of your own pictures. All is done locally in your browser."
-      />
+      >
+        <app-tea-link />
+      </app-page-header>
       <div class="adding" [class.dropping]="dropping()">
         <button
           type="button"
@@ -709,6 +713,8 @@ export class TokenMakerPage implements HasUnsavedChanges {
 
   /** Whether the example is still on its way; the page is not said to be empty until then. */
   protected readonly starting = signal(true);
+  /** Whether the page was left: what is under way stops, and nothing of it is saved or sent. */
+  private left = false;
   /** What is under way, one thing at a time. */
   protected readonly busy = signal<'reading' | 'token' | 'zip' | 'campaign' | null>(null);
   /** What was left out of the files added last; stays until it is closed or more are added. */
@@ -741,7 +747,10 @@ export class TokenMakerPage implements HasUnsavedChanges {
       untracked(() => void this.show(picture));
     });
     this.keepDrawn();
-    inject(DestroyRef).onDestroy(() => this.pictures.forget());
+    inject(DestroyRef).onDestroy(() => {
+      this.left = true;
+      this.pictures.forget();
+    });
   }
 
   hasUnsavedChanges(): boolean {
@@ -799,7 +808,12 @@ export class TokenMakerPage implements HasUnsavedChanges {
     await this.working('reading', 'read the pictures', async () => {
       this.message.set(null);
       const room = MAX_PICTURES - (this.batch.onlyExample() ? 0 : this.batch.pictures().length);
-      const read = await readPictures(files, room, (blob) => this.pictures.open(blob));
+      const read = await readPictures(files, room, (blob) => this.pictures.open(blob), {
+        stopped: () => this.left,
+      });
+      if (this.left) {
+        return;
+      }
       this.batch.add(read.pictures);
       this.message.set(readMessage(read));
       if (read.pictures.length) {
@@ -1017,17 +1031,21 @@ export class TokenMakerPage implements HasUnsavedChanges {
     if (token) {
       await this.working('token', 'make the token', async () => {
         const file = await this.makeFile(token.id);
-        downloadBlob(file.name, file);
-        this.batch.markSaved([token.id]);
+        if (!this.left) {
+          downloadBlob(file.name, file);
+          this.batch.markSavedAs([token]);
+        }
       });
     }
   }
 
   protected async downloadAll(): Promise<void> {
     await this.working('zip', 'make the zip file', async () => {
-      const { file, ids } = await this.archive();
-      downloadBlob(file.name, file);
-      this.batch.markSaved(ids);
+      const made = await this.archive();
+      if (made) {
+        downloadBlob(made.file.name, made.file);
+        this.batch.markSavedAs(made.tokens);
+      }
     });
   }
 
@@ -1038,9 +1056,12 @@ export class TokenMakerPage implements HasUnsavedChanges {
       return;
     }
     await this.working('campaign', `add the tokens to ${me.sessionName}`, async () => {
-      const { file, ids } = await this.archive();
-      const result = await firstValueFrom(this.adminApi.importImages(me.sessionId, file));
-      this.batch.markSaved(ids);
+      const made = await this.archive();
+      if (!made) {
+        return;
+      }
+      const result = await firstValueFrom(this.adminApi.importImages(me.sessionId, made.file));
+      this.batch.markSavedAs(made.tokens);
       const added = result.images.length;
       const existing = result.existing
         ? `; ${result.existing} ${result.existing === 1 ? 'was' : 'were'} already there`
@@ -1087,8 +1108,11 @@ export class TokenMakerPage implements HasUnsavedChanges {
     return new File([blob], `${name}.${extensionOf(blob)}`, { type: blob.type });
   }
 
-  /** The kept tokens in a zip without folders, which a campaign would take for folders of its pictures. */
-  private async archive(): Promise<{ file: File; ids: number[] }> {
+  /**
+   * The kept tokens in a zip without folders, which a campaign would take for folders of its pictures, and what they
+   * were drawn from; null when the page was left meanwhile.
+   */
+  private async archive(): Promise<{ file: File; tokens: KeptToken[] } | null> {
     const look = this.look();
     const tokens = this.toDraw();
     const files: ZipFile[] = [];
@@ -1097,12 +1121,15 @@ export class TokenMakerPage implements HasUnsavedChanges {
       const name = uniqueName(each.name, names);
       names.push(name);
       const file = await this.fileOf({ ...each, name }, look);
+      if (this.left) {
+        return null;
+      }
       files.push({ path: file.name, data: new Uint8Array(await file.arrayBuffer()) });
     }
     const bytes = zip(files);
     return {
       file: new File([bytes.buffer as ArrayBuffer], 'tokens.zip', { type: 'application/zip' }),
-      ids: tokens.map((t) => t.token.id),
+      tokens: tokens.map((t) => t.token),
     };
   }
 
@@ -1119,7 +1146,9 @@ export class TokenMakerPage implements HasUnsavedChanges {
     try {
       await work();
     } catch (e) {
-      this.notices.error(failure(doing, e));
+      if (!this.left) {
+        this.notices.error(failure(doing, e));
+      }
     } finally {
       this.busy.set(null);
     }

@@ -334,6 +334,83 @@ describe('TokenMakerPage', () => {
     expect(page.el.textContent).not.toContain('may look blurry');
   });
 
+  it('has the link for buying the developer a tea before the way back', async () => {
+    const { el } = await render();
+    const tea = el.querySelector<HTMLAnchorElement>('app-page-header app-tea-link a')!;
+    expect(tea.textContent).toContain('Buy me a tea');
+    expect(tea.target).toBe('_blank'); // the pictures stay
+    expect(tea.closest('app-tea-link')!.nextElementSibling!.classList).toContain('back');
+  });
+
+  describe('when something is under way', () => {
+    /** Holds back every token drawn from now on; what it gives draws the one asked for last. */
+    const holdBack = (page: Awaited<ReturnType<typeof render>>) => {
+      let finish!: (blob: Blob) => void;
+      page.pictures.token.mockImplementation(() => new Promise<Blob>((r) => (finish = r)));
+      return () => finish;
+    };
+    const drawn = new Blob(['x'], { type: 'image/webp' });
+    const passing = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    it('sends nothing to the campaign once it is left', async () => {
+      const page = await render({ role: 'GM' });
+      await page.add(file('orc.png'));
+      await page.click('Done');
+      const finish = holdBack(page);
+      await page.click('Add to campaign');
+      page.fixture.destroy();
+      finish()(drawn);
+      await passing();
+      expect(page.adminApi.importImages).not.toHaveBeenCalled();
+    });
+
+    it.each(['Download', 'Download all (1)'])(
+      '%s saves nothing once it is left',
+      async (button) => {
+        const page = await render();
+        await page.add(file('orc.png'), file('elf.png'));
+        await page.click('Done');
+        const finish = holdBack(page);
+        await page.click(button);
+        page.fixture.destroy();
+        finish()(drawn);
+        await passing();
+        expect(saved).toEqual([]);
+      },
+    );
+
+    it('reads no more pictures once it is left', async () => {
+      const page = await render();
+      let finish!: () => void;
+      page.pictures.open.mockImplementation(
+        () => new Promise((r) => (finish = () => r({ width: 1, height: 1, thumbnail: '' }))),
+      );
+      await page.add(file('a.png'), file('b.png'), file('c.png'));
+      page.fixture.destroy();
+      finish();
+      await passing();
+      expect(page.pictures.open).toHaveBeenCalledOnce();
+    });
+
+    it('still counts a token changed meanwhile as not saved', async () => {
+      const page = await render();
+      await page.add(file('orc.png'), file('elf.png'));
+      await page.click('Done, next image');
+      const finish = holdBack(page);
+      await page.click('Download all (1)');
+      const release = finish();
+      await page.press('Change orc');
+      const behind = page.el.querySelector<HTMLInputElement>('input[name=behind]')!;
+      behind.checked = true;
+      behind.dispatchEvent(new Event('change'));
+      await page.settle();
+      release(drawn);
+      await page.settle();
+      expect(saved).toHaveLength(1);
+      expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    });
+  });
+
   it('lets go of the pictures when it is left', async () => {
     const page = await render();
     expect(page.pictures.forget).not.toHaveBeenCalled();

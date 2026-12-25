@@ -45,7 +45,9 @@ function isHidden(path: string): boolean {
  */
 function baseName(path: string): string {
   const name = [
-    ...path.slice(path.lastIndexOf('/') + 1).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ''),
+    ...path
+      .slice(path.lastIndexOf('/') + 1)
+      .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, ''),
   ];
   return name.length > SHOWN_NAME ? `${name.slice(0, SHOWN_NAME - 3).join('')}...` : name.join('');
 }
@@ -58,6 +60,13 @@ function pictureName(path: string): string {
 /** An SVG picture is known only by its type; every other kind the browser knows by its bytes. */
 const typeOf = (name: string) => (/\.svg$/i.test(name) ? 'image/svg+xml' : '');
 
+interface ReadOptions {
+  /** The most bytes the files of one ZIP file may unpack to. */
+  readonly maxUnpacked?: number;
+  /** Asked before each file: whether nobody waits for the pictures any more. */
+  readonly stopped?: () => boolean;
+}
+
 /**
  * Reads the pictures in files and ZIP files, at most {@code room} of them, one after the other. Whether a file is a
  * picture is decided by {@code open}, whatever it is called.
@@ -66,7 +75,7 @@ export async function readPictures(
   files: readonly File[],
   room: number,
   open: OpenPicture,
-  maxUnpacked = MAX_UNPACKED_BYTES,
+  { maxUnpacked = MAX_UNPACKED_BYTES, stopped = () => false }: ReadOptions = {},
 ): Promise<FilesRead> {
   const read: FilesRead = {
     pictures: [],
@@ -76,6 +85,9 @@ export async function readPictures(
   };
   let leftOut = 0;
   const take = async (path: string, blob: () => Promise<Blob>) => {
+    if (stopped()) {
+      return;
+    }
     if (read.pictures.length >= room) {
       leftOut++;
       return;

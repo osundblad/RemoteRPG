@@ -455,7 +455,7 @@ export const ICONS = {
     paths: ['M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
     circles: [{ cx: 12, cy: 12, r: 10 }],
   },
-  /** A steaming cup: the home page's link for buying the developer a tea. */
+  /** A steaming cup: the link for buying the developer a tea. */
   cup: {
     paths: [
       'M6 2v2',

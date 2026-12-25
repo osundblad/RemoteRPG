@@ -3089,7 +3089,8 @@ campaign or not; it draws in the browser, and nothing reaches the server until y
   any tokens you made of it.
 - **Add pictures**, or drop them anywhere on the page: any kind of picture your browser can show (PNG, JPEG, GIF and
   WebP always), several at once, or a ZIP file of them (up to 500 MB unpacked); at most 200 at a time, each at most
-  16,384 pixels wide and high. Files that are no such pictures are left out, and a line says which (the first ten).
+  16,384 pixels wide and high, and 100 million in all. Files that are no such pictures are left out, and a line says
+  which (the first ten).
 - **Placing a token:** the circle stays where it is, and you move the picture behind it. Drag moves it; the mouse wheel
   or a pinch zooms it round the pointer, out until the whole picture is in the circle; a double-click brings that spot
   to the middle. The arrow keys move it a pixel (ten with Shift) and **+** and **−** zoom. The arrow button puts it back

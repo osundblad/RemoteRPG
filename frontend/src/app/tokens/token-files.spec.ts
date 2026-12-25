@@ -73,7 +73,7 @@ describe('readPictures', () => {
       entry += 47;
     }
     const broken = new File([bytes as Uint8Array<ArrayBuffer>], 'broken.zip');
-    const found = await readPictures([broken], MAX_PICTURES, open, 1_500_000);
+    const found = await readPictures([broken], MAX_PICTURES, open, { maxUnpacked: 1_500_000 });
 
     expect(found.unread).toEqual(['a']);
     expect(found.problems).toEqual([
@@ -93,7 +93,7 @@ describe('readPictures', () => {
   it('shows names short, without what cannot be seen or turns them round', async () => {
     const found = await read([
       zipFile('z\u202ex.zip', {
-        [`a\u202e\n\u200b${'b'.repeat(10_000)}.txt`]: 'x',
+        [`a\u202e\n\u200b\u3164${'b'.repeat(10_000)}.txt`]: 'x',
         'or\u202ec.png': 'pic',
       }),
     ]);
@@ -111,7 +111,7 @@ describe('readPictures', () => {
 
   it('leaves out the rest of a zip that unpacks to more than 500 MB, keeping what came before', async () => {
     const big = zipFile('big.zip', { 'a.png': 'pic', 'b.png': 'pic' });
-    const found = await readPictures([big], MAX_PICTURES, open, 5); // of the 6 bytes in it
+    const found = await readPictures([big], MAX_PICTURES, open, { maxUnpacked: 5 }); // of the 6 bytes in it
 
     expect(found.pictures.map((p) => p.name)).toEqual(['a']);
     expect(readMessage(found)).toBe('big.zip holds more than 500 MB: the rest of it was left out.');

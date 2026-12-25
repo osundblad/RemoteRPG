@@ -200,6 +200,7 @@ describe('TokenPictures', () => {
       [0, 0],
       [16_385, 1],
       [1, 40_000],
+      [10_001, 10_000],
     ]) {
       sides = { naturalWidth, naturalHeight };
       await expect(new TokenPictures().open(new Blob(['x']))).rejects.toThrow('without a size');

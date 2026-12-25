@@ -369,6 +369,12 @@ export class TokenBatch {
     this.unsaved.update((all) => new Set([...all].filter((id) => !saved.has(id))));
   }
 
+  /** As {@link markSaved}, for tokens drawn from these: one changed since is not saved as it is now. */
+  markSavedAs(tokens: readonly KeptToken[]): void {
+    const now = new Set(this.allTokens());
+    this.markSaved(tokens.filter((t) => now.has(t)).map((t) => t.id));
+  }
+
   /** The highest number its picture has given; two or more and its tokens carry them. */
   private setNumbers(pictureId: number, numbered: number): void {
     this.allPictures.update((all) =>

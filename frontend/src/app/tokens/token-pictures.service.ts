@@ -5,6 +5,8 @@ import { Cut, drawToken, encoded, makeCanvas, Source, TokenLook } from './token-
 
 /** The most pixels a picture may be wide or high, as on the server: a small file can hold a picture of any size. */
 const MAX_SIDE = 16_384;
+/** The most pixels a picture may have in all: decoded, each takes four bytes. */
+const MAX_PIXELS = 100_000_000;
 /** How many pixels across the small pictures of the list are: sharp on a screen with two pixels to the point. */
 const THUMBNAIL_PX = 96;
 /** The picture the page starts with, and the circle on the face in it. */
@@ -88,7 +90,7 @@ async function decode(blob: Blob): Promise<Source> {
     });
     // Known once it is loaded, before its pixels are made.
     const { naturalWidth: width, naturalHeight: height } = image;
-    if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) {
+    if (!width || !height || Math.max(width, height) > MAX_SIDE || width * height > MAX_PIXELS) {
       throw new Error('A picture without a size, or too large');
     }
     await image.decode();
