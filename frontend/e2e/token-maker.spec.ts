@@ -1,0 +1,96 @@
+import { readFileSync } from 'node:fs';
+import { expect, Page, test } from '@playwright/test';
+import { zip } from '../src/app/objects/zip-writer';
+
+/** A green PNG, drawn by the browser. */
+async function png(page: Page, width: number, height: number): Promise<Uint8Array> {
+  const base64 = await page.evaluate(
+    ([w, h]) => {
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [w, h];
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#00ff00';
+      ctx.fillRect(0, 0, w, h);
+      return canvas.toDataURL('image/png').split(',')[1];
+    },
+    [width, height],
+  );
+  return new Uint8Array(Buffer.from(base64, 'base64'));
+}
+
+/** The files of a ZIP archive as the token maker writes it: stored, one after the other. */
+function stored(bytes: Buffer): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  for (let at = 0; bytes.readUInt32LE(at) === 0x04034b50;) {
+    const size = bytes.readUInt32LE(at + 18);
+    const start = at + 30 + bytes.readUInt16LE(at + 26);
+    files.set(bytes.toString('utf8', at + 30, start), bytes.subarray(start, start + size));
+    at = start + size;
+  }
+  return files;
+}
+
+test('tokens are cut out of the pictures of a zip, two of one of them, and downloaded', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Token maker' }).click();
+  const archive = zip([
+    { path: 'monsters/goblins.png', data: await png(page, 900, 600) },
+    { path: 'monsters/readme.txt', data: new TextEncoder().encode('no picture') },
+    { path: 'monsters/orc.png', data: await png(page, 300, 500) },
+  ]);
+  await page.locator('input[name=tokenPictures]').setInputFiles({
+    name: 'monsters.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(archive),
+  });
+  await expect(page.getByText('1 file could not be read as a picture: readme.txt')).toBeVisible();
+
+  // One token, then another beside it, both of the first picture; then one of the second.
+  const canvas = page.locator('app-token-editor canvas');
+  const box = (await canvas.boundingBox())!;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.wheel(0, -400);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByText('Kept. Move the picture')).toBeVisible();
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x - 60, middle.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByLabel('Name of the token')).toHaveValue('goblins 2');
+  await page.getByRole('button', { name: 'Done, next image' }).click();
+  await expect(page.getByLabel('Name of the token')).toHaveValue('orc');
+  await canvas.press('Enter');
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download all (3)' }).click();
+  const files = stored(readFileSync((await (await download).path())!));
+  expect([...files.keys()]).toEqual(['goblins 1.webp', 'goblins 2.webp', 'orc.webp']);
+
+  // The browser reads each back: 256 pixels across, round, with the gray border over the green picture.
+  for (const file of files.values()) {
+    const seen = await page.evaluate(async (base64) => {
+      const image = new Image();
+      image.src = `data:image/webp;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [image.naturalWidth, image.naturalHeight];
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
+      return { width: canvas.width, corner: at(2, 2), border: at(128, 3), middle: at(128, 128) };
+    }, file.toString('base64'));
+    expect(seen.width).toBe(256);
+    expect(seen.corner[3]).toBe(0);
+    [0x81, 0x83, 0x8a].forEach((part, i) =>
+      expect(Math.abs(seen.border[i] - part)).toBeLessThan(25),
+    );
+    expect(seen.middle[1]).toBeGreaterThan(230);
+    expect(seen.middle[0]).toBeLessThan(40);
+  }
+  expect(errors).toEqual([]);
+});

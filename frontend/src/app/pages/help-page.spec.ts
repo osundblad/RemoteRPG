@@ -213,6 +213,10 @@ describe('the user guide', () => {
     }
   });
 
+  it('describes the token maker', () => {
+    expect(ids).toContain('token-maker');
+  });
+
   it('links only to sections it has, and to the step-by-step guides', () => {
     const all = [...doc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')];
     const guides = all.filter((link) => link.getAttribute('href')!.startsWith('#/guide'));

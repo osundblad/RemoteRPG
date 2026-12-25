@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { zip } from '../objects/zip-writer';
+import {
+  FilesRead,
+  MAX_PICTURES,
+  namesOf,
+  OpenPicture,
+  readMessage,
+  readPictures,
+} from './token-files';
+
+/** Takes every file whose content starts with "pic" for a picture. */
+const open: OpenPicture = async (blob) => {
+  if (!(await blob.text()).startsWith('pic')) {
+    throw new Error('no picture');
+  }
+  return { width: 10, height: 20, thumbnail: blob.type };
+};
+const file = (name: string, content = 'pic') => new File([content], name);
+const zipFile = (name: string, files: Record<string, string>) => {
+  const bytes = zip(
+    Object.entries(files).map(([path, text]) => ({ path, data: new TextEncoder().encode(text) })),
+  );
+  return new File([bytes.buffer as ArrayBuffer], name);
+};
+const read = (files: File[], room = MAX_PICTURES) => readPictures(files, room, open);
+
+describe('readPictures', () => {
+  it('takes files for pictures by what is in them, named without extension', async () => {
+    const found = await read([file('Big.Orc.jpeg'), file('elf'), file('.png'), file('b.png', 'x')]);
+
+    expect(found.pictures.map((p) => p.name)).toEqual(['Big.Orc', 'elf', 'token']);
+    expect(found.pictures[0]).toMatchObject({ width: 10, height: 20 });
+    expect(found.unread).toEqual(['b.png']);
+  });
+
+  it('reads the pictures of a zip without their folders, passing over what systems put there', async () => {
+    const found = await read([
+      zipFile('monsters.zip', {
+        'caves/': '',
+        'caves/orc.png': 'pic',
+        'caves/readme.txt': 'text',
+        '__MACOSX/caves/._orc.png': 'x',
+        '.DS_Store': 'x',
+        'caves/Thumbs.db': 'x',
+        'drawn.svg': 'pic',
+      }),
+      file('elf.png'),
+    ]);
+
+    expect(found.pictures.map((p) => p.name)).toEqual(['orc', 'drawn', 'elf']);
+    expect(found.pictures[1].thumbnail).toBe('image/svg+xml'); // known only by its type
+    expect(found.unread).toEqual(['readme.txt']);
+    expect(found.problems).toEqual([]);
+  });
+
+  it('stops at the most pictures there is room for, and says how many files were left out', async () => {
+    const found = await read([file('a'), file('b'), file('c')], 1);
+
+    expect(found.pictures.map((p) => p.name)).toEqual(['a']);
+    expect(readMessage(found)).toBe('At most 200 pictures at a time: 2 files were left out.');
+    expect(readMessage(await read([file('a'), file('b')], 1))).toContain('1 file was left out');
+  });
+
+  it('says so when a zip is none, and still reads the others', async () => {
+    const found = await read([file('broken.zip', 'nope'), file('elf.png')]);
+
+    expect(found.pictures).toHaveLength(1);
+    expect(readMessage(found)).toBe('broken.zip could not be read as a ZIP file.');
+  });
+
+  it('leaves out the rest of a zip that unpacks to more than 500 MB, keeping what came before', async () => {
+    const big = zipFile('big.zip', { 'a.png': 'pic', 'b.png': 'pic' });
+    const found = await readPictures([big], MAX_PICTURES, open, 5); // of the 6 bytes in it
+
+    expect(found.pictures.map((p) => p.name)).toEqual(['a']);
+    expect(readMessage(found)).toBe('big.zip holds more than 500 MB: the rest of it was left out.');
+  });
+});
+
+describe('readMessage', () => {
+  const result = (
+    pictures: number,
+    unread: string[],
+    onlyZip: string | null = null,
+  ): FilesRead => ({
+    pictures: Array.from({ length: pictures }, () => ({
+      name: 'p',
+      blob: new Blob(),
+      thumbnail: '',
+      width: 1,
+      height: 1,
+    })),
+    unread,
+    problems: [],
+    onlyZip,
+  });
+  const files = (count: number) => Array.from({ length: count }, (_, i) => `f${i + 1}.txt`);
+
+  it('says nothing when every file was a picture', () => {
+    expect(readMessage(result(3, []))).toBeNull();
+  });
+
+  it('names up to ten files that were left out, and "..." for more', () => {
+    expect(readMessage(result(1, ['a.psd']))).toBe(
+      'Added 1 picture. 1 file could not be read as a picture: a.psd',
+    );
+    const ten = files(10).join(', ');
+    expect(readMessage(result(14, files(10)))).toBe(
+      `Added 14 pictures. 10 files could not be read as pictures: ${ten}`,
+    );
+    expect(readMessage(result(14, files(11)))).toBe(
+      `Added 14 pictures. 11 files could not be read as pictures: ${ten}, ...`,
+    );
+    expect(namesOf([])).toBe('');
+  });
+
+  it('says what to do about files of which none is a picture', () => {
+    expect(readMessage(result(0, ['dragon.heic']))).toBe(
+      'Could not read dragon.heic. Try saving it as PNG or JPEG.',
+    );
+    expect(readMessage(result(0, ['a.heic', 'b.psd']))).toBe(
+      'Could not read a.heic and b.psd. Try saving them as PNG or JPEG.',
+    );
+    expect(readMessage(result(0, files(4)))).toBe(
+      '4 files could not be read as pictures: f1.txt, f2.txt, f3.txt, f4.txt',
+    );
+    expect(readMessage(result(0, files(2), 'monsters.zip'))).toBe(
+      'No pictures found in monsters.zip.',
+    );
+  });
+});

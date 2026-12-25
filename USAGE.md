@@ -2224,7 +2224,7 @@ the meantime is kept, and the page says so.
 a token uploaded twice before files were kept once) into the oldest of them, and whatever showed the others shows it;
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
 every picture of a ZIP file (up to 100 MB), the folders in the file becoming picture folders, and says how many were
-already there.
+already there; **Token maker** opens the [page that makes tokens](#token-maker) of your own pictures.
 
 ### Discord (GM)
 
@@ -3078,6 +3078,44 @@ several workers at once, where the browser has them), and remembers what was mad
   deleted with the map. **Download** saves the picture as a file
   instead (WebP, or JPEG where the browser cannot write WebP). A very big picture may be too large for some browsers
   (an iPad's among them): then make it smaller.
+
+## Token maker
+
+The **Token maker** page (linked at the bottom of the front page, from the image library and from a campaign's
+Pictures page, on its **Tokens** tab) cuts round tokens with a border out of your own pictures. Anyone can use it, in a
+campaign or not; it draws in the browser, and nothing reaches the server until you add tokens somewhere.
+
+- **Add pictures**, or drop them anywhere on the page: any kind of picture your browser can show (PNG, JPEG, GIF and
+  WebP always), several at once, or a ZIP file of them; at most 200 at a time. Files that are no pictures are left out,
+  and a line says which (the first ten).
+- **Placing a token:** the circle stays where it is, and you move the picture behind it. Drag moves it; the mouse wheel
+  or a pinch zooms it round the pointer, out until the whole picture is in the circle; a click brings that spot to the
+  middle. The arrow keys move it a pixel (ten with Shift) and **+** and **−** zoom. The arrow button puts it back as it
+  was.
+- **Done** (Shift+Enter) keeps the token. To make another from the same picture, move the picture to the next figure
+  and press **Done** again. The tokens you have are thin rings on the picture, each with its number.
+- **Done, next image** (Enter) keeps the token and goes on to the next picture that has none.
+- **Changing one:** click its number on the picture, or the token in the list on the left; **Done** changes it. The
+  trash can beside the name removes the token, the one in the list the picture with all its tokens; both have **Undo**.
+- **Names** come from the files: "goblins", or "goblins 1" and "goblins 2" once there are two. Type another in the name
+  field; it is the name of the token's file, too.
+- **For all tokens** is how they look, all alike, also those already done; the browser remembers it:
+  - **Size:** 128, 256 or 512 pixels across. 256 is sharp for most; 512 suits large creatures.
+  - **Border:** its width and color; 0 for none. The border is as wide a part of the token in every size, so 7 pixels
+    at 256 are 3.5 at 128.
+  - **Color behind the picture** fills what is see-through in it, and where it does not reach the border. Without it,
+    the color of the token on the board shows there.
+  - **Format** and **Quality:** WebP makes small files, smaller with less quality; PNG larger ones, without loss. Where
+    the browser cannot save WebP, the tokens are PNG.
+- **On the board** shows the token as a PC and as an NPC, with the rim the board draws round them, at the board's size
+  and at twice that, and how large its file is.
+- **Download** saves the token in the circle; **Download all** those you are done with, as `tokens.zip`.
+- **Add to campaign** (GM, when the tab is in a campaign) adds those you are done with to the campaign's token pictures,
+  as **Import token images (zip)** does with the zip: find them by name where you pick a token's picture.
+- **Add to Library...** (admins; without the sign-in gate, any game master) adds them to the
+  [image library](#image-library), with the labels you choose for all of them.
+
+The pictures are not kept: leaving the page with tokens you have not downloaded or added asks first.
 
 ## Image library
 

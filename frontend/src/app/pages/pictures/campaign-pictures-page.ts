@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../../board/confirm-dialog';
 import { AdminApiService } from '../../core/admin-api.service';
@@ -73,6 +73,7 @@ function isImageType(value: string | null): value is ImageType {
     PageHeader,
     PictureDetails,
     RetryingPicture,
+    RouterLink,
     TabPanel,
     Tabs,
   ],
@@ -155,6 +156,12 @@ function isImageType(value: string | null): value is ImageType {
                 <app-icon name="import" [size]="16" />
                 {{ importing() ? 'Importing...' : 'Import token images (zip)' }}
               </button>
+              <a
+                class="button"
+                routerLink="/tokens"
+                title="Cut round tokens with a border out of your own pictures"
+                >Token maker</a
+              >
             }
           </div>
 
