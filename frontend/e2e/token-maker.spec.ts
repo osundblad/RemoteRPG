@@ -49,6 +49,15 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
   });
   await expect(page.getByText('1 file could not be read as a picture: readme.txt')).toBeVisible();
 
+  // The two colors are in one column, both as large.
+  const behind = page.getByRole('checkbox', { name: 'Color behind the picture' });
+  await behind.check();
+  const border = (await page.locator('button[name=borderColor]').boundingBox())!;
+  const fill = (await page.locator('button[name=behindColor]').boundingBox())!;
+  expect([fill.x, fill.width, fill.height]).toEqual([border.x, border.width, border.height]);
+  expect(fill.width).toBeGreaterThan(24);
+  await behind.uncheck();
+
   // One token, then another beside it, both of the first picture; then one of the second.
   const canvas = page.locator('app-token-editor canvas');
   const box = (await canvas.boundingBox())!;

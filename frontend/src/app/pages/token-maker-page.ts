@@ -322,8 +322,6 @@ interface Drawn {
                   (colorChange)="setLook({ borderColor: $event })"
                 />
               </label>
-            </div>
-            <div class="pair">
               <label
                 class="field check"
                 title="Inside the border, where the picture is see-through or does not reach. Without it, the color of the token on the board shows there."
@@ -563,11 +561,15 @@ interface Drawn {
       .look h2 {
         margin-bottom: 0;
       }
+      /* The colors in a column of their own, both as wide as the word over the first: a picker has no width itself. */
       .pair {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
         align-items: end;
-        justify-content: space-between;
         gap: var(--space-sm);
+      }
+      .pair .check {
+        min-height: 2rem;
       }
       .pair input[type='number'] {
         width: 7rem;
