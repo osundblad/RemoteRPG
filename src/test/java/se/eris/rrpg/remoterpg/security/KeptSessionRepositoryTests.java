@@ -381,6 +381,29 @@ class KeptSessionRepositoryTests {
         }
 
         @Test
+        void anAttributeAnotherRequestRemovedStaysRemoved_andOneThatWasNotThereIsAdded() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy one = sessions.findById(id);
+            KeptSessionRepository.Copy two = sessions.findById(id);
+            two.removeAttribute(LOGIN);
+            two.setAttribute("joined", "a third thing");
+            sessions.save(two);
+
+            one.setAttribute(LOGIN, "Ann, again");
+            one.setAttribute(OTHER_LOGIN, "Bo");
+            one.setAttribute("joined", "another third thing");
+            sessions.save(one);
+
+            assertThat(database.stored.get(id).getAttributeNames()).containsExactlyInAnyOrder(OTHER_LOGIN, "joined");
+            assertThat(database.stored.get(id).<String>getAttribute("joined")).isEqualTo("another third thing");
+            database.stored.get(id).removeAttribute(OTHER_LOGIN); // by a third request
+            one.setAttribute(OTHER_LOGIN, "Bo, again");
+            sessions.save(one);
+            assertThat(database.stored.get(id).getAttributeNames()).as("the request had saved it")
+                    .containsExactly("joined");
+        }
+
+        @Test
         void whatARequestChangesAfterItSavedIsWrittenByTheNextSave_alone() {
             String id = loggedIn();
             KeptSessionRepository.Copy copy = sessions.findById(id);

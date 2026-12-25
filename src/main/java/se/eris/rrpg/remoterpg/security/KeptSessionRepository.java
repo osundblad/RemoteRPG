@@ -167,7 +167,13 @@ public final class KeptSessionRepository<S extends Session>
                     copy.saved(changes); // ended meanwhile: nothing is written of it, as an update of no row
                     return;
                 }
-                changes.forEach((name, change) -> fresh.setAttribute(name, change.value().orElse(null)));
+                Set<String> there = fresh.getAttributeNames();
+                changes.forEach((name, change) -> {
+                    // One the session had and another request removed since stays removed, as an update of no row
+                    if (there.contains(name) || !copy.savedAttributes.containsKey(name)) {
+                        fresh.setAttribute(name, change.value().orElse(null));
+                    }
+                });
                 if (!asLong) {
                     fresh.setMaxInactiveInterval(copy.maxInactive);
                 }
