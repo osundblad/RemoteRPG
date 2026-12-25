@@ -13,13 +13,28 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
  */
 @Configuration
 @EnableScheduling
-class SchedulingConfig {
+public class SchedulingConfig {
+
+    /** The scheduler of what watches whether the games are saved. */
+    public static final String WATCHES = "watchScheduler";
 
     @Bean
     ThreadPoolTaskScheduler taskScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(1);
         scheduler.setThreadNamePrefix("app-scheduler-");
+        return scheduler;
+    }
+
+    /**
+     * For the two tasks that tell the game masters and the admins that the games are not saved: threads of their own,
+     * one for each, as the other tasks share one and ask the database, which may keep them waiting just then.
+     */
+    @Bean(WATCHES)
+    ThreadPoolTaskScheduler watchScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(2);
+        scheduler.setThreadNamePrefix("app-watch-");
         return scheduler;
     }
 

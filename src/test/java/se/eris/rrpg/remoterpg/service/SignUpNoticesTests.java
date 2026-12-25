@@ -10,6 +10,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
@@ -22,6 +23,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -123,6 +125,25 @@ class SignUpNoticesTests {
         verify(telegram, never()).send(eq(user), anyString());
         verify(telegram, never()).send(eq(blockedAdmin), anyString());
         verify(telegram, never()).send(eq(pending), anyString());
+    }
+
+    /** Where the test message on the Users page goes too. */
+    @Test
+    void anAdminWithSeveralTelegramAccountsIsToldAtTheFirst() {
+        AppUser admin = user(UserStatus.APPROVED, true, null);
+        List<String> theirs = Stream.generate(SignUpNoticesTests::chat).limit(3).toList();
+        theirs.forEach(chat -> users.signedIn(telegram(chat, "User"), admin.getId()));
+        UserIdentity first = identities.findByProviderAndSubject(SignInProvider.TELEGRAM, theirs.getFirst())
+                .orElseThrow();
+        first.setName("Renamed"); // the row is written anew, so the database gives it last
+        identities.save(first);
+        clearInvocations(telegram);
+
+        users.signedIn(Account.google(UUID.randomUUID().toString(), "newer@example.com", true, "Newer"), null);
+
+        verify(telegram).send(eq(theirs.getFirst()), anyString());
+        verify(telegram, never()).send(eq(theirs.get(1)), anyString());
+        verify(telegram, never()).send(eq(theirs.get(2)), anyString());
     }
 
     @Test

@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.config.SchedulingConfig;
 import se.eris.rrpg.remoterpg.service.TelegramMessages.Sent;
 import se.eris.rrpg.remoterpg.store.DatabaseWatch;
 
@@ -22,8 +23,11 @@ import java.util.UUID;
  * Tells the admins and superadmins with Telegram who want it that the server cannot use its database, and those told
  * that it can again. One message for each: the first when the database has been away for {@link #WAIT}, or as soon as
  * the game masters of a campaign are told that it is not saved ({@link UnsavedCampaigns}); the second when it has
- * worked for {@link #WAIT} and all campaigns are saved, so that a database that comes and goes is one outage. While
- * Telegram cannot be reached, as when the server has lost its network, it is tried again every {@link #RETRY}.
+ * worked for {@link #WAIT}, or for longer after several outages ({@link #MOST_WAIT}), and all campaigns are saved, so
+ * that a database that comes and goes is one outage. Within an outage a message more is sent when only some campaigns
+ * were not saved and then the database is away, and when all had worked and it then lasts long again
+ * ({@link #ANEW_AFTER}). While Telegram cannot be reached, as when the server has lost its network, it is tried again,
+ * less and less often ({@link #MOST_RETRY}).
  * <p>
  * Whom to tell is asked of the users kept in memory, as the database is not there to be asked; and it is read while
  * all is well too, for when those are not to be had. Then, for as long as the database is away, somebody may be told
@@ -44,6 +48,12 @@ public class OutageNotices {
      */
     static final Duration MOST_WAIT = Duration.ofMinutes(32);
     static final Duration LATELY = Duration.ofHours(3);
+    /**
+     * How long an outage that was told lasts, when all had worked for {@link #WAIT} meanwhile, before it is told anew:
+     * whoever looked then takes it to be over. At most once in {@link #ANEW_GAP}.
+     */
+    static final Duration ANEW_AFTER = Duration.ofMinutes(15);
+    static final Duration ANEW_GAP = Duration.ofHours(1);
     /** How long it is tried to tell that the database works again. */
     static final Duration TELL_BACK_FOR = Duration.ofHours(1);
 
@@ -74,6 +84,13 @@ public class OutageNotices {
             this.nextTry = since;
         }
 
+        /** The message that takes this one's place: who was told of this one is told of the end too. */
+        private Message followedBy(String next, Instant now) {
+            Message message = new Message(next, now);
+            message.told.addAll(told);
+            return message;
+        }
+
         /** The next try: a minute on, then after as long as it has been tried, up to {@link #MOST_RETRY}. */
         private void tried(Instant now) {
             Duration between = Duration.between(since, now);
@@ -84,10 +101,12 @@ public class OutageNotices {
 
     /** A time without the database. */
     private static final class Outage {
-        private final Instant since;
-        /** How long it has been away in all, as it may come and go, and until when; null while it is there. */
+        private Instant since;
+        /** How long it has been away in all, as it may come and go, and when it was last seen so; null while there. */
         private Duration away = Duration.ZERO;
-        private @Nullable Instant awayUntil;
+        private @Nullable Instant awayAt;
+        /** Since when it is an outage again, all having worked for {@link #WAIT} after it was told; else null. */
+        private @Nullable Instant anewSince;
         /** Since when all works again; null while it does not. */
         private @Nullable Instant worksSince;
         /** What is told of it; null until it has lasted long enough. */
@@ -95,6 +114,14 @@ public class OutageNotices {
 
         private Outage(Instant since) {
             this.since = since;
+        }
+
+        /** Adds the time since the last look, when the database was away then. */
+        private void look(Instant now, boolean isAway) {
+            if (awayAt != null) {
+                away = away.plus(Duration.between(awayAt, now));
+            }
+            awayAt = isAway ? now : null;
         }
     }
 
@@ -135,7 +162,7 @@ public class OutageNotices {
     }
 
     /** Looks how the database is, and tells what is to be told. */
-    @Scheduled(fixedDelay = 5_000)
+    @Scheduled(fixedDelay = 5_000, scheduler = SchedulingConfig.WATCHES)
     public synchronized void look() {
         if (!telegram.enabled()) {
             return;
@@ -153,14 +180,25 @@ public class OutageNotices {
         if (outage == null) {
             outage = new Outage(unsavedSince != null && unsavedSince.isBefore(now) ? unsavedSince : now);
         }
-        outage.worksSince = null;
-        if (outage.awayUntil != null) {
-            outage.away = outage.away.plus(Duration.between(outage.awayUntil, now));
+        boolean isAway = database.isAway();
+        outage.look(now, isAway);
+        if (outage.worksSince != null && !now.isBefore(outage.worksSince.plus(WAIT))) {
+            outage.anewSince = now;
         }
-        outage.awayUntil = database.isAway() ? now : null;
-        if (outage.message == null && (unsavedSince != null || outage.away.compareTo(WAIT) >= 0)) {
-            outage.message = new Message(database.isAway() ? AWAY : UNSAVED, now);
-            back = null; // that the one before is over would now be read as if this one were
+        outage.worksSince = null;
+        boolean awayForLong = outage.away.compareTo(WAIT) >= 0;
+        if (outage.message == null) {
+            if (unsavedSince != null || awayForLong) {
+                outage.message = new Message(isAway ? AWAY : UNSAVED, now);
+                back = null; // that the one before is over would now be read as if this one were
+            }
+        } else if (isAway && awayForLong && outage.message.text.equals(UNSAVED)) {
+            outage.message = outage.message.followedBy(AWAY, now);
+        } else if (outage.anewSince != null && !now.isBefore(outage.anewSince.plus(ANEW_AFTER))
+                && !now.isBefore(outage.message.since.plus(ANEW_GAP))) {
+            outage.message = outage.message.followedBy(isAway ? AWAY : UNSAVED, now);
+            outage.since = outage.anewSince;
+            outage.anewSince = null;
         }
         if (outage.message != null) {
             tell(outage.message, now, null);
@@ -169,7 +207,7 @@ public class OutageNotices {
 
     private void works(Instant now) {
         if (outage != null) {
-            outage.awayUntil = null;
+            outage.look(now, false);
             if (outage.worksSince == null) {
                 outage.worksSince = now;
             } else if (!now.isBefore(outage.worksSince.plus(outage.message == null ? WAIT : worksFor()))) {

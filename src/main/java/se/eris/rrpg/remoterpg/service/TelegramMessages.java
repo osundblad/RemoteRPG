@@ -3,21 +3,22 @@ package se.eris.rrpg.remoterpg.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.json.JsonMapper;
 
+import javax.net.ssl.SSLHandshakeException;
 import java.net.http.HttpClient;
-import java.net.http.HttpConnectTimeoutException;
-import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -33,6 +34,14 @@ import java.util.function.BooleanSupplier;
 @Component
 public class TelegramMessages {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /**
+     * The answers in the 400s that are no refusal: Telegram's that it is asked too often, and those of a proxy between
+     * here and Telegram.
+     */
+    private static final Set<Integer> NO_REFUSALS = Set.of(407, 408, 429, 451);
+
     /** How long connecting to Telegram, and its answer, may take. */
     static final Duration TIMEOUT = Duration.ofSeconds(10);
 
@@ -43,7 +52,7 @@ public class TelegramMessages {
         REFUSED,
         /** Telegram could not be reached, or cannot take it now: it may later. */
         NOT_NOW,
-        /** Telegram was reached but did not answer in time: the message may have arrived. */
+        /** Telegram was reached, but its answer did not come: the message may have arrived. */
         NO_ANSWER,
         /** There is no bot to send it. */
         NO_BOT
@@ -121,11 +130,17 @@ public class TelegramMessages {
     }
 
     private Sent post(String chatId, String text) {
+        byte[] message = JSON.writeValueAsBytes(Map.of("chat_id", chatId, "text", text));
+        AtomicBoolean leaving = new AtomicBoolean();
         try {
             HttpStatusCode answer = client.post()
                     .uri("/bot{token}/sendMessage", botToken)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("chat_id", chatId, "text", text))
+                    .contentLength(message.length)
+                    .body(out -> {
+                        leaving.set(true);
+                        out.write(message);
+                    })
                     .retrieve()
                     .toBodilessEntity().getStatusCode();
             if (!answer.is2xxSuccessful()) { // somebody between here and Telegram sends the request elsewhere
@@ -136,12 +151,12 @@ public class TelegramMessages {
         } catch (RestClientResponseException e) {
             log.warn("Telegram did not take the message to chat {}: {}", chatId, e.getStatusCode());
             return e.getStatusCode().is4xxClientError()
-                    && e.getStatusCode().value() != HttpStatus.TOO_MANY_REQUESTS.value() ? Sent.REFUSED : Sent.NOT_NOW;
+                    && !NO_REFUSALS.contains(e.getStatusCode().value()) ? Sent.REFUSED : Sent.NOT_NOW;
         } catch (RuntimeException e) {
             // Not the exception itself: its message may hold the address, with the bot's token in it.
             log.warn("Could not send a Telegram message to chat {}: {}", chatId, e.getClass().getSimpleName());
-            return e.getCause() instanceof HttpTimeoutException
-                    && !(e.getCause() instanceof HttpConnectTimeoutException) ? Sent.NO_ANSWER : Sent.NOT_NOW;
+            // The client asks for the message once it is connected, but also when the handshake for it just failed.
+            return leaving.get() && !(e.getCause() instanceof SSLHandshakeException) ? Sent.NO_ANSWER : Sent.NOT_NOW;
         }
     }
 }

@@ -1614,9 +1614,9 @@ spot.
 
 **Telegram messages to you (admins):** on a server with a Telegram bot, an admin who has Telegram among their ways to
 sign in gets a message there when somebody new waits for approval, and when RemoteRPG can't use its database or can't
-save a game: one when that begins and one when all works again. Under **Telegram messages to you** on the **Users** page
-each admin turns the messages about the database off or on for themselves, and **Send a test message** shows whether
-messages arrive. None comes if the whole server is down.
+save a game: one when that begins and one when all works again (and another between them if it gets worse, or comes back
+for long). Under **Telegram messages to you** on the **Users** page each admin turns the messages about the database off
+or on for themselves, and **Send a test message** shows whether messages arrive. None comes if the whole server is down.
 
 ### Planning sessions
 
