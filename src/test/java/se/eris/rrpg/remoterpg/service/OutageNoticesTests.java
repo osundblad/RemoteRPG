@@ -216,6 +216,68 @@ class OutageNoticesTests {
         assertThat(sent).as("later, as the first").hasSize(8);
     }
 
+    /** Whoever looked after half an hour that worked takes the outage to be over. */
+    @Test
+    void aLongOutageAfterAnEveningOfShortOnesIsToldAnew() {
+        aBadEvening();
+        pass(minutes(31), false);
+        int before = sent.size();
+
+        pass(minutes(180), true);
+        assertThat(sent.subList(before, sent.size())).containsExactly("anna: away");
+
+        pass(minutes(40), false);
+        assertThat(sent.subList(before, sent.size())).containsExactly("anna: away", back("3 hours"));
+    }
+
+    @Test
+    void daysOfHiccupsSendNothing_butTheLongOutageAfterThemIsTold() {
+        aBadEvening();
+        int before = sent.size();
+        for (int i = 0; i < 96; i++) {
+            pass(minutes(30), false);
+            pass(LOOK, true);
+        }
+        pass(minutes(30), false);
+        assertThat(sent).hasSize(before);
+
+        pass(minutes(600), true);
+        assertThat(sent.subList(before, sent.size())).containsExactly("anna: away");
+    }
+
+    /** Six outages, each told and over, and a seventh that is told: from now on it is over after 32 minutes. */
+    private void aBadEvening() {
+        for (int i = 0; i < 6; i++) {
+            pass(minutes(2), true);
+            pass(minutes(33), false);
+        }
+        pass(minutes(2), true);
+        assertThat(sent).hasSize(13);
+    }
+
+    @Test
+    void thatTheDatabaseIsAwayIsToldAfterOnlySomeCampaignsWereNotSaved() {
+        when(campaigns.longest()).thenReturn(START.minus(minutes(2)));
+        pass(minutes(5), false);
+        answers.put("anna", Sent.REFUSED); // told of the first, which is enough to be told of the end
+        pass(minutes(120), true);
+        assertThat(sent).containsExactly("anna: some unsaved", "anna: away");
+
+        when(campaigns.longest()).thenReturn(null);
+        answers.clear();
+        pass(minutes(2), false);
+        assertThat(sent).hasSize(3).last().isEqualTo(back("2 hours and 7 minutes"));
+    }
+
+    @Test
+    void aDatabaseAwayAtEveryOtherLookIsTold() {
+        for (int i = 0; i < 24; i++) {
+            pass(LOOK, true);
+            pass(LOOK, false);
+        }
+        assertThat(sent).containsExactly("anna: away");
+    }
+
     @Test
     void whoWasNotToldOfItIsNotToldThatItIsOver_norAskedAgainWhenTelegramRefuses() {
         admins.put(UUID.randomUUID(), "blocked the bot");

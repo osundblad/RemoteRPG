@@ -92,10 +92,11 @@ public class SignUpNotices {
         recipients().forEach(chatId -> telegram.send(chatId, text));
     }
 
-    /** The Telegram chats of the admins and superadmins: one for each (their first Telegram account), if they have one. */
+    /** The Telegram chats of the admins and superadmins: one for each (the Telegram account they added first). */
     private @NonNull Collection<String> recipients() {
         Map<UUID, String> chats = new LinkedHashMap<>();
-        for (UserIdentity identity : identities.findByProvider(SignInProvider.TELEGRAM)) {
+        for (UserIdentity identity : identities.findByProvider(SignInProvider.TELEGRAM).stream()
+                .sorted(Users.OLDEST_FIRST).toList()) {
             chats.putIfAbsent(identity.getUserId(), identity.getSubject());
         }
         return users.findAllById(chats.keySet()).stream()

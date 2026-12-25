@@ -404,12 +404,11 @@ class DeployScriptTests {
 
         @ParameterizedTest
         @ValueSource(strings = {"./deploy.sh", "./deploy-stage.sh"})
-        void hasCaddyReadTheCaddyfileBeforeAnythingIsBuiltOrStarted(String script) throws Exception {
+        void hasCaddyReadTheCaddyfileBeforeAnythingElse(String script) throws Exception {
             Run run = run(script, "../test.env");
 
             assertThat(run.exit()).as(run.err()).isZero();
-            List<String> asked = docker().stream().filter(line -> !line.contains("exec -T app")).toList();
-            assertThat(asked).first().asString()
+            assertThat(docker()).first().asString()
                     .startsWith("compose --env-file ../test.env run --rm --no-deps -T ")
                     .endsWith(" caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile");
         }
@@ -423,9 +422,23 @@ class DeployScriptTests {
 
             assertThat(run.exit()).isEqualTo(1);
             assertThat(run.err()).contains("Caddyfile:33: unrecognized ]0;xdirective\n", "nothing is deployed",
-                            "A refused Caddyfile must be corrected, and deployed again, before Caddy next starts")
+                            "A refused Caddyfile must be corrected, and deployed again, before Caddy next starts",
+                            "For production, correct it on main, not on the server")
                     .doesNotContain("\u001b", "\u0007");
             assertThat(run.out()).doesNotContain("Deployed ").doesNotContain("Stage (");
+            assertThat(docker()).noneMatch(line -> line.endsWith(" build") || line.contains(" up -d"));
+        }
+
+        /** The refused file is in the checkout by then, where Caddy finds it when it next starts. */
+        @Test
+        void saysThatCaddyDoesNotTakeTheCaddyfileAlsoWhileSomebodyIsConnected() throws Exception {
+            answerAlways(connected(3, 1, 3));
+            Files.writeString(fake.resolve("caddy-says"), "Caddyfile:33: unrecognized directive\n");
+
+            Run run = run("./deploy.sh", "../test.env");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("Caddyfile:33: unrecognized directive\n", "must be corrected");
             assertThat(docker()).noneMatch(line -> line.endsWith(" build") || line.contains(" up -d"));
         }
 
@@ -711,7 +724,9 @@ class DeployScriptTests {
 
     /** Stage has production's users too: a bot or a mail server would write to them. */
     @ParameterizedTest
-    @ValueSource(strings = {"TELEGRAM_BOT_TOKEN=1:a", "RRPG_MAIL_HOST='smtp.example.com'"})
+    @ValueSource(strings = {"TELEGRAM_BOT_TOKEN=1:a", "RRPG_MAIL_HOST='smtp.example.com'",
+            "export TELEGRAM_BOT_TOKEN=1:a", " RRPG_MAIL_HOST = smtp.example.com",
+            "\tRRPG_MAIL_HOST: \"smtp.example.com\""})
     void stageIsNeitherDeployedNorFilledWhileItWouldWriteToUsers(String setting) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
@@ -721,7 +736,8 @@ class DeployScriptTests {
             Run run = run(script);
 
             assertThat(run.exit()).as(script).isEqualTo(1);
-            assertThat(run.err()).as(script).contains("must not set " + setting.split("=")[0])
+            assertThat(run.err()).as(script).contains(setting.contains("MAIL") ? "must not set RRPG_MAIL_HOST"
+                            : "must not set TELEGRAM_BOT_TOKEN")
                     .doesNotContain("1:a", "smtp");
         }
         assertThat(docker()).isEmpty();
@@ -733,7 +749,8 @@ class DeployScriptTests {
     void stageRunsWithWhatWasChecked(String script) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
-                + "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n");
+                + "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n"
+                + "TELEGRAM_BOT_TOKEN=\nRRPG_MAIL_HOST=\"\"\n#RRPG_MAIL_HOST=smtp.example.com\n");
         run("git", "init", "-q", "-b", "main");
         git("add", ".");
         git("commit", "-q", "-m", "What runs");

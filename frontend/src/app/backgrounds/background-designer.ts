@@ -278,6 +278,11 @@ export function ovalPoints(from: Point, to: Point, seed: number): CurvePoint[] {
       height: 2.25rem;
       padding: 0 var(--space-xs);
     }
+    /* As high as the buttons beside it, so that the picture stays where it is when the list comes. */
+    .toolbar select {
+      height: 2.25rem;
+      padding-block: 0;
+    }
     .stage {
       position: relative;
       height: max(360px, min(74dvh, 1000px));
@@ -292,7 +297,10 @@ export function ovalPoints(from: Point, to: Point, seed: number): CurvePoint[] {
       /* Fingers zoom and move the picture rather than the page. */
       touch-action: none;
     }
+    /* Room for two lines, which some tools' hints take: a page that got shorter would move the picture under the
+       pointer when a tool is chosen, in a window scrolled to the bottom. */
     .hint {
+      min-height: 2lh;
       margin: 0;
       color: var(--muted);
     }

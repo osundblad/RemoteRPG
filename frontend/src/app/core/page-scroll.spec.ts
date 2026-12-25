@@ -1,0 +1,221 @@
+import { ViewportScroller } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
+import { Subject } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PageScroll, SCROLL_BACK_WAIT_MS } from './page-scroll';
+
+describe('PageScroll', () => {
+  let events: Subject<unknown>;
+  /** Where the window is scrolled to, and the farthest its page can be. */
+  let at: number;
+  let longest: number;
+  let id: number;
+  const restoration = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    restoration.mockClear();
+    events = new Subject();
+    at = 0;
+    longest = 2000;
+    id = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: Router, useValue: { events } },
+        {
+          provide: ViewportScroller,
+          useValue: {
+            getScrollPosition: () => [0, at],
+            scrollToPosition: ([, y]: [number, number]) => (at = Math.min(y, longest)),
+            setHistoryScrollRestoration: restoration,
+          },
+        },
+      ],
+    });
+    TestBed.inject(PageScroll).start();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** Opens a page by a link, or the one a navigation opened before, by Back or Forward; answers its navigation. */
+  function open(url: string, returningTo?: number): number {
+    events.next(
+      returningTo === undefined
+        ? new NavigationStart(++id, url)
+        : new NavigationStart(++id, url, 'popstate', { navigationId: returningTo }),
+    );
+    events.next(new NavigationEnd(id, url, url));
+    TestBed.tick();
+    return id;
+  }
+
+  /** The home page left far down, then the about page. */
+  function homeThenAbout(): number {
+    const home = open('/');
+    at = 900;
+    open('/about');
+    return home;
+  }
+
+  it('opens another page at its top', () => {
+    open('/');
+    at = 900;
+
+    open('/backgrounds?map=a');
+
+    expect(at).toBe(0);
+  });
+
+  it('leaves the first page where the browser has it after a reload', () => {
+    at = 900;
+
+    open('/help');
+
+    expect(at).toBe(900);
+    expect(restoration).not.toHaveBeenCalled();
+  });
+
+  it.each(['/help#maps', '/help?open=x', '/help'])(
+    'stays where it is when the page only changes its address, to %s',
+    (url) => {
+      open('/help');
+      at = 900;
+
+      open(url);
+
+      expect(at).toBe(900);
+    },
+  );
+
+  it('goes back, and forward again, to where each page was left', () => {
+    const home = homeThenAbout();
+    at = 300;
+    const about = id;
+
+    const homeAgain = open('/', home);
+    expect(at).toBe(900);
+
+    const aboutAgain = open('/about', about);
+    expect(at).toBe(300);
+    open('/', homeAgain);
+    expect(at).toBe(900);
+    open('/about', aboutAgain);
+    expect(at).toBe(300);
+  });
+
+  it('returns to the top of a page left there', () => {
+    const home = open('/');
+    open('/about');
+    at = 300;
+
+    open('/', home);
+
+    expect(at).toBe(0);
+  });
+
+  it('opens a page gone back to at its top when where it was left is not known', () => {
+    open('/about');
+    at = 300;
+
+    open('/', 7);
+
+    expect(at).toBe(0);
+  });
+
+  it("does not take another page's place, of the same number before a reload", () => {
+    const home = homeThenAbout();
+
+    open('/help', home);
+
+    expect(at).toBe(0);
+  });
+
+  it('keeps the browser from scrolling on Back from the first thing the reader does, but not over a reload', () => {
+    open('/');
+    expect(restoration).not.toHaveBeenCalled(); // it may be finding its place after a reload
+    document.dispatchEvent(new Event('pointerdown'));
+    document.dispatchEvent(new Event('keydown'));
+    expect(restoration.mock.calls).toEqual([['manual']]);
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(restoration).toHaveBeenLastCalledWith('auto');
+
+    // Shown again as it was, by Back from another site
+    document.dispatchEvent(new Event('wheel'));
+    expect(restoration).toHaveBeenLastCalledWith('manual');
+  });
+
+  it('gets there once the content of the page has loaded, and lets go of it then', () => {
+    const home = homeThenAbout();
+    longest = 100;
+    open('/', home);
+    expect(at).toBe(100);
+
+    longest = 2000;
+    vi.advanceTimersByTime(200);
+    expect(at).toBe(900);
+
+    at = 400;
+    vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
+    expect(at).toBe(400);
+  });
+
+  it('gives up on a page that stays shorter', () => {
+    const home = homeThenAbout();
+    longest = 100;
+    open('/', home);
+    vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS + 100);
+
+    longest = 2000;
+    vi.advanceTimersByTime(1000);
+
+    expect(at).toBe(100);
+  });
+
+  it.each(['wheel', 'touchmove', 'pointerdown', 'keydown'])(
+    'leaves the scrolling to the reader from their first %s',
+    (type) => {
+      const home = homeThenAbout();
+      longest = 100;
+      open('/', home);
+
+      document.dispatchEvent(new Event(type));
+      longest = 2000;
+      vi.advanceTimersByTime(1000);
+
+      expect(at).toBe(100);
+    },
+  );
+
+  it('stops scrolling back when another page is opened, also after two quick Backs', () => {
+    const home = homeThenAbout();
+    at = 500;
+    const about = id;
+    open('/help');
+    longest = 100;
+    open('/about', about);
+    open('/', home);
+
+    open('/terms');
+    longest = 2000;
+    vi.advanceTimersByTime(1000);
+
+    expect(at).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ends with the app', () => {
+    const home = homeThenAbout();
+    longest = 100;
+    open('/', home);
+
+    TestBed.resetTestingModule();
+    restoration.mockClear();
+    window.dispatchEvent(new Event('pagehide'));
+    document.dispatchEvent(new Event('pointerdown'));
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(events.observed).toBe(false);
+    expect(restoration).not.toHaveBeenCalled();
+  });
+});

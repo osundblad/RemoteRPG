@@ -16,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -104,6 +105,21 @@ class AdminMessagesHttpTests {
         make(UserStatus.BLOCKED, true);
         assertThat(users.chatsForOutages()).doesNotContainKey(userId);
         assertThat(new HttpTestClient(port).get(PATH).statusCode()).isIn(401, 403);
+    }
+
+    /** The address rule for the admin pages lets the GM of a campaign through too. */
+    @Test
+    void aGmWhoIsNoAdminMayNeitherSeeNorChooseNorTry() throws Exception {
+        make(UserStatus.APPROVED, false);
+        assertThat(browser.post("/api/sessions", "{\"sessionName\":\"Mine\",\"displayName\":\"GM\"}").statusCode())
+                .isEqualTo(200);
+
+        for (HttpResponse<String> answer : List.of(browser.get(PATH),
+                browser.send("PUT", PATH, "{\"outages\":false}"), browser.post(PATH + "/test", "{}"))) {
+            assertThat(answer.statusCode()).isEqualTo(403);
+            assertThat(answer.body()).contains("Only an admin can do that");
+        }
+        assertThat(users.onTelegram(userId).outageMessages()).isTrue();
     }
 
     /** Telegram is a closed port in these tests. */

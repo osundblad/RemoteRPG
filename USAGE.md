@@ -1614,9 +1614,9 @@ spot.
 
 **Telegram messages to you (admins):** on a server with a Telegram bot, an admin who has Telegram among their ways to
 sign in gets a message there when somebody new waits for approval, and when RemoteRPG can't use its database or can't
-save a game: one when that begins and one when all works again. Under **Telegram messages to you** on the **Users** page
-each admin turns the messages about the database off or on for themselves, and **Send a test message** shows whether
-messages arrive. None comes if the whole server is down.
+save a game: one when that begins and one when all works again (and another between them if it gets worse, or comes back
+for long). Under **Telegram messages to you** on the **Users** page each admin turns the messages about the database off
+or on for themselves, and **Send a test message** shows whether messages arrive. None comes if the whole server is down.
 
 ### Planning sessions
 
@@ -3149,9 +3149,9 @@ The **Image library** page (linked from the home page, the object generator and 
 pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an account or in a campaign, can browse it.
 
 - **Samples:** above the library's own pictures, **Samples** holds pictures that come with RemoteRPG, so there is
-  something to start with on any server: a map (River crossing) and tokens for heroes, goblins and a forest spirit.
-  Where a picture is chosen for a campaign, it shows only those for that use (the map for a background, the tokens for
-  a token). The name search finds them too; they carry no labels, so they are hidden while labels are chosen. Click
+  something to start with on any server: a map (River crossing) and tokens for heroes, goblins, undead, dogs, horses, a
+  cow and a forest spirit. Where a picture is chosen for a campaign, it shows only those for that use (the map for a
+  background, the tokens for a token). The name search finds them too; they carry no labels, so they are hidden while labels are chosen. Click
   **Samples** to fold them away; the library remembers it in this browser. A sample used in a campaign is copied
   there once, in the folder "Samples", as a library picture is, and players can use the token samples for their own
   tokens.
