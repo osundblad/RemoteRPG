@@ -542,6 +542,14 @@ describe('CampaignPicturesPage', () => {
     ]);
   });
 
+  it('links to the token maker on the Tokens tab only', async () => {
+    const { root, chooseTab } = await render();
+    await chooseTab('Backgrounds');
+    expect(root.querySelector('a[href="/tokens"]')).toBeNull();
+    await chooseTab('Tokens');
+    expect(root.querySelector('a[href="/tokens"]')?.textContent).toBe('Token maker');
+  });
+
   it('leads back to the Campaign page when opened from it, else to All campaigns', async () => {
     const fromCampaign = await render({ from: 'campaign' });
     expect(fromCampaign.root.querySelector('a.back')?.getAttribute('href')).toBe('/campaign');

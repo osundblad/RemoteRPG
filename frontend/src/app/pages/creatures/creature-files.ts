@@ -3,7 +3,8 @@ import { creatureText, formParts } from '../../core/creature-form';
 import { libraryName } from '../../core/creatures';
 import { safeFileName } from '../../core/download';
 import { isYamlName } from '../../core/file-names';
-import { GearFileData, readZipBytes } from '../../core/gear-files';
+import { GearFileData } from '../../core/gear-files';
+import { readZipBytes } from '../../core/zip-reader';
 import { CampaignSkill, Creature } from '../../core/models';
 import { zip, ZipFile } from '../../objects/zip-writer';
 

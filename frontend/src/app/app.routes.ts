@@ -157,6 +157,12 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/background-generator-page').then((m) => m.BackgroundGeneratorPage),
   },
+  // Open to everybody too: it cuts tokens out of pictures in the browser.
+  {
+    path: 'tokens',
+    loadComponent: () => import('./pages/token-maker-page').then((m) => m.TokenMakerPage),
+    canDeactivate: [unsavedChangesGuard],
+  },
   {
     path: 'library',
     loadComponent: () => import('./pages/library-page').then((m) => m.LibraryPage),

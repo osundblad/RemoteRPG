@@ -220,7 +220,7 @@ describe('HomePage tools for new campaigns', () => {
 });
 
 describe('HomePage links', () => {
-  it('links at the bottom to the help, the guides, the generators and the image library, then the about page and the terms', async () => {
+  it('links at the bottom to the help, the guides, the generators, the token maker and the image library, then the about page and the terms', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
     const groups = [...el.querySelectorAll('footer.tools nav')].map((nav) =>
@@ -234,6 +234,7 @@ describe('HomePage links', () => {
         'Step-by-step guides #/guide',
         'Background generator #/backgrounds',
         'Object generator #/objects',
+        'Token maker #/tokens',
         'Image library #/library',
       ],
       ['About #/about', 'Terms & privacy #/terms'],

@@ -416,4 +416,22 @@ class ThumbnailsTests {
     private static BufferedImage decode(byte[] data) throws IOException {
         return ImageIO.read(new ByteArrayInputStream(data));
     }
+
+    /** A JPEG that takes many passes, each over the whole picture, is served as it is, without decoding it. */
+    @ParameterizedTest
+    @CsvSource({"16, true", "17, false"})
+    void aJpegOfManyPassesIsServedAsTheOriginal(int passes, boolean copied) throws IOException {
+        byte[] jpeg = JpegPictures.ofPasses(1024, 1024, passes);
+
+        assertThat(JpegParts.passes(jpeg)).isEqualTo(passes);
+        assertThat(Thumbnails.read(jpeg, 128) != null).isEqualTo(copied);
+    }
+
+    /** Of most a few rows are read at a time; one that sharpens as it loads is held whole until its last pass. */
+    @Test
+    void aLargeJpegHeldWholeIsServedAsTheOriginal() throws IOException {
+        assertThat(Thumbnails.read(JpegPictures.ofPasses(8193, 8192, 1), 128)).isNull();
+        assertThat(Thumbnails.read(JpegPictures.ofPasses(8192, 8192, 1), 128)).isNotNull();
+        assertThat(Thumbnails.read(JpegPictures.even(8193, 8192), 128)).isNotNull();
+    }
 }

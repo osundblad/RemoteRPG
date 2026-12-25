@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { LibraryApiService } from '../core/library-api.service';
 import { LibraryBrowser } from '../library/library-browser';
@@ -10,13 +11,17 @@ import { PageHeader } from '../ui/page-header';
  */
 @Component({
   selector: 'app-library-page',
-  imports: [LibraryBrowser, PageHeader],
+  imports: [LibraryBrowser, PageHeader, RouterLink],
   template: `
     <main class="page">
       <app-page-header
         heading="Image library"
         subtitle="Pictures for maps: objects, tokens and backgrounds. Find them by name and labels; in a campaign, press Library wherever you pick a picture."
-      />
+      >
+        <a class="button" routerLink="/tokens" title="Cut round tokens out of your own pictures"
+          >Token maker</a
+        >
+      </app-page-header>
       <app-library-browser [canEdit]="canEdit()" [canDownloadSeveral]="canDownloadSeveral()" />
     </main>
   `,
