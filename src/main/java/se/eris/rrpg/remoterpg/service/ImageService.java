@@ -90,6 +90,11 @@ public class ImageService {
      * at most 16384 pixels a side on most computers), and small enough that the server can make thumbnails of it.
      */
     public static final int MAX_SIDE = 16_384;
+    /**
+     * The widest and highest a GIF or an animated picture may be, in pixels: a browser draws all of it for each frame,
+     * and is left with no time for the board when it is much larger.
+     */
+    public static final int MAX_ANIMATED_SIDE = 4_096;
 
     /** A texture that comes with the app: the material and the version of its look. */
     private static final Pattern BUILTIN = Pattern.compile("[a-z][a-z-]{0,30}@[0-9]{1,4}");
@@ -150,7 +155,7 @@ public class ImageService {
 
     /**
      * Reads an uploaded picture, refusing it when it is empty, larger than {@code maxBytes} (with the message
-     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or wider or higher than {@link #MAX_SIDE}.
+     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses.
      */
     static @NonNull Upload readImage(MultipartFile file, long maxBytes, String tooLarge) {
         if (file == null || file.isEmpty()) {
@@ -200,7 +205,7 @@ public class ImageService {
         try {
             read = Zips.forEachFile(Zips.open(in), Zips.Limits.ARCHIVE, path -> !isHidden(path), (path, data) -> {
                 String contentType = detectContentType(data);
-                if (contentType == null || tooLarge(data)) {
+                if (contentType == null || refusal(data) != null) {
                     return; // passed over, and counted as such
                 }
                 StoredImage image = new StoredImage(sessionId, nameFromFilename(path), type, contentType);
@@ -220,7 +225,7 @@ public class ImageService {
             throw Errors.badRequest("Could not read the archive");
         }
         if (stored.isEmpty() && existing[0] == 0) {
-            throw Errors.badRequest("The archive holds no PNG, JPEG, GIF or WebP images");
+            throw Errors.badRequest("The archive holds no PNG, JPEG, GIF or WebP images, or none that can be used");
         }
         return new ImageImportResult(stored, read - stored.size() - existing[0], existing[0]);
     }
@@ -303,18 +308,27 @@ public class ImageService {
     }
 
     /**
-     * Refuses a picture wider or higher than {@link #MAX_SIDE}, read from its header. A picture whose size cannot be read
-     * (a damaged file) is let through: the browser shows it or not.
+     * Refuses a picture wider or higher than {@link #MAX_SIDE}, or a GIF or an animated one than
+     * {@link #MAX_ANIMATED_SIDE}, and one whose size is not clear from its bytes ({@link PictureHeader}): a browser
+     * may show it, and larger than that.
      */
     static void requireSize(byte[] data, String what) {
-        if (tooLarge(data)) {
-            throw Errors.badRequest(what + " may be at most " + MAX_SIDE + " pixels wide and high");
+        String refusal = refusal(data);
+        if (refusal != null) {
+            throw Errors.badRequest(what + refusal);
         }
     }
 
-    static boolean tooLarge(byte[] data) {
-        int[] size = dimensions(data);
-        return size != null && (size[0] > MAX_SIDE || size[1] > MAX_SIDE);
+    /** Why {@link #requireSize} refuses the picture, as what follows its name; null when it does not. */
+    static @Nullable String refusal(byte[] data) {
+        PictureHeader.Size size = PictureHeader.read(data);
+        if (size == null) {
+            return " cannot be read; save it again in a picture program and use that file";
+        }
+        if (size.redrawn() && !size.isWithin(MAX_ANIMATED_SIDE)) {
+            return " may be at most " + MAX_ANIMATED_SIDE + " pixels wide and high, as a GIF or an animated picture";
+        }
+        return size.isWithin(MAX_SIDE) ? null : " may be at most " + MAX_SIDE + " pixels wide and high";
     }
 
     /**

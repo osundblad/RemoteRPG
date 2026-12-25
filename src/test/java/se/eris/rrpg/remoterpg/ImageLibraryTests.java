@@ -24,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -37,8 +38,8 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 @ApplicationTest
 class ImageLibraryTests {
 
-    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
-    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0, 0};
+    private static final byte[] PNG = TestImages.pngOfSize(1, 1);
+    private static final byte[] JPEG = TestImages.unmeasured();
 
     @Autowired
     SessionService sessions;
@@ -212,6 +213,26 @@ class ImageLibraryTests {
 
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put("Vast.png", vast);
+        files.put("Goblin.png", PNG);
+        ImageImportResult result = importLibrary(files);
+        assertThat(result.images()).extracting(ImageDto::name).containsExactly("Goblin");
+        assertThat(result.skipped()).isEqualTo(1);
+    }
+
+    /** A GIF is as large as its screen, however small its frame; browsers draw all of it. */
+    @Test
+    void gifsLargerThanABrowserDrawsInTimeAreRefused() throws IOException {
+        byte[] vast = TestImages.gifOfSize(ImageService.MAX_ANIMATED_SIDE + 1, 100);
+        byte[] fits = TestImages.gifOfSize(ImageService.MAX_ANIMATED_SIDE, ImageService.MAX_ANIMATED_SIDE);
+
+        for (ParticipantPrincipal actor : List.of(player, gm)) {
+            refused(() -> images.store(actor, sessionId, upload(vast), ImageType.TOKEN), HttpStatus.BAD_REQUEST,
+                    "at most " + ImageService.MAX_ANIMATED_SIDE);
+        }
+        assertThat(images.store(player, sessionId, upload(fits), ImageType.TOKEN)).isNotNull();
+
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("Vast.gif", vast);
         files.put("Goblin.png", PNG);
         ImageImportResult result = importLibrary(files);
         assertThat(result.images()).extracting(ImageDto::name).containsExactly("Goblin");
