@@ -23,10 +23,18 @@ interface Options {
   email?: string | null;
   canEdit?: boolean;
   webp?: boolean;
+  /** Whether the example the page starts with can be read; without it the page starts empty. */
+  example?: boolean;
 }
 
 /** The page for a visitor, or whoever the options say. */
-async function render({ role = null, email = null, canEdit = false, webp = true }: Options = {}) {
+async function render({
+  role = null,
+  email = null,
+  canEdit = false,
+  webp = true,
+  example = false,
+}: Options = {}) {
   setTabParticipant(role && 'p1');
   const store = {
     me: signal(role && { role, sessionId: 's1', sessionName: 'Lost Mine' }),
@@ -50,6 +58,12 @@ async function render({ role = null, email = null, canEdit = false, webp = true 
         throw new Error('no picture');
       }
       return { width: 400, height: 400, thumbnail: 'data:p' };
+    }),
+    example: vi.fn(async () => {
+      if (!example) {
+        throw new Error('no example');
+      }
+      return { name: 'wizard', blob: new Blob(['pic']), width: 400, height: 400, thumbnail: '' };
     }),
     source: vi.fn(async () => ({ image: document.createElement('img'), width: 400, height: 400 })),
     thumbnail: vi.fn(async () => 'data:t'),
@@ -160,6 +174,24 @@ describe('TokenMakerPage', () => {
     [...unzip(new Uint8Array(await saved.at(-1)!.blob.arrayBuffer()))].map(
       ([name, data]) => `${name}: ${new TextDecoder().decode(data)}`,
     );
+
+  it('starts with an example to try the tools on, which the first pictures added replace', async () => {
+    const page = await render({ example: true });
+    expect(page.name().value).toBe('wizard');
+    expect(page.el.textContent).toContain('This one is an example');
+    expect(page.button('Add pictures')!.classList).toContain('primary');
+    expect(page.button('Done')!.classList).not.toContain('primary');
+    await page.click('Done');
+    expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+
+    await page.add(file('a.txt', 'text'));
+    expect(page.name().value).toBe('wizard'); // nothing to replace it with
+    await page.add(file('elf.png'));
+    expect(page.name().value).toBe('elf');
+    expect(page.el.querySelectorAll('.pictures li')).toHaveLength(1);
+    expect(page.el.textContent).not.toContain('This one is an example');
+    expect(page.button('Done')!.classList).toContain('primary');
+  });
 
   it('makes a token of one picture with nothing but Download', async () => {
     const page = await render();

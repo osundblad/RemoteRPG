@@ -10,6 +10,8 @@ export interface PictureFile extends PictureSides {
   readonly name: string;
   readonly blob: Blob;
   readonly thumbnail: string;
+  /** Where the circle starts on it; where {@link startCircle} says when left out. */
+  readonly start?: Circle;
 }
 
 /** A picture tokens are made from. */
@@ -58,6 +60,8 @@ export class TokenBatch {
   private readonly unsaved = signal<ReadonlySet<number>>(new Set());
   /** The color behind the picture used last on a new token, which the next one starts with; null for none. */
   private readonly lastBehind = signal<string | null>(null);
+  /** The picture the page started with, to try the tools on; null when there is none. */
+  private readonly exampleId = signal<number | null>(null);
   private lastId = 0;
 
   readonly pictures = this.allPictures.asReadonly();
@@ -67,12 +71,17 @@ export class TokenBatch {
   readonly picture = computed(
     () => this.allPictures().find((p) => p.id === this.currentId()) ?? null,
   );
+  /** Whether the pictures are but the example. */
+  readonly onlyExample = computed(
+    () =>
+      this.allPictures().length > 0 && this.allPictures().every((p) => p.id === this.exampleId()),
+  );
   /** Its place among the pictures, from 1. */
   readonly position = computed(() => this.allPictures().indexOf(this.picture()!) + 1);
   private readonly placing = computed(() => {
     const picture = this.picture();
     return picture
-      ? (this.placings().get(picture.id) ?? newOn(startCircle(picture), this.lastBehind()))
+      ? (this.placings().get(picture.id) ?? newOn(startOf(picture), this.lastBehind()))
       : null;
   });
   /** The circle in the frame. */
@@ -130,8 +139,24 @@ export class TokenBatch {
     return token.typed ?? (picture?.several ? `${name} ${token.number}` : name);
   }
 
-  /** Adds pictures, opening the first of them unless one is being placed. */
+  /** Starts with an example to try the tools on, unless pictures were added already; the first added takes its place. */
+  startWith(example: PictureFile): void {
+    if (!this.lastId) {
+      this.add([example]);
+      this.exampleId.set(this.lastId);
+    }
+  }
+
+  /**
+   * Adds pictures, opening the first of them unless one is being placed. They take the place of the example and of what
+   * was made of it.
+   */
   add(files: readonly PictureFile[]): void {
+    const example = this.exampleId();
+    if (files.length && example !== null) {
+      this.removePicture(example);
+      this.exampleId.set(null);
+    }
     const taken = this.allPictures().map((p) => p.name);
     const added = files.map((file) => {
       const name = uniqueName(file.name.slice(0, MAX_NAME), taken);
@@ -178,9 +203,7 @@ export class TokenBatch {
   reset(): void {
     const picture = this.picture();
     if (picture) {
-      this.move(
-        (this.placing()?.state === 'reopened' && this.token()?.circle) || startCircle(picture),
-      );
+      this.move((this.placing()?.state === 'reopened' && this.token()?.circle) || startOf(picture));
     }
   }
 
@@ -362,8 +385,11 @@ export class TokenBatch {
     return { ...token, number };
   }
 
+  /** A token of the example is nothing to lose. */
   private markUnsaved(id: number): void {
-    this.unsaved.update((all) => new Set([...all, id]));
+    if (this.allTokens().find((t) => t.id === id)?.pictureId !== this.exampleId()) {
+      this.unsaved.update((all) => new Set([...all, id]));
+    }
   }
 
   private change(token: KeptToken): void {
@@ -383,6 +409,8 @@ export class TokenBatch {
 function inserted<T>(all: readonly T[], at: number, item: T): readonly T[] {
   return [...all.slice(0, at), item, ...all.slice(at)];
 }
+
+const startOf = (picture: PictureFile) => picture.start ?? startCircle(picture);
 
 function newOn(circle: Circle, behind: string | null): Placing {
   return { circle, behind, state: 'new', tokenId: null, typed: null };

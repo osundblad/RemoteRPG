@@ -22,6 +22,46 @@ beforeEach(() => {
 });
 
 describe('TokenBatch', () => {
+  describe('with an example to start with', () => {
+    const example = { ...picture('wizard'), start: { x: 150, y: 160, r: 40 } };
+
+    it('shows it where it says the circle starts, also after starting over', () => {
+      batch.startWith(example);
+      expect(batch.onlyExample()).toBe(true);
+      expect(batch.circle()).toEqual(example.start);
+      batch.move({ x: 300, y: 100, r: 50 });
+      batch.reset();
+      expect(batch.circle()).toEqual(example.start);
+    });
+
+    it('gives its place, and that of its tokens, to the first pictures added', () => {
+      batch.startWith(example);
+      keepAt(100);
+      keepAt(200);
+      expect(names()).toEqual(['wizard 1', 'wizard 2']);
+      expect(batch.dirty()).toBe(false); // nothing to lose
+      batch.add([]);
+      expect(batch.onlyExample()).toBe(true);
+
+      batch.add([picture('wizard'), picture('orc')]);
+      expect(batch.pictures().map((p) => p.name)).toEqual(['wizard', 'orc']);
+      expect(batch.picture()!.name).toBe('wizard');
+      expect(batch.onlyExample()).toBe(false);
+      expect(names()).toEqual([]);
+      keepAt(100);
+      expect(batch.dirty()).toBe(true);
+      batch.add([picture('elf')]);
+      expect(batch.pictures()).toHaveLength(3);
+    });
+
+    it('leaves it out once pictures were added, as it came too late', () => {
+      batch.add([picture('orc')]);
+      batch.startWith(example);
+      expect(batch.pictures().map((p) => p.name)).toEqual(['orc']);
+      expect(batch.onlyExample()).toBe(false);
+    });
+  });
+
   it('is empty until pictures are added', () => {
     expect(batch.picture()).toBeNull();
     expect(batch.circle()).toBeNull();

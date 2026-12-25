@@ -63,6 +63,10 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await page.getByRole('link', { name: 'Token maker' }).click();
+  // An example to try the tools on, until pictures are added.
+  await expect(page.locator('input.name')).toHaveValue('wizard');
+  await expect(page.locator('app-token-preview img').first()).toBeVisible();
+  await expect(page.getByText('This one is an example')).toBeVisible();
   const archive = zip([
     { path: 'monsters/goblins.png', data: await png(page, 900, 600) },
     { path: 'monsters/readme.txt', data: new TextEncoder().encode('no picture') },
@@ -74,6 +78,7 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
     buffer: Buffer.from(archive),
   });
   await expect(page.getByText('1 file could not be read as a picture: readme.txt')).toBeVisible();
+  await expect(page.getByText('This one is an example')).toBeHidden();
 
   // One token, then another beside it, both of the first picture; then one of the second.
   const canvas = page.locator('app-token-editor canvas');

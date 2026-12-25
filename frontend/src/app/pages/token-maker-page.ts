@@ -118,7 +118,7 @@ interface Drawn {
           appFileButton
           accept="image/*,.zip,application/zip"
           fileInputName="tokenPictures"
-          [class.primary]="!picture()"
+          [class.primary]="!picture() || batch.onlyExample()"
           [multiple]="true"
           [disabled]="busy() !== null"
           (picked)="add($event)"
@@ -142,6 +142,13 @@ interface Drawn {
         </div>
       }
 
+      @if (batch.onlyExample()) {
+        <p class="hint example">
+          This one is an example to try the tools on: the pictures you add take its place. Looking
+          for ready-made tokens? Signed in or in a campaign, browse the
+          <a routerLink="/library">image library</a>.
+        </p>
+      }
       @if (picture(); as shown) {
         <div class="layout">
           <section class="pictures" aria-label="Pictures and their tokens">
@@ -306,7 +313,7 @@ interface Drawn {
               </button>
               <button
                 type="button"
-                [class.primary]="!batch.nextPicture()"
+                [class.primary]="!batch.nextPicture() && !batch.onlyExample()"
                 title="Keep the token; move the picture for another one from it (Shift+Enter)"
                 [disabled]="!batch.canKeep()"
                 (click)="done(false)"
@@ -462,7 +469,7 @@ interface Drawn {
             </button>
           }
         </div>
-      } @else {
+      } @else if (!starting()) {
         <div class="empty" [class.dropping]="dropping()">
           <p>Add a portrait, a monster or a whole sheet of them, and cut out the tokens.</p>
           <p class="hint">
@@ -625,6 +632,9 @@ interface Drawn {
         border-top: 1px solid var(--border);
         background: var(--bg);
       }
+      .example {
+        margin: var(--space-sm) 0;
+      }
       .empty {
         margin-top: var(--space-lg);
         padding: var(--space-2xl);
@@ -697,6 +707,8 @@ export class TokenMakerPage implements HasUnsavedChanges {
   /** Nothing is left to place: the token in the frame is kept, and so is one of every picture. */
   protected readonly finished = computed(() => !this.batch.canKeep() && !this.batch.nextPicture());
 
+  /** Whether the example is still on its way; the page is not said to be empty until then. */
+  protected readonly starting = signal(true);
   /** What is under way, one thing at a time. */
   protected readonly busy = signal<'reading' | 'token' | 'zip' | 'campaign' | null>(null);
   /** What was left out of the files added last; stays until it is closed or more are added. */
@@ -723,6 +735,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
     this.drafts.track(this.batch.dirty);
     void this.pictures.writesWebp().then((can) => this.webp.set(can));
     void this.findRights();
+    void this.startWithExample();
     effect(() => {
       const picture = this.picture();
       untracked(() => void this.show(picture));
@@ -753,6 +766,16 @@ export class TokenMakerPage implements HasUnsavedChanges {
 
   // ---- The pictures
 
+  private async startWithExample(): Promise<void> {
+    try {
+      this.batch.startWith(await this.pictures.example());
+    } catch {
+      // The page starts empty.
+    } finally {
+      this.starting.set(false);
+    }
+  }
+
   protected dragOver(event: DragEvent): void {
     if (event.dataTransfer?.types.includes('Files')) {
       event.preventDefault();
@@ -775,7 +798,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
     }
     await this.working('reading', 'read the pictures', async () => {
       this.message.set(null);
-      const room = MAX_PICTURES - this.batch.pictures().length;
+      const room = MAX_PICTURES - (this.batch.onlyExample() ? 0 : this.batch.pictures().length);
       const read = await readPictures(files, room, (blob) => this.pictures.open(blob));
       this.batch.add(read.pictures);
       this.message.set(readMessage(read));

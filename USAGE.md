@@ -3085,6 +3085,8 @@ The **Token maker** page (linked at the bottom of the front page, from the image
 Pictures page, on its **Tokens** tab) cuts round tokens with a border out of your own pictures. Anyone can use it, in a
 campaign or not; it draws in the browser, and nothing reaches the server until you add tokens somewhere.
 
+- The page starts with an example, a wizard, to try the tools on. The first pictures you add take its place, and that of
+  any tokens you made of it.
 - **Add pictures**, or drop them anywhere on the page: any kind of picture your browser can show (PNG, JPEG, GIF and
   WebP always), several at once, or a ZIP file of them (up to 500 MB unpacked); at most 200 at a time, each at most
   16,384 pixels wide and high. Files that are no such pictures are left out, and a line says which (the first ten).

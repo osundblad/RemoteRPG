@@ -210,6 +210,19 @@ describe('TokenPictures', () => {
     expect((await new TokenPictures().open(new Blob(['x']))).width).toBe(16_384);
   });
 
+  it('has an example of its own, on whose face the circle starts', async () => {
+    sides = { naturalWidth: 1024, naturalHeight: 1536 };
+    const answer = vi.fn(async () => new Response(new Blob(['pic'])));
+    vi.stubGlobal('fetch', answer);
+    const example = await new TokenPictures().example();
+    expect(answer).toHaveBeenCalledWith('/token-example.jpg');
+    expect(example).toMatchObject({ name: 'wizard', width: 1024, height: 1536 });
+    expect(example.start!.y + example.start!.r).toBeLessThan(1536 / 2 + 100);
+
+    vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+    await expect(new TokenPictures().example()).rejects.toThrow('No example');
+  });
+
   it('never gives an earlier picture for another with its id, as ids start over with the page', async () => {
     const pictures = new TokenPictures();
     const [first, second] = [picture(1), picture(1)];

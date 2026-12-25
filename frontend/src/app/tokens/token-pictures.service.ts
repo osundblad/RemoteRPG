@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { TokenPicture } from './token-batch';
+import { PictureFile, TokenPicture } from './token-batch';
 import { Circle, startCircle } from './token-frame';
 import { Cut, drawToken, encoded, makeCanvas, Source, TokenLook } from './token-rendering';
 
@@ -7,6 +7,9 @@ import { Cut, drawToken, encoded, makeCanvas, Source, TokenLook } from './token-
 const MAX_SIDE = 16_384;
 /** How many pixels across the small pictures of the list are: sharp on a screen with two pixels to the point. */
 const THUMBNAIL_PX = 96;
+/** The picture the page starts with, and the circle on the face in it. */
+const EXAMPLE_URL = '/token-example.jpg';
+const EXAMPLE_START: Circle = { x: 490, y: 640, r: 195 };
 const PLAIN = { border: 0, borderColor: '' };
 
 /** Decodes pictures and draws tokens of them, in the browser: nothing of it reaches the server. */
@@ -24,6 +27,16 @@ export class TokenPictures {
     const source = await decode(blob);
     const { width, height } = source;
     return { width, height, thumbnail: small(source, startCircle(source)) };
+  }
+
+  /** The picture to try the tools on, one of the app's own files. */
+  async example(): Promise<PictureFile> {
+    const response = await fetch(EXAMPLE_URL);
+    if (!response.ok) {
+      throw new Error('No example');
+    }
+    const blob = await response.blob();
+    return { ...(await this.open(blob)), name: 'wizard', blob, start: EXAMPLE_START };
   }
 
   /** The picture decoded, to draw from. */
