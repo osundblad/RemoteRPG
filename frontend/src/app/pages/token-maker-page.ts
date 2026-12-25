@@ -109,7 +109,7 @@ interface Drawn {
     <main class="page">
       <app-page-header
         heading="Token maker"
-        subtitle="Round tokens with a border, cut out of your own pictures. They are made in your browser: nothing is sent anywhere until you add them somewhere."
+        subtitle="Round tokens with a border, cut out of your own pictures. All is done locally in your browser."
       />
       <div class="adding" [class.dropping]="dropping()">
         <button
