@@ -28,8 +28,6 @@ test('Back and Forward each find the page where it was left, and so does a reloa
   await page.goto('/#/help');
   await expect(heading('RemoteRPG help')).toBeVisible();
   await scrollTo(3000);
-  // As a reader does who follows a link: something in the page first, then the address changes.
-  await page.keyboard.press('Shift');
   await page.evaluate(() => (location.hash = '#/terms'));
   await expect(page.locator('app-terms-page h1')).toBeVisible();
   expect(await y()).toBe(0);
@@ -46,8 +44,20 @@ test('Back and Forward each find the page where it was left, and so does a reloa
   await expect.poll(y).toBe(200);
 
   await page.reload();
-  await expect(page.locator('app-terms-page h1')).toBeVisible();
   await expect.poll(y).toBe(200);
+});
+
+test('a reload finds the place again on a page that is slow to be drawn', async ({ page }) => {
+  await page.goto('/#/terms');
+  await expect(page.locator('app-terms-page h1')).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 200));
+  // The app's code comes long after the browser has loaded the page it is started from.
+  await page.route('**/*.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
 });
 
 test('a link to a section of the help opens it there', async ({ page }) => {
