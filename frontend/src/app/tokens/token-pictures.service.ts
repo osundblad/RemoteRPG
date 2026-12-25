@@ -1,11 +1,11 @@
 import { Injectable } from '@angular/core';
 import { TokenPicture } from './token-batch';
 import { Circle, startCircle } from './token-frame';
-import { drawToken, encoded, makeCanvas, Source, TokenLook } from './token-rendering';
+import { Cut, drawToken, encoded, makeCanvas, Source, TokenLook } from './token-rendering';
 
 /** How many pixels across the small pictures of the list are: sharp on a screen with two pixels to the point. */
 const THUMBNAIL_PX = 96;
-const PLAIN = { border: 0, borderColor: '', behind: null };
+const PLAIN = { border: 0, borderColor: '' };
 
 /** Decodes pictures and draws tokens of them, in the browser: nothing of it reaches the server. */
 @Injectable({ providedIn: 'root' })
@@ -29,15 +29,15 @@ export class TokenPictures {
     return this.last.source;
   }
 
-  /** A small copy of a token without its border, for the list. */
+  /** A small copy of a token without its border and the color behind it, which the list draws itself. */
   async thumbnail(picture: TokenPicture, circle: Circle): Promise<string> {
     return small(await this.source(picture), circle);
   }
 
   /** A token as a file's bytes; of the type asked for, or PNG where the browser cannot write that. */
-  async token(picture: TokenPicture, circle: Circle, look: TokenLook): Promise<Blob> {
+  async token(picture: TokenPicture, cut: Cut, look: TokenLook): Promise<Blob> {
     const { canvas, ctx } = makeCanvas(look.size, look.size);
-    drawToken(ctx, await this.source(picture), circle, look.size, look);
+    drawToken(ctx, await this.source(picture), cut, look.size, look);
     return encoded(canvas, `image/${look.format}`, look.quality);
   }
 
@@ -72,6 +72,6 @@ async function decode(blob: Blob): Promise<Source> {
 
 function small(source: Source, circle: Circle): string {
   const { canvas, ctx } = makeCanvas(THUMBNAIL_PX, THUMBNAIL_PX);
-  drawToken(ctx, source, circle, THUMBNAIL_PX, PLAIN);
+  drawToken(ctx, source, { circle, behind: null }, THUMBNAIL_PX, PLAIN);
   return canvas.toDataURL('image/png');
 }

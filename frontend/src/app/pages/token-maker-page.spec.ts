@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, withHashLocation } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,9 +12,9 @@ import { AuthService } from '../core/auth.service';
 import { LibraryApiService } from '../core/library-api.service';
 import { setTabParticipant } from '../core/tab-login';
 import { TokenPicture } from '../tokens/token-batch';
-import { Circle } from '../tokens/token-frame';
+import { TokenEditor } from '../tokens/token-editor';
 import { TokenPictures } from '../tokens/token-pictures.service';
-import { DEFAULT_LOOK, TokenLook } from '../tokens/token-rendering';
+import { Cut, DEFAULT_LOOK, TokenLook } from '../tokens/token-rendering';
 import { NoticeService } from '../ui/notices';
 import { LOOK_KEY, PREVIEW_DELAY_MS, storedLook, TokenMakerPage } from './token-maker-page';
 
@@ -53,7 +54,7 @@ async function render({ role = null, email = null, canEdit = false, webp = true 
     source: vi.fn(async () => ({ image: document.createElement('img'), width: 400, height: 400 })),
     thumbnail: vi.fn(async () => 'data:t'),
     token: vi.fn(
-      async (_p: TokenPicture, circle: Circle, look: TokenLook) =>
+      async (_p: TokenPicture, { circle }: Cut, look: TokenLook) =>
         new Blob([`x=${circle.x}`], { type: `image/${look.format}` }),
     ),
     writesWebp: vi.fn(async () => webp),
@@ -255,13 +256,9 @@ describe('TokenMakerPage', () => {
     expect(page.el.querySelector('[name=quality]')).toBeNull();
     await page.change('format', 'webp');
     await page.change('quality', '55', 'input');
-    page.el.querySelector<HTMLInputElement>('[name=behind]')!.click();
-    await page.settle();
-    expect(page.el.querySelector('[name=behindColor]')).not.toBeNull();
 
     const look = storedLook();
     expect(look).toMatchObject({ size: 128, border: 0.25, format: 'webp', quality: 0.55 });
-    expect(look.behind).toMatch(/^#/);
     await page.click('Download');
     expect(page.pictures.token.mock.calls.at(-1)![2]).toEqual(look);
   });
@@ -269,7 +266,7 @@ describe('TokenMakerPage', () => {
   it('leaves out what is kept and cannot be used', () => {
     localStorage.setItem(
       LOOK_KEY,
-      '{"size":99,"border":3,"borderColor":"red","behind":7,"format":"gif","quality":0}',
+      '{"size":99,"border":3,"borderColor":"red","format":"gif","quality":0}',
     );
     expect(storedLook()).toEqual(DEFAULT_LOOK);
   });
@@ -337,6 +334,124 @@ describe('TokenMakerPage', () => {
     ]);
     expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
     expect(page.el.querySelector('.token')!.textContent!.trim()).toBe('1'); // no small picture
+  });
+
+  describe('the color behind the picture', () => {
+    /** The editor's side of taking a color: what a click on the picture gives. */
+    const editor = (page: Awaited<ReturnType<typeof render>>) =>
+      page.fixture.debugElement.query(By.directive(TokenEditor)).componentInstance as TokenEditor;
+    const takes = async (page: Awaited<ReturnType<typeof render>>, color: string) => {
+      await page.press('Take a color from the picture');
+      expect(editor(page).picking()).toBe(true);
+      editor(page).picking.set(false);
+      editor(page).picked.emit(color);
+      await page.settle();
+    };
+    const status = (page: Awaited<ReturnType<typeof render>>) =>
+      page.el.querySelector('.placing [role=status]')!.textContent!.trim();
+    const colors = (page: Awaited<ReturnType<typeof render>>) =>
+      page.pictures.token.mock.calls.slice(-2).map(([, cut]) => cut.behind);
+    const box = (page: Awaited<ReturnType<typeof render>>) =>
+      page.el.querySelector<HTMLInputElement>('[name=behind]')!;
+    const forAll = (page: Awaited<ReturnType<typeof render>>) => page.button('Use for all')!;
+
+    it('is taken from each picture on the way through them, and saved with each token', async () => {
+      const page = await render();
+      await page.add(file('a.png'), file('b.png'));
+      expect(box(page).checked).toBe(false);
+      await takes(page, '#8a7765');
+      expect(box(page).checked).toBe(true);
+      expect(status(page)).toBe('Color taken: #8a7765.');
+      await page.key('Enter');
+      expect(status(page)).toBe('');
+      expect(box(page).checked).toBe(true); // the next starts with it
+      await takes(page, '#112233');
+      await page.key('Enter');
+      await page.click('Download all (2)');
+
+      expect(colors(page)).toEqual(['#8a7765', '#112233']);
+      const small = [...page.el.querySelectorAll<HTMLElement>('.token img')];
+      expect(small.map((i) => i.style.backgroundColor)).toEqual([
+        'rgb(138, 119, 101)',
+        'rgb(17, 34, 51)',
+      ]);
+      expect(localStorage.getItem(LOOK_KEY) ?? '').not.toContain('112233');
+    });
+
+    it('says what to do while one is picked, where there is none, and stops at the next thing done', async () => {
+      const page = await render();
+      await page.add(file('a.png'), file('b.png'));
+      const dropper = page.el.querySelector('[aria-label="Take a color from the picture"]')!;
+      await page.press('Take a color from the picture');
+      expect(dropper.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        document.activeElement === page.el.querySelector('canvas') || !page.el.isConnected,
+      ).toBe(true);
+      expect(status(page)).toBe('Click a color in the picture. Esc cancels.');
+      editor(page).missed.emit();
+      await page.settle();
+      expect(status(page)).toBe('No color there. Click on the picture itself.');
+
+      const stops = [
+        () => page.press('Take a color from the picture'),
+        () => page.press('Start over'),
+        () => page.click('Done'),
+        () => page.press('Change a'),
+        () => page.press('Remove a'),
+        () => page.press('Remove the picture b'),
+      ];
+      for (const stop of stops) {
+        if (!editor(page).picking()) {
+          await page.press('Take a color from the picture');
+        }
+        await stop();
+        expect(editor(page).picking(), String(stop)).toBe(false);
+      }
+      expect(box(page).checked).toBe(false);
+    });
+
+    it('is switched off and on again with the same color', async () => {
+      const page = await render();
+      await page.add(file('a.png'));
+      await takes(page, '#8a7765');
+      box(page).click();
+      await page.settle();
+      const picker = page.el.querySelector('app-color-picker[name=behindColor]')!;
+      expect(picker.classList).toContain('unseen');
+      box(page).click();
+      await page.settle();
+      expect(picker.classList).not.toContain('unseen');
+      await page.click('Download');
+      expect(page.pictures.token.mock.calls.at(-1)![1].behind).toBe('#8a7765');
+    });
+
+    it('is given to all the tokens at once, with Undo', async () => {
+      const page = await render();
+      const undo = async () => {
+        const notices = TestBed.inject(NoticeService);
+        notices.act(notices.notices().at(-1)!.id);
+        await page.settle();
+      };
+      await page.add(file('a.png'), file('b.png'));
+      await page.key('Enter');
+      expect(forAll(page).classList).toContain('unseen');
+      await takes(page, '#112233');
+      expect(forAll(page).classList).not.toContain('unseen');
+      await page.click('Use for all');
+      expect(page.notices().at(-1)).toBe(
+        'The token you are done with now has this color behind the picture.',
+      );
+      await page.key('Enter');
+      expect(forAll(page).classList).toContain('unseen');
+
+      box(page).click(); // off, of the one just kept
+      await page.settle();
+      await page.click('Use for all');
+      expect(page.notices().at(-1)).toBe('All 2 tokens now have no color behind the picture.');
+      await undo();
+      await page.click('Download all (2)');
+      expect(colors(page)).toEqual(['#112233', null]);
+    });
   });
 
   describe('beyond downloading', () => {

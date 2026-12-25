@@ -3,6 +3,7 @@ import { recordingContext, RecordingContext } from '../../testing/recording-cont
 import { TokenPicture } from './token-batch';
 import { TokenPictures } from './token-pictures.service';
 import {
+  colorAt,
   DEFAULT_LOOK,
   drawToken,
   encoded,
@@ -16,7 +17,11 @@ const source = (width: number, height: number): Source => ({
   width,
   height,
 });
-const look = { ...DEFAULT_LOOK, border: 0.1, borderColor: '#ff0000', behind: '#0000ff' };
+const look = { ...DEFAULT_LOOK, border: 0.1, borderColor: '#ff0000' };
+const cut = (x: number, y: number, r: number, behind: string | null = null) => ({
+  circle: { x, y, r },
+  behind,
+});
 
 /** The canvases drawn on, in the order they were made. */
 let canvases: RecordingContext[];
@@ -42,7 +47,7 @@ describe('drawToken', () => {
   it('draws what is behind, the part of the picture in the circle, then the border at the edge', () => {
     const { ctx, calls } = recordingContext(200, 200);
 
-    drawToken(ctx, source(300, 300), { x: 150, y: 150, r: 100 }, 200, look);
+    drawToken(ctx, source(300, 300), cut(150, 150, 100, '#0000ff'), 200, look);
 
     const order = calls.map((c) => c.name);
     expect(order.indexOf('clip')).toBeLessThan(order.indexOf('fillRect'));
@@ -66,21 +71,21 @@ describe('drawToken', () => {
 
   it('leaves out the border and what is behind when there are none', () => {
     const { ctx, calls } = recordingContext(200, 200);
-    const plain = { border: 0, borderColor: '#ff0000', behind: null };
-    drawToken(ctx, source(300, 300), { x: 150, y: 150, r: 100 }, 200, plain);
+    const plain = { border: 0, borderColor: '#ff0000' };
+    drawToken(ctx, source(300, 300), cut(150, 150, 100), 200, plain);
     expect(calls.map((c) => c.name)).not.toContain('stroke');
     expect(calls.map((c) => c.name)).not.toContain('fillRect');
   });
 
   it('draws only as far as the picture goes, where it is in the circle', () => {
     const recording = recordingContext(100, 100);
-    drawToken(recording.ctx, source(80, 40), { x: 40, y: 20, r: 50 }, 100, look);
+    drawToken(recording.ctx, source(80, 40), cut(40, 20, 50), 100, look);
     expect(callsOf(recording, 'drawImage')[0].slice(1)).toEqual([0, 0, 80, 40, 10, 30, 80, 40]);
   });
 
   it('halves a large picture step by step until it is at most twice as large as the token', () => {
     const recording = recordingContext(100, 100);
-    drawToken(recording.ctx, source(1000, 1000), { x: 500, y: 500, r: 500 }, 100, look);
+    drawToken(recording.ctx, source(1000, 1000), cut(500, 500, 500), 100, look);
 
     const steps = canvases.map((c) => callsOf(c, 'drawImage')[0].slice(3));
     expect(steps).toEqual([
@@ -89,6 +94,44 @@ describe('drawToken', () => {
       [250, 250, 0, 0, 125, 125],
     ]);
     expect(callsOf(recording, 'drawImage')[0].slice(1)).toEqual([0, 0, 125, 125, 0, 0, 100, 100]);
+  });
+});
+
+describe('colorAt', () => {
+  /** What the browser gives for the nine pixels round the point. */
+  const pixels = (...nine: number[][]) => {
+    const made = recordingContext(3, 3);
+    (made.ctx as unknown as Record<string, unknown>)['getImageData'] = () => ({
+      data: new Uint8ClampedArray(nine.flat()),
+    });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(made.ctx as never);
+    return made;
+  };
+  const times = (count: number, pixel: number[]) => Array.from({ length: count }, () => pixel);
+
+  it('is the average round the point, so that one odd pixel does not decide it', () => {
+    const made = pixels(...times(8, [10, 100, 200, 255]), [100, 100, 200, 255]);
+    expect(colorAt(source(50, 50), { x: 20.7, y: 30.2 })).toBe('#1464c8');
+    expect(callsOf(made, 'drawImage')[0].slice(1)).toEqual([-19, -29, 50, 50]);
+  });
+
+  it('leaves out see-through pixels, and is none where there are only such', () => {
+    pixels(...times(6, [0, 0, 0, 0]), ...times(3, [1, 2, 3, 255]));
+    expect(colorAt(source(50, 50), { x: 0, y: 0 })).toBe('#010203');
+    pixels(...times(9, [0, 0, 0, 100]));
+    expect(colorAt(source(50, 50), { x: 0, y: 0 })).toBeNull();
+  });
+
+  it('is none beside the picture', () => {
+    pixels(...times(9, [1, 2, 3, 255]));
+    for (const at of [
+      { x: -0.1, y: 5 },
+      { x: 5, y: -0.1 },
+      { x: 50, y: 5 },
+      { x: 5, y: 50 },
+    ]) {
+      expect(colorAt(source(50, 50), at)).toBeNull();
+    }
   });
 });
 
@@ -157,7 +200,7 @@ describe('TokenPictures', () => {
   it('decodes a picture once for all its tokens', async () => {
     writes('image/webp');
     const pictures = new TokenPictures();
-    await pictures.token(picture(1), circle, DEFAULT_LOOK);
+    await pictures.token(picture(1), { circle, behind: null }, DEFAULT_LOOK);
     expect(await pictures.thumbnail(picture(1), circle)).toBe('data:small');
     expect(decoded).toBe(1);
     await pictures.source(picture(2));
@@ -166,11 +209,15 @@ describe('TokenPictures', () => {
 
   it('writes the size, format and quality asked for', async () => {
     const toBlob = writes('image/webp');
-    const blob = await new TokenPictures().token(picture(1), circle, {
-      ...DEFAULT_LOOK,
-      size: 128,
-      quality: 0.5,
-    });
+    const blob = await new TokenPictures().token(
+      picture(1),
+      { circle, behind: null },
+      {
+        ...DEFAULT_LOOK,
+        size: 128,
+        quality: 0.5,
+      },
+    );
     expect(blob.type).toBe('image/webp');
     expect(toBlob.mock.calls[0].slice(1)).toEqual(['image/webp', 0.5]);
     expect((toBlob.mock.contexts[0] as HTMLCanvasElement).width).toBe(128);

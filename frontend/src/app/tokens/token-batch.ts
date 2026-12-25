@@ -1,4 +1,5 @@
 import { computed, signal } from '@angular/core';
+import { Cut } from './token-rendering';
 import { Circle, clampedCircle, PictureSides, sameCircle, startCircle } from './token-frame';
 
 /** The longest name a token or a picture gets; the server keeps 100 characters of a picture's name. */
@@ -21,10 +22,9 @@ export interface TokenPicture extends PictureFile {
 }
 
 /** A token kept with Done. */
-export interface KeptToken {
+export interface KeptToken extends Cut {
   readonly id: number;
   readonly pictureId: number;
-  readonly circle: Circle;
   /** Its number among its picture's tokens, from 1. */
   readonly number: number;
   /** The name typed for it; null for its picture's. */
@@ -32,8 +32,7 @@ export interface KeptToken {
 }
 
 /** What is in the frame on a picture. */
-interface Placing {
-  readonly circle: Circle;
+interface Placing extends Cut {
   /**
    * What Done does with it: a {@code new} token is kept; one {@code reopened} is changed; one just {@code kept} is
    * done already, and moving the picture then starts another.
@@ -41,7 +40,7 @@ interface Placing {
   readonly state: 'new' | 'reopened' | 'kept';
   /** The kept token shown; null for a new one. */
   readonly tokenId: number | null;
-  /** The name typed for a new token before it is kept. */
+  /** The name typed for a new token before it is kept; its color is {@link behind} until then too. */
   readonly typed: string | null;
 }
 
@@ -57,6 +56,8 @@ export class TokenBatch {
   private readonly currentId = signal<number | null>(null);
   /** The tokens kept, changed or renamed since they were last downloaded or added somewhere. */
   private readonly unsaved = signal<ReadonlySet<number>>(new Set());
+  /** The color behind the picture used last on a new token, which the next one starts with; null for none. */
+  private readonly lastBehind = signal<string | null>(null);
   private lastId = 0;
 
   readonly pictures = this.allPictures.asReadonly();
@@ -70,7 +71,9 @@ export class TokenBatch {
   readonly position = computed(() => this.allPictures().indexOf(this.picture()!) + 1);
   private readonly placing = computed(() => {
     const picture = this.picture();
-    return picture ? (this.placings().get(picture.id) ?? newOn(startCircle(picture))) : null;
+    return picture
+      ? (this.placings().get(picture.id) ?? newOn(startCircle(picture), this.lastBehind()))
+      : null;
   });
   /** The circle in the frame. */
   readonly circle = computed(() => this.placing()?.circle ?? null);
@@ -79,6 +82,10 @@ export class TokenBatch {
     const id = this.placing()?.tokenId;
     return this.allTokens().find((t) => t.id === id) ?? null;
   });
+  /** The color behind the picture of the token in the frame; null for none. */
+  readonly behind = computed(() => (this.token() ?? this.placing())?.behind ?? null);
+  /** Whether kept tokens have another color behind the picture than the one in the frame. */
+  readonly behindDiffers = computed(() => this.allTokens().some((t) => t.behind !== this.behind()));
   /** The kept tokens of the picture in the frame, but for the one in the frame. */
   readonly others = computed(() => {
     const picture = this.picture();
@@ -147,7 +154,8 @@ export class TokenBatch {
     const token = this.allTokens().find((t) => t.id === id);
     if (token) {
       this.currentId.set(token.pictureId);
-      this.place({ circle: token.circle, state: 'reopened', tokenId: id, typed: null });
+      const { circle, behind } = token;
+      this.place({ circle, behind, state: 'reopened', tokenId: id, typed: null });
     }
   }
 
@@ -160,7 +168,9 @@ export class TokenBatch {
     }
     const next = clampedCircle(circle, picture);
     if (!sameCircle(next, placing.circle)) {
-      this.place(placing.state === 'kept' ? newOn(next) : { ...placing, circle: next });
+      this.place(
+        placing.state === 'kept' ? newOn(next, this.lastBehind()) : { ...placing, circle: next },
+      );
     }
   }
 
@@ -186,6 +196,54 @@ export class TokenBatch {
     }
   }
 
+  /**
+   * Gives the token in the frame a color behind the picture, or none: a kept one at once, as its name. New tokens
+   * start with it too, unless it was given to one opened again.
+   */
+  setBehind(behind: string | null): void {
+    const token = this.token();
+    const placing = this.placing();
+    if (!placing) {
+      return;
+    }
+    if (token && token.behind !== behind) {
+      this.change({ ...token, behind });
+    }
+    this.place({ ...placing, behind });
+    if (placing.state !== 'reopened') {
+      this.lastBehind.set(behind);
+    }
+  }
+
+  /**
+   * Gives every kept token the color behind the picture of the one in the frame, and new ones after them; the function
+   * given back undoes it, for those not changed since.
+   */
+  useBehindForAll(): () => void {
+    const behind = this.behind();
+    const last = this.lastBehind();
+    const unsaved = this.unsaved();
+    const before = this.allTokens().filter((t) => t.behind !== behind);
+    before.forEach((t) => this.change({ ...t, behind }));
+    this.lastBehind.set(behind);
+    return () => {
+      for (const { id, behind: own } of before) {
+        const token = this.allTokens().find((t) => t.id === id);
+        if (token?.behind === behind) {
+          // Saved since, it is saved with the color for all.
+          const asSaved = !unsaved.has(id) && this.unsaved().has(id);
+          this.change({ ...token, behind: own });
+          if (asSaved) {
+            this.markSaved([id]);
+          }
+        }
+      }
+      if (this.lastBehind() === behind) {
+        this.lastBehind.set(last);
+      }
+    };
+  }
+
   /** Done: keeps the token in the frame; the kept token, or null when there was nothing to keep. */
   keep(): KeptToken | null {
     const picture = this.picture();
@@ -193,7 +251,7 @@ export class TokenBatch {
     if (!picture || !placing || !this.canKeep()) {
       return null;
     }
-    const { circle } = placing;
+    const { circle, behind } = placing;
     let token = this.token();
     if (token) {
       if (!sameCircle(token.circle, circle)) {
@@ -202,12 +260,14 @@ export class TokenBatch {
       }
     } else {
       const number = picture.numbered + 1;
-      token = { id: ++this.lastId, pictureId: picture.id, circle, number, typed: placing.typed };
+      const { typed } = placing;
+      token = { id: ++this.lastId, pictureId: picture.id, circle, behind, number, typed };
+      this.lastBehind.set(behind);
       this.setNumbers(picture.id, number);
       this.allTokens.update((all) => [...all, token!]);
       this.markUnsaved(token.id);
     }
-    this.place({ circle, state: 'kept', tokenId: token.id, typed: null });
+    this.place({ circle, behind, state: 'kept', tokenId: token.id, typed: null });
     return token;
   }
 
@@ -236,7 +296,7 @@ export class TokenBatch {
     }
     const placing = this.placings().get(token.pictureId);
     if (placing?.tokenId === id) {
-      this.placeOn(token.pictureId, newOn(placing.circle));
+      this.placeOn(token.pictureId, newOn(placing.circle, token.behind));
     }
     return () => {
       if (this.allPictures().some((p) => p.id === token.pictureId)) {
@@ -324,8 +384,8 @@ function inserted<T>(all: readonly T[], at: number, item: T): readonly T[] {
   return [...all.slice(0, at), item, ...all.slice(at)];
 }
 
-function newOn(circle: Circle): Placing {
-  return { circle, state: 'new', tokenId: null, typed: null };
+function newOn(circle: Circle, behind: string | null): Placing {
+  return { circle, behind, state: 'new', tokenId: null, typed: null };
 }
 
 /** {@code name}, or with the first free number after it ("orc-2") when it is taken, in any case. */

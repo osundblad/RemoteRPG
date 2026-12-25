@@ -238,4 +238,115 @@ describe('TokenBatch', () => {
     batch.add([picture('c')]);
     expect(batch.picture()!.name).toBe('c');
   });
+
+  describe('the color behind the picture', () => {
+    const colors = () => batch.tokens().map((t) => t.behind);
+
+    it('is kept with each token, and the next token starts with it, on any picture', () => {
+      batch.add([picture('a'), picture('b'), picture('c')]);
+      batch.setBehind('#111111');
+      batch.keepAndGoOn();
+      expect(batch.behind()).toBe('#111111');
+      batch.setBehind('#222222');
+      batch.keepAndGoOn();
+      batch.setBehind(null);
+      batch.keep();
+
+      expect(colors()).toEqual(['#111111', '#222222', null]);
+    });
+
+    it('changed right after Done is the kept token’s, and the next one’s, but starts no other', () => {
+      batch.add([picture('a')]);
+      const token = keepAt(100);
+      batch.setBehind('#111111');
+      expect(batch.token()!.id).toBe(token.id);
+      expect(batch.canKeep()).toBe(false);
+      expect(colors()).toEqual(['#111111']);
+      keepAt(200);
+      expect(colors()).toEqual(['#111111', '#111111']);
+    });
+
+    it('of a token opened again changes at once and counts as unsaved, but not what new ones start with', () => {
+      batch.add([picture('a')]);
+      batch.setBehind('#111111');
+      const first = keepAt(100);
+      keepAt(200);
+      batch.markSaved(batch.tokens().map((t) => t.id));
+
+      batch.openToken(first.id);
+      batch.setBehind('#111111'); // as it is
+      expect(batch.dirty()).toBe(false);
+      batch.setBehind('#333333');
+      expect(colors()).toEqual(['#333333', '#111111']);
+      expect(batch.dirty()).toBe(true);
+      batch.keep();
+      expect(colors()).toEqual(['#333333', '#111111']);
+      keepAt(300);
+      expect(colors()[2]).toBe('#111111');
+    });
+
+    it('stays on a picture left half-way, and on the circle of a removed token', () => {
+      batch.add([picture('a'), picture('b')]);
+      batch.setBehind('#111111');
+      batch.openPicture(batch.pictures()[1].id);
+      batch.setBehind('#222222');
+      batch.openPicture(batch.pictures()[0].id);
+      expect(batch.behind()).toBe('#111111');
+
+      const undo = batch.removeToken(batch.keep()!.id);
+      batch.openPicture(batch.pictures()[1].id);
+      batch.setBehind('#333333');
+      batch.openPicture(batch.pictures()[0].id);
+      expect(batch.behind()).toBe('#111111');
+      undo();
+      expect(colors()).toEqual(['#111111']);
+    });
+
+    it('is given to all, and Undo gives each its own back, with whether it is saved', () => {
+      batch.add([picture('a')]);
+      expect(batch.behindDiffers()).toBe(false);
+      batch.setBehind('#111111');
+      const first = keepAt(100);
+      batch.setBehind('#111111');
+      const second = keepAt(200);
+      batch.markSaved([first.id, second.id]);
+      batch.move({ x: 300, y: 100, r: 50 });
+      batch.setBehind(null);
+      expect(batch.behindDiffers()).toBe(true);
+
+      const undo = batch.useBehindForAll();
+      expect(colors()).toEqual([null, null]);
+      expect(batch.behindDiffers()).toBe(false);
+      expect(batch.dirty()).toBe(true);
+      undo();
+      expect(colors()).toEqual(['#111111', '#111111']);
+      expect(batch.dirty()).toBe(false);
+    });
+
+    it('Undo leaves alone a token changed since, and one saved since is unsaved again', () => {
+      batch.add([picture('a')]);
+      const [first, second] = [keepAt(100), keepAt(200)];
+      batch.markSaved([first.id, second.id]);
+      batch.openToken(second.id);
+      batch.setBehind('#222222');
+      const undo = batch.useBehindForAll();
+      expect(colors()).toEqual(['#222222', '#222222']);
+      batch.markSaved([first.id, second.id]);
+      undo();
+      expect(colors()).toEqual([null, '#222222']);
+      expect(batch.dirty()).toBe(true);
+
+      batch.openToken(second.id);
+      const again = batch.useBehindForAll();
+      batch.openToken(first.id);
+      batch.setBehind('#444444');
+      again();
+      expect(colors()).toEqual(['#444444', '#222222']);
+    });
+
+    it('is nothing to set while there is no picture', () => {
+      batch.setBehind('#111111');
+      expect(batch.behind()).toBeNull();
+    });
+  });
 });

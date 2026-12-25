@@ -49,15 +49,6 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
   });
   await expect(page.getByText('1 file could not be read as a picture: readme.txt')).toBeVisible();
 
-  // The two colors are in one column, both as large.
-  const behind = page.getByRole('checkbox', { name: 'Color behind the picture' });
-  await behind.check();
-  const border = (await page.locator('button[name=borderColor]').boundingBox())!;
-  const fill = (await page.locator('button[name=behindColor]').boundingBox())!;
-  expect([fill.x, fill.width, fill.height]).toEqual([border.x, border.width, border.height]);
-  expect(fill.width).toBeGreaterThan(24);
-  await behind.uncheck();
-
   // One token, then another beside it, both of the first picture; then one of the second.
   const canvas = page.locator('app-token-editor canvas');
   const box = (await canvas.boundingBox())!;
@@ -66,6 +57,11 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
   await page.mouse.wheel(0, -400);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByText('Kept. Move the picture')).toBeVisible();
+  // A click beside a badge does nothing; a double-click centers the spot, which starts another token.
+  await page.mouse.click(middle.x + 40, middle.y);
+  await expect(page.getByLabel('Name of the token')).toHaveValue('goblins');
+  await page.mouse.dblclick(middle.x + 40, middle.y);
+  await expect(page.getByLabel('Name of the token')).toHaveValue('goblins 2');
   await page.mouse.move(middle.x, middle.y);
   await page.mouse.down();
   await page.mouse.move(middle.x - 60, middle.y, { steps: 4 });
@@ -73,6 +69,18 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
   await expect(page.getByLabel('Name of the token')).toHaveValue('goblins 2');
   await page.getByRole('button', { name: 'Done, next image' }).click();
   await expect(page.getByLabel('Name of the token')).toHaveValue('orc');
+  // Zoomed out, the picture does not fill the circle: a color of its own does.
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.wheel(0, 2000);
+  await page.getByRole('button', { name: 'Take a color from the picture' }).click();
+  await expect(page.getByText('Click a color in the picture.')).toBeVisible();
+  await page.mouse.click(box.x + 5, box.y + 5);
+  await expect(page.getByText('No color there.')).toBeVisible();
+  await page.mouse.click(middle.x, middle.y);
+  await expect(page.getByText(/Color taken: #0[0-3]f[c-f]0[0-3]\./)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Color behind the picture' })).toBeChecked();
+  const swatch = (await page.locator('button[name=behindColor]').boundingBox())!;
+  expect(swatch.width).toBeGreaterThan(24);
   await canvas.press('Enter');
 
   const download = page.waitForEvent('download');
@@ -91,7 +99,13 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
       const ctx = canvas.getContext('2d')!;
       ctx.drawImage(image, 0, 0);
       const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
-      return { width: canvas.width, corner: at(2, 2), border: at(128, 3), middle: at(128, 128) };
+      return {
+        width: canvas.width,
+        corner: at(2, 2),
+        border: at(128, 3),
+        middle: at(128, 128),
+        side: at(30, 128),
+      };
     }, file.toString('base64'));
     expect(seen.width).toBe(256);
     expect(seen.corner[3]).toBe(0);
@@ -100,6 +114,8 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
     );
     expect(seen.middle[1]).toBeGreaterThan(230);
     expect(seen.middle[0]).toBeLessThan(40);
+    expect(seen.side[1]).toBeGreaterThan(230); // of the orc, beside its picture
+    expect(seen.side[3]).toBe(255);
   }
   expect(errors).toEqual([]);
 });

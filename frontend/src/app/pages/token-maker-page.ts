@@ -26,7 +26,7 @@ import { AddToLibraryDialog, TokenToAdd } from '../tokens/add-to-library-dialog'
 import { KeptToken, MAX_NAME, TokenBatch, TokenPicture, uniqueName } from '../tokens/token-batch';
 import { TokenEditor, ZOOM_STEP } from '../tokens/token-editor';
 import { MAX_PICTURES, readMessage, readPictures } from '../tokens/token-files';
-import { looksBlurry } from '../tokens/token-frame';
+import { Circle, looksBlurry } from '../tokens/token-frame';
 import { TokenPictures } from '../tokens/token-pictures.service';
 import { TokenPreview } from '../tokens/token-preview';
 import {
@@ -66,7 +66,6 @@ export function storedLook(): TokenLook {
     size: TOKEN_PIXELS.find((s) => s === kept['size']) ?? DEFAULT_LOOK.size,
     border: isShare(kept['border'], MAX_BORDER) ? kept['border'] : DEFAULT_LOOK.border,
     borderColor: isColor(kept['borderColor']) ? kept['borderColor'] : DEFAULT_LOOK.borderColor,
-    behind: isColor(kept['behind']) ? kept['behind'] : null,
     format: kept['format'] === 'png' ? 'png' : 'webp',
     quality:
       isShare(kept['quality'], 1) && kept['quality'] >= 0.1
@@ -180,7 +179,12 @@ interface Drawn {
                         (click)="openToken(token.id)"
                       >
                         @if (thumbnails().get(token.id); as url) {
-                          <img [src]="url" alt="" [style.border-color]="ringColor()" />
+                          <img
+                            [src]="url"
+                            alt=""
+                            [style.border-color]="ringColor()"
+                            [style.background-color]="token.behind"
+                          />
                         } @else {
                           {{ token.number }}
                         }
@@ -200,8 +204,13 @@ interface Drawn {
               [circle]="batch.circle()!"
               [others]="batch.others()"
               [look]="look()"
+              [behind]="batch.behind()"
               [name]="batch.name()"
-              (circleChange)="batch.move($event)"
+              [picking]="picking()"
+              (pickingChange)="setPicking($event)"
+              (picked)="take($event)"
+              (missed)="pickNote.set('No color there. Click on the picture itself.')"
+              (circleChange)="move($event)"
               (opened)="openToken($event)"
               (done)="enter($event.goOn)"
             />
@@ -229,10 +238,53 @@ interface Drawn {
                 class="icon"
                 aria-label="Start over"
                 title="Put the picture back as it was"
-                (click)="batch.reset()"
+                (click)="startOver()"
               >
                 <app-icon name="reset" [size]="16" />
               </button>
+              <label
+                class="check"
+                title="Fills what is see-through and where the picture does not reach the border. The next token starts with it too."
+              >
+                <input
+                  type="checkbox"
+                  name="behind"
+                  [checked]="batch.behind() !== null"
+                  (change)="setBehind(checkedOf($event) ? lastColor() : null)"
+                />
+                Color behind the picture
+              </label>
+              <button
+                type="button"
+                class="icon"
+                aria-label="Take a color from the picture"
+                title="Take a color from the picture (I)"
+                [class.active]="picking()"
+                [attr.aria-pressed]="picking()"
+                [disabled]="!source()"
+                (click)="togglePicking()"
+              >
+                <app-icon name="eyedropper" [size]="16" />
+              </button>
+              <app-color-picker
+                name="behindColor"
+                label="Color behind the picture"
+                [class.unseen]="batch.behind() === null"
+                [color]="batch.behind() ?? lastColor()"
+                (click)="picking.set(false)"
+                (colorInput)="setBehind($event)"
+                (colorChange)="setBehind($event)"
+              />
+              <button
+                type="button"
+                title="Give every token you are done with this color"
+                [class.unseen]="!batch.behindDiffers()"
+                (click)="useForAll()"
+              >
+                Use for all
+              </button>
+            </div>
+            <div class="row">
               <input
                 type="text"
                 class="name"
@@ -242,19 +294,16 @@ interface Drawn {
                 [value]="batch.name()"
                 (change)="rename($event)"
               />
-              @if (batch.token(); as token) {
-                <button
-                  type="button"
-                  class="trash"
-                  [attr.aria-label]="'Remove ' + batch.name()"
-                  title="Remove this token"
-                  (click)="removeToken(token)"
-                >
-                  <app-icon name="trash" [size]="16" />
-                </button>
-              }
-            </div>
-            <div class="row">
+              <button
+                type="button"
+                class="trash"
+                [class.unseen]="!batch.token()"
+                [attr.aria-label]="'Remove ' + batch.name()"
+                title="Remove this token"
+                (click)="removeToken()"
+              >
+                <app-icon name="trash" [size]="16" />
+              </button>
               <button
                 type="button"
                 [class.primary]="!batch.nextPicture()"
@@ -280,7 +329,11 @@ interface Drawn {
               }
             </div>
             <p class="hint" role="status">
-              @if (!batch.canKeep()) {
+              @if (picking()) {
+                {{ pickNote() ?? 'Click a color in the picture. Esc cancels.' }}
+              } @else if (pickNote(); as note) {
+                {{ note }}
+              } @else if (!batch.canKeep()) {
                 Kept. Move the picture to make another token from it.
               }
             </p>
@@ -322,27 +375,6 @@ interface Drawn {
                   (colorChange)="setLook({ borderColor: $event })"
                 />
               </label>
-              <label
-                class="field check"
-                title="Inside the border, where the picture is see-through or does not reach. Without it, the color of the token on the board shows there."
-              >
-                <input
-                  type="checkbox"
-                  name="behind"
-                  [checked]="look().behind !== null"
-                  (change)="setLook({ behind: checkedOf($event) ? firstBehind : null })"
-                />
-                Color behind the picture
-              </label>
-              @if (look().behind; as color) {
-                <app-color-picker
-                  name="behindColor"
-                  label="Color behind the picture"
-                  [color]="color"
-                  (colorInput)="setLook({ behind: $event })"
-                  (colorChange)="setLook({ behind: $event })"
-                />
-              }
             </div>
             @if (webp()) {
               <label class="field"
@@ -540,6 +572,7 @@ interface Drawn {
         height: 100%;
         border: 2px solid transparent;
         border-radius: 50%;
+        background-clip: padding-box;
       }
       .placing,
       .look {
@@ -555,21 +588,31 @@ interface Drawn {
         text-align: center;
       }
       .name {
-        flex: 0 1 18rem;
+        flex: 0 1 14rem;
         min-width: 0;
+      }
+      .placing .check {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-sm);
+        margin-left: var(--space-sm);
+        font-size: var(--text-sm);
+      }
+      .placing app-color-picker {
+        width: 2.1rem;
+      }
+      /* Its place is kept, so that the buttons beside it stay where they are. */
+      .unseen {
+        visibility: hidden;
       }
       .look h2 {
         margin-bottom: 0;
       }
-      /* The colors in a column of their own, both as wide as the word over the first: a picker has no width itself. */
       .pair {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         align-items: end;
         gap: var(--space-sm);
-      }
-      .pair .check {
-        min-height: 2rem;
       }
       .pair input[type='number'] {
         width: 7rem;
@@ -637,6 +680,13 @@ export class TokenMakerPage implements HasUnsavedChanges {
     this.look().border > 0 ? this.look().borderColor : 'transparent',
   );
 
+  /** The color behind a picture chosen last, for when one is asked for again. */
+  protected readonly lastColor = signal(FIRST_BEHIND);
+  /** Whether the next click on the picture takes a color from it. */
+  protected readonly picking = signal(false);
+  /** What came of picking a color, until the next thing is done. */
+  protected readonly pickNote = signal<string | null>(null);
+
   protected readonly drawn = signal<Drawn | null>(null);
   protected readonly blurry = computed(() => {
     const circle = this.batch.circle();
@@ -664,7 +714,6 @@ export class TokenMakerPage implements HasUnsavedChanges {
   protected readonly maxBorder = MAX_BORDER;
   protected readonly maxName = MAX_NAME;
   protected readonly zoomStep = ZOOM_STEP;
-  protected readonly firstBehind = FIRST_BEHIND;
   protected readonly checkedOf = checkedOf;
   protected readonly numberOf = numberOf;
   protected readonly valueOf = valueOf;
@@ -757,28 +806,46 @@ export class TokenMakerPage implements HasUnsavedChanges {
   private shownId: number | null = null;
 
   protected openPicture(id: number): void {
+    this.setPicking(false);
     this.batch.openPicture(id);
     this.focusEditor();
   }
 
   protected openToken(id: number): void {
+    this.setPicking(false);
     this.batch.openToken(id);
     this.focusEditor();
   }
 
   protected removePicture(picture: TokenPicture): void {
+    this.setPicking(false);
     const undo = this.batch.removePicture(picture.id);
     this.notices.info(`Removed ${picture.name}.`, { label: 'Undo', run: undo });
   }
 
   // ---- The token in the frame
 
+  protected move(circle: Circle): void {
+    this.pickNote.set(null);
+    this.batch.move(circle);
+  }
+
+  protected startOver(): void {
+    this.setPicking(false);
+    this.batch.reset();
+  }
+
   protected rename(event: Event): void {
     this.batch.rename(valueOf(event));
     (event.target as HTMLInputElement).value = this.batch.name();
   }
 
-  protected removeToken(token: KeptToken): void {
+  protected removeToken(): void {
+    const token = this.batch.token();
+    if (!token) {
+      return;
+    }
+    this.setPicking(false);
     const name = this.batch.nameOf(token);
     const undo = this.batch.removeToken(token.id);
     this.notices.info(`Removed ${name}.`, { label: 'Undo', run: undo });
@@ -790,6 +857,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
   }
 
   protected done(goOn: boolean): void {
+    this.setPicking(false);
     const picture = this.picture();
     const kept = goOn ? this.batch.keepAndGoOn() : this.batch.keep();
     if (picture && kept) {
@@ -810,6 +878,43 @@ export class TokenMakerPage implements HasUnsavedChanges {
   private focusEditor(): void {
     // Once the frame is there, after the first pictures.
     setTimeout(() => this.editor()?.focus());
+  }
+
+  // ---- The color behind the picture
+
+  protected setPicking(on: boolean): void {
+    this.picking.set(on);
+    this.pickNote.set(null);
+  }
+
+  /** The eyedropper: the keyboard goes to the picture, whose keys move the crosshair. */
+  protected togglePicking(): void {
+    this.setPicking(!this.picking());
+    this.editor()?.focus();
+  }
+
+  protected setBehind(color: string | null): void {
+    this.setPicking(false);
+    this.batch.setBehind(color);
+    if (color) {
+      this.lastColor.set(color);
+    }
+  }
+
+  protected take(color: string): void {
+    this.setBehind(color);
+    this.pickNote.set(`Color taken: ${color}.`);
+  }
+
+  protected useForAll(): void {
+    this.setPicking(false);
+    const undo = this.batch.useBehindForAll();
+    const count = this.batch.tokens().length;
+    const what = this.batch.behind() ? 'this color' : 'no color';
+    this.notices.info(
+      `${count === 1 ? 'The token you are done with now has' : `All ${count} tokens now have`} ${what} behind the picture.`,
+      { label: 'Undo', run: undo },
+    );
   }
 
   // ---- How the tokens look
@@ -854,6 +959,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
     effect((onCleanup) => {
       const picture = this.picture();
       const circle = this.batch.circle();
+      const behind = this.batch.behind();
       const look = this.look();
       const turn = ++latest;
       if (!picture || !circle) {
@@ -861,7 +967,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
         return;
       }
       const timer = setTimeout(() => {
-        this.pictures.token(picture, circle, look).then(
+        this.pictures.token(picture, { circle, behind }, look).then(
           (blob) => turn === latest && show(blob),
           () => turn === latest && show(null),
         );
@@ -953,7 +1059,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
     { token, picture, name }: { token: KeptToken; picture: TokenPicture; name: string },
     look = this.look(),
   ): Promise<File> {
-    const blob = await this.pictures.token(picture, token.circle, look);
+    const blob = await this.pictures.token(picture, token, look);
     return new File([blob], `${name}.${extensionOf(blob)}`, { type: blob.type });
   }
 

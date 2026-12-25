@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { clamp } from '../core/clamp';
 import { SettingsService } from '../core/settings.service';
+import { Icon } from '../ui/icon';
 import { placeInViewport } from '../ui/viewport';
 import { colorAlpha, solidColor, withAlpha } from './color';
 import { numberOf } from '../ui/dom-events';
@@ -45,6 +46,7 @@ const GAP = 4;
  */
 @Component({
   selector: 'app-color-picker',
+  imports: [Icon],
   host: { '(keydown)': 'onKeydown($event)' },
   template: `
     <button
@@ -167,23 +169,7 @@ const GAP = 4;
               title="Pick a color from the screen"
               (click)="useEyeDropper()"
             >
-              <svg
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m2 22 1-1h3l9-9" />
-                <path d="M3 21v-3l9-9" />
-                <path
-                  d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"
-                />
-              </svg>
+              <app-icon name="eyedropper" [size]="16" />
             </button>
           }
         </div>

@@ -1,3 +1,4 @@
+import type { Point } from '../core/point';
 import { Circle } from './token-frame';
 
 /** The sizes a token can be made in, in pixels across. */
@@ -7,6 +8,15 @@ export type TokenPixels = (typeof TOKEN_PIXELS)[number];
 /** The widest border, as a share of the token's width. */
 export const MAX_BORDER = 0.25;
 
+/**
+ * What is cut out of a picture for one token: the circle, and the color behind the picture, where it is see-through or
+ * does not reach; null leaves that see-through.
+ */
+export interface Cut {
+  readonly circle: Circle;
+  readonly behind: string | null;
+}
+
 /** How the tokens are made, all of them alike. */
 export interface TokenLook {
   /** Pixels across. */
@@ -14,8 +24,6 @@ export interface TokenLook {
   /** The border's width as a share of the token's, so that it looks the same in every size; 0 for none. */
   readonly border: number;
   readonly borderColor: string;
-  /** The color behind the picture, where it is see-through or does not reach; null leaves that see-through. */
-  readonly behind: string | null;
   readonly format: 'webp' | 'png';
   /** 0 to 1; WebP only. */
   readonly quality: number;
@@ -26,7 +34,6 @@ export const DEFAULT_LOOK: TokenLook = {
   size: 256,
   border: 7 / 256,
   borderColor: '#81838a',
-  behind: null,
   format: 'webp',
   quality: 0.8,
 };
@@ -95,9 +102,9 @@ function drawPart(ctx: CanvasRenderingContext2D, source: Source, circle: Circle,
 export function drawToken(
   ctx: CanvasRenderingContext2D,
   source: Source,
-  circle: Circle,
+  { circle, behind }: Cut,
   size: number,
-  look: Pick<TokenLook, 'border' | 'borderColor' | 'behind'>,
+  look: Pick<TokenLook, 'border' | 'borderColor'>,
 ): void {
   const middle = size / 2;
   const border = look.border * size;
@@ -106,8 +113,8 @@ export function drawToken(
   // Under the middle of the border, so that nothing shines through between the two.
   ctx.arc(middle, middle, middle - border / 2, 0, 2 * Math.PI);
   ctx.clip();
-  if (look.behind) {
-    ctx.fillStyle = look.behind;
+  if (behind) {
+    ctx.fillStyle = behind;
     ctx.fillRect(0, 0, size, size);
   }
   drawPart(ctx, source, circle, size);
@@ -119,6 +126,41 @@ export function drawToken(
     ctx.strokeStyle = look.borderColor;
     ctx.stroke();
   }
+}
+
+/** How many of a picture's pixels across a color is taken from: one alone may be off in a JPEG. */
+const SAMPLE = 3;
+
+/**
+ * The picture's color at a point of it, as #rrggbb: the average of the pixels round it that are not see-through; null
+ * beside the picture, or where it is see-through.
+ */
+export function colorAt(source: Source, at: Point): string | null {
+  const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
+  if (x < 0 || y < 0 || x >= source.width || y >= source.height) {
+    return null;
+  }
+  const { ctx } = makeCanvas(SAMPLE, SAMPLE);
+  ctx.drawImage(source.image, 1 - x, 1 - y, source.width, source.height);
+  const { data } = ctx.getImageData(0, 0, SAMPLE, SAMPLE);
+  const sum = [0, 0, 0];
+  let seen = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] >= 128) {
+      sum.forEach((_, part) => (sum[part] += data[i + part]));
+      seen++;
+    }
+  }
+  return seen
+    ? '#' +
+        sum
+          .map((part) =>
+            Math.round(part / seen)
+              .toString(16)
+              .padStart(2, '0'),
+          )
+          .join('')
+    : null;
 }
 
 /** The canvas as a picture file of the type, or of the one the browser writes instead (PNG). */

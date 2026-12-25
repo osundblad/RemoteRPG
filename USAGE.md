@@ -3089,22 +3089,30 @@ campaign or not; it draws in the browser, and nothing reaches the server until y
   WebP always), several at once, or a ZIP file of them; at most 200 at a time. Files that are no pictures are left out,
   and a line says which (the first ten).
 - **Placing a token:** the circle stays where it is, and you move the picture behind it. Drag moves it; the mouse wheel
-  or a pinch zooms it round the pointer, out until the whole picture is in the circle; a click brings that spot to the
-  middle. The arrow keys move it a pixel (ten with Shift) and **+** and **−** zoom. The arrow button puts it back as it
-  was.
+  or a pinch zooms it round the pointer, out until the whole picture is in the circle; a double-click brings that spot
+  to the middle. The arrow keys move it a pixel (ten with Shift) and **+** and **−** zoom. The arrow button puts it back
+  as it was.
 - **Done** (Shift+Enter) keeps the token. To make another from the same picture, move the picture to the next figure
   and press **Done** again. The tokens you have are thin rings on the picture, each with its number.
 - **Done, next image** (Enter) keeps the token and goes on to the next picture that has none.
 - **Changing one:** click its number on the picture, or the token in the list on the left; **Done** changes it. The
   trash can beside the name removes the token, the one in the list the picture with all its tokens; both have **Undo**.
+- **Color behind the picture** fills what is see-through in the picture, and where it does not reach the border, as
+  when a small picture is zoomed out. Without it, the color of the token on the board shows there. Every token has its
+  own, and the next one starts with the color used last:
+  - The **eyedropper** (or **I**, with the keyboard on the picture) takes the color from the picture: the circle shows
+    the color under the pointer, a click takes it, and Escape cancels. Meanwhile the picture can be moved and zoomed to
+    get at a small spot; the token stays as you placed it. The arrow keys move a crosshair, and Enter takes the color.
+  - The colored button beside it opens the color picker, for any other color.
+  - On a token you are done with, a new color counts at once, without **Done**.
+  - **Use for all** gives every token you are done with the color shown. It is there when some have another, and has
+    **Undo**.
 - **Names** come from the files: "goblins", or "goblins 1" and "goblins 2" once there are two. Type another in the name
   field; it is the name of the token's file, too.
 - **For all tokens** is how they look, all alike, also those already done; the browser remembers it:
   - **Size:** 128, 256 or 512 pixels across. 256 is sharp for most; 512 suits large creatures.
   - **Border:** its width and color; 0 for none. The border is as wide a part of the token in every size, so 7 pixels
     at 256 are 3.5 at 128.
-  - **Color behind the picture** fills what is see-through in it, and where it does not reach the border. Without it,
-    the color of the token on the board shows there.
   - **Format** and **Quality:** WebP makes small files, smaller with less quality; PNG larger ones, without loss. Where
     the browser cannot save WebP, the tokens are PNG.
 - **On the board** shows the token as a PC and as an NPC, with the rim the board draws round them, at the board's size
