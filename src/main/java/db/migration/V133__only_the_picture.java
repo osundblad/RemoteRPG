@@ -1,5 +1,6 @@
 package db.migration;
 
+import lombok.extern.slf4j.Slf4j;
 import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
 import org.jspecify.annotations.Nullable;
@@ -12,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,12 +23,14 @@ import java.util.UUID;
  * <ul>
  *     <li>Two files of a campaign that become the same are kept once, and the pictures that showed the one show the
  *     other, as when the same file is uploaded twice.</li>
- *     <li>A picture whose size could not be read after it is left as it is, as is one with nothing to leave out.</li>
+ *     <li>A picture whose size could not be read after it is left as it is, as is one with nothing to leave out, and
+ *     one that cannot be cleaned: no picture may keep the server from starting.</li>
  * </ul>
  * They are cleaned with the app's own {@link PictureOnly} rather than a copy of it: a campaign's picture is looked up
  * by the hash of its bytes when it is uploaded again, so they have to be the bytes the app works out for it now. A
  * later change of what is kept comes with a migration of its own. One picture at a time is held in memory.
  */
+@Slf4j
 public class V133__only_the_picture extends BaseJavaMigration {
 
     @Override
@@ -87,15 +91,25 @@ public class V133__only_the_picture extends BaseJavaMigration {
         }
     }
 
-    /** What is kept of the picture; null when that is all of it, or what is left is no picture. */
+    /** What is kept of the picture; null when that is all of it, or it cannot be cleaned. */
     private static byte @Nullable [] cleaned(Connection connection, String sql, UUID id) throws SQLException {
+        byte[] data = data(connection, sql, id);
+        try {
+            byte[] cleaned = PictureOnly.ofStored(data);
+            return Arrays.equals(cleaned, data) ? null : cleaned;
+        } catch (RuntimeException e) {
+            log.warn("The picture {} is left as it is", id, e);
+            return null;
+        }
+    }
+
+    /** The bytes alone: the driver's own copies of them are let go of before they are cleaned. */
+    private static byte[] data(Connection connection, String sql, UUID id) throws SQLException {
         try (PreparedStatement select = connection.prepareStatement(sql)) {
             select.setObject(1, id);
             try (ResultSet row = select.executeQuery()) {
                 row.next();
-                byte[] data = row.getBytes(1);
-                byte[] cleaned = PictureOnly.ofStored(data);
-                return cleaned == data ? null : cleaned;
+                return row.getBytes(1);
             }
         }
     }

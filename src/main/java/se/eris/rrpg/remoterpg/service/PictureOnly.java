@@ -24,7 +24,7 @@ public final class PictureOnly {
 
     /**
      * {@link #of} for a picture stored before all files were cleaned, or read: itself when the size of what is left
-     * cannot be read, since that is no picture any more.
+     * cannot be read, since a browser may still show such a file.
      */
     public static byte[] ofStored(byte[] data) {
         byte[] picture = of(data);

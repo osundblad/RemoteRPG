@@ -302,6 +302,9 @@ A version from before the volume `app-data` neither reminds of the files of what
 after 60 days: before you go back past it, copy out those you need and delete them all, with
 `docker compose --env-file .env.prod exec app sh -c 'rm -f /var/lib/rrpg/rrpg-unwritten-*'`.
 
+The pictures stored before are cleaned once, by V133. An older version, from before uploads were cleaned, stores the ones
+uploaded while it runs with all that their files say, and they stay so when you go on to the newer version.
+
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new

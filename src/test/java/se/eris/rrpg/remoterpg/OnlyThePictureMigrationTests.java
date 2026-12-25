@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.mockito.MockedStatic;
+import se.eris.rrpg.remoterpg.service.PictureOnly;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockStatic;
 
 /** V133 leaves out of the pictures stored before what their files say besides the picture. */
 class OnlyThePictureMigrationTests {
@@ -43,8 +46,17 @@ class OnlyThePictureMigrationTests {
         library(1, noted(GOBLIN, "at home"));
         library(2, noted(GOBLIN, "at work"));
         library(3, CAVE);
+        byte[] failing = noted(CAVE, "fails");
+        library(4, failing);
 
-        db.migrate("133");
+        try (MockedStatic<PictureOnly> _ = mockStatic(PictureOnly.class, call -> {
+            if (call.getMethod().getName().equals("ofStored") && Arrays.equals(call.getArgument(0), failing)) {
+                throw new IllegalStateException("a picture that cannot be cleaned");
+            }
+            return call.callRealMethod();
+        })) {
+            db.migrate("133");
+        }
 
         assertThat(shown()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "1", hex(GOBLIN), "2", hex(GOBLIN), "3", hex(GOBLIN), "4", hex(CAVE), "5", hex(GOBLIN),
@@ -53,7 +65,8 @@ class OnlyThePictureMigrationTests {
                 + " FROM image_data", row -> List.of(row.getInt(1), row.getBoolean(2), row.getBoolean(3))))
                 .containsExactly(List.of(7, true, true)); // the campaign's goblin once
         assertThat(db.queryMap("SELECT right(id::text, 1), encode(data, 'hex') FROM library_image"))
-                .containsExactlyInAnyOrderEntriesOf(Map.of("1", hex(GOBLIN), "2", hex(GOBLIN), "3", hex(CAVE)));
+                .containsExactlyInAnyOrderEntriesOf(Map.of("1", hex(GOBLIN), "2", hex(GOBLIN), "3", hex(CAVE),
+                        "4", hex(failing)));
     }
 
     /** What each picture shows, by its number. */
