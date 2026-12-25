@@ -48,6 +48,7 @@ import { Menu, MenuItem } from '../ui/menu';
 import { ObjectGeneratorAbout } from './object-generator-about';
 import { LockToggle } from '../ui/lock-toggle';
 import { NoticeService } from '../ui/notices';
+import { FeedbackLink } from '../ui/feedback-link';
 import { PageHeader } from '../ui/page-header';
 import { PanelResizer } from '../ui/panel-resizer';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -90,6 +91,7 @@ function load(): Partial<Saved> {
     TabPanel,
     Tabs,
     PageHeader,
+    FeedbackLink,
     DetailSlider,
     UprightSlider,
     ObjectPreview,
@@ -109,6 +111,7 @@ function load(): Partial<Saved> {
         heading="Object generator"
         subtitle="Trees, stones, ponds, pools, furniture, statues, buildings, stairs, effects and barrels, chests, firewood and sacks for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
       >
+        <app-feedback-link newTab />
         <button type="button" class="about" (click)="aboutOpen.set(true)">About</button>
       </app-page-header>
       @if (aboutOpen()) {

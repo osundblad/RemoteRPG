@@ -1144,3 +1144,11 @@ describe('ObjectGeneratorPage', () => {
     });
   });
 });
+
+describe('ObjectGeneratorPage feedback', () => {
+  it('has the link to the feedback page in a new tab, so what is being made stays', () => {
+    const { el } = render();
+    const link = el.querySelector<HTMLAnchorElement>('app-page-header app-feedback-link a')!;
+    expect([link.getAttribute('href'), link.target]).toEqual(['#/feedback', '_blank']);
+  });
+});

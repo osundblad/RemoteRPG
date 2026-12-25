@@ -509,3 +509,11 @@ describe('BackgroundGeneratorPage', () => {
 function button(el: HTMLElement, text: string): HTMLButtonElement | undefined {
   return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
 }
+
+describe('BackgroundGeneratorPage feedback', () => {
+  it('has the link to the feedback page in a new tab, so what is being made stays', () => {
+    const { el } = render(null);
+    const link = el.querySelector<HTMLAnchorElement>('app-page-header app-feedback-link a')!;
+    expect([link.getAttribute('href'), link.target]).toEqual(['#/feedback', '_blank']);
+  });
+});
