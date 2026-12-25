@@ -18,6 +18,19 @@ describe('UnsavedWork', () => {
     expect(work.anyDraft()).toBe(false);
   });
 
+  it('tells whether something is open that a reload would lose, which is no draft, until no longer followed', () => {
+    const work = TestBed.inject(UnsavedWork);
+    const pictures = signal(false);
+    const untrack = work.trackOpen(pictures);
+    expect(work.anyOpen()).toBe(false);
+
+    pictures.set(true);
+    expect(work.anyOpen()).toBe(true);
+    expect(work.anyDraft()).toBe(false);
+    untrack();
+    expect(work.anyOpen()).toBe(false);
+  });
+
   it('saves at once what waits to save by itself, also when one save fails, until no longer followed', async () => {
     const work = TestBed.inject(UnsavedWork);
     const saved: string[] = [];

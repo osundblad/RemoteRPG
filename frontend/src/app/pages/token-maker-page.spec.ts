@@ -17,6 +17,7 @@ import { TokenPictures } from '../tokens/token-pictures.service';
 import { Cut, DEFAULT_LOOK, TokenLook } from '../tokens/token-rendering';
 import { NoticeService } from '../ui/notices';
 import { LOOK_KEY, PREVIEW_DELAY_MS, storedLook, TokenMakerPage } from './token-maker-page';
+import { UnsavedWork } from '../ui/unsaved-work';
 
 interface Options {
   role?: 'GM' | 'PLAYER' | null;
@@ -472,12 +473,9 @@ describe('TokenMakerPage', () => {
     };
     const status = (page: Awaited<ReturnType<typeof render>>) =>
       page.el.querySelector('.placing [role=status]')!.textContent!.trim();
-    /** The colors of the two tokens drawn last for the zip; the preview's drawings, of no kept token, are left out. */
+    /** The colors of the kept tokens drawn, in turn; the preview draws too, a little later, but no kept token. */
     const colors = (page: Awaited<ReturnType<typeof render>>) =>
-      page.pictures.token.mock.calls
-        .filter(([, cut]) => 'id' in cut)
-        .slice(-2)
-        .map(([, cut]) => cut.behind);
+      page.pictures.token.mock.calls.filter(([, cut]) => 'id' in cut).map(([, cut]) => cut.behind);
     const box = (page: Awaited<ReturnType<typeof render>>) =>
       page.el.querySelector<HTMLInputElement>('[name=behind]')!;
     const forAll = (page: Awaited<ReturnType<typeof render>>) => page.button('Use for all')!;
@@ -496,8 +494,8 @@ describe('TokenMakerPage', () => {
       await page.key('Enter');
       await page.click('Download all (2)');
 
-      expect(colors(page)).toEqual(['#8a7765', '#112233']);
-      const small = [...page.el.querySelectorAll<HTMLElement>('.token img')];
+      expect(colors(page).slice(-2)).toEqual(['#8a7765', '#112233']);
+      const small = [...page.el.querySelectorAll<HTMLElement>('button.token img')];
       expect(small.map((i) => i.style.backgroundColor)).toEqual([
         'rgb(138, 119, 101)',
         'rgb(17, 34, 51)',
@@ -549,7 +547,7 @@ describe('TokenMakerPage', () => {
       await page.settle();
       expect(picker.classList).not.toContain('unseen');
       await page.click('Download');
-      expect(page.pictures.token.mock.calls.at(-1)![1].behind).toBe('#8a7765');
+      expect(colors(page).at(-1)).toBe('#8a7765');
     });
 
     it('is given to all the tokens at once, with Undo', async () => {
@@ -577,7 +575,7 @@ describe('TokenMakerPage', () => {
       expect(page.notices().at(-1)).toBe('All 2 tokens now have no color behind the picture.');
       await undo();
       await page.click('Download all (2)');
-      expect(colors(page)).toEqual(['#112233', null]);
+      expect(colors(page).slice(-2)).toEqual(['#112233', null]);
     });
   });
 
@@ -708,5 +706,19 @@ describe('TokenMakerPage', () => {
       'Added 1 token picture to Lost Mine; 1 could not be added. Download the tokens to keep them.',
     );
     expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+  });
+
+  it('keeps a new version from loading by itself over the pictures added, but not over the example', async () => {
+    const page = await render();
+    const work = TestBed.inject(UnsavedWork);
+    expect(work.anyOpen()).toBe(false);
+
+    await page.add(file('orc.png'));
+    expect(work.anyOpen()).toBe(true);
+    // Nothing is kept yet, so leaving still asks nothing.
+    expect(work.anyDraft()).toBe(false);
+
+    page.fixture.destroy();
+    expect(work.anyOpen()).toBe(false);
   });
 });
