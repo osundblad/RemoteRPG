@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.sql.PreparedStatement;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,6 +18,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -45,6 +47,8 @@ final class KnownIds {
     private static final long GOLDEN = 0x9e3779b97f4a7c15L;
     /** How many deleted ids are remembered per set; past it they are forgotten, and asked about as before. */
     static final int MAX_GONE = 50_000;
+    /** How long after a failure at the earliest a set's ids are read again: anybody's commands may ask for it. */
+    static final long RETRY_MS = 10_000;
 
     /** The ids of one kind. */
     private static final class Ids {
@@ -109,10 +113,14 @@ final class KnownIds {
     /** The sets being filled, or about to be. */
     private final Set<String> filling = ConcurrentHashMap.newKeySet();
     private final Executor background;
+    private final LongSupplier clock;
+    /** When the sets whose ids could not be read are begun again at the earliest. */
+    private final Map<String, Long> retryAt = new ConcurrentHashMap<>();
 
     /** With the ids read by {@code background}, one set after another. */
-    KnownIds(JdbcTemplate jdbc, Executor background) {
+    KnownIds(JdbcTemplate jdbc, Executor background, LongSupplier clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
         this.background = background;
     }
 
@@ -126,10 +134,11 @@ final class KnownIds {
 
     /**
      * Whether an id of the set may be somebody's; false when it is nobody's for sure. Until the set is filled any may
-     * be, and whoever asks waits for nobody; one that is not being filled (its ids could not be read) is begun again.
+     * be, and whoever asks waits for nobody; one that is not being filled (its ids could not be read) is begun again,
+     * {@link #RETRY_MS} later at the earliest, however many ask.
      */
     boolean mayExist(IdSet set, UUID id) {
-        if (!isFilled(set.name())) {
+        if (!isFilled(set.name()) && clock.getAsLong() >= retryAt.getOrDefault(set.name(), 0L)) {
             fill(set);
         }
         Ids ids = sets.get(set.name());
@@ -160,6 +169,7 @@ final class KnownIds {
                     read(set);
                 }
             } catch (RuntimeException e) {
+                retryAt.put(set.name(), clock.getAsLong() + RETRY_MS);
                 LOG.warn("The ids of each {} could not be read; the database is asked about each until they are: {}",
                         set.name(), e.toString());
             } finally {

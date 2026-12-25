@@ -1336,6 +1336,9 @@ public class DelayedWrites implements SmartLifecycle {
             Set<UUID> known = new HashSet<>(campaigns);
             turns((_, w) -> !w.isEmpty()).stream().map(Turn::campaignId).filter(id -> !known.contains(id))
                     .forEach(campaigns::add);
+            if (database.isAway()) {
+                database.ping(); // else what is tried is refused until it is asked next, which may be too late
+            }
             boolean all = true;
             boolean mayHelp = false;
             boolean more = false;

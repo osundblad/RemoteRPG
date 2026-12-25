@@ -40,12 +40,12 @@ describe('SaveRun', () => {
     const run = new SaveRun();
     const away = new HttpErrorResponse({
       status: 503,
-      error: { message: "The server can't save right now, so nothing was changed." },
+      error: { message: "The server can't save right now." },
     });
 
     expect(await run.run(() => Promise.reject(away), 'Could not save the stats.')).toBe(false);
     expect(run.error()).toBe(
-      "The server can't save right now, so nothing was changed. What you typed is kept on this page.",
+      "The server can't save right now. What you typed is kept on this page.",
     );
   });
 

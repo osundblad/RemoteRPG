@@ -22,7 +22,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * no connection, would wait behind it. Once it answers, those who asked to be told are ({@link #whenBack}).
  *
  * <p>A pool whose connections are all in use refuses one after the same wait. That is no outage: the others get theirs
- * in turn, so then nobody is refused for it.
+ * in turn, so then nobody is refused for it. As one that is handed on counts as free for a moment, it is looked at
+ * before the wait and after it, and a ping that finds all in use ends an outage that was none.
  */
 @Slf4j
 public class DatabaseWatch implements AutoCloseable {
@@ -31,6 +32,8 @@ public class DatabaseWatch implements AutoCloseable {
     static final Duration PING_EVERY = Duration.ofSeconds(5);
     /** How long a connection it gives has to answer, in seconds. */
     private static final int ANSWERS_IN_S = 1;
+    /** How often it is logged at most that all connections were in use. */
+    private static final long SAY_USED_UP_EVERY_NS = Duration.ofMinutes(1).toNanos();
 
     private final Duration pingEvery;
     private final List<Runnable> whenBack = new CopyOnWriteArrayList<>();
@@ -39,6 +42,8 @@ public class DatabaseWatch implements AutoCloseable {
     /** The thread that asks whether the database is back; null while it is not away. */
     private @Nullable Thread pinging;
     private boolean closed;
+    /** When it was logged last that all connections were in use; null when it never was. */
+    private @Nullable Long saidUsedUp;
 
     public DatabaseWatch() {
         this(PING_EVERY);
@@ -64,7 +69,10 @@ public class DatabaseWatch implements AutoCloseable {
         return away;
     }
 
-    /** Asks the database now whether it is there, rather than when it is to be asked next; whether it answered. */
+    /**
+     * Asks the database now whether it is there, rather than when it is to be asked next. Whether it answered, or all
+     * connections are in use, so that it is not away.
+     */
     public boolean ping() {
         DataSource asked = pool;
         if (asked == null) {
@@ -74,8 +82,11 @@ public class DatabaseWatch implements AutoCloseable {
             if (!connection.isValid(ANSWERS_IN_S)) {
                 return false;
             }
-        } catch (SQLException e) {
-            return false;
+        } catch (SQLException | RuntimeException e) { // whatever fails, it is asked again
+            log.debug("The database did not answer", e);
+            if (!isUsedUp(asked)) {
+                return false;
+            }
         }
         back();
         return true;
@@ -89,6 +100,14 @@ public class DatabaseWatch implements AutoCloseable {
         log.warn("The database cannot be reached: what needs it is refused, and it is asked every {} s whether it is "
                 + "back ({})", pingEvery.toSeconds(), why.toString());
         pinging = Thread.ofVirtual().name("database-ping").start(this::pingUntilBack);
+    }
+
+    private synchronized void usedUp(SQLException why) {
+        long now = System.nanoTime();
+        if (saidUsedUp == null || now - saidUsedUp >= SAY_USED_UP_EVERY_NS) {
+            saidUsedUp = now;
+            log.warn("A connection to the database was waited for in vain, as all were in use ({})", why.toString());
+        }
     }
 
     private void back() {
@@ -162,11 +181,17 @@ public class DatabaseWatch implements AutoCloseable {
             if (away) {
                 throw new SQLTransientConnectionException("The database is away");
             }
+            DataSource pool = obtainTargetDataSource();
+            boolean wasUsedUp = isUsedUp(pool);
             try {
                 return super.getConnection();
             } catch (SQLException e) {
-                if (DatabaseAway.is(e) && !isUsedUp(obtainTargetDataSource())) {
-                    lost(e);
+                if (DatabaseAway.is(e)) {
+                    if (wasUsedUp || isUsedUp(pool)) {
+                        usedUp(e);
+                    } else {
+                        lost(e);
+                    }
                 }
                 throw e;
             }

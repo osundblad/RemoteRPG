@@ -357,6 +357,31 @@ class DelayedWritesTests {
         assertThat(written(2)).hasSize(2);
     }
 
+    /** Until it is asked, everything is refused at once, and its own next ping may come after the stop. */
+    @Test
+    void stoppingAsksADatabaseThatIsAwayWhetherItIsBack() {
+        DatabaseWatch watch = mock(DatabaseWatch.class);
+        when(watch.isAway()).thenReturn(true);
+        when(watch.ping()).then(_ -> {
+            when(watch.isAway()).thenReturn(false);
+            return true;
+        });
+        doAnswer(_ -> {
+            if (watch.isAway()) {
+                throw new DataAccessResourceFailureException("no connection");
+            }
+            return List.of();
+        }).when(writer).write(any(), any(), anyBoolean());
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir), now::get, watch);
+        delayed.changed(campaign, List.of(moved(1, false)));
+
+        delayed.stop();
+
+        assertThat(written(1)).hasSize(1);
+        assertThat(delayed.hasUnwritten(campaign)).isFalse();
+    }
+
     @Test
     void whatCannotBeWrittenWhenStoppingIsSavedAsJson() throws IOException {
         doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());

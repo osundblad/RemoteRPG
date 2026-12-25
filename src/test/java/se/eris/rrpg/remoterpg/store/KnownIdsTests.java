@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,8 +33,9 @@ class KnownIdsTests {
     private static final String COUNT = "select count(*) from wall";
     private static final String IDS = "select id from wall";
 
+    private final AtomicLong now = new AtomicLong(1_000_000);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final KnownIds ids = new KnownIds(jdbc, Runnable::run);
+    private final KnownIds ids = new KnownIds(jdbc, Runnable::run, now::get);
     private final List<UUID> inDatabase = new ArrayList<>();
     private final List<UUID> inMemory = new ArrayList<>();
 
@@ -133,7 +135,7 @@ class KnownIdsTests {
     }
 
     @Test
-    void whenTheIdsCannotBeRead_nothingIsKept_andTheNextTimeReadsThemAgain() {
+    void whenTheIdsCannotBeRead_nothingIsKept_andTheyAreReadAgainALittleLaterHoweverManyAsk() {
         UUID written = UUID.randomUUID();
         inDatabase.add(written);
         doThrow(new DataAccessResourceFailureException("no connection")).when(jdbc)
@@ -141,6 +143,12 @@ class KnownIdsTests {
 
         assertThat(mayExist(UUID.randomUUID())).as("the database is to be asked").isTrue();
         assertThat(ids.isFilled(SET)).isFalse();
+        now.addAndGet(KnownIds.RETRY_MS - 1);
+        for (int i = 0; i < 100; i++) {
+            assertThat(mayExist(UUID.randomUUID())).isTrue();
+        }
+        verify(jdbc, times(1)).query(any(PreparedStatementCreator.class), any(RowCallbackHandler.class));
+        now.incrementAndGet();
 
         doAnswer(invocation -> {
             RowCallbackHandler handler = invocation.getArgument(1);
@@ -183,7 +191,7 @@ class KnownIdsTests {
     @Test
     void untilASetIsFilledNobodyWaits_theirIdMayBeSomebodys_andItIsReadOnce() {
         List<Runnable> background = new ArrayList<>();
-        KnownIds later = new KnownIds(jdbc, background::add);
+        KnownIds later = new KnownIds(jdbc, background::add, now::get);
         later.fill(set);
         UUID id = UUID.randomUUID();
 

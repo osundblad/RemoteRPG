@@ -47,7 +47,7 @@ class DatabaseAwayAnswers extends OncePerRequestFilter {
             if (response.isCommitted() || !DatabaseAway.gaveNoConnection(e)) {
                 throw e;
             }
-            log.warn("A request needs the database, which is away");
+            log.debug("A request needs the database, which is away"); // the outage itself is logged by DatabaseWatch
             answer(response, reads(request) ? DatabaseAway.CANNOT_READ : DatabaseAway.CANNOT_SAVE);
         }
     }
@@ -58,14 +58,19 @@ class DatabaseAwayAnswers extends OncePerRequestFilter {
 
     private static void answer(HttpServletResponse response, String message) throws IOException {
         String body = "{\"status\":503,\"message\":\"" + message + "\"}";
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         response.resetBuffer();
+        // What was said of the answer that was begun is not so of this one
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, null);
+        response.setHeader(HttpHeaders.ETAG, null);
+        response.setContentLength(bytes.length);
         response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
         response.setHeader(HttpHeaders.RETRY_AFTER, RETRY_AFTER_S);
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8);
         try {
-            response.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+            response.getOutputStream().write(bytes);
         } catch (IllegalStateException e) {
             response.getWriter().write(body); // whoever began an answer took the writer, and only one may be used
         }
