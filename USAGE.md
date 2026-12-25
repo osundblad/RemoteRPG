@@ -860,6 +860,8 @@ The fight then heads the PC/NPC list in place of the turn bar:
   waited, joined or left, and the states that ran out, each with its round. Players get what they may know of: of
   what happens while the map is hidden from them, nothing, nor its initiative rolls. It starts with each fight and is
   kept: once the fight is over, it is in [Past sessions](#past-sessions) with the rolls made in it, for a year.
+  A campaign keeps up to 10,000 lines at once, and 2,000 more for each day that passes, at most half of them of what
+  the players do; what comes on top of that is shown on the board but not kept.
 - **More than one turn a round.** A PC/NPC whose sheet gives it more turns a round has a row for each, numbered
   (**Troll (turn 1)**, **Troll (turn 2)**), with a value or card of its own; it is marked as having acted once all
   of them are done. The turns are counted again whenever its values are gathered. Taking out its first row takes

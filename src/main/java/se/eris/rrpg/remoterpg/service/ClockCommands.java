@@ -48,7 +48,7 @@ public class ClockCommands {
         if (cmd == null || cmd.id() == null) {
             throw Errors.badRequest("Clock id is required");
         }
-        requireNewId(clocks, cmd.id(), "Clock already exists");
+        requireNewId(clocks, undo, cmd.id(), "Clock already exists");
         requireRoom(sessionId, 1);
         Clock made = new Clock(cmd.id(), sessionId, clockName(cmd.name()), clockSegments(cmd.segments()),
                 cmd.kind() == null ? ClockKind.DANGER : cmd.kind(), cmd.shown());
@@ -98,7 +98,7 @@ public class ClockCommands {
      */
     List<BoardEvent> putBack(ParticipantPrincipal actor, UUID sessionId, List<Clock> kept) {
         Authorization.requireGm(actor, sessionId);
-        List<Clock> back = kept.stream().filter(c -> !clocks.existsById(c.getId())).toList();
+        List<Clock> back = clocks.stillGone(sessionId, kept);
         requireRoom(sessionId, back.size());
         List<BoardEvent> events = new ArrayList<>();
         for (Clock clock : back) {

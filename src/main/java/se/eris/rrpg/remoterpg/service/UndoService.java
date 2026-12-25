@@ -101,12 +101,12 @@ public class UndoService {
 
     /**
      * Puts back what the actor deleted with an undo id (see {@link UndoStash}), or takes back stairs they made or a
-     * PC or NPC took: what was deleted comes back as it was and with its own ids: PCs
-     * and NPCs with the sheets that went with them, objects, floors, notes, drawings and walls (removing again what was left
-     * of a drawing or wall erased in part). Refused once it is no longer kept, when its map is gone, when the actor
-     * may no longer make such changes, or when putting it back would pass a limit that adding it would (tokens, per
-     * player too, objects, floors, notes, walls, drawings); the events are those of adding each thing again. What is refused
-     * stays kept, to be put back once there is room, and so does what fails to be saved: it is forgotten only once it
+     * PC or NPC took: what was deleted comes back as it was and with its own ids, which nothing else gets while it
+     * is kept: PCs and NPCs with the sheets that went with them, objects, floors, notes, drawings and walls (removing
+     * again what was left of a drawing or wall erased in part). Refused once it is no longer kept, when its map is
+     * gone, when the actor may no longer make such changes, or when putting it back would pass a limit that adding it
+     * would (tokens, per player too, objects, floors, notes, walls, drawings); the events are those of adding each
+     * thing again. What is refused stays kept, to be put back once there is room, and so does what fails to be saved: it is forgotten only once it
      * is back. What the campaign deleted meanwhile is left out of it, as deleting it did on the board: states the
      * campaign no longer has, the owner of a token who has left (the token is then the GM's), and on a sheet what
      * {@link CharacterSheets#restore} leaves out.
@@ -115,7 +115,8 @@ public class UndoService {
      * id waits for the first, and then finds it gone.
      */
     public List<BoardEvent> restore(ParticipantPrincipal actor, UUID sessionId, RestoreCommand cmd) {
-        UndoStash.Deleted kept = undo.peek(cmd.undoId(), sessionId, actor.participantId());
+        UndoStash.Deleted kept = undo.takeUp(cmd.undoId(), sessionId, actor.participantId());
+        state.afterCompletion(() -> undo.release(kept));
         UUID mapId = kept.mapId();
         if (mapId == null) {
             // Handouts and clocks are on no map: the GM puts them back, while the campaign has room for them.
@@ -170,23 +171,24 @@ public class UndoService {
 
     /**
      * What of the kept deletion comes back. A piece of a drawing or wall that was itself erased by the same deletion
-     * stays gone: what it was cut from comes back.
+     * stays gone: what it was cut from comes back. What another campaign has is none of this one's.
      */
     private @NonNull Back whatComesBack(UndoStash.Deleted kept) {
         UUID mapId = kept.mapId();
+        UUID sessionId = kept.sessionId;
         return new Back(
-                kept.tokens.stream().filter(t -> !tokens.existsById(t.getId())).toList(),
-                kept.objects.stream().filter(o -> !objects.existsById(o.getId())).toList(),
-                kept.floors.stream().filter(f -> !floors.existsById(f.getId())).toList(),
-                kept.notes.stream().filter(n -> !notes.existsById(n.getId())).toList(),
-                kept.walls.stream()
-                        .filter(w -> !kept.addedWalls.contains(w.getId()) && !walls.existsById(w.getId())).toList(),
+                tokens.stillGone(sessionId, kept.tokens),
+                objects.stillGone(sessionId, kept.objects),
+                floors.stillGone(sessionId, kept.floors),
+                notes.stillGone(sessionId, kept.notes),
+                walls.stillGone(sessionId, kept.walls.stream()
+                        .filter(w -> !kept.addedWalls.contains(w.getId())).toList()),
                 kept.addedWalls.stream().map(id -> walls.findByIdAndMapId(id, mapId)).flatMap(Optional::stream)
                         .toList(),
-                kept.strokes.stream()
-                        .filter(st -> !kept.addedStrokes.contains(st.getId()) && !strokes.existsById(st.getId()))
-                        .toList(),
-                strokes.findAllById(kept.addedStrokes));
+                strokes.stillGone(sessionId, kept.strokes.stream()
+                        .filter(st -> !kept.addedStrokes.contains(st.getId())).toList()),
+                kept.addedStrokes.stream().map(id -> strokes.findByIdAndMapId(id, mapId)).flatMap(Optional::stream)
+                        .toList());
     }
 
     /**

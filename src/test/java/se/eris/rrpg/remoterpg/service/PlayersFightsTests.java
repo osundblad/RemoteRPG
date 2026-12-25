@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
@@ -162,12 +164,77 @@ class PlayersFightsTests {
         }));
         reading.await();
 
-        fights.send(other, fight(UUID.randomUUID()), false, sent::add);
+        CompletableFuture.runAsync(() -> fights.send(other, fight(UUID.randomUUID()), false, sent::add))
+                .orTimeout(10, TimeUnit.SECONDS).join();
 
         assertThat(sent).hasSize(1);
         assertThat(slow).isNotDone();
         read.countDown();
         slow.get();
         assertThat(fights.kept()).isEqualTo(2);
+    }
+
+    /** Or an update that shows them nothing new would tell them that something they do not see had changed. */
+    @Test
+    void whenAllFightsTakeTooMuch_whetherThePlayersHaveOneIsStillKnown() {
+        PlayersFights few = new PlayersFights(combats, events, 1_500); // a fight of two entries takes about 600
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        few.send(map, fight(a, b), false, sent::add);
+        few.send(second, fight(a, b), false, sent::add);
+        few.send(third, fight(a, b), false, sent::add);
+        assertThat(few.bytes()).as("the first is let go of").isEqualTo(1_232);
+        when(combats.playersFight(map)).thenReturn(Optional.of(fight(a, b)));
+        few.loaded(campaign, map, fight(a)); // read before the change they were sent
+        sent.clear();
+
+        assertThat(few.send(map, fight(a, b), false, sent::add)).isEmpty();
+        assertThat(sent).isEmpty();
+        assertThat(few.bytes()).as("kept whole again, and the second let go of").isEqualTo(1_232);
+
+        assertThat(few.send(second, fight(b), false, sent::add)).as("what they had is not known").containsExactly(b);
+        assertThat(sent).containsExactly(fight(b));
+        few.send(third, fight(a, b), true, sent::add);
+        assertThat(sent).as("one that starts is sent always").hasSize(2);
+
+        few.forget(List.of(map, second, third));
+        assertThat(few.kept()).isZero();
+        assertThat(few.bytes()).isZero();
+    }
+
+    /** Each lets go of the other's, all the time. */
+    @Test
+    void twoThatLetGoOfEachOthersDoNotWaitForOneAnother() {
+        PlayersFights one = new PlayersFights(combats, events, 700);
+        UUID second = UUID.randomUUID();
+        CompletableFuture.allOf(Stream.of(map, second).map(id -> CompletableFuture.runAsync(() -> {
+            for (int i = 0; i < 20_000; i++) {
+                one.send(id, fight(new UUID(1, i), new UUID(2, i)), false, _ -> {
+                });
+            }
+        })).toArray(CompletableFuture[]::new)).orTimeout(10, TimeUnit.SECONDS).join();
+
+        assertThat(one.kept()).isEqualTo(2);
+    }
+
+    /** The other one may be reading its campaign from the database, or sending to many. */
+    @Test
+    void oneThatLetsGoOfAnothersInUseDoesNotWaitForIt() {
+        PlayersFights one = new PlayersFights(combats, events, 700);
+        UUID second = UUID.randomUUID();
+        one.send(map, fight(UUID.randomUUID(), UUID.randomUUID()), false, _ -> {
+        });
+        CombatDto next = fight(UUID.randomUUID(), UUID.randomUUID());
+
+        one.send(map, next, false, _ -> CompletableFuture.runAsync(() ->
+                one.send(second, fight(UUID.randomUUID(), UUID.randomUUID()), false, _ -> {
+                })).orTimeout(10, TimeUnit.SECONDS).join());
+
+        assertThat(one.send(map, next, false, _ -> {
+        })).as("what they have is known").isEmpty();
+        assertThat(one.kept()).isEqualTo(2);
+        assertThat(one.bytes()).isLessThanOrEqualTo(700);
     }
 }

@@ -204,7 +204,7 @@ class PastSessionsTests {
             UUID map = UUID.randomUUID();
             Instant at = now.minus(hours(1));
 
-            fights.add(sessionId, map, List.of(line(at, 3, "Round 3", false)));
+            fights.add(sessionId, map, List.of(line(at, 3, "Round 3", false)), false);
 
             assertThat(fightLog.going(sessionId, map)).isPresent();
             assertThat(new FightLog(fightLog).lines(sessionId, map, false)).extracting(CombatLogLine::text)
@@ -275,7 +275,7 @@ class PastSessionsTests {
             UUID map = UUID.randomUUID();
             Instant at = now.minus(Duration.ofDays(1));
             fights.start(sessionId, map, at);
-            fights.add(sessionId, map, List.of(line(at, 1, "Ghost's turn", true)));
+            fights.add(sessionId, map, List.of(line(at, 1, "Ghost's turn", true)), false);
             fights.end(sessionId, map, at.plusSeconds(60));
 
             assertThat(pastSessions.list(gm, sessionId)).singleElement()
@@ -298,13 +298,15 @@ class PastSessionsTests {
         void aPastSessionsLogHasTheFirstLinesOfItsFights_theGmsNotCountedForAPlayer() {
             Instant start = now.minus(hours(2));
             fights.start(sessionId, mapId, start);
-            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", false)));
+            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", false)), false);
+            // more than a campaign keeps at once now: from before that was limited, or of several days
+            UUID fight = fightLog.going(sessionId, mapId).orElseThrow();
             for (int i = 0; i < 10; i++) {
-                fights.add(sessionId, mapId, Collections.nCopies(PastSessions.MAX_FIGHT_LINES / 10,
+                fightLog.add(sessionId, fight, Collections.nCopies(PastSessions.MAX_FIGHT_LINES / 10,
                         line(start, 1, "Ghost", true)));
                 fightLog.fights(sessionId, start, null); // sends them: so many do not wait together
             }
-            fights.add(sessionId, mapId, List.of(line(start, 2, "Round 2", false)));
+            fights.add(sessionId, mapId, List.of(line(start, 2, "Round 2", false)), false);
             fights.end(sessionId, mapId, start.plusSeconds(600));
 
             assertThat(pastSessions.log(gm, sessionId, start, now).fights().getFirst().lines())
@@ -329,7 +331,7 @@ class PastSessionsTests {
         void anEarlierPastSessionIsReadAndDeleted_howeverManyFightsCameLater() {
             Instant early = now.minus(Duration.ofDays(30));
             fights.start(sessionId, mapId, early);
-            fights.add(sessionId, mapId, List.of(line(early, 1, "Round 1", false)));
+            fights.add(sessionId, mapId, List.of(line(early, 1, "Round 1", false)), false);
             fights.end(sessionId, mapId, early.plusSeconds(600));
             manyFights(FightLogRepository.MAX_FIGHTS);
             Instant to = early.plus(hours(4));
@@ -353,7 +355,7 @@ class PastSessionsTests {
             RollDto alices = rolled(alice, Duration.ofDays(1).minus(hours(2)), true);
             fights.start(sessionId, mapId, start);
             fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", false),
-                    line(start.plusSeconds(1), 1, "Ghost's turn", true)));
+                    line(start.plusSeconds(1), 1, "Ghost's turn", true)), false);
             fights.end(sessionId, mapId, start.plusSeconds(600));
             PastSessionDto session = pastSessions.list(gm, sessionId).getFirst();
 
@@ -390,7 +392,7 @@ class PastSessionsTests {
             Instant last = first.plusSeconds(90);
             fights.start(sessionId, mapId, start);
             fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true), line(first, 2, "Round 2", false),
-                    line(last, 3, "Round 3", false), line(last.plus(hours(1)), 4, "Round 4", true)));
+                    line(last, 3, "Round 3", false), line(last.plus(hours(1)), 4, "Round 4", true)), false);
             fights.end(sessionId, mapId, last.plus(hours(1)));
 
             PastSessionDto gms = pastSessions.list(gm, sessionId).getFirst();
@@ -416,7 +418,7 @@ class PastSessionsTests {
             UUID hidden = UUID.randomUUID();
             for (UUID map : List.of(mapId, hidden)) {
                 fights.start(sessionId, map, start);
-                fights.add(sessionId, map, List.of(line(start, 1, "Round 1", false)));
+                fights.add(sessionId, map, List.of(line(start, 1, "Round 1", false)), false);
             }
 
             assertThat(pastSessions.log(bob, sessionId, start, now).fights())
@@ -431,7 +433,7 @@ class PastSessionsTests {
             UUID gone = UUID.randomUUID();
             Instant at = now.minus(hours(5));
             fights.start(sessionId, gone, at);
-            fights.add(sessionId, gone, List.of(line(at, 1, "Round 1", false)));
+            fights.add(sessionId, gone, List.of(line(at, 1, "Round 1", false)), false);
 
             PastSessionDto session = pastSessions.list(gm, sessionId).getFirst();
 
@@ -588,7 +590,7 @@ class PastSessionsTests {
             Instant start = now.minus(hours(50));
             fights.start(sessionId, mapId, start);
             fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true),
-                    line(start.plusSeconds(600), 2, "Round 2", false)));
+                    line(start.plusSeconds(600), 2, "Round 2", false)), false);
             assertThat(pastSessions.recapDate(sessionId, start)).isEqualTo(start.plusSeconds(600));
             UUID recap = recap(start);
             reveal(recap, "We found the crypt.");
@@ -609,7 +611,7 @@ class PastSessionsTests {
             Instant start = now.minus(hours(50));
             Instant seen = start.plus(hours(6));
             fights.start(sessionId, mapId, start);
-            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true), line(seen, 2, "Round 2", false)));
+            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true), line(seen, 2, "Round 2", false)), false);
             rolled(alice, hours(44.5), false);
             rolled(alice, hours(43.5), false);
 
