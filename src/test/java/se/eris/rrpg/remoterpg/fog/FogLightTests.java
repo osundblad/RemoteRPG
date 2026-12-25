@@ -163,6 +163,36 @@ class FogLightTests {
         assertThat(seenWalls.extent(walls.getFirst().id(), SIZE)).isNull();
     }
 
+    /** The wall is right of the middles of the cells from 560 to 574 pixels across, so a lamp in them may be behind it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aLampJustBehindAWallShowsNothingOnThisSide_butAPcsLightsWhereThePcStands(boolean carriedByPc) {
+        wall(570 / 70.0, 0, 570 / 70.0, 20);
+        lamps.add(new Lamp(572, 700, 210, true, carriedByPc));
+        eye(5, 10, 10, 0);
+
+        look();
+
+        assertThat(sees(572 / 70.0, 10)).isEqualTo(carriedByPc);
+        assertThat(visible.cardinality()).isEqualTo(carriedByPc ? 1 : 0);
+    }
+
+    /** A lamp on the way, and the PC's own torch as it goes by: only the torch lights the cell across the wall. */
+    @Test
+    void onAWayThePcsTorchLightsTheCellItStandsIn_andALampBehindAWallDoesNot() {
+        wall(570 / 70.0, 0, 570 / 70.0, 20);
+        lamps.add(new Lamp(572, 700, 210, true));
+        eye(5, 10, 10, 0);
+        explore(new FogCalculator.Walk(eyes, null, null));
+        assertThat(visible.cardinality()).isZero();
+
+        lamps.clear();
+        eyes.clear();
+        eye(572 / 70.0, 10, 10, 0);
+        explore(new FogCalculator.Walk(eyes, new Lamp(0, 0, 70, true), null));
+        assertThat(sees(572 / 70.0, 10)).isTrue();
+    }
+
     @Test
     void aLightNotStoppedByWallsShinesThroughThem_butIsSeenOnlyOnThisSide() {
         wall(10, 0, 10, 20);
@@ -382,7 +412,7 @@ class FogLightTests {
                 double angle = random.nextDouble() * Math.PI;
                 wall(x, y, x + Math.cos(angle) * 2, y + Math.sin(angle) * 2);
             }
-            Lamp lamp = new Lamp(700, 700, 280, true);
+            Lamp lamp = new Lamp(700, 700, 280, true, true);
             FogCalculator.Eye eye = new FogCalculator.Eye(700, 700, 8, 0);
             FogGrid standing = FogGrid.empty(0, 0, SIZE, SIZE);
             SeenWalls byStanding = SeenWalls.none();
@@ -405,6 +435,32 @@ class FogLightTests {
                 }
             }
         }
+    }
+
+    /** A wall, a pillar and a darkness in a row; nothing is worked out to tell what stands between two spots. */
+    @Test
+    void wallsObjectsAndDarknessStandBetweenTwoSpots_andNotTheObjectTheFirstIsIn() {
+        wall(5, 0, 5, 20);
+        MapObject pillar = new MapObject(SESSION, MAP, "Pillar", null, 10 * 70, 10 * 70, 2, 2, 1);
+        pillar.setBlocksVision(true);
+        objects.add(MapObjectDto.from(pillar));
+        MapObject darkness = new MapObject(SESSION, MAP, "Darkness", null, 15 * 70, 10 * 70, 2, 2, 2);
+        darkness.setVisionLimit(1);
+        objects.add(MapObjectDto.from(darkness));
+        FogCalculator.Memo memo = new FogCalculator.Memo();
+
+        assertThat(open(4, 6, memo)).as("the wall").isFalse();
+        assertThat(open(6, 8, memo)).isTrue();
+        assertThat(open(8, 12, memo)).as("the pillar").isFalse();
+        assertThat(open(10, 12, memo)).as("out of the pillar").isTrue();
+        assertThat(open(12, 10, memo)).as("into the pillar").isFalse();
+        assertThat(open(13, 15, memo)).as("into the darkness").isFalse();
+        assertThat(open(15, 17, memo)).as("out of the darkness").isFalse();
+        assertThat(memo.workedOut()).isZero();
+    }
+
+    private boolean open(double fromX, double toX, FogCalculator.Memo memo) {
+        return FogCalculator.nothingBetween(walls, objects, fromX * 70, 700, toX * 70, 700, memo);
     }
 
     @Test

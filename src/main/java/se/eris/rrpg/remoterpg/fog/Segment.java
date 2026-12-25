@@ -51,6 +51,22 @@ public record Segment(double x1, double y1, double x2, double y2) {
         return (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
     }
 
+    /**
+     * Whether it stands between the two points: the line from the first to the second crosses it or ends on it, or goes
+     * by an end of it. One that the first point itself is on stands beside it, not between.
+     */
+    public boolean standsBetween(double fromX, double fromY, double toX, double toY) {
+        double fromSide = side(fromX, fromY);
+        double toSide = side(toX, toY);
+        if (fromSide == 0 || toSide != 0 && (fromSide > 0) == (toSide > 0)) {
+            return false;
+        }
+        Segment line = new Segment(fromX, fromY, toX, toY);
+        double start = line.side(x1, y1);
+        double end = line.side(x2, y2);
+        return !(start > 0 && end > 0 || start < 0 && end < 0);
+    }
+
     /** How far the point is from the nearest point of it. */
     public double distanceTo(double x, double y) {
         return Math.sqrt(distanceSquaredTo(x, y));

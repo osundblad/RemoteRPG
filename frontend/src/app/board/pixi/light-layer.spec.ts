@@ -15,7 +15,7 @@ const torch: Glow = {
   cellSize: 14,
   cols: 10,
   rows: 10,
-  cells: '/////w==',
+  runs: 'AEA=',
 };
 
 const scene: LightScene = {

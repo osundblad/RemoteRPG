@@ -68,7 +68,7 @@ export class LightLayer {
       seen: scene.fog ? this.seen(scene.fog, scene.walls) : null,
       lit: (glow) => this.lit.of(glow),
     };
-    this.lit.begin(scene.walls);
+    this.lit.begin(scene);
     this.sprite = picture(scene, cells, MAX_LIGHT_TEXTURE, paintLight);
     if (this.sprite) {
       this.sprite.blendMode = 'multiply';
