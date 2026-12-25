@@ -104,6 +104,8 @@ export class PageLoad {
   reload(route?: string): void {
     if (route !== undefined) {
       location.hash = route;
+      // Another page: the browser may keep the scroll of this one over the reload
+      window.scrollTo(0, 0);
     }
     location.reload();
   }

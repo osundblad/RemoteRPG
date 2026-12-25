@@ -76,8 +76,9 @@ export class TokenBatch {
     () =>
       this.allPictures().length > 0 && this.allPictures().every((p) => p.id === this.exampleId()),
   );
-  /** Whether there are pictures the user added, whatever became of them. */
-  readonly hasOwn = computed(() => this.allPictures().length > 0 && !this.onlyExample());
+  private readonly ownAdded = signal(false);
+  /** Whether the user has added pictures, removed ones included, as Undo may bring those back. */
+  readonly hasOwn = this.ownAdded.asReadonly();
   /** Its place among the pictures, from 1. */
   readonly position = computed(() => this.allPictures().indexOf(this.picture()!) + 1);
   private readonly placing = computed(() => {
@@ -144,7 +145,7 @@ export class TokenBatch {
   /** Starts with an example to try the tools on, unless pictures were added already; the first added takes its place. */
   startWith(example: PictureFile): void {
     if (!this.lastId) {
-      this.add([example]);
+      this.put([example]);
       this.exampleId.set(this.lastId);
     }
   }
@@ -159,6 +160,13 @@ export class TokenBatch {
       this.removePicture(example);
       this.exampleId.set(null);
     }
+    if (files.length) {
+      this.ownAdded.set(true);
+    }
+    this.put(files);
+  }
+
+  private put(files: readonly PictureFile[]): void {
     const taken = this.allPictures().map((p) => p.name);
     const added = files.map((file) => {
       const name = uniqueName(file.name.slice(0, MAX_NAME), taken);
