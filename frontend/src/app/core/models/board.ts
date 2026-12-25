@@ -94,7 +94,8 @@ export interface LightOut {
 /**
  * Where a light of a dark map shines: from its place as far as its radius (board pixels), on the {@code cells} it lights.
  * Those are fog cells in a box of {@code cols} by {@code rows} of them from ({@code left}, {@code top}): bit
- * `row * cols + col` (little-endian, Base64) says whether a cell is lit.
+ * `row * cols + col` (little-endian, Base64) says whether a cell is lit. One whose place the players do not know comes
+ * as if from the middle of the box, with a radius so large that it is as bright on all of its cells.
  */
 export interface Glow {
   x: number;

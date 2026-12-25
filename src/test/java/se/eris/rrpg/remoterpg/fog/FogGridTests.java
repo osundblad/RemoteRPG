@@ -42,6 +42,34 @@ class FogGridTests {
         assertThat(grid.anyAlong(0, 20, 300, 20, 0, 29)).as("above it, moved onto it").isTrue();
     }
 
+    /** A lamp a pixel left of a wall at 105 px, and the middle of its cell, 98 to 112 px, a hair right of what it lights. */
+    @Test
+    void aLampLightsNotItsOwnCellWhenTheMiddleIsBehindAWall_andTheEyeSeesIt() {
+        double[] leftOfTheWall = {0, 0, 104.5, 0, 104.5, 200, 0, 200};
+        FogGrid lit = FogGrid.empty(0, 0, 210, 210);
+        lit.addLit(leftOfTheWall, 104, 105, 70);
+        FogGrid seen = FogGrid.empty(0, 0, 210, 210);
+        seen.addPolygon(leftOfTheWall, 104, 105, 70);
+
+        assertThat(lit.at(104, 105)).isFalse();
+        assertThat(lit.at(90, 105)).isTrue();
+        assertThat(seen.at(104, 105)).isTrue();
+    }
+
+    @Test
+    void aCellIsBesideAPointWhenItsMiddleIsNear_onTheBoardOrNot() {
+        FogGrid grid = FogGrid.empty(0, 0, 210, 210);
+        assertThat(grid.anyBeside(105, 105, 28)).isFalse();
+        grid.addLit(new double[]{98, 98, 112, 98, 112, 112, 98, 112}, 105, 105, 10); // one cell, its middle at 105
+
+        assertThat(grid.anyBeside(105, 105, 28)).isTrue();
+        assertThat(grid.anyBeside(77, 105, 28)).isTrue();
+        assertThat(grid.anyBeside(76, 105, 28)).isFalse();
+        assertThat(grid.anyBeside(85, 85, 28)).as("within two cells each way, but further off").isFalse();
+        assertThat(grid.anyBeside(-500, 105, 28)).isFalse();
+        assertThat(grid.anyBeside(105, 5000, 28)).isFalse();
+    }
+
     /** Two cells set, at column 10 and row 3 and at column 12 and row 4, on a board that starts at (-70, 140). */
     @Test
     void aPatchIsTheSetCellsInTheSmallestBoxThatHoldsThem() {

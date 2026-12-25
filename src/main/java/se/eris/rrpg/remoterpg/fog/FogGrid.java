@@ -256,6 +256,17 @@ public final class FogGrid {
      * made smaller ({@link #movedTo}) start from seen points.
      */
     public void addPolygon(double[] polygon, double ox, double oy, double radius) {
+        addLit(polygon, ox, oy, radius);
+        if (cell == BASE_CELL) {
+            set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
+        }
+    }
+
+    /**
+     * Sets every cell whose center lies inside both the polygon and the circle, as {@link #addPolygon}, but not the cell
+     * the origin is in for its own sake: a lamp right behind a wall does not light the ground on the other side of it.
+     */
+    public void addLit(double[] polygon, double ox, double oy, double radius) {
         int minCol = Math.max(0, (int) Math.floor((ox - radius - originX) / cell));
         int maxCol = Math.min(cols - 1, (int) Math.floor((ox + radius - originX) / cell));
         int minRow = Math.max(0, (int) Math.floor((oy - radius - originY) / cell));
@@ -277,9 +288,23 @@ public final class FogGrid {
                 }
             }
         }
-        if (cell == BASE_CELL) {
-            set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
+    }
+
+    /** Whether any cell is set whose center lies at most {@code distance} board pixels from the point. */
+    public boolean anyBeside(double x, double y, double distance) {
+        int firstCol = Math.max(0, (int) Math.floor((x - distance - originX) / cell));
+        int lastCol = Math.min(cols - 1, (int) Math.floor((x + distance - originX) / cell));
+        int firstRow = Math.max(0, (int) Math.floor((y - distance - originY) / cell));
+        int lastRow = Math.min(rows - 1, (int) Math.floor((y + distance - originY) / cell));
+        for (int row = firstRow; row <= lastRow; row++) {
+            for (int col = firstCol; col <= lastCol; col++) {
+                if (bits.get(row * cols + col)
+                        && Math.hypot(originX + (col + 0.5) * cell - x, originY + (row + 0.5) * cell - y) <= distance) {
+                    return true;
+                }
+            }
         }
+        return false;
     }
 
     /**

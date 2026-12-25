@@ -1194,7 +1194,8 @@ and can move, turn and resize it like any other object; with automatic recalcula
 
 **Gives light** makes an object shine on a [dark map](#light-and-darkness): how far it **reaches** in squares, its
 **brightness** and **color**, whether it is **stopped by walls**, and whether it is **lit**. The light is in the middle of the
-object and follows it when it is moved, by a player too. A hidden object shines all the same. The light bulb on its row
+object and follows it when it is moved, by a player too. A hidden object shines all the same (its place is
+[not told](#light-and-darkness) until the players know the ground there). The light bulb on its row
 in the list lights it or puts it out. An object without a picture whose color is wholly see-through (the opacity in the
 color picker at 0) shows nothing but its light; the GM sees a small lamp in the light's color, pale when it is out.
 
@@ -1443,6 +1444,10 @@ light are only drawn.
 - **Lights:** objects that [give light](#the-objects-panel), and lights that PCs and NPCs carry. Walls, closed doors and
   windows, and objects that block the view throw shadows; darkness objects swallow light. A lit room is seen from the dark,
   as far as the PC's vision reaches.
+- **Lights the players do not see the source of:** with fog of war the players get the light that falls on what they have
+  explored. It fades out from where it stands once they know the ground beside it. Until then it is as bright everywhere it
+  falls, so that it does not tell just where the lamp is. The light an NPC carries shows only where the PCs see right now, whether
+  the NPC is revealed or not; put it out to keep a hidden NPC in the dark.
 - **Carried lights and dark sight:** on a dark map the PC/NPC editor (the pencil) has **Carries a light**, for the GM and for the player
   controlling the PC, and for PCs **Dark sight (squares)**, for the GM: how far of its vision it sees without light.
   While the GM keeps the [in-game time](#in-game-time), a carried light can burn for a while and go out.
