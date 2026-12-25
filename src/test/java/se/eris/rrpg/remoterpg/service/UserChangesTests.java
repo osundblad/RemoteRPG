@@ -2,13 +2,18 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,9 +22,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * What is kept read of the users is used only while no transaction is changing a user, and let go when one has ended,
  * however it went: an answer from it is the answer the database would give.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class UserChangesTests {
 
-    private final UserChanges changes = new UserChanges();
+    private final AtomicLong now = new AtomicLong(Long.MAX_VALUE - 5); // as nanoTime may, it runs over
+    private final UserChanges changes = new UserChanges(now::get);
     private final AtomicInteger reads = new AtomicInteger();
 
     private UserRows read() {
@@ -62,19 +69,60 @@ class UserChangesTests {
         assertThat(reads).hasValue(1);
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {TransactionSynchronization.STATUS_COMMITTED, TransactionSynchronization.STATUS_ROLLED_BACK,
-            TransactionSynchronization.STATUS_UNKNOWN})
-    void whenTheChangeHasEnded_howeverItWent_theUsersAreReadAgain(int status) {
+    @Test
+    void whenTheChangeIsCommittedTheUsersAreReadAgain() {
         UserRows before = changes.rows(this::read);
         TransactionSynchronizationManager.initSynchronization();
         changes.changing();
 
-        end(status);
+        end(TransactionSynchronization.STATUS_COMMITTED);
 
         assertThat(changes.kept()).isFalse();
         assertThat(changes.rows(this::read)).isNotNull().isNotSameAs(before);
         assertThat(reads).hasValue(2);
+    }
+
+    /** The database may commit it all the same, a little later. */
+    @ParameterizedTest
+    @ValueSource(ints = {TransactionSynchronization.STATUS_ROLLED_BACK, TransactionSynchronization.STATUS_UNKNOWN})
+    void afterAChangeThatDidNotEndCommittedTheDatabaseIsAskedForAWhile(int status) {
+        UserRows before = changes.rows(this::read);
+        TransactionSynchronizationManager.initSynchronization();
+        changes.changing();
+        end(status);
+        assertThat(changes.rows(this::read)).isNull();
+
+        now.addAndGet(UserChanges.UNSURE.toNanos() - 1);
+        TransactionSynchronizationManager.initSynchronization();
+        changes.changing(); // another user's, which says nothing of the first
+        end(TransactionSynchronization.STATUS_COMMITTED);
+        assertThat(changes.rows(this::read)).isNull();
+        assertThat(reads).hasValue(1);
+
+        now.incrementAndGet();
+        assertThat(changes.rows(this::read)).isNotNull().isNotSameAs(before);
+        assertThat(changes.kept()).isTrue();
+    }
+
+    @Test
+    void usersThatCannotBeReadAreAskedOfTheDatabase_andReadAgainAfterAWhile(CapturedOutput output) {
+        Supplier<UserRows> failing = () -> {
+            reads.incrementAndGet();
+            throw new IllegalArgumentException("secret@example.com");
+        };
+
+        assertThat(changes.rows(failing)).isNull();
+        assertThat(changes.rows(failing)).isNull();
+        assertThat(reads).as("not tried by every question").hasValue(1);
+        now.addAndGet(UserChanges.UNREAD.toNanos());
+        assertThat(changes.rows(failing)).isNull();
+
+        assertThat(output.getAll().lines().filter(line -> line.contains("The users could not be read")))
+                .singleElement().asString().contains("IllegalArgumentException");
+        assertThat(output.getAll()).doesNotContain("secret@example.com");
+        now.addAndGet(UserChanges.UNREAD.toNanos());
+        assertThat(changes.rows(this::read)).isNotNull();
+        assertThat(changes.kept()).isTrue();
     }
 
     @Test

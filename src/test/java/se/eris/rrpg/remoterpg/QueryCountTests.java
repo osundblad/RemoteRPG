@@ -38,7 +38,9 @@ import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.LightService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.UserChanges;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.service.UsersProbe;
 import se.eris.rrpg.remoterpg.store.CampaignLoader;
 import se.eris.rrpg.remoterpg.store.Kinds;
 
@@ -60,6 +62,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
 @ApplicationTest
 class QueryCountTests {
 
+    @Autowired
+    UserChanges userChanges;
     @Autowired
     SessionService sessions;
 
@@ -106,6 +110,7 @@ class QueryCountTests {
     void setUp() {
         // What the classes before this one in the shared context left running would be counted as this test's
         AwaitFog.backgroundDone(fog, lights);
+        UsersProbe.keepAgain(userChanges);
         TestCampaign made = TestCampaign.create(sessions, snapshots, "Counted");
         sessionId = made.sessionId();
         gm = made.gm();

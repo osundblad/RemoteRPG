@@ -85,7 +85,9 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
+import se.eris.rrpg.remoterpg.service.UserChanges;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.service.UsersProbe;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -117,6 +119,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 class HotPathTests {
 
+    @Autowired
+    UserChanges userChanges;
     @Autowired
     SessionService sessions;
 
@@ -195,6 +199,7 @@ class HotPathTests {
 
     @BeforeEach
     void setUp() {
+        UsersProbe.keepAgain(userChanges);
         StoreProbe.awaitIds(state);
         TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Busy board");
         sessionId = campaign.sessionId();

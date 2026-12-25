@@ -40,7 +40,9 @@ import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
+import se.eris.rrpg.remoterpg.service.UserChanges;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.service.UsersProbe;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
@@ -109,6 +111,8 @@ class PlayWhileTheDatabaseIsAwayTests {
     static final AtomicBoolean AWAY = new AtomicBoolean();
 
     @Autowired
+    UserChanges userChanges;
+    @Autowired
     SessionService sessions;
     @Autowired
     BoardSnapshots snapshots;
@@ -147,6 +151,7 @@ class PlayWhileTheDatabaseIsAwayTests {
 
     @BeforeEach
     void setUp() {
+        UsersProbe.keepAgain(userChanges);
         TestCampaign campaign = TestCampaign.create(sessions, snapshots, "Through an outage");
         sessionId = campaign.sessionId();
         joinCode = campaign.joinCode();

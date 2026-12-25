@@ -247,9 +247,10 @@ All five phases below are built.
   WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
   something about its participant changes. The check goes by the users as the database holds them: the server keeps
   them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads them
-  again when it has ended, so a block acts on the same request as if every check asked the database. The users are
-  changed only through the app while it runs: one changed straight in the database is not seen until the next change
-  of a user through the app, or a restart.
+  again when it has ended (a minute later when it did not end committed, as the database may have it all the same), so
+  a block acts on the same request as if every check asked the database. The users are changed only through the app
+  while it runs: one changed straight in the database is not seen until the next change of a user through the app, or
+  a restart.
 - Who may do what is decided in one place, `security/Authorization`: the server roles (admin, superadmin, approved
   users who may host, who may change the image library) and, in a campaign, its members, game masters and owner.
   Services and controllers ask it, giving who is asking. The URL rules in `SecurityConfig` only say who must be signed

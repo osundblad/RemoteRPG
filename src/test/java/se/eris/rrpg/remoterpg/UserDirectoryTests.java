@@ -12,10 +12,12 @@ import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.dto.UserSettingsChange;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+import se.eris.rrpg.remoterpg.service.UserChanges;
 import se.eris.rrpg.remoterpg.service.UserSettingsService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
+import se.eris.rrpg.remoterpg.service.UsersProbe;
 
 import java.util.List;
 import java.util.Set;
@@ -34,6 +36,8 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 class UserDirectoryTests {
 
     @Autowired
+    UserChanges userChanges;
+    @Autowired
     Users users;
     @Autowired
     AppUserRepository repository;
@@ -51,6 +55,7 @@ class UserDirectoryTests {
 
     @BeforeEach
     void anApprovedUser() {
+        UsersProbe.keepAgain(userChanges);
         account = Account.google(UUID.randomUUID().toString(), "kept-" + UUID.randomUUID() + "@example.com", true,
                 "Kept");
         users.signedIn(account, null);
@@ -199,6 +204,7 @@ class UserDirectoryTests {
         });
 
         asked();
+        assertThat(UsersProbe.kept(userChanges)).as("the database is asked for a while").isFalse();
     }
 
     /** The user handed out is the caller's own: changing it changes nothing kept, and saving it changes the stored. */
