@@ -44,6 +44,9 @@ class UserDirectory {
 
         /** The ways the user signs in; they are not to be changed. */
         List<UserIdentity> waysOf(UUID userId);
+
+        /** Every way to sign in with the provider; they are not to be changed. */
+        List<UserIdentity> waysWith(SignInProvider provider);
     }
 
     private final AppUserRepository users;
@@ -70,6 +73,11 @@ class UserDirectory {
         @Override
         public List<UserIdentity> waysOf(UUID userId) {
             return identities.findByUserIdIn(List.of(userId));
+        }
+
+        @Override
+        public List<UserIdentity> waysWith(SignInProvider provider) {
+            return identities.findByProvider(provider);
         }
     };
 
@@ -147,6 +155,11 @@ class UserDirectory {
         @Override
         public List<UserIdentity> waysOf(UUID userId) {
             return rows.waysOf().getOrDefault(userId, List.of());
+        }
+
+        @Override
+        public List<UserIdentity> waysWith(SignInProvider provider) {
+            return rows.ways().values().stream().filter(way -> way.getProvider() == provider).toList();
         }
     }
 }

@@ -29,6 +29,7 @@ import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
 import { SignInWaysDialog } from '../ui/sign-in-ways-dialog';
 import { AdminBackups } from './admin-backups';
+import { AdminMessagesSection } from './admin-messages';
 import { AdminNotices } from './admin-notices';
 import { BOXED_TABLE_STYLES } from './page-styles';
 
@@ -49,6 +50,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
     DatePipe,
     InlineEdit,
     AdminBackups,
+    AdminMessagesSection,
     AdminNotices,
     DeleteAccountDialog,
     SignInWaysDialog,
@@ -226,6 +228,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
       <!-- Whatever went wrong with the users: a notice being written stays, and one that is up can come down. -->
       @if (!loading() && auth.isAdmin()) {
         <app-admin-notices />
+        <app-admin-messages />
       }
 
       @if (superadmin()) {

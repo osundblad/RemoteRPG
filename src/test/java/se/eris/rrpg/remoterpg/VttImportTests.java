@@ -55,7 +55,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
@@ -592,7 +591,7 @@ class VttImportTests {
 
     @Test
     void aPictureLargerThanJacksonTakesAsAStringIsRead() {
-        byte[] large = Arrays.copyOf(picture(), 18 * 1024 * 1024);
+        byte[] large = TestImages.pngWithData(1000, 600, new byte[18 * 1024 * 1024]);
 
         importMap(vtt(10, 6, 100, large, ""), ALL);
 

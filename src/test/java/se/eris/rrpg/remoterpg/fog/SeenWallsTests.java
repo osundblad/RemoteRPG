@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,6 +25,46 @@ class SeenWallsTests {
 
         assertThat(seen.extent(wall, 700)).containsExactly(70 / 700.0, 420 / 700.0);
         assertThat(seen.extent(UUID.randomUUID(), 700)).isNull();
+    }
+
+    /** From 70 to 140 px, but for rounding: pieces 2 and 3, and neither neighbor. */
+    @Test
+    void roundingMarksNoPieceBesideWhatWasSeen() {
+        SeenWalls seen = SeenWalls.none();
+        seen.mark(wall, 700, (70 - 1e-9) / 700, (140 + 1e-9) / 700);
+
+        assertThat(seen.extent(wall, 700)).containsExactly(70 / 700.0, 140 / 700.0);
+    }
+
+    /**
+     * A wall met by another right where two pieces of it do: the pieces beyond are hidden from everywhere on the near
+     * side of the other. The darknesses are all to the left, and add many rays all the way round.
+     */
+    @Test
+    void nothingOfAWallIsSeenBeyondOneThatEndsOnIt() {
+        List<Visibility.Darkness> darkness = IntStream.range(0, 300).mapToObj(i -> new Visibility.Darkness(
+                new double[]{100, 5 * i, 104, 5 * i, 104, 5 * i + 4, 100, 5 * i + 4}, 0)).toList();
+        Random random = new Random(1);
+        for (int room = 0; room < 20; room++) {
+            double x = 700 + 35 * random.nextInt(20);
+            double y = 700 + 35 * random.nextInt(20);
+            int side = room % 2 == 0 ? 1 : -1;
+            double end = x - side * 35 * (1 + random.nextInt(10));
+            Segment along = random.nextBoolean() ? new Segment(end, y, x + side * 560, y)
+                    : new Segment(x + side * 560, y, end, y);
+            List<Segment> walls = List.of(along, new Segment(x, y, x, y + 700));
+            for (int spot = 0; spot < 40; spot++) {
+                Visibility.Sight sight = Visibility.sight(x + side * 35 * (1 + random.nextInt(8)),
+                        y + 35 * (1 + random.nextInt(8)), 1400, walls, darkness);
+
+                SeenWalls seen = SeenWalls.none();
+                sight.glimpses().stream().filter(glimpse -> glimpse.wall() == 0)
+                        .forEach(glimpse -> seen.mark(wall, along.length(), glimpse.from(), glimpse.to()));
+
+                assertThat(seen.seenAt(wall, along.length(), along.along(x - side, y))).isFalse();
+                assertThat(seen.seenAt(wall, along.length(), along.along(x + side, y))).isTrue();
+            }
+        }
     }
 
     @Test

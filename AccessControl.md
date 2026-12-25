@@ -8,7 +8,8 @@ All five phases below are built.
 - **Guest:** joins a campaign with its invitation code and a display name, and comes back with the rejoin key. A guest
   exists only inside that one campaign and has no server-wide rights.
 - **User:** signs in with Google, Discord or Telegram. A new user starts as *pending* until an admin approves them
-  (the admins who sign in with Telegram are told so there, by the sign-in bot);
+  (the admins who sign in with Telegram are told so there, by the sign-in bot, which also tells them when the server
+  cannot use its database, unless they turn that off on the Users page);
   an admin can also *block* them. One person can have several ways to sign in and stays one user: a new way to sign
   in becomes theirs when its email is one a provider verified for them (Google and Discord verify emails; Telegram
   gives none), or when they add it while signed in ("Ways to sign in..." in the menu with their name on the home
@@ -97,7 +98,7 @@ All five phases below are built.
 |---------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins and delete their accounts; switch to and download any campaign; choose where the database backups go and back up now (Users page) |
 | admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users (approving or unblocking from a list that is out of date is refused); put up the notices on the home page (everybody reads them, signed in or not); see every campaign; transfer a campaign's ownership; delete campaigns |
-| approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects; see which version the server runs (home page's account menu; no secret, as the app's files and source are public) |
+| approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects; see which version the server runs (home page's account menu and the feedback page; no secret, as the app's files and source are public) |
 | pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |
 | blocked user  | Blocked by an admin                                                                                   | Nothing: every sign-in and campaign login of theirs ends at once, on every browser, for good            |
 

@@ -184,7 +184,7 @@ export interface SignInWay {
   emailAfter: string | null;
   /** Another way with the same verified email, by which signing in with this one later adds it again. */
   sameEmailAs: SignInProvider | null;
-  /** Whether an admin gets no more messages about new accounts once it is removed. */
+  /** Whether an admin gets no more messages about new accounts and the database once it is removed. */
   endsSignUpMessages: boolean;
 }
 

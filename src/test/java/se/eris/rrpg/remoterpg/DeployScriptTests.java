@@ -51,9 +51,10 @@ class DeployScriptTests {
             }
             asked="$*"
             printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
-            echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-}" >> "$FAKE_DIR/docker-env.log"
+            echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-} ${TELEGRAM_BOT_TOKEN-}${RRPG_MAIL_HOST-}" \\
+              >> "$FAKE_DIR/docker-env.log"
             case "$*" in
-              *"exec -T app printenv RRPG_DISCORD_ENABLED") cat "$FAKE_DIR/discord" ;;
+              *"exec -T app printenv RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST") cat "$FAKE_DIR/discord" ;;
               *"exec -T app"*)
                 n=$(cat "$FAKE_DIR/asked" 2>/dev/null || echo 0)
                 n=$((n + 1))
@@ -708,6 +709,24 @@ class DeployScriptTests {
         assertThat(fake.resolve("ssh.log")).doesNotExist();
     }
 
+    /** Stage has production's users too: a bot or a mail server would write to them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"TELEGRAM_BOT_TOKEN=1:a", "RRPG_MAIL_HOST='smtp.example.com'"})
+    void stageIsNeitherDeployedNorFilledWhileItWouldWriteToUsers(String setting) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\n" + setting + "\n");
+
+        for (String script : List.of("./deploy-stage.sh", "./stage-refresh.sh")) {
+            Run run = run(script);
+
+            assertThat(run.exit()).as(script).isEqualTo(1);
+            assertThat(run.err()).as(script).contains("must not set " + setting.split("=")[0])
+                    .doesNotContain("1:a", "smtp");
+        }
+        assertThat(docker()).isEmpty();
+    }
+
     /** Compose takes what the shell has exported before the env file, and more ways to write a line than the check. */
     @ParameterizedTest
     @ValueSource(strings = {"./deploy-stage.sh", "./stage-refresh.sh"})
@@ -719,10 +738,11 @@ class DeployScriptTests {
         git("add", ".");
         git("commit", "-q", "-m", "What runs");
 
-        run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", script);
+        run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", "TELEGRAM_BOT_TOKEN=1:a",
+                "RRPG_MAIL_HOST=smtp.example.com", script);
 
         assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).isNotEmpty()
-                .containsOnly("remoterpg-stage false");
+                .containsOnly("remoterpg-stage false ");
     }
 
     @Nested
@@ -761,8 +781,8 @@ class DeployScriptTests {
 
         /** After a restore a container starts as it was made, before the env file turned Discord off maybe. */
         @ParameterizedTest
-        @ValueSource(strings = {"true", ""})
-        void fillsNoStageWhoseRunningAppCouldPostToDiscord(String setting) throws Exception {
+        @ValueSource(strings = {"true", "", "false\n1:a", "false\n\nsmtp.example.com"})
+        void fillsNoStageWhoseRunningAppCouldWriteToRealPeople(String setting) throws Exception {
             Files.writeString(fake.resolve("discord"), setting + "\n");
 
             Run run = run("./stage-refresh.sh");

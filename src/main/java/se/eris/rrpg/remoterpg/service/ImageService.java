@@ -155,8 +155,8 @@ public class ImageService {
 
     /**
      * Reads an uploaded picture, refusing it when it is empty, larger than {@code maxBytes} (with the message
-     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses. What else a JPEG
-     * holds than its picture is left out ({@link JpegParts#firstPicture}).
+     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses. What the
+     * file holds besides its picture is left out ({@link PictureOnly}).
      */
     static @NonNull Upload readImage(MultipartFile file, long maxBytes, String tooLarge) {
         if (file == null || file.isEmpty()) {
@@ -171,7 +171,7 @@ public class ImageService {
         } catch (IOException e) {
             throw Errors.badRequest("Could not read upload");
         }
-        byte[] picture = JpegParts.firstPicture(data);
+        byte[] picture = PictureOnly.of(data);
         return new Upload(picture,
                 pictureType(picture, "Only PNG, JPEG, GIF and WebP images are supported", "The picture"));
     }
@@ -207,7 +207,7 @@ public class ImageService {
         int read;
         try {
             read = Zips.forEachFile(Zips.open(in), Zips.Limits.ARCHIVE, path -> !isHidden(path), (path, file) -> {
-                byte[] data = JpegParts.firstPicture(file);
+                byte[] data = PictureOnly.of(file);
                 String contentType = detectContentType(data);
                 if (contentType == null || refusal(data) != null) {
                     return; // passed over, and counted as such
@@ -257,12 +257,12 @@ public class ImageService {
      * name, as the same type (and the same of the app's own textures, or none), that picture is returned instead, as
      * a picture of a library image if the new one was and it was not. So a caller tells a new picture from one found
      * by the id. The picture returned is no longer the transaction's, so what is changed in it later is not saved.
-     * Every picture of a campaign is stored here, a JPEG without what else its file holds
-     * ({@link JpegParts#firstPicture}): a browser may show that too, whatever its size, or fail at it. What is left
-     * is checked once more, since that is what browsers get.
+     * Every picture of a campaign is stored here, without what else its file holds
+     * ({@link PictureOnly}): whoever sees the picture could read that, and a browser may show a second picture too,
+     * whatever its size, or fail at it. What is left is checked once more, since that is what browsers get.
      */
     StoredImage save(StoredImage image, byte[] file) {
-        byte[] data = JpegParts.firstPicture(file);
+        byte[] data = PictureOnly.of(file);
         requireSize(data, "The picture");
         UUID sessionId = image.getSessionId();
         // The campaign's turn: the same bytes stored twice at once are stored once (the unique key holds it too).

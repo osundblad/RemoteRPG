@@ -621,7 +621,7 @@ describe('HelpPage', () => {
       scrollTop: { get: () => scrollTop, set: (top: number) => (scrollTop = Math.max(0, top)) },
       getBoundingClientRect: { value: () => ({ top: 0 }) },
     });
-    nav.querySelectorAll('a').forEach((entry, i) =>
+    nav.querySelectorAll('li a').forEach((entry, i) =>
       Object.defineProperties(entry, {
         offsetTop: { value: 20 * i },
         offsetHeight: { value: 20 },
@@ -647,12 +647,25 @@ describe('HelpPage', () => {
     expect(scrollTop).toBe(0);
   });
 
-  it('starts with the links to the guides, About and the terms, Help marked, and the way back home, and ends with it', async () => {
+  it('asks above its contents what is unclear or missing, with the way to tell it', async () => {
+    const { root } = await open();
+    const asks = root.querySelector('nav#contents > .unclear')!;
+    expect(asks.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Something unclear or missing? Tell me',
+    );
+    expect(asks.nextElementSibling?.tagName).toBe('DETAILS'); // in sight on a narrow window too
+    const link = asks.querySelector('a')!;
+    expect(link.getAttribute('href')).toBe('#/feedback');
+    expect(link.getAttribute('aria-label')).toBe('Tell me what is unclear or missing');
+  });
+
+  it('starts with the links to the guides, feedback, About and the terms, Help marked, and the way back home, and ends with it', async () => {
     const { root } = await open();
     const nav = root.querySelector('main > app-support-nav')!;
     expect([...nav.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual([
       '#/help',
       '#/guide',
+      '#/feedback',
       '#/about',
       '#/terms',
     ]);

@@ -1,10 +1,11 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FEEDBACK_TITLE } from '../../ui/feedback-link';
 
 /**
  * The quiet links at the bottom of the home page: the tools on the left (help, the step-by-step guides, the
- * generators, the token maker, the image library), the server's own pages on the right (about, the terms of use and what it keeps about you). What each is for shows
- * as its title.
+ * generators, the token maker, the image library), on the right feedback and the server's own pages (about, the terms
+ * of use and what it keeps about you). What each is for shows as its title.
  */
 @Component({
   selector: 'app-home-footer',
@@ -36,6 +37,7 @@ import { RouterLink } from '@angular/router';
         >
       </nav>
       <nav class="links" aria-label="About this server">
+        <a routerLink="/feedback" [title]="feedbackTitle">Feedback</a>
         <a routerLink="/about" title="Who made it, and the open source it is made with">About</a>
         <a routerLink="/terms" title="The rules of this server, and what it keeps about you"
           >Terms &amp; privacy</a
@@ -78,4 +80,6 @@ import { RouterLink } from '@angular/router';
     }
   `,
 })
-export class HomeFooter {}
+export class HomeFooter {
+  protected readonly feedbackTitle = FEEDBACK_TITLE;
+}
