@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.domain.Rest;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,7 +26,8 @@ import java.util.UUID;
  * the rests that bring them back, in order. {@code signals} are who said they are away and whose hands are up, and
  * {@code safetyCards} the safety cards open: every one no GM got yet for a GM, those played a moment ago for players.
  * {@code clocks} are the campaign's clocks the viewer may see: all of them for the GM, the shown ones for players, in
- * the order they were made.
+ * the order they were made. {@code unsavedSince} is, for a GM, since when nothing done in the campaign has been saved,
+ * once that has been so for a while; null otherwise.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
@@ -35,5 +37,6 @@ public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<RollDto> rolls,
                             SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout, List<SheetField> fields,
                             List<HandoutDto> handouts, List<Resource> resources, List<Rest> rests,
-                            TableSignalsDto signals, List<SafetyCardDto> safetyCards, List<ClockDto> clocks) {
+                            TableSignalsDto signals, List<SafetyCardDto> safetyCards, List<ClockDto> clocks,
+                            Instant unsavedSince) {
 }

@@ -306,6 +306,32 @@ describe('BoardHeader campaign roles', () => {
   });
 });
 
+describe('BoardHeader saving', () => {
+  const unsaved = { unsavedSince: '2026-12-25T17:42:00Z', savedAgainAt: null };
+
+  it('tells a GM first after the space that the game is not saved, so no button moves', () => {
+    const { fixture, root } = render(true);
+    expect(root.querySelector('app-not-saved button')).toBeNull();
+    fixture.componentRef.setInput('saving', unsaved);
+    fixture.detectChanges();
+    const marker = root.querySelector('app-not-saved')!;
+    expect(marker.querySelector('button')?.textContent).toContain('Not saved since');
+    expect(marker.previousElementSibling?.classList).toContain('spacer');
+    expect(marker.nextElementSibling?.textContent?.trim()).toBe('Player view');
+
+    fixture.componentRef.setInput('connection', 'connecting');
+    fixture.detectChanges();
+    expect(marker.querySelector('button')).toBeNull();
+  });
+
+  it('is not there for a player', () => {
+    const { fixture, root } = render(false);
+    fixture.componentRef.setInput('saving', unsaved);
+    fixture.detectChanges();
+    expect(root.querySelector('app-not-saved')).toBeNull();
+  });
+});
+
 describe('BoardHeader connection', () => {
   it('says nothing on screen while connected, the normal state, but tells screen readers', () => {
     const conn = render(true).root.querySelector('.conn')!;

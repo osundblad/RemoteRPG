@@ -41,6 +41,7 @@ import {
   Participant,
   Roll,
   SafetyCard,
+  Saving,
   SafetyCardChange,
   ServerError,
   SessionInfo,
@@ -80,6 +81,9 @@ interface SentDrop {
   y: number;
   wallsStop?: boolean;
 }
+
+/** The game is saved, as it is but for an outage. */
+const SAVED: Saving = { unsavedSince: null, savedAgainAt: null };
 
 /**
  * The board of the campaign this tab is in, as the server last told it: the session, the maps and what is on them,
@@ -125,6 +129,10 @@ export class BoardStore {
   readonly discordChanged = signal(0);
   /** Counts the changes of the campaign's planned sessions, so what shows them loads them again. */
   readonly scheduleChanged = signal(0);
+  /** GM: whether the game is saved, as the server last said. */
+  readonly saving = signal<Saving>(SAVED);
+  /** Whether the server told of the saving while the board was being loaded, which is newer than what comes with it. */
+  private savingTold = false;
   /** Counts the deletions (and Undos) in the campaign's logs, so what shows its past sessions loads them again. */
   readonly logsChanged = signal(0);
   /**
@@ -345,6 +353,7 @@ export class BoardStore {
     this.me.set(info);
     this.board.set(null);
     this.safetyChanged({ type: 'reset' });
+    this.saving.set(SAVED);
     this.forgetOthersDrags();
     this.rolls.set([]);
     this.liveRolls.set([]);
@@ -460,6 +469,7 @@ export class BoardStore {
     this.newPlayers.set([]);
     this.board.set(null);
     this.safetyChanged({ type: 'reset' });
+    this.saving.set(SAVED);
     this.forgetOthersDrags();
     this.rolls.set([]);
     this.liveRolls.set([]);
@@ -747,6 +757,7 @@ export class BoardStore {
     const generation = ++this.syncGeneration;
     this.syncing = true;
     this.syncQueued = false; // this load starts after the asks so far, so it answers them
+    this.savingTold = false;
     this.buffer = [];
     try {
       const snapshot = await firstValueFrom(
@@ -769,6 +780,7 @@ export class BoardStore {
       }
       this.board.set(board);
       this.safetyChanged({ type: 'loaded', cards: snapshot.safetyCards ?? [] });
+      this.savingLoaded(snapshot.unsavedSince ?? null);
       this.showOpening();
       this.addRolls(snapshot.rolls ?? []);
       if (unknownMap || this.syncQueued) {
@@ -829,6 +841,27 @@ export class BoardStore {
     }
   }
 
+  /** The server says that the game is not saved, or that it is again: that is told once, where the first was shown. */
+  private savingChanged(unsavedSince: string | null): void {
+    this.savingTold = true;
+    if (unsavedSince) {
+      this.saving.set({ unsavedSince, savedAgainAt: null });
+    } else if (this.saving().unsavedSince) {
+      this.saving.set({ unsavedSince: null, savedAgainAt: new Date().toISOString() });
+      this.notices.success('The game is saved again.');
+    }
+  }
+
+  /**
+   * The board came with whether the game is saved. That it is may mean that the server started again without what was
+   * not, so nobody is told that it was saved.
+   */
+  private savingLoaded(unsavedSince: string | null): void {
+    if (!this.savingTold && this.saving().unsavedSince !== unsavedSince) {
+      this.saving.set({ unsavedSince, savedAgainAt: null });
+    }
+  }
+
   private onEvent(event: BoardEvent, source: EventSource): void {
     if (event.type === 'SHEET_CHANGED') {
       this.sheetChanged(event.sheet);
@@ -861,6 +894,10 @@ export class BoardStore {
     }
     if (event.type === 'SCHEDULE_CHANGED') {
       this.scheduleChanged.update((n) => n + 1);
+      return;
+    }
+    if (event.type === 'SAVING_CHANGED') {
+      this.savingChanged(event.unsavedSince ?? null);
       return;
     }
     if (event.type === 'LOGS_CHANGED') {
