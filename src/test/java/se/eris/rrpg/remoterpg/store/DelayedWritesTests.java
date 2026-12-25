@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -876,6 +877,119 @@ class DelayedWritesTests {
         assertThat(delayed.writeNow(campaign)).isTrue();
         assertThat(delayed.unwritten()).isZero();
         assertThat(delayed.failing(1)).isZero();
+    }
+
+    private static Instant at(long millis) {
+        return Instant.ofEpochMilli(millis);
+    }
+
+    @Test
+    void whatWaitsTooLongIsUnsavedSinceItsOldestChange_untilAllOfItIsWritten() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        Duration minute = Duration.ofMinutes(1);
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false)));
+        long first = now.get();
+        now.addAndGet(59_999);
+        delayed.tick();
+        delayed.changed(campaign, List.of(moved(2, false)));
+        assertThat(delayed.unsavedFor(minute)).isEmpty();
+
+        now.addAndGet(1);
+        assertThat(delayed.unsavedFor(minute)).containsExactly(Map.entry(campaign, at(first)));
+
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        assertThat(delayed.unsavedFor(Duration.ZERO)).isEmpty();
+
+        now.addAndGet(3_600_000);
+        delayed.changed(campaign, List.of(moved(3, false)));
+        assertThat(delayed.unsavedFor(Duration.ZERO)).as("not since the save an hour ago")
+                .containsExactly(Map.entry(campaign, at(now.get())));
+    }
+
+    @Test
+    void whatIsBeingWrittenIsNotSavedYet() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(30));
+        long first = now.get();
+        delayed.changed(campaign, List.of(moved(1, false)));
+        List<Map<UUID, Instant>> meanwhile = new ArrayList<>();
+        doAnswer(_ -> {
+            now.addAndGet(1_000);
+            delayed.changed(campaign, List.of(moved(2, false)));
+            meanwhile.add(delayed.unsavedFor(Duration.ZERO));
+            return List.of();
+        }).doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+
+        delayed.writeNow(campaign);
+
+        assertThat(meanwhile).containsExactly(Map.of(campaign, at(first)));
+        assertThat(delayed.unsavedFor(Duration.ZERO)).isEmpty();
+    }
+
+    /** One change the database refuses would otherwise be a warning for good, though all else is saved. */
+    @Test
+    void whatTheDatabaseRefusesDoesNotCount_andWhatComesAfterItCountsFromItsOwnTime() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        Token other = new Token(campaign, UUID.randomUUID(), TokenType.NPC, "Orc", 0, 0, "#000", null, null);
+        refuse(other.getId(), new IllegalStateException("refused"));
+        delayed.changed(campaign, List.of(npc(other), moved(1, false)));
+        for (int i = 0; i <= DelayedWrites.ISOLATE_AFTER; i++) {
+            delayed.writeNow(campaign);
+        }
+        assertThat(delayed.unwritten()).isEqualTo(1);
+        assertThat(delayed.unsavedFor(Duration.ZERO)).isEmpty();
+
+        now.addAndGet(3_600_000);
+        delayed.writeNow(campaign); // the refused one is tried again now and then
+        long saved = now.get();
+        now.addAndGet(2_000);
+        delayed.changed(campaign, List.of(moved(2, false)));
+        assertThat(delayed.unsavedFor(Duration.ofSeconds(3))).as("not since the refused one, an hour old").isEmpty();
+        assertThat(delayed.unsavedFor(Duration.ZERO)).containsExactly(Map.entry(campaign, at(saved)));
+
+        delayed.changed(campaign, List.of(npc(other)));
+        delayed.writeNow(campaign);
+        assertThat(delayed.unsavedFor(Duration.ZERO)).as("refused again").isEmpty();
+    }
+
+    @Test
+    void theLogsCountToo_untilTheLastLineIsSent() {
+        DelayedWrites delayed = delayed(Duration.ofHours(1));
+        long first = now.get();
+        for (int i = 0; i <= DelayedWrites.STATEMENTS_AT_ONCE; i++) {
+            delayed.later(campaign, line(i));
+        }
+        now.addAndGet(1_000);
+
+        delayed.tick();
+        assertThat(delayed.unwritten()).as("more than go at once").isEqualTo(1);
+        assertThat(delayed.unsavedFor(Duration.ZERO)).containsExactly(Map.entry(campaign, at(first)));
+
+        assertThat(delayed.writeNow(campaign)).isTrue();
+        assertThat(delayed.unsavedFor(Duration.ZERO)).isEmpty();
+    }
+
+    @Test
+    void onceTheDatabaseIsBackWhatWaitedForItIsWritten_ratherThanWhenItWasToBeTriedNext() {
+        DelayedWrites delayed = delayed(Duration.ofSeconds(5));
+        doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
+                .write(any(), any(), anyBoolean());
+        delayed.changed(campaign, List.of(moved(1, false)));
+        now.addAndGet(5_000);
+        for (int i = 0; i < 8; i++) {
+            delayed.writeNow(campaign);
+        }
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+        now.addAndGet(5_000);
+        delayed.tick();
+        assertThat(delayed.unwritten()).as("tried again later").isEqualTo(1);
+
+        delayed.databaseIsBack();
+        delayed.tick();
+
+        assertThat(delayed.unwritten()).isZero();
     }
 
     @Test

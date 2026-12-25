@@ -54,6 +54,7 @@ public class BoardSnapshots {
     private final ClockCommands clocks;
     /** The fights as the players have them: from here too. */
     private final PlayersFights fights;
+    private final UnsavedCampaigns unsaved;
 
     public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
                           FogService fog, LightService lights,
@@ -61,7 +62,8 @@ public class BoardSnapshots {
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog,
                           HandoutCommands handouts, TableSignals signals, SafetyCards safetyCards,
-                          ClockCommands clocks, PlayersFights fights) {
+                          ClockCommands clocks, PlayersFights fights, UnsavedCampaigns unsaved) {
+        this.unsaved = unsaved;
         this.fights = fights;
         this.sessions = sessions;
         this.clocks = clocks;
@@ -130,7 +132,8 @@ public class BoardSnapshots {
                 session.getRules().rests(),
                 signals.of(sessionId),
                 safetyCards.visibleTo(actor, sessionId),
-                clocks.visibleTo(actor, sessionId, asPlayers));
+                clocks.visibleTo(actor, sessionId, asPlayers),
+                actor.isGm() ? unsaved.since(sessionId) : null);
     }
 
     /**

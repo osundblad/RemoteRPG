@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.DiscordChanged;
+import se.eris.rrpg.remoterpg.service.SavingChanged;
 import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
@@ -23,6 +24,7 @@ import se.eris.rrpg.remoterpg.service.PlayersFights;
 import se.eris.rrpg.remoterpg.service.ShownDrags;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
 
+import java.time.Instant;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -137,6 +139,20 @@ class BoardEventPublisherTests {
         publisher.onDiscordChanged(new DiscordChanged(campaign));
 
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), BoardEvent.discordChanged());
+        verifyNoMoreInteractions(template);
+        verifyNoInteractions(filter);
+    }
+
+    @Test
+    void whetherTheCampaignIsSavedIsToldOnlyTheGms() {
+        UUID campaign = UUID.randomUUID();
+        Instant since = Instant.parse("2026-12-25T17:42:00Z");
+
+        publisher.onSavingChanged(new SavingChanged(campaign, since));
+        publisher.onSavingChanged(new SavingChanged(campaign, null));
+
+        verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), BoardEvent.savingChanged(since));
+        verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), BoardEvent.savingChanged(null));
         verifyNoMoreInteractions(template);
         verifyNoInteractions(filter);
     }
