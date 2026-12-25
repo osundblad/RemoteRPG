@@ -276,6 +276,8 @@ Caddy and the backup service each read one file of the checkout, the `Caddyfile`
 container does not see a new version of it, so `deploy.sh` and `deploy-stage.sh` end by starting again the one whose
 file has changed (`recreate-changed.sh`). A backup under way then is cut short and not made
 again until the next night; the Users page shows it as interrupted, and **Back up now** there makes one at once.
+They then watch both for ten seconds: when one does not stay up, on a broken file say, the deployment fails and nothing
+is tagged, though the new version of the app runs by then.
 
 Going back to an older version: one from before the HTTP sessions were kept as JSON (V130) cannot read those this one
 keeps, and every request of a browser signed in or logged in to a campaign would fail until its session runs out
