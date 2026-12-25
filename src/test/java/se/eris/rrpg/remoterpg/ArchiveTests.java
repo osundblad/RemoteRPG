@@ -1343,6 +1343,18 @@ class ArchiveTests {
                 HttpStatus.BAD_REQUEST, "at most " + ImageService.MAX_SIDE + " pixels");
     }
 
+    @Test
+    void aGifLargerThanABrowserDrawsInTimeIsRejected() throws IOException {
+        TestImages.storeBackground(images, gm, sessionId);
+        Map<String, byte[]> entries = unzip(export(sessionId));
+        entries.replaceAll((name, data) -> name.startsWith("images/")
+                ? TestImages.gifOfSize(100, ImageService.MAX_ANIMATED_SIDE + 1) : data);
+
+        refused(() -> importArchive(new ByteArrayInputStream(zip(entries))),
+                HttpStatus.BAD_REQUEST,
+                "The picture \"m\" may be at most " + ImageService.MAX_ANIMATED_SIDE + " pixels");
+    }
+
     /** The pictures are read one at a time from the archive; together they still count towards the unpacked limit. */
     @Test
     void manyImagesAreImportedOneAtATime() throws IOException {

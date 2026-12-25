@@ -533,6 +533,18 @@ class LibraryTests {
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         }
 
+        /** One the library has from before a limit is not handed on. */
+        @Test
+        void cannotTakeOneLargerThanAnUploadMayBe() {
+            LibraryImage vast = libraryImages.save(new LibraryImage(tag + " vast", "image/gif",
+                    TestImages.gifOfSize(ImageService.MAX_ANIMATED_SIDE + 1, 10), 1, 1, null));
+
+            for (ParticipantPrincipal actor : List.of(gm, player)) {
+                refused(() -> library.copyToCampaign(actor, campaign.sessionId(), vast.getId(), ImageType.TOKEN),
+                        HttpStatus.BAD_REQUEST, "at most " + ImageService.MAX_ANIMATED_SIDE);
+            }
+        }
+
         @Test
         void isOnlyForTheCampaignsOneIsIn() {
             SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Robin"), null);

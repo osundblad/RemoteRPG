@@ -2224,7 +2224,8 @@ the meantime is kept, and the page says so.
 a token uploaded twice before files were kept once) into the oldest of them, and whatever showed the others shows it;
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
 every picture of a ZIP file (up to 100 MB), the folders in the file becoming picture folders, and says how many were
-already there.
+already there. A picture may be up to 16384 pixels wide and high, a GIF or an animated one up to 4096, wherever it is
+added.
 
 ### Discord (GM)
 

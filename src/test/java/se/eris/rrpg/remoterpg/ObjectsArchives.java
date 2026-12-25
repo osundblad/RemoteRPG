@@ -12,8 +12,8 @@ import java.util.zip.ZipOutputStream;
 /** Objects archives, as the object generator page makes them, for tests that import objects. */
 final class ObjectsArchives {
 
-    /** Just the PNG signature and two bytes: enough to pass the content check. */
-    static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+    /** Just the start of a PNG: enough to pass the checks of a picture. */
+    static final byte[] PNG = TestImages.pngOfSize(1, 1);
 
     private ObjectsArchives() {
     }

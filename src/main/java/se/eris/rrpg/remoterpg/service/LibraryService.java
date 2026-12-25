@@ -387,6 +387,7 @@ public class LibraryService {
             return existing.get().getId();
         }
         LibraryImage source = image(libraryImageId, false);
+        ImageService.requireSize(source.getData(), "The picture"); // it may be from before a limit
         if (!actor.isGm()) {
             if (source.getData().length > ImageService.MAX_PLAYER_UPLOAD_BYTES) {
                 throw Errors.badRequest("Players may use pictures of up to " + ImageService.MAX_PLAYER_UPLOAD_MB

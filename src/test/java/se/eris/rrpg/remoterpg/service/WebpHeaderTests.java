@@ -98,8 +98,8 @@ class WebpHeaderTests {
         byte[] small = Base64.getDecoder().decode(EXTENDED);
 
         assertThat(ImageService.dimensions(large)).containsExactly(20_000, 100);
-        assertThat(ImageService.tooLarge(large)).isTrue();
-        assertThat(ImageService.tooLarge(small)).isFalse();
+        assertThat(ImageService.refusal(large)).contains("at most 16384");
+        assertThat(ImageService.refusal(small)).isNull();
     }
 
     /** A WebP file's first 30 bytes: the RIFF header, a first chunk of the kind {@code fourcc}, and its first bytes. */
