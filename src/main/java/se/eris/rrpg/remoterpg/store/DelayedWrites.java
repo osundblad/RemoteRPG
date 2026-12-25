@@ -1338,7 +1338,7 @@ public class DelayedWrites implements SmartLifecycle {
                 statements.forEach(statement -> things.add(json(campaignId, statement)));
             }
         });
-        Path file = properties.unwrittenDir().resolve("rrpg-unwritten-" + Instant.now().toEpochMilli() + ".json");
+        Path file = UnwrittenFiles.in(properties.unwrittenDir(), Instant.now());
         try {
             Files.createDirectories(file.getParent());
             createForOwnerOnly(file);

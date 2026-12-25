@@ -103,6 +103,11 @@ services:
       MANAGEMENT_SERVER_PORT: "8081"
       MANAGEMENT_SERVER_ADDRESS: 127.0.0.1
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,connections
+      # Where what could not be written when the app stopped (the database away) is saved: in the volume below, as a
+      # deployment throws the container away.
+      RRPG_STORE_UNWRITTENDIR: /var/lib/rrpg
+    volumes:
+      - app-data:/var/lib/rrpg
 
   # Backs up the database every night, to Google Drive or a local folder as superadmins choose in the app (see README,
   # "Backups"). Set BACKUP_GOOGLE_DRIVE_DIR to a folder that Google Drive syncs, so the backups leave this computer.
@@ -152,5 +157,6 @@ services:
 
 volumes:
   db-data:
+  app-data:
   caddy-data:
   caddy-logs:

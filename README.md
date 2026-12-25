@@ -226,18 +226,20 @@ is restarted rather than left running half broken.
 The app keeps the campaigns in play in memory: what play changes (tokens moved, drawings, notes, sheets, fog, turns,
 fights, the game time, and the dice and fight logs) reaches the database about half a minute later at most
 (`RRPG_STORE_FLUSHDELAY`, 30 s), all of a campaign at once, so the database has each campaign as it was at one moment.
-Only a change the database refuses is left out: it waits by itself, is tried again, and the log names it. A planned
-stop (`down`, a deployment, `restore.sh`) writes everything first; a crash, or running out of memory, loses about that
-half minute of play, or all of it since the database was last reached. That goes for a player's control of a token
-taken away, and for a note, wall, object or clock hidden from the players, too. The browsers' sessions (who is signed
-in, and logged in to which campaign) are always in the database before they count; only when each was last used waits
-that half minute too, so after a crash one may run out that much early. What could not be written when the app stopped
-(the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says where. A new
-campaign, map or member, and a change to the settings of the campaign or a map (what the players may do, whether they
-see the map), are written at once, with what waited of the campaign. A game in play goes on while the database cannot
-be reached: its changes wait, and are written when it can be again. Of the logs only about 4 MB a campaign wait, of which
-rolls leave a quarter to the fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in
-all, and always 50 KB): what comes after that is not kept.
+Only a change the database refuses is left out: it waits by itself, is tried again, and the log names it. A planned stop
+(`down`, a deployment, `restore.sh`) writes everything first; a crash, or running out of memory, loses about that half
+minute of play, or all of it since the database was last reached. That goes for a player's control of a token taken
+away, and for a note, wall, object or clock hidden from the players, too. The browsers' sessions (who is signed in, and
+logged in to which campaign) are always in the database before they count; only when each was last used waits that half
+minute too, so after a crash one may run out that much early. What could not be written when the app stopped (the
+database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, with Compose in the volume `app-data`, which a
+deployment leaves alone. The log says so then and once a day after, and such a file is deleted after 60 days. To look at
+them: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ./unwritten`. A new campaign, map or member, and a
+change to the settings of the campaign or a map (what the players may do, whether they see the map), are written at
+once, with what waited of the campaign. A game in play goes on while the database cannot be reached: its changes wait,
+and are written when it can be again. Of the logs only about 4 MB a campaign wait, of which rolls leave a quarter to the
+fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in all, and always 50 KB): what
+comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -613,7 +615,7 @@ Environment variables used by the app:
 | `RRPG_SESSIONS_KEPT`                       | `20000`                                      | How many such sessions are kept in memory at most; the others are read and written on every request |
 | `RRPG_STORE_FLUSHDELAY`                    | `30s`                                        | How long what play changes (moves, drawings, notes, sheets, fog, turns, fights, the game time, the dice and fight logs) waits in memory before it is written, all of a campaign at once; a crash loses about this much |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
-| `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder)                       | Where what could not be written when the app stopped is saved, as JSON |
+| `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder; Compose: `/var/lib/rrpg`) | Where what could not be written when the app stopped is saved, as JSON, for 60 days |
 
 The sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).

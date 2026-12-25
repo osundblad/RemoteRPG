@@ -35,7 +35,9 @@ FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f1
 # The commit this was built from (deploy.sh passes it): `docker inspect --format '{{index .Config.Labels "revision"}}'`
 ARG GIT_COMMIT=unknown
 LABEL revision=$GIT_COMMIT
-RUN useradd --system --create-home rrpg
+# What could not be written to the database when the app stopped is saved in this folder, which docker-compose.yaml
+# keeps in a volume of its own: a new volume gets the folder's owner, so the app may write there.
+RUN useradd --system --create-home rrpg && install -d -o rrpg -g rrpg -m 700 /var/lib/rrpg
 USER rrpg
 WORKDIR /app
 COPY --from=backend /build/app.jar app.jar
