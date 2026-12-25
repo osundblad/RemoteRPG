@@ -190,8 +190,6 @@ class ArchiveImportLimitsTests {
                         .add(1.0).add(2.0).add(3.0), "Invalid stroke points"),
                 arguments("fog that is not Base64", (Consumer<ObjectNode>) c -> map(c).putObject("fog")
                         .put("visible", "!!!"), "Invalid fog of war"),
-                arguments("fields of vision cut short", (Consumer<ObjectNode>) c -> map(c).putObject("fog")
-                        .put("sight", "AAAA"), "Invalid fog of war"),
                 arguments("two images with one id", (Consumer<ObjectNode>) c -> {
                     ArrayNode list = (ArrayNode) c.get("images");
                     list.add(list.get(0).deepCopy());
@@ -204,6 +202,38 @@ class ArchiveImportLimitsTests {
     @MethodSource("refusedCampaigns")
     void isRefused(String what, Consumer<ObjectNode> change, String why) throws IOException {
         refused(changed(change), why);
+    }
+
+    /** Archives from before hold the PCs' exact fields of vision: whatever they say, it is left out. */
+    @Test
+    void theFieldsOfVisionOfAnOldArchiveAreLeftOut() throws IOException {
+        byte[] old = changed(c -> map(c).putObject("fog").put("visible", "").put("explored", "Dw==")
+                .put("seenWalls", "").put("sight", "AAAA").put("litSight", "!!!"));
+
+        SessionInfo copy = archives.importArchive(new ByteArrayInputStream(old), "Morgan", null);
+
+        JsonNode fog = json.readTree(unzip(export(copy.sessionId())).get("campaign.json")).get("maps").get(0).get("fog");
+        assertThat(fog.get("explored").asString()).isEqualTo("Dw==");
+        assertThat(fog.has("sight")).isFalse();
+        assertThat(fog.has("litSight")).isFalse();
+        assertThat(fog.path("dim").isString()).as("not said by the old archive, so not here either").isFalse();
+    }
+
+    @Test
+    void onlyWhatIsInViewIsSeenWithoutLight() throws IOException {
+        byte[] more = changed(c -> map(c).putObject("fog").put("visible", "Aw==").put("explored", "Dw==")
+                .put("seenWalls", "").put("dim", "Bg=="));
+
+        SessionInfo copy = archives.importArchive(new ByteArrayInputStream(more), "Morgan", null);
+
+        JsonNode fog = json.readTree(unzip(export(copy.sessionId())).get("campaign.json")).get("maps").get(0).get("fog");
+        assertThat(fog.get("dim").asString()).isEqualTo("Ag==");
+    }
+
+    @Test
+    void whatIsSeenWithoutLightMustBeCells() throws IOException {
+        refused(changed(c -> map(c).putObject("fog").put("visible", "").put("explored", "").put("seenWalls", "")
+                .put("dim", "!!!")), "Invalid fog of war");
     }
 
     @Test

@@ -6,7 +6,7 @@ import { CreatureLibrary } from '../core/creature-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
 import { DiscordChannel } from '../core/discord-channel.service';
-import { DiscordSettings, SessionInfo, SessionSettings } from '../core/models';
+import { DiscordSettings, Saving, SessionInfo, SessionSettings } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
 import { unsavedChangesGuard } from '../ui/unsaved-drafts';
 import { CampaignPage } from './campaign-page';
@@ -25,6 +25,10 @@ describe('CampaignPage', () => {
     sessionStorage.clear();
   });
 
+  /** Whether the game is saved, as the server last said. */
+  const saving = signal<Saving>({ unsavedSince: null, savedAgainAt: null });
+  afterEach(() => saving.set({ unsavedSince: null, savedAgainAt: null }));
+
   /** The campaign's Discord channel as the page has heard of it; null until it has. */
   let discord: WritableSignal<DiscordSettings | null>;
 
@@ -37,6 +41,8 @@ describe('CampaignPage', () => {
           isGm: signal(true),
           board: signal({ settings: rules, sessionName: 'Dragons' }),
           me: signal(null),
+          saving,
+          connection: signal('connected'),
         }),
         provideRouter([]),
         // Never answers: the Discord section's own spec loads it.
@@ -56,6 +62,16 @@ describe('CampaignPage', () => {
     ];
     return { fixture, root, folds, navigate };
   }
+
+  it('tells at the top that the game is not saved, as the board does', () => {
+    const { root, fixture } = create();
+    expect(root.querySelector('app-not-saved button')).toBeNull();
+    saving.set({ unsavedSince: '2026-12-25T17:42:00Z', savedAgainAt: null });
+    fixture.detectChanges();
+    expect(root.querySelector('app-page-header app-not-saved button')?.textContent).toContain(
+      'Not saved since',
+    );
+  });
 
   it('warns over the Game System while the campaign has Sheet off, with a button that turns it on', () => {
     const { root, fixture } = create();
@@ -94,6 +110,8 @@ describe('CampaignPage', () => {
           isGm: signal(true),
           board: signal({ settings: rules, sessionName: 'Dragons' }),
           me: signal(null),
+          saving,
+          connection: signal('connected'),
         }),
         provideRouter([]),
         {
@@ -146,6 +164,8 @@ describe('CampaignPage', () => {
             isGm: signal(true),
             board: signal({ settings: rules, sessionName: 'Dragons' }),
             me: signal(null),
+            saving,
+            connection: signal('connected'),
           }),
           provideRouter([]),
           {

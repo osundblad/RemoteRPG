@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
+import se.eris.rrpg.remoterpg.store.DatabaseWatch;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -18,6 +19,7 @@ import java.sql.SQLException;
  * ping or a read of the board, which only read what is in memory) then takes none, so it neither waits for the pool
  * nor for a database that is slow or away. Without this a read-only transaction took one as it began: to mark a
  * connection read-only Spring asks Hibernate for it at once (see {@code HibernateJpaDialect.beginTransaction}).
+ * While the database is away, one that is needed is refused at once (see {@link DatabaseWatch}).
  */
 @Configuration(proxyBeanMethods = false)
 class LazyConnections {
@@ -31,16 +33,24 @@ class LazyConnections {
         return new OfThePool();
     }
 
+    /** Knows when the pool's database is away; made with the post processor, which exists before any other bean. */
+    @Bean
+    static @NonNull DatabaseWatch databaseWatch(OfThePool lazyConnectionsOfThePool) {
+        return lazyConnectionsOfThePool.watch;
+    }
+
     /**
      * Last of the bean post processors with an order, so that what the others put around the pool (the tests' count of
      * the connections taken) is asked only when a connection is really taken.
      */
     static final class OfThePool implements BeanPostProcessor, Ordered {
 
+        private final DatabaseWatch watch = new DatabaseWatch();
+
         @Override
         public Object postProcessAfterInitialization(@NonNull Object bean, @NonNull String name) {
             return bean instanceof DataSource pool && !(bean instanceof LazyConnectionDataSourceProxy)
-                    ? lazy(pool) : bean;
+                    ? lazy(pool, watch.watched(pool)) : bean;
         }
 
         @Override
@@ -56,8 +66,13 @@ class LazyConnections {
      * names another).
      */
     static @NonNull DataSource lazy(DataSource pool) {
+        return lazy(pool, pool);
+    }
+
+    /** {@link #lazy(DataSource)}, which takes the connections from {@code watched}, the pool being watched. */
+    private static @NonNull DataSource lazy(DataSource pool, DataSource watched) {
         LazyConnectionDataSourceProxy lazy = new LazyConnectionDataSourceProxy();
-        lazy.setTargetDataSource(pool);
+        lazy.setTargetDataSource(watched);
         HikariConfig settings = settingsOf(pool);
         if (settings != null) {
             lazy.setDefaultAutoCommit(settings.isAutoCommit());

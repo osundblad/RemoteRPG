@@ -237,9 +237,12 @@ deployment leaves alone. The log says so then and once a day after, and such a f
 them: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ./unwritten`. A new campaign, map or member, and a
 change to the settings of the campaign or a map (what the players may do, whether they see the map), are written at
 once, with what waited of the campaign. A game in play goes on while the database cannot be reached: its changes wait,
-and are written when it can be again. Of the logs only about 4 MB a campaign wait, of which rolls leave a quarter to the
-fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in all, and always 50 KB): what
-comes after that is not kept.
+and are written when it can be again. From the first that needs it in vain, the app asks it every five seconds whether
+it is back, and refuses at once what needs it (joining, a new map, an upload) rather than having everybody wait. After
+two minutes the campaign's game masters are told that the game is not saved. A single change the database refuses is not
+told them: only the log names it, and the app's `playState` health is down. Of the logs only about 4 MB a campaign wait,
+of which rolls leave a quarter to the fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to
+64 MB in all, and always 50 KB): what comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -270,6 +273,16 @@ keeps, and every request of a browser signed in or logged in to a campaign would
 (12 hours unused). So, as you go back past V130, empty them too (everybody signs in again):
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'DELETE FROM spring_session'`.
 Do that while the app is stopped, or restart it right after: it keeps the sessions in use in memory.
+
+An older version also needs the two columns that V132 dropped: as you go back past it, add them again, empty, before the
+older version starts:
+`docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c "ALTER TABLE fog_state ADD COLUMN IF NOT
+EXISTS sight BYTEA NOT NULL DEFAULT ''::bytea, ADD COLUMN IF NOT EXISTS lit_sight BYTEA" -c "UPDATE fog_state SET
+sight = ''::bytea, lit_sight = NULL"` (the second part empties them when they are left from an earlier time). Reload the
+boards that are open.
+When you go on to the newer version again, forget what the older one did not keep up, just before you deploy:
+`docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'UPDATE fog_state SET dim = NULL'`. Leave
+the two columns until the newer version runs, for the older one needs them until it stops; the newer one does not use them.
 
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest

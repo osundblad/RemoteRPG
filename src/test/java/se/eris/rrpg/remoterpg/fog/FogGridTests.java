@@ -42,6 +42,27 @@ class FogGridTests {
         assertThat(grid.anyAlong(0, 20, 300, 20, 0, 29)).as("above it, moved onto it").isTrue();
     }
 
+    /** Two cells set, at column 10 and row 3 and at column 12 and row 4, on a board that starts at (-70, 140). */
+    @Test
+    void aPatchIsTheSetCellsInTheSmallestBoxThatHoldsThem() {
+        FogGrid grid = FogGrid.empty(-70, 140, 700, 700);
+        assertThat(grid.patch()).as("nothing set").isNull();
+        grid.addPolygon(new double[]{70, 182, 84, 182, 84, 196, 70, 196}, 77, 189, 100);
+        grid.addPolygon(new double[]{98, 196, 112, 196, 112, 210, 98, 210}, 105, 203, 100);
+        assertThat(grid.cardinality()).isEqualTo(2);
+
+        FogGrid.Patch patch = grid.patch();
+
+        assertThat(patch).isNotNull();
+        assertThat(patch.left()).isEqualTo(70);
+        assertThat(patch.top()).isEqualTo(182);
+        assertThat(patch.cell()).isEqualTo(14);
+        assertThat(patch.cols()).isEqualTo(3);
+        assertThat(patch.rows()).isEqualTo(2);
+        assertThat(patch.bits().stream()).containsExactly(0, 5);
+        assertThat(patch.toBase64()).isEqualTo("IQ==");
+    }
+
     @Test
     void outsideTheBoardIsNeverSet() {
         FogGrid grid = FogGrid.empty(0, 0, 500, 500);

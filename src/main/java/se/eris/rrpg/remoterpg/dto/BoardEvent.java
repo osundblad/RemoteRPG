@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.Rest;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -69,6 +70,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          List<BoardPoint> waypoints,
                          @JsonInclude(JsonInclude.Include.NON_NULL) StairsTakenDto stairs,
                          @JsonInclude(JsonInclude.Include.NON_NULL) List<String> takenTags,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Instant unsavedSince,
                          @JsonIgnore boolean playersKnew, @JsonIgnore boolean gmOnly,
                          @JsonIgnore List<Private> privately) {
 
@@ -258,6 +260,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** The campaign's planned sessions changed (or who can't make one); everybody's client asks for them again. */
     public static @NonNull BoardEvent scheduleChanged() {
         return of(EventType.SCHEDULE_CHANGED, null).build();
+    }
+
+    /** GM: what was done in the campaign since then is not saved yet; null once it is. */
+    public static @NonNull BoardEvent savingChanged(@Nullable Instant unsavedSince) {
+        return of(EventType.SAVING_CHANGED, null).unsavedSince(unsavedSince).build();
     }
 
     /** Rolls or fights of the campaign's logs were deleted or put back; everybody's client asks for them again. */

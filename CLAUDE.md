@@ -152,18 +152,21 @@ play state starts empty after a restart (clients reconnect and reload).
 Running more would need a STOMP broker relay, a shared store and lock, and a cluster-wide signal for closing sockets.
 
 The play state (campaigns, members, maps, settings, sheets, tokens, walls, objects, drawings, notes, fog) is read from
-the database once per campaign and changed in memory by the repositories in `repository/` (`PlayRepository`), within
-the transaction's `UnitOfWork`, which holds the campaign's turn and may change one campaign only (several: one
-transaction each, `PlayState.inNewTransaction`). What play changes waits `rrpg.store.flush-delay` (30 s; 0 in the
-tests) and is written all of a campaign at once; of a campaign's row and a map's, only what play itself changes (the
-time, the turn and the fight). A commit with a change that is written at once (`Kind.atOnce`: anything else of a
-campaign or a map, members, the Campaign page's lists) writes all its changes in its own transaction, with what waited
-of the campaign; what of the rest the database refuses waits, and never fails the commit. A planned stop writes
-everything. Who reads a play table in the database rather than in memory takes what waits from memory and writes
-nothing (`PlayState.fromDatabase`, `PlayState.ifInMemory`). Who deletes what the campaign's things pointed at (a
-picture) has the commit write what waits of them (`PlayState.writeAtCommit`). The dice and fight logs are not play
-state, but are sent with the campaign's save too (`PlayState.later`), in the order they were made; who reads them in
-the database calls `PlayState.sendLogs` first.
+the database once per campaign and changed in memory by the repositories in `repository/` (`PlayRepository`), within the
+transaction's `UnitOfWork`, which holds the campaign's turn and may change one campaign only (several: one transaction
+each, `PlayState.inNewTransaction`). What play changes waits `rrpg.store.flush-delay` (30 s; 0 in the tests) and is
+written all of a campaign at once; of a campaign's row and a map's, only what play itself changes (the time, the turn
+and the fight). A commit with a change that is written at once (`Kind.atOnce`: anything else of a campaign or a map,
+members, the Campaign page's lists) writes all its changes in its own transaction, with what waited of the campaign;
+what of the rest the database refuses waits, and never fails the commit. A planned stop writes everything.
+`DatabaseWatch` wraps the pool: from the first connection the database does not give, every other is refused at once
+(`DatabaseAwayAnswers` and `BoardMessageController` say so in words, with 503), and it is asked every 5 s until it is
+back, when what waits is written at once. A campaign with changes not saved for two minutes tells its GMs
+(`UnsavedCampaigns`); a change the database refuses does not count. Who reads a play table in the database rather than
+in memory takes what waits from memory and writes nothing (`PlayState.fromDatabase`, `PlayState.ifInMemory`). Who
+deletes what the campaign's things pointed at (a picture) has the commit write what waits of them
+(`PlayState.writeAtCommit`). The dice and fight logs are not play state, but are sent with the campaign's save too
+(`PlayState.later`), in the order they were made; who reads them in the database calls `PlayState.sendLogs` first.
 
 Play also relies on what the server has read once and nothing else changes: which ids the play tables hold
 (`store/KnownIds`, so that a new thing's id is checked without the database), that a campaign has a picture
