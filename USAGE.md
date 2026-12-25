@@ -1448,8 +1448,8 @@ light are only drawn.
   as far as the PC's vision reaches.
 - **Lights the players do not see the source of:** with fog of war the players get the light that falls on what they have
   explored. It fades out from where it stands once they know the ground beside it. Until then it is as bright everywhere it
-  falls, so that it does not tell just where the lamp is. The light an NPC carries shows only where the PCs see right now, whether
-  the NPC is revealed or not; put it out to keep a hidden NPC in the dark.
+  falls, so only its shape hints at where it comes from. The light an NPC carries shows only where the PCs see right now,
+  whether the NPC is revealed or not; put it out to keep a hidden NPC in the dark.
 - **Carried lights and dark sight:** on a dark map the PC/NPC editor (the pencil) has **Carries a light**, for the GM and for the player
   controlling the PC, and for PCs **Dark sight (squares)**, for the GM: how far of its vision it sees without light.
   While the GM keeps the [in-game time](#in-game-time), a carried light can burn for a while and go out.

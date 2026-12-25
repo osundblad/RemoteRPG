@@ -26,7 +26,7 @@ class FogForOlderTabsTests {
     @Test
     void aGlowHoldsNoPolygon() {
         JsonNode glow = json.readTree(json.writeValueAsString(
-                new GlowDto(1, 2, 70, "#ffffff", 1, 0, 0, 14, 1, 1, "AQ==")));
+                new GlowDto(1, 2, 70, "#ffffff", 1, 0, 0, 14, 1, 1, "AQ==", null)));
 
         assertThat(glow.get("polygon").asString()).isEmpty();
         assertThat(glow.get("cells").asString()).isEqualTo("AQ==");

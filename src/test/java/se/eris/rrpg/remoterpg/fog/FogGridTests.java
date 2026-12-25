@@ -6,6 +6,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Random;
 
@@ -57,6 +59,15 @@ class FogGridTests {
     }
 
     @Test
+    void theMiddleOfACellIsThatOfEveryPointInIt_andOutsideTheBoardAsIfThereWereCells() {
+        FogGrid grid = FogGrid.empty(-70, 140, 700, 700);
+
+        assertThat(grid.middleOf(-70, 140)).containsExactly(-63, 147);
+        assertThat(grid.middleOf(-56.1, 153.9)).containsExactly(-63, 147);
+        assertThat(grid.middleOf(-71, 139)).containsExactly(-77, 133);
+    }
+
+    @Test
     void aCellIsBesideAPointWhenItsMiddleIsNear_onTheBoardOrNot() {
         FogGrid grid = FogGrid.empty(0, 0, 210, 210);
         assertThat(grid.anyBeside(105, 105, 28)).isFalse();
@@ -88,7 +99,50 @@ class FogGridTests {
         assertThat(patch.cols()).isEqualTo(3);
         assertThat(patch.rows()).isEqualTo(2);
         assertThat(patch.bits().stream()).containsExactly(0, 5);
+        // Runs of 0, 1, 4 and 1: 0, 1, 4 and 0 longer than the ones two before.
+        assertThat(Base64.getDecoder().decode(patch.toRuns())).containsExactly(0, 2, 8, 0);
         assertThat(patch.toBase64()).isEqualTo("IQ==");
+    }
+
+    /** As the browser reads them: {@code fog-mask.spec.ts} has the same runs. */
+    @Test
+    void theRunsOfAPatchAreHowMuchLongerEachIsThanTheOneTwoBefore() {
+        BitSet bits = new BitSet();
+        bits.set(300, 400);
+        bits.set(402);
+        FogGrid.Patch patch = new FogGrid.Patch(0, 0, 14, 500, 1, bits);
+
+        // Runs of 300, 100, 2 and 1: 300, 100, -298 and -99, as 600, 200, 595 and 197.
+        assertThat(patch.toRuns()).isEqualTo("2ATIAdMExQE=");
+        assertThat(PatchRuns.cellsOf(patch.toRuns())).isEqualTo(bits);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8})
+    void theRunsOfAPatchTellItsCells(long seed) {
+        Random random = new Random(seed);
+        BitSet bits = new BitSet();
+        int cols = 1 + random.nextInt(300);
+        for (int at = random.nextInt(3); at < cols * 60; at += 1 + random.nextInt(200)) {
+            int end = at + 1 + random.nextInt(seed % 2 == 0 ? 3 : 400);
+            bits.set(at, end);
+            at = end;
+        }
+
+        assertThat(PatchRuns.cellsOf(new FogGrid.Patch(0, 0, 14, cols, bits.length() / cols + 1, bits).toRuns()))
+                .isEqualTo(bits);
+    }
+
+    @Test
+    void whatAFarReachingLampLightsIsShortToWrite() {
+        FogGrid grid = FogGrid.empty(0, 0, 4400, 4400);
+        grid.addLit(Visibility.polygon(2200, 2200, 2100, List.of()), 2200, 2200, 2100);
+
+        FogGrid.Patch patch = grid.patch();
+
+        assertThat(patch).isNotNull();
+        assertThat(patch.bits().toByteArray()).hasSizeGreaterThan(10_000);
+        assertThat(patch.toRuns()).hasSizeLessThan(1_000);
     }
 
     @Test
