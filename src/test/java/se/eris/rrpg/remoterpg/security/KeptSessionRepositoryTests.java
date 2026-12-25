@@ -27,10 +27,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -513,6 +520,44 @@ class KeptSessionRepositoryTests {
 
             assertThat(database.stored).doesNotContainKey(id);
             assertThat(sessions.findById(id)).isNull();
+        }
+
+        @Test
+        void whatASessionHeldAsItEndedIsTold_andNothingOfOneEndedBefore() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy another = sessions.findById(id);
+            another.setAttribute(OTHER_LOGIN, "Bo");
+            another.removeAttribute(LOGIN);
+            sessions.save(another);
+
+            assertThat(sessions.end(id)).containsExactly(OTHER_LOGIN);
+
+            assertThat(database.stored).doesNotContainKey(id);
+            assertThat(sessions.findById(id)).isNull();
+            assertThat(sessions.end(id)).isEmpty();
+        }
+
+        @Test
+        void endingASessionWaitsForWhoeverWritesIt() throws Exception {
+            String id = loggedIn();
+            sessions.findById(id);
+            AtomicReference<Thread> waiting = new AtomicReference<>();
+            ReentrantLock lock = kept.lock(id);
+            try (ExecutorService threads = Executors.newSingleThreadExecutor()) {
+                Future<Set<String>> held;
+                lock.lock();
+                try {
+                    held = threads.submit(() -> {
+                        waiting.set(Thread.currentThread());
+                        return sessions.end(id);
+                    });
+                    await().until(() -> waiting.get() != null && lock.hasQueuedThread(waiting.get()));
+                    sessions.deleteById(id);
+                } finally {
+                    lock.unlock();
+                }
+                assertThat(held.get(10, TimeUnit.SECONDS)).isEmpty();
+            }
         }
 
         @Test

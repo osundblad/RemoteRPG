@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.serializer.support.SerializationFailedException;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -19,6 +20,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -256,11 +258,11 @@ class SessionLoginTests {
     }
 
     /**
-     * Against session fixation, a session the browser had before its first login gets a new id; once logged in, it
-     * keeps its id (another tab's request that read the session before would write the old id back).
+     * Against session fixation, a browser with a session before its first login is moved to a new one; once logged
+     * in, it keeps its session (what another tab's request that read the session before changes would be lost).
      */
     @Test
-    void theSessionGetsANewIdAtTheFirstLoginOnly() {
+    void theBrowserIsMovedToANewSessionAtTheFirstLoginOnly() {
         request.getSession(true).setAttribute("before", "anything");
         String before = request.getSession().getId();
 
@@ -272,12 +274,45 @@ class SessionLoginTests {
         assertThat(request.getSession().getId()).isEqualTo(loggedIn);
     }
 
+    /** A request that gets the session, one that is there already, where it asked for a new one. */
+    private static MockHttpServletRequest given(MockHttpSession there) {
+        MockHttpSession before = new MockHttpSession();
+        there.setNew(false);
+        return new MockHttpServletRequest() {
+            @Override
+            public HttpSession getSession(boolean create) {
+                return before.isInvalid() ? there : before;
+            }
+        };
+    }
+
     /**
-     * A sign-in gives the session a new id every time, also when somebody is signed in there already or it holds
-     * logins: an id from before, which whoever used the browser then may have kept, does not hold the next sign-in.
+     * Should what makes the sessions ever hand out one that is there already, the login or sign-in is refused, and
+     * that session ends, so that the answer does not name it as the browser's.
      */
     @Test
-    void aSignInGivesTheSessionANewIdEveryTime() {
+    void aSessionThatIsNotNewIsRefused_andEnds() {
+        MockHttpSession atALogin = new MockHttpSession();
+        MockHttpSession atASignIn = new MockHttpSession();
+
+        assertThatThrownBy(() -> SessionLogin.prepareForLogin(given(atALogin)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The browser could not be moved to a new session");
+        assertThatThrownBy(() -> SessionLogin.prepareForSignIn(given(atASignIn)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The browser could not be moved to a new session");
+
+        assertThat(atALogin.isInvalid()).as("the session handed out at the login has ended").isTrue();
+        assertThat(atASignIn.isInvalid()).as("the session handed out at the sign-in has ended").isTrue();
+    }
+
+    /**
+     * A sign-in moves the browser to a new session every time, also when somebody is signed in there already or it
+     * holds logins: an id from before, which whoever used the browser then may have kept, does not hold the next
+     * sign-in.
+     */
+    @Test
+    void aSignInMovesTheBrowserToANewSessionEveryTime() {
         request.getSession(true).setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
                 new SecurityContextImpl());
         logins.login(login(), request);

@@ -61,12 +61,12 @@ class ProdSignInConfigTests {
     }
 
     /**
-     * A Google or Discord sign-in gives the browser's HTTP session a new id every time, against session fixation, and
+     * A Google or Discord sign-in moves the browser to a new HTTP session every time, against session fixation, and
      * also when the browser is signed in already: a copy of the session's cookie from before, which whoever used the
      * browser then may have kept, does not hold the next person's sign-in (see SessionLogin).
      */
     @Test
-    void aSignInRenewsTheSessionIdEveryTime() {
+    void aSignInMovesTheBrowserToANewSessionEveryTime() {
         SessionAuthenticationStrategy strategy = signInFilter().map(filter ->
                 (SessionAuthenticationStrategy) ReflectionTestUtils.getField(filter, "sessionStrategy")).orElseThrow();
         Authentication google = new TestingAuthenticationToken("someone", null);

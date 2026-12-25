@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
 
 /**
- * Two requests of one browser at once, one of which logs in to a campaign (which gives the HTTP session a new id):
+ * Two requests of one browser at once, one of which logs in to a campaign (which moves it to a new HTTP session):
  * the other, which read the session before and ends after, does not undo the login, nor lose the session. The first
  * is held up in a campaign's turn, which the test holds, once it has read the session.
  */
