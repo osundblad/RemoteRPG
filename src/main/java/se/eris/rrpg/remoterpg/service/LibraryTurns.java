@@ -35,13 +35,7 @@ public class LibraryTurns {
 
     /** Waits for the turn, which the transaction under way keeps until it ends; refused when it takes too long. */
     void take() {
-        boolean taken = false;
-        try {
-            taken = turn.tryLock(longestWait.toNanos(), TimeUnit.NANOSECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        if (!taken) {
+        if (!taken(longestWait)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Others are changing the image library; try again in a moment");
         }
@@ -51,13 +45,25 @@ public class LibraryTurns {
         }
     }
 
-    /** Takes the turn, as {@link #take} does, if nobody has it or waits for it; whether it did. */
-    boolean takeIfFree() {
-        if (turn.hasQueuedThreads() || !turn.tryLock()) {
+    /**
+     * Takes the turn, as {@link #take} does, if it comes within {@code wait}; whether it did. Those who wait get it in
+     * the order they came, so it comes soon also when somebody always waits.
+     */
+    boolean takeWithin(Duration wait) {
+        if (!taken(wait)) {
             return false;
         }
         keepUntilTheEnd();
         return true;
+    }
+
+    private boolean taken(Duration wait) {
+        try {
+            return turn.tryLock(wait.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private void keepUntilTheEnd() {

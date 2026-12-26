@@ -61,6 +61,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import java.util.zip.ZipEntry;
@@ -752,6 +754,38 @@ class LibraryTests {
             }
 
             assertThat(library.deleteForGood(List.of(image))).isEqualTo(1);
+        }
+
+        @Test
+        void theTrashIsEmptied_alsoWhenSomebodyAlwaysWaits() throws Exception {
+            UUID old = upload(tag).id();
+            library.trash(List.of(old));
+            new TransactionTemplate(transactions).executeWithoutResult(t -> jdbc.update(
+                    "update library_image set trashed_at = trashed_at - interval '8 days' where id = ?", old));
+            AtomicBoolean done = new AtomicBoolean();
+            try (ExecutorService busy = Executors.newFixedThreadPool(4)) {
+                for (int i = 0; i < 4; i++) {
+                    busy.submit(() -> {
+                        while (!done.get()) {
+                            new TransactionTemplate(transactions).executeWithoutResult(t -> {
+                                LibraryTurnsProbe.take(turns);
+                                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+                            });
+                        }
+                    });
+                }
+                try {
+                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+                    while (!waits() && System.nanoTime() < end) {
+                        Thread.sleep(5);
+                    }
+                    assertThat(library.emptyTrash()).isPositive();
+                } finally {
+                    done.set(true);
+                }
+            }
+
+            assertThat(libraryImages.findById(old)).isEmpty();
         }
 
         @Test

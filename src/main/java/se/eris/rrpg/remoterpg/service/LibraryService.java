@@ -80,6 +80,8 @@ public class LibraryService {
     static final long MAX_DOWNLOAD_BYTES = 500L * 1024 * 1024;
     /** How long a deleted picture waits in the trash before it is deleted for good. */
     public static final Duration TRASH_TIME = Duration.ofDays(7);
+    /** How long emptying the trash waits for others who change the library. */
+    private static final Duration TRASH_WAIT = Duration.ofSeconds(1);
 
     private final LibraryImageRepository library;
     private final LibraryLabelRepository labels;
@@ -419,11 +421,12 @@ public class LibraryService {
 
     /**
      * Deletes the pictures that have been in the trash for longer than {@link #TRASH_TIME}, in one statement that looks
-     * at each picture as it is then (one restored meanwhile stays), unless the library is being changed; how many went.
+     * at each picture as it is then (one restored meanwhile stays), unless one change of the library takes long; how
+     * many went.
      */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT10M")
     public int emptyTrash() {
-        if (!turns.takeIfFree()) {
+        if (!turns.takeWithin(TRASH_WAIT)) {
             return 0; // the next hour does: the other scheduled tasks wait for this one
         }
         return deleting(() -> library.deleteTrashedBefore(Instant.now().minus(TRASH_TIME)));

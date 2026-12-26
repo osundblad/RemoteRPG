@@ -65,15 +65,20 @@ class LibraryTurnsTests {
         }
     }
 
+    /** Whether the turn comes at once. */
+    private boolean comes() {
+        return turns.takeWithin(Duration.ZERO);
+    }
+
     @Test
     void isKeptUntilTheTransactionEnds_thenGoesToTheNext() throws Exception {
         turns.take();
         turns.take(); // again, in the same transaction
 
-        assertThat(another(turns::takeIfFree)).isFalse();
+        assertThat(another(this::comes)).isFalse();
         complete();
-        assertThat(another(turns::takeIfFree)).isTrue();
-        assertThat(another(turns::takeIfFree)).as("given back").isTrue();
+        assertThat(another(this::comes)).isTrue();
+        assertThat(another(this::comes)).as("given back").isTrue();
     }
 
     @Test
@@ -105,7 +110,7 @@ class LibraryTurnsTests {
         refused(turns::take, HttpStatus.UNAUTHORIZED, "Not logged in");
         complete();
 
-        assertThat(another(turns::takeIfFree)).isTrue();
+        assertThat(another(this::comes)).isTrue();
     }
 
     @Test
@@ -117,7 +122,7 @@ class LibraryTurnsTests {
             assertThatThrownBy(turns::take).isInstanceOf(OutOfMemoryError.class);
         }
 
-        assertThat(another(turns::takeIfFree)).isTrue();
+        assertThat(another(this::comes)).isTrue();
     }
 
     @Test
@@ -126,6 +131,6 @@ class LibraryTurnsTests {
 
         assertThatThrownBy(turns::take).isInstanceOf(IllegalStateException.class);
 
-        assertThat(another(turns::takeIfFree)).isTrue();
+        assertThat(another(this::comes)).isTrue();
     }
 }
