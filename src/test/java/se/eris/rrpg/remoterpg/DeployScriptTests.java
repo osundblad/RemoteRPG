@@ -40,7 +40,8 @@ class DeployScriptTests {
      * cannot be read). Each is up in the state the test put in state-SERVICE ("NONE": it has no container), by itself
      * one that does not change, and cannot be started when there is a no-start-SERVICE.
      * Caddy takes the Caddyfile unless the test put what it says of it in caddy-says.
-     * The running app's Discord setting is what the test put in discord.
+     * The running app's Discord setting is what the test put in discord, and what the backup service was made with
+     * (its folder, and "drive" when it has one for Google Drive) what it put in backup-made.
      */
     private static final String FAKE_DOCKER = """
             #!/bin/sh
@@ -54,7 +55,7 @@ class DeployScriptTests {
             asked="$*"
             printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
             echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-} ${TELEGRAM_BOT_TOKEN-}${RRPG_MAIL_HOST-}\
-            ${BACKUP_GOOGLE_DRIVE_DIR-}${COMPOSE_FILE-}" \\
+            ${BACKUP_GOOGLE_DRIVE_DIR-} ${COMPOSE_FILE-} ${BACKUP_LOCAL_DIR-}" \\
               >> "$FAKE_DIR/docker-env.log"
             case "$*" in
               *"exec -T app printenv RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST") cat "$FAKE_DIR/discord" ;;
@@ -72,6 +73,8 @@ class DeployScriptTests {
               *" ps -q "*)
                 service="${asked##* }"
                 [ "$(cat "$FAKE_DIR/state-$service" 2>/dev/null)" = NONE ] || echo "id-$service" ;;
+              *" ps -aq "*) [ "$(cat "$FAKE_DIR/backup-made" 2>/dev/null)" = NONE ] || echo id-backup ;;
+              inspect*GOOGLE_DRIVE_SET*) cat "$FAKE_DIR/backup-made" 2>/dev/null || echo /srv/backups/stage ;;
               inspect*" id-"*) cat "$FAKE_DIR/state-${asked##*id-}" 2>/dev/null || echo "running since noon" ;;
               *" up -d "*) [ ! -f "$FAKE_DIR/no-start-${asked##* }" ] || exit 1 ;;
             esac
@@ -302,7 +305,7 @@ class DeployScriptTests {
         void mainAsPushed() throws Exception {
             answerAlways(connected(0, 0, 0));
             Files.writeString(dir.resolve("test.env"), "COMPOSE_PROJECT_NAME=test-stage\n"
-                    + "RRPG_DISCORD_ENABLED=false\nDOMAIN=stage.example.com\n");
+                    + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=./backups/stage\nDOMAIN=stage.example.com\n");
             run("git", "init", "-q", "--bare", "-b", "main", dir.resolve("origin.git").toString());
             git("init", "-q", "-b", "main");
             git("add", ".");
@@ -756,7 +759,10 @@ class DeployScriptTests {
     @ParameterizedTest
     @ValueSource(strings = {"BACKUP_GOOGLE_DRIVE_DIR=/drive/production",
             "export BACKUP_GOOGLE_DRIVE_DIR='/drive/production'",
-            "COMPOSE_FILE=docker-compose.yaml:production.yaml", "A=\"x\" COMPOSE_FILE=production.yaml"})
+            "COMPOSE_FILE=docker-compose.yaml:production.yaml", "A=\"x\" COMPOSE_FILE=production.yaml", "",
+            "BACKUP_LOCAL_DIR=", "BACKUP_LOCAL_DIR=/drive/production", "BACKUP_LOCAL_DIR=./backups/stage/..",
+            "BACKUP_LOCAL_DIR=stage", "BACKUP_LOCAL_DIR=\"/drive/production\n/stage\"",
+            "BACKUP_LOCAL_DIR=./backups/stage\nexport BACKUP_LOCAL_DIR=/drive/production"})
     void stageIsLeftAloneWhileItWouldReachProductionsBackupsOrAnotherComposeFile(String setting) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
@@ -766,8 +772,26 @@ class DeployScriptTests {
             Run run = run(script);
 
             assertThat(run.exit()).as(script).isEqualTo(1);
-            assertThat(run.err()).as(script).contains("must not set "
-                    + (setting.contains("BACKUP") ? "BACKUP_GOOGLE_DRIVE_DIR" : "COMPOSE_FILE"));
+            assertThat(run.err()).as(script).contains(setting.contains("DRIVE_DIR")
+                    ? "must not set BACKUP_GOOGLE_DRIVE_DIR" : setting.contains("COMPOSE_FILE")
+                    ? "must not set COMPOSE_FILE" : "must set BACKUP_LOCAL_DIR to a folder named stage");
+        }
+        assertThat(docker()).isEmpty();
+    }
+
+    /** The shell's wins over the env file's. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/drive/production", "/drive/production\n/stage", "/drive/stage:/backups/google-drive"})
+    void stageIsLeftAloneWhileTheShellNamesAnotherFolderForItsBackups(String folder) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=./backups/stage\n");
+
+        for (String script : List.of("./deploy-stage.sh", "./stage-refresh.sh")) {
+            Run run = run("env", "BACKUP_LOCAL_DIR=" + folder, script);
+
+            assertThat(run.exit()).as(script).isEqualTo(1);
+            assertThat(run.err()).as(script).contains("The shell has exported a BACKUP_LOCAL_DIR");
         }
         assertThat(docker()).isEmpty();
     }
@@ -811,7 +835,9 @@ class DeployScriptTests {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
                 + "export RRPG_DISCORD_ENABLED='false'\n"
-                + "TELEGRAM_BOT_TOKEN=\nRRPG_MAIL_HOST=\"\"\n#RRPG_MAIL_HOST=smtp.example.com\n");
+                + "TELEGRAM_BOT_TOKEN=\nRRPG_MAIL_HOST=\"\"\n#RRPG_MAIL_HOST=smtp.example.com\n"
+                + "BACKUP_LOCAL_DIR=\"./backups/${GIT_COMMIT:+production/}stage\"\n"
+                + "COMPOSE_FILE=${GIT_COMMIT:+production.yaml}\n");
         run("git", "init", "-q", "-b", "main");
         git("add", ".");
         git("commit", "-q", "-m", "What runs");
@@ -821,7 +847,13 @@ class DeployScriptTests {
                 "COMPOSE_FILE=production.yaml", script);
 
         assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).isNotEmpty()
-                .containsOnly("remoterpg-stage false ");
+                .containsOnly("remoterpg-stage false  docker-compose.yaml ./backups/stage");
+
+        Files.delete(fake.resolve("docker-env.log"));
+        run("env", "BACKUP_LOCAL_DIR=/main/backups/stage", script);
+
+        assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).as("deployed from another checkout").isNotEmpty()
+                .containsOnly("remoterpg-stage false  docker-compose.yaml /main/backups/stage");
     }
 
     @Nested
@@ -851,6 +883,7 @@ class DeployScriptTests {
             Files.writeString(work.resolve(".env.stage"), """
                     COMPOSE_PROJECT_NAME=remoterpg-stage
                     RRPG_DISCORD_ENABLED=false
+                    BACKUP_LOCAL_DIR=./backups/stage
                     STAGE_PROD_SSH=production
                     STAGE_PROD_BACKUP_DIR=/srv/backups
                     """);
@@ -868,6 +901,21 @@ class DeployScriptTests {
 
             assertThat(run.exit()).isEqualTo(1);
             assertThat(run.err()).contains("run ./deploy-stage.sh first");
+            assertThat(log("ssh.log")).isEmpty();
+            assertThat(log("restore.log")).isEmpty();
+        }
+
+        /** It is started again too, and with production's data it may be told to use Google Drive. */
+        @ParameterizedTest
+        @ValueSource(strings = {"drive\n/srv/backups/stage", "/srv/backups", "/srv/backups/stage\n\n/srv/backups",
+                "NONE", ""})
+        void fillsNoStageWhoseBackupServiceCouldWriteAmongProductionsBackups(String madeWith) throws Exception {
+            Files.writeString(fake.resolve("backup-made"), madeWith + "\n");
+
+            Run run = run("./stage-refresh.sh");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("backup service").contains("run ./deploy-stage.sh first");
             assertThat(log("ssh.log")).isEmpty();
             assertThat(log("restore.log")).isEmpty();
         }
@@ -924,7 +972,8 @@ class DeployScriptTests {
                 "production | -rf | Not a plain folder name"})
         void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
             Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
-                    + "RRPG_DISCORD_ENABLED=false\nSTAGE_PROD_SSH=" + host + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
+                    + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=./backups/stage\nSTAGE_PROD_SSH=" + host
+                    + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
 
             Run run = run("./stage-refresh.sh");
 

@@ -10,12 +10,14 @@ if [ ! -f "$ENV_FILE" ]; then
   echo "No env file $ENV_FILE (see README, \"Stage\")" >&2; exit 1
 fi
 # Stops when stage would be production, or could write to the real people it has a copy of
-PROJECT="$(./check-stage-env.sh "$ENV_FILE")"
+CHECKED="$(./check-stage-env.sh "$ENV_FILE")"
+PROJECT="$(printf '%s\n' "$CHECKED" | sed -n 1p)"
+BACKUP_LOCAL_DIR="$(printf '%s\n' "$CHECKED" | sed -n 2p)"
 # What Compose finds in the environment wins over the env file, so it runs what was checked, whatever the shell had
 # exported and however else the file may be read.
 export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_TOKEN= RRPG_MAIL_HOST=
-export BACKUP_GOOGLE_DRIVE_DIR=
-unset COMPOSE_FILE
+# With the Compose file named, no docker-compose.override.yaml is taken either.
+export BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR= COMPOSE_FILE=docker-compose.yaml
 GIT_COMMIT="$(git rev-parse HEAD)"
 DIRTY=""
 if [ -n "$(git status --porcelain)" ]; then
