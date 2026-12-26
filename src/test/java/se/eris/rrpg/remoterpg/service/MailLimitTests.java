@@ -39,7 +39,8 @@ class MailLimitTests {
 
     /** The user of the name. */
     private static About user(String name, boolean approved, Instant since) {
-        return new About(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), approved, since, true, true);
+        return new About(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), approved, since, true, true,
+                false);
     }
 
     /** One about the user of the name, who is not approved but here for long, to their address. */
@@ -136,7 +137,7 @@ class MailLimitTests {
         }
         About added = user("ada", false, LONG_AGO);
 
-        assertThat(sentAbout(limit, new About(added.userId(), false, LONG_AGO, false, true))).isEqualTo(others);
+        assertThat(sentAbout(limit, new About(added.userId(), false, LONG_AGO, false, true, false))).isEqualTo(others);
         assertThat(sentAbout(limit, added)).isEqualTo(1);
     }
 
@@ -145,10 +146,44 @@ class MailLimitTests {
     void someOfAUsersPlacesAreForTheAddressOfTheirOldestWay() {
         MailLimit limit = limit(200);
         About oldest = user("ada", true, LONG_AGO);
-        About later = new About(oldest.userId(), true, LONG_AGO, true, false);
+        About later = new About(oldest.userId(), true, LONG_AGO, true, false, false);
 
         assertThat(sentAbout(limit, later)).isEqualTo(6);
-        assertThat(sentAbout(limit, oldest)).isEqualTo(4);
+        assertThat(sentAbout(limit, oldest)).isEqualTo(10);
+    }
+
+    /** Past the others, and only there: in the second half there are three about a user, whatever they tell. */
+    @Test
+    void aFewMoreTellWhoeverHadAWayThatItIsGone() {
+        MailLimit limit = limit(80);
+        UUID ada = user("ada", true, LONG_AGO).userId();
+        About later = new About(ada, true, LONG_AGO, false, false, false);
+        About gone = new About(ada, true, LONG_AGO, false, false, true);
+        assertThat(sentAbout(limit, later)).isEqualTo(6);
+        assertThat(sentAbout(limit, gone)).isEqualTo(5);
+        assertThat(sentAbout(limit, user("eve", true, START))).as("the rest of the first half").isEqualTo(9);
+
+        assertThat(sentAbout(limit, gone)).isEqualTo(2);
+    }
+
+    /** What the README says of how many it takes. */
+    @ParameterizedTest
+    @CsvSource({"false, 4", "true, 3"})
+    void aFirstHalfIsUsedUpByAFewUsers(boolean withWaysOfBefore, int users) {
+        MailLimit limit = limit(200);
+        int needed = 0;
+        while (take(limit, "probe@example.com", user("probe" + needed, true, START))) {
+            limit = limit(200);
+            needed++;
+            for (int user = 0; user < needed; user++) {
+                UUID eve = UUID.randomUUID();
+                sentAbout(limit, new About(eve, true, START, true, true, false));
+                sentAbout(limit, new About(eve, true, START, true, false, false));
+                sentAbout(limit, new About(eve, true, START, false, false, withWaysOfBefore));
+            }
+        }
+
+        assertThat(needed).isEqualTo(users);
     }
 
     /** Not at the one of their oldest way only, which may be the one somebody else reads. */
@@ -161,7 +196,7 @@ class MailLimitTests {
         }
         assertThat(sent).as("of the forty").isEqualTo(35);
         About added = user("ada", false, LONG_AGO);
-        About removed = new About(added.userId(), false, LONG_AGO, false, true);
+        About removed = new About(added.userId(), false, LONG_AGO, false, true, false);
 
         assertThat(take(limit, "first@example.com", removed)).isTrue();
         assertThat(take(limit, "second@example.com", removed)).isTrue();
