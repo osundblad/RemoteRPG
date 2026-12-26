@@ -96,11 +96,11 @@ class MailLimitTests {
         for (int user = 0; user < 6; user++) {
             sent += sentAbout(limit, user("bob" + user, approved, LONG_AGO));
         }
-        assertThat(sent).as("three about each, the last of them in the last quarter").isEqualTo(61);
+        assertThat(sent).as("three about each").isEqualTo(61);
         for (int user = 0; user < 30; user++) {
             sent += sentAbout(limit, user("dan" + user, approved, LONG_AGO));
         }
-        assertThat(sent).as("one about each in the last quarter").isEqualTo(80);
+        assertThat(sent).as("until the share is used up").isEqualTo(80);
         assertThat(take(limit, "ada@example.com", user("ada", approved, LONG_AGO))).as("all used").isFalse();
         at(Duration.ofDays(1));
         assertThat(take(limit, "ada@example.com", user("ada", approved, LONG_AGO))).isTrue();
@@ -138,6 +138,24 @@ class MailLimitTests {
 
         assertThat(sentAbout(limit, new About(added.userId(), false, LONG_AGO, false))).isEqualTo(others);
         assertThat(sentAbout(limit, added)).isEqualTo(1);
+    }
+
+    /** Not at the one of their oldest way only, which may be the one somebody else reads. */
+    @Test
+    void aUserIsToldAtTwoAddresses_andOfAWayAddedAfterThat_untilTheShareIsUsedUp() {
+        MailLimit limit = limit(80);
+        int sent = sentAbout(limit, user("eve", false, START)) + sentAbout(limit, user("new", false, START));
+        for (int user = 0; user < 5; user++) {
+            sent += sentAbout(limit, user("bob" + user, false, LONG_AGO));
+        }
+        assertThat(sent).as("of the forty").isEqualTo(35);
+        About added = user("ada", false, LONG_AGO);
+        About removed = new About(added.userId(), false, LONG_AGO, false);
+
+        assertThat(take(limit, "first@example.com", removed)).isTrue();
+        assertThat(take(limit, "second@example.com", removed)).isTrue();
+        assertThat(take(limit, "third@example.com", removed)).isFalse();
+        assertThat(take(limit, "first@example.com", added)).isTrue();
     }
 
     /** So a user told of changes of their own is told of somebody else's too. */

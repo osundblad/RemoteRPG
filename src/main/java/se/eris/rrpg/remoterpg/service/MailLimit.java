@@ -16,10 +16,10 @@ import java.util.Map;
  * what the mail service takes in a day, or have the server write to somebody without end.
  * <p>
  * Half of a day's emails are about users an admin has approved, the other half about everybody else, as anybody can
- * sign up. The second half of each is kept for users who signed up more than a week ago: a few about each, and in its
- * last part one about each. So many about a few users, or about users made for it, do not keep it from the others: an
- * account at a provider can have a new email address any time, but it takes many accounts to have many users. Kept in
- * this server's memory: a restart starts the count anew.
+ * sign up. The second half of each is kept for users who signed up more than a week ago, a few about each. So many
+ * about a few users, or about users made for it, do not keep it from the others: an account at a provider can have a
+ * new email address any time, but it takes many accounts to have many users. Kept in this server's memory: a restart
+ * starts the count anew.
  */
 @Slf4j
 final class MailLimit {
@@ -38,12 +38,13 @@ final class MailLimit {
     enum Part {
         /** The first half: about anybody, also those who signed up today. */
         OPEN(10),
-        /** The next quarter. A change is told at each of the user's addresses, mostly one or two. */
-        KEPT(3),
-        /** The last quarter. */
-        LAST(1);
+        /**
+         * The second half. Never one only: a change is told at each of the user's addresses, mostly one or two, and
+         * somebody else may read the first of them.
+         */
+        KEPT(3);
 
-        /** The most about one user; those in the parts before do not count. */
+        /** The most about one user; in the second half those of the first do not count. */
         final int mostAboutOne;
 
         Part(int mostAboutOne) {
@@ -51,12 +52,12 @@ final class MailLimit {
         }
 
         static Part of(long used, int share) {
-            return used < share - share / 2 ? OPEN : used < share - share / 4 ? KEPT : LAST;
+            return used < share - share / 2 ? OPEN : KEPT;
         }
 
         /** Whether one more about a user is too many: one place is left for the news of a way that was added. */
         boolean isFull(long aboutThem, boolean added) {
-            return aboutThem >= (added ? mostAboutOne : Math.max(1, mostAboutOne - 1));
+            return aboutThem >= (added ? mostAboutOne : mostAboutOne - 1);
         }
     }
 

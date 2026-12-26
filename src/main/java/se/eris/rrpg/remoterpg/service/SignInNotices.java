@@ -158,9 +158,6 @@ public class SignInNotices {
         batch.changes().stream().flatMap(change -> Stream.concat(change.told().stream(), change.own().stream()))
                 .filter(contact -> contacts.stream().noneMatch(contact::same))
                 .forEach(contacts::add);
-        // One that tells of several changes tells of a way that was added when any of them does
-        MailMessages.About about = batch.changes().stream().map(SignInWayChanged::about)
-                .filter(MailMessages.About::added).findFirst().orElseGet(() -> batch.changes().getLast().about());
         for (Contact contact : contacts) {
             String told = text(contact, batch.changes());
             if (told == null) {
@@ -170,9 +167,26 @@ public class SignInNotices {
             if (contact.telegram()) {
                 telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text, about, wanted);
+                mail.send(contact.address(), SUBJECT, text, about(contact, batch.changes()), wanted);
             }
         }
+    }
+
+    /** Whom the email to the contact is about; it tells of a way that was added when any change told there does. */
+    private static MailMessages.About about(Contact contact, List<SignInWayChanged> changes) {
+        MailMessages.About user = changes.getLast().about();
+        return new MailMessages.About(user.userId(), user.approved(), user.since(),
+                theirs(contact, changes).stream().anyMatch(change -> change.about().added()));
+    }
+
+    /** The changes told at the contact as the user's: not those of the way that is read there itself. */
+    private static List<SignInWayChanged> theirs(Contact contact, List<SignInWayChanged> changes) {
+        return changes.stream().filter(change -> !isOwn(contact, change)
+                && change.told().stream().anyMatch(contact::same)).toList();
+    }
+
+    private static boolean isOwn(Contact contact, SignInWayChanged change) {
+        return change.own().stream().anyMatch(contact::same);
     }
 
     /**
@@ -181,13 +195,11 @@ public class SignInNotices {
      * added is not told so itself.
      */
     private @Nullable String text(Contact contact, List<SignInWayChanged> changes) {
-        List<SignInWayChanged> theirs = new ArrayList<>();
+        List<SignInWayChanged> theirs = theirs(contact, changes);
         boolean gone = false;
         for (SignInWayChanged change : changes) {
-            if (change.own().stream().anyMatch(contact::same)) {
+            if (isOwn(contact, change)) {
                 gone = change.kind() != SignInWayChanged.Kind.ADDED;
-            } else if (change.told().stream().anyMatch(contact::same)) {
-                theirs.add(change);
             }
         }
         if (theirs.isEmpty()) {

@@ -268,6 +268,23 @@ class SignInNoticesTests {
         verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(added), any());
     }
 
+    /** Where the one removed is read nothing is told of the one added, so that email does not take its place. */
+    @Test
+    void onlyTheEmailThatTellsOfAWayAdded_saysSo() {
+        MailMessages.About added = new MailMessages.About(user, true, Instant.EPOCH, true);
+        notices.changed(SignInWayChanged.added(chat, List.of(google), added));
+        clearInvocations(mail);
+        notices.changed(SignInWayChanged.removed(discord, List.of(google, chat), false, false, about()));
+        notices.changed(SignInWayChanged.added(way(SignInProvider.TELEGRAM, "99", null, false),
+                List.of(google, chat), added));
+
+        clock.turn(SignInNotices.GAP);
+        notices.tellWaiting();
+
+        verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(added), any());
+        verify(mail).send(eq("eve@example.com"), anyString(), anyString(), eq(about()), any());
+    }
+
     /** One the mail server or Telegram has not taken yet is tried again for a day, but not for somebody gone. */
     @Test
     void aMessageTriedAgainIsWantedUntilTheAccountIsDeleted() {

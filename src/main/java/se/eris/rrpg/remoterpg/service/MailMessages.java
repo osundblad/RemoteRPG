@@ -129,7 +129,8 @@ public class MailMessages {
     /**
      * Sends the text to the address, in the background; done at once when no mail server is configured. The future
      * completes normally whether or not the mail server took the email. One it does not take is tried again for a day,
-     * as long as {@code wanted} (asked before each attempt, on another thread) says that it is still to be sent.
+     * as long as {@code wanted} (asked before each attempt, on another thread) says that it is still to be sent. Of
+     * the day's limit it takes its place at once, so that those sent one after the other have theirs in that order.
      */
     public @NonNull CompletableFuture<Void> send(String to, String subject, String text, About about,
                                                  BooleanSupplier wanted) {
@@ -137,6 +138,7 @@ public class MailMessages {
             return CompletableFuture.completedFuture(null);
         }
         MailLimit.Email email = new MailLimit.Email(to, about);
+        limit.take(email);
         return CompletableFuture.runAsync(() -> {
             if (!Attempts.make(() -> mail(email, to, subject, text), wanted, waits)) {
                 log.warn("An email is given up: it could not be sent for a day");
@@ -167,7 +169,11 @@ public class MailMessages {
         } catch (MessagingException | RuntimeException e) {
             // Neither the address nor the exception's message, which may hold it
             log.warn("Could not send an email: {}", e.getClass().getSimpleName());
-            return e instanceof MessagingException;
+            if (e instanceof MessagingException) {
+                limit.giveBack(email);
+                return true;
+            }
+            return false;
         }
     }
 

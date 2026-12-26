@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -125,9 +126,12 @@ class MailMessagesTests {
     }
 
     private MailMessages messages(boolean encrypted, int mostADay) {
+        return messages(encrypted, new MailLimit(mostADay, Clock.systemUTC()));
+    }
+
+    private MailMessages messages(boolean encrypted, MailLimit limit) {
         return new MailMessages("localhost", server.getLocalPort(), "", "", FROM, encrypted,
-                List.of(Duration.ofMillis(1)), Duration.ofSeconds(2),
-                new MailLimit(mostADay, Clock.systemUTC()));
+                List.of(Duration.ofMillis(1)), Duration.ofSeconds(2), limit);
     }
 
     @Test
@@ -195,6 +199,37 @@ class MailMessagesTests {
 
         assertThat(lines.stream().filter(line -> line.startsWith("RCPT")))
                 .containsExactly("RCPT TO:<ada@example.com>", "RCPT TO:<bob@example.com>");
+    }
+
+    /** So the last place goes to the first of them, not to the one whose thread happens to be the fastest. */
+    @Test
+    void emailsHaveTheirPlacesInTheOrderTheyAreSent() throws Exception {
+        CountDownLatch mayStart = new CountDownLatch(1);
+        MailMessages messages = messages(false, 1);
+
+        CompletableFuture<Void> first = messages.send("ada@example.com", "A change", "Text", about(), () -> {
+            try {
+                return mayStart.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        messages.send("bob@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
+        mayStart.countDown();
+        first.get(20, TimeUnit.SECONDS);
+
+        assertThat(lines.stream().filter(line -> line.startsWith("RCPT")))
+                .containsExactly("RCPT TO:<ada@example.com>");
+    }
+
+    @Test
+    void oneThatCannotBeWrittenLeavesItsPlace() throws Exception {
+        MailLimit limit = new MailLimit(1, Clock.systemUTC());
+
+        messages(false, limit).send("not an address", "A change", "Text", about(), () -> true)
+                .get(20, TimeUnit.SECONDS);
+
+        assertThat(limit.take(new MailLimit.Email("ada@example.com", about()))).isTrue();
     }
 
     /** One the server refused may have counted there; one that never got to it has not, and leaves room for another. */
