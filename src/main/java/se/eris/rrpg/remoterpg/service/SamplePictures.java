@@ -64,12 +64,23 @@ public class SamplePictures {
         log.info("Sample pictures: {}", samples.size());
     }
 
-    /** The sample pictures, in name order. */
+    /** The sample pictures, in name order, without the labels on them, which {@link LibraryService} knows. */
     @Transactional(readOnly = true)
     public @NonNull List<SamplePictureDto> list() {
         return samples.values().stream()
-                .map(s -> new SamplePictureDto(s.key(), s.name(), s.type(), "image/webp", s.width(), s.height()))
+                .map(SamplePictures::describe)
                 .toList();
+    }
+
+    /** One sample picture, as {@link #list} has it; 404 for a key there is none of. */
+    @Transactional(readOnly = true)
+    public @NonNull SamplePictureDto get(String key) {
+        return describe(sample(key));
+    }
+
+    private static @NonNull SamplePictureDto describe(Sample sample) {
+        return new SamplePictureDto(sample.key(), sample.name(), sample.type(), "image/webp", sample.width(),
+                sample.height(), List.of());
     }
 
     /** A sample picture's bytes; 404 for a key there is none of. */

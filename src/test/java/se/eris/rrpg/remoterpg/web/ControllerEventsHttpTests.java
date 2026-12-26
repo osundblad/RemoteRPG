@@ -468,8 +468,9 @@ class ControllerEventsHttpTests {
 
             JsonNode labeled = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/labels"),
                     Map.of("imageIds", List.of(a, b), "add", List.of(labelId), "remove", List.of())))));
-            assertThat(labeled.size()).isEqualTo(2);
-            assertThat(labeled.get(1).get("labels").get(0).get("id").asString()).isEqualTo(labelId);
+            assertThat(labeled.get("images").size()).isEqualTo(2);
+            assertThat(labeled.get("images").get(1).get("labels").get(0).get("id").asString()).isEqualTo(labelId);
+            assertThat(labeled.get("samples").size()).isZero();
 
             MvcResult zip = ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images/download")
                     .param("id", a, b)));
@@ -491,6 +492,38 @@ class ControllerEventsHttpTests {
                     Map.of("ids", List.of(a)))))).asInt()).isOne();
             assertThat(body(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images")
                     .param("name", c.tag()).param("trash", "true")))).get("images").size()).isZero();
+
+            assertThat(gmTopic.payloads()).isEmpty();
+        }
+    }
+
+    /**
+     * A sample picture is labeled together with a library picture, listed with its label, and downloaded in the same
+     * archive or alone, with nothing sent to a campaign.
+     */
+    @Test
+    void aSamplePicture_isLabeledAndDownloaded_withTheLibrarysPictures() throws Exception {
+        Campaign c = campaign(false);
+        try (BrokerMessageRecorder.Watch gmTopic = broker.watch(BoardEventPublisher.gmTopic(c.sessionId()))) {
+            String a = body(ok(c.asGm(MockMvcRequestBuilders.multipart("/api/library/images")
+                    .file(png("a " + c.tag() + ".png"))))).get("id").asString();
+            String labelId = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/labels"),
+                    Map.of("name", "Sample " + c.tag()))))).get("id").asString();
+
+            JsonNode labeled = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/labels"),
+                    Map.of("imageIds", List.of(a), "sampleKeys", List.of("wizard"), "add", List.of(labelId),
+                            "remove", List.of())))));
+            assertThat(labeled.get("images").size()).isOne();
+            assertThat(labeled.get("samples").get(0).get("key").asString()).isEqualTo("wizard");
+            assertThat(body(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/samples")))).toString())
+                    .contains(labelId);
+
+            assertThat(zipEntries(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images/download")
+                    .param("id", a).param("sample", "wizard"))).getResponse().getContentAsByteArray()))
+                    .containsExactly("a " + c.tag() + ".png", "Wizard.webp");
+            assertThat(zipEntries(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images/download")
+                    .param("sample", "wizard"))).getResponse().getContentAsByteArray()))
+                    .containsExactly("Wizard.webp");
 
             assertThat(gmTopic.payloads()).isEmpty();
         }

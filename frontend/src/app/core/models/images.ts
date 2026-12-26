@@ -102,9 +102,17 @@ export interface SamplePicture {
   contentType: string;
   width: number;
   height: number;
+  /** The image library's labels on it. */
+  labels: { id: string; name: string }[];
 }
 
-/** A label of the image library, with how many images carry it. */
+/** Pictures whose labels were changed together, as they are now: the library's own, and samples. */
+export interface LibraryLabeled {
+  images: LibraryImage[];
+  samples: SamplePicture[];
+}
+
+/** A label of the image library, with how many pictures carry it, the library's own and samples. */
 export interface LibraryLabel {
   id: string;
   name: string;

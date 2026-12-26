@@ -60,13 +60,14 @@ describe('LibraryApiService', () => {
   it('labels, trashes, restores and deletes several pictures at once, and downloads them', () => {
     const { api, http } = setup();
 
-    api.changeLibraryLabels(['a', 'b'], ['l1'], ['l2']).subscribe();
+    api.changeLibraryLabels(['a', 'b'], ['wizard'], ['l1'], ['l2']).subscribe();
     api.trashLibraryImages(['a']).subscribe();
     api.restoreLibraryImages(['a']).subscribe();
     api.deleteLibraryImagesForGood(['b']).subscribe();
 
     expect(http.expectOne('/api/library/images/labels').request.body).toEqual({
       imageIds: ['a', 'b'],
+      sampleKeys: ['wizard'],
       add: ['l1'],
       remove: ['l2'],
     });
@@ -75,6 +76,8 @@ describe('LibraryApiService', () => {
     const deleted = http.expectOne('/api/library/images/delete');
     expect(deleted.request.method).toBe('POST');
     expect(deleted.request.body).toEqual({ ids: ['b'] });
-    expect(api.libraryDownloadUrl(['a', 'b'])).toBe('/api/library/images/download?id=a&id=b');
+    expect(api.libraryDownloadUrl(['a', 'b'], ['wizard'])).toBe(
+      '/api/library/images/download?id=a&id=b&sample=wizard',
+    );
   });
 });

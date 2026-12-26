@@ -6,6 +6,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -22,7 +24,8 @@ class SamplePicturesLoadingTests {
         // Left out: a name with capitals and an underscore, a folder that is neither tokens nor backgrounds, a PNG
         // named .webp, and a WebP whose size cannot be read.
         assertThat(samples.list()).containsExactly(
-                new SamplePictureDto("small-wizard", "Small wizard", ImageType.TOKEN, "image/webp", 4, 4));
+                new SamplePictureDto("small-wizard", "Small wizard", ImageType.TOKEN, "image/webp", 4, 4,
+                        List.of()));
     }
 
     @Test

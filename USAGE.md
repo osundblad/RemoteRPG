@@ -3158,18 +3158,19 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
 - **Samples:** above the library's own pictures, **Samples** holds pictures that come with RemoteRPG, so there is
   something to start with on any server: a map (River crossing) and tokens for heroes, goblins, undead, dogs, horses, a
   cow and a forest spirit. Where a picture is chosen for a campaign, it shows only those for that use (the map for a
-  background, the tokens for a token). The name search finds them too, and unfolds them while it does; they carry no labels, so they are hidden while labels are chosen. Click
-  **Samples** to fold them away; the library remembers it in this browser. A sample used in a campaign is copied
-  there once, in the folder "Samples", as a library picture is, and players can use the token samples for their own
-  tokens.
+  background, the tokens for a token). They are searched, selected, labeled and downloaded as the library's own
+  pictures, but cannot be renamed or deleted. They start folded away once the library has pictures of its own: click
+  **Samples** to fold or unfold them, which the library remembers in this browser. A search unfolds them while it finds
+  some. A sample used in a campaign is copied there once, in the folder "Samples", as a library picture is, and players
+  can use the token samples for their own tokens.
 
 - **Finding pictures:** type part of a name, and choose labels to filter by: a picture must carry every chosen label
-  (e.g. "lion" and "statue"). The labels not chosen are listed A to Z with how many pictures carry them: the 30 most
-  used, with how many more there are. Type in **Find a label** to narrow the list (labels that start with what you
-  type come first), then click one (or press Enter for the first). A chosen label's **×** takes it off the filter, and
-  **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
-  ones. When nothing matches, the library says what it looked for, and **Clear search and labels** shows all pictures
-  again; an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
+  (e.g. "lion" and "statue"). The labels not chosen are listed A to Z with how many pictures (samples too) carry them:
+  the 30 most used, with how many more there are. Type in **Find a label** to narrow the list (labels that start with
+  what you type come first), then click one (or press Enter for the first). A chosen label's **×** takes it off the
+  filter, and **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next ones.
+  When nothing matches, the library says what it looked for, and **Clear search and labels** shows all pictures again;
+  an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
 - **Selecting pictures:** click a picture to select it; **Cmd**+click (**Ctrl**+click on Windows and Linux) adds
   another or takes it away, and **Shift**+click selects the run of pictures from the one clicked last. Each picture
   also has a check box in its corner (shown when you point at it, and on all of them once one is selected) that adds it
@@ -3184,9 +3185,9 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   (with an approved account; at most 50 at a time, one such download at a time; one that would take longer than 20
   minutes is stopped, so choose fewer pictures on a slow connection). The download icon on a picture (when you point at it) saves just that
   one.
-- **Showing the pictures:** the three icons above the pictures show them, the samples too, as **Large icons**, **Small icons** (more at
-  once, with only their names) or a **List** (one line each: a small picture, then its name, labels, size, type and
-  the day it was added). The library remembers the choice in this browser.
+- **Showing the pictures:** the three icons above the pictures show them, the samples too, as **Large icons**,
+  **Small icons** (more at once, with only their names) or a **List** (one line each: a small picture, then its name,
+  labels, size, type and the day it was added). The library remembers the choice in this browser.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
   campaign already has (type words of their name or folder), and **Library...** opens the library; click a picture to use
@@ -3210,10 +3211,14 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     change to several pictures says what it did, with **Undo**. Labeled pictures stay shown even when they no longer
     match the search, until the next one. The panel stays in view while you scroll, so you can label one picture
     after another.
+  - Samples are labeled in the same way, alone or together with uploaded pictures. A server that had no labels got a
+    few to start with, such as "goblin", "undead" and "animal", on the samples: they are labels as any other, to
+    rename, take off or delete.
   - **Delete 5 pictures...** (or the **Delete** key) asks first, then moves them to the trash, with **Undo**;
-    campaigns that use them keep their copies. **Trash** shows the deleted pictures instead of the library, with how
-    many days each has left: select them to **Restore** them (with their labels) or **Delete for good...** at once.
-    After 7 days in the trash a picture is deleted for good; **Back to the library** shows the library again.
+    campaigns that use them keep their copies. Samples among them stay (**Delete 3 of 5 pictures...**). **Trash** shows
+    the deleted pictures instead of the library, with how many days each has left: select them to **Restore** them
+    (with their labels) or **Delete for good...** at once. After 7 days in the trash a picture is deleted for good;
+    **Back to the library** shows the library again.
   - **Manage labels** lists the labels the same way, with a **Find a label** search and **Unused only** for the
     labels on no picture. Click a label to select it: rename it in its name field (Escape puts the name back; the
     pictures keep the label), click **show them** to filter the pictures by it, or delete it with the trashcan. A label

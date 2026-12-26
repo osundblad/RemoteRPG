@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, viewChild } from '@angular/core';
 import { LibraryApiService, MAX_DOWNLOAD } from '../core/library-api.service';
-import { LibraryImage, LibraryLabel } from '../core/models';
+import { LibraryLabel } from '../core/models';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { RetryingPicture } from '../ui/retrying-picture';
@@ -14,6 +14,7 @@ import {
   sizeText,
   typeName,
 } from './library-selection';
+import { pictureUrl, ShownPicture, splitSamples } from './shown-picture';
 
 /** How many of the selected pictures the panel shows as small pictures; the rest are counted. */
 const STRIP_LIMIT = 12;
@@ -23,7 +24,8 @@ const STRIP_LIMIT = 12;
  * with its type, size and the day it was added; several as a strip of small pictures. Their labels (those on all of
  * them, and those on some, with how many), and what can be done to them: download them (one as its file, several as
  * one archive), and for an admin rename one, put labels on and take them off all of them, and delete them into the
- * trash; in the trash, restore them or delete them for good. It only shows and asks: the browser does each change.
+ * trash; in the trash, restore them or delete them for good. Samples among them are labeled and downloaded with the
+ * others, but have no name to change and are not deleted. It only shows and asks: the browser does each change.
  */
 @Component({
   selector: 'app-library-details',
@@ -58,7 +60,7 @@ const STRIP_LIMIT = 12;
 
         @if (one(); as image) {
           <img class="preview" [appPicture]="url(image, 512)" alt="" />
-          @if (editing() && !trash()) {
+          @if (editing() && !trash() && !image.sampleKey) {
             <input
               class="name-field"
               name="libraryPictureName"
@@ -75,8 +77,13 @@ const STRIP_LIMIT = 12;
             <dd>{{ typeName(image.contentType) }}</dd>
             <dt>Size</dt>
             <dd>{{ sizeText(image) }}</dd>
-            <dt>Added</dt>
-            <dd>{{ dayText(image.createdAt) }}</dd>
+            @if (image.createdAt; as createdAt) {
+              <dt>Added</dt>
+              <dd>{{ dayText(createdAt) }}</dd>
+            } @else {
+              <dt>From</dt>
+              <dd>RemoteRPG</dd>
+            }
             @if (image.trashedAt; as trashedAt) {
               <dt>In the trash</dt>
               <dd>{{ leftText(trashedAt) }}</dd>
@@ -170,9 +177,9 @@ const STRIP_LIMIT = 12;
             </button>
             <span class="hint">At most {{ maxDownload }} at a time.</span>
           }
-          @if (editing() && !trash()) {
+          @if (editing() && !trash() && own()) {
             <button type="button" class="danger" (click)="deleteRequested.emit()">
-              <app-icon name="trash" [size]="16" /> Delete {{ countText() }}...
+              <app-icon name="trash" [size]="16" /> Delete {{ deleteText() }}...
             </button>
           }
           @if (editing() && trash()) {
@@ -301,7 +308,7 @@ const STRIP_LIMIT = 12;
 export class LibraryDetails {
   private readonly libraryApi = inject(LibraryApiService);
   /** The pictures selected, in the order shown. */
-  readonly images = input.required<readonly LibraryImage[]>();
+  readonly images = input.required<readonly ShownPicture[]>();
   /** How many pictures are shown, for Select all. */
   readonly shown = input(0);
   /** Whether there are more pictures to show than those shown. */
@@ -318,7 +325,7 @@ export class LibraryDetails {
   readonly create = input<((name: string) => Promise<boolean>) | null>(null);
 
   /** A new name for the one picture selected. */
-  readonly renamed = output<{ image: LibraryImage; name: string }>();
+  readonly renamed = output<{ image: ShownPicture; name: string }>();
   /** A label to put on every selected picture that lacks it. */
   readonly labelAdded = output<string>();
   /** A label to take off every selected picture that carries it. */
@@ -343,9 +350,16 @@ export class LibraryDetails {
   protected readonly countText = computed(() => picturesText(this.images().length));
   protected readonly strip = computed(() => this.images().slice(0, STRIP_LIMIT));
   protected readonly spread = computed(() => labelsOf(this.images()));
-  protected readonly zipUrl = computed(() =>
-    this.libraryApi.libraryDownloadUrl(this.images().map((i) => i.id)),
+  /** How many of them are the library's own; the samples cannot be deleted. */
+  protected readonly own = computed(() => splitSamples(this.images()).imageIds.length);
+  /** What Delete deletes: "5 pictures", or "3 of 5 pictures" when the others are samples. */
+  protected readonly deleteText = computed(() =>
+    this.own() < this.images().length ? `${this.own()} of ${this.countText()}` : this.countText(),
   );
+  protected readonly zipUrl = computed(() => {
+    const { imageIds, sampleKeys } = splitSamples(this.images());
+    return this.libraryApi.libraryDownloadUrl(imageIds, sampleKeys);
+  });
   protected readonly searchText = computed(() => {
     const one = this.one();
     return one ? `Find a label for ${one.name}` : `Find a label for the ${this.countText()}`;
@@ -366,8 +380,8 @@ export class LibraryDetails {
     this.picker()?.reset();
   }
 
-  protected url(image: LibraryImage, size?: number): string {
-    return this.libraryApi.libraryImageUrl(image.id, size);
+  protected url(image: ShownPicture, size?: number): string {
+    return pictureUrl(this.libraryApi, image, size);
   }
 
   protected putOnOthers(label: PartialLabel): string {
@@ -383,7 +397,7 @@ export class LibraryDetails {
     return `deleted for good in ${days} day${days === 1 ? '' : 's'}`;
   }
 
-  protected rename(image: LibraryImage, event: Event): void {
+  protected rename(image: ShownPicture, event: Event): void {
     const name = valueOf(event).trim();
     if (name && name !== image.name) {
       this.renamed.emit({ image, name });
