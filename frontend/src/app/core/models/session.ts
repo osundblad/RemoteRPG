@@ -325,6 +325,8 @@ export interface ServerError {
   message: string;
   /** A roll was not made, which leaves the board as it was; after any other error it may differ from the server's. */
   rollRefused?: boolean;
+  /** The id the client gave that roll; null when it gave none. */
+  rollId?: string | null;
 }
 
 /** A PC, NPC or object added: its id, and where it landed, in board pixels. */

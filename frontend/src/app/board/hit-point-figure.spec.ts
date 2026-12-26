@@ -111,7 +111,7 @@ describe('HitPointFigure', () => {
           changedSheet,
           loadSheet: vi.fn(async () => loaded),
           setCurrentHp,
-          rollsRefused: signal(0),
+          refusedRolls: signal([]),
           ...store,
         }),
       ],
@@ -422,12 +422,13 @@ describe('HitPointFigure', () => {
       expect(root.querySelector('.change span')?.textContent).toBe('Tail');
     });
 
-    it('waits no longer for a roll the server did not make, which a notice has said', async () => {
-      const rollsRefused = signal(3);
+    it('waits no longer when the server did not make its roll, which a notice has said, but does when it was another', async () => {
+      const refusedRolls = signal<readonly string[]>([]);
+      const rollLabeled = vi.fn();
       const { root, settle } = await create(withRoll(), sheet(4), {
         rolls: signal([]),
-        rollsRefused,
-        rollLabeled: vi.fn(),
+        refusedRolls,
+        rollLabeled,
         isGm: signal(false),
         activeMap: signal({ tokens: [{ id: 't1', type: 'PC' }] }),
       });
@@ -436,7 +437,12 @@ describe('HitPointFigure', () => {
       await settle();
       expect(roll.disabled).toBe(true);
 
-      rollsRefused.set(4);
+      refusedRolls.set(['another']);
+      await settle();
+      expect(roll.disabled).toBe(true);
+
+      // Another refused right after its own hides nothing from it
+      refusedRolls.set(['another', rollLabeled.mock.calls[0][2] as string, 'a third']);
       await settle();
 
       expect(roll.disabled).toBe(false);
