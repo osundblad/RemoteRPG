@@ -49,18 +49,29 @@ export class CampaignImport {
       this.imported.set(info);
       return true;
     } catch (e) {
-      this.notices.error(
-        apiError(e)?.tooLarge
-          ? 'The file is too large to import; the limit is 100 MB.'
-          : errorText(
-              e,
-              'Could not import the campaign. Choose a file made with Download campaign.',
-            ),
-      );
+      this.notices.error(this.whyNotImported(e));
       return false;
     } finally {
       this.importing.set(false);
     }
+  }
+
+  /** Why the import failed; without an answer the campaign may be there all the same, and the file is not to blame. */
+  private whyNotImported(e: unknown): string {
+    const failure = apiError(e);
+    if (failure?.tooLarge) {
+      return 'The file is too large to import; the limit is 100 MB.';
+    }
+    if (failure?.unreachable) {
+      return (
+        'The server gave no answer, so it is not certain whether the campaign was imported. ' +
+        'Look among your campaigns before you try again.'
+      );
+    }
+    return errorText(
+      e,
+      'Could not import the campaign. Choose a file made with Download campaign.',
+    );
   }
 
   /** Switches to the imported campaign as its game master. */

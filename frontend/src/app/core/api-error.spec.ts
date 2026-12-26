@@ -28,6 +28,13 @@ describe('apiError', () => {
     ).toBeNull();
   });
 
+  it("does not take the browser's words for a broken connection for the server's", () => {
+    const broken = new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') });
+
+    expect(apiError(broken)).toMatchObject({ message: null, unreachable: true });
+    expect(errorText(broken, 'Could not save.')).toBe('Could not save.');
+  });
+
   it('names the field of the request at fault, when the server does', () => {
     const at = (field: unknown) =>
       apiError(new HttpErrorResponse({ status: 400, error: { message: 'no', field } }))?.field;

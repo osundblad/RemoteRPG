@@ -19,7 +19,8 @@ export function apiError(error: unknown): ApiError | null {
   if (!(error instanceof HttpErrorResponse)) {
     return null;
   }
-  const message: unknown = error.error?.message;
+  // Without an answer the error is the browser's own ("Failed to fetch"), not a reason the server gave
+  const message: unknown = error.status === 0 ? null : error.error?.message;
   const field: unknown = error.error?.field;
   return {
     status: error.status,

@@ -113,6 +113,17 @@ describe('AdminBackups', () => {
     expect(radio(root, 'LOCAL').checked).toBe(false);
   });
 
+  it.each([
+    [403, 'Could not load the backups. Only superadmins can see them.'],
+    [502, 'Could not load the backups.'],
+    [0, 'Could not load the backups.'],
+  ])('says who can see them only when the server refuses (%s)', async (code, text) => {
+    const error = code === 0 ? new TypeError('Failed to fetch') : null;
+    const { root } = await render(new HttpErrorResponse({ status: code, error }));
+
+    expect(root.querySelector('.problem')?.textContent?.trim()).toBe(text);
+  });
+
   it('keeps looking while a backup is asked for when a look fails, and takes the error away once one works', async () => {
     vi.useFakeTimers();
     const asked = status({ requested: true });
