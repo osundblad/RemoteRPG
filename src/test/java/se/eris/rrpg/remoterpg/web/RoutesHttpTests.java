@@ -99,6 +99,8 @@ class RoutesHttpTests {
             "POST /api/admin/sessions/{sessionId}/images/delete-unused",
             "POST /api/admin/sessions/{sessionId}/images/import",
             "POST /api/admin/sessions/{sessionId}/images/merge-duplicates",
+            "GET /api/admin/sessions/{sessionId}/new-owners",
+            "PUT /api/admin/sessions/{sessionId}/name",
             "PUT /api/admin/sessions/{sessionId}/owner",
 
             "DELETE /api/admin/users/{userId}",
@@ -186,6 +188,7 @@ class RoutesHttpTests {
             "GET /api/me/logins/{participantId}/campaign/trash-export",
             "POST /api/me/logins/{participantId}/campaign/leave",
             "PUT /api/me/logins/{participantId}/campaign/archived",
+            "PUT /api/me/logins/{participantId}/campaign/name",
             "GET /api/me/trash",
             "GET /api/me/logins/{participantId}/picture",
             "GET /api/me/schedules",
@@ -392,7 +395,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(191).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(194).containsAll(OPEN);
     }
 
     /**
@@ -749,7 +752,11 @@ class RoutesHttpTests {
                     new Refused("enter", path -> MockMvcRequestBuilders.post(path + "/enter"), OPEN),
                     new Refused("export", path -> MockMvcRequestBuilders.get(path + "/export"), OPEN),
                     new Refused("give", path -> json(MockMvcRequestBuilders.put(path + "/owner"),
-                            "{\"email\":\"someone@example.com\"}"), "Only an admin can do that"),
+                            "{\"userId\":\"" + UUID.randomUUID() + "\"}"), "Only an admin can do that"),
+                    new Refused("who to give it to", path -> MockMvcRequestBuilders.get(path + "/new-owners"),
+                            "Only an admin can do that"),
+                    new Refused("rename", path -> json(MockMvcRequestBuilders.put(path + "/name"),
+                            "{\"name\":\"Taken over\"}"), "Only an admin can do that"),
                     new Refused("images", path -> MockMvcRequestBuilders.get(path + "/images"), MANAGE),
                     new Refused("import images", path -> MockMvcRequestBuilders.multipart(path + "/images/import")
                             .file(new MockMultipartFile("file", "images.zip", "application/zip", new byte[]{1})),

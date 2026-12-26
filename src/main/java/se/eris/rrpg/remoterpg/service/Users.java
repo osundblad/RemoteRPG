@@ -552,14 +552,17 @@ public class Users {
     @Transactional(readOnly = true)
     public @NonNull List<AdminUserDto> list(Actor actor) {
         requireAdmin(actor);
-        List<AppUser> all = users.findAll();
-        Map<UUID, List<UserIdentity>> theirs = identities.findByUserIdIn(all.stream().map(AppUser::getId).toList())
-                .stream().collect(Collectors.groupingBy(UserIdentity::getUserId));
-        return all.stream()
+        return dtos(users.findAll().stream()
                 .sorted(Comparator.comparing((AppUser user) -> user.getStatus() != UserStatus.PENDING)
                         .thenComparing(AppUser::getDisplayName, String.CASE_INSENSITIVE_ORDER))
-                .map(user -> dto(user, theirs.getOrDefault(user.getId(), List.of())))
-                .toList();
+                .toList());
+    }
+
+    /** The users as the Users page shows them, in the same order; their ways to sign in are read all at once. */
+    private @NonNull List<AdminUserDto> dtos(List<AppUser> shown) {
+        Map<UUID, List<UserIdentity>> theirs = identities.findByUserIdIn(shown.stream().map(AppUser::getId).toList())
+                .stream().collect(Collectors.groupingBy(UserIdentity::getUserId));
+        return shown.stream().map(user -> dto(user, theirs.getOrDefault(user.getId(), List.of()))).toList();
     }
 
     /** The ways the user signs in (GOOGLE, DISCORD, TELEGRAM), so the home page offers them only the others. */
@@ -794,17 +797,28 @@ public class Users {
         }
     }
 
-    /** The approved user with the email (as their sign-in last gave it); 404 when there is none. */
+    /**
+     * The users a campaign can be given to: the approved ones and the superadmins, by display name, as the Users page
+     * shows them. For a caller who has checked that the actor is an admin (see AccessControl.md).
+     */
     @Transactional(readOnly = true)
-    public @NonNull AppUser approvedUserWithEmail(String email) {
-        String normalized = normalized(email);
-        if (normalized == null) {
-            throw Errors.notFound("No approved user with that email");
+    public @NonNull List<AdminUserDto> approvedUsers() {
+        List<AppUser> approved = users.findAll().stream().filter(this::isApproved)
+                .sorted(Comparator.comparing(AppUser::getDisplayName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        return dtos(approved);
+    }
+
+    /** Refuses (404) a user who is not approved, or gone: one of {@link #approvedUsers} until a moment ago. */
+    @Transactional(readOnly = true)
+    public void requireApproved(UUID userId) {
+        if (users.findById(userId).filter(this::isApproved).isEmpty()) {
+            throw Errors.notFound("That user is not approved any more");
         }
-        return users.findByEmailOrderByLastSignedInAtDesc(normalized).stream()
-                .filter(user -> user.getStatus() == UserStatus.APPROVED || auth.isSuperadmin(user.getEmail()))
-                .findFirst()
-                .orElseThrow(() -> Errors.notFound("No approved user with that email"));
+    }
+
+    private boolean isApproved(AppUser user) {
+        return user.getStatus() == UserStatus.APPROVED || auth.isSuperadmin(user.getEmail());
     }
 
     /** The user of the id; 404 when there is none. */

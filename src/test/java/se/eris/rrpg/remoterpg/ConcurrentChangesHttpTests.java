@@ -179,7 +179,7 @@ class ConcurrentChangesHttpTests {
         AppUser cora = new AppUser("cora-" + coraId + "@example.com", "Cora", "Cora " + coraId);
         cora.setStatus(UserStatus.APPROVED);
         cora = repository.save(cora);
-        String coraEmail = cora.getEmail();
+        UUID coraUser = cora.getId();
         HttpTestClient admin = admin();
         ann.participant(otherGm); // a game master's login, of her other campaign
 
@@ -193,7 +193,7 @@ class ConcurrentChangesHttpTests {
                 select.executeQuery().close();
             }
             giving = async(() -> admin.send("PUT", "/api/admin/sessions/" + campaign + "/owner",
-                    "{\"email\":\"" + coraEmail + "\"}"));
+                    "{\"userId\":\"" + coraUser + "\"}"));
             awaitWaiting(1); // the change of owner holds the campaign's turn, writing it
             switching = async(() -> ann.post("/api/admin/sessions/" + campaign + "/enter", ""));
             long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();

@@ -7,11 +7,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.CampaignDeletionPreview;
+import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
@@ -20,20 +22,22 @@ import se.eris.rrpg.remoterpg.service.CampaignDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.Memberships;
+import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
- * What somebody does with a whole campaign from its row on the home page, without entering it: its owner downloads,
- * deletes and restores it, any other member leaves it, and anyone archives it for themselves. The home page is in no
- * campaign, so the campaign is named by the caller's place in it, one the browser is logged in to or one of the
- * signed-in user's (404 for any other), as its planned sessions are ({@link ScheduleController}).
+ * What somebody does with a whole campaign from its row on the home page, without entering it: its game masters rename
+ * it, its owner downloads, deletes and restores it, any other member leaves it, and anyone archives it for themselves.
+ * The home page is in no campaign, so the campaign is named by the caller's place in it, one the browser is logged in to
+ * or one of the signed-in user's (404 for any other), as its planned sessions are ({@link ScheduleController}).
  * <p>
  * As the path does not name the campaign, {@link CampaignOrderFilter} takes no turn for these: each change takes it here
  * and is checked again once it has it ({@link #inTurn}).
@@ -55,12 +59,14 @@ public class OwnCampaignController {
     private final LeaveThrottle leaving;
     private final CampaignOrder order;
     private final LetIn letIn;
+    private final SessionService sessions;
 
     public OwnCampaignController(SessionLogin login, UserAccess users, Memberships memberships,
                                  CampaignDeletion deletion, ArchiveService archives, ExportDownloads exports,
                                  ParticipantSockets sockets, CampaignTrash trash, CampaignMembers members,
                                  BoardEventPublisher publisher, LeaveThrottle leaving, CampaignOrder order,
-                                 LetIn letIn) {
+                                 LetIn letIn, SessionService sessions) {
+        this.sessions = sessions;
         this.leaving = leaving;
         this.order = order;
         this.letIn = letIn;
@@ -90,6 +96,16 @@ public class OwnCampaignController {
     public void delete(@PathVariable UUID participantId, HttpServletRequest request) {
         inTurn(participantId, request, this::member, member -> deletion.delete(member)
                 .forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED)));
+    }
+
+    /** Renames the campaign for everybody in it, for any of its game masters, and returns the name as stored. */
+    @PutMapping("/name")
+    public SessionNameDto rename(@PathVariable UUID participantId, @RequestBody SessionNameDto body,
+                                 HttpServletRequest request) {
+        AtomicReference<String> stored = new AtomicReference<>();
+        inTurn(participantId, request, this::member, member -> stored.set(
+                sessions.rename(member, body.name(), publisher.to(member.sessionId()))));
+        return new SessionNameDto(stored.get());
     }
 
     /** Downloads the campaign as a ZIP archive, as {@link AdminSessionController} does. */

@@ -77,6 +77,14 @@ describe('AuthApiService', () => {
     expect(trashedCampaignUrl('p 1')).toBe('/api/me/logins/p%201/campaign/trash-export');
   });
 
+  it('renames a campaign from its row', () => {
+    const { api, http } = setup();
+
+    api.renameCampaign('p 1', 'Dark Woods').subscribe();
+    const { method, body } = http.expectOne('/api/me/logins/p%201/campaign/name').request;
+    expect([method, body]).toEqual(['PUT', { name: 'Dark Woods' }]);
+  });
+
   it('archives a campaign for the caller, and leaves one', () => {
     const { api, http } = setup();
 

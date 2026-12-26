@@ -205,6 +205,11 @@ export class AuthApiService {
     );
   }
 
+  /** Renames the campaign of one of {@link logins} for everybody in it, and returns the name as stored: for its GMs. */
+  renameCampaign(participantId: string, name: string): Observable<{ name: string }> {
+    return this.http.put<{ name: string }>(`${campaignOf(participantId)}/name`, { name });
+  }
+
   /** What deleting the campaign of one of {@link logins} would take with it. */
   campaignDeletion(participantId: string): Observable<CampaignDeletionPreview> {
     return this.http.get<CampaignDeletionPreview>(`${campaignOf(participantId)}/deletion`);

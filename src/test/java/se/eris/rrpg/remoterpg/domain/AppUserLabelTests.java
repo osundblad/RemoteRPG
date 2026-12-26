@@ -10,6 +10,6 @@ class AppUserLabelTests {
     @Test
     void aUserIsShownByTheirEmail_orByTheirDisplayNameWithoutOne() {
         assertThat(new AppUser("ann@example.com", "Ann Andersson", "Ann").label()).isEqualTo("ann@example.com");
-        assertThat(new AppUser(null, "Ann Andersson", "Ann").label()).isEqualTo("Ann");
+        assertThat(new AppUser(null, "Ann Andersson", "Ann").label()).isEqualTo("Ann (no email)");
     }
 }

@@ -55,6 +55,7 @@ import { SignInWaysDialog } from '../ui/sign-in-ways-dialog';
 import { DeleteCampaignDialog } from '../ui/delete-campaign-dialog';
 import { DeleteForGoodDialog } from '../ui/delete-for-good-dialog';
 import { LeaveCampaignDialog } from '../ui/leave-campaign-dialog';
+import { RenameCampaignDialog } from '../ui/rename-campaign-dialog';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { PRELOAD_BOARD_PAGE } from './board-page.loader';
@@ -130,6 +131,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     DeleteCampaignDialog,
     DeleteForGoodDialog,
     LeaveCampaignDialog,
+    RenameCampaignDialog,
     Icon,
     AccountMenu,
     YourGames,
@@ -332,6 +334,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             [schedules]="schedules()"
             (enter)="open($event.login, $event.asPlayer)"
             (scheduleChanged)="scheduleChanged($event.participantId, $event.schedule)"
+            (rename)="renaming.set({ login: $event, error: null })"
             (delete)="openCampaignDeletion($event)"
             (archive)="archiveCampaign($event.login, $event.archived)"
             (leave)="leaving.set({ login: $event, error: null })"
@@ -534,6 +537,16 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         [error]="asked.error"
         (confirmed)="deleteCampaignForGood()"
         (canceled)="deletingForGood.set(null)"
+      />
+    }
+
+    @if (renaming(); as asked) {
+      <app-rename-campaign-dialog
+        [name]="asked.login.sessionName"
+        [busy]="busy()"
+        [error]="asked.error"
+        (save)="renameCampaign($event)"
+        (canceled)="renaming.set(null)"
       />
     }
 
@@ -1691,6 +1704,30 @@ export class HomePage implements OnInit {
       this.notices.success(`Moved ${login.sessionName} back to your campaigns.`);
     }
     this.focusList();
+  }
+
+  /** The campaign being renamed, in its dialog; null while none is. */
+  protected readonly renaming = signal<{ login: SessionInfo; error: string | null } | null>(null);
+
+  protected async renameCampaign(name: string): Promise<void> {
+    const login = this.renaming()?.login;
+    if (!login || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      const saved = await firstValueFrom(this.authApi.renameCampaign(login.participantId, name));
+      // Every place in it: the browser may be in the campaign as somebody else too
+      this.logins.update((all) =>
+        all.map((l) => (l.sessionId === login.sessionId ? { ...l, sessionName: saved.name } : l)),
+      );
+      this.renaming.set(null);
+    } catch (e) {
+      const error = errorText(e, 'Could not rename the campaign. Try again.');
+      this.renaming.update((open) => open && { ...open, error });
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   /** The campaign asked to be left, in its dialog; null while none is. */

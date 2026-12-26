@@ -16,6 +16,7 @@ import {
   ImageInfo,
   ImageType,
   ImagesDeleted,
+  NewOwnerChoices,
   PicturesSummary,
   SessionInfo,
   SignInWay,
@@ -38,9 +39,19 @@ export class AdminApiService {
     return this.http.get<AdminSession[]>('/api/admin/sessions');
   }
 
-  /** Admin: gives the campaign to the approved user with the email. */
-  setCampaignOwner(sessionId: string, email: string): Observable<void> {
-    return this.http.put<void>(`/api/admin/sessions/${sessionId}/owner`, { email });
+  /** Admin: renames the campaign for everybody in it, and returns the name as stored. */
+  renameCampaign(sessionId: string, name: string): Observable<{ name: string }> {
+    return this.http.put<{ name: string }>(`/api/admin/sessions/${sessionId}/name`, { name });
+  }
+
+  /** Admin: who the campaign can be given to. */
+  newOwnerChoices(sessionId: string): Observable<NewOwnerChoices> {
+    return this.http.get<NewOwnerChoices>(`/api/admin/sessions/${sessionId}/new-owners`);
+  }
+
+  /** Admin: gives the campaign to the approved user. */
+  setCampaignOwner(sessionId: string, userId: string): Observable<void> {
+    return this.http.put<void>(`/api/admin/sessions/${sessionId}/owner`, { userId });
   }
 
   /** Every user, those waiting for approval first; admins only. */

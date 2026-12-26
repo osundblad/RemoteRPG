@@ -2156,8 +2156,9 @@ carries), and its creatures and table projects. Each user's own preferences are 
 
 ### Name
 
-The GM can rename the campaign later: double-click its name at the top of the board, or change it under
-the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
+The GM can rename the campaign later: double-click its name at the top of the board, change it under
+the **Campaign** page (**Campaign** in the top bar), or choose **Rename campaign...** in the **...** beside **Enter**
+under **Your campaigns** on the front page. Everybody in the campaign sees the new name at once.
 
 ### Deleting a campaign
 
@@ -2306,9 +2307,14 @@ section lists who is which. Rolls are not posted.
 ### Admin tools (admin)
 
 Admins also find **Manage users** and **All campaigns** in the Game Master tools. The **All campaigns** page lists every
-campaign on the server, to download, delete (it asks as for [a campaign of your own](#deleting-a-campaign)) or give to
-another owner, and imports campaign files. Its **Trash** lists every deleted campaign, to restore or delete for good; one
-that an admin deleted, its owner sees in their own trash but can't restore.
+campaign on the server, to rename, download, delete (it asks as for [a campaign of your own](#deleting-a-campaign)) or
+give to another owner, and imports campaign files. Its **Trash** lists every deleted campaign, to restore or delete for
+good; one that an admin deleted, its owner sees in their own trash but can't restore.
+
+**Change...** beside a campaign's owner lists the approved users, those in the campaign first; type a part of a name or an
+email to find one. The dialog says what the change does before you make it: the new owner becomes a Game Master of the
+campaign (somebody not in it joins it as one), and the owner until then stays as a Game Master. To take it back, give the
+campaign to the earlier owner again.
 
 A campaign's **Pictures** column there tells how many pictures it has, and leads to its Pictures page (see
 [The campaign's pictures](#the-campaigns-pictures)), back to **All campaigns**. A campaign keeps a file once, however

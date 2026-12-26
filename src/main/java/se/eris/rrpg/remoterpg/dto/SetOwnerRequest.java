@@ -1,8 +1,9 @@
 package se.eris.rrpg.remoterpg.dto;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.NotNull;
 
-/** The email of the user to own a campaign. */
-public record SetOwnerRequest(@NotBlank @Size(max = 320) String email) {
+import java.util.UUID;
+
+/** The user to own a campaign. */
+public record SetOwnerRequest(@NotNull UUID userId) {
 }

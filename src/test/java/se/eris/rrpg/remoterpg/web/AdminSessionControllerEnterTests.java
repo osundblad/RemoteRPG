@@ -6,7 +6,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
@@ -42,7 +44,8 @@ import static org.mockito.Mockito.when;
  * Switching to a campaign from the All campaigns page (see the HTTP tests for the rest): the game master login made
  * keeps, for the caller's own place, the sign-in as it let the request in, not the count as it is when the login is
  * kept; for another's place (a superadmin's switch), the place as it is now. Anyone else is refused another's place,
- * which they are given only when the campaign changed owner after they were let in.
+ * which they are given only when the campaign changed owner after they were let in. And an admin renaming a campaign
+ * there: everybody in it is told.
  */
 class AdminSessionControllerEnterTests {
 
@@ -59,7 +62,7 @@ class AdminSessionControllerEnterTests {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID sessionId = UUID.randomUUID();
     private final SessionInfo gm = new SessionInfo(sessionId, "Campaign", "CODE", UUID.randomUUID(), "GM", Role.GM,
-            "key", true, false, null, null, false, false, false, false);
+            "key", true, false, null, null, false, false, false, false, false);
     private final Principal principal = () -> "someone";
 
     AdminSessionControllerEnterTests() {
@@ -142,6 +145,18 @@ class AdminSessionControllerEnterTests {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         verify(logins, never()).login(any(), any(), any());
+    }
+
+    @Test
+    void aCampaignAnAdminRenamedIsToldEverybodyInIt() {
+        BoardEvent renamed = BoardEvent.sessionRenamed("Dark Woods");
+        when(sessions.rename(sessionId, " Dark Woods")).thenReturn(renamed);
+
+        assertThat(controller.rename(sessionId, new SessionNameDto(" Dark Woods"), principal))
+                .isEqualTo(new SessionNameDto("Dark Woods"));
+
+        verify(authorization).requireServerAdmin(principal);
+        verify(publisher).publish(sessionId, renamed);
     }
 
     /** The request signed in as a user who had been blocked {@code timesBlocked} times when they signed in. */

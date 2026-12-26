@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
@@ -241,12 +242,22 @@ class SignInMethodsTests {
                 });
     }
 
+    /** They could not be given one while it went by email. */
     @Test
-    void someoneWithoutAnEmailIsNeverFoundByOne() {
-        users.signedIn(telegram("No email"), null);
+    void someoneWithoutAnEmailCanBeGivenACampaign() {
+        Account account = telegram("No email");
+        users.signedIn(account, null);
+        AppUser user = userOf(account);
+        assertThat(users.approvedUsers()).extracting(AdminUserDto::id).as("waiting").doesNotContain(user.getId());
 
-        assertThatThrownBy(() -> users.approvedUserWithEmail(" "))
-                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
-                        .isEqualTo(HttpStatus.NOT_FOUND));
+        user.setStatus(UserStatus.APPROVED);
+        repository.save(user);
+
+        assertThat(users.approvedUsers()).filteredOn(u -> u.id().equals(user.getId())).singleElement()
+                .satisfies(u -> {
+                    assertThat(u.email()).isNull();
+                    assertThat(u.methods()).containsExactly("TELEGRAM");
+                });
+        assertThatCode(() -> users.requireApproved(user.getId())).doesNotThrowAnyException();
     }
 }

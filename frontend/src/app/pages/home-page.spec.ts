@@ -2055,6 +2055,40 @@ describe('HomePage games of this browser', () => {
       expect(told()).toEqual(['error: Could not archive Mine. Try again.']);
     });
 
+    it('renames a campaign in a dialog, on each of its rows', async () => {
+      const gm = { ...mine, mayRename: true };
+      const asPlayer = { ...login('Mine', 'p4', 'PLAYER'), sessionId: 's2' };
+      const renameCampaign = vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => new Error('down')))
+        .mockReturnValue(of({ name: 'Dark Woods' }));
+      const other = { ...login('Kryptan', 'p1', 'PLAYER'), sessionId: 's1' };
+      const el = await render(open, [gm, asPlayer, other], undefined, undefined, {
+        renameCampaign,
+      });
+      const dialog = () => el.querySelector('[role="dialog"]');
+
+      button(el, 'Rename campaign...')!.click();
+      await settle();
+      const field = dialog()!.querySelector<HTMLInputElement>('input')!;
+      expect(field.value).toBe('Mine');
+      field.value = ' Dark Woods ';
+      field.dispatchEvent(new Event('input'));
+      await settle();
+      button(el, 'Save')!.click();
+      await settle();
+      expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
+        'Could not rename the campaign. Try again.',
+      );
+      expect(names(el)).toEqual(['Mine', 'Mine', 'Kryptan']);
+
+      button(el, 'Save')!.click();
+      await settle();
+      expect(renameCampaign).toHaveBeenLastCalledWith('p2', 'Dark Woods');
+      expect(dialog()).toBeNull();
+      expect(names(el)).toEqual(['Dark Woods', 'Dark Woods', 'Kryptan']);
+    });
+
     it('leaves a campaign once asked, and forgets the key that no longer works', async () => {
       const theirs = { ...login('Theirs', 'p3', 'PLAYER'), sessionId: 's3', mayLeave: true };
       const leaveCampaign = vi
