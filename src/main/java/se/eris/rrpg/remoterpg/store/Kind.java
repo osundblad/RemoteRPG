@@ -100,6 +100,11 @@ public record Kind<E>(String name, Class<E> type, RowTable<?> table, List<RowTab
         return (UUID) value(stored.row(), table.keys().getFirst());
     }
 
+    /** The id of the campaign the thing is of; null when its row does not say (the fog's, which names its map only). */
+    public @Nullable UUID campaign(Stored stored) {
+        return campaignColumn == null ? null : (UUID) value(stored.row(), campaignColumn);
+    }
+
     /** The id of the group (map or campaign) the thing is kept in. */
     public UUID group(Stored stored) {
         return (UUID) value(stored.row(), groupColumn);

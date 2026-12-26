@@ -71,6 +71,28 @@ class FogCalculatorBenchmarkTests {
         assertThat(visible.cardinality()).isPositive();
     }
 
+    /** Every wall passes the spot where the PCs stand, so each is in nearly every direction: some 50 times what it takes. */
+    @Test
+    void manyPcsWhereAllTheWallsMeetAreCalculatedWithinTheBudget() {
+        Random random = new Random(7);
+        UUID session = UUID.randomUUID();
+        UUID map = UUID.randomUUID();
+        List<WallDto> walls = new ArrayList<>();
+        for (int i = 0; i < WALLS; i++) {
+            double angle = i * Math.PI / WALLS;
+            walls.add(WallDto.from(new Wall(session, map, 7000 - 30 * Math.cos(angle), 7000 - 30 * Math.sin(angle),
+                    7000 + 30 * Math.cos(angle), 7000 + 30 * Math.sin(angle), WallKind.WALL)));
+        }
+        List<FogCalculator.Eye> eyes = new ArrayList<>();
+        for (int i = 0; i < PCS; i++) {
+            eyes.add(new FogCalculator.Eye(7000 + random.nextDouble() / 2, 7000 + random.nextDouble() / 2, VISION, 0));
+        }
+        FogGrid visible = FogGrid.empty(0, 0, SIZE, SIZE);
+
+        assertTimeoutPreemptively(BUDGET,
+                () -> FogCalculator.see(walls, List.of(), eyes, null, visible, SeenWalls.none()));
+    }
+
     /** A dark map with more lights than any has, on walls at the limit, and a party of PCs: some 40 ms, less once warm. */
     @Test
     void aDarkMapWithManyLightsIsCalculatedWithinTheBudget() {

@@ -77,7 +77,7 @@ class FogCalculatorMemoTests {
         if (memo == null) {
             FogCalculator.see(walls, objects, eyes, lamps, visible, seenWalls);
         } else {
-            FogCalculator.see(walls, objects, eyes, lamps, visible, null, seenWalls, memo);
+            FogCalculator.see(walls, objects, eyes, lamps, visible, null, seenWalls, Duration.ofMinutes(1), memo);
         }
         return new Result(visible.toBytes(), seenWalls.toBytes());
     }
@@ -205,7 +205,7 @@ class FogCalculatorMemoTests {
         assertThat(see(walls, objects, eyes, lamps, memo)).isEqualTo(see(walls, objects, eyes, lamps, null));
         assertThat(memo.workedOut()).as("the lamp that moved").isEqualTo(5);
 
-        assertThat(FogCalculator.shine(walls, objects, lamps, memo))
+        assertThat(FogCalculator.shine(walls, objects, lamps, Duration.ofMinutes(1), memo))
                 .usingElementComparator((a, b) -> Arrays.equals(a, b) ? 0 : 1)
                 .isEqualTo(FogCalculator.shine(walls, objects, lamps));
         assertThat(memo.workedOut()).as("the light is what the fog worked out").isEqualTo(5);
@@ -277,17 +277,17 @@ class FogCalculatorMemoTests {
 
     @Test
     void noMoreFieldsOfVisionAreKeptThanAMapsPcsAndLampsNeed() {
-        List<WallDto> walls = walls(new Random(6), 20);
+        List<WallDto> walls = List.of();
         FogCalculator.Memo memo = new FogCalculator.Memo();
         FogCalculator.Eye stays = new FogCalculator.Eye(700, 700, 6, 0);
 
-        for (int i = 0; i < 300; i++) {
-            see(walls, List.of(), List.of(stays, new FogCalculator.Eye(100 + i, 100, 6, 0)), null, memo);
+        for (int i = 0; i < 1600; i++) {
+            see(walls, List.of(), List.of(stays, new FogCalculator.Eye(100 + i % 400, 100 + i / 400, 6, 0)), null, memo);
         }
 
-        assertThat(memo.kept()).isEqualTo(64);
+        assertThat(memo.kept()).isEqualTo(1500);
         // The one asked for every time is never the one let go.
-        assertThat(memo.workedOut()).isEqualTo(301);
+        assertThat(memo.workedOut()).isEqualTo(1601);
     }
 
     /** Darknesses of 30 by 30 squares, each a little beside the last, in all of which the eyes below stand. */

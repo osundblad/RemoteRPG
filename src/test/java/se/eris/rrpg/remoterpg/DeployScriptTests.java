@@ -53,7 +53,8 @@ class DeployScriptTests {
             case "$*" in *" -f - config") PATH="${PATH#*:}" exec docker "$@" ;; esac
             asked="$*"
             printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
-            echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-} ${TELEGRAM_BOT_TOKEN-}${RRPG_MAIL_HOST-}" \\
+            echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-} ${TELEGRAM_BOT_TOKEN-}${RRPG_MAIL_HOST-}\
+            ${BACKUP_GOOGLE_DRIVE_DIR-}${COMPOSE_FILE-}" \\
               >> "$FAKE_DIR/docker-env.log"
             case "$*" in
               *"exec -T app printenv RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST") cat "$FAKE_DIR/discord" ;;
@@ -711,7 +712,8 @@ class DeployScriptTests {
     @ValueSource(strings = {"", "RRPG_DISCORD_ENABLED=\n", "RRPG_DISCORD_ENABLED=true\n", "RRPG_DISCORD_ENABLD=false\n",
             "#RRPG_DISCORD_ENABLED=false\n", "RRPG_DISCORD_ENABLED=false\nRRPG_DISCORD_ENABLED=true\n",
             "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n",
-            "RRPG_DISCORD_ENABLED=false\nA='x' RRPG_DISCORD_ENABLED=true\n"})
+            "RRPG_DISCORD_ENABLED=false\nA='x' RRPG_DISCORD_ENABLED=true\n",
+            "RRPG_DISCORD_ENABLED=\"true\\nDISCORD: false\"\n", "RRPG_DISCORD_ENABLED=\"\n      DISCORD: false\"\n"})
     void stageIsNeitherDeployedNorFilledWhileItWouldPostToDiscord(String setting) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n" + setting);
@@ -746,6 +748,26 @@ class DeployScriptTests {
             assertThat(run.err()).as(script).contains(setting.contains("MAIL") ? "must not set RRPG_MAIL_HOST"
                             : "must not set TELEGRAM_BOT_TOKEN")
                     .doesNotContain("1:a", "smtp");
+        }
+        assertThat(docker()).isEmpty();
+    }
+
+    /** Stage's backups would go among production's, and old ones there be deleted; a Compose file can set anything. */
+    @ParameterizedTest
+    @ValueSource(strings = {"BACKUP_GOOGLE_DRIVE_DIR=/drive/production",
+            "export BACKUP_GOOGLE_DRIVE_DIR='/drive/production'",
+            "COMPOSE_FILE=docker-compose.yaml:production.yaml", "A=\"x\" COMPOSE_FILE=production.yaml"})
+    void stageIsLeftAloneWhileItWouldReachProductionsBackupsOrAnotherComposeFile(String setting) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\n" + setting + "\n");
+
+        for (String script : List.of("./deploy-stage.sh", "./stage-refresh.sh")) {
+            Run run = run(script);
+
+            assertThat(run.exit()).as(script).isEqualTo(1);
+            assertThat(run.err()).as(script).contains("must not set "
+                    + (setting.contains("BACKUP") ? "BACKUP_GOOGLE_DRIVE_DIR" : "COMPOSE_FILE"));
         }
         assertThat(docker()).isEmpty();
     }
@@ -795,7 +817,8 @@ class DeployScriptTests {
         git("commit", "-q", "-m", "What runs");
 
         run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", "TELEGRAM_BOT_TOKEN=1:a",
-                "RRPG_MAIL_HOST=smtp.example.com", script);
+                "RRPG_MAIL_HOST=smtp.example.com", "BACKUP_GOOGLE_DRIVE_DIR=/drive/production",
+                "COMPOSE_FILE=production.yaml", script);
 
         assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).isNotEmpty()
                 .containsOnly("remoterpg-stage false ");
