@@ -103,6 +103,85 @@ class FogGridTests {
         assertThat(patch.toBase64()).isEqualTo("IQ==");
     }
 
+    /** Boards narrower and wider than the 64 cells that are moved at once. */
+    @ParameterizedTest
+    @ValueSource(ints = {14, 700, 896, 910, 1792, 2500, 40_000})
+    void aPatchHasTheCellsOfItsBox_andAddedToAnEmptyGridGivesThemBack(int width) {
+        Random random = new Random(width);
+        for (int i = 0; i < 40; i++) {
+            FogGrid grid = FogGrid.empty(-70, 140, width, 700);
+            BitSet some = new BitSet();
+            for (int cells = 1 + random.nextInt(40); cells > 0; cells--) {
+                some.set(random.nextInt(grid.cols() * grid.rows()));
+            }
+            grid = FogGrid.fromBytes(-70, 140, width, 700, some.toByteArray());
+            FogGrid.Patch patch = grid.patch();
+            assertThat(patch).isNotNull();
+
+            int col = (patch.left() + 70) / grid.cell();
+            int row = (patch.top() - 140) / grid.cell();
+            BitSet expected = new BitSet();
+            for (int at = 0; at < patch.cols() * patch.rows(); at++) {
+                expected.set(at, grid.get(col + at % patch.cols(), row + at / patch.cols()));
+            }
+            assertThat(patch.bits()).isEqualTo(expected);
+            assertThat(expected.cardinality()).as("none outside the box").isEqualTo(grid.cardinality());
+
+            FogGrid again = grid.emptied();
+            again.add(patch);
+            assertThat(again.toBytes()).isEqualTo(grid.toBytes());
+        }
+    }
+
+    @Test
+    void aPatchIsAddedToWhatIsSet_andOneWithoutCellsAddsNothing() {
+        FogGrid grid = FogGrid.empty(0, 0, 700, 700);
+        grid.addPolygon(new double[]{140, 140, 280, 140, 280, 280, 140, 280}, 210, 210, 300);
+        FogGrid other = grid.emptied();
+        other.addPolygon(new double[]{420, 420, 560, 420, 560, 560, 420, 560}, 490, 490, 300);
+
+        grid.add(other.patch());
+        assertThat(grid.cardinality()).isEqualTo(200);
+        assertThat(grid.at(210, 210)).isTrue();
+        assertThat(grid.at(490, 490)).isTrue();
+
+        grid.add(FogGrid.Patch.NONE);
+        assertThat(grid.cardinality()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-140, -70, 2000, 2000", "280, 280, 700, 700", "-5, 0, 700, 700", "0, 3, 700, 700",
+            "0, 0, 40000, 40000", "0, 0, 420, 700", "0, 0, 700, 420"})
+    void aPatchOfAnotherBoardIsNotAdded(int left, int top, int width, int height) {
+        FogGrid room = FogGrid.empty(0, 0, 700, 700);
+        room.addPolygon(new double[]{140, 140, 560, 140, 560, 560, 140, 560}, 350, 350, 1000);
+        FogGrid.Patch patch = room.patch();
+        FogGrid board = FogGrid.empty(left, top, width, height);
+
+        assertThat(board.sameCells(room)).isFalse();
+        if (left == -140) {
+            board.add(patch); // its cells are cells of this board too, which goes on past them
+            assertThat(board.cardinality()).isEqualTo(room.cardinality());
+        } else {
+            assertThatThrownBy(() -> board.add(patch)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void movingToTheBoardOfAnotherGridIsAsMovingToThatBoard() {
+        FogGrid room = FogGrid.empty(0, 0, 14_000, 14_000);
+        room.addPolygon(new double[]{0, 0, 1000, 0, 1000, 1000, 0, 1000}, 500, 500, 5000);
+        FogGrid small = FogGrid.empty(-14, 28, 700, 700);
+        small.addPolygon(new double[]{0, 0, 100, 0, 100, 100, 0, 100}, 50, 50, 500);
+
+        FogGrid moved = room.movedTo(small);
+
+        assertThat(moved.sameCells(small)).isTrue();
+        assertThat(moved.cardinality()).isPositive();
+        assertThat(moved.toBytes()).as("nothing of what was set in the other")
+                .isEqualTo(room.movedTo(-14, 28, 700, 700).toBytes());
+    }
+
     /** As the browser reads them: {@code fog-mask.spec.ts} has the same runs. */
     @Test
     void theRunsOfAPatchAreHowMuchLongerEachIsThanTheOneTwoBefore() {
