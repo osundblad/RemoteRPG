@@ -568,15 +568,23 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       >
         <app-icon name="leave" [size]="16" /> Sign out
       </button>
-      <button
-        type="button"
-        role="menuitem"
-        class="delete-account"
-        [disabled]="busy()"
-        (click)="openAccountDeletion()"
-      >
-        <app-icon name="trash" [size]="16" /> Delete account...
-      </button>
+      @if (superadmin()) {
+        <!-- Kept, so that they see what everybody else has; not disabled, so that the keys reach the reason. -->
+        <button type="button" role="menuitem" class="delete-account refused" aria-disabled="true">
+          <span class="name"><app-icon name="trash" [size]="16" /> Delete account...</span>
+          <span class="why">Not while you are a superadmin in the server's configuration</span>
+        </button>
+      } @else {
+        <button
+          type="button"
+          role="menuitem"
+          class="delete-account"
+          [disabled]="busy()"
+          (click)="openAccountDeletion()"
+        >
+          <app-icon name="trash" [size]="16" /> Delete account...
+        </button>
+      }
     </ng-template>
     <!-- What the Game Master card is for: a first campaign, for somebody without any. -->
     <ng-template #gmIntro>
@@ -669,6 +677,27 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     .site-notices.none,
     app-new-sign-ins.none {
       margin-top: calc(-1 * var(--space-xl));
+    }
+    /* The reason under the name wraps, rather than stretching the menu, and is not gray with it: it is to be read. */
+    [role='menuitem'].delete-account.refused {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
+    .refused .name {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      opacity: 0.5;
+    }
+    .refused .why {
+      box-sizing: border-box;
+      width: 0;
+      min-width: 100%;
+      padding-left: calc(16px + var(--space-sm)); /* under the name, past the icon */
+      color: var(--muted);
+      font-size: var(--text-xs);
+      white-space: normal;
     }
     /* Last in the menu, under a rule: looked for when reporting a problem, so out of the way the rest of the time. */
     .version {
@@ -1664,6 +1693,8 @@ export class HomePage implements OnInit {
 
   /** An admin or superadmin: they manage the users. */
   protected readonly isAdmin = this.auth.isAdmin;
+  /** Whether the server's configuration names the signed-in user a superadmin, whom nobody can delete. */
+  protected readonly superadmin = computed(() => this.auth.status()?.role === 'SUPERADMIN');
 
   /** The build the server runs, last in the account menu; the server tells it only to approved users. */
   protected readonly versionLine = computed(() => {
