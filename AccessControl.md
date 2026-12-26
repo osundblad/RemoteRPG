@@ -112,8 +112,9 @@ All five phases below are built.
 
 - **Who:** every user their own (**Delete account...** on the home page), an admin any user's but an admin's, a
   superadmin an admin's too (on the Users page, where nobody deletes their own). Nobody deletes a superadmin's, as they
-  are named in the configuration (the home page and the Users page show Delete gray and say why, and the server refuses
-  it). A blocked user, signed out for good, is deleted by an admin.
+  are named in the configuration (the home page and the Users page show Delete gray and say why, on a narrow window the
+  Users page leaves it out and says why, and the server refuses it). A blocked user, signed out for good, is deleted by
+  an admin.
 - **Blocked meanwhile:** the first step blocks the user, so nobody signs in to the account, or creates or joins a
   campaign with it, while the rest is deleted; what a request let in before that still made is deleted too. No campaign
   is handed over to them either. When a user's own deletion fails, they get the status they had back, to try again,

@@ -32,9 +32,10 @@ if [ "$RUNS_WITH" != false ]; then
 fi
 # And the backup service's, running or not: with production's data it goes where production's backups go
 # (a line for each container: the folder of its local backups, and "drive" when it has one for Google Drive, that is any
-# value after the 17 characters of the name; not for what a "compose run" left behind, which nothing starts again)
+# value after the 17 characters of the name; not for what a "compose run" left behind, which nothing starts again, but
+# for one that still runs)
 MADE_WITH="$(compose ps -aq backup </dev/null | while read -r ID; do
-  docker inspect -f '{{if ne (index .Config.Labels "com.docker.compose.oneoff") "True"}}{{
+  docker inspect -f '{{if or .State.Running (ne (index .Config.Labels "com.docker.compose.oneoff") "True")}}{{
     range .Config.Env}}{{if gt (len .) 17}}{{if eq (slice . 0 17) "GOOGLE_DRIVE_SET="}}{{println "drive"}}{{end}}{{
     end}}{{end}}{{range .Mounts}}{{if eq .Destination "/backups/local"}}{{println .Source}}{{end}}{{end}}{{end}}' "$ID"
 done)"

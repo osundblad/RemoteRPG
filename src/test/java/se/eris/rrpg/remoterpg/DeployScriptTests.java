@@ -944,7 +944,7 @@ class DeployScriptTests {
 
         /**
          * Asked of real containers, which are never started: what counts is any folder for Google Drive, and what a
-         * "compose run" left behind counts neither for nor against.
+         * "compose run" left behind counts neither for nor against (one that still runs does, see below).
          */
         @ParameterizedTest
         @CsvSource(nullValues = "-", textBlock = """
@@ -972,17 +972,46 @@ class DeployScriptTests {
                 assertThat(run.exit()).as(run.err()).isEqualTo(exit);
                 assertThat(log("restore.log")).hasSize(1 - exit);
             } finally {
-                for (String id : ids) {
-                    realDocker("rm", id);
-                }
+                remove(ids);
             }
         }
 
+        /** What a "compose run" started goes on with production's data as the service does, so it is asked too. */
+        @ParameterizedTest
+        @CsvSource({"production, 1", "stage, 0"})
+        void asksWhatAComposeRunStartedWhileItRuns(String folder, int exit) throws Exception {
+            List<String> ids = new ArrayList<>();
+            try {
+                ids.add(container("stage"));
+                String running = container(folder, "-l", "com.docker.compose.oneoff=True", "--network", "none",
+                        "--entrypoint", "tail");
+                ids.add(running);
+                realDocker("start", running);
+                Files.write(fake.resolve("backup-containers"), ids);
+
+                Run run = run("./stage-refresh.sh");
+
+                assertThat(run.exit()).as(run.err()).isEqualTo(exit);
+                assertThat(log("restore.log")).hasSize(1 - exit);
+            } finally {
+                remove(ids);
+            }
+        }
+
+        /** Removes the containers, running or not, with the volumes their image had made for them. */
+        private void remove(List<String> ids) throws Exception {
+            for (String id : ids) {
+                realDocker("rm", "-f", "-v", id);
+            }
+        }
+
+        /** The arguments keep a container alive whose entrypoint is {@code tail}; the others are not started. */
         private String container(String folder, String... options) throws Exception {
             Path local = Files.createDirectories(dir.resolve("made").resolve(folder));
             List<String> command = new ArrayList<>(List.of("create", "-v", local + ":/backups/local"));
             command.addAll(List.of(options));
             command.add(TestcontainersConfiguration.POSTGRES.asCanonicalNameString());
+            command.addAll(List.of("-f", "/dev/null"));
             return realDocker(command.toArray(String[]::new));
         }
 
