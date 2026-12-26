@@ -70,6 +70,7 @@ import se.eris.rrpg.remoterpg.store.DatabaseWatch;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.JsonColumn;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import javax.sql.DataSource;
@@ -205,7 +206,6 @@ class PlayWhileTheDatabaseIsAwayTests {
         orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 35, 35,
                 "#00ff00", null, null)).token().id();
         sheets.replace(gm, sessionId, orc, Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(15, Map.of())));
-        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
         board(snapshots, gm, sessionId); // the first read of the board reads the campaign's logs
         assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
@@ -356,6 +356,7 @@ class PlayWhileTheDatabaseIsAwayTests {
         AWAY.set(true);
 
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(orc, 140, 70, null, true));
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         turns.nextTurn(gm, sessionId, mapId);
         sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(null, 10));
         dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, null, null, null));
@@ -421,6 +422,7 @@ class PlayWhileTheDatabaseIsAwayTests {
         assertThat(board(snapshots, gm, sessionId).participants()).hasSize(2);
     }
 
+    /** The first on its map, which counts turns from then on. */
     @Test
     void aFightGoesOn_andItsLogIsWrittenOnceTheDatabaseIsBack() {
         AWAY.set(true);
@@ -443,6 +445,28 @@ class PlayWhileTheDatabaseIsAwayTests {
                 Integer.class, sessionId)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from fight_log_line l join fight f on f.id = l.fight_id"
                 + " where f.session_id = ?", Integer.class, sessionId)).isEqualTo(fought.combatLog().size());
+        assertThat(countsTurnsInTheDatabase()).isTrue();
+    }
+
+    @Test
+    void theGmHasTheMapCountTurns_andNoLonger() {
+        AWAY.set(true);
+
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        assertThat(map().turnsEnabled()).isTrue();
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(false));
+        assertThat(map().turnsEnabled()).isFalse();
+        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+
+        comeBack();
+        assertThat(countsTurnsInTheDatabase()).isFalse();
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(countsTurnsInTheDatabase()).isTrue();
+    }
+
+    private boolean countsTurnsInTheDatabase() {
+        return JsonColumn.MAP_RULES.read(jdbc.queryForObject("select rules from game_map where id = ?", String.class,
+                mapId)).turnsEnabled();
     }
 
     @Test

@@ -104,6 +104,17 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                 m.isWallsStopTokens(), m.isWallsRouteTokens(), m.isExploreAlongWay());
     }
 
+    /**
+     * These options but for whether turns are counted, which play changes too (the first fight on a map has it count
+     * them): the same for two that differ only in that.
+     */
+    public @NonNull MapRules withoutTurns() {
+        return new MapRules(showGrid, imageScale, imageOffsetX, imageOffsetY, gridOpacity, gridColor, backgroundColor,
+                fogEnabled, autoRecalculateFog, defaultVisionRadius, null, statesEnabled, stateTurnsGmOnly, pcArea,
+                npcArea, objectArea, dark, ambientLight, ambientSight, bakedLighting, hatching, hatchingColor, scale,
+                tokenSnap, highestAbove, deepestBelow, gridShape, wallsStopTokens, wallsRouteTokens, exploreAlongWay);
+    }
+
     /** Gives the map these options. */
     public void applyTo(GameMap m) {
         m.setShowGrid(showGrid);
