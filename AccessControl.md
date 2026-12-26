@@ -140,13 +140,13 @@ All five phases below are built.
   owner and the owner's place in one transaction, with the day it happened, and an offer of it ends.
 - **A campaign without an owner** (`GameSession.leaveWithoutOwner`) is played as before, and what is its owner's to do
   is the admins': none of its GMs, nor a superadmin on a visit in a GM's place, deletes or downloads it, offers it, or
-  makes or removes GMs. Its GMs get the rejoin key of a guest who is a player, so that nobody is locked out, but not of a
-  guest who is a GM. Any admin may download it, to look at it before giving it to somebody or deleting it; to switch to
-  it they take it over first (a superadmin need not while it has a GM: without one only its owner can, who is made one). Its
-  last GM may leave, which calls off its planned sessions, as does an owner who leaves it with no other GM. The admins
-  with Telegram get one message for each deletion that leaves any, with how many there are, unless an admin made it; the
-  number is told to admins only. Such campaigns share one place in the queues for the server's calculating threads, as
-  if one user owned them all (`FogThreads`).
+  makes or removes GMs. Its GMs get the rejoin key of a guest who is a player, so that nobody is locked out, but not of
+  a guest who is a GM. Any admin may download it, to look at it before giving it to somebody or deleting it; to switch
+  to it they take it over first (a superadmin need not while it has a GM: without one only its owner can, who is made
+  one). Its last GM may leave, which calls off its planned sessions, as does an owner who leaves it with no other GM.
+  The admins with Telegram get one message for each deletion that leaves any, with how many there are, unless an admin
+  made it; the number is told to admins only. Such campaigns share one place in the queues for the server's calculating
+  threads, as if one user owned them all (`FogThreads`).
 - **Afterwards** signing in with the same Google, Discord or Telegram account makes a new user, pending approval. The
   database backups keep the deleted data until they run out, and so does a file of what could not be written when the
   server stopped (`UnwrittenFiles`), for 60 days.
@@ -203,20 +203,20 @@ All five phases below are built.
   they had switched to), only an admin restores or deletes for good. Admins see every campaign in the trash. The routes
   for it are open to a browser without a login that works, as the login of a guest whose only campaign is there does
   not: they ask for the login to that campaign.
-- **Switching to a campaign** from the All campaigns page (its owner, or a superadmin) logs the browser in as a game
-  master on the server; it does not join with a key, so it renames and links nothing. The owner always comes in as their
-  own participant (one is made for them if they have none); only a superadmin comes in as the campaign's game master,
-  such as the guest who ran a campaign from before user accounts. That login is marked as a visit: it runs the campaign
-  as that person, but does nothing that is theirs alone, from the home page or otherwise: archiving the campaign on
-  their list, leaving it, deleting it as its owner, getting its rejoin key or its calendar address. It counts only
-  while a superadmin is signed in on that browser, checked on every request, and ends when anybody signs in there: also
-  for a request or a connection that read the browser's session just before. Its open connection is checked on each of
-  its messages against the role of the account the superadmin was signed in with as it opened, and against a sign-in on
-  the browser since; it is not ended when the browser's session runs out unused. An open board uses that session once
-  an hour, and when it is shown again, so the sign-in and the logins in it last while a board is open, and the board
-  closes when its login is gone: a connection outlives a session that ran out by an hour at most, as long as the page
-  asks. The server does not end it by itself then. A switch made before switches were marked as such counts as one, in a
-  guest game master's place, while a superadmin is signed in on the browser.
+- **Switching to a campaign** from the All campaigns page (its owner while they are approved, or a superadmin) logs the
+  browser in as a game master on the server; it does not join with a key, so it renames and links nothing. The owner
+  always comes in as their own participant (one is made for them if they have none); only a superadmin comes in as the
+  campaign's game master, such as the guest who ran a campaign from before user accounts. That login is marked as a
+  visit: it runs the campaign as that person, but does nothing that is theirs alone, from the home page or otherwise:
+  archiving the campaign on their list, leaving it, deleting it as its owner, getting its rejoin key or its calendar
+  address. It counts only while a superadmin is signed in on that browser, checked on every request, and ends when
+  anybody signs in there: also for a request or a connection that read the browser's session just before. Its open
+  connection is checked on each of its messages against the role of the account the superadmin was signed in with as it
+  opened, and against a sign-in on the browser since; it is not ended when the browser's session runs out unused. An
+  open board uses that session once an hour, and when it is shown again, so the sign-in and the logins in it last while
+  a board is open, and the board closes when its login is gone: a connection outlives a session that ran out by an hour
+  at most, as long as the page asks. The server does not end it by itself then. A switch made before switches were
+  marked as such counts as one, in a guest game master's place, while a superadmin is signed in on the browser.
 - **Offering a campaign to another GM** (its owner, signed in as themselves): it changes owner only when that GM accepts,
   since an owner answers for what is in it and it counts as theirs. One offer waits at a time, to a user who is a GM of
   the campaign; the owner takes it back until it is answered. A superadmin who switched to the owner's place can do
