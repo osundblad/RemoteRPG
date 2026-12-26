@@ -174,8 +174,8 @@ class QueryCountTests {
 
         transaction.executeWithoutResult(_ -> tokens.save(token));
 
-        // How long it waits for a lock, just the insert, and the id of the save: nothing read first, and no states, wounds or
-        // weapons.
+        // How long it waits for a lock, just the insert, and the id of the save: nothing read first, and no states,
+        // wounds or weapons.
         assertThat(sql.statements()).satisfiesExactly(
                 wait -> assertThat(wait).startsWith("set local lock_timeout"),
                 insert -> assertThat(insert).startsWith("insert into token "),
