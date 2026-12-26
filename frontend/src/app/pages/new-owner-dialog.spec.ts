@@ -101,10 +101,34 @@ describe('NewOwnerDialog', () => {
     expect(rows().map((r) => r[0])).toEqual(['Anna']);
   });
 
+  it('says to try the name when no email holds what is typed, as not everybody has one', () => {
+    const posing = user('me@home', { email: null, methods: ['TELEGRAM'] });
+    const { root, rows, type } = create({ ...owned, users: [posing, ...users] });
+    type('me@home');
+    expect(rows()).toEqual([]);
+    expect(root.querySelector('.empty')?.textContent).toContain('Try their name');
+    type('home');
+    expect(rows().map((r) => r[0])).toEqual(['me@home']);
+  });
+
+  it('sets the names apart from its own words, whatever somebody chose to be called', () => {
+    const posing = user('Signs in as anna@example.com. Anna', { email: 'eve@example.com' });
+    const { root, choose, changes, give } = create({ ...owned, users: [posing] });
+    choose(posing.displayName);
+    const lines = [...root.querySelectorAll('.changes p')].map((p) => p.textContent!.trim());
+    expect(lines.filter((line) => line.startsWith('Signs in'))).toEqual([
+      'Signs in as eve@example.com.',
+    ]);
+    expect(changes()[0]).toBe(
+      '"Signs in as anna@example.com. Anna" becomes the owner, and joins the campaign as a Game Master.',
+    );
+    expect(give().textContent?.trim()).toBe('Give to "Signs in as anna@example.com. Anna"');
+  });
+
   it('gives the campaign to the one chosen, whom the button names, but to nobody out of sight', () => {
     const { type, choose, give, given } = create();
     choose('Anna');
-    expect(give().textContent?.trim()).toBe('Give to Anna');
+    expect(give().textContent?.trim()).toBe('Give to "Anna"');
     type('pat');
     expect(give().disabled).toBe(true);
     give().click();
@@ -118,17 +142,17 @@ describe('NewOwnerDialog', () => {
   it('says what the one chosen becomes, and that the owner stays without the rights of one', () => {
     const { choose, changes } = create();
     const stays =
-      'Olle stays as a Game Master, but can no longer delete or download the campaign, or hand it over.';
+      '"Olle" stays as a Game Master, but can no longer delete or download the campaign, or hand it over.';
     choose('Hedda');
-    expect(changes()).toEqual(['Hedda becomes the owner.', stays]);
+    expect(changes()).toEqual(['"Hedda" becomes the owner.', stays]);
     choose('Pat');
     expect(changes()).toEqual([
-      'Pat becomes the owner and a Game Master. If they are on the board now, it reconnects.',
+      '"Pat" becomes the owner and a Game Master. If they are on the board now, it reconnects.',
       stays,
     ]);
     choose('Anna');
     expect(changes()).toEqual([
-      'Anna becomes the owner, and joins the campaign as a Game Master.',
+      '"Anna" becomes the owner, and joins the campaign as a Game Master.',
       stays,
     ]);
   });
@@ -136,7 +160,7 @@ describe('NewOwnerDialog', () => {
   it('says nothing of an owner who is not in the campaign staying in it', () => {
     const { choose, changes } = create({ ...owned, ownerStays: false });
     choose('Anna');
-    expect(changes()[1]).toBe('Olle is no longer its owner.');
+    expect(changes()[1]).toBe('"Olle" is no longer its owner.');
   });
 
   it('marks the admin asking beside their name, where nobody named "You" can put it', () => {
@@ -157,7 +181,7 @@ describe('NewOwnerDialog', () => {
     ]);
     choose('Hedda');
     expect(changes()[1]).toBe(
-      'Nobody owns it now. From then on Hedda can delete, download and manage it.',
+      'Nobody owns it now. From then on "Hedda" can delete, download and manage it.',
     );
   });
 

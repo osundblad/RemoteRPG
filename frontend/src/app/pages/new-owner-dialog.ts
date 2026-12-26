@@ -11,7 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { NewOwnerChoice, NewOwnerChoices, SIGN_IN_LABELS } from '../core/models';
+import { NewOwnerChoice, NewOwnerChoices, quoted, SIGN_IN_LABELS } from '../core/models';
 import { valueOf } from '../ui/dom-events';
 import { Modal, ModalActions } from '../ui/modal';
 
@@ -19,7 +19,8 @@ let nextId = 0;
 
 /**
  * How the user signs in, after "signs in": what they cannot choose, which tells them from one who took a name that
- * looks the same or like another's email. Never put right after their name, which could be made to read as this does.
+ * looks the same or like another's email. Put after their name only where that is {@link quoted}, as a bare name could be
+ * made to read as this does.
  */
 export function signsIn(user: NewOwnerChoice, locale: string): string {
   const methods = user.methods.map((method) => SIGN_IN_LABELS[method]).join(', ');
@@ -79,8 +80,12 @@ export function signsIn(user: NewOwnerChoice, locale: string): string {
           </div>
         } @else {
           <p class="empty">
-            No such user. Only somebody who has signed in on this server and been approved can own a
-            campaign.
+            @if (byEmail()) {
+              No approved user has such an email. Try their name: not everybody has an email here.
+            } @else {
+              No such user. Only somebody who has signed in on this server and been approved can own
+              a campaign.
+            }
           </p>
         }
       } @else if (!error()) {
@@ -173,13 +178,15 @@ export class NewOwnerDialog {
   private readonly locale = inject(LOCALE_ID);
   private readonly search = viewChild.required<ElementRef<HTMLInputElement>>('search');
 
-  /** The users whose name or email holds what is typed: only the email once it has an @, as a name may look like one. */
+  /** Whether what is typed is a part of an email: then no name is searched, as a name may look like one. */
+  protected readonly byEmail = computed(() => this.typed().includes('@'));
+  /** The users whose name or email holds what is typed. */
   protected readonly shown = computed(() => {
     const part = this.typed().trim().toLowerCase();
     return (this.choices()?.users ?? []).filter(
       (user) =>
         user.email?.toLowerCase().includes(part) ||
-        (!part.includes('@') && user.displayName.toLowerCase().includes(part)),
+        (!this.byEmail() && user.displayName.toLowerCase().includes(part)),
     );
   });
   /** The user chosen, while they show: nobody out of sight is given a campaign. */
@@ -192,7 +199,7 @@ export class NewOwnerDialog {
     if (!user) {
       return 'Give it away';
     }
-    return this.isYou(user) ? 'Take it over' : `Give to ${user.displayName}`;
+    return this.isYou(user) ? 'Take it over' : `Give to ${quoted(user.displayName)}`;
   });
 
   constructor() {
@@ -244,13 +251,14 @@ export class NewOwnerDialog {
     if (this.isYou(user)) {
       return this.youBecome(user);
     }
+    const name = quoted(user.displayName);
     switch (user.place) {
       case 'GM':
-        return `${user.displayName} becomes the owner.`;
+        return `${name} becomes the owner.`;
       case 'PLAYER':
-        return `${user.displayName} becomes the owner and a Game Master. If they are on the board now, it reconnects.`;
+        return `${name} becomes the owner and a Game Master. If they are on the board now, it reconnects.`;
       default:
-        return `${user.displayName} becomes the owner, and joins the campaign as a Game Master.`;
+        return `${name} becomes the owner, and joins the campaign as a Game Master.`;
     }
   }
 
@@ -271,10 +279,10 @@ export class NewOwnerDialog {
     const { owner, ownerStays } = this.choices()!;
     if (owner) {
       return ownerStays
-        ? `${owner} stays as a Game Master, but can no longer delete or download the campaign, or hand it over.`
-        : `${owner} is no longer its owner.`;
+        ? `${quoted(owner)} stays as a Game Master, but can no longer delete or download the campaign, or hand it over.`
+        : `${quoted(owner)} is no longer its owner.`;
     }
-    const who = this.isYou(user) ? 'you' : user.displayName;
+    const who = this.isYou(user) ? 'you' : quoted(user.displayName);
     return `Nobody owns it now. From then on ${who} can delete, download and manage it.`;
   }
 }
