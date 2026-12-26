@@ -111,11 +111,14 @@ public class SignIns {
         } catch (Users.TooManyAdded tooMany) {
             throw new OAuth2AuthenticationException(new OAuth2Error(OFTEN, provider.name(), null), tooMany);
         } catch (Users.TooManyWays full) {
+            if (full.blocked()) {
+                throw refusedAsBlocked();
+            }
             throw new OAuth2AuthenticationException(new OAuth2Error(full.asked() ? FULL : EMAIL_FULL,
                     provider.name(), null), full);
         }
         if (recorded.role() == Users.ServerRole.BLOCKED) {
-            throw new OAuth2AuthenticationException(new OAuth2Error("blocked"), BLOCKED);
+            throw refusedAsBlocked();
         }
         if (request != null) {
             // Before the new sign-in is kept: a switch that says nothing of being one is ended while the superadmin
@@ -134,6 +137,10 @@ public class SignIns {
             logins.toSignOut(request).forEach(login ->
                     sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         }
+    }
+
+    private static OAuth2AuthenticationException refusedAsBlocked() {
+        return new OAuth2AuthenticationException(new OAuth2Error("blocked"), BLOCKED);
     }
 
     /**

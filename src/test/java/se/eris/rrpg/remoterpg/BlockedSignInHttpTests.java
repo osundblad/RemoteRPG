@@ -32,6 +32,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
@@ -198,6 +199,23 @@ class BlockedSignInHttpTests {
         assertThat(signInWithDiscord("d-sixth", browser)).isEqualTo(uri("/#/?refused=full").toString());
         assertThat(status(browser)).contains("\"userId\":\"" + user + "\"");
         assertThat(signInWithDiscord("d-same")).isEqualTo(uri("/#/?refused=email-full").toString());
+    }
+
+    /** A blocked user is told so, not to have an admin make room, also when their account is full. */
+    @Test
+    void aBlockedUserWithAsManyAsThereMayBeIsSaidToBeBlocked() throws Exception {
+        String email = "d-blocked-full@example.com";
+        users.signedIn(new Users.Account(SignInProvider.DISCORD, "d-first", email, true, "Blocked"), null);
+        UUID id = identities.findByProviderAndSubject(SignInProvider.DISCORD, "d-first").orElseThrow().getUserId();
+        AppUser user = repository.findById(id).orElseThrow();
+        user.setStatus(UserStatus.BLOCKED);
+        repository.save(user);
+        for (int n = 0; n < 4; n++) {
+            users.signedIn(new Users.Account(SignInProvider.GOOGLE, "g-blocked-" + n, email, true, "Blocked"), null);
+        }
+
+        assertThat(signInWithDiscord("d-blocked-full")).isEqualTo(uri("/#/?denied").toString());
+        assertThat(identities.findByUserIdIn(List.of(id))).hasSize(5);
     }
 
     /** Asks the server, as the home page does, for the browser's next sign-in to be added or made once more. */

@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -213,6 +214,35 @@ class MailLimitTests {
 
         assertThat(sentAbout(limit, user("eve", false, START))).as("half is used").isZero();
         assertThat(take(limit, "ada")).isTrue();
+    }
+
+    /**
+     * News that a way is gone has its place for a day from when it was first to be sent: neither one that is tried
+     * again for longer, as the mail server refuses it, nor one that got its place late takes that of a later one.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void newsThatAWayIsGoneHasItsPlaceForADay_howeverLateItIsTriedAgain(boolean refused) {
+        MailLimit limit = limit(200);
+        UUID ada = UUID.randomUUID();
+        About later = new About(ada, true, LONG_AGO, false, false, false);
+        About gone = new About(ada, true, LONG_AGO, false, false, true);
+        List<String> addresses = List.of("one@example.com", "two@example.com", "three@example.com");
+        List<MailLimit.Email> before = addresses.stream().map(to -> new MailLimit.Email(to, gone)).toList();
+        if (refused) {
+            sentAbout(limit, later);
+        } else {
+            for (int n = 0; n < MailLimit.MOST_TO_ONE; n++) {
+                About other = user("other" + n, false, LONG_AGO);
+                addresses.forEach(to -> take(limit, to, other)); // so they get no more today
+            }
+        }
+        assertThat(before.stream().map(limit::take)).as("when first to be sent").containsOnly(refused);
+        at(Duration.ofHours(24).plusMinutes(5));
+        sentAbout(limit, later);
+        assertThat(before.stream().map(limit::take)).as("tried again").containsOnly(true);
+
+        assertThat(sentAbout(limit, gone)).isEqualTo(MailLimit.MOST_GONE);
     }
 
     /** Anybody can sign up, so those who did not get approved cannot use up what there is about those who did. */

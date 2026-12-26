@@ -92,6 +92,8 @@ final class MailLimit {
         private final MailMessages.About about;
         /** When it was last tried; null before that. */
         private @Nullable Instant at;
+        /** When it was first to be sent; null before that. */
+        private @Nullable Instant first;
         private Part part = Part.OPEN;
         private Place place = Place.TO_OLDEST;
         /** Whether an attempt got to the mail server, where it may count. */
@@ -120,6 +122,9 @@ final class MailLimit {
         Instant now = clock.instant();
         Instant dayAgo = now.minus(DAY);
         counted.removeIf(one -> !one.at.isAfter(dayAgo));
+        if (email.first == null) {
+            email.first = now;
+        }
         if (!counted.remove(email) && !hasRoom(email, now, dayAgo)) {
             return false;
         }
@@ -148,7 +153,7 @@ final class MailLimit {
                     + "a quarter of RRPG_MAIL_MOST_A_DAY was sent within a day", now);
             return false;
         }
-        Place place = part.placeFor(about, placesOf(about, part));
+        Place place = part.placeFor(about, placesOf(about, part, dayAgo));
         if (place == null) {
             warn("No more emails about one of the " + whose + " are sent for now: they had their most within a day",
                     now);
@@ -159,9 +164,14 @@ final class MailLimit {
         return true;
     }
 
-    /** Those of the part that are about the same user. */
-    private List<Place> placesOf(MailMessages.About about, Part part) {
-        return counted.stream().filter(one -> one.part == part && one.about.userId().equals(about.userId()))
+    /**
+     * Those of the part that are about the same user. News that a way is gone has its place for a day from when it was
+     * first to be sent, however late it got the place or was tried again: only so many are gone in a day
+     * ({@link #MOST_GONE}), so there is one for each.
+     */
+    private List<Place> placesOf(MailMessages.About about, Part part, Instant dayAgo) {
+        return counted.stream().filter(one -> one.part == part && one.about.userId().equals(about.userId())
+                        && (one.place != Place.GONE || one.first.isAfter(dayAgo)))
                 .map(one -> one.place).toList();
     }
 

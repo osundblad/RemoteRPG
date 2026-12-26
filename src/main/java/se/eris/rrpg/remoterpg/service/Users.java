@@ -141,14 +141,21 @@ public class Users {
 
     /**
      * A sign-in would be the user's as one more way to sign in, and they have {@link #MOST_WAYS}: because it was asked
-     * for ({@code asked}), or because it has a verified email of theirs.
+     * for ({@code asked}), or because it has a verified email of theirs. A {@code blocked} user would be refused with
+     * room for it too.
      */
     public static final class TooManyWays extends RuntimeException {
         private final boolean asked;
+        private final boolean blocked;
 
-        TooManyWays(boolean asked) {
+        TooManyWays(boolean asked, boolean blocked) {
             super("The user has as many ways to sign in as there may be");
             this.asked = asked;
+            this.blocked = blocked;
+        }
+
+        public boolean blocked() {
+            return blocked;
         }
 
         public boolean asked() {
@@ -292,7 +299,9 @@ public class Users {
         List<UserIdentity> before = identities.findByUserIdIn(List.of(way.getUserId())).stream()
                 .sorted(OLDEST_FIRST).toList();
         if (before.size() >= MOST_WAYS) { // counted with the user locked: two at once do not both get the last place
-            throw new TooManyWays(asked);
+            boolean blocked = !isSuperadmin(with)
+                    && users.findById(way.getUserId()).filter(this::isBlocked).isPresent();
+            throw new TooManyWays(asked, blocked);
         }
         if (!before.isEmpty()) {
             UUID account = UUID.nameUUIDFromBytes(
