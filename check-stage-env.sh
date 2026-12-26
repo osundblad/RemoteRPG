@@ -18,7 +18,7 @@ unset COMPOSE_PROJECT_NAME COMPOSE_FILE RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN 
 unset BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR
 # Of what must not be set only whether it is, so that no secret is shown. The name here is the one Compose gives when
 # the file has none: production's, which is refused below.
-if ! READ="$(docker compose --env-file "$ENV_FILE" -f - config 2>&1 <<'COMPOSE'
+if ! READ="$(docker compose --env-file "$ENV_FILE" -f - config --format json 2>&1 <<'COMPOSE'
 name: remoterpg
 services:
   read:
@@ -38,12 +38,12 @@ COMPOSE
   echo "docker compose --env-file $ENV_FILE config -q" >&2
   exit 1
 fi
-# Indented as the settings are: of a value of several lines, the lines are indented more
+# As JSON each value is on one line, however long it is, and a line break or a quote in it is written with a backslash
 value() {
-  printf '%s\n' "$READ" | sed -n "s/^ \{6\}$1: //p" | sed 's/^"\(.*\)"$/\1/'
+  printf '%s\n' "$READ" | sed -n "s/^ *\"$1\": \"\(.*\)\",\{0,1\}\$/\1/p"
 }
 is() {
-  printf '%s\n' "$READ" | grep -Eq "^ {6}$1: \"?$2\"?\$"
+  printf '%s\n' "$READ" | grep -Eq "^ *\"$1\": \"$2\",?\$"
 }
 
 # Without a project name of its own, stage would be the project "remoterpg" (this folder's name), that is production's
@@ -69,22 +69,31 @@ if is COMPOSE_FILE set; then
   echo "$ENV_FILE must not set COMPOSE_FILE: stage runs docker-compose.yaml alone" >&2; exit 1
 fi
 # The backups delete old ones in their folder, and without one it is ./backups, production's where that runs from this
-# checkout
+# checkout. Compose takes a name that begins in another way for a volume's, and a colon for the end of the folder. The
+# characters that JSON writes with a backslash (&, < and > too) are not taken.
 named_stage() {
   case "$1" in
-    *[[:cntrl:]\"\'\\:\$]*) return 1 ;;
-    */stage) return 0 ;;
+    *[[:cntrl:]\"\\:\$\&\<\>]*) return 1 ;;
+    */stage) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    /* | ./* | ../* | '~/'*) return 0 ;;
     *) return 1 ;;
   esac
 }
+HOW='It begins with /, ./, ../ or ~/, ends with /stage and has none of " \ : $ & < >'
 LOCAL_DIR="$(value LOCAL_DIR)"
 if ! named_stage "$LOCAL_DIR"; then
   echo "$ENV_FILE must set BACKUP_LOCAL_DIR to a folder named stage (e.g. ./backups/stage), for its backups alone" >&2
+  echo "$HOW" >&2
   exit 1
 fi
 if [ -n "$SHELL_DIR" ]; then
   if ! named_stage "$SHELL_DIR"; then
-    echo "The shell has exported a BACKUP_LOCAL_DIR that is not a folder named stage: unset it" >&2; exit 1
+    echo "The shell has exported a BACKUP_LOCAL_DIR that is not a folder named stage: unset it" >&2
+    echo "$HOW" >&2
+    exit 1
   fi
   LOCAL_DIR="$SHELL_DIR"
 fi

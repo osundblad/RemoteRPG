@@ -16,8 +16,9 @@ BACKUP_LOCAL_DIR="$(printf '%s\n' "$CHECKED" | sed -n 2p)"
 # What Compose finds in the environment wins over the env file, so it runs what was checked, whatever the shell had
 # exported and however else the file may be read.
 export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_TOKEN= RRPG_MAIL_HOST=
-# With the Compose file named, no docker-compose.override.yaml is taken either.
-export BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR= COMPOSE_FILE=docker-compose.yaml
+# With the Compose file named, no docker-compose.override.yaml is taken either; the separator is what would split its
+# name into several.
+export BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR= COMPOSE_FILE=docker-compose.yaml COMPOSE_PATH_SEPARATOR=:
 GIT_COMMIT="$(git rev-parse HEAD)"
 DIRTY=""
 if [ -n "$(git status --porcelain)" ]; then

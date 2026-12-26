@@ -20,7 +20,7 @@ PROJECT="$(printf '%s\n' "$CHECKED" | sed -n 1p)"
 BACKUP_LOCAL_DIR="$(printf '%s\n' "$CHECKED" | sed -n 2p)"
 # What Compose finds in the environment wins over the env file: it works on what was checked (see deploy-stage.sh)
 export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_TOKEN= RRPG_MAIL_HOST=
-export BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR= COMPOSE_FILE=docker-compose.yaml
+export BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR= COMPOSE_FILE=docker-compose.yaml COMPOSE_PATH_SEPARATOR=:
 compose() {
   docker compose --env-file "$ENV_FILE" "$@"
 }
@@ -31,10 +31,13 @@ if [ "$RUNS_WITH" != false ]; then
   echo "Stage's app does not run, or could write to real people: run ./deploy-stage.sh first" >&2; exit 1
 fi
 # And the backup service's, running or not: with production's data it goes where production's backups go
-# (a line for each container: the folder of its local backups, and "drive" when it has one for Google Drive)
+# (a line for each container: the folder of its local backups, and "drive" when it has one for Google Drive, that is any
+# value after the 17 characters of the name; not for what a "compose run" left behind, which nothing starts again, but
+# for one that still runs)
 MADE_WITH="$(compose ps -aq backup </dev/null | while read -r ID; do
-  docker inspect -f '{{range .Config.Env}}{{if eq . "GOOGLE_DRIVE_SET=true"}}{{println "drive"}}{{end}}{{end}}{{
-    range .Mounts}}{{if eq .Destination "/backups/local"}}{{println .Source}}{{end}}{{end}}' "$ID"
+  docker inspect -f '{{if or .State.Running (ne (index .Config.Labels "com.docker.compose.oneoff") "True")}}{{
+    range .Config.Env}}{{if gt (len .) 17}}{{if eq (slice . 0 17) "GOOGLE_DRIVE_SET="}}{{println "drive"}}{{end}}{{
+    end}}{{end}}{{range .Mounts}}{{if eq .Destination "/backups/local"}}{{println .Source}}{{end}}{{end}}{{end}}' "$ID"
 done)"
 if [ -z "$MADE_WITH" ] || printf '%s\n' "$MADE_WITH" | grep -Eqv '/stage$|^$'; then
   echo "Stage's backup service is not there, or could write among production's backups: run ./deploy-stage.sh first" >&2

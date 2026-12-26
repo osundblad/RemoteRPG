@@ -41,7 +41,8 @@ class DeployScriptTests {
      * one that does not change, and cannot be started when there is a no-start-SERVICE.
      * Caddy takes the Caddyfile unless the test put what it says of it in caddy-says.
      * The running app's Discord setting is what the test put in discord, and what the backup service was made with
-     * (its folder, and "drive" when it has one for Google Drive) what it put in backup-made.
+     * (its folder, and "drive" when it has one for Google Drive) what it put in backup-made; of the containers whose
+     * ids it put in backup-containers the real docker is asked.
      */
     private static final String FAKE_DOCKER = """
             #!/bin/sh
@@ -51,11 +52,11 @@ class DeployScriptTests {
               cat "$FAKE_DIR/old-$1"
             }
             # How Compose reads stage's env file is asked of the real one, which needs no server for it
-            case "$*" in *" -f - config") PATH="${PATH#*:}" exec docker "$@" ;; esac
+            case "$*" in *" -f - config"*) PATH="${PATH#*:}" exec docker "$@" ;; esac
             asked="$*"
             printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
             echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-} ${TELEGRAM_BOT_TOKEN-}${RRPG_MAIL_HOST-}\
-            ${BACKUP_GOOGLE_DRIVE_DIR-} ${COMPOSE_FILE-} ${BACKUP_LOCAL_DIR-}" \\
+            ${BACKUP_GOOGLE_DRIVE_DIR-} ${COMPOSE_FILE-}${COMPOSE_PATH_SEPARATOR-} ${BACKUP_LOCAL_DIR-}" \\
               >> "$FAKE_DIR/docker-env.log"
             case "$*" in
               *"exec -T app printenv RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST") cat "$FAKE_DIR/discord" ;;
@@ -73,8 +74,12 @@ class DeployScriptTests {
               *" ps -q "*)
                 service="${asked##* }"
                 [ "$(cat "$FAKE_DIR/state-$service" 2>/dev/null)" = NONE ] || echo "id-$service" ;;
-              *" ps -aq "*) [ "$(cat "$FAKE_DIR/backup-made" 2>/dev/null)" = NONE ] || echo id-backup ;;
-              inspect*GOOGLE_DRIVE_SET*) cat "$FAKE_DIR/backup-made" 2>/dev/null || echo /srv/backups/stage ;;
+              *" ps -aq "*)
+                cat "$FAKE_DIR/backup-containers" 2>/dev/null ||
+                  [ "$(cat "$FAKE_DIR/backup-made" 2>/dev/null)" = NONE ] || echo id-backup ;;
+              inspect*GOOGLE_DRIVE_SET*)
+                [ ! -f "$FAKE_DIR/backup-containers" ] || PATH="${PATH#*:}" exec docker "$@"
+                cat "$FAKE_DIR/backup-made" 2>/dev/null || echo /srv/backups/stage ;;
               inspect*" id-"*) cat "$FAKE_DIR/state-${asked##*id-}" 2>/dev/null || echo "running since noon" ;;
               *" up -d "*) [ ! -f "$FAKE_DIR/no-start-${asked##* }" ] || exit 1 ;;
             esac
@@ -761,7 +766,9 @@ class DeployScriptTests {
             "export BACKUP_GOOGLE_DRIVE_DIR='/drive/production'",
             "COMPOSE_FILE=docker-compose.yaml:production.yaml", "A=\"x\" COMPOSE_FILE=production.yaml", "",
             "BACKUP_LOCAL_DIR=", "BACKUP_LOCAL_DIR=/drive/production", "BACKUP_LOCAL_DIR=./backups/stage/..",
-            "BACKUP_LOCAL_DIR=stage", "BACKUP_LOCAL_DIR=\"/drive/production\n/stage\"",
+            "BACKUP_LOCAL_DIR=stage", "BACKUP_LOCAL_DIR=backups/stage", "BACKUP_LOCAL_DIR=./backups/stage/",
+            "BACKUP_LOCAL_DIR=\"/a folder with a name so long that it is more than a line of 80/stage of production\"",
+            "BACKUP_LOCAL_DIR=/a&b/stage", "BACKUP_LOCAL_DIR=\"/drive/production\n/stage\"",
             "BACKUP_LOCAL_DIR=./backups/stage\nexport BACKUP_LOCAL_DIR=/drive/production"})
     void stageIsLeftAloneWhileItWouldReachProductionsBackupsOrAnotherComposeFile(String setting) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
@@ -781,7 +788,8 @@ class DeployScriptTests {
 
     /** The shell's wins over the env file's. */
     @ParameterizedTest
-    @ValueSource(strings = {"/drive/production", "/drive/production\n/stage", "/drive/stage:/backups/google-drive"})
+    @ValueSource(strings = {"/drive/production", "/drive/production\n/stage", "/drive/stage:/backups/google-drive",
+            "backups/stage"})
     void stageIsLeftAloneWhileTheShellNamesAnotherFolderForItsBackups(String folder) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
@@ -837,23 +845,37 @@ class DeployScriptTests {
                 + "export RRPG_DISCORD_ENABLED='false'\n"
                 + "TELEGRAM_BOT_TOKEN=\nRRPG_MAIL_HOST=\"\"\n#RRPG_MAIL_HOST=smtp.example.com\n"
                 + "BACKUP_LOCAL_DIR=\"./backups/${GIT_COMMIT:+production/}stage\"\n"
-                + "COMPOSE_FILE=${GIT_COMMIT:+production.yaml}\n");
+                + "COMPOSE_FILE=${GIT_COMMIT:+production.yaml}\nCOMPOSE_PATH_SEPARATOR=-\n");
         run("git", "init", "-q", "-b", "main");
         git("add", ".");
         git("commit", "-q", "-m", "What runs");
 
         run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", "TELEGRAM_BOT_TOKEN=1:a",
                 "RRPG_MAIL_HOST=smtp.example.com", "BACKUP_GOOGLE_DRIVE_DIR=/drive/production",
-                "COMPOSE_FILE=production.yaml", script);
+                "COMPOSE_FILE=production.yaml", "COMPOSE_PATH_SEPARATOR=.", script);
 
         assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).isNotEmpty()
-                .containsOnly("remoterpg-stage false  docker-compose.yaml ./backups/stage");
+                .containsOnly("remoterpg-stage false  docker-compose.yaml: ./backups/stage");
 
         Files.delete(fake.resolve("docker-env.log"));
         run("env", "BACKUP_LOCAL_DIR=/main/backups/stage", script);
 
         assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).as("deployed from another checkout").isNotEmpty()
-                .containsOnly("remoterpg-stage false  docker-compose.yaml /main/backups/stage");
+                .containsOnly("remoterpg-stage false  docker-compose.yaml: /main/backups/stage");
+    }
+
+    /** However long the folder's name is, and whatever YAML would write in another way. */
+    @ParameterizedTest
+    @ValueSource(strings = {"../backups/stage", "~/stage", "/a #b, @c's {d}/stage", "/ö/stage",
+            "/a folder with a name so long that it is more than a line of eighty characters/and one more/stage"})
+    void stageTakesAnyFolderOfThatName(String folder) throws Exception {
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=\"" + folder + "\"\n");
+
+        Run run = run("./check-stage-env.sh", ".env.stage");
+
+        assertThat(run.err()).isEmpty();
+        assertThat(run.out()).isEqualTo("remoterpg-stage\n" + folder + "\n");
     }
 
     @Nested
@@ -918,6 +940,88 @@ class DeployScriptTests {
             assertThat(run.err()).contains("backup service").contains("run ./deploy-stage.sh first");
             assertThat(log("ssh.log")).isEmpty();
             assertThat(log("restore.log")).isEmpty();
+        }
+
+        /**
+         * Asked of real containers, which are never started: what counts is any folder for Google Drive, and what a
+         * "compose run" left behind counts neither for nor against (one that still runs does, see below).
+         */
+        @ParameterizedTest
+        @CsvSource(nullValues = "-", textBlock = """
+                'GOOGLE_DRIVE_SET=', stage, -, 0
+                'GOOGLE_DRIVE_SET=true', stage, -, 1
+                'GOOGLE_DRIVE_SET=yes', stage, -, 1
+                'GOOGLE_DRIVE_SET=', production, -, 1
+                'GOOGLE_DRIVE_SET=', stage, production, 0
+                -, -, stage, 1
+                """)
+        void asksTheBackupServicesContainerWhatItWasMadeWith(String drive, String folder, String leftBehind, int exit)
+                throws Exception {
+            List<String> ids = new ArrayList<>();
+            try {
+                if (folder != null) {
+                    ids.add(container(folder, "-e", drive));
+                }
+                if (leftBehind != null) {
+                    ids.add(container(leftBehind, "-l", "com.docker.compose.oneoff=True"));
+                }
+                Files.write(fake.resolve("backup-containers"), ids);
+
+                Run run = run("./stage-refresh.sh");
+
+                assertThat(run.exit()).as(run.err()).isEqualTo(exit);
+                assertThat(log("restore.log")).hasSize(1 - exit);
+            } finally {
+                remove(ids);
+            }
+        }
+
+        /** What a "compose run" started goes on with production's data as the service does, so it is asked too. */
+        @ParameterizedTest
+        @CsvSource({"production, 1", "stage, 0"})
+        void asksWhatAComposeRunStartedWhileItRuns(String folder, int exit) throws Exception {
+            List<String> ids = new ArrayList<>();
+            try {
+                ids.add(container("stage"));
+                String running = container(folder, "-l", "com.docker.compose.oneoff=True", "--network", "none",
+                        "--entrypoint", "tail");
+                ids.add(running);
+                realDocker("start", running);
+                Files.write(fake.resolve("backup-containers"), ids);
+
+                Run run = run("./stage-refresh.sh");
+
+                assertThat(run.exit()).as(run.err()).isEqualTo(exit);
+                assertThat(log("restore.log")).hasSize(1 - exit);
+            } finally {
+                remove(ids);
+            }
+        }
+
+        /** Removes the containers, running or not, with the volumes their image had made for them. */
+        private void remove(List<String> ids) throws Exception {
+            for (String id : ids) {
+                realDocker("rm", "-f", "-v", id);
+            }
+        }
+
+        /** The arguments keep a container alive whose entrypoint is {@code tail}; the others are not started. */
+        private String container(String folder, String... options) throws Exception {
+            Path local = Files.createDirectories(dir.resolve("made").resolve(folder));
+            List<String> command = new ArrayList<>(List.of("create", "-v", local + ":/backups/local"));
+            command.addAll(List.of(options));
+            command.add(TestcontainersConfiguration.POSTGRES.asCanonicalNameString());
+            command.addAll(List.of("-f", "/dev/null"));
+            return realDocker(command.toArray(String[]::new));
+        }
+
+        private String realDocker(String... arguments) throws Exception {
+            List<String> command = new ArrayList<>(List.of("docker"));
+            command.addAll(List.of(arguments));
+            Process process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(process.waitFor()).as(String.join(" ", command)).isZero();
+            return out.strip();
         }
 
         private List<String> log(String name) throws IOException {

@@ -65,8 +65,8 @@ export const requireGmOrAdmin: CanActivateFn = async () => {
 };
 
 /**
- * The All campaigns and Users pages: for a signed-in admin, whether in a campaign or not (the server lets only admins
- * see the users, and every campaign). Anyone else goes back to the board, or home when in no campaign.
+ * The All campaigns page: for a signed-in admin, whether in a campaign or not (the server lets only admins see every
+ * campaign). Anyone else goes back to the board, or home when in no campaign.
  */
 export const requireAdmin: CanActivateFn = async () => {
   const store = inject(BoardStore);
@@ -74,6 +74,19 @@ export const requireAdmin: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const inCampaign = await store.restore();
   return (await isAdmin(auth)) || router.parseUrl(inCampaign ? '/board' : '/');
+};
+
+/**
+ * The Users page: for a signed-in admin, as {@link requireAdmin}, but the messages on Telegram link to it, so anyone
+ * else, in a campaign or not, gets the home page as `#/users` opens it: it asks them to sign in, says that only admins
+ * get in, or that the server cannot be asked, and goes on to the Users page once an admin is signed in.
+ */
+export const requireAdminOrAsk: CanActivateFn = async () => {
+  const store = inject(BoardStore);
+  const router = inject(Router);
+  const auth = inject(AuthService);
+  await store.restore(); // for the link back to the board
+  return (await isAdmin(auth)) || router.parseUrl('/users');
 };
 
 /**
@@ -100,6 +113,8 @@ export const routes: Routes = [
   { path: 'join/:code', component: HomePage },
   // The ways to sign in, opened on the home page: the link in the messages about a change to them
   { path: 'ways', component: HomePage, data: { ways: true } },
+  // Who asked for the Users page and is not known to be an admin (requireAdminOrAsk)
+  { path: 'users', component: HomePage, data: { users: true } },
   {
     path: 'board',
     loadComponent: loadBoardPage,
@@ -122,7 +137,7 @@ export const routes: Routes = [
   {
     path: 'admin/users',
     loadComponent: () => import('./pages/admin-users-page').then((m) => m.AdminUsersPage),
-    canActivate: [requireAdmin],
+    canActivate: [requireAdminOrAsk],
   },
   {
     path: 'settings',

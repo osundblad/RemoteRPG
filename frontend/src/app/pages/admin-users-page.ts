@@ -3,13 +3,17 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   computed,
+  effect,
   inject,
+  linkedSignal,
   LOCALE_ID,
   OnInit,
   signal,
+  untracked,
   viewChild,
   WritableSignal,
 } from '@angular/core';
+import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
 import { errorText } from '../core/api-error';
@@ -26,12 +30,22 @@ import {
 import { ConfirmService } from '../ui/confirm';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
+import { mediaMatches } from '../ui/media-matches';
 import { PageHeader } from '../ui/page-header';
 import { SignInWaysDialog } from '../ui/sign-in-ways-dialog';
 import { AdminBackups } from './admin-backups';
 import { AdminMessagesSection } from './admin-messages';
 import { AdminNotices } from './admin-notices';
+import { AdminRenameDialog } from './admin-rename-dialog';
+import { AdminUsersPhone, UserChoice } from './admin-users-phone';
+import { isWaiting, WaitingCard, waitingCards } from './admin-waiting-cards';
 import { BOXED_TABLE_STYLES } from './page-styles';
+
+/** A window too narrow for the table: a phone upright or on its side, a small tablet. */
+export const NARROW_USERS = '(max-width: 1000px)';
+
+/** How long the tab must have been out of sight for the users to be loaded again when it is shown. */
+export const AWAY_MS = 10_000;
 
 const STATUS_LABELS: Record<UserStatus, string> = {
   PENDING: 'Waiting for approval',
@@ -42,6 +56,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 /**
  * The users who signed in (with Google, Discord or Telegram), for admins and superadmins (see AccessControl.md): approve, block and unblock
  * them; a superadmin also makes and unmakes admins. The server decides what each may do; the page only offers it.
+ * A wide window lists them in a table, a narrow one as {@link AdminUsersPhone} does.
  */
 @Component({
   selector: 'app-admin-users-page',
@@ -52,15 +67,15 @@ const STATUS_LABELS: Record<UserStatus, string> = {
     AdminBackups,
     AdminMessagesSection,
     AdminNotices,
+    AdminRenameDialog,
+    AdminUsersPhone,
     DeleteAccountDialog,
     SignInWaysDialog,
   ],
+  host: { '(document:visibilitychange)': 'shownOrHidden()' },
   template: `
     <main class="page">
-      <app-page-header
-        heading="Users"
-        subtitle="People who signed in. New users wait for an admin's approval before they can run games."
-      />
+      <app-page-header heading="Users" [subtitle]="narrow() ? undefined : subtitle" />
 
       @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
@@ -68,6 +83,28 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 
       @if (loading()) {
         <p class="empty" role="status">Loading users...</p>
+      } @else if (loadedAt() === null) {
+        <button type="button" class="try-again" (click)="load()">Try again</button>
+      } @else if (narrow()) {
+        <!-- Always there, so that what is said in it is read out. -->
+        <p class="sr-only" role="status">{{ said() }}</p>
+        @if (stale()) {
+          <p class="stale" role="status">
+            Not updated since {{ loadedAt() | date: 'HH:mm' }}.
+            <button type="button" (click)="reload()">Try again</button>
+          </p>
+        }
+        <app-admin-users-phone
+          [cards]="cards()"
+          [users]="users()"
+          [decided]="decided()"
+          [working]="working()"
+          [problems]="problems()"
+          [changeable]="mayChange"
+          [superadmin]="superadmin()"
+          [viewerId]="viewer()?.userId"
+          (chosen)="act($event)"
+        />
       } @else if (users().length === 0) {
         <p class="empty">Nobody has signed in yet.</p>
       } @else {
@@ -123,13 +160,13 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                   <td>{{ user.lastSignedInAt | date: 'yyyy-MM-dd HH:mm' }}</td>
                   <td>
                     <!-- What varies comes first, so that Block and Delete stand in the same place on every row. -->
-                    @if (user.superadmin) {
+                    @if (whyNotDeleted(user); as why) {
                       <div class="actions">
+                        <span class="why">{{ why }}</span>
                         <button
                           type="button"
                           class="small danger"
                           disabled
-                          title="Superadmins cannot be deleted: they are set in the server's configuration."
                           [attr.aria-label]="'Delete ' + label(user)"
                         >
                           Delete
@@ -201,6 +238,16 @@ const STATUS_LABELS: Record<UserStatus, string> = {
         </div>
       }
 
+      @if (renamed(); as user) {
+        <app-admin-rename-dialog
+          [name]="user.displayName"
+          [busy]="busy()"
+          [error]="renameError()"
+          (save)="renameInDialog(user, $event)"
+          (canceled)="renamed.set(null)"
+        />
+      }
+
       @if (signInWays(); as open) {
         <app-sign-in-ways-dialog
           [user]="label(open.user)"
@@ -227,12 +274,19 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 
       <!-- Whatever went wrong with the users: a notice being written stays, and one that is up can come down. -->
       @if (!loading() && auth.isAdmin()) {
-        <app-admin-notices />
+        <!-- Folded on a narrow window, and one and the same in both, so that a half-written notice is never lost. -->
+        <details [open]="!narrow() || noticesOpen()" (toggle)="toggled($event, noticesOpen)">
+          <summary [hidden]="!narrow()">Notices on the home page</summary>
+          <app-admin-notices />
+        </details>
         <app-admin-messages />
       }
 
       @if (superadmin()) {
-        <app-admin-backups />
+        <details [open]="!narrow() || backupsOpen()" (toggle)="toggled($event, backupsOpen)">
+          <summary [hidden]="!narrow()">Backups</summary>
+          <app-admin-backups />
+        </details>
       }
     </main>
   `,
@@ -248,14 +302,46 @@ const STATUS_LABELS: Record<UserStatus, string> = {
       }
       .actions {
         display: flex;
+        align-items: center;
         gap: var(--space-xs);
         justify-content: flex-end;
+      }
+      .why {
+        max-width: 16rem;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        text-align: right;
+        white-space: normal;
+        text-wrap: balance;
       }
       .empty {
         color: var(--muted);
       }
       .problem {
         white-space: pre-line;
+      }
+      .try-again,
+      .stale button {
+        min-height: 44px;
+      }
+      .stale {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm);
+        margin: 0 0 var(--space-md);
+        color: var(--warning);
+      }
+      summary {
+        margin-top: var(--space-md);
+        padding: var(--space-md) 0;
+        border-top: 1px solid var(--border);
+        font-weight: 600;
+        cursor: pointer;
+      }
+      /* The summary says it already; the section is still named by it. */
+      summary:not([hidden]) + * ::ng-deep h2 {
+        display: none;
       }
     `,
   ],
@@ -267,26 +353,179 @@ export class AdminUsersPage implements OnInit {
   protected readonly auth = inject(AuthService);
 
   protected readonly statusLabels = STATUS_LABELS;
+  /** Said under the title where there is room for it. */
+  protected readonly subtitle =
+    "People who signed in. New users wait for an admin's approval before they can run games.";
   protected readonly users = signal<AdminUser[]>([]);
   protected readonly loading = signal(true);
-  protected readonly busy = signal(false);
+  /** The users being changed. */
+  protected readonly working = signal<ReadonlySet<string>>(new Set());
+  /** Whether what a dialog asked for is being done. */
+  private readonly dialogBusy = signal(false);
+  protected readonly busy = computed(() => this.dialogBusy() || this.working().size > 0);
   protected readonly error = signal<string | null>(null);
   /** Who is looking: their role decides what is offered, their id that they cannot change themselves. */
-  private readonly viewer = this.auth.status;
+  protected readonly viewer = this.auth.status;
   protected readonly superadmin = computed(() => this.viewer()?.role === 'SUPERADMIN');
 
-  async ngOnInit(): Promise<void> {
+  /** Whether the window is too narrow for the table. */
+  protected readonly narrow = mediaMatches(NARROW_USERS);
+  /** When the users were last loaded; null while they never were. */
+  protected readonly loadedAt = signal<Date | null>(null);
+  /** Whether loading them again failed, so that they are shown as they were at {@link loadedAt}. */
+  protected readonly stale = signal(false);
+  /** The cards of those waiting for approval, on a narrow window: each keeps its place while the page is open. */
+  protected readonly cards = linkedSignal<readonly AdminUser[], readonly WaitingCard[]>({
+    source: this.users,
+    computation: (users, before) => waitingCards(users, before?.value ?? []),
+  });
+  /** Whom the viewer has approved or blocked since the page opened. */
+  protected readonly decided = signal<ReadonlySet<string>>(new Set());
+  /** Why the last change of a user failed, by their id, on a narrow window: said by the user it is about. */
+  protected readonly problems = signal<ReadonlyMap<string, string>>(new Map());
+  /** What was just done, for a screen reader. */
+  protected readonly said = signal('');
+  /** The user being renamed in a dialog, on a narrow window. */
+  protected readonly renamed = signal<AdminUser | null>(null);
+  protected readonly noticesOpen = signal(false);
+  protected readonly backupsOpen = signal(false);
+  protected readonly mayChange = (user: AdminUser) => this.changeable(user);
+
+  private readonly router = inject(Router);
+  private readonly phone = viewChild(AdminUsersPhone);
+  /** When the tab went out of sight; null while it is shown. */
+  private hiddenSince: number | null = null;
+  /** Whether the users are to be loaded again as soon as nothing is being done. */
+  private readonly reloadDue = signal(false);
+  /** Counts the changes begun and ended, so that a list asked for before one is not shown after it. */
+  private changes = 0;
+  /** Whether nothing is being changed, asked or typed that a new list would get in the way of. */
+  private readonly idle = computed(
+    () =>
+      !this.busy() &&
+      !this.renamed() &&
+      !this.renaming() &&
+      !this.signInWays() &&
+      !this.deletion() &&
+      !this.confirm.question(),
+  );
+
+  constructor() {
+    effect(() => {
+      if (this.reloadDue() && this.idle()) {
+        this.reloadDue.set(false);
+        untracked(() => void this.reload());
+      }
+    });
+  }
+
+  ngOnInit(): Promise<void> {
+    return this.load();
+  }
+
+  /** Loads the users for the first time, or once more when that failed. */
+  protected async load(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
     try {
       const [, users] = await Promise.all([
         this.auth.load(),
         firstValueFrom(this.adminApi.adminUsers()),
       ]);
-      this.users.set(users);
+      this.show(users);
     } catch (e) {
-      this.error.set(errorText(e, 'Could not load the users. Only admins can see them.'));
+      this.error.set(errorText(e, 'Could not load the users.'));
+      await this.leaveIfNoAdmin(e);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  private show(users: AdminUser[]): void {
+    this.users.set(users);
+    this.loadedAt.set(new Date());
+    this.stale.set(false);
+  }
+
+  /**
+   * Goes to where one signs in for this page when the server refused because the viewer is signed out by now, as in a
+   * tab left open overnight, or is no admin any more.
+   */
+  private async leaveIfNoAdmin(e: unknown): Promise<void> {
+    if (e instanceof HttpErrorResponse && (e.status === 401 || e.status === 403)) {
+      const status = await this.auth.refresh();
+      if (status && !this.auth.isAdmin()) {
+        await this.router.navigate(['/users'], { replaceUrl: true });
+      }
+    }
+  }
+
+  /** The tab went out of sight or is shown again: after a while away, a phone's list shows who waits by now. */
+  protected shownOrHidden(): void {
+    if (document.visibilityState === 'hidden') {
+      this.hiddenSince = Date.now();
+      return;
+    }
+    const away = this.hiddenSince === null ? 0 : Date.now() - this.hiddenSince;
+    this.hiddenSince = null;
+    if (this.narrow() && away >= AWAY_MS && this.loadedAt() !== null) {
+      this.reloadDue.set(true);
+    }
+  }
+
+  /** A folded section was opened or closed by the viewer; on a wide window they are always open. */
+  protected toggled(event: Event, open: WritableSignal<boolean>): void {
+    if (this.narrow()) {
+      open.set((event.target as HTMLDetailsElement).open);
+    }
+  }
+
+  /** Does what the viewer chose on a narrow window. */
+  protected async act({ action, user }: UserChoice): Promise<void> {
+    switch (action) {
+      case 'approve':
+      case 'unblock':
+        await this.letIn(user);
+        break;
+      case 'undo':
+        await this.letWaitAgain(user);
+        break;
+      case 'block':
+        await this.block(user);
+        break;
+      case 'rename':
+        this.renameError.set(null);
+        this.renamed.set(user);
+        break;
+      case 'ways':
+        await this.openWays(user);
+        break;
+      case 'make-admin':
+        await this.makeAdmin(user);
+        break;
+      case 'unmake-admin':
+        await this.update(user, { admin: false });
+        break;
+      case 'delete':
+        await this.openDeletion(user);
+        break;
+    }
+  }
+
+  /** Remembers whose status the viewer changed, says it to a screen reader, and keeps the focus on their card. */
+  private told(user: AdminUser, what: string, decided: boolean): void {
+    this.decided.update((ids) => {
+      const next = new Set(ids);
+      if (decided) {
+        next.add(user.id);
+      } else {
+        next.delete(user.id);
+      }
+      return next;
+    });
+    const waiting = this.cards().filter((card) => !card.gone && isWaiting(card.user)).length;
+    this.said.set(`${this.label(user)} ${what}. ${waiting} waiting for approval.`);
+    this.phone()?.focusCard(user.id);
   }
 
   /**
@@ -301,6 +540,22 @@ export class AdminUsersPage implements OnInit {
       !this.isViewer(user, viewer) &&
       (!user.admin || this.superadmin())
     );
+  }
+
+  /**
+   * Why the viewer cannot delete the user here, said beside the gray button; null when they can, or when the server
+   * could not say who is looking.
+   */
+  protected whyNotDeleted(user: AdminUser): string | null {
+    const viewer = this.viewer();
+    if (user.superadmin) {
+      return "Superadmins are set in the server's configuration";
+    } else if (viewer && this.isViewer(user, viewer)) {
+      return 'Delete your own account on the home page';
+    } else if (viewer?.role === 'ADMIN' && user.admin) {
+      return 'Only a superadmin can block or delete an admin';
+    }
+    return null;
   }
 
   /** How a user is shown: by their display name. */
@@ -331,7 +586,27 @@ export class AdminUsersPage implements OnInit {
    * blocked is not let in again.
    */
   protected async letIn(user: AdminUser): Promise<void> {
-    await this.update(user, { status: 'APPROVED', shownStatus: user.status });
+    if (await this.update(user, { status: 'APPROVED', shownStatus: user.status })) {
+      this.told(user, user.status === 'BLOCKED' ? 'unblocked' : 'approved', true);
+    }
+  }
+
+  /**
+   * Takes back an approval just given, by a slip of the thumb: the user waits again, and loses nothing, as they would by
+   * a block. Refused when another admin has blocked them since.
+   */
+  private async letWaitAgain(user: AdminUser): Promise<void> {
+    if (await this.update(user, { status: 'PENDING', shownStatus: 'APPROVED' })) {
+      this.told(user, 'waits again', false);
+    }
+  }
+
+  /** Saves the name typed in the dialog, which stays open, saying why, when it is refused. */
+  protected async renameInDialog(user: AdminUser, name: string): Promise<void> {
+    const saved = await this.update(user, { displayName: name }, this.renameError);
+    if (saved || !this.users().some((u) => u.id === user.id)) {
+      this.renamed.set(null);
+    }
   }
 
   /**
@@ -363,8 +638,8 @@ export class AdminUsersPage implements OnInit {
           : 'Unblocking later does not bring back an admin role or the extra ways to sign in they added.'),
       confirmLabel: 'Block',
     });
-    if (sure) {
-      await this.update(user, { status: 'BLOCKED' });
+    if (sure && (await this.update(user, { status: 'BLOCKED' }))) {
+      this.told(user, 'blocked', true);
     }
   }
 
@@ -399,10 +674,12 @@ export class AdminUsersPage implements OnInit {
 
   /** Removes one of the user's ways to sign in; the list and the page then show those left. */
   protected async removeWay(user: AdminUser, way: SignInWay): Promise<void> {
-    this.busy.set(true);
+    this.dialogBusy.set(true);
+    this.changes++;
     this.signInWays.update((open) => open && { ...open, message: null, error: null });
     try {
       await firstValueFrom(this.adminApi.removeUserSignInWay(user.id, way.id));
+      this.changes++;
       await this.loadWays(
         user,
         `${signInWayName(way)} removed from ${this.label(user)}'s account. Devices signed in with it are signed out.`,
@@ -416,7 +693,7 @@ export class AdminUsersPage implements OnInit {
       );
       this.signInWays.update((open) => open && { ...open, error });
     } finally {
-      this.busy.set(false);
+      this.dialogBusy.set(false);
     }
   }
 
@@ -441,16 +718,18 @@ export class AdminUsersPage implements OnInit {
 
   /** Deletes the user's account; they leave the list. */
   protected async deleteUser(user: AdminUser): Promise<void> {
-    this.busy.set(true);
+    this.dialogBusy.set(true);
+    this.changes++;
     try {
       await firstValueFrom(this.adminApi.deleteUser(user.id));
+      this.changes++;
       this.users.update((users) => users.filter((u) => u.id !== user.id));
       this.deletion.set(null);
     } catch (e) {
       const error = errorText(e, `Could not delete ${this.label(user)}.`);
       this.deletion.update((open) => open && { ...open, error });
     } finally {
-      this.busy.set(false);
+      this.dialogBusy.set(false);
     }
   }
 
@@ -490,36 +769,77 @@ export class AdminUsersPage implements OnInit {
     },
     failed: WritableSignal<string | null> = this.error,
   ): Promise<boolean> {
-    this.busy.set(true);
+    this.setWorking(user, true);
+    this.changes++;
     this.error.set(null);
+    this.setProblem(user, null);
     failed.set(null);
     try {
       const updated = await firstValueFrom(this.adminApi.updateUser(user.id, change));
+      this.changes++;
       this.users.update((users) => users.map((u) => (u.id === updated.id ? updated : u)));
       return true;
     } catch (e) {
       const status = e instanceof HttpErrorResponse ? e.status : 0;
-      const shownIn = status === GONE ? this.error : failed;
-      shownIn.set(errorText(e, `Could not change ${this.label(user)}.`));
+      const message = errorText(e, `Could not change ${this.label(user)}.`);
+      this.changes++;
+      if (this.narrow() && status !== GONE && failed === this.error) {
+        this.setProblem(user, message);
+      } else {
+        (status === GONE ? this.error : failed).set(message);
+      }
       const stale = change.displayName === undefined ? STALE_ANSWERS : STALE_ANSWERS_TO_NAMES;
       if (stale.includes(status)) {
         await this.reload();
       }
       return false;
     } finally {
-      this.busy.set(false);
+      this.setWorking(user, false);
     }
+  }
+
+  private setWorking(user: AdminUser, on: boolean): void {
+    this.working.update((ids) => {
+      const next = new Set(ids);
+      if (on) {
+        next.add(user.id);
+      } else {
+        next.delete(user.id);
+      }
+      return next;
+    });
+  }
+
+  private setProblem(user: AdminUser, message: string | null): void {
+    this.problems.update((problems) => {
+      const next = new Map(problems);
+      if (message === null) {
+        next.delete(user.id);
+      } else {
+        next.set(user.id, message);
+      }
+      return next;
+    });
   }
 
   /**
    * Loads the users again, as they are now: after a change refused because the list was out of date (another admin
-   * made the user an admin, say), so it no longer offers what the server refuses. A failure leaves the list as it was.
+   * made the user an admin, say), so it no longer offers what the server refuses; and when a phone's tab is shown again.
+   * A failure leaves the list as it was, and a narrow window says so. A list asked for before a change is not shown
+   * after it, as it may be from before it: the users are then loaded once more.
    */
-  private async reload(): Promise<void> {
+  protected async reload(): Promise<void> {
+    const changes = this.changes;
     try {
-      this.users.set(await firstValueFrom(this.adminApi.adminUsers()));
-    } catch {
-      // the error of the change is shown already
+      const users = await firstValueFrom(this.adminApi.adminUsers());
+      if (changes === this.changes) {
+        this.show(users);
+      } else {
+        this.reloadDue.set(true);
+      }
+    } catch (e) {
+      this.stale.set(true);
+      await this.leaveIfNoAdmin(e);
     }
   }
 }
