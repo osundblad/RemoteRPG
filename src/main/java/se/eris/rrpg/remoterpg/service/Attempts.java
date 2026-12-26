@@ -22,21 +22,20 @@ final class Attempts {
 
     /**
      * Tries until {@code once} says that there is no more to do, or {@code wanted} that it is not to be sent any more,
-     * at most once more than there are waits.
+     * at most once more than there are waits. Returns false when it gave up: the last attempt failed too.
      */
-    static void make(BooleanSupplier once, BooleanSupplier wanted, List<Duration> waits) {
+    static boolean make(BooleanSupplier once, BooleanSupplier wanted, List<Duration> waits) {
         try {
             for (Duration wait : waits) {
                 if (!wanted.getAsBoolean() || once.getAsBoolean()) {
-                    return;
+                    return true;
                 }
                 Thread.sleep(wait);
             }
-            if (wanted.getAsBoolean()) {
-                once.getAsBoolean();
-            }
+            return !wanted.getAsBoolean() || once.getAsBoolean();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            return true;
         }
     }
 }
