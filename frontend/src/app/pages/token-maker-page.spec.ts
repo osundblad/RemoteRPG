@@ -10,6 +10,7 @@ import { unzip } from '../../testing/zip';
 import { AdminApiService } from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
 import { LibraryApiService } from '../core/library-api.service';
+import { asLibraryTab, LIBRARY_TAB } from '../core/library-tab';
 import { setTabParticipant } from '../core/tab-login';
 import { TokenPicture } from '../tokens/token-batch';
 import { TokenEditor } from '../tokens/token-editor';
@@ -351,8 +352,8 @@ describe('TokenMakerPage', () => {
   ])('has a link to the image library for %s who may add to it', async (_who, who) => {
     const { el } = await render({ ...who, canEdit: true });
     const link = libraryLink(el)!;
-    expect(link.textContent).toBe('Image library (opens in a new tab)');
-    expect([link.target, link.rel]).toEqual(['_blank', 'noopener']); // the pictures stay
+    expect(link.textContent).toBe('Image library (opens in another tab)');
+    expect([link.target, link.rel]).toEqual([LIBRARY_TAB, 'noopener']); // the pictures stay
   });
 
   it.each([
@@ -665,10 +666,14 @@ describe('TokenMakerPage', () => {
 
     it('whoever may change the library adds the tokens there', async () => {
       const page = await render({ email: 'admin@example.com', canEdit: true });
+      const added = vi.fn(); // the image library open in another tab
+      TestBed.runInInjectionContext(() => asLibraryTab(added));
       await page.add(file('orc.png'));
       await page.click('Done');
       await page.click('Add to Library...');
+      expect(added).not.toHaveBeenCalled();
       await page.click('Add to Library');
+      await vi.waitFor(() => expect(added).toHaveBeenCalledOnce());
 
       expect(page.libraryApi.uploadLibraryImage.mock.calls[0][0].name).toBe('orc.webp');
       expect(page.notices()).toEqual(['Added 1 token to the image library.']);

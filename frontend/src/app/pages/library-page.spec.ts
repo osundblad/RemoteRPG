@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
+import { LIBRARY_TAB, tellLibraryTabs } from '../core/library-tab';
 import { LibraryBrowser } from '../library/library-browser';
 import { LibraryPage } from './library-page';
 
@@ -43,6 +44,36 @@ describe('LibraryPage', () => {
     const el = (await render(false)).nativeElement as HTMLElement;
     const link = [...el.querySelectorAll('a')].find((a) => a.textContent === 'Token maker');
     expect(link?.getAttribute('href')).toBe('/tokens');
+  });
+
+  it('loads its pictures again when another tab has added some, until it is left', async () => {
+    const fixture = await render(true);
+    const browser = fixture.debugElement.query(By.directive(LibraryBrowser))
+      .componentInstance as LibraryBrowser;
+    const reload = vi.spyOn(browser, 'reload').mockResolvedValue();
+    tellLibraryTabs();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+
+    fixture.destroy();
+    tellLibraryTabs();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [LIBRARY_TAB, ''],
+    ['another', 'another'],
+  ])('left in a tab named "%s", leaves it named "%s"', async (before, after) => {
+    // The library's tab shows something else then, which the next link to the library must not take away.
+    window.name = before;
+    try {
+      const fixture = await render(false);
+      expect(window.name).toBe(before);
+      fixture.destroy();
+      expect(window.name).toBe(after);
+    } finally {
+      window.name = '';
+    }
   });
 
   it('gives an admin the tools for changing the library', async () => {

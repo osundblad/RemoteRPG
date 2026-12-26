@@ -3178,7 +3178,8 @@ campaign or not; it draws in the browser, and nothing reaches the server until y
   as **Import token images (zip)** does with the zip: find them by name where you pick a token's picture.
 - **Add to Library...** (admins; without the sign-in gate, any game master) adds them to the
   [image library](#image-library), with the labels you choose for all of them. **Image library** at the top of the page,
-  for the same people, opens the library in a new tab, so your pictures here stay.
+  for the same people, opens the library in another tab, the same one each time, so your pictures here stay; a library
+  open there shows the tokens you add.
 
 The pictures are not kept: leaving the page with tokens you have not downloaded or added asks first.
 

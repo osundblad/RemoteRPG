@@ -1148,7 +1148,7 @@ export class LibraryBrowser {
   }
 
   /** The labels, the samples with theirs, and the pictures searched for, as they are on the server now. */
-  private async reload(): Promise<void> {
+  async reload(): Promise<void> {
     await Promise.all([this.loadLabels(), this.loadSamples(), this.search()]);
   }
 

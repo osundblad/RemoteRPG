@@ -1,0 +1,45 @@
+import { DestroyRef, Directive, inject } from '@angular/core';
+import { NamedTabLink } from './named-tab';
+
+/** The name of the one browser tab the token maker opens the image library in. */
+export const LIBRARY_TAB = 'rrpg-library';
+
+/** What is said when the tab named for the library shows another site and no new tab could be opened either. */
+export const LIBRARY_TAB_TAKEN_TEXT =
+  'The image library tab is showing another site, so the library could not open there.';
+
+/** Where a tab that added pictures to the image library tells the browser's other tabs. */
+const CHANNEL = 'rrpg.library';
+
+/**
+ * A link to the image library from a page with work that leaving it would lose
+ * (`<a href="#/library" appLibraryTab>`): it opens in the library's tab, the same one each time (see NamedTabLink).
+ */
+@Directive({ selector: 'a[appLibraryTab]' })
+export class LibraryTabLink extends NamedTabLink {
+  protected readonly name = LIBRARY_TAB;
+  protected readonly takenText = LIBRARY_TAB_TAKEN_TEXT;
+}
+
+/** Tells the image library open in the browser's other tabs that pictures were added to it. */
+export function tellLibraryTabs(): void {
+  const channel = new BroadcastChannel(CHANNEL);
+  channel.postMessage('added');
+  channel.close();
+}
+
+/**
+ * For the image library page, called where {@code inject} works: calls back when another tab added pictures, and gives
+ * up the library tab's name when the page is left. The tab then shows something else (a token maker, a board), which
+ * the next click on a link to the library must not take away.
+ */
+export function asLibraryTab(added: () => void): void {
+  const channel = new BroadcastChannel(CHANNEL);
+  channel.onmessage = added;
+  inject(DestroyRef).onDestroy(() => {
+    channel.close();
+    if (window.name === LIBRARY_TAB) {
+      window.name = '';
+    }
+  });
+}
