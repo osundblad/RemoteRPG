@@ -58,11 +58,15 @@ All five phases below are built.
   so. At most five ways are added to a user in a day, and the same one (one account at Google, Discord or Telegram)
   five times to whichever users, so that nobody has the server send messages without end, not by deleting their
   account over and over either. Emails have limits of their own within a day (`MailLimit`): 10 to one address, and 200
-  to everybody together (`RRPG_MAIL_MOST_A_DAY`); half of these are about approved users, half about the others, and
-  the second half of each is kept for users who signed up more than a day ago, 3 about each. Those past a limit wait
-  as one that cannot be sent, and are given up as it is. A block, which removes all but the first, is not told of. The
-  home page tells of one added in the last 30 days too, on every browser of the user's (also one signed in with it)
-  until "It was me" is pressed there; somebody at that browser can press it.
+  to everybody together (`RRPG_MAIL_MOST_A_DAY`); half of these are about approved users, half about the others. In the
+  first half of each at most 10 about one user go to the address of the oldest way, 6 to later ones, and 5 more tell
+  whoever had a way for more than a day that it is gone, so that three or four users can use it up; the second half is
+  kept for users who signed up more than a week ago, with at most 3 more about each, one of them only for an email that
+  tells of a way that was added. The address of the oldest way that has a verified one is told first. That makes them
+  hard to use up, not impossible: who has many accounts can. Those past a limit wait as one that cannot be sent, and are
+  given up as it is. A block, which removes all but the first, is not told of. The home page tells of one added in the
+  last 30 days too, on every browser of the user's (also one signed in with it) until "It was me" is pressed there;
+  somebody at that browser can press it.
 
   A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
   they then sign in.
@@ -109,7 +113,9 @@ All five phases below are built.
 
 - **Who:** every user their own (**Delete account...** on the home page), an admin any user's but an admin's, a
   superadmin an admin's too (on the Users page, where nobody deletes their own). Nobody deletes a superadmin's, as they
-  are named in the configuration. A blocked user, signed out for good, is deleted by an admin.
+  are named in the configuration (the home page and the Users page show Delete gray and say why, on a narrow window the
+  Users page leaves it out and says why, and the server refuses it). A blocked user, signed out for good, is deleted by
+  an admin.
 - **Blocked meanwhile:** the first step blocks the user, so nobody signs in to the account, or creates or joins a
   campaign with it, while the rest is deleted; what a request let in before that still made is deleted too. No campaign
   is handed over to them either. When a user's own deletion fails, they get the status they had back, to try again,
@@ -326,7 +332,8 @@ while signed in.
 2. **Membership** (done): participants linked to users (guests have none), campaigns to their owner. Signing in lists
    the user's campaigns, on any device. Existing campaigns go to the first superadmin when they sign in.
 3. **Admin** (done): a **Users** page (`#/admin/users`, linked from the home page for admins) to approve, block and
-   unblock users, and for superadmins to make admins; the **All campaigns** page shows each campaign's owner and lets
+   unblock users, and for superadmins to make admins (whoever opens it without being signed in as an admin is asked to
+   sign in, or told that only admins can open it); the **All campaigns** page shows each campaign's owner and lets
    an admin give it to another approved user. Admins use both pages without being in any campaign.
 4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
    codes; the owner makes and removes GMs and hands the campaign over; entering as a player gives player rights.

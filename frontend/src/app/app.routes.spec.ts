@@ -11,6 +11,7 @@ import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   requireAdmin,
+  requireAdminOrAsk,
   requireGm,
   requireGmOrAdmin,
   requireLoginForBoard,
@@ -100,12 +101,32 @@ describe('Pictures page route guard', () => {
   });
 });
 
-describe('All campaigns and Users route guard', () => {
+describe('Users page route guard', () => {
+  const activate = (restored: boolean, isGm: boolean, role: ServerRole | null | Error) =>
+    activateWithRole(requireAdminOrAsk, restored, isGm, role);
+
+  it('guards the Users page', () => {
+    expect(routes.find((r) => r.path === 'admin/users')?.canActivate).toEqual([requireAdminOrAsk]);
+  });
+
+  it('allows an admin or superadmin, in a campaign or not', async () => {
+    expect(await activate(false, false, 'ADMIN')).toBe(true);
+    expect(await activate(true, false, 'SUPERADMIN')).toBe(true);
+  });
+
+  it('asks anyone else to sign in or says why not, also in a campaign or with the server away', async () => {
+    expect(await activate(false, false, null)).toBe('/users');
+    expect(await activate(true, true, 'USER')).toBe('/users');
+    expect(await activate(true, false, new Error('offline'))).toBe('/users');
+  });
+});
+
+describe('All campaigns route guard', () => {
   const activate = (restored: boolean, isGm: boolean, role: ServerRole | null | Error) =>
     activateWithRole(requireAdmin, restored, isGm, role);
 
-  it.each(['admin', 'admin/users'])('guards %s', (path) => {
-    expect(routes.find((r) => r.path === path)?.canActivate).toEqual([requireAdmin]);
+  it('guards the All campaigns page', () => {
+    expect(routes.find((r) => r.path === 'admin')?.canActivate).toEqual([requireAdmin]);
   });
 
   it('allows an admin or superadmin, in a campaign or not', async () => {
@@ -221,7 +242,7 @@ describe('page loading', () => {
   it('loads every page but the home page when it is first opened', () => {
     const pages = routes.filter((r) => r.path !== '**');
     const eager = pages.filter((r) => r.component).map((r) => r.path);
-    expect(eager).toEqual(['', 'join/:code', 'ways']);
+    expect(eager).toEqual(['', 'join/:code', 'ways', 'users']);
     expect(pages.filter((r) => !r.component).every((r) => r.loadComponent)).toBe(true);
   });
 

@@ -83,15 +83,16 @@ test('so does an impatient second reload, before the first has shown the page', 
     const loads = Number(sessionStorage.getItem('test.loads')) + 1;
     sessionStorage.setItem('test.loads', String(loads));
     if (loads === 1) {
-      // The app has started once it fills its element, while the code of the page to show is still on its way
+      // Angular gives the app's element its version as the app starts, whatever index.html has in it until then,
+      // while the code of the page to show is still on its way
       new MutationObserver((_, observer) => {
-        if (document.querySelector('app-root')?.hasChildNodes()) {
+        if (document.querySelector('app-root[ng-version]')) {
           observer.disconnect();
           const shown = document.querySelector('app-terms-page') !== null;
           sessionStorage.setItem('test.shown', String(shown));
           location.reload();
         }
-      }).observe(document, { childList: true, subtree: true });
+      }).observe(document, { subtree: true, childList: true, attributeFilter: ['ng-version'] });
     }
   });
   await page.evaluate(() => void setTimeout(() => location.reload()));

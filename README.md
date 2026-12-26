@@ -240,7 +240,7 @@ goes on from. When it does not (a backup was restored, somebody has played on), 
 database's tables (a deployment with a migration came in between), or for what the database refuses, the file stays; the
 log says so then and once a day after, and it is deleted after 60 days. Lines of the dice and fight logs that the
 database refuses are not kept: the app's log says how many. Of two files with the same campaign the later is put back,
-and the older never while the later is still there, or cannot be read.
+and the older never while the later could still be, or cannot be read.
 To look at the files that are left: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after
 `down`, start the app first), outside the checkout, as they hold what only the GMs may see, and invitation codes; delete
 the copy afterwards. Putting one back by hand may bring back what somebody has deleted since.
@@ -460,11 +460,14 @@ needs, without which the emails may land among the spam. An email that could not
 is a warning in the app's log.
 
 At most 200 emails are sent within a day, and at most 10 of them to one address; one counts once, however often it is
-tried. Half of the 200 are about users an admin has approved, half about the others; once half of either is sent, the
-rest of it is only for users who signed up more than a day ago, at most 3 emails about each. Those past a limit are
-tried again for a day too and then given up; the log says so when a limit is reached and when an email is given up. Set
-`RRPG_MAIL_MOST_A_DAY` below what the mail service allows in a day, so that it does not refuse them. A restart starts
-the count anew.
+tried. Half of the 200 are about users an admin has approved, half about the others. The first half of either has room
+for at most 10 emails about one user to the address of the way to sign in they had first, 6 to their other addresses,
+and 5 more that tell whoever had a way for more than a day that it was removed, so that three or four users can use it
+up; the rest is only for users who signed up more than a week ago, with at most 3 more about each, one of them kept for
+the news of a way to sign in that was added. Those past a limit are tried again for a day too and then given up; the log
+says so when a limit is reached and when an email is given up. Set `RRPG_MAIL_MOST_A_DAY` well below what the mail
+service allows in a day, so that it does not refuse them: one it does not take is tried up to six times. A small number
+is also used up sooner by somebody who wants to. A restart starts the count anew.
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 
@@ -579,9 +582,9 @@ Leave `TELEGRAM_BOT_TOKEN` and `RRPG_MAIL_HOST` out of `.env.stage`: stage has a
 write to real people. `deploy-stage.sh` and `stage-refresh.sh` stop when either is set, however the line is written:
 they ask Compose how it reads the file (`check-stage-env.sh`). Without them it sends no Telegram messages and no emails.
 Both also stop when it sets `BACKUP_GOOGLE_DRIVE_DIR`, as stage's backups could take the place of production's there, or
-`COMPOSE_FILE`, as another Compose file could set all of this, and unless `BACKUP_LOCAL_DIR` is a folder named `stage`:
-the backups delete old ones where they are put. Exported in the shell it wins, as for a deploy from another checkout
-than the env file is in.
+`COMPOSE_FILE`, as another Compose file could set all of this, and unless `BACKUP_LOCAL_DIR` is a folder named `stage`
+(e.g. `./backups/stage`): the backups delete old ones where they are put. Exported in the shell it wins, as for a deploy
+from another checkout than the env file is in.
 
 Once, on the development computer:
 
@@ -614,8 +617,9 @@ Then:
 there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with `./restore.sh
 <file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the databases restores
 keep, it leaves only the newest. Both stop unless the env file has `RRPG_DISCORD_ENABLED=false`, and `stage-refresh.sh`
-unless the running app has it too, and neither a bot nor a mail server: deploy stage first. Other commands take the env
-file as production's do, e.g. `docker compose --env-file .env.stage logs app`.
+unless the running app has it too, and neither a bot nor a mail server, and stage's backup service is there, with a
+folder named `stage` and none for Google Drive: deploy stage first. Other commands take the env file as production's do,
+e.g. `docker compose --env-file .env.stage logs app`.
 
 Stage uses ports 80 and 443 and Postgres's 5432 on this computer, so it cannot run beside production or the
 `.env.dev` trial on the same computer. With production's data, its Users page says backups go to Google Drive, which
@@ -761,6 +765,11 @@ Admins and superadmins need not be in any campaign to use this page: the home pa
 once they are signed in. With the gate on, they also have a **Users** page (linked from the home page and the All
 campaigns page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make
 and unmake admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account.
+
+On a phone or a tablet (any window up to 1100 pixels wide) the Users page shows a card for each new user, with
+**Approve** and **Block**, and the others in a list below, where a tap on a name shows what can be done. An approved
+card stays in its place while the page is open, with **Undo** to let the user wait again. Opened while signed out, as
+from the link in the Telegram message, the page asks to sign in first and opens after that.
 
 With the gate off nobody signs in, so anyone may create campaigns, and every game master of a campaign may delete it:
 only run a server without the gate for people you trust.

@@ -21,8 +21,8 @@ import java.util.UUID;
  * latest save: after a restored backup, or once somebody has played on, the file stays for somebody to look at. So
  * it does when the database's tables have changed since. A file of which all is put back is deleted. The latest file
  * comes first: what an older one has of the same campaign was given up when the server was played on without it. Nor is
- * that put back while a later one still has something of the campaign, or may have, as it cannot be read: the later
- * could never be put back over it.
+ * that put back while a later one has changes of the campaign that may still be put back (they failed, or are for other
+ * tables), or may have, as it cannot be read: the later could never be put back over it.
  *
  * <p>When the database goes away meanwhile the server does not start: played on from the older state, the campaign could
  * never get the changes back. Any other failure is logged, and leaves the file.
@@ -67,8 +67,8 @@ class UnwrittenRestore implements SmartLifecycle {
     }
 
     /**
-     * Puts back what is in the file, but for the campaigns a later one has ({@code inLater}), to which those that stay
-     * in this one are added. False when nobody can tell which campaigns it has.
+     * Puts back what is in the file, but for the campaigns {@code inLater}: those of which a later one has changes that
+     * may still be put back. Those of this one are added. False when nobody can tell which campaigns it has.
      */
     private boolean putBack(Path file, Set<UUID> inLater) throws IOException {
         Unwritten unwritten;
@@ -95,7 +95,7 @@ class UnwrittenRestore implements SmartLifecycle {
                 left.add(of);
                 continue;
             }
-            List<Change> refused = putBack(of, file, left);
+            List<Change> refused = putBack(of, file, left, inLater);
             if (!refused.isEmpty()) {
                 // Without the id of a save, so that they are never put back by themselves
                 left.add(new OfCampaign(of.campaign(), null, List.of(), UUID.randomUUID(), refused, List.of()));
@@ -107,19 +107,27 @@ class UnwrittenRestore implements SmartLifecycle {
             }
         }
         if (left.isEmpty()) {
-            Files.deleteIfExists(file);
+            delete(file);
         } else if (!left.equals(campaigns)) {
             save(file, unwritten.schema(), left);
         }
-        left.forEach(of -> inLater.add(of.campaign()));
         return true;
+    }
+
+    /** One that cannot be deleted is found to be put back at the next start. */
+    private static void delete(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            log.error("{} could not be deleted, though all in it is put back", file, e);
+        }
     }
 
     /**
      * Puts the changes of a campaign back, or adds them to what is {@code left} of the file; gives those the database
      * refuses. One that fails does not keep the others of the file from being put back, unless the database is away.
      */
-    private List<Change> putBack(OfCampaign of, Path file, List<OfCampaign> left) {
+    private List<Change> putBack(OfCampaign of, Path file, List<OfCampaign> left, Set<UUID> inLater) {
         PutBack done;
         try {
             done = delayed.putBack(of);
@@ -130,6 +138,7 @@ class UnwrittenRestore implements SmartLifecycle {
             log.error("The changes of campaign {} in {} could not be put back: they stay there", of.campaign(), file,
                     e);
             left.add(of);
+            inLater.add(of.campaign());
             return List.of();
         }
         switch (done.outcome()) {

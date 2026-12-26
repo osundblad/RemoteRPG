@@ -47,9 +47,12 @@ public class MailMessages {
 
     /**
      * The user an email is about, which decides how many are sent within a day ({@link MailLimit}): whether an admin
-     * has approved them, and when they signed up.
+     * has approved them, when they signed up, whether it tells of a way to sign in that was added to them, whether it
+     * goes to the address of the oldest way concerned that is emailed, which somebody else is the least likely to have
+     * added, and whether it tells whoever has a way that was there for some time that it is {@code gone}.
      */
-    public record About(UUID userId, boolean approved, Instant since) {
+    public record About(UUID userId, boolean approved, Instant since, boolean added, boolean toOldest,
+                        boolean gone) {
     }
 
     /** How long connecting to the mail server, and each of its answers, may take. */
@@ -129,7 +132,9 @@ public class MailMessages {
     /**
      * Sends the text to the address, in the background; done at once when no mail server is configured. The future
      * completes normally whether or not the mail server took the email. One it does not take is tried again for a day,
-     * as long as {@code wanted} (asked before each attempt, on another thread) says that it is still to be sent.
+     * as long as {@code wanted} (asked before each attempt, on another thread) says that it is still to be sent. Of
+     * the day's limit it takes its place at once, so that those sent one after the other have theirs in that order; one
+     * that finds no mail server asks for a place anew at its next attempt, in no order.
      */
     public @NonNull CompletableFuture<Void> send(String to, String subject, String text, About about,
                                                  BooleanSupplier wanted) {
@@ -137,10 +142,13 @@ public class MailMessages {
             return CompletableFuture.completedFuture(null);
         }
         MailLimit.Email email = new MailLimit.Email(to, about);
+        limit.take(email);
         return CompletableFuture.runAsync(() -> {
             if (!Attempts.make(() -> mail(email, to, subject, text), wanted, waits)) {
                 log.warn("An email is given up: it could not be sent for a day");
             }
+            // One that cannot be written, or was not wanted any more, never got to the mail server
+            limit.giveBack(email);
         }, command -> Thread.ofVirtual().name("mail-message").start(command));
     }
 
@@ -190,10 +198,13 @@ public class MailMessages {
         }
         try {
             sendInTime(message);
+            limit.reached(email);
             return true;
         } catch (MailException e) {
             if (neverConnected(e)) {
                 limit.giveBack(email);
+            } else {
+                limit.reached(email);
             }
             throw e;
         }

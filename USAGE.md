@@ -1595,7 +1595,10 @@ the campaigns you own (deleted with everything in them, so give a campaign to an
 the group should play on), your place in the other campaigns (your characters stay, with their GMs), and your random
 table projects. Type your display name to confirm. Every browser signed in to the account is signed out. Signing in
 again later makes a new account, which waits for an admin's approval. Admins delete a user's account the same way on
-the **Users** page; superadmins' accounts cannot be deleted.
+the **Users** page. Where **Delete** is gray there, the row says why: only a superadmin deletes an admin's account, and
+you delete your own on the home page. Nobody can delete a superadmin's, not even the superadmin, whose **Delete
+account...** is gray too. Whoever runs the server first takes their email out of the superadmins in its configuration
+and restarts it; then the account can be deleted like any other.
 
 **Notices on the home page (admins):** under **Notices on the home page** on the **Users** page, an admin puts up
 notices that everybody sees at the top of the home page, such as an evening the server will be down or new terms of

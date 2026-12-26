@@ -76,7 +76,7 @@ import { menuItemFor } from '../../ui/menu-keys';
       flex-direction: column;
       gap: var(--space-md);
       padding: var(--space-lg);
-      background: var(--overlay);
+      background: var(--panel); /* solid: the page's text would show through its small print */
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-lg);
       box-shadow: var(--shadow-popover);
@@ -108,6 +108,13 @@ import { menuItemFor } from '../../ui/menu-keys';
     .menu ::ng-deep [role='menuitem']:is(:hover, :focus-visible) {
       background: var(--tint);
     }
+    /* One that cannot be chosen says why: only its name is gray. */
+    .menu ::ng-deep [role='menuitem'][aria-disabled='true'] {
+      cursor: not-allowed;
+    }
+    .menu ::ng-deep [role='menuitem'][aria-disabled='true']:hover:not(:focus-visible) {
+      background: none;
+    }
     .menu ::ng-deep [role='separator'] {
       margin: var(--space-xs) 0;
       border-top: 1px solid var(--border);
@@ -135,7 +142,7 @@ export class AccountMenu {
     }
   }
 
-  /** The menu's items that can be chosen now, in order. */
+  /** The menu's items to go to, in order: those that can be chosen now, or that say why not (aria-disabled). */
   private items(): HTMLElement[] {
     return [
       ...this.panel().nativeElement.querySelectorAll<HTMLElement>(
@@ -162,10 +169,11 @@ export class AccountMenu {
 
   /**
    * Choosing an item closes the menu, giving the focus back to its button first: a dialog the item opens gives the
-   * focus back there when it closes.
+   * focus back there when it closes. One that cannot be chosen (aria-disabled) leaves it open, to read why.
    */
   protected chosen(event: Event): void {
-    if (this.menu() && (event.target as Element | null)?.closest?.('[role="menuitem"]')) {
+    const item = (event.target as Element | null)?.closest?.('[role="menuitem"]');
+    if (this.menu() && item && item.getAttribute('aria-disabled') !== 'true') {
       this.open.set(false);
       this.trigger().nativeElement.focus();
     }

@@ -26,12 +26,16 @@ class Host {
       <a role="menuitem" href="#/x" (click)="$event.preventDefault()">Also sign in</a>
       <div role="separator"></div>
       <button type="button" role="menuitem" (click)="chose.set('sign out')">Sign out</button>
+      @if (refuses()) {
+        <button type="button" role="menuitem" aria-disabled="true"><span>Not now</span></button>
+      }
       <p class="version" role="none">v1</p>
     </app-account-menu>
   `,
 })
 class MenuHost {
   readonly chose = signal<string | null>(null);
+  readonly refuses = signal(false);
 }
 
 describe('AccountMenu', () => {
@@ -107,8 +111,9 @@ describe('AccountMenu', () => {
 });
 
 describe('AccountMenu as a menu', () => {
-  async function opened() {
+  async function opened(refuses = false) {
     const fixture = TestBed.createComponent(MenuHost);
+    fixture.componentInstance.refuses.set(refuses);
     fixture.detectChanges();
     document.body.appendChild(fixture.nativeElement);
     const root = fixture.nativeElement as HTMLElement;
@@ -166,6 +171,19 @@ describe('AccountMenu as a menu', () => {
     expect(fixture.componentInstance.chose()).toBe('settings');
     expect(panel.hidden).toBe(true);
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('goes to an item that says why it cannot be chosen, and stays open when it is', async () => {
+    const { fixture, panel, key } = await opened(true);
+    key('End');
+    const refused = document.activeElement as HTMLElement;
+    expect(refused.textContent).toBe('Not now');
+
+    refused.querySelector('span')!.click();
+    fixture.detectChanges();
+
+    expect(panel.hidden).toBe(false);
+    expect(document.activeElement).toBe(refused);
   });
 
   it('closes when Tab leaves it, and on Escape with the focus back on its button', async () => {

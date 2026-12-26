@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -51,6 +52,11 @@ public class SignInNotices {
 
     /** How long what is known of a user is kept: past the last attempt to send a message. */
     private static final Duration KEPT = Duration.ofDays(2);
+    /**
+     * How long a way was there for the news that it is gone to have places of its own among the day's emails
+     * ({@link MailLimit}): so nobody uses those up with ways added and removed for it.
+     */
+    private static final Duration THERE_FOR_SOME_TIME = Duration.ofDays(1);
     private static final DateTimeFormatter TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT).withZone(ZoneOffset.UTC);
 
@@ -151,13 +157,19 @@ public class SignInNotices {
         }
     }
 
-    /** Sends each of the places concerned one message, of the changes to be told there. */
+    /**
+     * Sends each of the places concerned one message, of the changes to be told there: that of the oldest way first,
+     * also when it is the one removed, as there may not be room for an email to each ({@link MailLimit}), and somebody
+     * else may have added the later ones.
+     */
     private void tell(Batch batch) {
         List<Contact> contacts = new ArrayList<>();
         BooleanSupplier wanted = () -> !batch.user().deleted;
         batch.changes().stream().flatMap(change -> Stream.concat(change.told().stream(), change.own().stream()))
+                .sorted(Comparator.comparing(Contact::since))
                 .filter(contact -> contacts.stream().noneMatch(contact::same))
                 .forEach(contacts::add);
+        boolean mailed = false;
         for (Contact contact : contacts) {
             String told = text(contact, batch.changes());
             if (told == null) {
@@ -167,9 +179,43 @@ public class SignInNotices {
             if (contact.telegram()) {
                 telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text, batch.changes().getLast().about(), wanted);
+                mail.send(contact.address(), SUBJECT, text, about(contact, batch, !mailed), wanted);
+                mailed = true;
             }
         }
+    }
+
+    /**
+     * Whom the email to the contact is about; it tells of a way that was added when any change told there does. That a
+     * way is gone counts as such only when it was there for a day ({@link #THERE_FOR_SOME_TIME}).
+     */
+    private static MailMessages.About about(Contact contact, Batch batch, boolean toOldest) {
+        List<SignInWayChanged> changes = batch.changes();
+        MailMessages.About user = changes.getLast().about();
+        Contact gone = gone(contact, changes);
+        return new MailMessages.About(user.userId(), user.approved(), user.since(),
+                theirs(contact, changes).stream().anyMatch(change -> change.about().added()), toOldest,
+                gone != null && gone.since().isBefore(batch.at().minus(THERE_FOR_SOME_TIME)));
+    }
+
+    /**
+     * The contact as the way read there has it that was removed last, as it may be of an older one with the same
+     * address; null when none was, or one was added again since.
+     */
+    private static @Nullable Contact gone(Contact contact, List<SignInWayChanged> changes) {
+        return changes.stream().filter(change -> isOwn(contact, change)).reduce((_, last) -> last)
+                .filter(change -> change.kind() != SignInWayChanged.Kind.ADDED)
+                .map(change -> change.own().getFirst()).orElse(null);
+    }
+
+    /** The changes told at the contact as the user's: not those of the way that is read there itself. */
+    private static List<SignInWayChanged> theirs(Contact contact, List<SignInWayChanged> changes) {
+        return changes.stream().filter(change -> !isOwn(contact, change)
+                && change.told().stream().anyMatch(contact::same)).toList();
+    }
+
+    private static boolean isOwn(Contact contact, SignInWayChanged change) {
+        return change.own().stream().anyMatch(contact::same);
     }
 
     /**
@@ -178,20 +224,13 @@ public class SignInNotices {
      * added is not told so itself.
      */
     private @Nullable String text(Contact contact, List<SignInWayChanged> changes) {
-        List<SignInWayChanged> theirs = new ArrayList<>();
-        boolean gone = false;
-        for (SignInWayChanged change : changes) {
-            if (change.own().stream().anyMatch(contact::same)) {
-                gone = change.kind() != SignInWayChanged.Kind.ADDED;
-            } else if (change.told().stream().anyMatch(contact::same)) {
-                theirs.add(change);
-            }
-        }
+        List<SignInWayChanged> theirs = theirs(contact, changes);
+        Contact gone = gone(contact, changes);
         if (theirs.isEmpty()) {
-            return gone ? ownText(contact) : null;
+            return gone != null ? ownText(gone) : null;
         }
         String text = theirs.size() == 1 ? text(theirs.getFirst()) : text(theirs);
-        return gone ? text + "\n\nSince then: " + ownText(contact) : text;
+        return gone != null ? text + "\n\nSince then: " + ownText(gone) : text;
     }
 
     private String text(SignInWayChanged change) {

@@ -139,29 +139,35 @@ describe('AdminUsersPage', () => {
   });
 
   it('lets an admin approve and block users, but not change admins, superadmins or themselves', async () => {
-    const { buttons } = await render('ADMIN');
+    const { row, buttons } = await render('ADMIN');
 
     expect(buttons('new@example.com')).toEqual(['Approve', 'Block', 'Delete']);
     expect(buttons('player@example.com')).toEqual(['Block', 'Delete']);
-    expect(buttons('helper@example.com')).toEqual([]);
-    expect(buttons('me@example.com')).toEqual([]);
+    expect(row('player@example.com').querySelector('.why')).toBeNull();
   });
 
-  it.each<ServerRole>(['ADMIN', 'SUPERADMIN'])(
-    "shows Delete on a superadmin's row, gray, and says why (seen by %s)",
-    async (role) => {
-      const { row, buttons } = await render(role);
+  it.each<[ServerRole, string, string]>([
+    ['ADMIN', 'root@example.com', "Superadmins are set in the server's configuration"],
+    ['SUPERADMIN', 'root@example.com', "Superadmins are set in the server's configuration"],
+    ['ADMIN', 'me@example.com', 'Delete your own account on the home page'],
+    ['ADMIN', 'helper@example.com', 'Only a superadmin can block or delete an admin'],
+  ])('shows %s a gray Delete on the row of %s, and why', async (role, email, why) => {
+    const { row, buttons } = await render(role);
 
-      expect(buttons('root@example.com')).toEqual(['Delete']);
-      const button = row('root@example.com').querySelector<HTMLButtonElement>(
-        '[aria-label="Delete root@example.com"]',
-      )!;
-      expect(button.disabled).toBe(true);
-      expect(button.title).toBe(
-        "Superadmins cannot be deleted: they are set in the server's configuration.",
-      );
-    },
-  );
+    expect(buttons(email)).toEqual(['Delete']);
+    expect(
+      row(email).querySelector<HTMLButtonElement>(`[aria-label="Delete ${email}"]`)!.disabled,
+    ).toBe(true);
+    expect(row(email).querySelector('.why')?.textContent).toBe(why);
+  });
+
+  it("says of a superadmin's own row what it says of any superadmin's", async () => {
+    const { row } = await render('SUPERADMIN', [user('me@example.com', { superadmin: true })]);
+
+    expect(row('me@example.com').querySelector('.why')?.textContent).toBe(
+      "Superadmins are set in the server's configuration",
+    );
+  });
 
   it('lists the users but offers no changes while the server cannot say who is looking', async () => {
     const { root, buttons } = await render(new Error('offline'));
@@ -554,7 +560,7 @@ describe('AdminUsersPage', () => {
 
   it("still knows the viewer's own row after they renamed themselves", async () => {
     const { fixture, row, buttons } = await render('SUPERADMIN');
-    expect(buttons('me@example.com')).toEqual([]);
+    expect(buttons('me@example.com')).toEqual(['Delete']);
 
     (
       row('me@example.com').querySelector(
@@ -569,7 +575,9 @@ describe('AdminUsersPage', () => {
     fixture.detectChanges();
 
     expect(row('me@example.com').querySelector('strong')?.textContent).toBe('Mia');
-    expect(buttons('me@example.com')).toEqual([]); // no Block or Unmake admin on their own account
+    // Gray, and no Block or Unmake admin on their own account
+    expect(buttons('me@example.com')).toEqual(['Delete']);
+    expect(row('me@example.com').querySelector('.why')).not.toBeNull();
   });
 
   it('loads the users again when a change is refused, so a row out of date is put right', async () => {
@@ -600,7 +608,7 @@ describe('AdminUsersPage', () => {
     expect(root.textContent).toContain('Only a superadmin can change an admin');
     expect(adminUsers).toHaveBeenCalledTimes(2);
     expect(row('player@example.com').textContent).toContain('Admin');
-    expect(buttons('player@example.com')).toEqual([]);
+    expect(buttons('player@example.com')).toEqual(['Delete']); // gray
   });
 
   it('says so when the users cannot be loaded', async () => {
