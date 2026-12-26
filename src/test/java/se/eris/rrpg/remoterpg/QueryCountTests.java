@@ -215,14 +215,14 @@ class QueryCountTests {
     @Test
     void listingTheCampaignsCostsTheSameForMoreCampaigns() {
         sql.clear();
-        sessions.listAll((_, _) -> false, (_, _) -> false);
+        sessions.listAll(null, (_, _) -> false, (_, _) -> false);
         int few = sql.statements().size();
 
         for (int i = 0; i < 3; i++) {
             sessions.create(new CreateSessionRequest("More " + i, "GM"), null);
         }
         sql.clear();
-        sessions.listAll((_, _) -> false, (_, _) -> false);
+        sessions.listAll(null, (_, _) -> false, (_, _) -> false);
 
         assertThat(sql.statements()).hasSize(few);
     }

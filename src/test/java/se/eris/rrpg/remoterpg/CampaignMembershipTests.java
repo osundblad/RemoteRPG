@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,8 @@ class CampaignMembershipTests {
     GameSessionRepository campaigns;
     @Autowired
     ParticipantRepository participants;
+    @Autowired
+    PlayState playState;
 
     UUID olle;
     UUID alice;
@@ -145,16 +148,40 @@ class CampaignMembershipTests {
         SessionInfo guests = sessions.create(new CreateSessionRequest("Guest's", "Gus"), null);
         ParticipantPrincipal gus = new ParticipantPrincipal(guests.participantId(), guests.sessionId(), Role.GM);
 
-        SessionService.OwnerChange bySuperadmin = sessions.gameMasterToEnter(owned.sessionId(), true,
+        SessionService.OwnerChange bySuperadmin = sessions.gameMasterToEnter(owned.sessionId(), true, null,
                 Optional.empty());
         assertThat(bySuperadmin.gameMaster().participantId()).isEqualTo(owned.participantId());
         assertThat(bySuperadmin.events()).isEmpty();
-        assertThat(sessions.gameMasterToEnter(guests.sessionId(), true, Optional.empty()).gameMaster()
+        assertThat(sessions.gameMasterToEnter(guests.sessionId(), true, null, Optional.empty()).gameMaster()
                 .participantId()).isEqualTo(guests.participantId());
 
-        assertThat(sessions.gameMasterToEnter(owned.sessionId(), false, Optional.empty()).gameMaster()
+        assertThat(sessions.gameMasterToEnter(owned.sessionId(), false, null, Optional.empty()).gameMaster()
                 .participantId()).isEqualTo(owned.participantId());
-        assertThat(sessions.gameMasterToEnter(guests.sessionId(), false, Optional.of(gus)).gameMaster()
+        assertThat(sessions.gameMasterToEnter(guests.sessionId(), false, null, Optional.of(gus)).gameMaster()
                 .participantId()).isEqualTo(guests.participantId());
+    }
+
+    /** A campaign of before owners were always GMs: its owner a player, and no GM. */
+    @Test
+    void withoutAGmOnlyTheOwnerSwitchesIn_aSuperadminToo() {
+        SessionInfo owned = sessions.create(new CreateSessionRequest("Mine", "Olle"), olle);
+        UUID id = owned.sessionId();
+        playState.inNewTransaction(() -> participants.findById(owned.participantId()).orElseThrow()
+                .setRole(Role.PLAYER));
+
+        assertThat(offeredTheSwitch(id, null)).isFalse();
+        assertThat(offeredTheSwitch(id, UUID.randomUUID())).isFalse();
+        refused(() -> sessions.gameMasterToEnter(id, true, null, Optional.empty()), HttpStatus.NOT_FOUND,
+                "no game master");
+
+        assertThat(offeredTheSwitch(id, olle)).isTrue();
+        assertThat(sessions.gameMasterToEnter(id, true, olle, Optional.empty()).gameMaster().participantId())
+                .isEqualTo(owned.participantId());
+        assertThat(offeredTheSwitch(id, null)).isTrue();
+    }
+
+    private boolean offeredTheSwitch(UUID campaign, UUID user) {
+        return sessions.listAll(user, (_, _) -> true, (_, _) -> true).stream()
+                .filter(row -> row.id().equals(campaign)).findFirst().orElseThrow().canOpen();
     }
 }

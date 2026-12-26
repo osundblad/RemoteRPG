@@ -78,7 +78,7 @@ class AdminSessionTests {
     void gameMastersCanListEverySessionWithDetails() {
         TestImages.store(images, target.sessionId(), target.participantId(), "goblin", ImageType.TOKEN);
 
-        assertThat(sessions.listAll((_, _) -> false, (_, _) -> false))
+        assertThat(sessions.listAll(null, (_, _) -> false, (_, _) -> false))
                 .filteredOn(summary -> summary.id().equals(target.sessionId()))
                 .singleElement()
                 .satisfies(summary -> {

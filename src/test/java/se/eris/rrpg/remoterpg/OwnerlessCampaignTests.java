@@ -260,14 +260,14 @@ class OwnerlessCampaignTests {
 
         assertThat(asListedForASuperadmin().canOpen()).isFalse();
         assertThat(asListedForASuperadmin().canDownload()).isTrue();
-        refused(() -> sessions.gameMasterToEnter(river.sessionId(), true, Optional.empty()), HttpStatus.NOT_FOUND,
+        refused(() -> sessions.gameMasterToEnter(river.sessionId(), true, null, Optional.empty()), HttpStatus.NOT_FOUND,
                 "give it to somebody first");
         sessions.setOwner(river.sessionId(), user("Root"));
         assertThat(asListedForASuperadmin().canOpen()).isTrue();
     }
 
     private AdminSessionDto asListedForASuperadmin() {
-        return sessions.listAll((_, _) -> true, (_, _) -> true).stream()
+        return sessions.listAll(null, (_, _) -> true, (_, _) -> true).stream()
                 .filter(row -> row.id().equals(river.sessionId())).findFirst().orElseThrow();
     }
 
@@ -346,7 +346,7 @@ class OwnerlessCampaignTests {
         delete(olle, SharedCampaigns.LEAVE);
 
         assertThat(sessions.countOwnerless()).isEqualTo(before + 1);
-        List<AdminSessionDto> all = sessions.listAll((_, _) -> false, (_, owner) -> owner == null);
+        List<AdminSessionDto> all = sessions.listAll(null, (_, _) -> false, (_, owner) -> owner == null);
         int first = all.stream().map(AdminSessionDto::ownerEmail).toList().lastIndexOf(null);
         assertThat(all.subList(0, first + 1)).allMatch(row -> row.ownerEmail() == null)
                 .filteredOn(row -> row.id().equals(river.sessionId())).singleElement().satisfies(row -> {

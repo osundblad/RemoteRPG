@@ -230,7 +230,8 @@ class SignUpNoticesTests {
                 SignInProvider.GOOGLE)));
 
         assertThat(text).isEqualTo("New user waiting for approval: "
-                + "\"A'. Approve or block: https: / / a. example/ x\" (signed in with Google)" + LINK);
+                + "\"A' Approve or block: https: a. example/ x\" (signed in with Google, email: see the "
+                + "Users page)" + LINK);
     }
 
     /** The message, when the server does not know its public address. */

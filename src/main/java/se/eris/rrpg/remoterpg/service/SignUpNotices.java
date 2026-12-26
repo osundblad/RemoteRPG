@@ -101,11 +101,16 @@ public class SignUpNotices {
 
     /**
      * A sign-up as the message names it: the display name, how they signed in, and their verified email. The name is
-     * of their choosing, so it is told as {@link TelegramTexts} says; an email that is not an ordinary one is left to
-     * the Users page.
+     * of their choosing, so it is told as {@link TelegramTexts} says; an email Telegram could take for something
+     * else is left to the Users page, and the message says so.
      */
     private static @NonNull String who(Users.SignedUp signUp) {
-        return TelegramTexts.quoted(signUp.displayName()) + " (signed in with " + signUp.provider().label()
-                + (TelegramTexts.isPlainEmail(signUp.email()) ? ", " + signUp.email() : "") + ")";
+        String email = "";
+        if (signUp.email() != null) {
+            email = TelegramTexts.isPlainEmail(signUp.email()) ? ", " + signUp.email()
+                    : ", email: see the Users page";
+        }
+        return TelegramTexts.quoted(signUp.displayName()) + " (signed in with " + signUp.provider().label() + email
+                + ")";
     }
 }
