@@ -29,7 +29,7 @@ describe('LibraryApiService', () => {
 
     const body = http.expectOne('/api/library/images').request.body as FormData;
     expect(body.get('file')).toBe(file);
-    expect(body.getAll('label')).toEqual(['l1', 'l2']);
+    expect(body.getAll('label')).toEqual(['l1,l2']);
     expect(body.has('name')).toBe(false);
   });
 
@@ -40,6 +40,7 @@ describe('LibraryApiService', () => {
 
     const body = http.expectOne('/api/library/images').request.body as FormData;
     expect(body.get('name')).toBe("King's guard");
+    expect(body.has('label')).toBe(false);
   });
 
   it('plans the download of the whole library, and downloads one of its files', () => {

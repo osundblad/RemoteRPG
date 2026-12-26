@@ -118,8 +118,9 @@ export class LibraryApiService {
     if (name) {
       body.append('name', name);
     }
-    for (const id of labelIds) {
-      body.append('label', id);
+    if (labelIds.length) {
+      // In one part: the server takes at most 50 parts in a request.
+      body.append('label', labelIds.join(','));
     }
     return this.http.post<LibraryUploaded>('/api/library/images', body);
   }

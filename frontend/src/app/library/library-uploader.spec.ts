@@ -175,6 +175,22 @@ describe('LibraryUploader', () => {
     ]);
   });
 
+  it('leaves the labels of a new picture that came twice, which is in the trash', async () => {
+    const { api, uploader } = setup();
+
+    await uploader.undo({
+      added: ['new'],
+      known: [
+        { imageId: 'new', sampleKey: null, labels: ['l1'] },
+        { imageId: 'old', sampleKey: null, labels: ['l1'] },
+      ],
+      problems: [],
+    });
+
+    expect(api.trashLibraryImages.mock.calls).toEqual([[['new']]]);
+    expect(api.changeLibraryLabels.mock.calls).toEqual([[['old'], [], [], ['l1']]]);
+  });
+
   it('counts a picture the library has as known, with the labels put on it', async () => {
     const { api, uploader, labels } = setup();
     api.uploadLibraryImage.mockReturnValueOnce(

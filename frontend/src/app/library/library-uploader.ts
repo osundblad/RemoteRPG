@@ -206,7 +206,9 @@ export class LibraryUploader {
       await firstValueFrom(this.api.trashLibraryImages(result.added.slice(at, at + MAX_BATCH)));
     }
     const carrying = new Map<string, UploadResult['known'][number][]>();
-    for (const picture of result.known) {
+    // One that came twice is both: it is in the trash now, with its labels, where they cannot be changed.
+    const trashed = new Set(result.added);
+    for (const picture of result.known.filter((k) => !trashed.has(k.imageId ?? ''))) {
       for (const label of picture.labels) {
         carrying.set(label, [...(carrying.get(label) ?? []), picture]);
       }
