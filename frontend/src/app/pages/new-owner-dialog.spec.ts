@@ -139,21 +139,36 @@ describe('NewOwnerDialog', () => {
     expect(changes()[1]).toBe('Olle is no longer its owner.');
   });
 
-  it('says that nobody owns it now, and lists the admin asking as You', () => {
-    const { root, choose, changes } = create({
+  it('marks the admin asking beside their name, where nobody named "You" can put it', () => {
+    const { rows, choose, changes } = create({
       owner: null,
       ownerStays: false,
-      you: 'Anna',
-      users: [user('Anna', { id: 'Anna' }), user('Hedda', { place: 'GM' })],
+      you: 'me',
+      users: [
+        user('Ada', { id: 'me' }),
+        user('Hedda', { place: 'GM' }),
+        user('You', { email: 'other@example.com' }),
+      ],
     });
-    expect([...root.querySelectorAll('.who strong')].map((e) => e.textContent)).toEqual([
-      'You',
-      'Hedda',
+    expect(rows()).toEqual([
+      ['Ada', 'ada@example.com', 'You'],
+      ['Hedda', 'hedda@example.com', 'Game Master'],
+      ['You', 'other@example.com'],
     ]);
     choose('Hedda');
     expect(changes()[1]).toBe(
       'Nobody owns it now. From then on Hedda can delete, download and manage it.',
     );
+  });
+
+  it('says both that it is them and their place in the campaign', () => {
+    const { rows } = create({
+      owner: null,
+      ownerStays: false,
+      you: 'me',
+      users: [user('Ada', { id: 'me', place: 'GM' })],
+    });
+    expect(rows()[0].at(-1)).toBe('You, Game Master');
   });
 
   it.each([
@@ -170,7 +185,7 @@ describe('NewOwnerDialog', () => {
       you: 'me',
       users: [user('Ada', { id: 'me', place })],
     });
-    choose('You');
+    choose('Ada');
     expect(changes()).toEqual([
       becomes,
       'Nobody owns it now. From then on you can delete, download and manage it.',

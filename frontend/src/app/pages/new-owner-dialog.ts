@@ -68,11 +68,11 @@ export function signsIn(user: NewOwnerChoice, locale: string): string {
                   (change)="chosenId.set(user.id)"
                 />
                 <span class="who">
-                  <strong>{{ isYou(user) ? 'You' : user.displayName }}</strong>
+                  <strong>{{ user.displayName }}</strong>
                   <span class="muted">{{ signsInAs(user) }}</span>
                 </span>
-                @if (user.place) {
-                  <span class="place">{{ user.place === 'GM' ? 'Game Master' : 'Player' }}</span>
+                @if (standing(user); as text) {
+                  <span class="place">{{ text }}</span>
                 }
               </label>
             }
@@ -218,6 +218,15 @@ export class NewOwnerDialog {
   protected isYou(user: NewOwnerChoice): boolean {
     const choices = this.choices();
     return !choices?.owner && choices?.you === user.id;
+  }
+
+  /**
+   * What stands at the right of the user's row: that it is the admin asking, and their place in the campaign. Not in
+   * the name's place, as anybody may call themselves "You".
+   */
+  protected standing(user: NewOwnerChoice): string {
+    const place = user.place && (user.place === 'GM' ? 'Game Master' : 'Player');
+    return [this.isYou(user) && 'You', place].filter(Boolean).join(', ');
   }
 
   /** The line under the user's name in the list. */

@@ -2346,7 +2346,7 @@ good; one that an admin deleted, its owner sees in their own trash but can't res
 Campaigns without an owner come first, with the day their owner left, and the link on the home page says how many there
 are, as in _All campaigns (2 without an owner)_. An owner who deletes their account can leave them to the group; admins
 who signed in with Telegram get a message then. **Download** shows you what is in one, **Give to...** makes somebody its
-owner (yourself too: **You** is first in the list), and **Delete...** deletes it.
+owner (yourself too: you come first in the list, marked _You_), and **Delete...** deletes it.
 
 **Change...** beside a campaign's owner lists the approved users, those in the campaign first; type a part of a name or an
 email to find one. The dialog says what the change does before you make it: the new owner becomes a Game Master of the
