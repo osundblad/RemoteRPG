@@ -5,6 +5,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TelegramTextsTests {
@@ -57,12 +59,22 @@ class TelegramTextsTests {
         assertThat(TelegramTexts.quoted("a" + one + "\"" + one + "b")).isEqualTo("\"a" + one + "b\"");
     }
 
-    /** An accent over a space can look like a quotation mark (U+030B, U+030E); over a letter it is part of a name. */
-    @Test
-    void anAccentStaysOverALetterOnly() {
-        String accent = Character.toString(0x030B);
+    /**
+     * An accent over a space or a mark can look like a quotation mark (U+030B, U+030E, U+0315), also over the space
+     * that parts an address; over a letter it is part of a name.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0x030B, 0x030E, 0x0315})
+    void anAccentStaysOverALetterOnly(int mark) {
+        String accent = Character.toString(mark);
         assertThat(TelegramTexts.quoted("a " + accent + "b")).isEqualTo("\"a b\"");
-        assertThat(TelegramTexts.quoted("o" + accent + "b")).isEqualTo("\"o" + accent + "b\"");
+        assertThat(TelegramTexts.quoted("Eva." + accent + " b")).isEqualTo("\"Eva. b\"");
+        assertThat(TelegramTexts.quoted("Eva." + accent + accent + "b")).isEqualTo("\"Eva. b\"");
+        for (String other : List.of("$", "-", "|", "'")) {
+            assertThat(TelegramTexts.quoted("a" + other + accent + " b")).isEqualTo("\"a" + other + " b\"");
+        }
+        assertThat(TelegramTexts.quoted("o" + accent + accent + "b")).isEqualTo("\"o" + accent + accent + "b\"");
+        assertThat(TelegramTexts.quoted("1" + accent + "b")).isEqualTo("\"1" + accent + "b\"");
     }
 
     @Test

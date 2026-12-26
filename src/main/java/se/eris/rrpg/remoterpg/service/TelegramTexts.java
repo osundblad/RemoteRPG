@@ -16,14 +16,15 @@ final class TelegramTexts {
             + "\"\\x{00AB}\\x{00BB}\\x{02BA}\\x{02DD}\\x{02EE}\\x{02F5}\\x{02F6}\\x{05F4}\\x{1CD3}"
             + "\\x{201C}-\\x{201F}\\x{2033}\\x{2034}\\x{2036}\\x{2037}\\x{2057}\\x{275D}\\x{275E}\\x{2E42}"
             + "\\x{3003}\\x{301D}-\\x{301F}\\x{FF02}\\x{1F676}-\\x{1F678}]");
-    /** What a letter's accents are added to a space with, as nothing but them would show. */
-    private static final Pattern LOOSE_ACCENTS = Pattern.compile("(?<=^|\\s)\\p{M}+");
+    /** Accents that stand on no letter or digit: over a space or a mark some look like a quotation mark. */
+    private static final Pattern LOOSE_ACCENTS =
+            Pattern.compile("(?<![\\p{L}\\p{N}\\p{M}&&[^\\p{Lm}\\x{A78B}\\x{A78C}]])\\p{M}+");
     private static final String MARK = "[\\p{P}\\p{Sk}\\p{Lm}\\x{A78B}\\x{A78C}]";
     /**
-     * Marks in a row, whatever accents are between them: two apostrophes of any alphabet look like a quotation mark,
-     * and Telegram leaves some accents out. The first alone is kept, so no list of what looks like one is needed.
+     * Marks in a row, as two apostrophes look like a quotation mark: whatever punctuation they are, so that not each
+     * kind has to be listed. Letters that look like an apostrophe are not covered.
      */
-    private static final Pattern MARKS_IN_A_ROW = Pattern.compile("(" + MARK + ")(?:\\p{M}*+" + MARK + ")++");
+    private static final Pattern MARKS_IN_A_ROW = Pattern.compile("(" + MARK + ")" + MARK + "++");
     /** What holds an address, a mention, a tag or a command together, when something follows it at once. */
     private static final Pattern JOINTS = Pattern.compile("([.:/@#$\\\\\u3002\uFF0E\uFF61\uFF1A\uFF0F\uFF20])(?=\\S)");
     /**
@@ -40,8 +41,8 @@ final class TelegramTexts {
     }
 
     /**
-     * The name in quotation marks, which it holds none of itself, and without an address: a space parts it. Of marks
-     * in a row the first is told.
+     * The name in quotation marks, without those of its own and without an address: a space parts it. Of marks in a
+     * row the first is told, and an accent only on a letter or a digit.
      */
     static @NonNull String quoted(@Nullable String name) {
         String told = LOOSE_ACCENTS.matcher(VisibleText.cleaned(name)).replaceAll("");
