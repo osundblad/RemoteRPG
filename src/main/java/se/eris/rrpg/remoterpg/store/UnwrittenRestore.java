@@ -10,7 +10,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -18,7 +20,9 @@ import java.util.UUID;
  * anybody can play. A campaign's changes are put back only when the database has it as the app left it, by the id of its
  * latest save: after a restored backup, or once somebody has played on, the file stays for somebody to look at. So
  * it does when the database's tables have changed since. A file of which all is put back is deleted. The latest file
- * comes first: what an older one has of the same campaign was given up when the server was played on without it.
+ * comes first: what an older one has of the same campaign was given up when the server was played on without it. Nor is
+ * that put back while a later one still has something of the campaign, or may have, as it cannot be read: the later
+ * could never be put back over it.
  *
  * <p>When the database goes away meanwhile the server does not start: played on from the older state, the campaign could
  * never get the changes back. Any other failure is logged, and leaves the file.
@@ -40,38 +44,57 @@ class UnwrittenRestore implements SmartLifecycle {
 
     @Override
     public void start() {
+        Set<UUID> inLater = new HashSet<>();
+        boolean laterIsKnown = true;
         for (Path file : files.waiting()) {
+            if (!laterIsKnown) {
+                log.warn("The changes in {} are not put back: a later file may have newer ones of the same campaigns",
+                        file);
+                continue;
+            }
             try {
-                putBack(file);
+                laterIsKnown = putBack(file, inLater);
             } catch (IOException | RuntimeException e) {
                 if (DatabaseAway.orBusy(e)) {
                     throw new IllegalStateException("The changes in " + file + " could not be put back, as the "
                             + "database cannot be reached: the server does not start without them", e);
                 }
                 log.error("The changes in {} could not be put back: they stay there", file, e);
+                laterIsKnown = false;
             }
         }
         running = true;
     }
 
-    private void putBack(Path file) throws IOException {
+    /**
+     * Puts back what is in the file, but for the campaigns a later one has ({@code inLater}), to which those that stay
+     * in this one are added. False when nobody can tell which campaigns it has.
+     */
+    private boolean putBack(Path file, Set<UUID> inLater) throws IOException {
         Unwritten unwritten;
         try {
             unwritten = Unwritten.fromJson(Files.readString(file));
         } catch (IllegalArgumentException e) {
             log.warn("The changes in {} are not put back: {}", file, e.getMessage());
-            return;
+            return false;
         }
+        List<OfCampaign> campaigns = unwritten.campaigns();
         String schema = writer.schemaVersion();
         if (schema == null || !schema.equals(unwritten.schema())) {
             log.warn("The changes in {} are not put back: they are for version {} of the database's tables, and it is "
                     + "{}", file, unwritten.schema(), schema);
-            return;
+            campaigns.forEach(of -> inLater.add(of.campaign()));
+            return true;
         }
-        List<OfCampaign> campaigns = unwritten.campaigns();
         List<OfCampaign> left = new ArrayList<>();
         for (int i = 0; i < campaigns.size(); i++) {
             OfCampaign of = campaigns.get(i);
+            if (inLater.contains(of.campaign())) {
+                log.warn("The changes of campaign {} in {} are not put back: a later file has newer ones",
+                        of.campaign(), file);
+                left.add(of);
+                continue;
+            }
             List<Change> refused = putBack(of, file, left);
             if (!refused.isEmpty()) {
                 // Without the id of a save, so that they are never put back by themselves
@@ -88,6 +111,8 @@ class UnwrittenRestore implements SmartLifecycle {
         } else if (!left.equals(campaigns)) {
             save(file, unwritten.schema(), left);
         }
+        left.forEach(of -> inLater.add(of.campaign()));
+        return true;
     }
 
     /**
@@ -111,6 +136,11 @@ class UnwrittenRestore implements SmartLifecycle {
             case DONE -> log.warn("{} changes of campaign {} that could not be written when the server stopped are put "
                     + "back", of.size() - done.refused().size(), of.campaign());
             case BEFORE -> log.info("The changes of campaign {} in {} were put back before", of.campaign(), file);
+            case BEFORE_BUT_THE_REFUSED -> {
+                log.warn("The changes of campaign {} in {} were put back before, but for some that the database "
+                        + "refused: they stay there", of.campaign(), file);
+                left.add(of);
+            }
             case OTHER_STATE -> {
                 if (of.saved() != null) {
                     log.warn("The changes of campaign {} in {} are not put back: the database does not have it as it "

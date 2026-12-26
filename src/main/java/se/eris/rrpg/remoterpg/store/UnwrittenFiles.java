@@ -96,7 +96,7 @@ class UnwrittenFiles {
     /**
      * Those with what could not be written, not one that was never finished; the latest first. When a campaign is in
      * two, the server ran without the changes in the older one, and was played on: the later has what the players saw
-     * last.
+     * last. None when they cannot all be looked for, as the latest might be missing.
      */
     List<Path> waiting() {
         if (!Files.isDirectory(dir)) {
@@ -110,7 +110,8 @@ class UnwrittenFiles {
                 }
             }
         } catch (IOException | RuntimeException e) {
-            log.error("Could not look for changes to put back in {}", dir, e);
+            log.error("Could not look for changes to put back in {}: none are", dir, e);
+            return List.of();
         }
         waiting.sort(Comparator.comparing((Path file) -> file.getFileName().toString().length())
                 .thenComparing(file -> file.getFileName().toString()).reversed());
