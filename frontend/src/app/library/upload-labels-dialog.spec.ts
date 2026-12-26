@@ -49,6 +49,19 @@ describe('UploadLabelsDialog', () => {
     expect(confirmed).toEqual([['cave', 'goblin']]);
   });
 
+  it.each([
+    [81, 81, 'All 81 pictures came with labels.'],
+    [1, 1, 'The picture came with labels.'],
+    [1, 3, '1 of 3 pictures came with labels.'],
+  ])('says that %i of %i came with labels', async (labeled, pictures, said) => {
+    const { fixture, text } = await setup();
+    fixture.componentRef.setInput('labeled', labeled);
+    fixture.componentRef.setInput('pictures', pictures);
+    await fixture.whenStable();
+
+    expect(text()).toContain(said);
+  });
+
   it('puts on only those left ticked', async () => {
     const { el, click, confirmed, fixture } = await setup();
     const boxes = () => [...el.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];

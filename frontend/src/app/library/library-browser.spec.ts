@@ -1094,6 +1094,9 @@ describe('LibraryBrowser', () => {
         expect(el.querySelector('app-upload-progress')?.textContent).toContain('a.png: Too large');
       });
 
+      // The new one is not selected, which would scroll the list of those that failed away.
+      expect(el.querySelector('.card.selected')).toBeNull();
+
       button('Try again').click();
       await vi.waitFor(async () => {
         await settle();

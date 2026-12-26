@@ -28,7 +28,7 @@ import { picturesText } from './library-selection';
       (canceled)="canceled.emit()"
     >
       <p>
-        {{ labeled() }} of {{ picturesText(pictures()) }} came with labels.
+        {{ cameWithLabels() }}
         @if (filterLabels().length) {
           {{ pictures() === 1 ? 'It' : 'All ' + pictures() }} also
           {{ pictures() === 1 ? 'gets' : 'get' }}: {{ listed(filterLabels()) }}.
@@ -142,6 +142,11 @@ export class UploadLabelsDialog {
 
   protected readonly picturesText = picturesText;
   protected readonly listed = listed;
+  protected readonly cameWithLabels = computed(() => {
+    const [labeled, pictures] = [this.labeled(), this.pictures()];
+    const which = labeled < pictures ? `${labeled} of ${pictures}` : `All ${pictures}`;
+    return pictures === 1 ? 'The picture came with labels.' : `${which} pictures came with labels.`;
+  });
   protected readonly unticked = signal<ReadonlySet<string>>(new Set());
   protected readonly groups = computed(() => {
     const { offered } = this.labels();

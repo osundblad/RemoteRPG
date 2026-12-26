@@ -1072,6 +1072,7 @@ export class LibraryBrowser {
   /**
    * After an upload: says what it did, with Undo, and selects the new pictures that are shown, with the focus in the
    * panel's label search, to label them at once. More than a page of them are not selected: only some would be shown.
+   * Nor are any while some failed or are left, which are listed at the top.
    */
   private async uploaded(done: UploadResult, others = 0): Promise<void> {
     if (this.destroyed) {
@@ -1099,8 +1100,11 @@ export class LibraryBrowser {
       this.notices.info(text);
     }
     const shown = new Set(this.images().map((i) => i.id));
+    // With some left, the list of them stays in view instead.
     const selected =
-      done.added.length > SELECTED_AFTER_UPLOAD ? [] : done.added.filter((id) => shown.has(id));
+      done.added.length > SELECTED_AFTER_UPLOAD || this.uploads.run()
+        ? []
+        : done.added.filter((id) => shown.has(id));
     if (selected.length) {
       this.selection.set({ ids: new Set(selected), anchor: selected[0] });
       afterNextRender(
