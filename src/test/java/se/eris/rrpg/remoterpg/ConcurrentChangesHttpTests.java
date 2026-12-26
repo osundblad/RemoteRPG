@@ -12,7 +12,7 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
-import se.eris.rrpg.remoterpg.web.AdminSessionController;
+import se.eris.rrpg.remoterpg.web.CampaignOrderFilter;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -132,11 +132,11 @@ class ConcurrentChangesHttpTests {
     }
 
     /**
-     * Whether a server thread handling the switch to a campaign waits for the campaign's turn, inside the handler. The
+     * Whether a request waits for a campaign's turn, before it is handled: here only the switch to a campaign does. The
      * server's request threads are virtual, which Thread.getAllStackTraces leaves out: a thread dump that holds them
      * is read instead (written under target, deleted again).
      */
-    private static boolean switchWaitsForTheTurn() throws java.io.IOException {
+    private static boolean aRequestWaitsForTheTurn() throws java.io.IOException {
         java.nio.file.Path dump = java.nio.file.Path.of("target", "threads-" + System.nanoTime() + ".json")
                 .toAbsolutePath();
         java.lang.management.ManagementFactory.getPlatformMXBean(com.sun.management.HotSpotDiagnosticMXBean.class)
@@ -146,7 +146,7 @@ class ConcurrentChangesHttpTests {
             for (JsonNode container : threads.get("threadDump").get("threadContainers")) {
                 for (JsonNode thread : container.get("threads")) {
                     String stack = thread.get("stack").toString();
-                    if (stack.contains(AdminSessionController.class.getName() + ".enter")
+                    if (stack.contains(CampaignOrderFilter.class.getName() + ".doFilterInternal")
                             && stack.contains(CampaignOrder.class.getName() + ".lock")) {
                         return true;
                     }
@@ -159,9 +159,9 @@ class ConcurrentChangesHttpTests {
     }
 
     /**
-     * Ann owns a campaign, and is a game master of another (her own, made while she was approved), and waits for
-     * approval again. She switches to her campaign (All campaigns page) from the tab of her other campaign while an
-     * admin gives it to Cora: she is refused, and her browser has no login of Cora's place.
+     * Ann owns a campaign, and is a game master of another. She switches to her campaign (All campaigns page) from the
+     * tab of her other campaign while an admin gives it to Cora: her switch waits for the campaign's turn and is
+     * checked in it, so she is refused, and her browser has no login of Cora's place.
      */
     @Test
     void aSwitchToACampaignComesInOnlyAsTheCallersOwnPlace() throws Exception {
@@ -173,7 +173,6 @@ class ConcurrentChangesHttpTests {
         String campaign = owned.get("sessionId").asString();
         JsonNode other = HttpTestClient.json(ann.post("/api/sessions", "{\"sessionName\":\"Ann's other game\"}"));
         String otherGm = other.get("participantId").asString();
-        status(annId, UserStatus.PENDING, false);
 
         long coraId = uniqueId();
         AppUser cora = new AppUser("cora-" + coraId + "@example.com", "Cora", "Cora " + coraId);
@@ -197,8 +196,8 @@ class ConcurrentChangesHttpTests {
             awaitWaiting(1); // the change of owner holds the campaign's turn, writing it
             switching = async(() -> ann.post("/api/admin/sessions/" + campaign + "/enter", ""));
             long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-            while (!switchWaitsForTheTurn()) {
-                assertThat(System.nanoTime()).as("the switch waits for the turn, the owner checked already")
+            while (!aRequestWaitsForTheTurn()) {
+                assertThat(System.nanoTime()).as("the switch waits for the turn")
                         .isLessThan(until);
                 Thread.sleep(10);
             }
@@ -216,6 +215,7 @@ class ConcurrentChangesHttpTests {
                         switched.body(), asCora.body())
                 .isNotEqualTo(200);
         assertThat(switched.statusCode()).as("the switch").isEqualTo(403);
+        assertThat(switched.body()).contains("Only the campaign's owner or a superadmin can switch to it");
         assertThat(HttpTestClient.json(ann.get("/api/me/logins")).findValuesAsString("participantId"))
                 .as("Ann's browser's logins").doesNotContain(String.valueOf(coras));
     }

@@ -236,28 +236,36 @@ public class Authorization {
 
     /**
      * Whether the caller may switch to the campaign from the admin page: a superadmin, or its owner ({@code user}, the
-     * user signed in on this browser, is {@code ownerUserId}). Without the gate a campaign nobody owns, which is every
-     * campaign there, is its own GMs' ({@code login}, the caller's campaign login, is one of them).
+     * user signed in on this browser, is {@code ownerUserId}) while they are approved ({@link #mayHost}): one an admin
+     * has set back to pending does not until they are approved again. Without the gate a campaign nobody owns, which is
+     * every campaign there, is its own GMs' ({@code login}, the caller's campaign login, is one of them).
      */
     public boolean canOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
                            @Nullable UUID ownerUserId, UUID sessionId) {
-        if (superadmin(principal)) {
-            return true;
-        }
-        if (ownerUserId == null) {
-            return gmsOwn(null) && login.map(actor -> isGmOf(actor, sessionId)).orElse(false);
-        }
-        return user.map(ownerUserId::equals).orElse(false);
+        return superadmin(principal)
+                || mayHost(principal) && isTheirs(login, user, ownerUserId, sessionId);
     }
 
     /**
-     * Whether the caller may download the campaign from the admin page: whoever may switch to it ({@link #canOpen}),
-     * and any admin one without an owner, to look at before giving it to somebody or deleting it.
+     * Whether the campaign is the caller's: the user signed in on this browser owns it, or, without the gate, nobody
+     * does and their campaign login is one of its GMs.
+     */
+    private boolean isTheirs(Optional<ParticipantPrincipal> login, Optional<UUID> user, @Nullable UUID ownerUserId,
+                             UUID sessionId) {
+        return ownerUserId == null
+                ? gmsOwn(null) && login.map(actor -> isGmOf(actor, sessionId)).orElse(false)
+                : user.map(ownerUserId::equals).orElse(false);
+    }
+
+    /**
+     * Whether the caller may download the campaign from the admin page: a superadmin, its owner (approved or not, as
+     * from the home page) or, without the gate, its GMs; and any admin one without an owner, to look at before giving
+     * it to somebody or deleting it.
      */
     public boolean canDownload(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
                                @Nullable UUID ownerUserId, UUID sessionId) {
-        return ownerUserId == null && serverAdmin(principal)
-                || canOpen(principal, login, user, ownerUserId, sessionId);
+        return superadmin(principal) || ownerUserId == null && serverAdmin(principal)
+                || isTheirs(login, user, ownerUserId, sessionId);
     }
 
     /** Requires someone who may download the campaign (see {@link #canDownload}). */
@@ -268,11 +276,16 @@ public class Authorization {
         }
     }
 
-    /** Requires someone who may switch to the campaign (see {@link #canOpen}). */
+    /**
+     * Requires someone who may switch to the campaign (see {@link #canOpen}). Its owner who is not approved now is told
+     * what they wait for, rather than that they are not its owner.
+     */
     public void requireCanOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
                                UUID ownerUserId, UUID sessionId) {
         if (!canOpen(principal, login, user, ownerUserId, sessionId)) {
-            throw forbidden("Only the campaign's owner or a superadmin can switch to it");
+            throw forbidden(isTheirs(login, user, ownerUserId, sessionId)
+                    ? "Your account waits for an admin's approval: you can switch to it once it is approved"
+                    : "Only the campaign's owner or a superadmin can switch to it");
         }
     }
 

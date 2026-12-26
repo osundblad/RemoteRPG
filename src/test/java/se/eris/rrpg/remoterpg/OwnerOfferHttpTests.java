@@ -8,20 +8,25 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegram;
 
-/** A campaign offered to another GM, answered over HTTP from the browser they are signed in on. */
+/** What a campaign's owner, or who is to be it, does over HTTP from the browser they are signed in on. */
 @SignInRequiredTest
 class OwnerOfferHttpTests {
 
@@ -33,6 +38,10 @@ class OwnerOfferHttpTests {
     UserIdentityRepository identities;
     @Autowired
     CampaignMembers members;
+    @Autowired
+    ParticipantRepository participants;
+    @Autowired
+    PlayState playState;
 
     /** Signs in on a new browser as a new, approved user; {@code id} is theirs at Telegram. */
     private HttpTestClient signIn(long id, String name) throws Exception {
@@ -125,5 +134,53 @@ class OwnerOfferHttpTests {
         assertThat(anna.get(export).statusCode()).as("an admin looks at it first").isEqualTo(200);
         assertThat(anna.post(all + "/" + campaign.get("sessionId").asString() + "/enter", "").statusCode())
                 .as("but does not switch to it").isEqualTo(403);
+    }
+
+    /** An admin sets the owner back to pending: they do not switch to their campaign until they are approved again. */
+    @Test
+    void theOwnerSwitchesToTheirCampaignWhileApprovedOnly() throws Exception {
+        long ownerId = UniqueIds.next();
+        HttpTestClient owner = signIn(ownerId, "Olle");
+        JsonNode campaign = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
+        UUID place = UUID.fromString(campaign.get("participantId").asString());
+        // The browser's login is to another campaign, and the owner is a player in the first
+        JsonNode other = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"Other\"}"));
+        owner.participant(other.get("participantId").asString());
+        playState.inNewTransaction(() -> participants.findById(place).orElseThrow().setRole(Role.PLAYER));
+        String path = "/api/admin/sessions/" + campaign.get("sessionId").asString();
+        assertThat(listed(owner, other).get("canOpen").asBoolean()).isTrue();
+
+        status(ownerId, UserStatus.PENDING);
+
+        assertThat(listed(owner, other).get("canOpen").asBoolean()).isFalse();
+        assertThat(listed(owner, other).get("canDownload").asBoolean()).isTrue();
+        HttpResponse<String> refused = owner.post(path + "/enter", "");
+        assertThat(refused.statusCode()).isEqualTo(403);
+        assertThat(refused.body()).contains("waits for an admin's approval");
+        assertThat(owner.get(path + "/export").statusCode()).as("the download stays theirs").isEqualTo(200);
+        assertThat(roleAt(place)).isEqualTo(Role.PLAYER);
+
+        status(ownerId, UserStatus.APPROVED);
+
+        assertThat(owner.post(path + "/enter", "").statusCode()).isEqualTo(200);
+        assertThat(roleAt(place)).isEqualTo(Role.GM);
+    }
+
+    private void status(long id, UserStatus status) {
+        AppUser user = users.findById(userOf(id)).orElseThrow();
+        user.setStatus(status);
+        users.save(user);
+    }
+
+    private Role roleAt(UUID place) {
+        AtomicReference<Role> role = new AtomicReference<>();
+        playState.inNewTransaction(() -> role.set(participants.findById(place).orElseThrow().getRole()));
+        return role.get();
+    }
+
+    private static JsonNode listed(HttpTestClient on, JsonNode campaign) throws Exception {
+        return StreamSupport.stream(HttpTestClient.json(on.get("/api/admin/sessions")).spliterator(), false)
+                .filter(row -> row.get("id").asString().equals(campaign.get("sessionId").asString()))
+                .findFirst().orElseThrow();
     }
 }

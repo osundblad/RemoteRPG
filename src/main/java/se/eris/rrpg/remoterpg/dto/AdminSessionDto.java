@@ -13,8 +13,8 @@ import java.util.UUID;
  * @param gameMaster the name of its first game master, or null when it has none
  * @param ownerLeftAt when its owner deleted their account and left it to those in it; null while it has one, or never
  *   had
- * @param canOpen whether the caller may switch to the campaign: its owner, or a superadmin
- * @param canDownload whether they may download it: those, and any admin one that nobody owns
+ * @param canOpen whether the caller may switch to the campaign: its owner while they are approved, or a superadmin
+ * @param canDownload whether they may download it: its owner, a superadmin, and any admin one that nobody owns
  */
 public record AdminSessionDto(
         UUID id,
