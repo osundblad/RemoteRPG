@@ -341,6 +341,30 @@ describe('TokenMakerPage', () => {
     expect([link.getAttribute('href'), link.target]).toEqual(['#/feedback', '_blank']);
   });
 
+  /** The link to the image library in the page's header, if it is there. */
+  const libraryLink = (el: HTMLElement) =>
+    el.querySelector<HTMLAnchorElement>('app-page-header a[href="#/library"]');
+
+  it.each([
+    ['an admin', { email: 'admin@example.com' }],
+    ['a GM without the sign-in gate', { role: 'GM' as const }],
+  ])('has a link to the image library for %s who may add to it', async (_who, who) => {
+    const { el } = await render({ ...who, canEdit: true });
+    const link = libraryLink(el)!;
+    expect(link.textContent).toBe('Image library (opens in a new tab)');
+    expect([link.target, link.rel]).toEqual(['_blank', 'noopener']); // the pictures stay
+  });
+
+  it.each([
+    ['a visitor', {}],
+    ['a player', { role: 'PLAYER' as const }],
+    ['a GM who may not add to it', { role: 'GM' as const }],
+    ['an account that may not add to it', { email: 'gm@example.com' }],
+  ])('has no link to the image library for %s', async (_who, who) => {
+    const { el } = await render(who);
+    expect(libraryLink(el)).toBeNull();
+  });
+
   it('has the link for buying the developer a tea before the way back', async () => {
     const { el } = await render();
     const tea = el.querySelector<HTMLAnchorElement>('app-page-header app-tea-link a')!;
