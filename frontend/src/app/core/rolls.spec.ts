@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Roll, RollResult } from './models';
-import { cardDrawn, continuedRolls, MAX_ROLLS, mergeRolls, outcomeOf } from './rolls';
+import {
+  cardDrawn,
+  continuedRolls,
+  hitLocationLabel,
+  MAX_ROLLS,
+  mergeRolls,
+  outcomeOf,
+} from './rolls';
 
 /** One die of the given sides that came up {@code face}. */
 function die(sides: number, face: number): RollResult {
@@ -34,6 +41,51 @@ function roll(id: string, at: string, hidden = false): Roll {
     at,
   };
 }
+
+describe('hitLocationLabel', () => {
+  it('names whom the roll is for, and which roll it is', () => {
+    expect(hitLocationLabel('Orc', '')).toBe('Hit location of Orc');
+    expect(hitLocationLabel('Orc', ' (Ranged)')).toBe('Hit location of Orc (Ranged)');
+  });
+
+  it('keeps a name that just fits, and shortens a longer one in its middle, not the roll', () => {
+    const note = ` (${'r'.repeat(40)})`; // the longest a hit roll's name may be
+
+    expect(hitLocationLabel('n'.repeat(21), note)).toBe(`Hit location of ${'n'.repeat(21)}${note}`);
+    expect(hitLocationLabel('s'.repeat(11) + 'e'.repeat(11), note)).toBe(
+      `Hit location of ${'s'.repeat(10)}…${'e'.repeat(10)}${note}`,
+    );
+    expect(hitLocationLabel('n'.repeat(50), note)).toHaveLength(80);
+    // An odd number of characters left: the start gets the one more
+    expect(hitLocationLabel('s'.repeat(25) + 'e'.repeat(25), note.slice(1))).toBe(
+      `Hit location of ${'s'.repeat(11)}…${'e'.repeat(10)}${note.slice(1)}`,
+    );
+  });
+
+  it('tells two long names apart by the number at their end', () => {
+    const note = ` (${'r'.repeat(40)})`;
+
+    expect(hitLocationLabel('Goblin of the Deep Caves 1', note)).toBe(
+      `Hit location of Goblin of …ep Caves 1${note}`,
+    );
+    expect(hitLocationLabel('Goblin of the Deep Caves 2', note)).toBe(
+      `Hit location of Goblin of …ep Caves 2${note}`,
+    );
+  });
+
+  it('cuts no character in two', () => {
+    const note = ` (${'r'.repeat(40)})`;
+    const dragon = String.fromCodePoint(0x1f409); // two units long
+
+    // Ten units at each side: the dragon at the ninth and tenth fits, one at the tenth and eleventh does not
+    expect(hitLocationLabel('s'.repeat(9) + dragon.repeat(3) + 'e'.repeat(8), note)).toBe(
+      `Hit location of ${'s'.repeat(9)}…${dragon}${'e'.repeat(8)}${note}`,
+    );
+    expect(hitLocationLabel('s'.repeat(8) + dragon.repeat(3) + 'e'.repeat(9), note)).toBe(
+      `Hit location of ${'s'.repeat(8)}${dragon}…${'e'.repeat(9)}${note}`,
+    );
+  });
+});
 
 describe('continuedRolls', () => {
   /** A public d6 of Alice's, so many seconds after ten, with what is different about it. */
