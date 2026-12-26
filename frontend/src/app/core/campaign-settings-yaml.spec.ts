@@ -1395,7 +1395,7 @@ describe('campaign settings files', () => {
         'initiative when sometimes',
         'initiative order 3',
         'initiative players roll yes please',
-        `initiative formula ${'1+'.repeat(250)}1`,
+        expect.stringMatching(/^initiative formula (1\+){99}1\.\.\.$/),
         'initiative tie $D',
         'initiative tie ',
       ]);

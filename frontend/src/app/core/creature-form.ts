@@ -15,7 +15,7 @@ import { gearEntry, gearValues } from './gear-yaml';
 import { tableNamed } from './hit-tables';
 import { CharacterSheet, Gear, HitLocation, HitLocationTable } from './models';
 import { SheetLook, sheetFromYaml } from './sheet-yaml';
-import { WRITTEN_NUMBERS, WrittenNumber } from './yaml-map';
+import { WRITTEN_NUMBERS, WrittenNumber, yamlErrors } from './yaml-map';
 
 /**
  * A library creature's form: a sheet file in the generator's form syntax, rolled anew for each NPC added from it. Any
@@ -110,17 +110,10 @@ function mask(text: string): Masked | { problem: string } {
 
 /** Whether the line has nothing but blanks and a comment from {@code index} on. */
 function nothingFrom(text: string, index: number): boolean {
-  const newline = text.indexOf('\n', index);
-  const end = newline === -1 ? text.length : newline;
-  // A comment goes on to the end of the line, so past the last of the characters that end one elsewhere.
-  let from = end;
-  while (from > index && !/[\r\u2028\u2029]/.test(text[from - 1])) {
-    from--;
-  }
-  while (from < end && !(text[from] === '#' && (from === index || !text[from - 1].trim()))) {
-    from++;
-  }
-  return !text.slice(index, from).trim();
+  const end = text.indexOf('\n', index);
+  const rest = text.slice(index, end === -1 ? text.length : end);
+  const comment = rest.search(/(^|\s)#/);
+  return !(comment === -1 ? rest : rest.slice(0, comment)).trim();
 }
 
 function lineOf(text: string, index: number): number {
@@ -260,10 +253,11 @@ export function formTableName(form: string): string {
 function parse(text: string): Document | { problem: string } {
   const doc: Document = parseDocument(text, {
     uniqueKeys: false,
+    prettyErrors: false,
     customTags: (tags) => [...tags, WRITTEN_NUMBERS],
   });
   if (doc.errors.length) {
-    return { problem: doc.errors[0].message.split('\n')[0] };
+    return { problem: yamlErrors(doc, text)[0] };
   }
   if (doc.contents == null || (isScalar(doc.contents) && doc.contents.value == null)) {
     doc.contents = new YAMLMap();

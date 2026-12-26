@@ -19,6 +19,18 @@ describe('readYamlMap', () => {
     });
   });
 
+  it('says where an error is, and names the first five of very many without taking long', () => {
+    expect(readYamlMap('name: Pip\nhp: }\n', '')).toEqual({
+      ok: false,
+      problems: [expect.stringMatching(/^Unexpected flow-map-end token.* at line 2, column 5$/)],
+    });
+
+    const started = performance.now();
+    const read = readYamlMap(`a: ${'}'.repeat(100_000)}`, '');
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(read).toEqual({ ok: false, problems: Array(5).fill(expect.any(String)) });
+  });
+
   it('refuses a file that is not YAML, with the first line of each problem', () => {
     const read = readYamlMap('name: [Pip\n', 'A sheet file is a map.');
 

@@ -1,4 +1,5 @@
 import { Document, isAlias, isMap, isScalar, isSeq, parseDocument, ScalarTag } from 'yaml';
+import { cut } from './plain-values';
 
 /**
  * A YAML file read as a map: the document (for its comments and nodes) and its entries as plain values; or, when it
@@ -7,6 +8,24 @@ import { Document, isAlias, isMap, isScalar, isSeq, parseDocument, ScalarTag } f
 export type YamlMap =
   { ok: true; doc: Document; file: Record<string, unknown> } | { ok: false; problems: string[] };
 
+/** How many of a file's errors are named. */
+const NAMED_ERRORS = 5;
+
+/**
+ * The first errors of a document read from {@code text} with {@code prettyErrors: false}, with their places. The
+ * library's own way copies the error's line for each, which takes very long for many errors on a long line.
+ */
+export function yamlErrors(doc: Document, text: string): string[] {
+  return doc.errors.slice(0, NAMED_ERRORS).map(({ message, pos }) => {
+    const said = cut(message.split('\n')[0]);
+    if (pos[0] < 0) {
+      return said;
+    }
+    const lines = text.slice(0, pos[0]).split('\n');
+    return `${said} at line ${lines.length}, column ${lines.at(-1)!.length + 1}`;
+  });
+}
+
 /**
  * Reads {@code text} as a map of entries, where a key given twice keeps its last value. A file that is not YAML, or
  * not a map ({@code notAMap} says what it must give instead), is refused, and so is one the yaml library will not turn
@@ -14,9 +33,9 @@ export type YamlMap =
  */
 export function readYamlMap(text: string, notAMap: string): YamlMap {
   try {
-    const doc = parseDocument(text, { uniqueKeys: false });
+    const doc = parseDocument(text, { uniqueKeys: false, prettyErrors: false });
     if (doc.errors.length) {
-      return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
+      return { ok: false, problems: yamlErrors(doc, text) };
     }
     if (!isMap(doc.contents)) {
       return { ok: false, problems: [notAMap] };
