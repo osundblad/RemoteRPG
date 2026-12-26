@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 import { LibraryImage, LibraryLabel, LibraryUploaded, SamplePicture } from '../core/models';
 import { LibraryUploader, uploadedText, UploadLabels, UploadResult } from './library-uploader';
-import { UploadPicture } from './upload-files';
+import { PictureTooLarge, UploadPicture } from './upload-files';
 
 const refusal = (status: number, message: string) =>
   throwError(() => new HttpErrorResponse({ status, error: { message } }));
@@ -70,6 +70,19 @@ describe('LibraryUploader', () => {
 
     expect(sent()).toEqual([['a', ['theirs']]]);
     expect(done.problems).toEqual(['The label odd was not created: No.']);
+  });
+
+  it('does not send a picture that is too large, nor create its labels, and says why', async () => {
+    const { api, uploader, labels, sent } = setup();
+    const large = { ...picture('a', 'cave'), open: () => Promise.reject(new PictureTooLarge()) };
+
+    await uploader.start([large, picture('b')], labels('cave'));
+
+    expect(sent().map(([name]) => name)).toEqual(['b']);
+    expect(api.createLabel).not.toHaveBeenCalled();
+    expect(uploader.run()!.failed.map((f) => f.reason)).toEqual([
+      'Library images may be up to 20 MB.',
+    ]);
   });
 
   it('goes on past pictures that fail, and tries only those again', async () => {

@@ -8,8 +8,8 @@ export const UPLOAD_ACCEPT =
 
 /** The largest ZIP file read: more than any the server makes (500 MB of pictures). */
 const MAX_ZIP_BYTES = 510 * 1024 * 1024;
-/** The most one picture in a ZIP file may unpack to, as on the server. */
-const MAX_PICTURE_BYTES = 100 * 1024 * 1024;
+/** The largest picture the library takes (the server's limit). */
+const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 const MAX_LABEL_FILE_BYTES = 5 * 1024 * 1024;
 /** The most files of a ZIP file that are looked at, as on the server. */
 const MAX_ZIP_FILES = 2000;
@@ -22,6 +22,13 @@ const TYPES = new Map([
   ['webp', 'image/webp'],
 ]);
 
+/** A picture larger than the library takes: not sent, as the server would refuse it only once it had it all. */
+export class PictureTooLarge extends Error {
+  constructor() {
+    super(`Library images may be up to ${fileSize(MAX_PICTURE_BYTES)}.`);
+  }
+}
+
 /** A picture to upload, not read from its ZIP file until its turn comes. */
 export interface UploadPicture {
   /** What it is called in messages. */
@@ -30,6 +37,7 @@ export interface UploadPicture {
   readonly name: string | null;
   /** The names of the labels it came with. */
   readonly labels: readonly string[];
+  /** Its file; {@link PictureTooLarge} when it is larger than the library takes. */
   open(): Promise<File>;
 }
 
@@ -110,7 +118,10 @@ export async function readUploadFiles(files: readonly File[]): Promise<UploadFil
         title: described?.name ?? file.name,
         name: described?.name ?? null,
         labels: described?.labels ?? [],
-        open: () => Promise.resolve(file),
+        open: () =>
+          file.size > MAX_PICTURE_BYTES
+            ? Promise.reject(new PictureTooLarge())
+            : Promise.resolve(file),
       });
     }
   }
@@ -155,7 +166,13 @@ async function readZip(
         name: described?.name ?? null,
         labels: described?.labels ?? [],
         open: async () => {
-          const bytes = await (await zips.of(file))[at].read({ left: MAX_PICTURE_BYTES });
+          const bytes = await (
+            await zips.of(file)
+          )[at]
+            .read({ left: MAX_PICTURE_BYTES })
+            .catch((e: unknown) => {
+              throw e instanceof ZipTooLarge ? new PictureTooLarge() : e;
+            });
           return new File([bytes], baseName(path), { type: typeOf(path) });
         },
       };

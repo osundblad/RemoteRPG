@@ -135,6 +135,22 @@ describe('readUploadFiles', () => {
     ]);
   });
 
+  it('opens no picture larger than the library takes, loose or in a ZIP file', async () => {
+    const most = 20 * 1024 * 1024;
+    const sized = (size: number) => 'x'.repeat(size);
+    const read = await readUploadFiles([
+      new File([sized(most)], 'fits.png'),
+      new File([sized(most + 1)], 'loose.png'),
+      zipFile('pictures.zip', { 'fits.png': sized(most), 'zipped.png': sized(most + 1) }),
+    ]);
+
+    const opened = await Promise.allSettled(read.pictures.map((p) => p.open()));
+
+    expect(opened.map((o) => (o.status === 'fulfilled' ? o.value.size : o.reason.message))).toEqual(
+      [most, 'Library images may be up to 20 MB.', most, 'Library images may be up to 20 MB.'],
+    );
+  });
+
   it('refuses a ZIP file that is too large, or holds too many files, unread', async () => {
     const large = new File(['x'], 'large.zip');
     Object.defineProperty(large, 'size', { value: 600 * 1024 * 1024 });

@@ -4,7 +4,7 @@ import { apiError, errorText } from '../core/api-error';
 import { LibraryApiService, MAX_BATCH } from '../core/library-api.service';
 import { LibraryLabel } from '../core/models';
 import { labelKey } from './offered-labels';
-import { UploadPicture } from './upload-files';
+import { PictureTooLarge, UploadPicture } from './upload-files';
 
 /** A picture that was not uploaded, and why. */
 export interface FailedUpload {
@@ -134,8 +134,8 @@ export class LibraryUploader {
       const picture = pictures[next];
       show(true);
       try {
+        const file = await picture.open(); // before its labels: one not sent has none created for it
         const labels = await this.labelsOf(picture, problems);
-        const file = await picture.open();
         const done = await firstValueFrom(this.api.uploadLibraryImage(file, labels, picture.name));
         if (done.added && done.image) {
           added.push(done.image.id);
@@ -147,9 +147,12 @@ export class LibraryUploader {
           });
         }
       } catch (e) {
-        const reason = apiError(e)?.unreachable
-          ? 'The server could not be reached.'
-          : errorText(e, 'It could not be read or uploaded.');
+        const reason =
+          e instanceof PictureTooLarge
+            ? e.message
+            : apiError(e)?.unreachable
+              ? 'The server could not be reached.'
+              : errorText(e, 'It could not be read or uploaded.');
         if (failsForAll(e)) {
           stoppedBy = reason;
           break;
