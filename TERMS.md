@@ -1,6 +1,6 @@
 # Terms of use
 
-_Last updated: 25 December 2026_
+_Last updated: 26 December 2026_
 
 RemoteRPG at **eris.se** ("the service") is a free virtual tabletop for roleplaying games: maps, tokens, character
 sheets, dice, fog of war, random tables and the generators. It is run by Olle Sundblad, a private person in Sweden, as
@@ -100,6 +100,8 @@ The service keeps as little about you as it can, only to run it, and never sells
   You are written to when a way to sign in is added to your account or removed, on Telegram or by email (sent through
   a mail service, which sees the address), and about nothing else, unless you are an admin.
 - **As a guest:** the name you type, and a hash of your rejoin key (the key itself is never stored).
+- **If you write to us:** your email address and what you write, kept in a mailbox at Google (Gmail) for as long as it
+  is of use for answering you and improving the service. Ask, and it is deleted.
 - **What you put in your games**, as in section 3, with who did it where that matters (whose token it is, who
   rolled).
 - **In your browser:** a session cookie while you are signed in, and in its local storage your rejoin keys and
@@ -110,9 +112,10 @@ The service keeps as little about you as it can, only to run it, and never sells
   the campaign. Undo and who is online are kept in memory only and are gone when the server restarts.
 - **Where:** the server is in Sweden. The nightly backups are also stored in Google Drive.
 
-The legal basis is that the data is needed to give you the service you asked for (and, for the access log, the
-legitimate interest of keeping the server safe). Under the GDPR you may ask what is stored about you, have it corrected,
-have it deleted (also with **Delete account...** on the home page), or get a copy: write to the contact address below.
+The legal basis is that the data is needed to give you the service you asked for (and, for the access log and what you
+write to us, the legitimate interest of keeping the server safe, answering you and improving the service). Under the
+GDPR you may ask what is stored about you, have it corrected, have it deleted (also with **Delete account...** on the
+home page), or get a copy: write to the contact address below.
 Deleted data (a campaign once it is deleted for good) stays in the backups until they run out, about two months later.
 When the server stops before everything could be saved (its database cannot be reached, say), what was not is kept in a
 file on the server, also for about two months. If you think your data is handled wrongly, you may complain to the
