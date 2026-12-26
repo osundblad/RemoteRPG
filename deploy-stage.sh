@@ -14,6 +14,8 @@ PROJECT="$(./check-stage-env.sh "$ENV_FILE")"
 # What Compose finds in the environment wins over the env file, so it runs what was checked, whatever the shell had
 # exported and however else the file may be read.
 export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_TOKEN= RRPG_MAIL_HOST=
+export BACKUP_GOOGLE_DRIVE_DIR=
+unset COMPOSE_FILE
 GIT_COMMIT="$(git rev-parse HEAD)"
 DIRTY=""
 if [ -n "$(git status --porcelain)" ]; then

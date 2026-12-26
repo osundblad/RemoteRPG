@@ -160,7 +160,7 @@ class UnwrittenFilesTests {
     }
 
     @Test
-    void thoseToPutBackAreTheFinishedOnes_theOldestFirst() throws IOException {
+    void thoseToPutBackAreTheFinishedOnes_theLatestFirst() throws IOException {
         Path third = file("rrpg-unwritten-100.json", Duration.ZERO);
         Path first = file("rrpg-unwritten-9.json", Duration.ZERO);
         Path second = file("rrpg-unwritten-10.json", Duration.ZERO);
@@ -169,7 +169,7 @@ class UnwrittenFilesTests {
         file("rrpg-unwritten-x.json", Duration.ZERO);
         Files.createSymbolicLink(dir.resolve("rrpg-unwritten-13.json"), first);
 
-        assertThat(files(dir).waiting()).containsExactly(first, second, third);
+        assertThat(files(dir).waiting()).containsExactly(third, second, first);
         assertThat(files(dir.resolve("none")).waiting()).isEmpty();
     }
 
@@ -177,6 +177,7 @@ class UnwrittenFilesTests {
     void whatIsLeftOfAFileTakesItsPlace_andIsAsOldAsItWas() throws IOException {
         Path file = file("rrpg-unwritten-1.json", Duration.ofDays(59));
         Files.writeString(dir.resolve("rrpg-unwritten-1.json.left"), "from a start that was killed");
+        Files.writeString(dir.resolve("rrpg-unwritten-1.json.left.part"), "from another");
 
         files(dir).replace(file, "the rest");
 

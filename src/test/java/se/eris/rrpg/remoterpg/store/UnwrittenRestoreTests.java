@@ -21,8 +21,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -120,6 +123,57 @@ class UnwrittenRestoreTests {
         assertThat(older).hasContent(was);
         assertThat(unknown).hasContent("[]");
         assertThat(log).contains("they are for version 133").contains("It is from another version of the app");
+    }
+
+    /** When the server is killed before the end, the next start only sees that the first was put back. */
+    @Test
+    void whatIsRefusedOfACampaignIsInTheFileBeforeTheNextIsTried() throws IOException {
+        Path file = file("134", one, two);
+        List<Change> refused = List.of(one.changes().getLast());
+        when(delayed.putBack(one)).thenReturn(new PutBack(PutBack.Outcome.DONE, refused));
+        when(delayed.putBack(two)).thenThrow(new DataAccessResourceFailureException("gone"));
+
+        assertThatIllegalStateException().isThrownBy(restore::start);
+
+        List<OfCampaign> left = in(file);
+        assertThat(left).hasSize(2).last().isEqualTo(two);
+        assertThat(left.getFirst().changes()).isEqualTo(refused);
+        OfCampaign kept = left.getFirst();
+        when(delayed.putBack(kept)).thenReturn(OTHER_STATE);
+        doReturn(DONE).when(delayed).putBack(two);
+
+        restore.start();
+
+        assertThat(in(file)).containsExactly(kept);
+    }
+
+    @Test
+    void oneThatFailsStaysInTheFile_andTheOthersArePutBack(CapturedOutput log) throws IOException {
+        Path file = file("134", one, two);
+        when(delayed.putBack(one)).thenThrow(new IllegalStateException("a fault of ours"));
+        when(delayed.putBack(two)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed).putBack(two);
+        assertThat(in(file)).containsExactly(one);
+        assertThat(restore.isRunning()).isTrue();
+        assertThat(log).contains("The changes of campaign " + one.campaign());
+    }
+
+    @Test
+    void withoutRoomForWhatIsLeftTheOthersArePutBackAllTheSame(CapturedOutput log) throws IOException {
+        Path file = file("134", one, two);
+        when(delayed.putBack(one)).thenReturn(new PutBack(PutBack.Outcome.DONE, one.changes()));
+        when(delayed.putBack(two)).thenReturn(DONE);
+        UnwrittenFiles full = spy(new UnwrittenFiles(dir, Clock.systemUTC()));
+        doThrow(new IOException("No space left on device")).when(full).replace(any(), any());
+
+        new UnwrittenRestore(full, writer, delayed).start();
+
+        verify(delayed).putBack(two);
+        assertThat(in(file)).containsExactly(one, two);
+        assertThat(log).contains("What is left of " + file + " could not be saved");
     }
 
     /** Played on from the older state, the campaign could never get its changes back. */

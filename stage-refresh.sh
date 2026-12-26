@@ -18,6 +18,8 @@ setting() {
 PROJECT="$(./check-stage-env.sh "$ENV_FILE")"
 # What Compose finds in the environment wins over the env file: it works on what was checked (see deploy-stage.sh)
 export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_TOKEN= RRPG_MAIL_HOST=
+export BACKUP_GOOGLE_DRIVE_DIR=
+unset COMPOSE_FILE
 compose() {
   docker compose --env-file "$ENV_FILE" "$@"
 }

@@ -3,14 +3,20 @@ package se.eris.rrpg.remoterpg.store;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.store.DelayedWrites.Key;
 import se.eris.rrpg.remoterpg.store.Unwritten.Attempt;
 import se.eris.rrpg.remoterpg.store.Unwritten.OfCampaign;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -40,7 +46,8 @@ class UnwrittenTests {
         LaterWrite line = LaterWrite.of(LogStatement.FIGHT_LINE.sql(), UUID.randomUUID(),
                 OffsetDateTime.parse("2026-12-25T20:15Z"), 3, "\u202eHit", false);
         return new Unwritten("134", List.of(
-                new OfCampaign(CAMPAIGN, UUID.randomUUID(), List.of(new Attempt(UUID.randomUUID(), 1)),
+                new OfCampaign(CAMPAIGN, UUID.randomUUID(), List.of(new Attempt(UUID.randomUUID(), 1, Set.of()),
+                        new Attempt(UUID.randomUUID(), 0, Set.of(new Key(Kinds.TOKEN, TOKEN)))),
                         UUID.randomUUID(), List.of(token(), fog, gone), List.of(roll, line)),
                 new OfCampaign(UUID.randomUUID(), null, List.of(), UUID.randomUUID(), List.of(gone), List.of())));
     }
@@ -88,5 +95,52 @@ class UnwrittenTests {
                 List.of(other), List.of()))).toJson();
 
         assertThatIllegalArgumentException().isThrownBy(() -> Unwritten.fromJson(text));
+    }
+
+    private static String fileOf(UUID campaign, List<Change> changes, List<LaterWrite> statements) {
+        return new Unwritten("134", List.of(new OfCampaign(campaign, UUID.randomUUID(), List.of(), UUID.randomUUID(),
+                changes, statements))).toJson();
+    }
+
+    @Test
+    void whatIsOfAnotherCampaignIsRefused() {
+        UUID other = UUID.randomUUID();
+        Stored settings = Kinds.GAME_SESSION.toStored().apply(new GameSession("Theirs", "JOIN1"));
+        Change theirs = new Change(Kinds.GAME_SESSION, Kinds.GAME_SESSION.id(settings), settings, false);
+        Change gone = new Change(Kinds.GAME_SESSION, CAMPAIGN, null, false);
+        Stored token = token().now();
+        Change withAChildOfAnother = new Change(Kinds.TOKEN, TOKEN, new Stored(token.row(), List.of(List.of(),
+                List.of(new Rows.TokenWoundRow(other, 0, "Arm", 2, 5)), List.of())), true);
+
+        assertThat(Unwritten.fromJson(fileOf(CAMPAIGN, List.of(token()), List.of())).size()).isEqualTo(1);
+        for (String text : List.of(fileOf(other, List.of(token()), List.of()),
+                fileOf(CAMPAIGN, List.of(theirs), List.of()), fileOf(CAMPAIGN, List.of(gone), List.of()),
+                fileOf(CAMPAIGN, List.of(withAChildOfAnother), List.of()))) {
+            assertThatIllegalArgumentException().isThrownBy(() -> Unwritten.fromJson(text));
+        }
+    }
+
+    /** Each with the campaign's id where its SQL has the campaign. */
+    @ParameterizedTest
+    @EnumSource(LogStatement.class)
+    void aStatementOfAnotherCampaignIsRefused(LogStatement statement) {
+        String sql = statement.sql();
+        int marks = (int) sql.chars().filter(c -> c == '?').count();
+        Matcher columns = Pattern.compile("insert into \\w+ \\(([^)]*)\\).*").matcher(sql);
+        int at = columns.matches() ? List.of(columns.group(1).split(", ")).indexOf("session_id")
+                : (int) sql.substring(0, sql.indexOf("session_id = ?")).chars().filter(c -> c == '?').count();
+        Object[] values = new Object[marks];
+        if (at >= 0) {
+            values[at] = CAMPAIGN;
+        }
+        List<LaterWrite> written = List.of(LaterWrite.of(sql, values));
+
+        assertThat(Unwritten.fromJson(fileOf(CAMPAIGN, List.of(), written)).size()).isEqualTo(1);
+        String others = fileOf(UUID.randomUUID(), List.of(), written);
+        if (at >= 0) {
+            assertThatIllegalArgumentException().isThrownBy(() -> Unwritten.fromJson(others));
+        } else {
+            assertThat(statement).as("only names its fight").isEqualTo(LogStatement.FIGHT_LINE);
+        }
     }
 }

@@ -4,6 +4,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -211,6 +213,66 @@ class UnwrittenRoundTripTests {
 
         assertThat(loader.load(id)).isNull();
         assertThat(files()).hasSize(1);
+    }
+
+    /** The server stops while a commit, which resets the join code, is still under way: does it commit after all? */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aCommitThatIsUnderWayAsTheServerStopsIsNotUndone_andWithoutItWhatWaitedIsPutBack(boolean commits) {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        String code = campaign.getJoinCode();
+        hero.setX(9);
+        orc.setX(7);
+        server.changed(id, List.of(nowCampaign(), now(hero), now(orc)));
+        campaign.setJoinCode("NEW" + code);
+        hero.setX(12);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            server.startCommit(id);
+            server.writeInCommit(id, List.of(nowCampaign()), List.of(now(hero)));
+            Thread stopping = Thread.ofPlatform().start(server::stop);
+            try {
+                assertThat(stopping.join(Duration.ofSeconds(30))).isTrue();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            assertThat(files()).hasSize(1);
+            if (!commits) {
+                status.setRollbackOnly();
+            }
+        });
+        startAgain();
+
+        CampaignRows read = loader.load(id);
+        assertThat(((Rows.GameSessionRow) read.get(Kinds.GAME_SESSION, id).row()).joinCode())
+                .isEqualTo(commits ? "NEW" + code : code);
+        assertThat(heroInTheDatabase()).isEqualTo(commits ? 12 : 9);
+        assertThat(((Rows.TokenRow) read.get(Kinds.TOKEN, orc.getId()).row()).x()).isEqualTo(7);
+        assertThat(files()).isEmpty();
+    }
+
+    private Change nowCampaign() {
+        return new Change(Kinds.GAME_SESSION, id, Kinds.GAME_SESSION.toStored().apply(campaign), false);
+    }
+
+    /** A start could not put the first back, and the campaign was played on: the later has what was seen last. */
+    @Test
+    void ofTwoFilesFromTheSameSaveTheLaterIsPutBack() throws InterruptedException {
+        for (int x : List.of(9, 11)) {
+            DelayedWrites server = server(new Broken(false), 20_000);
+            server.start(mock(ScheduledExecutorService.class));
+            hero.setX(x);
+            server.changed(id, List.of(now(hero)));
+            Thread.sleep(5); // the file is named after the time
+            server.stop();
+        }
+        assertThat(files()).hasSize(2);
+
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(11);
+        assertThat(files()).singleElement().satisfies(file -> assertThat(Files.readString(file)).contains("9.0"));
     }
 
     @Test
