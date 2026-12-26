@@ -74,6 +74,30 @@ class ParticipantSocketsConnectedTests {
         assertThat(sockets.connected()).isEqualTo(new ParticipantSockets.Connected(3, 2, 4));
     }
 
+    /** What is for somebody as a person, not for their place: whoever else holds the place's login does not get it. */
+    @Test
+    void whereSomebodyRunsTheCampaignAsThemselves() throws Exception {
+        UUID gm = UUID.randomUUID();
+        UUID user = UUID.randomUUID();
+        WebSocketSession theirs = open(new ParticipantPrincipal(gm, CAMPAIGN, Role.GM), user);
+        WebSocketSession anotherTab = open(new ParticipantPrincipal(gm, CAMPAIGN, Role.GM), user);
+        open(new ParticipantPrincipal(gm, CAMPAIGN, Role.GM), UUID.randomUUID()); // somebody else signed in there
+        open(new ParticipantPrincipal(gm, CAMPAIGN, Role.GM), null);
+        open(new ParticipantPrincipal(gm, CAMPAIGN, Role.GM, false, true), user); // a superadmin's visit
+        open(new ParticipantPrincipal(gm, CAMPAIGN, Role.PLAYER, true), user);
+
+        assertThat(sockets.runningAs(gm, user)).containsExactlyInAnyOrder(theirs.getId(), anotherTab.getId());
+        assertThat(sockets.runningAs(UUID.randomUUID(), user)).isEmpty();
+    }
+
+    private WebSocketSession open(ParticipantPrincipal place, UUID signedIn) throws Exception {
+        TestingAuthenticationToken login = new TestingAuthenticationToken(place, null);
+        login.setDetails(new LoginDetails(new UserAccess.KeptWith(null, 0), null, 0, signedIn, null));
+        WebSocketSession session = session(login);
+        handler.afterConnectionEstablished(session);
+        return session;
+    }
+
     @Test
     void aClosedConnectionNoLongerCountsAndNorDoesItsParticipantOnceAllAreClosed() throws Exception {
         UUID player = UUID.randomUUID();

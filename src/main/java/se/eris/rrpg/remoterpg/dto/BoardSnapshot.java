@@ -27,7 +27,8 @@ import java.util.UUID;
  * {@code safetyCards} the safety cards open: every one no GM got yet for a GM, those played a moment ago for players.
  * {@code clocks} are the campaign's clocks the viewer may see: all of them for the GM, the shown ones for players, in
  * the order they were made. {@code unsavedSince} is, for a GM, since when nothing done in the campaign has been saved,
- * once that has been so for a while; null otherwise.
+ * once that has been so for a while; null otherwise. {@code offer} is the campaign offered to a GM, for its owner and
+ * that GM only; null for everybody else, and while it is offered to nobody.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
@@ -38,5 +39,5 @@ public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode,
                             SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout, List<SheetField> fields,
                             List<HandoutDto> handouts, List<Resource> resources, List<Rest> rests,
                             TableSignalsDto signals, List<SafetyCardDto> safetyCards, List<ClockDto> clocks,
-                            Instant unsavedSince) {
+                            Instant unsavedSince, OwnerOffer offer) {
 }

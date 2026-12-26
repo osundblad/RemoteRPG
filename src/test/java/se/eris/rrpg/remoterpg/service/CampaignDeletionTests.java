@@ -114,7 +114,7 @@ class CampaignDeletionTests {
     void anOwnerWhoHandedItOverMeanwhileIsRefused() {
         Memberships.Member asLetIn = member(owner, ownerUser);
         members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
-        members.transferOwnership(owner, ownerUser, campaign.sessionId(), alice.participantId());
+        sessions.setOwner(campaign.sessionId(), aliceUser);
 
         refused(() -> deletion.delete(asLetIn), HttpStatus.FORBIDDEN, REFUSED);
         assertThat(exists()).isTrue();

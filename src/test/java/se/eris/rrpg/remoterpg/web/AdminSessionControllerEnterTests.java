@@ -62,7 +62,7 @@ class AdminSessionControllerEnterTests {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID sessionId = UUID.randomUUID();
     private final SessionInfo gm = new SessionInfo(sessionId, "Campaign", "CODE", UUID.randomUUID(), "GM", Role.GM,
-            "key", true, false, null, null, false, false, false, false, false);
+            "key", true, false, null, null, false, false, false, false, false, false);
     private final Principal principal = () -> "someone";
 
     AdminSessionControllerEnterTests() {

@@ -44,12 +44,12 @@ public record TestCampaign(UUID sessionId, ParticipantPrincipal gm, ParticipantP
 
     /** The board as the participant gets it, with every map they may see. */
     public static BoardSnapshot board(BoardSnapshots snapshots, ParticipantPrincipal actor, UUID sessionId) {
-        return snapshots.snapshot(actor, sessionId, false, null);
+        return snapshots.snapshot(actor, null, sessionId, false, null);
     }
 
     /** The board as the participant gets it; the GM {@code asPlayers} gets exactly what the players get. */
     public static BoardSnapshot board(BoardSnapshots snapshots, ParticipantPrincipal actor, UUID sessionId,
                                       boolean asPlayers) {
-        return snapshots.snapshot(actor, sessionId, asPlayers, null);
+        return snapshots.snapshot(actor, null, sessionId, asPlayers, null);
     }
 }

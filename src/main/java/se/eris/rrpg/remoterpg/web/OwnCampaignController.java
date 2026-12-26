@@ -35,7 +35,8 @@ import java.util.function.Consumer;
 
 /**
  * What somebody does with a whole campaign from its row on the home page, without entering it: its game masters rename
- * it, its owner downloads, deletes and restores it, any other member leaves it, and anyone archives it for themselves.
+ * it, its owner downloads, deletes and restores it, a GM it is offered to takes it or not, any other member leaves it,
+ * and anyone archives it for themselves.
  * The home page is in no campaign, so the campaign is named by the caller's place in it, one the browser is logged in to
  * or one of the signed-in user's (404 for any other), as its planned sessions are ({@link ScheduleController}).
  * <p>
@@ -146,6 +147,20 @@ public class OwnCampaignController {
     @PutMapping("/archived")
     public void archive(@PathVariable UUID participantId, @RequestParam boolean archived, HttpServletRequest request) {
         inTurn(participantId, request, this::member, member -> members.archive(member, archived));
+    }
+
+    /** Takes the campaign its owner offers the caller, a GM of it: it is theirs from now on. */
+    @PostMapping("/offer")
+    public void acceptOffer(@PathVariable UUID participantId, HttpServletRequest request) {
+        inTurn(participantId, request, this::member,
+                member -> members.acceptOffer(member, publisher.to(member.sessionId())));
+    }
+
+    /** Says no to the campaign its owner offers the caller. */
+    @DeleteMapping("/offer")
+    public void declineOffer(@PathVariable UUID participantId, HttpServletRequest request) {
+        inTurn(participantId, request, this::member,
+                member -> members.declineOffer(member, publisher.to(member.sessionId())));
     }
 
     /**

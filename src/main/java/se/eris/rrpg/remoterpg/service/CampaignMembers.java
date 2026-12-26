@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.InviteInfo;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.OwnerOffer;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
@@ -343,7 +344,8 @@ public class CampaignMembers {
     private static @NonNull SessionInfo withMay(SessionInfo info, GameSession campaign, Participant participant,
                                                 Memberships.Member member) {
         return info.withMay(member.mayRename(), member.mayDelete(campaign.getOwnerUserId()),
-                Memberships.mayLeave(campaign, participant, member), member.own());
+                Memberships.mayLeave(campaign, participant, member), member.own())
+                .withOffered(member.isOffered(campaign));
     }
 
     /**
@@ -483,7 +485,7 @@ public class CampaignMembers {
             GameSession session = sessions.require(sessionId);
             Participant participant = member(sessionId, member.participantId());
             if (session.isOwnedBy(participant)) {
-                throw Errors.badRequest("The campaign's owner cannot leave it: make another GM its owner first");
+                throw Errors.badRequest("The campaign's owner cannot leave it: offer it to another GM first");
             }
             if (!Memberships.mayLeave(session, participant,
                     Memberships.member(participant, member.userId(), member.visiting()))) {
@@ -530,6 +532,7 @@ public class CampaignMembers {
             events.add(BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token))));
         }
         ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
+        events.addAll(endOfferTo(member, session));
         participants.delete(member);
         calendarFeeds.deleteByParticipantIds(List.of(participantId));
         // Their presence is forgotten once they are gone for good: when the removal fails, they are still there.
@@ -540,12 +543,12 @@ public class CampaignMembers {
 
     /**
      * Owner: makes a participant a GM or a player (see AccessControl.md). Only someone signed in can be a GM, and the
-     * owner stays one. Returns the event to broadcast; the caller ends the participant's connections, so they come
+     * owner stays one. Returns the events to broadcast; the caller ends the participant's connections, so they come
      * back in their new role. {@code signedInUserId} is the user signed in on the browser (null for nobody): see
      * {@link Authorization#requireOwner}.
      */
-    public BoardEvent setRole(ParticipantPrincipal actor, @Nullable UUID signedInUserId, UUID sessionId,
-                              UUID participantId, Role role) {
+    public List<BoardEvent> setRole(ParticipantPrincipal actor, @Nullable UUID signedInUserId, UUID sessionId,
+                                    UUID participantId, Role role) {
         GameSession session = sessions.require(sessionId);
         requireOwner(actor, signedInUserId, session);
         if (role == null) {
@@ -558,28 +561,160 @@ public class CampaignMembers {
         if (role == Role.GM && member.getUserId() == null && session.getOwnerUserId() != null) {
             throw Errors.badRequest("Only someone signed in can be a game master");
         }
+        List<BoardEvent> events = new ArrayList<>();
+        if (role != Role.GM) {
+            events.addAll(endOfferTo(member, session));
+        }
         member.setRole(role);
-        return updated(member, session);
+        events.add(updated(member, session));
+        return events;
     }
 
     /**
-     * Owner: gives the campaign to another GM who is signed in (see AccessControl.md). Returns the events to
-     * broadcast: both participants, as they are now. {@code signedInUserId} is the user signed in on the browser (null
-     * for nobody): see {@link Authorization#requireOwner}.
+     * Owner: offers the campaign to another GM who has an account; it is theirs once they accept ({@link #acceptOffer}).
+     * One offered to somebody else before is so no more. Returns the events for the owner and the GMs concerned.
+     * {@code signedInUserId} is the user signed in on the browser (null for nobody): see
+     * {@link Authorization#requireOwner}.
      */
-    public @NonNull List<BoardEvent> transferOwnership(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
-                                                       UUID sessionId, UUID participantId) {
+    public @NonNull List<BoardEvent> offerOwnership(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
+                                                    UUID sessionId, UUID participantId) {
         GameSession session = sessions.require(sessionId);
         requireOwner(actor, signedInUserId, session);
+        requireOwnOffer(actor);
         Participant next = member(sessionId, participantId);
-        if (next.getRole() != Role.GM || next.getUserId() == null) {
-            throw Errors.badRequest("The campaign can only be given to a game master who is signed in");
+        if (session.getOwnerUserId() == null || session.isOwnedBy(next) || next.getRole() != Role.GM
+                || next.getUserId() == null) {
+            throw Errors.badRequest("The campaign can only be offered to another game master who has an account");
         }
-        // In the campaign's turn: one whose account is being deleted would take the campaign with them
-        userService.requireMayReceive(next.getUserId());
-        Participant previous = participants.findById(actor.participantId()).orElseThrow();
-        session.setOwnerUserId(next.getUserId());
-        return List.of(previous, next).stream().map(p -> updated(p, session)).toList();
+        // Nothing is said of an account that is blocked or being deleted: whose it is can't accept, nor sees the offer
+        if (session.isOfferedTo(next)) {
+            return List.of();
+        }
+        List<BoardEvent> events = new ArrayList<>(endOffer(session));
+        session.setOfferedToUserId(next.getUserId());
+        events.add(BoardEvent.ownerOffer(offersOf(session, true)));
+        return events;
+    }
+
+    /** Owner: takes back the offer of the campaign that waits; returns the events for the two it concerns. */
+    public @NonNull List<BoardEvent> withdrawOffer(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
+                                                   UUID sessionId) {
+        GameSession session = sessions.require(sessionId);
+        requireOwner(actor, signedInUserId, session);
+        requireOwnOffer(actor);
+        if (session.getOfferedToUserId() == null) {
+            throw Errors.conflict("The campaign is offered to nobody now");
+        }
+        return endOffer(session);
+    }
+
+    /** Refuses a superadmin on a visit in the owner's place, who would offer in their name: an admin changes the owner. */
+    private static void requireOwnOffer(ParticipantPrincipal actor) {
+        if (actor.visiting()) {
+            throw Errors.forbidden("Only the owner themselves can offer the campaign; "
+                    + "an admin changes its owner on the All campaigns page");
+        }
+    }
+
+    /**
+     * The GM the campaign is offered to takes it: they own it from now on, and the one who offered it stays a GM. Only
+     * signed in as themselves, and approved by an admin as for creating one. In a transaction of its own in the
+     * campaign's turn, in which {@code publish} gets the events.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void acceptOffer(Memberships.Member member, Consumer<BoardEvent> publish) {
+        state.inCampaignTurn(member.sessionId(), () -> {
+            GameSession session = sessions.require(member.sessionId());
+            requireOffered(member, session);
+            if (!userService.mayHost(member.userId())) {
+                throw Errors.forbidden("You can accept once an admin has approved your account");
+            }
+            // One whose account is being deleted would take the campaign with them
+            userService.requireMayReceive(member.userId());
+            Optional<Participant> previous = ownerOf(session);
+            List<BoardEvent> events = new ArrayList<>(endOffer(session));
+            session.setOwnerUserId(member.userId());
+            previous.ifPresent(p -> events.add(updated(p, session)));
+            events.add(updated(member(session.getId(), member.participantId()), session));
+            return events;
+        }, events -> events.forEach(publish));
+    }
+
+    /** The GM the campaign is offered to doesn't want it; as {@link #acceptOffer}, whoever may answer may say no. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void declineOffer(Memberships.Member member, Consumer<BoardEvent> publish) {
+        state.inCampaignTurn(member.sessionId(), () -> {
+            GameSession session = sessions.require(member.sessionId());
+            requireOffered(member, session);
+            return endOffer(session);
+        }, events -> events.forEach(publish));
+    }
+
+    /**
+     * Refuses whoever is not in the place as themselves (403, whether or not the campaign is offered there, which is
+     * not theirs to know), and whom it is not offered to, or no longer (409).
+     */
+    private static void requireOffered(Memberships.Member member, GameSession session) {
+        if (member.visiting() || member.userId() == null) {
+            throw Errors.forbidden("Only the one it is offered to can answer, signed in as themselves");
+        }
+        if (!member.isOffered(session)) {
+            throw Errors.conflict("The campaign is no longer offered to you");
+        }
+    }
+
+    /**
+     * The offer of the campaign the viewer is to see: its owner, or the GM it is offered to, each signed in as
+     * themselves ({@code signedInUserId}: the browser's user, null for nobody); null for anybody else and for none.
+     * Not a superadmin on a visit in their place, nor one who entered as a player. What is told live goes to the same
+     * ({@link se.eris.rrpg.remoterpg.ws.ParticipantSockets#runningAs}).
+     */
+    @Nullable OwnerOffer offerFor(ParticipantPrincipal viewer, @Nullable UUID signedInUserId, GameSession session) {
+        if (!viewer.isGm() || viewer.visiting() || signedInUserId == null) {
+            return null;
+        }
+        return offersOf(session, true).stream()
+                .filter(to -> to.participantId().equals(viewer.participantId())
+                        && signedInUserId.equals(to.themselves()))
+                .map(to -> to.event().offer()).findFirst().orElse(null);
+    }
+
+    /** Ends the offer of the campaign when it is to this member, who stops being a GM of it. */
+    private List<BoardEvent> endOfferTo(Participant member, GameSession session) {
+        return session.isOfferedTo(member) ? endOffer(session) : List.of();
+    }
+
+    /** Ends the offer that waits, if any; returns the events for the two it concerned. */
+    List<BoardEvent> endOffer(GameSession session) {
+        List<BoardEvent.Private> toTheTwo = offersOf(session, false);
+        session.setOfferedToUserId(null);
+        return toTheTwo.isEmpty() ? List.of() : List.of(BoardEvent.ownerOffer(toTheTwo));
+    }
+
+    /**
+     * What the owner and the GM get of the offer that waits, or, when it is no longer {@code on}, of its end; none
+     * while the campaign is offered to nobody. Only the GM is told that their account waits for approval.
+     */
+    private List<BoardEvent.Private> offersOf(GameSession session, boolean on) {
+        return offeredGm(session).map(gm -> {
+            List<BoardEvent.Private> toTheTwo = new ArrayList<>();
+            ownerOf(session).ifPresent(owner -> toTheTwo.add(BoardEvent.ownerOfferTo(owner.getId(),
+                    owner.getUserId(), on ? new OwnerOffer(gm.getId(), false) : null)));
+            toTheTwo.add(BoardEvent.ownerOfferTo(gm.getId(), gm.getUserId(),
+                    on ? new OwnerOffer(gm.getId(), !userService.mayHost(gm.getUserId())) : null));
+            return toTheTwo;
+        }).orElse(List.of());
+    }
+
+    private Optional<Participant> offeredGm(GameSession session) {
+        return session.getOfferedToUserId() == null ? Optional.empty()
+                : participants.findBySessionIdAndUserId(session.getId(), session.getOfferedToUserId())
+                        .filter(session::isOfferedTo);
+    }
+
+    private Optional<Participant> ownerOf(GameSession session) {
+        return session.getOwnerUserId() == null ? Optional.empty()
+                : participants.findBySessionIdAndUserId(session.getId(), session.getOwnerUserId());
     }
 
     /** Refuses one more participant in a campaign that has {@link #MAX_PARTICIPANTS} already. */
@@ -607,13 +742,16 @@ public class CampaignMembers {
         AppUser user = withEmail.stream()
                 .filter(u -> u.getStatus() != UserStatus.BLOCKED)
                 .findFirst()
+                .filter(u -> participants.findBySessionIdAndUserId(sessionId, u.getId()).isEmpty())
                 .orElseThrow(() -> {
+                    // A blocked member gets the same answer as any other: that they are blocked is not said
+                    if (withEmail.stream().anyMatch(u ->
+                            participants.findBySessionIdAndUserId(sessionId, u.getId()).isPresent())) {
+                        return Errors.badRequest(normalized + " is in the campaign already");
+                    }
                     unknownEmails.miss(sessionId);
                     return Errors.notFound("Nobody with that email has signed in here");
                 });
-        if (participants.findBySessionIdAndUserId(sessionId, user.getId()).isPresent()) {
-            throw Errors.badRequest(normalized + " is in the campaign already");
-        }
         requireRoomFor(sessionId);
         Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
         member.setUserId(user.getId());

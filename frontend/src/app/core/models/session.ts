@@ -45,6 +45,19 @@ export interface SessionInfo {
   mayArchive?: boolean;
   /** Whether the caller moved the campaign out of the way on their home page, which nobody else is told. */
   archived?: boolean;
+  /**
+   * Whether the campaign's owner offers it to the caller, who has not answered yet, in the home page's list (missing
+   * elsewhere).
+   */
+  offered?: boolean;
+}
+
+/** The campaign as its owner offers it to another GM, who has not answered yet: only the two of them get it. */
+export interface OwnerOffer {
+  /** Who it is offered to. */
+  participantId: string;
+  /** For them only: they can accept it first once an admin has approved their account. */
+  needsApproval: boolean;
 }
 
 /** The longest campaign name the server accepts. */

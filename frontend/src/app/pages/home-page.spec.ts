@@ -2089,6 +2089,71 @@ describe('HomePage games of this browser', () => {
       expect(names(el)).toEqual(['Dark Woods', 'Dark Woods', 'Kryptan']);
     });
 
+    describe('offered to the user', () => {
+      const offered = {
+        ...login('Theirs', 'p3', 'GM'),
+        sessionId: 's3',
+        gmName: 'Olle',
+        offered: true,
+      };
+
+      it('is theirs once they accept, with what an owner may do', async () => {
+        let logins: SessionInfo[] = [offered];
+        const acceptCampaign = vi
+          .fn()
+          .mockReturnValueOnce(throwError(() => new Error('down')))
+          .mockImplementation(() => {
+            logins = [{ ...offered, offered: false, owner: true, mayDelete: true }];
+            return of(void 0);
+          });
+        const el = await render(open, [], undefined, undefined, {
+          logins: () => of(logins),
+          acceptCampaign,
+        });
+
+        button(el, 'Accept...')!.click();
+        await settle();
+        expect(el.querySelector('[role="dialog"] h2')?.textContent).toBe(
+          'Become the owner of Theirs?',
+        );
+        button(el, 'Become owner')!.click();
+        await settle();
+        expect(el.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe(
+          'Could not accept the campaign. Try again.',
+        );
+
+        button(el, 'Become owner')!.click();
+        await settle();
+        await settle();
+        expect(acceptCampaign).toHaveBeenLastCalledWith('p3');
+        expect(el.querySelector('[role="dialog"], .offered')).toBeNull();
+        expect(button(el, 'Delete campaign...')).toBeDefined();
+        expect(told()).toEqual(['success: Theirs is yours now.']);
+      });
+
+      it('stays with its owner when they say no, and they stay in it', async () => {
+        const declineCampaign = vi
+          .fn()
+          .mockReturnValueOnce(throwError(() => new Error('down')))
+          .mockReturnValue(of(void 0));
+        const el = await render(open, [offered], undefined, undefined, { declineCampaign });
+
+        button(el, 'No thanks')!.click();
+        await settle();
+        expect(told()).toEqual(['error: Could not send your answer. Try again.']);
+        expect(el.querySelector('.offered')).not.toBeNull();
+
+        button(el, 'No thanks')!.click();
+        await settle();
+        expect(declineCampaign).toHaveBeenCalledWith('p3');
+        expect(el.querySelector('.offered')).toBeNull();
+        expect(names(el)).toEqual(['Theirs']);
+        expect(told().at(-1)).toBe(
+          'info: You said no to Theirs. You are still a Game Master of it.',
+        );
+      });
+    });
+
     it('leaves a campaign once asked, and forgets the key that no longer works', async () => {
       const theirs = { ...login('Theirs', 'p3', 'PLAYER'), sessionId: 's3', mayLeave: true };
       const leaveCampaign = vi

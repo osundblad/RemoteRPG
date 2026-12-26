@@ -55,6 +55,8 @@ public enum EventType {
     PARTICIPANT_LEFT,
     /** A participant's role, or whether they own the campaign, changed; or a GM added them. */
     PARTICIPANT_UPDATED,
+    /** The campaign is offered to a GM, or no longer: only its owner and that GM get it, privately. */
+    OWNER_OFFER,
     /** Who said they are away, and whose hands are up, changed: it comes whole. */
     SIGNALS_CHANGED,
     /** Somebody played the safety card (or played it again); never says who, never stored. */

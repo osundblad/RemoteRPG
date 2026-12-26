@@ -98,7 +98,7 @@ class CampaignLeavingTests {
     @Test
     void theOwnerHandsItOverFirst_aCoGmMayLeave() {
         refused(() -> members.leave(member(owner, ownerUser), published::add), HttpStatus.BAD_REQUEST,
-                "make another GM its owner first");
+                "offer it to another GM first");
         members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
 
         members.leave(member(alice, aliceUser), published::add);

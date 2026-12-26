@@ -138,8 +138,17 @@ export class BoardActions {
     return this.campaignCommands.addMember(email);
   }
 
-  transferOwnership(participantId: string): void {
-    this.campaignCommands.transferOwnership(participantId);
+  offerOwnership(participantId: string): void {
+    this.campaignCommands.offerOwnership(participantId);
+  }
+
+  withdrawOffer(): void {
+    this.campaignCommands.withdrawOffer();
+  }
+
+  /** Takes the campaign offered to the viewer, or says no to it; rejects with the server's error. */
+  answerOffer(accept: boolean): Promise<void> {
+    return this.campaignCommands.answerOffer(accept);
   }
 
   updateSettings(change: Partial<SessionSettings>): void {

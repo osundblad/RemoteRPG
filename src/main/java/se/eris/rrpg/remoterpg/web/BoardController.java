@@ -9,10 +9,13 @@ import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,8 +41,9 @@ public class BoardController {
     public BoardSnapshot board(@PathVariable UUID sessionId,
                                @RequestParam(name = "view", required = false) String view,
                                @RequestParam(name = "map", required = false) UUID map,
-                               ParticipantPrincipal actor) {
-        return snapshots.snapshot(actor, sessionId, "players".equals(view), map);
+                               ParticipantPrincipal actor, Principal user) {
+        UUID signedIn = Principals.detailsOf(user).map(LoginDetails::signedInUserId).orElse(null);
+        return snapshots.snapshot(actor, signedIn, sessionId, "players".equals(view), map);
     }
 
     /**

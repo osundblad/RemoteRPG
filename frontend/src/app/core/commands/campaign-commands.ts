@@ -238,9 +238,26 @@ export class CampaignCommands {
     this.store.send(`participant/${participantId}/role`, { role });
   }
 
-  /** Owner: gives the campaign to another GM who is signed in. */
-  transferOwnership(participantId: string): void {
-    this.store.send(`participant/${participantId}/owner`);
+  /** Owner: offers the campaign to another GM who has an account; it is theirs once they accept. */
+  offerOwnership(participantId: string): void {
+    this.store.send(`participant/${participantId}/offer`);
+  }
+
+  /** Owner: takes back the offer that waits for an answer. */
+  withdrawOffer(): void {
+    this.store.send('offer/withdraw');
+  }
+
+  /** Takes the campaign offered to the viewer, or says no to it; rejects with the server's error. */
+  async answerOffer(accept: boolean): Promise<void> {
+    const me = this.store.me();
+    if (me) {
+      await firstValueFrom(
+        accept
+          ? this.authApi.acceptCampaign(me.participantId)
+          : this.authApi.declineCampaign(me.participantId),
+      );
+    }
   }
 
   /** GM: adds a user who has signed in, by email, as a player. */

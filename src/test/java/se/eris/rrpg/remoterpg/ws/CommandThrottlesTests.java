@@ -145,6 +145,20 @@ class CommandThrottlesTests {
         refused(() -> throttles.logged(alice), HttpStatus.TOO_MANY_REQUESTS, "Too many changes, wait a moment");
     }
 
+    /** So that an owner does not pester a GM, whose page shows each offer. */
+    @Test
+    void anOwnerOffersTheCampaignAFewTimesAtOnce_thenSlowly() {
+        for (int i = 0; i < CommandThrottles.OFFER_BURST; i++) {
+            throttles.offered(alice);
+        }
+
+        refused(() -> throttles.offered(alice), HttpStatus.TOO_MANY_REQUESTS, "Too many offers at once");
+        assertThatCode(() -> throttles.offered(bob)).doesNotThrowAnyException();
+        now.addAndGet(CommandThrottles.OFFER_INTERVAL_MS);
+        assertThatCode(() -> throttles.offered(alice)).doesNotThrowAnyException();
+        refused(() -> throttles.offered(alice), HttpStatus.TOO_MANY_REQUESTS, "Too many offers at once");
+    }
+
     @Test
     void timesOlderThanAMinuteAreForgotten() {
         throttles.ping(alice);
@@ -154,6 +168,7 @@ class CommandThrottlesTests {
         throttles.template(alice, false);
         throttles.template(alice, true);
         throttles.logged(alice);
+        throttles.offered(alice);
         now.addAndGet(CommandThrottles.FORGET_AFTER_MS);
         throttles.ping(bob);
         now.addAndGet(1);

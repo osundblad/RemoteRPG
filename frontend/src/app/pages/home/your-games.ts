@@ -61,7 +61,8 @@ export interface EnterGame {
  * the campaign's picture (or a die where it has none), its name, its game master and its planned sessions (which its
  * GM plans here too, and a player says they can't make), and a link to the latest recap until the next session ends. A
  * GM may also enter as a player, with only a player's rights. The row's menu archives the campaign for oneself, and has
- * what the user may do with the whole of it: rename it (a GM), leave it, or download and delete it (its owner). The
+ * what the user may do with the whole of it: rename it (a GM), leave it, or download and delete it (its owner). A
+ * campaign its owner offers the user says so in its row, where they accept it or not. The
  * archived ones, and the deleted ones that wait in the trash, are folded away below. The page leaves the list out for
  * somebody without any campaign, and says how to get a first one instead.
  */
@@ -104,6 +105,11 @@ export interface EnterGame {
           @if (archivedPlanned(); as planned) {
             <span class="planned"
               >· {{ planned }} {{ planned === 1 ? 'has' : 'have' }} a session planned</span
+            >
+          }
+          @if (archivedOffered(); as offered) {
+            <span class="planned"
+              >· {{ offered }} {{ offered === 1 ? 'is' : 'are' }} offered to you</span
             >
           }
         </summary>
@@ -165,6 +171,34 @@ export interface EnterGame {
         <div class="who">
           <strong class="name">{{ login.sessionName }}</strong>
           <span class="gm">{{ gameMasterLine(login) }}</span>
+          @if (login.offered) {
+            <div class="offered">
+              <p>
+                {{ login.gmName ?? 'The owner' }} offers you this campaign.
+                @if (awaitingApproval()) {
+                  You can accept once an admin has approved your account.
+                }
+              </p>
+              @if (!awaitingApproval()) {
+                <button
+                  type="button"
+                  class="small"
+                  [attr.aria-label]="'Accept ' + login.sessionName"
+                  (click)="accept.emit(login)"
+                >
+                  Accept...
+                </button>
+              }
+              <button
+                type="button"
+                class="small"
+                [attr.aria-label]="'No thanks to ' + login.sessionName"
+                (click)="decline.emit(login)"
+              >
+                No thanks
+              </button>
+            </div>
+          }
           @if (schedules().get(login.participantId); as schedule) {
             <app-session-schedule
               class="sessions"
@@ -344,6 +378,17 @@ export interface EnterGame {
     .gm {
       color: var(--muted);
     }
+    .offered {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs) var(--space-sm);
+      margin: var(--space-xs) 0;
+    }
+    .offered p {
+      flex-basis: 100%;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
     .sessions {
       margin-top: var(--space-xs);
       font-size: var(--text-sm);
@@ -402,12 +447,18 @@ export class YourGames {
   readonly schedules = input<ReadonlyMap<string, Schedule>>(new Map());
   readonly enter = output<EnterGame>();
   readonly scheduleChanged = output<GameScheduleChange>();
+  /** Whether an admin has yet to approve the user's account, before which they can own no campaign. */
+  readonly awaitingApproval = input(false);
   /** Rename campaign... was chosen on a row: the page asks for the new name. */
   readonly rename = output<SessionInfo>();
   /** Delete campaign... was chosen on a row: the page asks to confirm it. */
   readonly delete = output<SessionInfo>();
   /** Leave campaign... was chosen on a row: the page asks to confirm it. */
   readonly leave = output<SessionInfo>();
+  /** Accept... was chosen on a campaign offered to the user: the page asks to confirm it. */
+  readonly accept = output<SessionInfo>();
+  /** No thanks was chosen on one. */
+  readonly decline = output<SessionInfo>();
   /** A campaign is to be archived, or moved back. */
   readonly archive = output<ArchiveGame>();
   /** The user's deleted campaigns, which can still be restored. */
@@ -427,6 +478,10 @@ export class YourGames {
           .get(l.participantId)
           ?.sessions.some((session) => !session.canceled),
       ).length,
+  );
+  /** How many of the archived ones are offered to the user, which their folded rows would hide. */
+  protected readonly archivedOffered = computed(
+    () => this.archived().filter((l) => l.offered).length,
   );
   private readonly zone = inject(VIEWER_CLOCK).zone;
 

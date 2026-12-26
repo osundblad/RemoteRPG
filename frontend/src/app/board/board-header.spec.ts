@@ -261,6 +261,29 @@ describe('BoardHeader long campaign name', () => {
 });
 
 describe('BoardHeader campaign roles', () => {
+  it('marks People for the GM the campaign is offered to, for as long as it waits, and for nobody else', () => {
+    const { fixture, root } = render(true);
+    fixture.componentRef.setInput('participants', people);
+    fixture.componentRef.setInput('selfId', 'gm');
+    fixture.componentRef.setInput('offer', { participantId: 'gm', needsApproval: false });
+    fixture.detectChanges();
+    const peopleButton = root.querySelector<HTMLButtonElement>('.people > button')!;
+
+    expect(peopleButton.querySelector('.offered')).not.toBeNull();
+    expect(peopleButton.getAttribute('aria-label')).toBe('People: this campaign is offered to you');
+    expect(peopleButton.title).toContain('This campaign is offered to you');
+
+    fixture.componentRef.setInput('viewAsPlayers', true);
+    fixture.detectChanges();
+    expect(peopleButton.querySelector('.offered')).toBeNull();
+    fixture.componentRef.setInput('viewAsPlayers', false);
+    // The owner, whose offer waits for somebody else
+    fixture.componentRef.setInput('selfId', 'owner');
+    fixture.detectChanges();
+    expect(peopleButton.querySelector('.offered')).toBeNull();
+    expect(peopleButton.getAttribute('aria-label')).toBe('People');
+  });
+
   it('lets a GM ask for a new invitation code, only once they confirm', () => {
     const { fixture, root } = render(true);
     fixture.componentRef.setInput('joinCode', 'ABCD');

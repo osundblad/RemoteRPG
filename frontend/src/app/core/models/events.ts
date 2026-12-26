@@ -18,7 +18,7 @@ import { Handout } from './handouts';
 import { Resource, Rest } from './resources';
 import { Roll } from './rolls';
 import { SafetyCard, TableSignals } from './table';
-import { Participant, SessionSettings } from './session';
+import { OwnerOffer, Participant, SessionSettings } from './session';
 import {
   CampaignSkill,
   CampaignStat,
@@ -90,6 +90,8 @@ export interface BoardSnapshot {
   clocks?: Clock[];
   /** GM: since when nothing done in the campaign is saved, once that has been so for a while (null or missing: it is). */
   unsavedSince?: string | null;
+  /** The campaign offered to a GM, for its owner and that GM only (null or missing: to nobody). */
+  offer?: OwnerOffer | null;
 }
 
 /** Whether the game is saved, as the server last told a GM: normally it is, and both are null. */
@@ -359,6 +361,11 @@ export interface SignalsChanged extends EventOf<'SIGNALS_CHANGED'> {
   signals: TableSignals;
 }
 
+/** The campaign is offered to a GM, or no longer (no offer): sent only to its owner and that GM. */
+export interface OwnerOfferChanged extends EventOf<'OWNER_OFFER'> {
+  offer?: OwnerOffer | null;
+}
+
 /** Somebody played the safety card (or played the one shown again), or a GM got it. Never says who played it. */
 export interface SafetyCardEvent extends EventOf<'SAFETY_CARD' | 'SAFETY_CARD_DONE'> {
   safetyCard: SafetyCard;
@@ -486,7 +493,8 @@ export type CampaignEvent =
   | ClockEvent
   | ClockRemoved
   | ParticipantEvent
-  | SignalsChanged;
+  | SignalsChanged
+  | OwnerOfferChanged;
 
 /**
  * What the server broadcasts on the board topics (and sends privately: sheets, hidden rolls), told apart by its

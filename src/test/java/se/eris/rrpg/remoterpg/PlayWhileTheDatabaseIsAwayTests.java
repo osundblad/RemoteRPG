@@ -225,7 +225,7 @@ class PlayWhileTheDatabaseIsAwayTests {
 
     /** What the board tells its GMs, and players, of what is not saved. */
     private @Nullable Instant toldUnsaved(ParticipantPrincipal viewer, boolean asPlayers) {
-        return snapshots.snapshot(viewer, sessionId, asPlayers, null).unsavedSince();
+        return snapshots.snapshot(viewer, null, sessionId, asPlayers, null).unsavedSince();
     }
 
     /** The first to need the database finds out that it is away; the pool is not asked for the others. */
