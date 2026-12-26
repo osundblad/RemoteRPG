@@ -346,7 +346,12 @@ class FogLightTests {
         FogGrid day = FogGrid.empty(0, 0, SIZE, SIZE);
         SeenWalls dayWalls = SeenWalls.none();
         FogCalculator.see(walls, objects, eyes, null, day, dayWalls);
-        List<double[]> shining = FogCalculator.shine(walls, objects, lamps);
+        List<FogGrid> shining = FogCalculator.lit(walls, objects, lamps, day.emptied(), FogCalculator.NO_LIMIT,
+                new FogCalculator.Memo()).stream().map(cells -> {
+                    FogGrid grid = day.emptied();
+                    grid.add(cells);
+                    return grid;
+                }).toList();
 
         look();
 
@@ -356,9 +361,10 @@ class FogLightTests {
                 double y = (row + 0.5) * visible.cell();
                 boolean lit = false;
                 for (int i = 0; i < lamps.size(); i++) {
-                    Lamp lamp = lamps.get(i);
-                    lit |= Math.hypot(x - lamp.x(), y - lamp.y()) <= lamp.radius()
-                            && Polygon.contains(shining.get(i), x, y);
+                    boolean byThis = shining.get(i).get(col, row);
+                    assertThat(byThis && Math.hypot(x - lamps.get(i).x(), y - lamps.get(i).y())
+                            > lamps.get(i).radius()).as("lit past its reach").isFalse();
+                    lit |= byThis;
                 }
                 assertThat(visible.get(col, row)).isEqualTo(lit && day.get(col, row));
             }
@@ -496,8 +502,8 @@ class FogLightTests {
                 new FogCalculator.Memo())).as("all worked out").isFalse();
         assertThat(none.cardinality()).isZero();
         assertThat(noWalls.toBytes()).isEqualTo(SeenWalls.none().toBytes());
-        assertThat(FogCalculator.shine(walls, objects, lamps, Duration.ZERO, new FogCalculator.Memo()))
-                .singleElement().satisfies(polygon -> assertThat(polygon).isEmpty());
+        assertThat(FogCalculator.lit(walls, objects, lamps, none, Duration.ZERO, new FogCalculator.Memo()))
+                .containsExactly(FogGrid.Patch.NONE);
 
         FogGrid all = FogGrid.empty(0, 0, SIZE, SIZE);
         assertThat(FogCalculator.see(walls, objects, eyes, lamps, all, null, SeenWalls.none(), Duration.ofMinutes(1),
