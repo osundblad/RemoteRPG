@@ -273,7 +273,8 @@ public class Users {
             }
             added.miss(way.getUserId());
             added.miss(account);
-            events.publishEvent(SignInWayChanged.added(way, before));
+            events.publishEvent(SignInWayChanged.added(way, before,
+                    users.findById(way.getUserId()).orElseThrow()));
         }
         return way;
     }

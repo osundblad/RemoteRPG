@@ -105,6 +105,7 @@ services:
       RRPG_MAIL_USER: ${RRPG_MAIL_USER:-}
       RRPG_MAIL_PASSWORD: ${RRPG_MAIL_PASSWORD:-}
       RRPG_MAIL_FROM: ${RRPG_MAIL_FROM:-}
+      RRPG_MAIL_MOST_A_DAY: ${RRPG_MAIL_MOST_A_DAY:-200}
       # For links in the server's messages (on Telegram and by email): the address Caddy serves.
       RRPG_PUBLIC_URL: https://${DOMAIN:-localhost}
       # The management endpoints (health, and connections: who has the board open, which deploy.sh asks through

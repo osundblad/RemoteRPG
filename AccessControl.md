@@ -57,9 +57,12 @@ All five phases below are built.
   that cannot be sent is tried again for a day, unless the user's account is deleted meanwhile. Each says when it was
   so. At most five ways are added to a user in a day, and the same one (one account at Google, Discord or Telegram)
   five times to whichever users, so that nobody has the server send messages without end, not by deleting their
-  account over and over either. A block, which removes all but the first, is not told of. The home page tells of one
-  added in the last 30 days too, on every browser of the user's (also one signed in with it) until "It was me" is
-  pressed there; somebody at that browser can press it.
+  account over and over either. Emails have limits of their own within a day (`MailLimit`): 10 to one address, and 200
+  to everybody together (`RRPG_MAIL_MOST_A_DAY`); half of these are about approved users, half about the others, and
+  the second half of each is kept for users who signed up more than a day ago, 3 about each. Those past a limit wait
+  as one that cannot be sent, and are given up as it is. A block, which removes all but the first, is not told of. The
+  home page tells of one added in the last 30 days too, on every browser of the user's (also one signed in with it)
+  until "It was me" is pressed there; somebody at that browser can press it.
 
   A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
   they then sign in.

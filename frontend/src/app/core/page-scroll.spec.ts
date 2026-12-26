@@ -17,8 +17,14 @@ describe('PageScroll', () => {
     vi.useFakeTimers();
     restoration.mockClear();
     events = new Subject();
-    at = 0;
     longest = 2000;
+    start();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** The app's root component starting it, in a tab just loaded. */
+  function start(): void {
+    at = 0;
     id = 0;
     TestBed.configureTestingModule({
       providers: [
@@ -34,8 +40,7 @@ describe('PageScroll', () => {
       ],
     });
     TestBed.inject(PageScroll).start();
-  });
-  afterEach(() => vi.useRealTimers());
+  }
 
   /** Opens a page by a link, or the one a navigation opened before, by Back or Forward; answers its navigation. */
   function open(url: string, returningTo?: number): number {
@@ -66,13 +71,86 @@ describe('PageScroll', () => {
     expect(at).toBe(0);
   });
 
-  it('leaves the first page where the browser has it after a reload', () => {
-    at = 900;
+  it('has the browser scroll nothing itself', () => {
+    expect(restoration.mock.calls).toEqual([['manual']]);
+  });
 
-    open('/help');
+  describe('as the tab is loaded', () => {
+    /** The app started in a tab loaded in this way, where one before it was left. */
+    function load(type: string, kept: string | null, url: string): void {
+      vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+        { type } as PerformanceNavigationTiming,
+      ]);
+      if (kept !== null) {
+        sessionStorage.setItem('rrpg.pageScroll', kept);
+      }
+      open(url);
+    }
+    afterEach(() => {
+      vi.restoreAllMocks();
+      sessionStorage.clear();
+    });
+    const HELP = JSON.stringify({ page: '/help', position: [0, 900] });
 
-    expect(at).toBe(900);
-    expect(restoration).not.toHaveBeenCalled();
+    it('notes where the page is, and finds it again after a reload, once the page is drawn', () => {
+      open('/help');
+      at = 900;
+      window.dispatchEvent(new Event('pagehide'));
+      expect(sessionStorage.getItem('rrpg.pageScroll')).toBe(HELP);
+
+      TestBed.resetTestingModule();
+      start();
+      longest = 0;
+      load('reload', null, '/help#maps');
+      expect(at).toBe(0);
+      longest = 2000;
+      vi.advanceTimersByTime(100);
+
+      expect(at).toBe(900);
+    });
+
+    it('does so after Back from another site too', () => {
+      load('back_forward', HELP, '/help');
+      expect(at).toBe(900);
+    });
+
+    it('finds it after two reloads in a row, the second before a page is shown', () => {
+      sessionStorage.setItem('rrpg.pageScroll', HELP);
+      window.dispatchEvent(new Event('pagehide'));
+
+      load('reload', null, '/help');
+
+      expect(at).toBe(900);
+    });
+
+    it('notes where it is on its way back to when it is reloaded before it is there', () => {
+      longest = 100;
+      load('reload', HELP, '/help');
+      expect(at).toBe(100);
+
+      window.dispatchEvent(new Event('pagehide'));
+
+      expect(sessionStorage.getItem('rrpg.pageScroll')).toBe(HELP);
+    });
+
+    it.each(['reload', 'navigate'])('uses what was noted only once, on %s', (type) => {
+      load(type, HELP, '/help');
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it.each([
+      ['an address opened anew', 'navigate', HELP, '/help'],
+      ['another page, as a new version opens', 'reload', HELP, '/terms'],
+      ['nothing noted', 'reload', null, '/help'],
+      ['no page shown before', 'reload', 'null', '/help'],
+      ['a place that is none', 'reload', '{"page":"/help","position":[0,"x"]}', '/help'],
+      ['one number', 'reload', '{"page":"/help","position":[900]}', '/help'],
+      ['no JSON', 'reload', '{', '/help'],
+    ])('opens a page at its top: %s', (_what, type, kept, url) => {
+      load(type, kept, url);
+      vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
+      expect(at).toBe(0);
+    });
   });
 
   it.each(['/help#maps', '/help?open=x', '/help'])(
@@ -130,21 +208,6 @@ describe('PageScroll', () => {
     expect(at).toBe(0);
   });
 
-  it('keeps the browser from scrolling on Back from the first thing the reader does, but not over a reload', () => {
-    open('/');
-    expect(restoration).not.toHaveBeenCalled(); // it may be finding its place after a reload
-    document.dispatchEvent(new Event('pointerdown'));
-    document.dispatchEvent(new Event('keydown'));
-    expect(restoration.mock.calls).toEqual([['manual']]);
-
-    window.dispatchEvent(new Event('pagehide'));
-    expect(restoration).toHaveBeenLastCalledWith('auto');
-
-    // Shown again as it was, by Back from another site
-    document.dispatchEvent(new Event('wheel'));
-    expect(restoration).toHaveBeenLastCalledWith('manual');
-  });
-
   it('gets there once the content of the page has loaded, and lets go of it then', () => {
     const home = homeThenAbout();
     longest = 100;
@@ -158,6 +221,75 @@ describe('PageScroll', () => {
     at = 400;
     vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
     expect(at).toBe(400);
+  });
+
+  it('gets there also when the page changes its own address meanwhile', () => {
+    const home = homeThenAbout();
+    longest = 100;
+    open('/', home);
+
+    open('/?open=x');
+    longest = 2000;
+    vi.advanceTimersByTime(100);
+
+    expect(at).toBe(900);
+  });
+
+  it('remembers where a page was on its way back to when it is left before it is there', () => {
+    const home = homeThenAbout();
+    const about = id;
+    longest = 100;
+    const homeAgain = open('/', home);
+    open('/about', about);
+    longest = 2000;
+
+    open('/', homeAgain);
+
+    expect(at).toBe(900);
+  });
+
+  describe('while pictures load, which move what is under them', () => {
+    const stays = () => document.documentElement.classList.contains('scroll-stays');
+
+    it('has the browser not follow what they move, until the reader does something', () => {
+      open('/', homeThenAbout());
+      vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
+      expect(stays()).toBe(true);
+
+      document.dispatchEvent(new Event('wheel'));
+      expect(stays()).toBe(false);
+    });
+
+    it('keeps nobody from scrolling, whatever they scroll with', () => {
+      const home = homeThenAbout();
+      const about = id;
+      const homeAgain = open('/', home);
+      at = 400; // by the scrollbar, a screen reader or a search in the page
+      vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
+      expect(at).toBe(400);
+
+      open('/about', about);
+      open('/', homeAgain);
+      expect(at).toBe(400);
+    });
+
+    it('ends with another page, a page that stays shorter, and the app', () => {
+      open('/', homeThenAbout());
+      open('/help');
+      expect(stays()).toBe(false);
+
+      const home = homeThenAbout();
+      longest = 100;
+      open('/', home);
+      expect(stays()).toBe(true);
+      vi.advanceTimersByTime(SCROLL_BACK_WAIT_MS);
+      expect(stays()).toBe(false);
+
+      longest = 2000;
+      open('/', homeThenAbout());
+      TestBed.resetTestingModule();
+      expect(stays()).toBe(false);
+    });
   });
 
   it('gives up on a page that stays shorter', () => {
@@ -210,12 +342,11 @@ describe('PageScroll', () => {
     open('/', home);
 
     TestBed.resetTestingModule();
-    restoration.mockClear();
+    sessionStorage.clear();
     window.dispatchEvent(new Event('pagehide'));
-    document.dispatchEvent(new Event('pointerdown'));
 
     expect(vi.getTimerCount()).toBe(0);
     expect(events.observed).toBe(false);
-    expect(restoration).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
   });
 });
