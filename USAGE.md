@@ -3244,7 +3244,8 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     new pictures to the trash and takes the labels off the others again.
   - While pictures are uploaded you see how many are done, with **Stop**; keep the page open. Pictures that fail are
     listed with the reason, and **Try again** uploads only those. When the server cannot be reached or you were signed
-    out, the upload stops, and **Continue** goes on where it was.
+    out, the upload stops, and **Continue** goes on where it was. When the connection broke while a picture was sent, it
+    may have been uploaded all the same: **Continue** finds out, so that **Undo** takes it too.
   - **Download the whole library...** (with an approved account) saves every picture with its name and labels, and the
     samples that have labels, as ZIP files of at most 50 pictures, one after the other: a copy to keep, or to upload to
     another RemoteRPG by choosing all the ZIP files at once. Let the browser download several files if it asks. When

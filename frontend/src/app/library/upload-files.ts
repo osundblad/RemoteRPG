@@ -76,7 +76,14 @@ class OpenZips {
   of(file: File): Promise<ZipEntry[]> {
     if (this.file !== file || !this.entries) {
       this.file = file;
-      this.entries = file.arrayBuffer().then((bytes) => zipEntries(new Uint8Array(bytes)));
+      const entries = file.arrayBuffer().then((bytes) => zipEntries(new Uint8Array(bytes)));
+      this.entries = entries;
+      // One that could not be read is read anew the next time, as when its picture is tried again.
+      entries.catch(() => {
+        if (this.entries === entries) {
+          this.close();
+        }
+      });
     }
     return this.entries;
   }

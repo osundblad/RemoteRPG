@@ -35,6 +35,9 @@ import { picturesText } from './library-selection';
           {{ pictures() === 1 ? 'gets' : 'get' }}: {{ listed(filterLabels()) }}.
         }
       </p>
+      @if (zipped(); as size) {
+        <p>{{ size }}</p>
+      }
       @if (labels().offered.length) {
         <div class="all">
           <button type="button" class="small" (click)="tickAll(true)">All</button>
@@ -135,6 +138,8 @@ export class UploadLabelsDialog {
   readonly pictures = input.required<number>();
   readonly labeled = input.required<number>();
   readonly labels = input.required<OfferedLabels>();
+  /** What the ZIP files among the files chosen hold, in a sentence; empty without any. */
+  readonly zipped = input('');
   /** The labels chosen in the filter, which every new picture gets. */
   readonly filterLabels = input<readonly string[]>([]);
 

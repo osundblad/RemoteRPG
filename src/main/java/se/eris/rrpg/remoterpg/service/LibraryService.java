@@ -337,21 +337,23 @@ public class LibraryService {
         LibraryImage image = new LibraryImage(named, upload.contentType(), upload.data(),
                 size == null ? null : size[0], size == null ? null : size[1], uploadedBy);
         wanted.forEach(labelId -> image.getLabels().add(label(labelId)));
-        return new LibraryUploadedDto(true, describe(library.save(image)), null, wanted);
+        return new LibraryUploadedDto(true, describe(library.save(image)), null, wanted, null);
     }
 
     /** The labels put on a picture the library has already. */
     private @NonNull LibraryUploadedDto putOnKnown(UUID id, List<UUID> labelIds) {
         List<UUID> lacking = lacking(labelsOf(List.of(id)).getOrDefault(id, List.of()), labelIds);
         lacking.forEach(label -> library.addLabel(List.of(id), label));
-        return new LibraryUploadedDto(false, describeIds(List.of(id)).getFirst(), null, lacking);
+        LibraryImageDto image = describeIds(List.of(id)).getFirst();
+        return new LibraryUploadedDto(false, image, null, lacking,
+                Duration.between(image.createdAt(), Instant.now()).toMillis());
     }
 
     /** The labels put on the sample. */
     private @NonNull LibraryUploadedDto putOnSample(String key, List<UUID> labelIds) {
         List<UUID> lacking = lacking(describeSamples(List.of(key)).getFirst().labels(), labelIds);
         lacking.forEach(label -> labels.addToSamples(key, label));
-        return new LibraryUploadedDto(false, null, describeSamples(List.of(key)).getFirst(), lacking);
+        return new LibraryUploadedDto(false, null, describeSamples(List.of(key)).getFirst(), lacking, null);
     }
 
     /** Those of the labels {@code wanted} that are not among the labels {@code on} a picture. */

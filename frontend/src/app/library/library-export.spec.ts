@@ -60,6 +60,65 @@ describe('LibraryExport', () => {
     vi.useRealTimers();
   });
 
+  it('leaves out the pictures deleted since it began, and a file with none left', async () => {
+    const parts = [...PARTS, { ids: ['d'], samples: [], size: 5 }];
+    const { api, settle, click, notices } = setup(parts);
+    api.libraryPart.mockImplementation((part) =>
+      part.ids.some((id) => ['b', 'd'].includes(id))
+        ? throwError(() => new HttpErrorResponse({ status: 404, error: new Blob(['{}']) }))
+        : of(new HttpResponse({ body: new Blob(['zip']) })),
+    );
+    await settle();
+    await click('Download the whole library...');
+    api.libraryParts.mockReturnValue(of([{ ids: ['a', 'c'], samples: ['cow'], size: 1 }]));
+    await click('Download');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(notices().at(-1)?.text).toBe('Saved the library as 2 ZIP files.');
+    });
+
+    expect(api.libraryPart.mock.calls.map(([part]) => part.ids)).toEqual([
+      ['a', 'b'],
+      ['a'],
+      ['c'],
+      ['d'],
+    ]);
+    expect(saved).toHaveLength(2);
+  });
+
+  it('says so when all the pictures were deleted meanwhile', async () => {
+    const { api, settle, click, notices } = setup([PARTS[0]]);
+    api.libraryPart.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 404, error: new Blob(['{}']) })),
+    );
+    await settle();
+    await click('Download the whole library...');
+    api.libraryParts.mockReturnValue(of([]));
+    await click('Download');
+
+    await vi.waitFor(async () => {
+      await settle();
+      expect(notices().at(-1)?.text).toContain('nothing was left to download');
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it('tells why when a file is refused though all its pictures are there', async () => {
+    const { api, settle, click, text } = setup();
+    api.libraryPart.mockReturnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 404, error: new Blob(['{"message":"Gone."}']) }),
+      ),
+    );
+    await settle();
+    await click('Download the whole library...');
+    await click('Download');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toContain('File 1 of 2 was not downloaded: Gone.');
+    });
+  });
+
   it('says what it will save, then saves one ZIP file after the other', async () => {
     const { api, settle, click, text, notices } = setup();
     await settle();

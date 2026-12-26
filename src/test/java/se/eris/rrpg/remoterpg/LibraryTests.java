@@ -219,6 +219,8 @@ class LibraryTests {
 
             assertThat(first.added()).isTrue();
             assertThat(first.labelsPut()).containsExactly(lion.id());
+            assertThat(first.addedMsAgo()).isNull();
+            assertThat(again.addedMsAgo()).as("just now").isBetween(0L, 60_000L);
             assertThat(again.added()).isFalse();
             assertThat(again.sample()).isNull();
             assertThat(again.labelsPut()).as("those it lacked").containsExactly(statue.id());

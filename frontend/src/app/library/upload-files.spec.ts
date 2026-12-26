@@ -202,6 +202,15 @@ describe('readUploadFiles', () => {
     expect(await (await read.pictures[1].open()).text()).toBe('b');
   });
 
+  it('reads a ZIP file anew after a reading that failed', async () => {
+    const file = zipFile('a.zip', { 'a.png': 'a' });
+    const read = await readUploadFiles([file]);
+    vi.spyOn(file, 'arrayBuffer').mockRejectedValueOnce(new Error('no memory'));
+
+    await expect(read.pictures[0].open()).rejects.toThrow('no memory');
+    expect(await (await read.pictures[0].open()).text()).toBe('a');
+  });
+
   it('keeps one ZIP file in memory at a time while its pictures wait', async () => {
     const buffers: WeakRef<ArrayBuffer>[] = [];
     const tracked = (name: string) => {

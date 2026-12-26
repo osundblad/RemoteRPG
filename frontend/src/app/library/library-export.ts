@@ -144,11 +144,12 @@ export class LibraryExport {
   protected async download(parts: readonly LibraryPart[], from: number): Promise<void> {
     this.asking.set(null);
     const day = dayText(new Date().toISOString());
+    let nothing = 0;
     for (let at = from; at < parts.length; at++) {
       this.running.set({ parts, at, percent: 0, problem: null });
-      let zip: Blob | null;
+      let zip: Blob | 'nothing' | null;
       try {
-        zip = await this.fetch(parts[at]);
+        zip = await this.fetchThoseThere(parts[at]);
       } catch (e) {
         this.running.set({ parts, at, percent: 0, problem: await reasonOf(e) });
         return;
@@ -157,19 +158,54 @@ export class LibraryExport {
         this.running.set(null); // stopped
         return;
       }
+      if (zip === 'nothing') {
+        nothing++;
+        continue;
+      }
       const number = parts.length > 1 ? ` ${at + 1} of ${parts.length}` : '';
       downloadBlob(`library ${day}${number}.zip`, zip);
     }
     this.running.set(null);
-    this.notices.success(
-      parts.length === 1
-        ? 'Saved the library as a ZIP file.'
-        : `Saved the library as ${parts.length} ZIP files.`,
-    );
+    const saved = parts.length - nothing;
+    if (saved) {
+      this.notices.success(
+        saved === 1
+          ? 'Saved the library as a ZIP file.'
+          : `Saved the library as ${saved} ZIP files.`,
+      );
+    } else {
+      this.notices.info('The pictures were deleted meanwhile: nothing was left to download.');
+    }
   }
 
   protected stop(): void {
     this.stopped.next();
+  }
+
+  /**
+   * One archive, without the pictures deleted since the archives were planned, for which the server refuses the whole;
+   * 'nothing' when all of them were, null when it was stopped.
+   */
+  private async fetchThoseThere(part: LibraryPart): Promise<Blob | 'nothing' | null> {
+    try {
+      return await this.fetch(part);
+    } catch (e) {
+      if (apiError(e)?.status !== 404) {
+        throw e;
+      }
+      const now = await firstValueFrom(this.api.libraryParts().pipe(takeUntil(this.stopped)), {
+        defaultValue: null,
+      });
+      if (!now) {
+        return null;
+      }
+      const ids = new Set(now.flatMap((p) => p.ids));
+      const there = { ...part, ids: part.ids.filter((id) => ids.has(id)) };
+      if (there.ids.length === part.ids.length) {
+        throw e;
+      }
+      return there.ids.length + there.samples.length ? this.fetch(there) : 'nothing';
+    }
   }
 
   /** One archive; null when it was stopped. */
