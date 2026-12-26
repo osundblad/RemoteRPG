@@ -5,8 +5,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
@@ -48,13 +51,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
@@ -649,6 +659,123 @@ class LibraryTests {
         }
     }
 
+    /** Two who change the library at once: the second waits until the first is done, and finds what it left. */
+    @Nested
+    class ChangingItAtTheSameTime {
+
+        @Autowired
+        PlatformTransactionManager transactions;
+        @Autowired
+        JdbcTemplate jdbc;
+
+        /** What {@code second} answers when it starts before {@code first} is saved. */
+        private <T> T whileUnderWay(Runnable first, Callable<T> second) throws Exception {
+            CountDownLatch changed = new CountDownLatch(1);
+            CountDownLatch save = new CountDownLatch(1);
+            try (ExecutorService both = Executors.newFixedThreadPool(2)) {
+                Future<?> one = both.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(t -> {
+                    first.run();
+                    changed.countDown();
+                    try {
+                        assertThat(save.await(30, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }));
+                Future<T> other;
+                try {
+                    assertThat(changed.await(30, TimeUnit.SECONDS)).isTrue();
+                    other = both.submit(second);
+                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                    while (!waits() && !other.isDone() && System.nanoTime() < end) {
+                        Thread.sleep(10);
+                    }
+                    assertThat(other.isDone()).as("the second is done before the first is saved").isFalse();
+                } finally {
+                    save.countDown();
+                }
+                one.get(30, TimeUnit.SECONDS);
+                return other.get(30, TimeUnit.SECONDS);
+            }
+        }
+
+        /** Whether somebody waits for their turn. */
+        private boolean waits() {
+            return Boolean.TRUE.equals(jdbc.queryForObject(
+                    "select exists (select 1 from pg_locks where locktype = 'advisory' and not granted)",
+                    Boolean.class));
+        }
+
+        @Test
+        void aPictureUploadedTwice_isAddedOnce() throws Exception {
+            MockMultipartFile file = png("a.png", 4, 3);
+
+            LibraryUploadedDto second = whileUnderWay(() -> library.upload(file, tag, List.of(), null),
+                    () -> library.upload(file, tag, List.of(), null));
+
+            assertThat(second.added()).isFalse();
+            assertThat(library.search(tag, List.of(), 0).images()).hasSize(1);
+        }
+
+        @Test
+        void aPictureUploadedWhileItGoesToTheTrash_isAddedAgain() throws Exception {
+            LibraryLabelDto lion = label("lion");
+            MockMultipartFile file = png("a.png", 4, 3);
+            UUID there = library.upload(file, tag, List.of(), null).image().id();
+
+            LibraryUploadedDto again = whileUnderWay(() -> library.trash(List.of(there)),
+                    () -> library.upload(file, tag, List.of(lion.id()), null));
+
+            assertThat(again.added()).isTrue();
+            assertThat(library.search(tag, List.of(lion.id()), 0).images()).singleElement()
+                    .satisfies(i -> assertThat(i.id()).isEqualTo(again.image().id()).isNotEqualTo(there));
+        }
+
+        @Test
+        void aLabelCreatedTwice_isThereAlready() {
+            assertThatThrownBy(() -> whileUnderWay(() -> label("lion"), () -> label("Lion")))
+                    .cause().satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
+        }
+
+        @Test
+        void aLabelDeletedMeanwhile_isNotFound() {
+            LibraryLabelDto lion = label("lion");
+            UUID image = upload(tag).id();
+
+            assertThatThrownBy(() -> whileUnderWay(() -> library.deleteLabel(lion.id()),
+                    () -> library.changeLabels(List.of(image), List.of("cow"), List.of(lion.id()), List.of())))
+                    .cause().satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+
+        @Test
+        void everyChangeWaitsForItsTurn() throws Exception {
+            LibraryLabelDto lion = label("lion");
+            LibraryLabelDto cave = label("cave");
+            UUID image = upload(tag).id();
+            UUID trashed = upload(tag + " trashed").id();
+            library.trash(List.of(trashed));
+            Map<String, Callable<Object>> changes = new LinkedHashMap<>();
+            changes.put("rename", () -> library.rename(image, tag + " lion"));
+            changes.put("add a label", () -> library.addLabel(image, lion.id()));
+            changes.put("take a label off", () -> library.removeLabel(image, lion.id()));
+            changes.put("rename a label", () -> library.renameLabel(lion.id(), tag + " big cat"));
+            changes.put("delete a label", () -> {
+                library.deleteLabel(cave.id());
+                return null;
+            });
+            changes.put("delete the unused labels", library::deleteUnusedLabels);
+            changes.put("restore", () -> library.restore(List.of(trashed)));
+            changes.put("trash", () -> library.trash(List.of(trashed)));
+            changes.put("delete for good", () -> library.deleteForGood(List.of(trashed)));
+            changes.put("empty the trash", library::emptyTrash);
+
+            for (Map.Entry<String, Callable<Object>> change : changes.entrySet()) {
+                assertThatCode(() -> whileUnderWay(libraryImages::takeTurn, change.getValue()))
+                        .as(change.getKey()).doesNotThrowAnyException();
+            }
+        }
+    }
+
     @Nested
     class Labels {
 
@@ -660,6 +787,16 @@ class LibraryTests {
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
             assertThatThrownBy(() -> library.createLabel("   "))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+
+        @Test
+        void haveNamesWithoutWhatIsNeverShown() {
+            assertThat(library.createLabel(tag + "\u202E st\0one\u2800").name()).isEqualTo(tag + " stone");
+            LibraryLabelDto cave = label("cave");
+            assertThat(library.renameLabel(cave.id(), tag + " den\u200B").name()).isEqualTo(tag + " den");
+            for (String nothing : List.of("\u202E", "\0", "\u2800", "\u200B \u200B")) {
+                refused(() -> library.createLabel(nothing), HttpStatus.BAD_REQUEST, "A label's name is 1 to 50");
+            }
         }
 
         /** Rolled back, so that no other test finds the library full. */

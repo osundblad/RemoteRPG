@@ -17,6 +17,14 @@ import java.util.UUID;
 
 public interface LibraryImageRepository extends JpaRepository<LibraryImage, UUID> {
 
+    /**
+     * Waits until no other transaction changes the library, and keeps the others waiting until this one ends: what a
+     * change looks at first (whether a picture is there already or in the trash, whether a label is still there) then
+     * stays as it is until it is saved. The number is the library's own among PostgreSQL's advisory locks.
+     */
+    @Query(value = "select 1 from pg_advisory_xact_lock(8136001)", nativeQuery = true)
+    int takeTurn();
+
     /** A library image's content type, without loading the picture, if it is in the library (not in the trash). */
     @Query("select i.contentType from LibraryImage i where i.id = :id and i.trashedAt is null")
     Optional<String> contentTypeOf(@Param("id") UUID id);

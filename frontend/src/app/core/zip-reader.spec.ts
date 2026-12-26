@@ -6,6 +6,16 @@ import { readZipBytes, zipEntries, ZipTooLarge } from './zip-reader';
 const utf8 = new TextEncoder();
 const text = new TextDecoder();
 
+/** A ZIP archive with one deflated file of this many bytes packed, all empty blocks, that unpacks to nothing. */
+function empties(packed: number): Uint8Array {
+  const data = Uint8Array.from({ length: packed }, (_, i) => [0, 0, 0, 0xff, 0xff][i % 5]);
+  data[packed - 5] = 1; // the last block
+  const bytes = zip([{ path: 'empty', data }]);
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  view.setUint16(view.getUint32(bytes.length - 6, true) + 10, 8, true); // deflated
+  return bytes;
+}
+
 describe('zipEntries', () => {
   it('lists the files in order and unpacks each when it is read, stored or deflated', async () => {
     const stored = zipEntries(zip([{ path: 'a/orc.png', data: utf8.encode('orc') }]));
@@ -56,6 +66,25 @@ describe('zipEntries', () => {
     expect(room.left).toBe(9_000_000);
     await expect(broken.read(room)).rejects.toThrow();
     expect(room.left).toBeLessThanOrEqual(8_000_000);
+  });
+
+  it('takes packed bytes that unpack to nothing from the room, and few more than there is room for', async () => {
+    const [first] = zipEntries(empties(100_000));
+    const room = { left: 150_000 };
+    expect(await first.read(room)).toHaveLength(0);
+    expect(room.left).toBe(50_000);
+
+    const [large] = zipEntries(empties(200_000));
+    await expect(large.read(room)).rejects.toBeInstanceOf(ZipTooLarge);
+    expect(room.left).toBe(-150_000);
+  });
+
+  it('unpacks a file that does not get smaller packed, with room for no more than itself', async () => {
+    const noise = Array.from({ length: 3000 }, (_, i) =>
+      String.fromCharCode(33 + ((i * i * 31 + i * 17) % 94)),
+    ).join('');
+    const [entry] = zipEntries(await deflatedZip([{ path: 'noise', text: noise }]));
+    expect(await entry.read({ left: noise.length })).toHaveLength(noise.length);
   });
 
   it('unpacks a file of many pieces whole', async () => {

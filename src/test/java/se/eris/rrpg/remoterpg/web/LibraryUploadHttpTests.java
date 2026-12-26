@@ -49,22 +49,51 @@ class LibraryUploadHttpTests {
         assertThat(gm.post("/api/sessions", "{\"sessionName\":\"Labels\",\"displayName\":\"Morgan\"}").statusCode())
                 .isEqualTo(200);
 
+        HttpResponse<String> uploaded = upload(gm,
+                labels.stream().map(UUID::toString).collect(Collectors.joining(",")));
+
+        assertThat(uploaded.statusCode()).as(uploaded.body()).isEqualTo(200);
+        assertThat(HttpTestClient.json(uploaded).get("labelsPut").size()).isEqualTo(LABELS);
+    }
+
+    @Test
+    void anEmptyIdAmongTheLabelsOrPictures_isRefused() throws Exception {
+        HttpTestClient gm = new HttpTestClient(port);
+        assertThat(gm.post("/api/sessions", "{\"sessionName\":\"Labels\",\"displayName\":\"Morgan\"}").statusCode())
+                .isEqualTo(200);
+        String label = labelMade();
+
+        for (String[] given : new String[][]{{","}, {label + ","}, {label + ",," + label}, {"", ""}}) {
+            assertThat(upload(gm, given).statusCode()).as(String.join(" and ", given)).isEqualTo(400);
+        }
+        assertThat(upload(gm, "").statusCode()).as("one empty field: no label").isEqualTo(200);
+        for (String ids : List.of("id=,", "id=,&sample=cow", "id=" + UUID.randomUUID() + ",")) {
+            assertThat(gm.get("/api/library/images/download?" + ids).statusCode()).as(ids).isEqualTo(400);
+        }
+    }
+
+    private String labelMade() {
+        labels.add(library.createLabel("one " + UUID.randomUUID()).id());
+        return labels.getLast().toString();
+    }
+
+    /** Uploads a picture with a {@code label} field of each of these. */
+    private static HttpResponse<String> upload(HttpTestClient gm, String... labelFields) throws Exception {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
-        body.writeBytes(("--parts\r\nContent-Disposition: form-data; name=\"label\"\r\n\r\n"
-                + labels.stream().map(UUID::toString).collect(Collectors.joining(","))
-                + "\r\n--parts\r\nContent-Disposition: form-data; name=\"file\"; filename=\"lion.png\"\r\n"
+        for (String field : labelFields) {
+            body.writeBytes(("--parts\r\nContent-Disposition: form-data; name=\"label\"\r\n\r\n" + field + "\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        body.writeBytes(("--parts\r\nContent-Disposition: form-data; name=\"file\"; filename=\"lion.png\"\r\n"
                 + "Content-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         BufferedImage picture = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
         picture.setRGB(0, 0, 0x123456);
         ImageIO.write(picture, "png", body);
         body.writeBytes("\r\n--parts--\r\n".getBytes(StandardCharsets.UTF_8));
-        HttpResponse<String> uploaded = gm.send(gm.request("/api/library/images")
+        return gm.send(gm.request("/api/library/images")
                         .header("Content-Type", "multipart/form-data; boundary=parts")
                         .header("X-XSRF-TOKEN", gm.xsrf())
                         .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(),
                 HttpResponse.BodyHandlers.ofString());
-
-        assertThat(uploaded.statusCode()).as(uploaded.body()).isEqualTo(200);
-        assertThat(HttpTestClient.json(uploaded).get("labelsPut").size()).isEqualTo(LABELS);
     }
 }

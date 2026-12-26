@@ -2,7 +2,10 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
@@ -15,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +38,7 @@ import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegra
  * picture at a time.
  */
 @SignInRequiredTest
+@ExtendWith(OutputCaptureExtension.class)
 class LibraryDownloadSignInHttpTests {
 
     private static final int PICTURES = 20;
@@ -107,6 +112,33 @@ class LibraryDownloadSignInHttpTests {
         }
     }
 
+    @Test
+    void anArchiveCutOff_asTheUserMayNoLonger_endsWithoutAnAnswerInIt(CapturedOutput output) throws Exception {
+        pictures();
+        long ullaId = System.nanoTime();
+        HttpTestClient browser = new HttpTestClient(port);
+        signIn(browser, ullaId, "Ulla");
+        approve(ullaId);
+
+        byte[] rest;
+        try (Socket slow = new Socket()) {
+            slow.setReceiveBufferSize(4096);
+            slow.connect(new InetSocketAddress("localhost", port));
+            slow.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: "
+                    + browser.cookieHeader() + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            InputStream in = slow.getInputStream();
+            assertThat(new String(in.readNBytes(12), StandardCharsets.US_ASCII)).isEqualTo("HTTP/1.1 200");
+            set(ullaId, UserStatus.BLOCKED);
+            slow.setSoTimeout(30_000);
+            rest = in.readAllBytes();
+        }
+
+        assertThat(rest.length).as("cut off").isLessThan(PICTURES * 1024 * 1024);
+        assertThat(new String(rest, StandardCharsets.ISO_8859_1)).doesNotContain("\"message\"");
+        assertThat(output.getAll()).contains("A download of library pictures stopped part-way")
+                .doesNotContain("Failure in @ExceptionHandler").doesNotContain("ClientAbortException");
+    }
+
     /** Pictures in the library, all zeros, enough not to fit in the sockets' buffers. */
     private void pictures() {
         for (int i = 0; i < PICTURES; i++) {
@@ -130,9 +162,13 @@ class LibraryDownloadSignInHttpTests {
     }
 
     private void approve(long telegramId) {
+        set(telegramId, UserStatus.APPROVED);
+    }
+
+    private void set(long telegramId, UserStatus status) {
         AppUser user = identities.findByProviderAndSubject(SignInProvider.TELEGRAM, String.valueOf(telegramId))
                 .flatMap(identity -> users.findById(identity.getUserId())).orElseThrow();
-        user.setStatus(UserStatus.APPROVED);
+        user.setStatus(status);
         users.save(user);
     }
 }

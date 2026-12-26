@@ -160,6 +160,9 @@ async function readZip(
   const labelFiles = entries.filter((e) => baseName(e.name) === LABEL_FILE);
   const room = { left: MAX_LABEL_FILE_BYTES };
   for (const { entry } of labelFiles) {
+    if (room.left <= 0) {
+      break;
+    }
     const bytes = await entry.read(room).catch(() => new Uint8Array());
     const said = readLabelFile(new TextDecoder().decode(bytes));
     if (said) {
