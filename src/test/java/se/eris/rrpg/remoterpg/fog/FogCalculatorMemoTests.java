@@ -205,9 +205,11 @@ class FogCalculatorMemoTests {
         assertThat(see(walls, objects, eyes, lamps, memo)).isEqualTo(see(walls, objects, eyes, lamps, null));
         assertThat(memo.workedOut()).as("the lamp that moved").isEqualTo(5);
 
-        assertThat(FogCalculator.shine(walls, objects, lamps, Duration.ofMinutes(1), memo))
-                .usingElementComparator((a, b) -> Arrays.equals(a, b) ? 0 : 1)
-                .isEqualTo(FogCalculator.shine(walls, objects, lamps));
+        FogGrid board = FogGrid.empty(0, 0, 1400, 1400);
+        assertThat(FogCalculator.lit(walls, objects, lamps, board, Duration.ofMinutes(1), memo)).hasSize(3)
+                .doesNotContain(FogGrid.Patch.NONE)
+                .isEqualTo(FogCalculator.lit(walls, objects, lamps, board, Duration.ofMinutes(1),
+                        new FogCalculator.Memo()));
         assertThat(memo.workedOut()).as("the light is what the fog worked out").isEqualTo(5);
     }
 

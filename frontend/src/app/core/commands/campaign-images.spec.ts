@@ -55,6 +55,7 @@ describe('CampaignImages', () => {
       contentType: 'image/webp',
       width: 1536,
       height: 1024,
+      labels: [],
     };
 
     const used = await TestBed.inject(CampaignImages).useSamplePicture(sample, 'BACKGROUND');

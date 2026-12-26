@@ -26,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -65,7 +66,8 @@ class FogViewTests {
                 new ObjectCache(play.state()), new StrokeCache(play.state()), new NoteCache(play.state()),
                 new FloorCache(play.state()));
         fog = new FogService(maps, states, events, play.transactions(),
-                new FogThreads(Runnable::run, Runnable::run, Runnable::run, Runnable::run, play.order()), caches, play.state(),
+                new FogThreads(Runnable::run, Runnable::run, Runnable::run, Runnable::run, play.order(),
+                        play.state()), caches, play.state(),
                 new LightChanges(events), undo);
     }
 
@@ -195,7 +197,7 @@ class FogViewTests {
         FogThreads threads = new FogThreads(Runnable::run, Runnable::run, Runnable::run, work -> {
             heavy.incrementAndGet();
             work.run();
-        }, play.order(), Duration.ofNanos(1));
+        }, play.order(), Duration.ofNanos(1), UnaryOperator.identity());
         FogService slow = new FogService(maps, states, events, play.transactions(), threads, caches, play.state(),
                 new LightChanges(events), undo);
 

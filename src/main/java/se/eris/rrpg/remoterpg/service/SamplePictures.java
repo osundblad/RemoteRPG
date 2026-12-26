@@ -7,6 +7,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
@@ -15,14 +16,17 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The sample pictures that come with the app, so that a new game master has a map and tokens to start with on any
@@ -52,6 +56,8 @@ public class SamplePictures {
     private final ImageService images;
     /** The samples by key, in name order. */
     private final Map<String, Sample> samples;
+    /** The samples' keys by the SHA-256 of what an upload of their file is stored as. */
+    private final Map<ByteBuffer, String> keys;
 
     @Autowired
     public SamplePictures(ImageService images) {
@@ -61,15 +67,34 @@ public class SamplePictures {
     SamplePictures(ImageService images, String pattern) {
         this.images = images;
         this.samples = load(pattern);
+        this.keys = samples.values().stream()
+                .collect(Collectors.toMap(s -> ByteBuffer.wrap(ImageData.sha256(PictureOnly.of(s.data()))), Sample::key,
+                        (first, _) -> first));
         log.info("Sample pictures: {}", samples.size());
     }
 
-    /** The sample pictures, in name order. */
+    /** The sample pictures, in name order, without the labels on them, which {@link LibraryService} knows. */
     @Transactional(readOnly = true)
     public @NonNull List<SamplePictureDto> list() {
         return samples.values().stream()
-                .map(s -> new SamplePictureDto(s.key(), s.name(), s.type(), "image/webp", s.width(), s.height()))
+                .map(SamplePictures::describe)
                 .toList();
+    }
+
+    /** One sample picture, as {@link #list} has it; 404 for a key there is none of. */
+    @Transactional(readOnly = true)
+    public @NonNull SamplePictureDto get(String key) {
+        return describe(sample(key));
+    }
+
+    /** The key of the sample whose picture has this SHA-256, as an upload of it is stored; empty when none has. */
+    @NonNull Optional<String> keyOf(byte[] sha256) {
+        return Optional.ofNullable(keys.get(ByteBuffer.wrap(sha256)));
+    }
+
+    private static @NonNull SamplePictureDto describe(Sample sample) {
+        return new SamplePictureDto(sample.key(), sample.name(), sample.type(), "image/webp", sample.width(),
+                sample.height(), List.of());
     }
 
     /** A sample picture's bytes; 404 for a key there is none of. */

@@ -3173,18 +3173,19 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
 - **Samples:** above the library's own pictures, **Samples** holds pictures that come with RemoteRPG, so there is
   something to start with on any server: a map (River crossing) and tokens for heroes, goblins, undead, dogs, horses, a
   cow and a forest spirit. Where a picture is chosen for a campaign, it shows only those for that use (the map for a
-  background, the tokens for a token). The name search finds them too; they carry no labels, so they are hidden while labels are chosen. Click
-  **Samples** to fold them away; the library remembers it in this browser. A sample used in a campaign is copied
-  there once, in the folder "Samples", as a library picture is, and players can use the token samples for their own
-  tokens.
+  background, the tokens for a token). They are searched, selected, labeled and downloaded as the library's own
+  pictures, but cannot be renamed or deleted. They start folded away once the library has pictures of its own: click
+  **Samples** to fold or unfold them, which the library remembers in this browser. A search unfolds them while it finds
+  some. A sample used in a campaign is copied there once, in the folder "Samples", as a library picture is, and players
+  can use the token samples for their own tokens.
 
 - **Finding pictures:** type part of a name, and choose labels to filter by: a picture must carry every chosen label
-  (e.g. "lion" and "statue"). The labels not chosen are listed A to Z with how many pictures carry them: the 30 most
-  used, with how many more there are. Type in **Find a label** to narrow the list (labels that start with what you
-  type come first), then click one (or press Enter for the first). A chosen label's **×** takes it off the filter, and
-  **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
-  ones. When nothing matches, the library says what it looked for, and **Clear search and labels** shows all pictures
-  again; an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
+  (e.g. "lion" and "statue"). The labels not chosen are listed A to Z with how many pictures (samples too) carry them:
+  the 30 most used, with how many more there are. Type in **Find a label** to narrow the list (labels that start with
+  what you type come first), then click one (or press Enter for the first). A chosen label's **×** takes it off the
+  filter, and **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next ones.
+  When nothing matches, the library says what it looked for, and **Clear search and labels** shows all pictures again;
+  an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
 - **Selecting pictures:** click a picture to select it; **Cmd**+click (**Ctrl**+click on Windows and Linux) adds
   another or takes it away, and **Shift**+click selects the run of pictures from the one clicked last. Each picture
   also has a check box in its corner (shown when you point at it, and on all of them once one is selected) that adds it
@@ -3197,11 +3198,12 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   It lists their labels: those on all of them, and dashed those on some, with how many ("goblin 2 of 5").
   **Download** saves one picture whole, not the small preview; **Download 5 pictures** saves several as one ZIP file
   (with an approved account; at most 50 at a time, one such download at a time; one that would take longer than 20
-  minutes is stopped, so choose fewer pictures on a slow connection). The download icon on a picture (when you point at it) saves just that
-  one.
-- **Showing the pictures:** the three icons above the pictures show them as **Large icons**, **Small icons** (more at
-  once, with only their names) or a **List** (one line each: a small picture, then its name, labels, size, type and
-  the day it was added). The library remembers the choice in this browser.
+  minutes is stopped, so choose fewer pictures on a slow connection). The ZIP file also holds
+  `library-labels.json`, which tells the pictures' names and labels, so that a library they are uploaded to gets them
+  too. The download icon on a picture (when you point at it) saves just that one, without its labels.
+- **Showing the pictures:** the three icons above the pictures show them, the samples too, as **Large icons**,
+  **Small icons** (more at once, with only their names) or a **List** (one line each: a small picture, then its name,
+  labels, size, type and the day it was added). The library remembers the choice in this browser.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
   campaign already has (type words of their name or folder), and **Library...** opens the library; click a picture to use
@@ -3214,7 +3216,22 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
     labels chosen in the filter. The **+** after the filter's **Find a label** creates a label and adds it to the
     filter, so the next uploads get it. Once uploaded, the new pictures are selected, with the panel's **Find a label**
-    ready to type in, so they can be labeled at once.
+    ready to type in, so they can be labeled at once (more than 60 are not selected).
+  - **Upload pictures** takes ZIP files as well, several at once. When pictures come with labels, as those downloaded
+    from an image library do, you are first asked **Put these labels on the pictures?**: untick those you do not want
+    (**None** takes them all away), and **Upload 300 pictures**; **Cancel** uploads nothing. A label the library lacks
+    is created with the first picture that has it. If your browser unpacked the ZIP file (Safari does), choose all the
+    files in its folder, `library-labels.json` too.
+  - A picture the library already has, a sample too, is not added again: it keeps its name and only gets the labels it
+    lacks. The notice after an upload says how many were added and how many were there, with **Undo**, which moves the
+    new pictures to the trash and takes the labels off the others again.
+  - While pictures are uploaded you see how many are done, with **Stop**; keep the page open. Pictures that fail are
+    listed with the reason, and **Try again** uploads only those. When the server cannot be reached or you were signed
+    out, the upload stops, and **Continue** goes on where it was.
+  - **Download the whole library...** (with an approved account) saves every picture with its name and labels, and the
+    samples that have labels, as ZIP files of at most 50 pictures, one after the other: a copy to keep, or to upload to
+    another RemoteRPG by choosing all the ZIP files at once. Let the browser download several files if it asks. When
+    one fails, **Try again** goes on from it. Pictures in the trash are not in it.
   - **Only pictures with no label** shows the pictures still to be labeled (choosing a label turns it off).
   - The panel changes the selected pictures. Rename one picture in its name field. Take a label off all of them with
     its **×**; a label on only some has a **+** that puts it on the others and a **×** that takes it off those. To add
@@ -3225,15 +3242,20 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     change to several pictures says what it did, with **Undo**. Labeled pictures stay shown even when they no longer
     match the search, until the next one. The panel stays in view while you scroll, so you can label one picture
     after another.
+  - Samples are labeled in the same way, alone or together with uploaded pictures. A server that had no labels got a
+    few to start with, such as "goblin", "undead" and "animal", on the samples: they are labels as any other, to
+    rename, take off or delete.
   - **Delete 5 pictures...** (or the **Delete** key) asks first, then moves them to the trash, with **Undo**;
-    campaigns that use them keep their copies. **Trash** shows the deleted pictures instead of the library, with how
-    many days each has left: select them to **Restore** them (with their labels) or **Delete for good...** at once.
-    After 7 days in the trash a picture is deleted for good; **Back to the library** shows the library again.
+    campaigns that use them keep their copies. Samples among them stay (**Delete 3 of 5 pictures...**). **Trash** shows
+    the deleted pictures instead of the library, with how many days each has left: select them to **Restore** them
+    (with their labels) or **Delete for good...** at once. After 7 days in the trash a picture is deleted for good;
+    **Back to the library** shows the library again.
   - **Manage labels** lists the labels the same way, with a **Find a label** search and **Unused only** for the
     labels on no picture. Click a label to select it: rename it in its name field (Escape puts the name back; the
     pictures keep the label), click **show them** to filter the pictures by it, or delete it with the trashcan. A label
     on no picture goes at once; for one in use you are first told on how many pictures it is (they keep their other
-    labels). With **Unused only** on, **Delete all … unused labels** deletes every label on no picture at once.
+    labels). With **Unused only** on, **Delete all … unused labels** deletes every label on no picture at once. The
+    library can have 500 labels.
 
 ## Feedback
 

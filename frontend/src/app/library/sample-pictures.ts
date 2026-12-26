@@ -1,127 +1,54 @@
-import { Component, inject, input, output, signal } from '@angular/core';
-import { LibraryApiService } from '../core/library-api.service';
-import { SamplePicture } from '../core/models';
-import { readString, write } from '../core/storage';
-import { Icon } from '../ui/icon';
-
-/** Where the browser remembers that the samples were folded away. */
-export const SAMPLES_FOLDED_KEY = 'rrpg.library.samplesFolded';
+import { Component, computed, input, output } from '@angular/core';
 
 /**
- * The sample pictures that come with the app, as a group that folds away (remembered in this browser) above the image
- * library's own pictures. With {@code pick}, clicking one chooses it; otherwise each can be downloaded.
+ * The group of sample pictures that come with the app, above the image library's own: a heading that says how many
+ * there are and folds away the list it is given as its content. Whether it is open is decided outside, as it depends
+ * on the search and on what this browser remembers; a fold or unfold by hand is told ({@code openChange}).
  */
 @Component({
   selector: 'app-sample-pictures',
-  imports: [Icon],
   template: `
-    <details class="samples" [open]="!folded()" (toggle)="toggled($event)">
+    <details class="samples" [open]="open()" (toggle)="toggled($event)">
       <summary>
-        Samples <span class="hint">that come with RemoteRPG ({{ samples().length }})</span>
+        Samples <span class="hint">that come with RemoteRPG ({{ countText() }})</span>
       </summary>
-      <ul class="plain-list grid">
-        @for (sample of samples(); track sample.key) {
-          <li class="card">
-            @if (pick()) {
-              <button
-                type="button"
-                class="picture"
-                [attr.aria-label]="'Choose ' + sample.name"
-                (click)="picked.emit(sample)"
-              >
-                <img [src]="url(sample)" alt="" loading="lazy" />
-              </button>
-            } @else {
-              <img class="picture" [src]="url(sample)" [alt]="sample.name" loading="lazy" />
-            }
-            <span class="name ellipsis" [title]="sample.name">{{ sample.name }}</span>
-            @if (!pick()) {
-              <a
-                class="download"
-                [href]="url(sample)"
-                [download]="sample.name"
-                [attr.aria-label]="'Download ' + sample.name"
-                [title]="'Download ' + sample.name"
-              >
-                <app-icon name="export" [size]="16" /> Download
-              </a>
-            }
-          </li>
-        }
-      </ul>
+      <ng-content />
     </details>
   `,
   styles: `
     :host {
       display: block;
-      margin-top: var(--space-md);
+      margin-bottom: var(--space-md);
     }
     summary {
+      margin-bottom: var(--space-sm);
       cursor: pointer;
       font-weight: 600;
     }
     summary .hint {
       font-weight: normal;
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-      gap: var(--space-md);
-      margin: var(--space-sm) 0 0;
-    }
-    .card {
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-      min-width: 0;
-    }
-    .picture {
-      display: block;
-      width: 100%;
-      aspect-ratio: 1;
-      object-fit: contain;
-      padding: 0;
-      background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 12px 12px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-    }
-    button.picture {
-      cursor: pointer;
-    }
-    button.picture img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-    .download {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      align-self: flex-start;
-      color: var(--accent);
-      font-size: var(--text-sm);
-    }
   `,
 })
 export class SamplePictures {
-  private readonly libraryApi = inject(LibraryApiService);
-  /** The samples to show. */
-  readonly samples = input.required<readonly SamplePicture[]>();
-  /** Choosing a picture: a click on a sample chooses it. */
-  readonly pick = input(false);
-  /** A sample chosen, when picking. */
-  readonly picked = output<SamplePicture>();
+  /** How many samples are listed. */
+  readonly shown = input.required<number>();
+  /** How many there are, whatever is searched for. */
+  readonly total = input.required<number>();
+  readonly open = input.required<boolean>();
+  /** Folded or unfolded by hand. */
+  readonly openChange = output<boolean>();
 
-  protected readonly folded = signal(readString(SAMPLES_FOLDED_KEY) === 'true');
+  /** "26", or "3 of 26" when a search leaves some out. */
+  protected readonly countText = computed(() =>
+    this.shown() < this.total() ? `${this.shown()} of ${this.total()}` : `${this.total()}`,
+  );
 
-  protected url(sample: SamplePicture): string {
-    return this.libraryApi.samplePictureUrl(sample.key);
-  }
-
-  /** Remembers whether the group was folded away, for the next time the library is opened. */
+  /** The event comes too when the group is opened from outside, or is there open at first: nobody's choice. */
   protected toggled(event: Event): void {
-    const folded = !(event.target as HTMLDetailsElement).open;
-    this.folded.set(folded);
-    write(SAMPLES_FOLDED_KEY, String(folded));
+    const open = (event.target as HTMLDetailsElement).open;
+    if (open !== this.open()) {
+      this.openChange.emit(open);
+    }
   }
 }

@@ -212,6 +212,16 @@ public class PlayState {
     }
 
     /**
+     * The user whose campaign it is, as last committed; null when it is nobody's, or not in memory. It asks nothing of
+     * the database, and reads nothing else of the campaign.
+     */
+    public @Nullable UUID ownerIfInMemory(UUID campaignId) {
+        CampaignRows rows = store.ifLoaded(campaignId);
+        Stored session = rows == null ? null : rows.get(Kinds.GAME_SESSION, campaignId);
+        return session == null ? null : ((Rows.GameSessionRow) session.row()).ownerUserId();
+    }
+
+    /**
      * The commit of the transaction under way writes everything that waits of the campaign, its own changes too: for
      * one that deletes something the campaign's things pointed at until just now, so that the database never has them
      * without it. Asked for before the transaction writes anything.

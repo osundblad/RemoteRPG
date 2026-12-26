@@ -40,13 +40,14 @@ class LibraryControllerTests {
     void aStopBeforeTheFirstByte_leavesNotTheArchivesSizeForTheErrorThatAnswers() {
         UUID id = UUID.randomUUID();
         when(users.currentUserId(any())).thenReturn(Optional.of(UUID.randomUUID()));
-        when(library.download(any(), anyBoolean())).thenReturn(new LibraryService.Download(
-                List.of(new LibraryService.Download.Entry(id, "map.png", 100_000))));
-        when(library.downloadData(id, false)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND,
+        LibraryService.Download.Entry entry = new LibraryService.Download.Entry(id, null, "map.png", 100_000);
+        when(library.download(any(), any(), anyBoolean())).thenReturn(new LibraryService.Download(List.of(entry),
+                new byte[10]));
+        when(library.downloadData(entry, false)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Image not found"));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> controller.download(List.of(id), null, new MockHttpServletRequest("GET", "/"),
+        assertThatThrownBy(() -> controller.download(List.of(id), null, null, new MockHttpServletRequest("GET", "/"),
                 response)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("Image not found");
 
         assertThat(response.isCommitted()).isFalse();
@@ -58,7 +59,7 @@ class LibraryControllerTests {
     void head_isRefused_andReadsNoPicture() {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> controller.download(List.of(UUID.randomUUID()), null,
+        assertThatThrownBy(() -> controller.download(List.of(UUID.randomUUID()), null, null,
                 new MockHttpServletRequest("HEAD", "/"), response))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED));

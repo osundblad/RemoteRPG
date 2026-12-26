@@ -331,21 +331,24 @@ public final class FogCalculator {
         lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, keep, deadline);
     }
 
-    /** The polygon each lamp shines on, within its radius; as {@link Visibility#sight} gives them. */
-    public static @NonNull List<double[]> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps) {
-        return shine(walls, objects, lamps, NO_LIMIT, new Memo());
-    }
-
     /**
-     * {@link #shine(List, List, List)}, with what was worked out of the same walls and objects before taken from
-     * {@code memo}, and what is worked out now kept in it. The polygons are the memo's: never to be changed. Those of
-     * lamps not come to within the time given are empty.
+     * The cells of {@code board} each lamp lights, within its radius and as {@link FogGrid#addLit} has them. What was
+     * worked out of the same walls and objects before is taken from {@code memo}, and what is worked out now kept in
+     * it. None for those of the lamps not come to within the time given.
      */
-    public static @NonNull List<double[]> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps,
-                                                Duration most, Memo memo) {
+    public static @NonNull List<FogGrid.Patch> lit(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps,
+                                                   FogGrid board, Duration most, Memo memo) {
         Deadline deadline = Deadline.in(most);
         Scene scene = memo.scene(walls, objects);
-        return lamps.stream().map(lamp -> deadline.passed() ? new double[0] : shine(scene, lamp, true)).toList();
+        return lamps.stream().map(lamp -> {
+            if (deadline.passed()) {
+                return FogGrid.Patch.NONE;
+            }
+            FogGrid cells = board.emptied();
+            cells.addLit(shine(scene, lamp, true), lamp.x(), lamp.y(), lamp.radius());
+            FogGrid.Patch patch = cells.patch();
+            return patch == null ? FogGrid.Patch.NONE : patch;
+        }).toList();
     }
 
     /**

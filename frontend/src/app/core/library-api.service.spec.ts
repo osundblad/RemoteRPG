@@ -29,7 +29,30 @@ describe('LibraryApiService', () => {
 
     const body = http.expectOne('/api/library/images').request.body as FormData;
     expect(body.get('file')).toBe(file);
-    expect(body.getAll('label')).toEqual(['l1', 'l2']);
+    expect(body.getAll('label')).toEqual(['l1,l2']);
+    expect(body.has('name')).toBe(false);
+  });
+
+  it('uploads a picture to the library under the name it had in another', () => {
+    const { api, http } = setup();
+
+    api.uploadLibraryImage(new File(['png'], 'king_s guard.png'), [], "King's guard").subscribe();
+
+    const body = http.expectOne('/api/library/images').request.body as FormData;
+    expect(body.get('name')).toBe("King's guard");
+    expect(body.has('label')).toBe(false);
+  });
+
+  it('plans the download of the whole library, and downloads one of its files', () => {
+    const { api, http } = setup();
+
+    api.libraryParts().subscribe();
+    api.libraryPart({ ids: ['a', 'b'], samples: ['cow'], size: 10 }).subscribe();
+
+    expect(http.expectOne('/api/library/parts').request.method).toBe('GET');
+    const file = http.expectOne(api.libraryDownloadUrl(['a', 'b'], ['cow'])).request;
+    expect(file.responseType).toBe('blob');
+    expect(file.reportProgress).toBe(true);
   });
 
   it('lists the sample pictures, serves one, and copies one into a campaign', () => {
@@ -60,13 +83,14 @@ describe('LibraryApiService', () => {
   it('labels, trashes, restores and deletes several pictures at once, and downloads them', () => {
     const { api, http } = setup();
 
-    api.changeLibraryLabels(['a', 'b'], ['l1'], ['l2']).subscribe();
+    api.changeLibraryLabels(['a', 'b'], ['wizard'], ['l1'], ['l2']).subscribe();
     api.trashLibraryImages(['a']).subscribe();
     api.restoreLibraryImages(['a']).subscribe();
     api.deleteLibraryImagesForGood(['b']).subscribe();
 
     expect(http.expectOne('/api/library/images/labels').request.body).toEqual({
       imageIds: ['a', 'b'],
+      sampleKeys: ['wizard'],
       add: ['l1'],
       remove: ['l2'],
     });
@@ -75,6 +99,8 @@ describe('LibraryApiService', () => {
     const deleted = http.expectOne('/api/library/images/delete');
     expect(deleted.request.method).toBe('POST');
     expect(deleted.request.body).toEqual({ ids: ['b'] });
-    expect(api.libraryDownloadUrl(['a', 'b'])).toBe('/api/library/images/download?id=a&id=b');
+    expect(api.libraryDownloadUrl(['a', 'b'], ['wizard'])).toBe(
+      '/api/library/images/download?id=a&id=b&sample=wizard',
+    );
   });
 });

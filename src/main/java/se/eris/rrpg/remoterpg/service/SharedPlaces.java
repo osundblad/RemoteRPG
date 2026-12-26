@@ -1,0 +1,207 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.jspecify.annotations.Nullable;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
+
+/**
+ * A few places that many want, shared by how long each has had one: the next free place goes to whoever has had places
+ * for the shortest time, and among those that are alike to the one that asked first. In the order they were asked for,
+ * somebody with sixteen campaigns would have sixteen turns to everybody else's one; here somebody who wants a place now
+ * and then gets the next one, however many others want them all the time.
+ * <p>
+ * Everybody has an account of the time they have had places. Who asks, waiting for none already, does not get the time
+ * back that they left to others: their account is brought up to that of the one who last got a place, if it was less.
+ * Having a place meanwhile changes nothing in that, or who always kept one could save up time to have every place for
+ * long. While somebody waits no other gets a place whose account is above theirs, so nobody falls behind by waiting,
+ * and nobody waits without an end: the others' accounts grow past theirs.
+ *
+ * @param <W> who the time is counted for
+ */
+final class SharedPlaces<W> {
+
+    /** Somebody's place, or their wait for one. */
+    static final class Place {
+
+        private final Account account;
+        private final Condition given;
+        /** When it was given, by the {@link #clock}; of no meaning before. */
+        private long since;
+        private boolean isGiven;
+
+        private Place(Account account, Condition given) {
+            this.account = account;
+            this.given = given;
+        }
+    }
+
+    /** What somebody has had: the time of the places given back, and those they have now. */
+    private static final class Account {
+
+        private long had;
+        private final List<Place> has = new ArrayList<>();
+        private int waiting;
+
+        /** How long they have had places, those they have now too. */
+        private long at(long now) {
+            long sum = had;
+            for (Place place : has) {
+                sum += now - place.since;
+            }
+            return sum;
+        }
+
+        private boolean isIdle() {
+            return waiting == 0 && has.isEmpty();
+        }
+    }
+
+    private final LongSupplier clock;
+    private final ReentrantLock lock = new ReentrantLock();
+    private final Map<W, Account> accounts = new HashMap<>();
+    /** Those who wait, in the order they came. */
+    private final List<Place> line = new ArrayList<>();
+    private int free;
+    /** The account of the one who last got a place, as it was then; it never goes back while anybody wants a place. */
+    private long level;
+
+    SharedPlaces(int places) {
+        this(places, System::nanoTime);
+    }
+
+    /** {@code clock}: what tells the time, in nanoseconds. */
+    SharedPlaces(int places, LongSupplier clock) {
+        this.free = places;
+        this.clock = clock;
+    }
+
+    /** Waits for a place, for as long as it takes, to be given back with {@link #giveBack}. */
+    Place take(W who) {
+        lock.lock();
+        try {
+            Place place = ask(who);
+            while (!place.isGiven) {
+                place.given.awaitUninterruptibly();
+            }
+            return place;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * As {@link #take}; null when none came within {@code most}, or when the thread is interrupted, before it asks or
+     * while it waits, as it is then still.
+     */
+    @Nullable Place takeWithin(W who, Duration most) {
+        if (Thread.currentThread().isInterrupted()) {
+            return null;
+        }
+        lock.lock();
+        try {
+            Place place = ask(who);
+            long left = most.toNanos();
+            try {
+                while (!place.isGiven && left > 0) {
+                    left = place.given.awaitNanos(left);
+                }
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+            if (place.isGiven) {
+                return place;
+            }
+            line.remove(place);
+            place.account.waiting--;
+            forgetIdle();
+            return null;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    void giveBack(Place place) {
+        lock.lock();
+        try {
+            place.account.had += clock.getAsLong() - place.since;
+            place.account.has.remove(place);
+            free++;
+            give();
+            forgetIdle();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** How many wait for a place. */
+    int waiting() {
+        lock.lock();
+        try {
+            return line.size();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Place ask(W who) {
+        Account account = accounts.computeIfAbsent(who, _ -> new Account());
+        if (account.waiting == 0) {
+            account.had += Math.max(0, level - account.at(clock.getAsLong()));
+        }
+        Place place = new Place(account, lock.newCondition());
+        account.waiting++;
+        line.add(place);
+        give();
+        return place;
+    }
+
+    /** Gives the free places to those who are to have them. */
+    private void give() {
+        while (free > 0 && !line.isEmpty()) {
+            long now = clock.getAsLong();
+            Place next = line.getFirst();
+            long least = next.account.at(now);
+            for (Place place : line) {
+                long had = place.account.at(now);
+                if (had < least) {
+                    next = place;
+                    least = had;
+                }
+            }
+            line.remove(next);
+            free--;
+            level = Math.max(level, least);
+            next.account.waiting--;
+            next.account.has.add(next);
+            next.since = now;
+            next.isGiven = true;
+            next.given.signal();
+        }
+    }
+
+    /** Forgets the accounts that say no more than a new one would. */
+    private void forgetIdle() {
+        accounts.values().removeIf(account -> account.isIdle() && account.had <= level);
+        if (accounts.values().stream().allMatch(Account::isIdle)) {
+            accounts.clear(); // nobody wants a place: there is nobody to be behind
+            level = 0;
+        }
+    }
+
+    /** How many accounts are kept. */
+    int accounts() {
+        lock.lock();
+        try {
+            return accounts.size();
+        } finally {
+            lock.unlock();
+        }
+    }
+}
