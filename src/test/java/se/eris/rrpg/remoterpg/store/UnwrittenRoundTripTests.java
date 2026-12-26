@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -68,7 +70,7 @@ class UnwrittenRoundTripTests {
     private final AtomicLong now = new AtomicLong();
 
     /** The database's transactions, whose commits do not come to an end the server hears of, or do not begin. */
-    private final class Broken implements PlatformTransactionManager {
+    private class Broken implements PlatformTransactionManager {
 
         private final boolean begins;
 
@@ -255,43 +257,133 @@ class UnwrittenRoundTripTests {
         assertThat(files()).isEmpty();
     }
 
-    /**
-     * The database is there, but somebody holds the hero's row: the commit goes on without its move, which only waits
-     * in memory once the commit has ended.
-     */
-    @Test
-    void whatACommitUnderWayAtTheStopHadToLeaveOutIsWritten() throws InterruptedException {
-        DelayedWrites server = server(transactions, 1);
-        server.start(mock(ScheduledExecutorService.class));
-        campaign.setJoinCode("NEW" + campaign.getJoinCode());
-        hero.setX(12);
-        CountDownLatch held = new CountDownLatch(1);
-        CountDownLatch letGo = new CountDownLatch(1);
-        Thread holder = Thread.ofPlatform().start(() -> inTransaction(() -> {
-            jdbc.queryForList("select id from token where id = ? for update", hero.getId());
-            held.countDown();
-            await(letGo);
-        }));
-        await(held);
-        AtomicReference<Thread> stopping = new AtomicReference<>();
+    /** Somebody else's transaction, which holds the hero's row until it is let go. */
+    private final class Holder {
 
+        private final CountDownLatch letGo = new CountDownLatch(1);
+        private final Thread thread;
+
+        private Holder() {
+            CountDownLatch held = new CountDownLatch(1);
+            thread = Thread.ofPlatform().start(() -> inTransaction(() -> {
+                jdbc.queryForList("select id from token where id = ? for update", hero.getId());
+                held.countDown();
+                await(letGo);
+            }));
+            await(held);
+        }
+
+        private void letGo() {
+            letGo.countDown();
+            assertThat(ends(thread, 30)).isTrue();
+        }
+    }
+
+    private static boolean ends(Thread thread, int seconds) {
+        try {
+            return thread.join(Duration.ofSeconds(seconds));
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A commit that writes the campaign, and has to leave the hero's move out as somebody holds its row: the move only
+     * waits in memory once the commit has ended.
+     */
+    private void commitWithoutTheHero(DelayedWrites server, Holder holder, Runnable beforeItEnds) {
         inTransaction(() -> {
             server.startCommit(id);
             server.writeInCommit(id, List.of(nowCampaign()), List.of(now(hero)));
-            letGo.countDown();
+            holder.letGo();
+            beforeItEnds.run();
+        });
+        server.committed(id);
+    }
+
+    @Test
+    void whatACommitUnderWayAtTheStopHadToLeaveOutIsWritten() {
+        DelayedWrites server = server(transactions, 1);
+        server.start(mock(ScheduledExecutorService.class));
+        hero.setX(12);
+        AtomicReference<Thread> stopping = new AtomicReference<>();
+
+        commitWithoutTheHero(server, new Holder(), () -> {
             stopping.set(Thread.ofPlatform().start(server::stop));
-            try {
-                stopping.get().join(Duration.ofSeconds(1));
-            } catch (InterruptedException e) {
-                throw new IllegalStateException(e);
+            assertThat(ends(stopping.get(), 1)).as("the connections close after the stop").isFalse();
+        });
+
+        assertThat(ends(stopping.get(), 30)).isTrue();
+        assertThat(heroInTheDatabase()).isEqualTo(12);
+        assertThat(files()).isEmpty();
+    }
+
+    /** The stop writes the campaign itself as the commit comes, which waits for that. */
+    @Test
+    void soItIsOfACommitThatWaitsForTheStopsOwnSave() {
+        CountDownLatch stopSaves = new CountDownLatch(1);
+        AtomicReference<Thread> committing = new AtomicReference<>();
+        DelayedWrites server = server(new Broken(true) {
+            @Override
+            public void commit(TransactionStatus status) {
+                if (stopSaves.getCount() > 0) {
+                    stopSaves.countDown();
+                    Awaitility.await().until(() -> committing.get() != null
+                            && committing.get().getState() == Thread.State.TIMED_WAITING);
+                }
+                transactions.commit(status);
             }
+        }, 1);
+        server.start(mock(ScheduledExecutorService.class));
+        orc.setX(7);
+        server.changed(id, List.of(now(orc)));
+        hero.setX(12);
+        Holder holder = new Holder();
+        AtomicBoolean waited = new AtomicBoolean();
+
+        Thread stopping = Thread.ofPlatform().start(server::stop);
+        await(stopSaves);
+        committing.set(Thread.ofPlatform().start(() -> commitWithoutTheHero(server, holder,
+                () -> waited.set(!ends(stopping, 1)))));
+
+        assertThat(ends(committing.get(), 30)).isTrue();
+        assertThat(ends(stopping, 30)).isTrue();
+        assertThat(waited).as("the connections close after the stop").isTrue();
+        assertThat(heroInTheDatabase()).isEqualTo(12);
+        assertThat(files()).isEmpty();
+    }
+
+    @Test
+    void whatACommitAfterTheStopHadToLeaveOutIsWrittenAsItEnds() {
+        DelayedWrites server = server(transactions, 1);
+        server.start(mock(ScheduledExecutorService.class));
+        server.stop();
+        hero.setX(12);
+
+        commitWithoutTheHero(server, new Holder(), () -> { });
+
+        assertThat(heroInTheDatabase()).isEqualTo(12);
+    }
+
+    /** Whether the server stops waiting for a commit under way: there is nothing to put in a file, and it may end. */
+    @Test
+    void aStopThatIsCutShortWithNothingUnwrittenLeavesNoFile_andTheCommitGoesOn() {
+        DelayedWrites server = server(transactions, 1);
+        server.start(mock(ScheduledExecutorService.class));
+        hero.setX(12);
+
+        inTransaction(() -> {
+            server.startCommit(id);
+            Thread stopping = Thread.ofPlatform().start(server::stop);
+            assertThat(ends(stopping, 1)).isFalse();
+            stopping.interrupt();
+            assertThat(ends(stopping, 30)).isTrue();
+            server.writeInCommit(id, List.of(nowCampaign()), List.of(now(hero)));
         });
         server.committed(id);
 
-        assertThat(stopping.get().join(Duration.ofSeconds(30))).isTrue();
-        assertThat(holder.join(Duration.ofSeconds(30))).isTrue();
-        assertThat(heroInTheDatabase()).isEqualTo(12);
         assertThat(files()).isEmpty();
+        assertThat(heroInTheDatabase()).isEqualTo(12);
     }
 
     private static void await(CountDownLatch latch) {
