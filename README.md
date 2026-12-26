@@ -331,6 +331,14 @@ after 60 days: before you go back past it, copy out those you need and delete th
 The pictures stored before are cleaned once, by V133. An older version, from before uploads were cleaned, stores the ones
 uploaded while it runs with all that their files say, and they stay so when you go on to the newer version.
 
+A version from before V136 has a `backup/restore-db.sh` that refuses the backups made since V136, and the databases
+that restores kept since then: "holds what no RemoteRPG backup has (functions in defaults, checks or indexes)".
+Nothing is wrong with them. Take that one script from the newer version, restore, and put the older one back: `git
+checkout <newer commit> -- backup/restore-db.sh`, and after the restore `git checkout HEAD -- backup/restore-db.sh`.
+
+While a version from before V135 runs, do not use **Delete all unused labels** in the image library: it does not know the
+labels on the samples, and would delete those that no other picture has.
+
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new

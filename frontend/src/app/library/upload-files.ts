@@ -6,7 +6,7 @@ import { Described, LABEL_FILE, readLabelFile } from './label-file';
 export const UPLOAD_ACCEPT =
   'image/png,image/jpeg,image/gif,image/webp,.zip,application/zip,.json,application/json';
 
-/** The largest ZIP file read: more than any the server makes (500 MB of pictures). */
+/** The largest ZIP file read, and the most its pictures may unpack to: more than any the server makes (500 MB). */
 const MAX_ZIP_BYTES = 510 * 1024 * 1024;
 /** The largest picture the library takes (the server's limit). */
 const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
@@ -44,6 +44,8 @@ export interface UploadPicture {
 /** What the files chosen hold. */
 export interface UploadFiles {
   readonly pictures: readonly UploadPicture[];
+  /** How many of them are in ZIP files, and how many bytes those are unpacked: what whoever chose the files may not know. */
+  readonly zipped: { readonly pictures: number; readonly bytes: number };
   /** How many files in the ZIP files are no pictures. */
   readonly others: number;
   /** The files that could not be read, in sentences. */
@@ -90,6 +92,7 @@ export async function readUploadFiles(files: readonly File[]): Promise<UploadFil
   const zips = new OpenZips();
   const pictures: UploadPicture[] = [];
   const problems: string[] = [];
+  const zipped = { pictures: 0, bytes: 0 };
   let others = 0;
   /** What the label files chosen beside loose pictures say: those of ZIP files unpacked before. */
   const loose = new Map<string, Described>();
@@ -106,6 +109,8 @@ export async function readUploadFiles(files: readonly File[]): Promise<UploadFil
       try {
         const held = await readZip(file, zips);
         pictures.push(...held.pictures);
+        zipped.pictures += held.pictures.length;
+        zipped.bytes += held.bytes;
         others += held.others;
       } catch (e) {
         problems.push(
@@ -126,18 +131,20 @@ export async function readUploadFiles(files: readonly File[]): Promise<UploadFil
     }
   }
   zips.close();
-  return { pictures, others, problems };
+  return { pictures, zipped, others, problems };
 }
 
 async function readZip(
   file: File,
   zips: OpenZips,
-): Promise<{ pictures: UploadPicture[]; others: number }> {
+): Promise<{ pictures: UploadPicture[]; bytes: number; others: number }> {
   if (file.size > MAX_ZIP_BYTES) {
     throw new ZipTooLarge(`${file.name} is larger than ${fileSize(MAX_ZIP_BYTES)}.`);
   }
-  const all = await zips.of(file);
-  const entries = all.filter((e) => !e.name.endsWith('/') && !isHidden(e.name));
+  // Each with its place: a ZIP file can hold two files of one name.
+  const entries = (await zips.of(file))
+    .map((entry, at) => ({ entry, at, name: entry.name }))
+    .filter((e) => !e.name.endsWith('/') && !isHidden(e.name));
   if (entries.length > MAX_ZIP_FILES) {
     throw new ZipTooLarge(`${file.name} holds more than ${MAX_ZIP_FILES} files.`);
   }
@@ -145,7 +152,7 @@ async function readZip(
   const labels = new Map<string, Map<string, Described>>();
   const labelFiles = entries.filter((e) => baseName(e.name) === LABEL_FILE);
   const room = { left: MAX_LABEL_FILE_BYTES };
-  for (const entry of labelFiles) {
+  for (const { entry } of labelFiles) {
     const bytes = await entry.read(room).catch(() => new Uint8Array());
     const said = readLabelFile(new TextDecoder().decode(bytes));
     if (said) {
@@ -153,29 +160,54 @@ async function readZip(
     }
   }
   const found = entries.filter((e) => typeOf(e.name));
-  const places = new Map(all.map((e, at) => [e, at]));
+  // The sizes the ZIP file gives: a picture is not unpacked past its own. One too large for the library never is.
+  const bytes = found
+    .map((e) => e.entry.size)
+    .filter((size) => size <= MAX_PICTURE_BYTES)
+    .reduce((sum, size) => sum + size, 0);
+  if (bytes > MAX_ZIP_BYTES) {
+    throw new ZipTooLarge(
+      `The pictures in ${file.name} are larger than ${fileSize(MAX_ZIP_BYTES)} together.`,
+    );
+  }
   return {
     others: entries.length - labelFiles.length - found.length,
-    pictures: found.map((picture) => {
-      const path = picture.name;
-      // By its place: a ZIP file can hold two files of one name.
-      const at = places.get(picture)!;
-      const described = labels.get(folderOf(path))?.get(baseName(path));
-      return {
-        title: described?.name ?? baseName(path),
-        name: described?.name ?? null,
-        labels: described?.labels ?? [],
-        open: async () => {
-          const bytes = await (
-            await zips.of(file)
-          )[at]
-            .read({ left: MAX_PICTURE_BYTES })
-            .catch((e: unknown) => {
-              throw e instanceof ZipTooLarge ? new PictureTooLarge() : e;
-            });
-          return new File([bytes], baseName(path), { type: typeOf(path) });
-        },
-      };
-    }),
+    bytes,
+    pictures: found.map(({ entry, at, name }) =>
+      zippedPicture(
+        zips,
+        file,
+        at,
+        name,
+        entry.size,
+        labels.get(folderOf(name))?.get(baseName(name)),
+      ),
+    ),
+  };
+}
+
+/**
+ * A picture in a ZIP file, by its place there. Made in a function of its own, given nothing that holds the ZIP file's
+ * bytes: what `open` can reach stays in memory for as long as the picture waits for its turn.
+ */
+function zippedPicture(
+  zips: OpenZips,
+  file: File,
+  at: number,
+  path: string,
+  size: number,
+  described: Described | undefined,
+): UploadPicture {
+  return {
+    title: described?.name ?? baseName(path),
+    name: described?.name ?? null,
+    labels: described?.labels ?? [],
+    open: async () => {
+      if (size > MAX_PICTURE_BYTES) {
+        throw new PictureTooLarge();
+      }
+      const bytes = await (await zips.of(file))[at].read({ left: size });
+      return new File([bytes], baseName(path), { type: typeOf(path) });
+    },
   };
 }

@@ -3,6 +3,8 @@ import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
+import { zip } from '../objects/zip-writer';
+import { ConfirmService } from '../ui/confirm';
 import { NoticeService } from '../ui/notices';
 
 import { LibraryImage, LibraryLabel, LibraryUploaded, SamplePicture } from '../core/models';
@@ -1058,6 +1060,60 @@ describe('LibraryBrowser', () => {
 
       expect(el.querySelector('app-upload-labels-dialog')).toBeNull();
       expect(api.uploadLibraryImage).not.toHaveBeenCalled();
+    });
+
+    /** A ZIP file of so many pictures without labels. */
+    const zipOf = (pictures: number) =>
+      new File(
+        [
+          zip(
+            Array.from({ length: pictures }, (_, i) => ({
+              path: `${i}.png`,
+              data: new Uint8Array([1]),
+            })),
+          ).buffer as ArrayBuffer,
+        ],
+        'pictures.zip',
+      );
+
+    it('asks before it uploads much from ZIP files, which say nothing of their labels', async () => {
+      const { el, api, settle } = setup({ canEdit: true });
+      const confirm = TestBed.inject(ConfirmService);
+      await settle();
+      const asked = () =>
+        vi.waitFor(async () => {
+          await settle();
+          expect(confirm.question()).toEqual({
+            heading: 'Upload 52 pictures?',
+            message: 'The ZIP files you chose hold 51 pictures, 51 B unpacked.',
+            confirmLabel: 'Upload 52 pictures',
+          });
+        });
+
+      choose(el, zipOf(51), new File(['x'], 'a.png'));
+      await asked();
+      confirm.answer(false);
+      await settle();
+      expect(api.uploadLibraryImage).not.toHaveBeenCalled();
+
+      choose(el, zipOf(51), new File(['x'], 'a.png'));
+      await asked();
+      confirm.answer(true);
+      await vi.waitFor(async () => {
+        await settle();
+        expect(api.uploadLibraryImage).toHaveBeenCalledTimes(52);
+      });
+    });
+
+    it('uploads few pictures from a ZIP file unasked', async () => {
+      const { el, api, settle } = setup({ canEdit: true });
+      await settle();
+      choose(el, zipOf(50));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(api.uploadLibraryImage).toHaveBeenCalledTimes(50);
+      });
+      expect(TestBed.inject(ConfirmService).question()).toBeNull();
     });
 
     it('says what an upload did, and undoes it', async () => {
