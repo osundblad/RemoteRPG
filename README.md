@@ -579,9 +579,9 @@ Leave `TELEGRAM_BOT_TOKEN` and `RRPG_MAIL_HOST` out of `.env.stage`: stage has a
 write to real people. `deploy-stage.sh` and `stage-refresh.sh` stop when either is set, however the line is written:
 they ask Compose how it reads the file (`check-stage-env.sh`). Without them it sends no Telegram messages and no emails.
 Both also stop when it sets `BACKUP_GOOGLE_DRIVE_DIR`, as stage's backups could take the place of production's there, or
-`COMPOSE_FILE`, as another Compose file could set all of this, and unless `BACKUP_LOCAL_DIR` is a folder named `stage`:
-the backups delete old ones where they are put. Exported in the shell it wins, as for a deploy from another checkout
-than the env file is in.
+`COMPOSE_FILE`, as another Compose file could set all of this, and unless `BACKUP_LOCAL_DIR` is a folder named `stage`
+(e.g. `./backups/stage`): the backups delete old ones where they are put. Exported in the shell it wins, as for a deploy
+from another checkout than the env file is in.
 
 Once, on the development computer:
 
@@ -614,8 +614,9 @@ Then:
 there were uncommitted changes. `stage-refresh.sh` fetches the backup with `scp` and restores it with `./restore.sh
 <file> .env.stage` (`./stage-refresh.sh <file>` restores a backup file you have instead); of the databases restores
 keep, it leaves only the newest. Both stop unless the env file has `RRPG_DISCORD_ENABLED=false`, and `stage-refresh.sh`
-unless the running app has it too, and neither a bot nor a mail server: deploy stage first. Other commands take the env
-file as production's do, e.g. `docker compose --env-file .env.stage logs app`.
+unless the running app has it too, and neither a bot nor a mail server, and stage's backup service is there, with a
+folder named `stage` and none for Google Drive: deploy stage first. Other commands take the env file as production's do,
+e.g. `docker compose --env-file .env.stage logs app`.
 
 Stage uses ports 80 and 443 and Postgres's 5432 on this computer, so it cannot run beside production or the
 `.env.dev` trial on the same computer. With production's data, its Users page says backups go to Google Drive, which
