@@ -32,7 +32,9 @@ src/test/resources/tutorial/generate.sh pictures invite # only those named
 src/test/resources/tutorial/generate.sh people          # the People box, which all of them leaves out
 ```
 
-The script's exit status says whether every picture was taken.
+The script's exit status says whether every picture was taken. It also notes the pictures' sizes in
+`frontend/src/app/pages/help-picture-sizes.json`, by which the help leaves room for each before it is loaded; after
+adding or removing one by hand, run `node frontend/scripts/help-picture-sizes.mjs`.
 
 `people` has a server of its own, with the development sign-in (`DevSignInConfiguration`): the box tells the owner,
 another Game Master, an admin and a guest apart only where people sign in, and the other pictures' people are guests.

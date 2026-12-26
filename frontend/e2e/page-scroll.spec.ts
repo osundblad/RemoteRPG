@@ -72,30 +72,40 @@ test('a reload finds the place again on a page that is slow to be drawn', async 
   await expectScrolledTo(page, 200);
 });
 
-test('a reload finds the place again among pictures that come late', async ({ page }) => {
-  const inWindow = () =>
-    page.evaluate(() => {
-      const texts = [...document.querySelectorAll('h2, h3, p')];
-      return texts.find((text) => text.getBoundingClientRect().top >= 100)?.textContent;
+for (const to of [3000, 20000, 60000]) {
+  test(`a reload finds the place again among pictures that come late, ${to} px down the help`, async ({
+    page,
+  }) => {
+    const inWindow = () =>
+      page.evaluate(() => {
+        const texts = [...document.querySelectorAll('article.guide :is(h2, h3, p, li)')];
+        const text = texts.find((t) => t.getBoundingClientRect().top >= 100)!;
+        return `${text.textContent} at ${Math.round(text.getBoundingClientRect().top)}`;
+      });
+    await page.goto('/#/help');
+    await expect(page.getByRole('heading', { name: 'RemoteRPG help' })).toBeVisible();
+    // As a reader gets there, past every picture above
+    for (let y = 0; y < to; y += 700) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      await page.waitForTimeout(20);
+    }
+    await page.waitForLoadState('networkidle');
+    await page.evaluate((top) => window.scrollTo(0, top), to);
+    await expectScrolledTo(page, to);
+    await page.waitForLoadState('networkidle');
+    const text = await inWindow();
+
+    await page.route(/\.(webp|png|jpe?g|svg)$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.continue();
     });
-  await page.goto('/#/help');
-  await expect(page.getByRole('heading', { name: 'RemoteRPG help' })).toBeVisible();
-  await page.waitForLoadState('networkidle');
-  await page.evaluate(() => window.scrollTo(0, 3000));
-  await expectScrolledTo(page, 3000);
-  await page.waitForLoadState('networkidle');
-  const text = await inWindow();
+    await page.reload();
+    await page.waitForLoadState('networkidle');
 
-  await page.route(/\.(webp|png|jpe?g|svg)$/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await route.continue();
+    await expectScrolledTo(page, to);
+    expect(await inWindow()).toBe(text);
   });
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-
-  await expectScrolledTo(page, 3000);
-  expect(await inWindow()).toBe(text);
-});
+}
 
 test('a link to a section of the help opens it there', async ({ page }) => {
   await page.goto('/#/about');
