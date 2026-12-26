@@ -74,7 +74,8 @@ class FogLightTests {
         FogGrid dim = visible.emptied();
         FogGrid both = visible.emptied();
 
-        FogCalculator.see(walls, objects, eyes, lamps, both, dim, SeenWalls.none(), new FogCalculator.Memo());
+        FogCalculator.see(walls, objects, eyes, lamps, both, dim, SeenWalls.none(), Duration.ofMinutes(1),
+                new FogCalculator.Memo());
 
         assertThat(both.toBase64()).isEqualTo(visible.toBase64());
         assertThat(dim.at(4 * 70, 10 * 70)).isTrue();
@@ -93,7 +94,8 @@ class FogLightTests {
         visible = FogGrid.empty(0, 0, SIZE, SIZE);
         FogGrid dim = visible.emptied();
 
-        FogCalculator.see(walls, objects, eyes, lamps, visible, dim, SeenWalls.none(), new FogCalculator.Memo());
+        FogCalculator.see(walls, objects, eyes, lamps, visible, dim, SeenWalls.none(), Duration.ofMinutes(1),
+                new FogCalculator.Memo());
 
         assertThat(dim.at(6 * 70, 10 * 70)).as("all of it").isTrue();
         assertThat(dim.at(7.5 * 70, 10 * 70)).as("not behind it").isFalse();
@@ -110,7 +112,8 @@ class FogLightTests {
         visible = FogGrid.empty(0, 0, SIZE, SIZE);
         FogGrid dim = visible.emptied();
 
-        FogCalculator.see(walls, objects, eyes, lamps, visible, dim, SeenWalls.none(), new FogCalculator.Memo());
+        FogCalculator.see(walls, objects, eyes, lamps, visible, dim, SeenWalls.none(), Duration.ofMinutes(1),
+                new FogCalculator.Memo());
 
         assertThat(dim.at(10 * 70, 10 * 70)).as("the pillar").isTrue();
         assertThat(dim.at(7 * 70, 10 * 70)).as("the lit floor").isFalse();
@@ -479,5 +482,26 @@ class FogLightTests {
 
         assertThat(took).containsExactly(0, 0);
         assertThat(explored.toBytes()).isEqualTo(nothing);
+    }
+
+    @Test
+    void pastTheTimeGivenTheRestIsNotSeen_norLit() {
+        wall(5, 0, 5, 20);
+        lamp(8, 8, 4);
+        eye(9, 9, 8, 0);
+        FogGrid none = FogGrid.empty(0, 0, SIZE, SIZE);
+        SeenWalls noWalls = SeenWalls.none();
+
+        assertThat(FogCalculator.see(walls, objects, eyes, lamps, none, null, noWalls, Duration.ZERO,
+                new FogCalculator.Memo())).as("all worked out").isFalse();
+        assertThat(none.cardinality()).isZero();
+        assertThat(noWalls.toBytes()).isEqualTo(SeenWalls.none().toBytes());
+        assertThat(FogCalculator.shine(walls, objects, lamps, Duration.ZERO, new FogCalculator.Memo()))
+                .singleElement().satisfies(polygon -> assertThat(polygon).isEmpty());
+
+        FogGrid all = FogGrid.empty(0, 0, SIZE, SIZE);
+        assertThat(FogCalculator.see(walls, objects, eyes, lamps, all, null, SeenWalls.none(), Duration.ofMinutes(1),
+                new FogCalculator.Memo())).as("all worked out").isTrue();
+        assertThat(all.cardinality()).isPositive();
     }
 }

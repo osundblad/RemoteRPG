@@ -2,7 +2,6 @@ package se.eris.rrpg.remoterpg.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -30,6 +29,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -38,7 +38,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -88,6 +89,12 @@ public class LightService {
     private record ShoneView(UUID mapId) {
     }
 
+    /**
+     * How long it is worked out where the lights of a heavy map (see {@link FogThreads}) shine, before the rest are left
+     * dark.
+     */
+    private static final Duration MOST_SHINING = Duration.ofSeconds(1);
+
     /** What the light of a map is worked out from: the map, and the walls, objects and tokens on it. */
     private static final Set<Kind<?>> SHINE = Set.of(Kinds.GAME_MAP, Kinds.WALL, Kinds.MAP_OBJECT, Kinds.TOKEN);
 
@@ -96,6 +103,7 @@ public class LightService {
     private final BoardCaches caches;
     private final ApplicationEventPublisher events;
     private final PlayState state;
+    private final FogThreads threads;
     /** The changes to send, one map at a time and merged. */
     private final CoalescingRunner<UUID> updates;
     private final ConcurrentHashMap<UUID, Sent> sent = new ConcurrentHashMap<>();
@@ -106,14 +114,14 @@ public class LightService {
      */
     @SuppressWarnings("this-escape")
     public LightService(GameMapRepository maps, FogService fog, BoardCaches caches, ApplicationEventPublisher events,
-                        PlatformTransactionManager transactions, @Qualifier("fogExecutor") Executor fogExecutor,
-                        PlayState state) {
+                        PlatformTransactionManager transactions, FogThreads threads, PlayState state) {
+        this.threads = threads;
         this.maps = maps;
         this.fog = fog;
         this.caches = caches;
         this.events = events;
         this.state = state;
-        this.updates = CoalescingRunner.inOwnTransaction(fogExecutor, transactions, true, this::send, log,
+        this.updates = CoalescingRunner.inOwnTransaction(threads.runs(), transactions, true, this::send, log,
                 "Working out the light on map {} failed");
     }
 
@@ -139,17 +147,27 @@ public class LightService {
 
     /** Where the map's lights shine, as far as {@code known} lets the players know; all of it for a disabled fog. */
     public List<GlowDto> glows(GameMap map, FogContext known) {
-        return glows(map, shone(map), known);
+        return glows(map, shone(map), known, false);
+    }
+
+    /** As {@link #glows(GameMap, Shone, FogContext)}, on a thread that calculates; without waiting for one for none. */
+    private List<GlowDto> glows(GameMap map, Shone shone, FogContext known, boolean inBackground) {
+        if (shone.lit().isEmpty()) {
+            return List.of();
+        }
+        Supplier<List<GlowDto>> work = () -> glows(map, shone, known);
+        return inBackground ? threads.inBackground(map.getSessionId(), shone.heavy(), work)
+                : threads.onRequest(map.getSessionId(), shone.heavy(), work);
     }
 
     /**
      * The lights that are lit on a map, the polygon each shines on, and whether each stands open: with nothing between
      * it and the middle of its own cell. That is asked only of those that walls do not stop, and said of no other. All
-     * in the same order.
+     * in the same order. {@code heavy} is whether they take long to work out.
      */
-    record Shone(List<Shining> lit, List<double[]> polygons, List<Boolean> open) {
+    record Shone(List<Shining> lit, List<double[]> polygons, List<Boolean> open, boolean heavy) {
 
-        private static final Shone NONE = new Shone(List.of(), List.of(), List.of());
+        private static final Shone NONE = new Shone(List.of(), List.of(), List.of(), false);
     }
 
     /**
@@ -159,16 +177,21 @@ public class LightService {
      * what is on it, it is worked out from the changes, and not kept.
      */
     Shone shone(GameMap map) {
+        return shone(map, false);
+    }
+
+    private Shone shone(GameMap map, boolean inBackground) {
         // Nothing is drawn over a picture that has its light painted in.
         if (!map.isDark() || map.isBakedLighting()) {
             return Shone.NONE;
         }
         CampaignRows rows = state.current(map.getSessionId(), SHINE);
-        return rows == null ? shine(map) : rows.view(new ShoneView(map.getId()), () -> shine(map));
+        return rows == null ? shine(map, inBackground)
+                : rows.view(new ShoneView(map.getId()), () -> shine(map, inBackground));
     }
 
     /** Where the lights of the dark map shine, worked out from what is on it as the transaction under way sees it. */
-    private Shone shine(GameMap map) {
+    private Shone shine(GameMap map, boolean inBackground) {
         UUID sessionId = map.getSessionId();
         List<MapObjectDto> objects = caches.objects().onMap(sessionId, map.getId());
         List<Shining> lit = lit(objects, caches.tokens().onMap(sessionId, map.getId()));
@@ -179,12 +202,21 @@ public class LightService {
         FogCalculator.Memo memo = caches.walls().fogMemo(sessionId, map.getId());
         List<Lamp> lamps = lit.stream().map(Shining::lamp).toList();
         FogGrid board = board(map);
-        List<Boolean> open = lamps.stream().map(lamp -> {
-            double[] middle = board.middleOf(lamp.x(), lamp.y());
-            return !lamp.shadows() && FogCalculator.nothingBetween(walls, objects, lamp.x(), lamp.y(), middle[0], middle[1], memo);
-        }).toList();
-        // A light that stays where it is shines where it did, whatever else moved: kept with the walls.
-        return new Shone(lit, FogCalculator.shine(walls, objects, lamps, memo), open);
+        boolean heavy = FogThreads.isHeavy(0, lamps.size(), walls.size(), objects);
+        Function<Duration, FogThreads.Result<Shone>> work = most -> {
+            long began = System.nanoTime();
+            List<Boolean> open = lamps.stream().map(lamp -> {
+                double[] middle = board.middleOf(lamp.x(), lamp.y());
+                return !lamp.shadows() && FogCalculator.nothingBetween(walls, objects, lamp.x(), lamp.y(), middle[0],
+                        middle[1], memo);
+            }).toList();
+            // A light that stays where it is shines where it did, whatever else moved: kept with the walls.
+            List<double[]> polygons = FogCalculator.shine(walls, objects, lamps, most, memo);
+            boolean whole = System.nanoTime() - began <= most.toNanos();
+            return new FogThreads.Result<>(new Shone(lit, polygons, open, most.equals(MOST_SHINING)), whole);
+        };
+        return inBackground ? threads.inBackground(sessionId, heavy, MOST_SHINING, work)
+                : threads.onRequest(sessionId, heavy, MOST_SHINING, work);
     }
 
     /** The map's fog cells, none of them set. */
@@ -279,9 +311,10 @@ public class LightService {
             return;
         }
         // The light is worked out once; only the players' is cut to what they know.
-        Shone shone = shone(map);
-        List<GlowDto> gm = glows(map, shone, FogContext.disabled());
-        List<GlowDto> players = glows(map, shone, fog.context(mapId));
+        Shone shone = shone(map, true);
+        FogContext known = fog.context(mapId);
+        List<GlowDto> gm = glows(map, shone, FogContext.disabled(), true);
+        List<GlowDto> players = glows(map, shone, known, true);
         Sent now = new Sent(digest(gm), digest(players));
         // When nothing was sent about a map since the server started, its boards may show any light: they are told of
         // none too.

@@ -8,12 +8,16 @@ import java.util.List;
 final class Lit {
 
     /** A lamp and the polygon it shines on, within its radius. */
-    record Shining(Lamp lamp, double[] polygon) {
+    record Shining(Lamp lamp, double[] polygon, BandedOutline outline) {
+
+        Shining(Lamp lamp, double[] polygon) {
+            this(lamp, polygon, new BandedOutline(polygon));
+        }
 
         boolean reaches(double x, double y) {
             double dx = x - lamp.x();
             double dy = y - lamp.y();
-            return dx * dx + dy * dy <= lamp.radius() * lamp.radius() && Polygon.contains(polygon, x, y);
+            return dx * dx + dy * dy <= lamp.radius() * lamp.radius() && outline.contains(x, y);
         }
     }
 

@@ -3,9 +3,11 @@ package se.eris.rrpg.remoterpg.store;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -54,6 +56,25 @@ public class CampaignOrder {
         }
         turns.computeIfPresent(sessionId, (_, kept) -> --kept.users == 0 ? null : kept);
         return false;
+    }
+
+    /**
+     * Takes the campaign's turn when it comes within {@code most}; false (and no turn taken) otherwise. For who holds
+     * something others wait for meanwhile.
+     */
+    public boolean tryLock(UUID sessionId, Duration most) {
+        ReentrantLock lock = counted(sessionId).lock;
+        boolean taken = false;
+        try {
+            taken = lock.tryLock(most.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (!taken) {
+                turns.computeIfPresent(sessionId, (_, kept) -> --kept.users == 0 ? null : kept);
+            }
+        }
+        return taken;
     }
 
     /**

@@ -2,9 +2,12 @@ package se.eris.rrpg.remoterpg.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import se.eris.rrpg.remoterpg.service.FogThreads;
 
 /**
  * A dedicated scheduler for the application's {@code @Scheduled} tasks (such as the presence sweep). Named
@@ -39,16 +42,47 @@ public class SchedulingConfig {
     }
 
     /**
-     * Recalculates fog of war after changes to the board (see FogService#autoRecalculate). Two threads: a
-     * recalculation takes a lot of work on a large map, and it must neither hold up the requests that cause it nor
-     * take every processor. What waits is one entry per map at most, as the requests for a map are merged.
+     * Recalculates fog of war after changes to the board (see FogService#autoRecalculate), each time on a virtual
+     * thread of its own, which waits for its place and its campaign's turn, and leaves the calculation to
+     * {@link #fogExecutor} or {@link #heavyFogExecutor} (see FogThreads). One per map at most, as the requests for a map
+     * are merged. It ends before those two do.
+     */
+    @Bean
+    @DependsOn({"fogExecutor", "heavyFogExecutor"})
+    SimpleAsyncTaskExecutor fogRuns() {
+        SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("fog-run-");
+        executor.setVirtualThreads(true);
+        executor.setTaskTerminationTimeout(10_000);
+        return executor;
+    }
+
+    /**
+     * Works out what is in view and lit for the recalculations. Two threads: it takes a lot of work on a large map, and
+     * must neither hold up the requests that cause it nor take every processor.
      */
     @Bean
     ThreadPoolTaskExecutor fogExecutor() {
+        return fogThreads("fog-", FogThreads.AT_ONCE);
+    }
+
+    /** As {@link #fogExecutor}, for what a request asks for: a virtual thread that calculates takes the others' time. */
+    @Bean
+    ThreadPoolTaskExecutor fogRequestExecutor() {
+        return fogThreads("fog-request-", FogThreads.REQUESTS_AT_ONCE);
+    }
+
+    /** As {@link #fogExecutor}, for the maps that take long, also when a request asks for them. */
+    @Bean
+    ThreadPoolTaskExecutor heavyFogExecutor() {
+        return fogThreads("heavy-fog-", FogThreads.AT_ONCE);
+    }
+
+    private static ThreadPoolTaskExecutor fogThreads(String prefix, int threads) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(2);
-        executor.setThreadNamePrefix("fog-");
+        executor.setCorePoolSize(threads);
+        executor.setMaxPoolSize(threads);
+        executor.setThreadNamePrefix(prefix);
+        executor.setAcceptTasksAfterContextClose(true); // of the runs that are under way then
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
         return executor;
