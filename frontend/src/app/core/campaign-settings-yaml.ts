@@ -1,5 +1,6 @@
 import { Document, isMap, isScalar, isSeq } from 'yaml';
-import { flag, isRecord, shown, unknownKeys } from './plain-values';
+import { leaveOutUnknown, leftOut } from './left-out';
+import { flag, isRecord, shown, textOf, unknownKeys } from './plain-values';
 import { holdsNumbers, isAttributeNumber, sameAttributeValue } from './attributes';
 import { attributesKeyOf } from './sheet-yaml';
 import { flowEntries, gearSections, readGear } from './gear-yaml';
@@ -524,7 +525,7 @@ function readTests(value: unknown, ignored: string[]): TestRules {
     ignored.push(`tests ${shown(value)}`);
     return DEFAULT_TESTS;
   }
-  ignored.push(...unknownKeys(value, TESTS_KEYS).map((k) => `tests ${k}`));
+  leaveOutUnknown(ignored, value, TESTS_KEYS, 'tests');
   const formula = (key: string, fallback: string): string => {
     const given = value[key];
     if (given === undefined) {
@@ -537,11 +538,11 @@ function readTests(value: unknown, ignored: string[]): TestRules {
       ignored.push(`tests ${key} ${shown(given)}`);
       return fallback;
     }
-    return String(given).trim();
+    return textOf(given).trim();
   };
   const compareWord = value['compare'];
   const compare =
-    compareWord === undefined ? undefined : COMPARE_WORDS[String(compareWord).trim().toLowerCase()];
+    compareWord === undefined ? undefined : COMPARE_WORDS[textOf(compareWord).trim().toLowerCase()];
   if (compareWord !== undefined && !compare) {
     ignored.push(`tests compare ${shown(compareWord)}`);
   }
@@ -597,14 +598,14 @@ function readTestLevels(value: unknown, ignored: string[]): TestLevel[] {
     : Object.entries(value);
   const levels: TestLevel[] = [];
   entries.forEach(([key, entry], index) => {
-    const name = key === undefined || key === null ? '' : String(key).trim();
+    const name = key === undefined || key === null ? '' : textOf(key).trim();
     const what = `tests level ${name || index + 1}`;
     if (!isRecord(entry)) {
       ignored.push(`${what} ${shown(entry)}`);
       return;
     }
     const keys = Array.isArray(value) ? LEVEL_KEYS : LEVEL_KEYS.filter((k) => k !== 'name');
-    ignored.push(...unknownKeys(entry, keys).map((k) => `${what} ${k}`));
+    leaveOutUnknown(ignored, entry, keys, what);
     const when = formulaText(entry['when']);
     if (!when) {
       ignored.push(`${what} when ${shown(entry['when'])}`);
@@ -622,13 +623,14 @@ function readTestLevels(value: unknown, ignored: string[]): TestLevel[] {
     const confirm = readTestCheck(entry['confirm'], `${what} confirm`, ignored);
     const by = isRecord(entry['confirm']) ? entry['confirm']['confirmed by'] : undefined;
     if (isRecord(entry['confirm'])) {
-      ignored.push(
-        ...unknownKeys(entry['confirm'], [...CHECK_KEYS, 'confirmed by']).map(
-          (k) => `${what} confirm ${k}`,
-        ),
+      leaveOutUnknown(
+        ignored,
+        entry['confirm'],
+        [...CHECK_KEYS, 'confirmed by'],
+        `${what} confirm`,
       );
     }
-    const byWord = by === undefined || by === null ? 'success' : String(by).trim().toLowerCase();
+    const byWord = by === undefined || by === null ? 'success' : textOf(by).trim().toLowerCase();
     if (byWord !== 'success' && byWord !== 'failure') {
       ignored.push(`${what} confirm confirmed by ${shown(by)}`);
     }
@@ -660,7 +662,7 @@ function readTestDifficulties(value: unknown, ignored: string[]): TestDifficulty
       ignored.push(`${what} ${shown(entry)}`);
       return;
     }
-    ignored.push(...unknownKeys(entry, DIFFICULTY_KEYS).map((k) => `${what} ${k}`));
+    leaveOutUnknown(ignored, entry, DIFFICULTY_KEYS, what);
     if (
       !name ||
       name.length > MAX_LEVEL_NAME ||
@@ -729,7 +731,7 @@ function readInitiative(value: unknown, ignored: string[]): InitiativeRules | nu
     ignored.push(`initiative ${shown(value)}`);
     return null;
   }
-  ignored.push(...unknownKeys(value, INITIATIVE_KEYS).map((k) => `initiative ${k}`));
+  leaveOutUnknown(ignored, value, INITIATIVE_KEYS, 'initiative');
   const rules: InitiativeRules = { ...DEFAULT_INITIATIVE, ties: [] };
   const set = rules as unknown as Record<string, unknown>;
   for (const key of Object.keys(INITIATIVE_WORDS) as InitiativeWordKey[]) {
@@ -826,11 +828,11 @@ export function campaignSettingsFromYaml(
     return {
       ok: false,
       problems: [
-        `It was made by a newer version of RemoteRPG (rules file version ${String(version)}).`,
+        `It was made by a newer version of RemoteRPG (rules file version ${shown(version)}).`,
       ],
     };
   }
-  const ignored: string[] = unknownKeys(file, KEYS);
+  const ignored = leftOut([...read.ignored, ...unknownKeys(file, KEYS)]);
   const attributesKey = attributesKeyOf(file, ignored);
   const gearNames = new Set<string>();
   const skills = readSkills(doc, text, ignored);
@@ -896,7 +898,7 @@ function readDerivedValues(value: unknown, ignored: string[]): DerivedValue[] {
       ignored.push(`derived value ${name} ${shown(entry)}`);
       continue;
     }
-    ignored.push(...unknownKeys(entry, DERIVED_KEYS).map((k) => `derived value ${name} ${k}`));
+    leaveOutUnknown(ignored, entry, DERIVED_KEYS, `derived value ${name}`);
     const section = entry['section'] ?? 'stats';
     const formula = entry['formula'];
     if (typeof section !== 'string' || !DERIVED_SECTIONS.includes(section as DerivedSection)) {
@@ -950,11 +952,7 @@ function readAttributes(value: unknown, what: string, ignored: string[]): SheetF
     }
     const field: SheetField = { key, choices: [] };
     if (isRecord(entry)) {
-      ignored.push(
-        ...Object.keys(entry)
-          .filter((k) => k !== 'label' && k !== 'type' && k !== 'choices')
-          .map((k) => `attribute ${key} ${k}`),
-      );
+      leaveOutUnknown(ignored, entry, ['label', 'type', 'choices'], `attribute ${key}`);
       const label = entry['label'];
       if (typeof label === 'string' && label.trim() && label.trim().length <= MAX_FIELD_LABEL) {
         field.label = label.trim();
@@ -1106,11 +1104,11 @@ function readStates(value: unknown, icons: readonly string[], ignored: string[])
       ignored.push(`state ${name}`);
       continue;
     }
-    ignored.push(...unknownKeys(fields, STATE_KEYS).map((k) => `${name} ${k}`));
+    leaveOutUnknown(ignored, fields, STATE_KEYS, name);
     names.add(name.toLowerCase());
     let icon = DEFAULT_ICON;
     if (fields['icon'] !== undefined && fields['icon'] !== null) {
-      const given = String(fields['icon']).trim().toLowerCase();
+      const given = textOf(fields['icon']).trim().toLowerCase();
       if (icons.includes(given)) {
         icon = given;
       } else {

@@ -9,13 +9,26 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** How much is shown of a name or a value in a message, in characters, and of how many parts a map or list may be. */
 const SHOWN_LENGTH = 200;
+/** The most characters a name in a file may have, as the server takes no longer one; many may have fewer. */
+export const LONGEST_NAME = 100;
 const SHOWN_PARTS = 50;
 
-/** The text as a message shows it: cut when it is long, before the character at the cut, which may be half of one. */
-export function cut(text: string): string {
-  return text.length > SHOWN_LENGTH
-    ? `${[...text.slice(0, SHOWN_LENGTH)].slice(0, -1).join('')}...`
-    : text;
+/**
+ * The text as a message shows it: a long one is cut, before the character at the cut, which may be half of one. With
+ * its "..." it is no longer than what is shown, so that cutting it again changes nothing.
+ */
+export function cut(text: string, most = SHOWN_LENGTH): string {
+  return text.length > most ? `${[...text.slice(0, most - 2)].slice(0, -1).join('')}...` : text;
+}
+
+/** A name as a message shows it: no longer than a name may be. */
+export function cutName(name: string): string {
+  return cut(name, LONGEST_NAME);
+}
+
+/** A name too long to be used, as it is named among what is left out of a file. */
+export function tooLongName(name: string): string {
+  return `${cutName(name)} (a name has at most ${LONGEST_NAME} characters)`;
 }
 
 /**
@@ -40,6 +53,14 @@ export function shown(value: unknown): string {
     // Too large, or it holds itself, as a YAML file can have it.
     return Array.isArray(value) ? '[...]' : '{...}';
   }
+}
+
+/**
+ * The text of a value that should be one: a map or list as it is named in a message (see {@link shown}), which the
+ * language's own conversion may write out very long, or fail on.
+ */
+export function textOf(value: unknown): string {
+  return typeof value === 'object' && value !== null ? shown(value) : String(value);
 }
 
 /** The keys of {@code record} that are not among {@code known}, in the record's order. */

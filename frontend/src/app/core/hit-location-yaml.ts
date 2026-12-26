@@ -1,6 +1,7 @@
-import { Document, isMap, isNode, isScalar, Pair, parseDocument, YAMLMap } from 'yaml';
+import { Document, isMap, isNode, isScalar, Pair, YAMLMap } from 'yaml';
 import { formLabels, withFormLabels } from './form-labels';
-import { flag, isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
+import { leaveOutUnknown, leftOut } from './left-out';
+import { flag, isRecord, LONGEST_NAME, shown, textOf, wholeNumberIn } from './plain-values';
 import { inGrid, overlap } from './hit-figure';
 import { DEFAULT_ROLL_NAME, DEFAULT_TABLE_NAME, HIT_LOCATIONS_TYPE, onlyRoll } from './hit-tables';
 import {
@@ -11,7 +12,7 @@ import {
   HitRoll,
   RollRange,
 } from './models';
-import { readYamlMap } from './yaml-map';
+import { keyText, readYamlMap, withoutLongNames, yamlDocument } from './yaml-map';
 import {
   DEFAULT_DIE,
   MAX_DIE,
@@ -139,11 +140,11 @@ export function hitLocationFormText(table: HitLocationTable, previous = ''): str
       [name, tableEntry(numbered(table))],
     ]),
   );
-  const old = previous.trim() ? parseDocument(previous) : null;
+  const old = previous.trim() ? yamlDocument(previous) : null;
   if (old && !old.errors.length && isMap(old.contents) && isMap(doc.contents)) {
     const top = (map: YAMLMap) => ({
-      type: map.items.find((p) => keyText(p) === 'type'),
-      table: map.items.find((p) => !FORM_KEYS.includes(keyText(p))),
+      type: map.items.find((p) => keyText(p.key) === 'type'),
+      table: map.items.find((p) => !FORM_KEYS.includes(keyText(p.key))),
     });
     const before = top(old.contents);
     const after = top(doc.contents);
@@ -172,11 +173,6 @@ const FORM_KEYS = ['type', 'labels'];
 /** Any name of a YAML form, for the form label functions, which tell how a form keeps its labels by its name. */
 const FORM_NAME = 'table.yaml';
 
-/** A pair's key as text; empty for a pair without one. */
-function keyText(pair: Pair): string {
-  return String(isScalar(pair.key) ? pair.key.value : (pair.key ?? ''));
-}
-
 /**
  * Gives {@code to} the comments of {@code from}: on its key, on its value when that is plain, and, where both values
  * are maps, on each pair of {@code to}'s value with the key of one in {@code from}'s.
@@ -195,7 +191,7 @@ function copyPairComments(from: Pair | undefined, to: Pair | undefined): void {
   } else if (isMap(from.value) && isMap(to.value)) {
     for (const pair of to.value.items) {
       copyPairComments(
-        from.value.items.find((p) => keyText(p) === keyText(pair)),
+        from.value.items.find((p) => keyText(p.key) === keyText(pair.key)),
         pair,
       );
     }
@@ -218,20 +214,14 @@ export function hitLocationTableFromYaml(text: string, preferred = ''): HitLocat
     return read;
   }
   const { doc, file } = read;
-  if (
+  const isForm =
     typeof file['type'] === 'string' &&
-    file['type'].trim().toLowerCase() === HIT_LOCATIONS_TYPE.toLowerCase()
-  ) {
-    for (const key of FORM_KEYS) {
-      doc.delete(key);
-      delete file[key];
-    }
-  }
-  const ignored: string[] = [];
+    file['type'].trim().toLowerCase() === HIT_LOCATIONS_TYPE.toLowerCase();
+  const ignored = leftOut(read.ignored);
   const tables =
     'hit points' in file
-      ? readHitPoints(doc, file['hit points'], []).tables
-      : readTables(doc, [], file, ignored);
+      ? readHitPoints(doc, file['hit points'], leftOut()).tables
+      : readTables(doc, [], file, ignored, isForm ? FORM_KEYS : []);
   if (!tables.length) {
     return notATable;
   }
@@ -250,10 +240,12 @@ function entriesAt(doc: Document, path: string[]): [string, unknown][] | null {
   if (!isMap(node)) {
     return null;
   }
-  return node.items.map((pair) => [
-    String(isScalar(pair.key) ? pair.key.value : pair.key),
-    isNode(pair.value) ? pair.value.toJS(doc) : (pair.value ?? null),
-  ]);
+  return node.items
+    .map((pair): [string, unknown] => [
+      keyText(pair.key),
+      withoutLongNames(isNode(pair.value) ? pair.value.toJS(doc) : (pair.value ?? null)),
+    ])
+    .filter(([name]) => name.length <= LONGEST_NAME);
 }
 
 export function readHitPoints(doc: Document, value: unknown, ignored: string[]): HitPoints {
@@ -274,10 +266,11 @@ export function readHitPoints(doc: Document, value: unknown, ignored: string[]):
     return hp;
   }
   const legacy = !('tables' in value) && LEGACY_TABLE_KEYS.some((k) => k in value);
-  ignored.push(
-    ...unknownKeys(value, legacy ? [...HP_KEYS, ...LEGACY_TABLE_KEYS] : HP_KEYS).map(
-      (k) => `hit points ${k}`,
-    ),
+  leaveOutUnknown(
+    ignored,
+    value,
+    legacy ? [...HP_KEYS, ...LEGACY_TABLE_KEYS] : HP_KEYS,
+    'hit points',
   );
   hp.enabled = flag(value, 'track', false, 'hit points', ignored);
   hp.totalHpUsed = flag(value, 'total hp', false, 'hit points', ignored);
@@ -304,13 +297,15 @@ export function readHitPoints(doc: Document, value: unknown, ignored: string[]):
 }
 
 /**
- * The tables by name at {@code path}, in the file's order; names used twice (ignoring case) or too long are left out.
+ * The tables by name at {@code path}, in the file's order; names used twice (ignoring case) or too long are left out,
+ * and {@code notTables} are passed over.
  */
 function readTables(
   doc: Document,
   path: string[],
   value: unknown,
   ignored: string[],
+  notTables: readonly string[] = [],
 ): HitLocationTable[] {
   if (value === undefined || value === null) {
     return [];
@@ -321,6 +316,9 @@ function readTables(
   }
   const tables: HitLocationTable[] = [];
   for (const [key, entry] of entriesAt(doc, path) ?? Object.entries(value)) {
+    if (notTables.includes(key)) {
+      continue;
+    }
     const name = key.trim();
     const fields = entry === null ? {} : entry;
     if (
@@ -333,7 +331,7 @@ function readTables(
       ignored.push(`table ${key}`);
       continue;
     }
-    ignored.push(...unknownKeys(fields, TABLE_KEYS).map((k) => `${name} ${k}`));
+    leaveOutUnknown(ignored, fields, TABLE_KEYS, name);
     tables.push(readTable(doc, [...path, key], name, fields, `${name} `, ignored));
   }
   return tables;
@@ -486,7 +484,7 @@ function readLocations(
     if (/^\s*\d+\s*$/.test(key)) {
       number = Number(key);
       const given = isRecord(entry) ? entry['name'] : undefined;
-      name = given === undefined || given === null ? '' : String(given).trim();
+      name = given === undefined || given === null ? '' : textOf(given).trim();
     } else {
       // TODO: remove reading hit locations keyed by name once the files from before location numbers are converted.
       name = key.trim();
@@ -495,12 +493,12 @@ function readLocations(
     let given = entry;
     let box: HitLocationBox | null = null;
     if (isRecord(entry)) {
-      ignored.push(
+      leaveOutUnknown(
+        ignored,
+        entry,
         // A location without a number takes its name from its key.
-        ...unknownKeys(
-          entry,
-          number === null ? LOCATION_KEYS.filter((k) => k !== 'name') : LOCATION_KEYS,
-        ).map((k) => `${label} ${k}`),
+        number === null ? LOCATION_KEYS.filter((k) => k !== 'name') : LOCATION_KEYS,
+        label,
       );
       given = entry['rolls'];
       if (entry['box'] !== undefined && entry['box'] !== null) {

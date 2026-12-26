@@ -141,8 +141,33 @@ describe('creature files', () => {
       file('alias.yaml', 'description: &d x\nskills: *d\n'),
       file('Orc.yaml', 'type: npc'),
     ]);
-    expect(read.problems).toEqual(['alias.yaml: could not be read']);
+    expect(read.problems).toEqual(['alias.yaml: Something in it cannot be read']);
     expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
+  });
+
+  it('take no name longer than 100 characters, and say what was left out after a cut one', async () => {
+    const long = 'n'.repeat(300);
+    const read = await readCreatureFiles([
+      file('Orc.yaml', `name: ${long}\nsize: 9`),
+      file(`${long}.yaml`, 'size: 9'),
+      file(`${long}.txt`, ''),
+    ]);
+    const cut = `${'n'.repeat(97)}...`;
+    expect(read.creatures.map((c) => c.name)).toEqual(['Orc', cut]);
+    expect(read.ignored).toEqual([
+      'Orc: size 9',
+      `Orc: name ${cut} (a name has at most 100 characters)`,
+      `${cut}: size 9`,
+    ]);
+    expect(read.problems).toEqual([`${cut}: not a sheet file (YAML) or a ZIP archive of them`]);
+  });
+
+  it('name the first thousand things left out of all the files', async () => {
+    const read = await readCreatureFiles(
+      Array.from({ length: 1100 }, (_, i) => file(`Orc ${i}.yaml`, 'size: 9')),
+    );
+    expect(read.creatures).toHaveLength(1100);
+    expect(read.ignored).toHaveLength(1001);
   });
 
   it('take no other ending for a picture than those the campaign takes', async () => {
