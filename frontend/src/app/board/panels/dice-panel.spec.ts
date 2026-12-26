@@ -471,6 +471,27 @@ describe('DicePanel', () => {
     ]);
   });
 
+  it('rolls once for each quick click, however fast they come', () => {
+    const { requests, button } = setup([]);
+    button('d20').click();
+    button('d20').click();
+    button('d20').click();
+    expect(requests).toHaveLength(3);
+  });
+
+  it('rolls once while Enter is held down, in the field and on a die', () => {
+    const { field, button } = setup([]);
+    /** Whether the browser goes on to submit the form or click the button. */
+    const goesOn = (target: HTMLElement, repeat: boolean) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }),
+      );
+    for (const target of [field, button('d20')]) {
+      expect(goesOn(target, false)).toBe(true);
+      expect(goesOn(target, true)).toBe(false);
+    }
+  });
+
   it('lists separate rolls one per line, each with its own total and no grand total', () => {
     const { el } = setup([
       roll({ notation: 'd20 d20 d6', results: [die(20, 4), die(20, 17), die(6, 2)] }),
