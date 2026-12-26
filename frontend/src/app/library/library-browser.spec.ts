@@ -610,6 +610,42 @@ describe('LibraryBrowser', () => {
       expect(el.querySelector('app-sample-pictures')).toBeNull();
     });
 
+    it('are shown as the library shows its own pictures, by the switch above both', async () => {
+      const { el, settle } = setup({ samples: [DWARF, RIVER] });
+      await settle();
+      const samples = () => el.querySelector('app-sample-pictures .pictures')!;
+      const own = () => el.querySelector('.main > .pictures')!;
+      const views = el.querySelector('app-segmented-control')!;
+      expect(
+        views.compareDocumentPosition(samples()) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      for (const [label, view] of [
+        ['Small icons', 'small'],
+        ['List', 'list'],
+        ['Large icons', 'large'],
+      ]) {
+        (views.querySelector(`[aria-label="${label}"]`) as HTMLElement).click();
+        await settle();
+        for (const list of [samples(), own()]) {
+          expect(['large', 'small', 'list'].filter((v) => list.classList.contains(v))).toEqual([
+            view,
+          ]);
+        }
+      }
+      expect(samples().querySelector('.size')?.textContent).toBe('4 × 4');
+      expect(samples().querySelector('.type')?.textContent).toBe('WebP');
+    });
+
+    it('are large while picking, whatever the library page shows', async () => {
+      localStorage.setItem(LIBRARY_VIEW_KEY, 'list');
+      const { el, settle } = setup({ pick: true, samples: [DWARF], sampleChoice: 'TOKEN' });
+      await settle();
+
+      expect(el.querySelector('app-sample-pictures .pictures')?.classList).toContain('large');
+      expect(el.querySelector('app-sample-pictures .meta')).toBeNull();
+    });
+
     it('fold away, and stay folded the next time', async () => {
       const first = setup({ samples: [DWARF] });
       await first.settle();
@@ -625,6 +661,53 @@ describe('LibraryBrowser', () => {
       expect(
         (next.el.querySelector('app-sample-pictures details') as HTMLDetailsElement).open,
       ).toBe(false);
+    });
+
+    it('are unfolded while a name is searched for, which is not remembered', async () => {
+      localStorage.setItem(SAMPLES_FOLDED_KEY, 'true');
+      const { el, settle } = setup({ samples: [DWARF, WIZARD] });
+      await settle();
+      const details = () => el.querySelector('app-sample-pictures details') as HTMLDetailsElement;
+      const search = async (name: string) => {
+        const field = el.querySelector('input[name="libraryName"]') as HTMLInputElement;
+        field.value = name;
+        field.dispatchEvent(new Event('input'));
+        await settle();
+        details().dispatchEvent(new Event('toggle')); // as the browser does when the group opens or folds
+        await settle();
+      };
+      expect(details().open).toBe(false);
+
+      await search('dwarf');
+      expect(details().open).toBe(true);
+      // Folded by hand, it stays so for this search only.
+      details().open = false;
+      details().dispatchEvent(new Event('toggle'));
+      await settle();
+      expect(details().open).toBe(false);
+      await search('wiz');
+      expect(details().open).toBe(true);
+
+      await search('');
+      expect(details().open).toBe(false);
+      expect(localStorage.getItem(SAMPLES_FOLDED_KEY)).toBe('true');
+    });
+
+    it('are pointed to when only they match the name', async () => {
+      const { el, settle } = setup({ empty: true, samples: [DWARF] });
+      await settle();
+      const search = async (name: string) => {
+        const field = el.querySelector('input[name="libraryName"]') as HTMLInputElement;
+        field.value = name;
+        field.dispatchEvent(new Event('input'));
+        await vi.advanceTimersByTimeAsync(300);
+        await settle();
+      };
+
+      await search('dwarf');
+      expect(emptyText(el)).toContain('No uploaded pictures match “dwarf”; see the samples above.');
+      await search('dragon');
+      expect(emptyText(el)).toContain('No pictures match “dragon”.');
     });
 
     it('make an empty library say it has no other pictures', async () => {

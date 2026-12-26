@@ -3158,7 +3158,7 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
 - **Samples:** above the library's own pictures, **Samples** holds pictures that come with RemoteRPG, so there is
   something to start with on any server: a map (River crossing) and tokens for heroes, goblins, undead, dogs, horses, a
   cow and a forest spirit. Where a picture is chosen for a campaign, it shows only those for that use (the map for a
-  background, the tokens for a token). The name search finds them too; they carry no labels, so they are hidden while labels are chosen. Click
+  background, the tokens for a token). The name search finds them too, and unfolds them while it does; they carry no labels, so they are hidden while labels are chosen. Click
   **Samples** to fold them away; the library remembers it in this browser. A sample used in a campaign is copied
   there once, in the folder "Samples", as a library picture is, and players can use the token samples for their own
   tokens.
@@ -3184,7 +3184,7 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   (with an approved account; at most 50 at a time, one such download at a time; one that would take longer than 20
   minutes is stopped, so choose fewer pictures on a slow connection). The download icon on a picture (when you point at it) saves just that
   one.
-- **Showing the pictures:** the three icons above the pictures show them as **Large icons**, **Small icons** (more at
+- **Showing the pictures:** the three icons above the pictures show them, the samples too, as **Large icons**, **Small icons** (more at
   once, with only their names) or a **List** (one line each: a small picture, then its name, labels, size, type and
   the day it was added). The library remembers the choice in this browser.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,

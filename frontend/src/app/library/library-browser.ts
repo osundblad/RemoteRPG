@@ -39,6 +39,7 @@ import {
   typeName,
 } from './library-selection';
 import { valueOf } from '../ui/dom-events';
+import { LibraryView, PICTURE_LIST_STYLES } from './picture-list-styles';
 import { RetryingPicture } from '../ui/retrying-picture';
 import { SamplePictures } from './sample-pictures';
 import { listed } from '../core/words';
@@ -63,9 +64,6 @@ export function noMatch(name: string, labels: readonly string[], unlabeled = fal
 
 /** Which sample pictures a library browser shows: all of them, those for one use, or none. */
 export type SampleChoice = ImageType | 'all' | 'none';
-
-/** How the pictures are shown: as large icons, as small ones (more at once), or as a list, one line each. */
-export type LibraryView = 'large' | 'small' | 'list';
 
 /** Where the browser remembers how the pictures are shown. */
 export const LIBRARY_VIEW_KEY = 'rrpg.library.view';
@@ -229,14 +227,6 @@ interface Deleting {
 
     <div class="body" [class.with-details]="!pick()">
       <div class="main">
-        @if (shownSamples().length) {
-          <app-sample-pictures
-            [samples]="shownSamples()"
-            [pick]="pick()"
-            (picked)="pickedSample.emit($event)"
-          />
-        }
-
         @if (!pick()) {
           <div class="view-row">
             @if (trash()) {
@@ -251,6 +241,16 @@ interface Deleting {
             />
           </div>
           <p class="sr-only" role="status">{{ selectionStatus() }}</p>
+        }
+
+        @if (shownSamples().length) {
+          <app-sample-pictures
+            [samples]="shownSamples()"
+            [view]="shownView()"
+            [search]="name().trim()"
+            [pick]="pick()"
+            (picked)="pickedSample.emit($event)"
+          />
         }
 
         <ul
@@ -397,253 +397,181 @@ interface Deleting {
       (canceled)="deleting.set(null)"
     />
   `,
-  styles: `
-    :host {
-      display: block;
-    }
-    .filters {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    .unlabeled {
-      display: inline-flex;
-      gap: 0.35rem;
-      align-items: center;
-      align-self: flex-start;
-      font-size: var(--text-sm);
-    }
-    .image-labels {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.35rem;
-      align-items: center;
-    }
-    .admin {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-sm);
-      align-items: center;
-      margin-top: var(--space-md);
-      padding: var(--space-sm);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-    }
-    .upload,
-    .trash-switch {
-      display: inline-flex;
-      gap: 0.35rem;
-      align-items: center;
-    }
-    .trash-switch {
-      margin-left: auto;
-    }
-    .manage {
-      flex-basis: 100%;
-    }
+  styles: [
+    PICTURE_LIST_STYLES,
+    `
+      :host {
+        display: block;
+      }
+      .filters {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .unlabeled {
+        display: inline-flex;
+        gap: 0.35rem;
+        align-items: center;
+        align-self: flex-start;
+        font-size: var(--text-sm);
+      }
+      .image-labels {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        align-items: center;
+      }
+      .admin {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+        align-items: center;
+        margin-top: var(--space-md);
+        padding: var(--space-sm);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+      }
+      .upload,
+      .trash-switch {
+        display: inline-flex;
+        gap: 0.35rem;
+        align-items: center;
+      }
+      .trash-switch {
+        margin-left: auto;
+      }
+      .manage {
+        flex-basis: 100%;
+      }
 
-    /* The pictures, and beside them the panel about those selected, which stays in view while scrolling. */
-    .body {
-      margin-top: var(--space-md);
-    }
-    .body.with-details {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 19rem;
-      gap: var(--space-md);
-      align-items: start;
-    }
-    .side {
-      position: sticky;
-      top: 0;
-      z-index: var(--z-raised);
-    }
-    /* A narrow window: the panel above the pictures, under the filter. */
-    @media (max-width: 52rem) {
+      /* The pictures, and beside them the panel about those selected, which stays in view while scrolling. */
+      .body {
+        margin-top: var(--space-md);
+      }
       .body.with-details {
-        grid-template-columns: minmax(0, 1fr);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 19rem;
+        gap: var(--space-md);
+        align-items: start;
       }
       .side {
-        position: static;
-        order: -1;
+        position: sticky;
+        top: 0;
+        z-index: var(--z-raised);
       }
-    }
-    .view-row {
-      display: flex;
-      gap: var(--space-sm);
-      align-items: center;
-      justify-content: flex-end;
-      margin-bottom: var(--space-sm);
-    }
-    .view-heading {
-      margin: 0 auto 0 0;
-      font-size: var(--text-md);
-    }
-    .views {
-      width: 7.5rem;
-    }
+      /* A narrow window: the panel above the pictures, under the filter. */
+      @media (max-width: 52rem) {
+        .body.with-details {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .side {
+          position: static;
+          order: -1;
+        }
+      }
+      .view-row {
+        display: flex;
+        gap: var(--space-sm);
+        align-items: center;
+        justify-content: flex-end;
+        margin-bottom: var(--space-sm);
+      }
+      .view-heading {
+        margin: 0 auto 0 0;
+        font-size: var(--text-md);
+      }
+      .views {
+        width: 7.5rem;
+      }
 
-    /* Shift+click selects a run of pictures, not the words between them. */
-    .pictures {
-      user-select: none;
-    }
-    .pictures.large,
-    .pictures.small {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-      gap: var(--space-md);
-    }
-    .pictures.small {
-      grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
-      gap: var(--space-sm);
-    }
-    .card {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-      min-width: 0;
-    }
-    .picture {
-      display: block;
-      width: 100%;
-      aspect-ratio: 1;
-      object-fit: contain;
-      padding: 0;
-      background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 12px 12px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-    }
-    button.picture {
-      cursor: pointer;
-    }
-    button.picture img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-    .card.selected .picture {
-      border-color: var(--accent);
-      outline: 2px solid var(--accent);
-    }
-    /*
+      /* Shift+click selects a run of pictures, not the words between them. */
+      .pictures {
+        user-select: none;
+      }
+      .card.selected .picture {
+        border-color: var(--accent);
+        outline: 2px solid var(--accent);
+      }
+      /*
      * A check box over the picture's corner: shown on hover and focus, and on every picture once one is selected, so
      * that it is found without taking room; always on a screen without hover.
      */
-    .check {
-      position: absolute;
-      top: 0.35rem;
-      left: 0.35rem;
-      width: 1.1rem;
-      height: 1.1rem;
-      margin: 0;
-      opacity: 0;
-      cursor: pointer;
-    }
-    .card:hover .check,
-    .check:focus-visible,
-    .pictures.selecting .check {
-      opacity: 1;
-    }
-    @media (hover: none) {
       .check {
+        position: absolute;
+        top: 0.35rem;
+        left: 0.35rem;
+        width: 1.1rem;
+        height: 1.1rem;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .card:hover .check,
+      .check:focus-visible,
+      .pictures.selecting .check {
         opacity: 1;
       }
-    }
-    .meta {
-      display: none;
-      color: var(--muted);
-      font-size: var(--text-sm);
-      white-space: nowrap;
-    }
-    .download {
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 0.2rem;
-      color: var(--accent);
-      border-radius: var(--radius-sm);
-    }
-    /* Large icons: the download in the corner, on hover and focus. */
-    .large .download {
-      display: inline-flex;
-      position: absolute;
-      top: 0.35rem;
-      right: 0.35rem;
-      background: var(--panel);
-      opacity: 0;
-    }
-    .large .card:hover .download,
-    .large .download:focus-visible {
-      opacity: 1;
-    }
-    @media (hover: none) {
+      @media (hover: none) {
+        .check {
+          opacity: 1;
+        }
+      }
+      /* Large icons: the download in the corner, on hover and focus. */
       .large .download {
+        display: inline-flex;
+        position: absolute;
+        top: 0.35rem;
+        right: 0.35rem;
+        background: var(--panel);
+        opacity: 0;
+      }
+      .large .card:hover .download,
+      .large .download:focus-visible {
         opacity: 1;
       }
-    }
-    /* Small icons: just the pictures and their names; labels and more are in the panel. */
-    .small .name {
-      font-size: var(--text-sm);
-    }
-    .small .image-labels {
-      display: none;
-    }
-    /* In the trash, how long each has left, under it. */
-    .in-trash.large .added,
-    .in-trash.small .added {
-      display: block;
-    }
-    /* A list: one line each, the picture small and first, then its check box, name, labels and facts. */
-    .pictures.list {
-      display: flex;
-      flex-direction: column;
-    }
-    .list .card {
-      display: grid;
-      grid-template-columns:
-        2.5rem auto minmax(8rem, 2fr) minmax(0, 3fr)
-        6.5rem 3.5rem 8.5rem 1.75rem;
-      gap: var(--space-sm);
-      align-items: center;
-      padding: 0.2rem 0.35rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .list .card.selected {
-      background: var(--tint);
-    }
-    .list .picture {
-      width: 2.5rem;
-      height: 2.5rem;
-    }
-    .list .card.selected .picture {
-      outline-width: 1px;
-    }
-    .list .check {
-      position: static;
-      opacity: 1;
-    }
-    .list .meta,
-    .list .download {
-      display: inline-flex;
-    }
-    .list .image-labels {
-      flex-wrap: nowrap;
-      overflow: hidden;
-    }
+      @media (hover: none) {
+        .large .download {
+          opacity: 1;
+        }
+      }
+      /* Small icons: the labels are in the panel. */
+      .small .image-labels {
+        display: none;
+      }
+      /* In the trash, how long each has left, under it. */
+      .in-trash.large .added,
+      .in-trash.small .added {
+        display: block;
+      }
+      .list .card.selected {
+        background: var(--tint);
+      }
+      .list .card.selected .picture {
+        outline-width: 1px;
+      }
+      .list .check {
+        position: static;
+        opacity: 1;
+      }
+      .list .image-labels {
+        flex-wrap: nowrap;
+        overflow: hidden;
+      }
 
-    /* Across the whole grid, the button that clears the filter after the words. */
-    .empty {
-      grid-column: 1 / -1;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-sm);
-      color: var(--muted);
-    }
-    .more {
-      margin-top: var(--space-md);
-    }
-  `,
+      /* Across the whole grid, the button that clears the filter after the words. */
+      .empty {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm);
+        color: var(--muted);
+      }
+      .more {
+        margin-top: var(--space-md);
+      }
+    `,
+  ],
 })
 export class LibraryBrowser {
   private readonly libraryApi = inject(LibraryApiService);
@@ -766,6 +694,9 @@ export class LibraryBrowser {
     const { name, labels, unlabeled } = this.searched();
     if (!name && !labels.length && !unlabeled) {
       return null;
+    }
+    if (name && this.shownSamples().length) {
+      return `No uploaded pictures match “${name}”; see the samples above.`;
     }
     const names = this.labels()
       .filter((l) => labels.includes(l.id))
