@@ -394,8 +394,9 @@ DISCORD_CLIENT_SECRET=your-discord-client-secret
 RRPG_SUPERADMINS=example@gmail.com,another.gm.example@gmail.com
 ```
 
-Now the home page's **Game Master tools** show a **Sign in with ...** button for each way set up (Google, Discord,
-Telegram) instead of the create form, and **Sign in** at its top right offers the same to players.
+Now the home page's **Game Master tools** (**Run your own game** for somebody without campaigns) show a
+**Sign in with ...** button for each way set up (Google, Discord, Telegram) instead of the create form, and **Sign in**
+at its top right offers the same to players.
 Anyone can sign in: a new account waits for an admin's approval before it can create games, and the superadmins in
 `RRPG_SUPERADMINS` are approved at once (by an email their sign-in verified: Google and Discord verify emails, Telegram
 gives none). Roles are checked on every request, so taking an email off
@@ -727,8 +728,8 @@ with you as its game master; players join it with its new invitation code. Parti
 back unassigned. Admins find the same on the **All campaigns** page, for every campaign: **Download** on its row, and
 **Import campaign**. A campaign's owner also downloads it, and deletes it, from its **...** on the home page. A deleted
 campaign can be restored from the trash for 30 days; its pictures take room in the database until it is deleted for good. The home
-page's **Game Master tools** make a new campaign from a file too (**Create from file...**):
-a campaign file, or a Universal VTT map (`.dd2vtt`, `.df2vtt`, `.uvtt`, or a ZIP holding one), which becomes its first
+page's **Game Master tools** (**Run your own game** without any campaign yet) make a new campaign from a file too
+(**Create from file...**): a campaign file, or a Universal VTT map (`.dd2vtt`, `.df2vtt`, `.uvtt`, or a ZIP holding one), which becomes its first
 map with its walls, doors and lights.
 
 **Switch**, to the left of a campaign's **Download** button, switches you to that campaign as its game master (it is

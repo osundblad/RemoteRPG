@@ -202,7 +202,11 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
         <li class="empty">No rolls yet.</li>
       }
     </ol>
-    <form class="roller" (submit)="$event.preventDefault(); rollTyped()">
+    <form
+      class="roller"
+      (submit)="$event.preventDefault(); rollTyped()"
+      (keydown.enter)="ignoreHeld($event)"
+    >
       <input
         #notationField
         class="notation-field"
@@ -229,7 +233,13 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
         </button>
       }
     </form>
-    <div class="quick" role="group" aria-label="Quick dice" [class.removing]="removing()">
+    <div
+      class="quick"
+      role="group"
+      aria-label="Quick dice"
+      [class.removing]="removing()"
+      (keydown.enter)="ignoreHeld($event)"
+    >
       @for (sides of quickDice; track sides) {
         <button type="button" (click)="roll('d' + sides)">d{{ sides }}</button>
       }
@@ -621,6 +631,13 @@ export class DicePanel {
     log.scrollTop = log.scrollHeight;
     log.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
     this.atEnd = true;
+  }
+
+  /** Enter held down rolls once: the browser would submit the form, or click the button, again at each repeat. */
+  protected ignoreHeld(event: Event): void {
+    if ((event as KeyboardEvent).repeat) {
+      event.preventDefault();
+    }
   }
 
   protected rollTyped(): void {

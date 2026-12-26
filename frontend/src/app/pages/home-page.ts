@@ -129,7 +129,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           <h1 #heading tabindex="-1">
             <img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG
           </h1>
-          <p class="tagline">Your shared tabletop for paper RPGs, over the internet.</p>
+          <p class="tagline">
+            Your shared tabletop for online paper RPGs. <br />
+            Open source, completely free, and ready to play.
+          </p>
         </div>
         <nav class="corner" aria-label="Help, account and support">
           <app-feedback-link />
@@ -289,7 +292,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         (answered)="heading.focus()"
       />
 
-      @if (logins().length || trash().length || !invited()) {
+      @if (showsCampaigns()) {
         <section class="card games" aria-labelledby="your-games-heading">
           <app-your-games
             [logins]="logins()"
@@ -308,7 +311,13 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         </section>
       }
 
-      @if (invited() && needsSignIn() && !awaitingApproval()) {
+      @if (firstCampaign()?.button === null) {
+        <!-- Nothing to open yet: only what the visitor waits for, or why there is no way on. -->
+        <section class="card gm-tools">
+          <div class="head"><ng-container *ngTemplateOutlet="gmIntro" /></div>
+          <div class="tools-body"><ng-container *ngTemplateOutlet="guides" /></div>
+        </section>
+      } @else if (invited() && needsSignIn() && !awaitingApproval()) {
         <!-- Someone invited came to join; running a game of their own is just a line under it. -->
         <p class="hint run-own">
           Run a game of your own? An admin approves new accounts:
@@ -320,17 +329,24 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         </p>
       } @else {
         <details class="card gm-tools" [open]="toolsOpen()" (toggle)="toolsToggled($event)">
-          <summary>
-            <app-icon class="badge" name="shield" [size]="44" />
-            <span class="intro">
-              <span class="eyebrow">Are you a Game Master?</span>
-              <h2>Game Master tools</h2>
-              <span class="lead">Create a new campaign, manage your existing ones, and more.</span>
-            </span>
-            <span class="toggle" aria-hidden="true">
-              {{ toolsOpen() ? 'Close tools' : 'Open tools' }}
-              <app-icon [name]="toolsOpen() ? 'chevron-up' : 'chevron-down'" [size]="16" />
-            </span>
+          <summary class="head" (click)="toolsPressed()">
+            <ng-container *ngTemplateOutlet="gmIntro" />
+            @if (firstCampaign(); as first) {
+              <!-- Read out while it says what a press starts; open, the card says that itself. -->
+              <span
+                class="toggle"
+                [class.primary]="!toolsOpen()"
+                [attr.aria-hidden]="toolsOpen() || null"
+              >
+                {{ toolsOpen() ? 'Close' : first.button }}
+                <app-icon [name]="toolsOpen() ? 'chevron-up' : 'chevron-down'" [size]="16" />
+              </span>
+            } @else {
+              <span class="toggle" aria-hidden="true">
+                {{ toolsOpen() ? 'Close tools' : 'Open tools' }}
+                <app-icon [name]="toolsOpen() ? 'chevron-up' : 'chevron-down'" [size]="16" />
+              </span>
+            }
           </summary>
           <div class="tools-body">
             @if (!statusKnown()) {
@@ -349,17 +365,25 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                 a player.
               </p>
             } @else if (needsSignIn()) {
-              <p class="hint">
-                Running a game is restricted. Sign in; an admin approves new accounts. Signing in
-                means you accept the <a routerLink="/terms">terms of use</a>.
-              </p>
-              <div class="sign-in">
-                @for (option of signInOptions(); track option.provider) {
-                  <a class="button primary" [href]="option.href" (click)="signIn($event, option)"
-                    >Sign in with {{ option.label }}</a
-                  >
-                }
-              </div>
+              @if (canSignIn()) {
+                <p class="hint">
+                  The first time you sign in, your account is created. Once an admin has approved
+                  it, you can create campaigns. Until then you can join games as a player.
+                </p>
+                <p class="hint">Already have an account? Sign in the same way as before.</p>
+                <div class="sign-in">
+                  @for (option of signInOptions(); track option.provider) {
+                    <a class="button primary" [href]="option.href" (click)="signIn($event, option)"
+                      >Sign in with {{ option.label }}</a
+                    >
+                  }
+                </div>
+                <p class="hint terms">
+                  Signing in means you accept the <a routerLink="/terms">terms of use</a>.
+                </p>
+              } @else {
+                <p class="hint">{{ noWayToSignIn }}</p>
+              }
               <ng-container *ngTemplateOutlet="devSignIn" />
             } @else {
               <form class="create" (submit)="$event.preventDefault(); create()">
@@ -367,6 +391,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                 <label class="field">
                   <span>Campaign name</span>
                   <input
+                    #campaignName
                     name="sessionName"
                     maxlength="100"
                     required
@@ -397,16 +422,14 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                 <app-new-campaign-tools [compact]="true" />
               </form>
               <app-create-from-file [disabled]="busy()" />
-              <p class="hint">
-                Manage a campaign of yours from its Campaign page: enter it above, then press
-                Campaign in its top bar.
-              </p>
+              @if (!firstCampaign()) {
+                <p class="hint">
+                  Manage a campaign of yours from its Campaign page: enter it above, then press
+                  Campaign in its top bar.
+                </p>
+              }
             }
-            <!-- Whatever the account's state: a GM can read up while waiting to be approved too. -->
-            <p class="hint guides">
-              New to running a game? The <a routerLink="/guide">step-by-step guides</a> take it one
-              topic at a time.
-            </p>
+            <ng-container *ngTemplateOutlet="guides" />
             @if (isAdmin()) {
               <p class="hint admin">
                 <a routerLink="/admin/users">Manage users</a> ·
@@ -555,6 +578,26 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         <app-icon name="trash" [size]="16" /> Delete account...
       </button>
     </ng-template>
+    <!-- What the Game Master card is for: a first campaign, for somebody without any. -->
+    <ng-template #gmIntro>
+      <app-icon class="badge" name="shield" [size]="44" />
+      <span class="intro">
+        <span class="eyebrow">Are you a Game Master?</span>
+        <h2>
+          {{ firstCampaign() && !isAdmin() ? 'Run your own game' : 'Game Master tools' }}
+        </h2>
+        <span class="lead">{{
+          firstCampaign()?.lead ?? 'Create a new campaign, manage your existing ones, and more.'
+        }}</span>
+      </span>
+    </ng-template>
+    <!-- Whatever the account's state: a GM can read up while waiting to be approved too. -->
+    <ng-template #guides>
+      <p class="hint guides">
+        New to running a game? The <a routerLink="/guide">step-by-step guides</a> take it one topic
+        at a time.
+      </p>
+    </ng-template>
     <!-- Development builds only: the made-up users of the dev-sign-in profile (see README). -->
     <ng-template #devSignIn>
       @if (offerDevSignIn()) {
@@ -611,7 +654,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     .help-link:is(:hover, :focus-visible) {
       border-color: var(--accent);
     }
-    .banner {
+    .banner,
+    .run-own,
+    .tools-body > p,
+    .create h3 {
       margin: 0;
     }
     /* The admins' notices, closer to each other than to what follows; without any, no room is left for them. */
@@ -717,16 +763,18 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       background: linear-gradient(135deg, #2a2545, #231f36);
       border-color: color-mix(in srgb, #8b7cf6 35%, transparent);
     }
-    .gm-tools summary {
+    .head {
       display: flex;
       align-items: center;
       gap: var(--space-lg);
       padding: var(--space-lg) var(--space-xl);
-      cursor: pointer;
       list-style: none;
       border-radius: 18px;
     }
-    .gm-tools summary::-webkit-details-marker {
+    summary {
+      cursor: pointer;
+    }
+    summary::-webkit-details-marker {
       display: none;
     }
     .badge {
@@ -763,14 +811,15 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-lg);
     }
+    .toggle.primary {
+      background: var(--accent-fill);
+      border-color: transparent;
+    }
     .tools-body {
       display: flex;
       flex-direction: column;
       gap: var(--space-lg);
       padding: 0 var(--space-xl) var(--space-xl);
-    }
-    .tools-body > p {
-      margin: 0;
     }
     /* Shown only when the answer is slow: a fast one replaces it before it appears, so nothing flashes. */
     .checking {
@@ -787,9 +836,6 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       gap: var(--space-md);
       max-width: 30rem;
     }
-    .create h3 {
-      margin: 0;
-    }
     .sign-in {
       display: flex;
       flex-direction: column;
@@ -800,7 +846,6 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       text-align: center;
     }
     .run-own {
-      margin: 0;
       text-align: center;
     }
 
@@ -818,7 +863,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       .join h2 {
         font-size: 2rem;
       }
-      .gm-tools summary {
+      .head {
         flex-wrap: wrap;
       }
     }
@@ -868,15 +913,83 @@ export class HomePage implements OnInit {
 
   /** The Game Master tools were opened or closed: remembered for the next visit. */
   protected toolsToggled(event: Event): void {
-    const open = (event.target as HTMLDetailsElement).open;
+    const card = event.target as HTMLDetailsElement;
+    const open = card.open;
     this.toolsOpen.set(open);
     write(GM_TOOLS_OPEN_KEY, open ? '1' : '0');
+    if (open && this.startsFirst) {
+      // Signed out there is no name to type: the focus stays, before the words that come ahead of the ways to sign in
+      this.campaignName()?.nativeElement.focus({ preventScroll: true });
+      card.scrollIntoView({ block: 'nearest' }); // it opens downwards, maybe out of the window
+    }
+    this.startsFirst = false;
+  }
+
+  private readonly campaignName = viewChild<ElementRef<HTMLInputElement>>('campaignName');
+  /**
+   * Whether the card was just pressed to get a first campaign, so that it is brought into view once it is open, with the
+   * cursor in the name. Not told by the opening alone, which a page that finds the card left open has too.
+   */
+  private startsFirst = false;
+
+  /** The Game Master card's summary was pressed, which opens or closes the card after this. */
+  protected toolsPressed(): void {
+    this.startsFirst = !!this.firstCampaign() && !this.toolsOpen();
   }
 
   /** The games this browser is logged in to, offered to a tab that is in none yet. */
   protected readonly logins = signal<SessionInfo[]>([]);
   /** Whether the games could not be read the last time they were asked for. */
   protected readonly loginsFailed = signal(false);
+  /** Whether the trash was read the last time it was asked for; null until it has been. */
+  private readonly trashRead = signal<boolean | null>(null);
+  /** Whether the list has held a campaign since the page opened: then it stays, also when the last one is gone. */
+  private readonly hadCampaigns = signal(false);
+
+  /**
+   * Whether the list of campaigns is shown: once there is something to say in it. Someone invited sees it only with
+   * campaigns in it, and someone without any gets {@link firstCampaign} instead.
+   */
+  protected readonly showsCampaigns = computed(
+    () =>
+      this.logins().length > 0 ||
+      this.trash().length > 0 ||
+      (!this.invited() &&
+        (this.loginsFailed() || this.trashRead() === false || this.hadCampaigns())),
+  );
+
+  /**
+   * What the Game Master card says to somebody without any campaign, not even an archived or deleted one: how to get a
+   * first one, with what its button says (null when there is nothing to open). Null for everybody else, and until the
+   * server has said both that there are none and who the visitor is, so that it is never shown to be taken back.
+   */
+  protected readonly firstCampaign = computed(
+    (): { lead: string; button: string | null } | null => {
+      const none = this.trashRead() === true && !this.loginsFailed() && !this.hadCampaigns();
+      if (!none || !this.statusKnown() || this.invited()) {
+        return null;
+      }
+      if (this.awaitingApproval()) {
+        return {
+          lead: 'Your account is waiting for an admin to approve it. Until then you can join games as a player.',
+          button: null,
+        };
+      }
+      if (!this.needsSignIn()) {
+        return {
+          lead: 'A campaign holds your maps, characters and players. Give it a name to start.',
+          button: 'Create your first campaign',
+        };
+      }
+      return this.canSignIn()
+        ? {
+            lead: 'Create an account to create a campaign. An admin approves each new account first.',
+            button: 'Sign in or create an account',
+          }
+        : { lead: this.noWayToSignIn, button: null };
+    },
+  );
+
   /** The planned sessions of the games listed, by the login they are of; a game without its own is left out. */
   protected readonly schedules = signal<ReadonlyMap<string, Schedule>>(new Map());
   /** Whether the signed-in user's calendar address is shown. */
@@ -1197,6 +1310,7 @@ export class HomePage implements OnInit {
     try {
       this.logins.set(await firstValueFrom(this.authApi.logins()));
       this.loginsFailed.set(false);
+      this.noteCampaigns();
     } catch {
       this.logins.set([]);
       this.loginsFailed.set(true);
@@ -1212,8 +1326,18 @@ export class HomePage implements OnInit {
   private async loadTrash(): Promise<void> {
     try {
       this.trash.set(await firstValueFrom(this.authApi.trash()));
+      this.noteCampaigns();
+      this.trashRead.set(true);
     } catch {
       // Seldom looked for: the next visit reads it again
+      this.trashRead.set(false);
+    }
+  }
+
+  /** Remembers, for as long as the page is open, that there are campaigns, when there are. */
+  private noteCampaigns(): void {
+    if (this.logins().length || this.trash().length) {
+      this.hadCampaigns.set(true);
     }
   }
 
@@ -1566,6 +1690,14 @@ export class HomePage implements OnInit {
    * form, which a guest the server asks to sign in could not use, nor the sign-in, which a signed-in user does not need.
    */
   protected readonly statusKnown = computed(() => this.auth.status() !== null);
+
+  /** Whether there is a way to sign in: one the server offers, or a development build's made-up users. */
+  protected readonly canSignIn = computed(
+    () => this.signInOptions().length > 0 || this.offerDevSignIn(),
+  );
+  /** Said where hosting needs a sign-in and the server offers none. */
+  protected readonly noWayToSignIn =
+    'Creating campaigns needs an account, and this server has no way to sign in set up.';
 
   /** Hosting is blocked until the visitor signs in with an approved account. */
   protected needsSignIn(): boolean {

@@ -942,6 +942,16 @@ describe('ObjectPanel', () => {
       expect(changes.at(-1)).toMatchObject({ objectId: 'o1', locked: true });
     });
 
+    it('makes the closed padlock of a locked object stand out from the open, gray ones', () => {
+      const objects = many(4).map((o) => ({ ...o, locked: o.id === 'o3' }));
+      const { button } = setupList(objects);
+      const locked = button('Unlock Barrel 3')!;
+      const open = button('Lock Chair 4')!;
+      expect(locked.classList.contains('locked')).toBe(true);
+      expect(open.classList.contains('locked')).toBe(false);
+      expect(locked.querySelector('svg')!.innerHTML).not.toBe(open.querySelector('svg')!.innerHTML);
+    });
+
     it('lights and puts out an object that shines, with the others selected', () => {
       const light = { range: 4, color: '#ffffff', intensity: 1, shadows: true, lit: true };
       const objects = many(3).map((o) => (o.id === 'o2' ? { ...o, light } : o));

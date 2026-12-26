@@ -607,7 +607,7 @@ class BoardRealtimeTests {
     }
 
     @Test
-    void aRollReachesEverybodyAHiddenOneOnlyTheGmAndTheRollerAndRapidRepeatsAreRefused() throws Exception {
+    void aRollReachesEverybodyAHiddenOneOnlyTheGmAndTheRollerAndAFloodOfThemIsRefused() throws Exception {
         Client gm = new Client();
         JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
         UUID sessionId = UUID.fromString(created.get("sessionId").asString());
@@ -636,7 +636,7 @@ class BoardRealtimeTests {
         assertThat(rolled.get("roll").get("results").get(0).get("total").asInt()).isBetween(3, 13);
         assertThat(next(gmEvents).get("roll").get("name").asString()).isEqualTo("Alice");
 
-        Thread.sleep(300); // past the time between rolls
+        // Right after the last one: quick rolls go through
         aliceWs.send(destination, json.readTree("{\"notation\":\"d20\",\"hidden\":true}"));
         assertThat(next(gmEvents).get("roll").get("hidden").asBoolean()).isTrue();
         assertThat(next(aliceRolls).get("roll").get("notation").asString()).isEqualTo("d20");
@@ -645,15 +645,19 @@ class BoardRealtimeTests {
         assertThat(next(bobRolls).get("roll").get("notation").asString()).isEqualTo("d4");
         assertThat(next(gmEvents).get("roll").get("notation").asString()).isEqualTo("d4");
 
-        // Two rolls at once: one of them is refused.
-        Thread.sleep(300); // past the time between rolls
-        aliceWs.send(destination, json.readTree("{\"notation\":\"d6\",\"hidden\":false}"));
-        aliceWs.send(destination, json.readTree("{\"notation\":\"d6\",\"hidden\":false}"));
-        assertThat(next(aliceErrors).get("status").asInt()).isEqualTo(429);
-        assertThat(next(gmEvents).get("type").asString()).isEqualTo("ROLLED");
-        // The players' next roll is this one: neither hidden roll reached them
+        // Thirty rolls at once: what is left of the ten quick ones is made, the rest refused, and none is lost
+        int sent = 30;
+        for (int i = 0; i < sent; i++) {
+            aliceWs.send(destination, json.readTree("{\"notation\":\"d6\",\"hidden\":false}"));
+        }
+        await().until(() -> gmEvents.size() + aliceErrors.size() == sent);
+        assertThat(gmEvents).hasSizeBetween(8, sent - 1)
+                .allSatisfy(event -> assertThat(event.get("roll").get("notation").asString()).isEqualTo("d6"));
+        assertThat(aliceErrors).allSatisfy(error -> assertThat(error.get("status").asInt()).isEqualTo(429));
+        gmEvents.clear();
+        // The players' next roll is one of these: neither hidden roll reached them
         assertThat(next(playerEvents).get("roll").get("notation").asString()).isEqualTo("d6");
-        // And the GM's own roll is the GM's next: the refused one sent nothing
+        // And the GM's own roll is the GM's next: the refused ones sent nothing
         gmWs.send(destination, json.readTree("{\"notation\":\"d8\",\"hidden\":false}"));
         assertThat(next(gmEvents).get("roll").get("notation").asString()).isEqualTo("d8");
 
