@@ -325,7 +325,8 @@ while signed in.
 2. **Membership** (done): participants linked to users (guests have none), campaigns to their owner. Signing in lists
    the user's campaigns, on any device. Existing campaigns go to the first superadmin when they sign in.
 3. **Admin** (done): a **Users** page (`#/admin/users`, linked from the home page for admins) to approve, block and
-   unblock users, and for superadmins to make admins; the **All campaigns** page shows each campaign's owner and lets
+   unblock users, and for superadmins to make admins (whoever opens it without being signed in as an admin is asked to
+   sign in, or told that only admins can open it); the **All campaigns** page shows each campaign's owner and lets
    an admin give it to another approved user. Admins use both pages without being in any campaign.
 4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
    codes; the owner makes and removes GMs and hands the campaign over; entering as a player gives player rights.

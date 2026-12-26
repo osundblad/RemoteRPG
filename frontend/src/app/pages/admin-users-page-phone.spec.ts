@@ -1,0 +1,494 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideApi } from '../../testing/api';
+import { AdminUser, AuthStatus, ServerRole } from '../core/models';
+import { ConfirmService } from '../ui/confirm';
+import { AdminUsersPage, AWAY_MS } from './admin-users-page';
+
+const user = (id: string, extra: Partial<AdminUser> = {}): AdminUser => ({
+  id,
+  displayName: id,
+  email: `${id.toLowerCase()}@example.com`,
+  name: null,
+  status: 'APPROVED',
+  admin: false,
+  superadmin: false,
+  createdAt: '2026-12-20T08:00:00Z',
+  lastSignedInAt: '2026-12-20T08:00:00Z',
+  methods: ['GOOGLE'],
+  ...extra,
+});
+const waiting = (id: string, day: number, extra: Partial<AdminUser> = {}) =>
+  user(id, { status: 'PENDING', createdAt: `2026-12-${day}T08:00:00Z`, ...extra });
+
+const refused = (status: number, message: string) =>
+  new HttpErrorResponse({ status, error: { message } });
+
+/** The window: narrow at first, and told when it changes. */
+let media: EventTarget & { matches: boolean };
+
+/** The users on the server, changed as asked, and by others in the meantime. */
+let server: AdminUser[];
+
+beforeEach(() => {
+  media = Object.assign(new EventTarget(), { matches: true });
+  vi.stubGlobal('matchMedia', (query: string) =>
+    query === '(max-width: 1000px)' ? media : Object.assign(new EventTarget(), { matches: false }),
+  );
+  server = [waiting('Old', 21), waiting('New', 25), user('Elric'), user('Me', { admin: true })];
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function change(id: string, extra: Partial<AdminUser>): AdminUser {
+  server = server.map((u) => (u.id === id ? { ...u, ...extra } : u));
+  return server.find((u) => u.id === id)!;
+}
+
+async function render(role: ServerRole = 'ADMIN', api: Record<string, unknown> = {}) {
+  const status = (): AuthStatus => ({
+    loginRequired: true,
+    canHost: true,
+    email: 'me@example.com',
+    role,
+    displayName: 'Me',
+    userId: 'Me',
+  });
+  const adminUsers = vi.fn((): Observable<AdminUser[]> => of(server));
+  const updateUser = vi.fn(
+    (id: string, { shownStatus: _, ...changed }: Partial<AdminUser> & { shownStatus?: string }) =>
+      of(change(id, changed)) as Observable<AdminUser>,
+  );
+  TestBed.configureTestingModule({
+    providers: [
+      ...provideApi({
+        authStatus: () => of(status()),
+        adminUsers,
+        updateUser,
+        userDeletion: (id: string) =>
+          of({
+            displayName: id,
+            ownedCampaigns: [],
+            trashedCampaigns: [],
+            otherCampaigns: [],
+            tableProjects: [],
+          }),
+        deleteUser: (id: string) => {
+          server = server.filter((u) => u.id !== id);
+          return of(undefined);
+        },
+        userSignInWays: () => of([]),
+        siteNotices: () => of([]),
+        adminMessages: () => of({ bot: true, connected: true, outages: true }),
+        backupStatus: () => throwError(() => new Error('none')),
+        ...api,
+      }),
+      provideRouter([]),
+    ],
+  });
+  const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  const fixture = TestBed.createComponent(AdminUsersPage);
+  const root = fixture.nativeElement as HTMLElement;
+  document.body.append(root);
+  const settle = async () => {
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  };
+  await settle();
+  const cards = () => [...root.querySelectorAll<HTMLElement>('article')];
+  /** The cards from the top, each with what became of its user. */
+  const shown = () =>
+    cards().map((c) =>
+      [c.dataset['user'], c.querySelector('.state')?.textContent?.trim()]
+        .filter(Boolean)
+        .join(': '),
+    );
+  const button = (label: string) =>
+    root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  const press = async (label: string) => {
+    button(label)!.focus();
+    button(label)!.click();
+    await settle();
+  };
+  const line = (id: string) => root.querySelector<HTMLElement>(`li[data-user="${id}"]`)!;
+  const unfold = async (id: string) => {
+    line(id).querySelector<HTMLButtonElement>('.line')!.click();
+    await settle();
+  };
+  const heading = (id: string) => root.querySelector(id)?.textContent?.trim();
+  /** The tab goes out of sight, and is shown again after the time. */
+  const comeBack = async (after: number) => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now); // the page must not read a millisecond later
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    clock.mockReturnValue(now + after);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+  };
+  const widen = async (wide: boolean) => {
+    media.dispatchEvent(Object.assign(new Event('change'), { matches: !wide }));
+    await settle();
+  };
+  return {
+    root,
+    cards,
+    shown,
+    button,
+    press,
+    line,
+    unfold,
+    heading,
+    comeBack,
+    widen,
+    settle,
+    ask,
+    navigate,
+    adminUsers,
+    updateUser,
+  };
+}
+
+describe('AdminUsersPage on a narrow window', () => {
+  it('has cards for those waiting, the newest first, and lines for the others, in place of the table', async () => {
+    const { root, shown, heading, line, widen } = await render();
+
+    expect(root.querySelector('table')).toBeNull();
+    expect(shown()).toEqual(['New', 'Old']);
+    expect(root.querySelector('article')!.textContent).toContain('new@example.com');
+    expect(root.querySelector('article')!.textContent).toMatch(
+      /Google, signed up 2026-12-25 \d\d:/,
+    );
+    expect(heading('#waiting-heading')).toBe('Waiting for approval (2)');
+    expect(heading('#everyone-heading')).toBe('Users (2)');
+    expect(line('Me').textContent).toContain('Admin');
+
+    await widen(true);
+    expect(root.querySelector('table')).not.toBeNull();
+    expect(root.querySelector('app-admin-users-phone')).toBeNull();
+  });
+
+  it('approves at once, and the card stays in its place, saying so', async () => {
+    const { root, shown, press, heading, ask, updateUser, line } = await render();
+
+    await press('Approve New');
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(updateUser).toHaveBeenCalledExactlyOnceWith('New', {
+      status: 'APPROVED',
+      shownStatus: 'PENDING',
+    });
+    expect(shown()).toEqual(['New: Approved', 'Old']);
+    expect(heading('#waiting-heading')).toBe('Waiting for approval (1)');
+    expect(line('New')).not.toBeNull();
+    expect(root.querySelector('p.sr-only')?.textContent).toBe(
+      'New approved. 1 waiting for approval.',
+    );
+    // On the name: a second press of the key must not press Undo
+    expect(document.activeElement?.tagName).toBe('H3');
+    expect(document.activeElement?.textContent).toBe('New');
+  });
+
+  it('takes an approval back, unless they were made an admin since', async () => {
+    const { shown, press, button, updateUser, comeBack } = await render();
+    await press('Approve New');
+
+    await press('Undo approving New');
+
+    expect(updateUser).toHaveBeenLastCalledWith('New', {
+      status: 'PENDING',
+      shownStatus: 'APPROVED',
+    });
+    expect(shown()).toEqual(['New', 'Old']);
+
+    await press('Approve New');
+    change('New', { admin: true });
+    await comeBack(AWAY_MS);
+    expect(button('Undo approving New')).toBeNull();
+  });
+
+  it('asks before a block, and does not offer to undo it', async () => {
+    const { shown, press, button, ask } = await render();
+    ask.mockResolvedValueOnce(false);
+    await press('Block Old');
+    expect(shown()).toEqual(['New', 'Old']);
+
+    await press('Block Old');
+
+    expect(shown()).toEqual(['New', 'Old: Blocked']);
+    expect(button('Undo approving Old')).toBeNull();
+  });
+
+  it('lets one card wait for the server without the others', async () => {
+    const answer = new Subject<AdminUser>();
+    const { press, button, cards, settle } = await render('ADMIN', { updateUser: () => answer });
+
+    await press('Approve New');
+    expect(button('Approve New')!.disabled).toBe(true);
+    expect(cards()[0].textContent).toContain('Approving...');
+    expect(button('Approve Old')!.disabled).toBe(false);
+
+    answer.next(change('New', { status: 'APPROVED' }));
+    answer.complete();
+    await settle();
+    expect(cards()[0].textContent).toContain('Approved');
+  });
+
+  it('says on the card why a change failed', async () => {
+    const { root, press, cards, shown } = await render('ADMIN', {
+      updateUser: () => {
+        change('New', { status: 'BLOCKED' });
+        return throwError(() => refused(409, 'New has been blocked meanwhile, and stays blocked'));
+      },
+    });
+
+    await press('Approve New');
+
+    expect(cards()[0].querySelector('[role="alert"]')?.textContent).toContain('stays blocked');
+    expect(root.querySelector('main > .problem')).toBeNull();
+    expect(shown()).toEqual(['New: Blocked meanwhile', 'Old']);
+  });
+
+  it('says on the card that a deleted user is gone', async () => {
+    const { root, press, shown, button } = await render();
+    await press('More for New');
+    await press('Delete New');
+    const field = root.querySelector<HTMLInputElement>('input[name="confirmName"]')!;
+    field.value = 'New';
+    field.dispatchEvent(new Event('input'));
+    await Promise.resolve();
+    TestBed.tick();
+    [...root.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Delete account')!
+      .click();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+
+    expect(shown()).toEqual(['New: Account deleted', 'Old']);
+    expect(button('More for New')).toBeNull();
+  });
+
+  describe('when the tab is shown again', () => {
+    it('loads the users, and moves no card: others decide in place, and somebody new comes last', async () => {
+      const { shown, comeBack, adminUsers } = await render();
+      server = [...server, waiting('Newest', 26)].filter((u) => u.id !== 'Old');
+      change('New', { status: 'APPROVED' });
+
+      await comeBack(AWAY_MS - 1);
+      expect(adminUsers).toHaveBeenCalledTimes(1);
+
+      await comeBack(AWAY_MS);
+      expect(shown()).toEqual(['New: Approved meanwhile', 'Old: Account deleted', 'Newest']);
+    });
+
+    it('waits with it while a dialog is open', async () => {
+      const { root, comeBack, press, adminUsers, settle } = await render();
+      await press('More for New');
+      await press('Rename New');
+
+      await comeBack(AWAY_MS);
+      expect(adminUsers).toHaveBeenCalledTimes(1);
+
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click();
+      await settle();
+      expect(adminUsers).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not show a list from before a change made meanwhile', async () => {
+      const { adminUsers, comeBack, press, shown, settle } = await render();
+      const before = server;
+      const late = new Subject<AdminUser[]>();
+      adminUsers.mockReturnValueOnce(late);
+      await comeBack(AWAY_MS);
+      await press('Approve New');
+
+      late.next(before);
+      late.complete();
+      await settle();
+      await settle();
+
+      expect(shown()).toEqual(['New: Approved', 'Old']);
+      expect(adminUsers).toHaveBeenCalledTimes(3);
+    });
+
+    it('says how old the list is when it cannot be loaded, until it can', async () => {
+      const { root, adminUsers, comeBack, shown, settle } = await render();
+      adminUsers.mockReturnValueOnce(throwError(() => new Error('offline')));
+
+      await comeBack(AWAY_MS);
+      expect(root.querySelector('.stale')?.textContent).toMatch(/Not updated since \d\d:\d\d\./);
+      expect(shown()).toEqual(['New', 'Old']);
+
+      root.querySelector<HTMLButtonElement>('.stale button')!.click();
+      await settle();
+      expect(root.querySelector('.stale')).toBeNull();
+    });
+
+    it.each([401, 403])('asks to sign in again when the sign-in has ended (%i)', async (code) => {
+      let role: ServerRole | null = 'ADMIN';
+      const { adminUsers, comeBack, navigate } = await render('ADMIN', {
+        authStatus: () => of({ loginRequired: true, canHost: false, email: null, role }),
+      });
+      adminUsers.mockReturnValueOnce(throwError(() => refused(code, 'Sign in first')));
+      role = null;
+
+      await comeBack(AWAY_MS);
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/users'], { replaceUrl: true });
+    });
+  });
+
+  it('never says that nobody waits when the users could not be loaded, and tries again', async () => {
+    let away = true;
+    const { root, shown, settle } = await render('ADMIN', {
+      adminUsers: () => (away ? throwError(() => new Error('offline')) : of(server)),
+    });
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Could not load the users');
+    expect(root.textContent).not.toContain('Nobody');
+
+    away = false;
+    root.querySelector<HTMLButtonElement>('.try-again')!.click();
+    await settle();
+
+    expect(shown()).toEqual(['New', 'Old']);
+    expect(root.querySelector('main > .problem')).toBeNull();
+  });
+
+  it('says so when nobody waits', async () => {
+    server = [user('Elric')];
+
+    expect((await render()).root.textContent).toContain('Nobody is waiting for approval.');
+  });
+
+  it('finds the others by a part of their name or email', async () => {
+    server = [...server, user('Grim', { email: null })];
+    const { root, settle } = await render();
+    const search = async (text: string) => {
+      const field = root.querySelector<HTMLInputElement>('input[type="search"]')!;
+      field.value = text;
+      field.dispatchEvent(new Event('input'));
+      await settle();
+      return [...root.querySelectorAll<HTMLElement>('li[data-user]')].map((l) => l.dataset['user']);
+    };
+
+    expect(await search(' GRI ')).toEqual(['Grim']);
+    expect(await search('elric@')).toEqual(['Elric']);
+    expect(await search('nobody')).toEqual([]);
+    expect(root.textContent).toContain('Nobody by that name or email.');
+  });
+
+  describe('a line unfolded', () => {
+    const labels = (line: HTMLElement) =>
+      [...line.querySelectorAll('.actions button')].map((b) => b.textContent?.trim());
+
+    it('offers an admin what they may do, and says why not where they may not', async () => {
+      server = [
+        ...server,
+        user('Root', { superadmin: true }),
+        user('Helper', { admin: true }),
+        user('Grim', { status: 'BLOCKED' }),
+      ];
+      const { line, unfold } = await render();
+      for (const id of ['Elric', 'Me', 'Root', 'Helper', 'Grim']) {
+        await unfold(id);
+      }
+
+      expect(labels(line('Elric'))).toEqual(['Rename', 'Block', 'Delete']);
+      expect(labels(line('Grim'))).toEqual(['Rename', 'Unblock', 'Delete']);
+      expect(labels(line('Me'))).toEqual(['Rename']);
+      expect(line('Me').textContent).toContain('This is you.');
+      expect(line('Helper').textContent).toContain('Only a superadmin can change an admin.');
+      expect(line('Root').textContent).toContain("set in the server's configuration");
+
+      await unfold('Elric');
+      expect(labels(line('Elric'))).toEqual([]);
+    });
+
+    it('lets a superadmin make and unmake admins, and remove ways to sign in', async () => {
+      change('Elric', { methods: ['GOOGLE', 'DISCORD'] });
+      const { root, line, unfold, press, ask } = await render('SUPERADMIN');
+      await unfold('Elric');
+      expect(labels(line('Elric'))).toEqual([
+        'Rename',
+        'Block',
+        'Ways to sign in...',
+        'Make admin',
+        'Delete',
+      ]);
+
+      await press('Make admin Elric');
+      expect(ask).toHaveBeenCalledOnce();
+      expect(line('Elric').textContent).toContain('Admin');
+      await press('Unmake admin Elric');
+      expect(server.find((u) => u.id === 'Elric')!.admin).toBe(false);
+
+      await press('Change how Elric signs in');
+      expect(root.querySelector('app-sign-in-ways-dialog')).not.toBeNull();
+    });
+
+    it('blocks and unblocks, and tells it', async () => {
+      const { root, unfold, press, line } = await render();
+      await unfold('Elric');
+
+      await press('Block Elric');
+      expect(line('Elric').textContent).toContain('Blocked');
+      await press('Unblock Elric');
+
+      expect(root.querySelector('p.sr-only')?.textContent).toContain('Elric unblocked.');
+    });
+  });
+
+  it('renames in a dialog, which keeps what is typed when it is refused and as the window widens', async () => {
+    let answer: Observable<AdminUser> = throwError(() => refused(409, 'That name is taken'));
+    const { root, unfold, press, widen, settle } = await render('ADMIN', {
+      updateUser: () => answer,
+    });
+    await unfold('Elric');
+    await press('Rename Elric');
+    const field = () => root.querySelector<HTMLInputElement>('input[name="newName"]');
+    field()!.value = 'Moonglum';
+    field()!.dispatchEvent(new Event('input'));
+    const save = async () => {
+      root.querySelector<HTMLButtonElement>('app-admin-rename-dialog [type="submit"]')!.click();
+      await settle();
+    };
+
+    await save();
+    expect(root.querySelector('app-admin-rename-dialog')!.textContent).toContain('name is taken');
+    await widen(true);
+    expect(field()!.value).toBe('Moonglum');
+
+    answer = of(change('Elric', { displayName: 'Moonglum' }));
+    await save();
+    expect(field()).toBeNull();
+    expect(root.textContent).toContain('Moonglum');
+  });
+
+  it('folds the notices and the backups, and keeps them as the window changes', async () => {
+    const { root, widen } = await render('SUPERADMIN');
+    const folds = () => [...root.querySelectorAll('details')];
+    const notices = root.querySelector('app-admin-notices');
+    expect(folds().map((d) => d.open)).toEqual([false, false]);
+    expect(root.querySelector('app-admin-messages')!.closest('details')).toBeNull();
+
+    folds()[0].open = true;
+    folds()[0].dispatchEvent(new Event('toggle'));
+    await widen(true);
+    expect(folds().map((d) => d.open)).toEqual([true, true]);
+    folds()[1].dispatchEvent(new Event('toggle')); // the browser tells of the opening by the page too
+    await widen(false);
+
+    expect(folds().map((d) => d.open)).toEqual([true, false]);
+    expect(root.querySelector('app-admin-notices')).toBe(notices);
+  });
+});

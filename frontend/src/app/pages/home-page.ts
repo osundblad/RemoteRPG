@@ -61,6 +61,7 @@ import { ChangeNameDialog } from './home/change-name-dialog';
 import { CreateFromFile } from './home/create-from-file';
 import { HomeFooter } from './home/home-footer';
 import { NewSignIns } from './home/new-sign-ins';
+import { SignInForUsers } from './home/sign-in-for-users';
 import { SignInForWays, SignInOption } from './home/sign-in-for-ways';
 import { YourGames } from './home/your-games';
 import { NoticeService } from '../ui/notices';
@@ -77,7 +78,8 @@ export const ACCOUNT_DELETED_KEY = 'rrpg.accountDeleted';
 
 /**
  * Kept in the tab's storage while its user signs in to add a way to sign in ("add:DISCORD") or once more with one of
- * theirs ("again"), or to see them from a link to them ("show"): the home page then opens the ways to sign in.
+ * theirs ("again"), or to see them from a link to them ("show"): the home page then opens the ways to sign in. With
+ * "users" the user came for the Users page, which it then opens.
  */
 export const SIGNING_IN_KEY = 'rrpg.signingIn';
 
@@ -109,6 +111,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     DeleteAccountDialog,
     SignInWaysDialog,
     NewSignIns,
+    SignInForUsers,
     SignInForWays,
     DeleteCampaignDialog,
     DeleteForGoodDialog,
@@ -201,6 +204,20 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           aria-label="Ways to sign in"
           [options]="signInOptions()"
           (chosen)="signInToSeeWays($event.event, $event.option)"
+        />
+      }
+
+      @if (users()) {
+        <app-sign-in-for-users
+          class="card"
+          role="region"
+          aria-label="Users"
+          [options]="signInOptions()"
+          [known]="statusKnown()"
+          [unreachable]="auth.unreachable()"
+          [name]="signedInName()"
+          (chosen)="signIn($event.event, $event.option)"
+          (retry)="tryAgain()"
         />
       }
 
@@ -919,6 +936,8 @@ export class HomePage implements OnInit {
   readonly refused = input<string>();
   /** Whether the visitor came by the link to the ways to sign in (`#/ways`), which messages about a new one hold. */
   readonly ways = input<boolean>();
+  /** Whether the visitor came for the Users page (`#/users`) without being known to be an admin. */
+  readonly users = input<boolean>();
 
   protected readonly sessionName = signal('');
   protected readonly gmName = signal('');
@@ -1230,6 +1249,14 @@ export class HomePage implements OnInit {
     const asked = readString(SIGNING_IN_KEY, 'session');
     remove(SIGNING_IN_KEY, 'session');
     if (!this.signedInName() || refused) {
+      if (this.users()) {
+        write(SIGNING_IN_KEY, 'users', 'session'); // whichever way they sign in from here, they come back to it
+      }
+      return;
+    }
+    if (asked === 'users' && !this.users()) {
+      // An admin gets in; anybody else is told there why they do not
+      void this.router.navigate(['/admin/users'], { replaceUrl: true });
       return;
     }
     if (this.ways()) {
@@ -1244,6 +1271,11 @@ export class HomePage implements OnInit {
       this.justAdded = true;
       void this.openWithAdded(added);
     }
+  }
+
+  /** Whether the visitor is back from signing in for the Users page, which then opens. */
+  private signedInForUsers(refused: boolean): boolean {
+    return !refused && !!this.signedInName() && readString(SIGNING_IN_KEY, 'session') === 'users';
   }
 
   /** Opens the ways to sign in, saying which was added, and when the first may be removed if that has to wait. */
@@ -1324,7 +1356,17 @@ export class HomePage implements OnInit {
         untracked(() => void this.loadLogins());
       }
     });
+    // Whoever came for the Users page gets there once the server says they are an admin, now or when it can be reached.
+    effect(() => {
+      if (this.users() && this.askedAfresh() && this.auth.isAdmin()) {
+        remove(SIGNING_IN_KEY, 'session');
+        untracked(() => void this.router.navigate(['/admin/users'], { replaceUrl: true }));
+      }
+    });
   }
+
+  /** Whether the server has been asked who the visitor is since the page opened: what was known before may be old. */
+  private readonly askedAfresh = signal(false);
 
   /** Asks again what could not be read: who the visitor is, and their games. */
   protected tryAgain(): void {
@@ -1398,6 +1440,8 @@ export class HomePage implements OnInit {
     // Asked afresh, not from the cache: an account an admin approved meanwhile can host without a reload. If the
     // server cannot be asked, hosting is assumed open; the server still enforces the real rule.
     await this.auth.refresh();
+    this.askedAfresh.set(true);
+    const forUsers = this.users() || this.signedInForUsers(refused !== undefined);
     this.backFromSigningIn(refused !== undefined);
     void this.loadWaysToTell();
 
@@ -1424,6 +1468,10 @@ export class HomePage implements OnInit {
       return;
     }
     this.onJoinCode(this.joinCode());
+    if (forUsers) {
+      await this.loadLogins(); // the tab does not go back to its game: they came for the Users page
+      return;
+    }
     // A tab that is in a game goes back to it (e.g. on reload); a new tab may pick one, or join or create another.
     if (tabParticipant()) {
       this.preloadBoardPage(); // while the server is asked

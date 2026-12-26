@@ -50,6 +50,7 @@ async function render(
   denied?: string,
   refused?: string,
   ways?: boolean,
+  users?: boolean,
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -88,6 +89,9 @@ async function render(
   }
   if (ways !== undefined) {
     fixture.componentRef.setInput('ways', ways);
+  }
+  if (users !== undefined) {
+    fixture.componentRef.setInput('users', users);
   }
   fixture.detectChanges();
   await fixture.whenStable();
@@ -739,6 +743,122 @@ describe('HomePage hosting gate', () => {
       google.click();
 
       expect(startTelegramSignIn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('for the Users page', () => {
+    const signedOut: AuthStatus = {
+      loginRequired: true,
+      canHost: false,
+      email: null,
+      role: null,
+      providers: ['GOOGLE', 'DISCORD', 'TELEGRAM'],
+      telegramBotId: '42',
+    };
+    const as = (role: ServerRole): AuthStatus => ({
+      ...signedOut,
+      canHost: true,
+      email: 'olle@example.com',
+      displayName: 'Olle',
+      role,
+    });
+    const navigate = vi.fn(async (_: unknown) => true);
+
+    beforeEach(() => navigate.mockClear());
+
+    function show(
+      status: AuthStatus,
+      { users = true, api = {}, denied = undefined as string | undefined } = {},
+    ) {
+      const store = { restore: async () => true };
+      return render(
+        status,
+        [],
+        store,
+        navigate,
+        api,
+        false,
+        undefined,
+        vi.fn(),
+        undefined,
+        denied,
+        undefined,
+        undefined,
+        users,
+      );
+    }
+    const box = (el: HTMLElement) => el.querySelector('app-sign-in-for-users');
+
+    it('asks a signed-out visitor to sign in, with Telegram first, and remembers what they came for', async () => {
+      const el = await show(signedOut);
+
+      const links = [...box(el)!.querySelectorAll('a')];
+      expect(links.map((a) => a.textContent?.trim())).toEqual([
+        'Sign in with Telegram',
+        'Sign in with Google',
+        'Sign in with Discord',
+      ]);
+      expect(links.filter((a) => a.classList.contains('primary'))).toEqual([links[0]]);
+      expect(box(el)!.textContent).toContain('another way may create a new account');
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBe('users');
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('opens the Users page once back from signing in, rather than the game the tab was in', async () => {
+      sessionStorage.setItem(SIGNING_IN_KEY, 'users');
+      await show(as('ADMIN'), { users: false });
+
+      expect(navigate.mock.calls).toEqual([[['/admin/users'], { replaceUrl: true }]]);
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBeNull();
+    });
+
+    it.each([
+      ['refused', ''],
+      ['given up', undefined],
+    ])('stays on the home page after a sign-in %s', async (_, denied) => {
+      sessionStorage.setItem(SIGNING_IN_KEY, 'users');
+      await show(signedOut, { users: false, denied });
+
+      expect(navigate.mock.calls.filter(([to]) => String(to).includes('users'))).toEqual([]);
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBeNull();
+    });
+
+    it('tells somebody who is no admin why it stays closed', async () => {
+      const el = await show(as('USER'));
+
+      expect(box(el)!.textContent).toContain(
+        'Only admins can open Users. You are signed in as Olle.',
+      );
+      expect(box(el)!.querySelector('a')).toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('goes on to the Users page as soon as a server that was away says it is an admin', async () => {
+      let away = true;
+      const el = await show(signedOut, {
+        api: {
+          authStatus: () => (away ? throwError(() => new Error('offline')) : of(as('ADMIN'))),
+        },
+      });
+      expect(box(el)!.textContent).toContain('Checking whether you are signed in');
+      const auth = TestBed.inject(AuthService);
+      await auth.refresh();
+      await auth.refresh();
+      page.detectChanges();
+      expect(box(el)!.textContent).toContain("Can't reach the server");
+      expect(navigate).not.toHaveBeenCalled();
+
+      away = false;
+      box(el)!.querySelector('button')!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      page.detectChanges();
+
+      expect(navigate).toHaveBeenCalledWith(['/admin/users'], { replaceUrl: true });
+      expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBeNull();
+    });
+
+    it('is not mentioned on the ordinary home page', async () => {
+      expect(box(await show(signedOut, { users: false }))).toBeNull();
     });
   });
 
