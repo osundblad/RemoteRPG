@@ -3,22 +3,29 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.fog.FogCalculator;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.FogGrid;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.TestPlayState;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +51,7 @@ class FogViewTests {
     private final GameMapRepository maps = new GameMapRepository(play.state(), mock(JdbcTemplate.class));
     private final FogStateRepository states = new FogStateRepository(play.state());
     private final UndoStash undo = new UndoStash(Duration.ofMinutes(30), 50, Clock.systemUTC());
+    private final BoardCaches caches;
     private final FogService fog;
 
     FogViewTests() {
@@ -53,10 +61,11 @@ class FogViewTests {
         explored.addPolygon(new double[]{0, 0, 100, 0, 100, 100, 0, 100}, 0, 0, 1_000);
         FogState stored = new FogState(map.getId(), explored.toBytes(), explored.toBytes(), null, new byte[0]);
         play.campaign(campaign, session, map, dark, pc, stored);
-        BoardCaches caches = new BoardCaches(new TokenCache(play.state()), new WallCache(play.state()),
+        caches = new BoardCaches(new TokenCache(play.state()), new WallCache(play.state()),
                 new ObjectCache(play.state()), new StrokeCache(play.state()), new NoteCache(play.state()),
                 new FloorCache(play.state()));
-        fog = new FogService(maps, states, events, play.transactions(), Runnable::run, caches, play.state(),
+        fog = new FogService(maps, states, events, play.transactions(),
+                new FogThreads(Runnable::run, Runnable::run, Runnable::run, Runnable::run, play.order()), caches, play.state(),
                 new LightChanges(events), undo);
     }
 
@@ -148,6 +157,81 @@ class FogViewTests {
         verify(events, atLeastOnce()).publishEvent(any(FogChanged.class));
         assertThat(fog.context(map.getId()).visible().at(pc.getX(), pc.getY())).isTrue();
         assertThat(fog.recalculationsDone()).isTrue();
+    }
+
+    @Test
+    void aHeavyMapIsRecalculatedToo_withTheWayAPcWentExplored() {
+        play.inTransaction(() -> {
+            GameMap mine = maps.findById(map.getId()).orElseThrow();
+            mine.setAutoRecalculateFog(true);
+            mine.setExploreAlongWay(true);
+            for (int i = 0; i < 160; i++) {
+                Token other = new Token(campaign, map.getId(), TokenType.PC, "Other", 1_200, 700, "#fff", null, null);
+                other.setVisionRadius(1);
+                play.state().save(Kinds.TOKEN, other);
+            }
+        });
+        assertThat(fog.context(map.getId()).explored().at(300, 700)).isFalse();
+
+        play.inTransaction(() -> {
+            fog.exploreAlong(maps.findById(map.getId()).orElseThrow(), UUID.randomUUID(), pc,
+                    List.of(new BoardPoint(300, 700), new BoardPoint(700, 700)));
+            fog.autoRecalculate(map.getId());
+        });
+        assertThat(fog.context(map.getId()).explored().at(300, 700)).isTrue();
+        assertThat(fog.context(map.getId()).visible().at(700, 700)).isTrue();
+        assertThat(fog.context(map.getId()).visible().at(300, 700)).isFalse();
+    }
+
+    /** Whatever makes it slow: here it is given no time at all as an ordinary map. */
+    @Test
+    void aMapThatTakesLongWithoutLookingItIsBegunAgainOnTheThreadsForHeavyOnes() {
+        play.inTransaction(() -> {
+            GameMap mine = maps.findById(map.getId()).orElseThrow();
+            mine.setAutoRecalculateFog(true);
+            mine.setExploreAlongWay(true);
+        });
+        AtomicInteger heavy = new AtomicInteger();
+        FogThreads threads = new FogThreads(Runnable::run, Runnable::run, Runnable::run, work -> {
+            heavy.incrementAndGet();
+            work.run();
+        }, play.order(), Duration.ofNanos(1));
+        FogService slow = new FogService(maps, states, events, play.transactions(), threads, caches, play.state(),
+                new LightChanges(events), undo);
+
+        play.inTransaction(() -> slow.recalculateNow(map.getId()));
+        assertThat(heavy).as("the GM's button").hasValue(1);
+        assertThat(slow.context(map.getId()).visible().at(700, 700)).isTrue();
+
+        FogContext look = slow.previewContext(campaign, map.getId(), 1_200, 700, 3);
+        assertThat(heavy).as("a look from a spot").hasValue(2);
+        assertThat(look.visible().at(1_200, 700)).isTrue();
+
+        play.inTransaction(() -> {
+            slow.exploreAlong(maps.findById(map.getId()).orElseThrow(), UUID.randomUUID(), pc,
+                    List.of(new BoardPoint(300, 700), new BoardPoint(700, 700)));
+            slow.autoRecalculate(map.getId());
+        });
+        assertThat(heavy).as("in the background, and the way").hasValue(4);
+        assertThat(slow.context(map.getId()).explored().at(300, 700)).isTrue();
+        assertThat(slow.context(map.getId()).visible().at(700, 700)).isTrue();
+    }
+
+    @Test
+    void lookingFromSpotAfterSpotOnADarkMap_worksOutTheLampsLightOnce() {
+        play.inTransaction(() -> {
+            GameMap changed = maps.findById(map.getId()).orElseThrow();
+            changed.setDark(true);
+            Token carries = new TokenRepository(play.state()).findById(pc.getId()).orElseThrow();
+            carries.setLight(new Light(4, "#ffeeaa", 0.5, true, true));
+        });
+        FogCalculator.Memo memo = caches.walls().committedFogMemo(campaign, map.getId());
+        assertThat(memo.workedOut()).isZero();
+
+        play.readOnly(() -> fog.previewContext(campaign, map.getId(), 500, 500, 10));
+        assertThat(memo.workedOut()).as("the lamp's light and the first spot").isEqualTo(2);
+        play.readOnly(() -> fog.previewContext(campaign, map.getId(), 570, 500, 10));
+        assertThat(memo.workedOut()).as("the second spot too").isEqualTo(3);
     }
 
     /** Whether another thread finds the campaign's turn taken. */

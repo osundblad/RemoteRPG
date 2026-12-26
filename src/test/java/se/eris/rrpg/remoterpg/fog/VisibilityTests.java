@@ -45,6 +45,80 @@ class VisibilityTests {
         assertThat(sight.glimpses()).isEmpty();
     }
 
+    /** Among many walls, whole blocks of rays are not tried against those behind: the view must end where it did. */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6})
+    void amongManyWallsTheViewEndsAtTheNearestOne(long seed) {
+        Random random = new Random(seed);
+        List<Segment> walls = seed % 2 == 0 ? wallsSideBySide(random) : wallsAllOver(random);
+        double[] polygon = Visibility.polygon(1000, 1000, 1000, walls);
+
+        for (int i = 0; i < 2000; i++) {
+            double angle = random.nextDouble() * 2 * Math.PI;
+            double nearest = 1000;
+            for (Segment wall : walls) {
+                nearest = Math.min(nearest, along(angle, wall));
+            }
+            double before = nearest * 0.999 - 0.1;
+            assertThat(before <= 0 || Polygon.contains(polygon, 1000 + before * Math.cos(angle),
+                    1000 + before * Math.sin(angle))).as("in front of the nearest wall at %f", angle).isTrue();
+            if (nearest < 1000) {
+                double behind = nearest * 1.001 + 0.1;
+                assertThat(Polygon.contains(polygon, 1000 + behind * Math.cos(angle),
+                        1000 + behind * Math.sin(angle))).as("behind the nearest wall at %f", angle).isFalse();
+            }
+        }
+    }
+
+    /** The second is nearer, so it is tried first, but where both are as near the first drawn is the one in view. */
+    @Test
+    void ofTwoWallsOnTopOfEachOtherTheFirstIsSeen() {
+        List<Segment> walls = List.of(new Segment(600, 550, 600, 750), new Segment(600, 450, 600, 650));
+
+        List<Visibility.Glimpse> glimpses = Visibility.sight(500, 500, 400, walls, List.of()).glimpses();
+
+        assertThat(glimpses.stream().filter(g -> g.wall() == 0).mapToDouble(Visibility.Glimpse::from).min())
+                .hasValueCloseTo(0.0, within(0.01));
+        assertThat(glimpses.stream().filter(g -> g.wall() == 1).mapToDouble(Visibility.Glimpse::to).max())
+                .hasValueCloseTo(0.5, within(0.01));
+    }
+
+    /** Long walls next to each other on both sides of (1000, 1000), most of them behind others. */
+    private static List<Segment> wallsSideBySide(Random random) {
+        return IntStream.range(0, 800).mapToObj(i -> {
+            double x = 1000 + (i % 2 == 0 ? 1 : -1) * (30 + i);
+            double y = 1000 + (random.nextDouble() - 0.5) * 900;
+            double half = 20 + random.nextDouble() * 300;
+            return new Segment(x, y - half, x, y + half);
+        }).toList();
+    }
+
+    /** Short walls in every direction, each in a square of its own, none near (1000, 1000). */
+    private static List<Segment> wallsAllOver(Random random) {
+        return IntStream.range(0, 40 * 40).filter(i -> Math.hypot(i % 40 - 19.5, i / 40 - 19.5) > 2).mapToObj(i -> {
+            double x = 25 + 50 * (i % 40);
+            double y = 25 + 50 * (i / 40);
+            double angle = random.nextDouble() * Math.PI;
+            double half = 5 + random.nextDouble() * 18;
+            return new Segment(x - half * Math.cos(angle), y - half * Math.sin(angle),
+                    x + half * Math.cos(angle), y + half * Math.sin(angle));
+        }).toList();
+    }
+
+    /** How far from (1000, 1000) the wall is in the direction; infinitely far when it is not that way. */
+    private static double along(double angle, Segment wall) {
+        double dx = Math.cos(angle);
+        double dy = Math.sin(angle);
+        double sx = wall.x2() - wall.x1();
+        double sy = wall.y2() - wall.y1();
+        double px = wall.x1() - 1000;
+        double py = wall.y1() - 1000;
+        double turn = dx * sy - dy * sx;
+        double away = (px * sy - py * sx) / turn;
+        double at = (px * dy - py * dx) / turn;
+        return away >= 0 && at >= 0 && at <= 1 ? away : Double.POSITIVE_INFINITY;
+    }
+
     @Test
     void aWallCastsAShadow() {
         List<Segment> wall = List.of(new Segment(600, 400, 600, 600));
