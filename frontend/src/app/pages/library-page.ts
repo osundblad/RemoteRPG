@@ -2,7 +2,7 @@ import { Component, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { LibraryApiService } from '../core/library-api.service';
-import { asLibraryTab } from '../core/library-tab';
+import { onLibraryAdded } from '../core/library-tab';
 import { LibraryBrowser } from '../library/library-browser';
 import { PageHeader } from '../ui/page-header';
 
@@ -35,7 +35,7 @@ export class LibraryPage {
   private readonly browser = viewChild.required(LibraryBrowser);
 
   constructor() {
-    asLibraryTab(() => void this.browser().reload());
+    onLibraryAdded(() => this.browser().addedElsewhere());
     void firstValueFrom(this.libraryApi.libraryAccess()).then(
       (access) => {
         this.canEdit.set(access.canEdit);

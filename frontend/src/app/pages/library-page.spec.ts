@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
-import { LIBRARY_TAB, tellLibraryTabs } from '../core/library-tab';
+import { tellLibraryTabs } from '../core/library-tab';
 import { LibraryBrowser } from '../library/library-browser';
 import { LibraryPage } from './library-page';
 
@@ -46,34 +46,18 @@ describe('LibraryPage', () => {
     expect(link?.getAttribute('href')).toBe('/tokens');
   });
 
-  it('loads its pictures again when another tab has added some, until it is left', async () => {
+  it('tells its library when another tab has added pictures, until it is left', async () => {
     const fixture = await render(true);
     const browser = fixture.debugElement.query(By.directive(LibraryBrowser))
       .componentInstance as LibraryBrowser;
-    const reload = vi.spyOn(browser, 'reload').mockResolvedValue();
+    const added = vi.spyOn(browser, 'addedElsewhere').mockReturnValue();
     tellLibraryTabs();
-    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(added).toHaveBeenCalledOnce());
 
     fixture.destroy();
     tellLibraryTabs();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(reload).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    [LIBRARY_TAB, ''],
-    ['another', 'another'],
-  ])('left in a tab named "%s", leaves it named "%s"', async (before, after) => {
-    // The library's tab shows something else then, which the next link to the library must not take away.
-    window.name = before;
-    try {
-      const fixture = await render(false);
-      expect(window.name).toBe(before);
-      fixture.destroy();
-      expect(window.name).toBe(after);
-    } finally {
-      window.name = '';
-    }
+    expect(added).toHaveBeenCalledOnce();
   });
 
   it('gives an admin the tools for changing the library', async () => {

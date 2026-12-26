@@ -10,7 +10,7 @@ import { unzip } from '../../testing/zip';
 import { AdminApiService } from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
 import { LibraryApiService } from '../core/library-api.service';
-import { asLibraryTab, LIBRARY_TAB } from '../core/library-tab';
+import { LIBRARY_TAB, onLibraryAdded } from '../core/library-tab';
 import { setTabParticipant } from '../core/tab-login';
 import { TokenPicture } from '../tokens/token-batch';
 import { TokenEditor } from '../tokens/token-editor';
@@ -667,7 +667,7 @@ describe('TokenMakerPage', () => {
     it('whoever may change the library adds the tokens there', async () => {
       const page = await render({ email: 'admin@example.com', canEdit: true });
       const added = vi.fn(); // the image library open in another tab
-      TestBed.runInInjectionContext(() => asLibraryTab(added));
+      TestBed.runInInjectionContext(() => onLibraryAdded(added));
       await page.add(file('orc.png'));
       await page.click('Done');
       await page.click('Add to Library...');

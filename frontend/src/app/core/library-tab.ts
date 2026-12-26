@@ -1,4 +1,6 @@
 import { DestroyRef, Directive, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
 import { NamedTabLink } from './named-tab';
 
 /** The name of the one browser tab the token maker opens the image library in. */
@@ -28,18 +30,28 @@ export function tellLibraryTabs(): void {
   channel.close();
 }
 
-/**
- * For the image library page, called where {@code inject} works: calls back when another tab added pictures, and gives
- * up the library tab's name when the page is left. The tab then shows something else (a token maker, a board), which
- * the next click on a link to the library must not take away.
- */
-export function asLibraryTab(added: () => void): void {
+/** For the image library page, called where {@code inject} works: calls back when another tab added pictures. */
+export function onLibraryAdded(added: () => void): void {
   const channel = new BroadcastChannel(CHANNEL);
   channel.onmessage = added;
-  inject(DestroyRef).onDestroy(() => {
-    channel.close();
-    if (window.name === LIBRARY_TAB) {
-      window.name = '';
-    }
-  });
+  inject(DestroyRef).onDestroy(() => channel.close());
+}
+
+/**
+ * For the app, called where {@code inject} works: a tab gives up the library tab's name as soon as it shows another
+ * page than the library (a board, a token maker, the home page the library sent a signed-out user to), so that the next
+ * link to the library does not take that page away.
+ */
+export function keepLibraryTabForLibrary(): void {
+  inject(Router)
+    .events.pipe(takeUntilDestroyed())
+    .subscribe((event) => {
+      if (
+        event instanceof NavigationEnd &&
+        window.name === LIBRARY_TAB &&
+        !/^\/library([?#]|$)/.test(event.urlAfterRedirects)
+      ) {
+        window.name = '';
+      }
+    });
 }

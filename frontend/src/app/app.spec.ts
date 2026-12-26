@@ -1,11 +1,57 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { App } from './app';
+import { LIBRARY_TAB } from './core/library-tab';
 import { ConfirmService } from './ui/confirm';
 import { NoticeService } from './ui/notices';
 
+@Component({ template: '' })
+class Page {}
+
 describe('App', () => {
+  describe('in the tab the image library was opened in', () => {
+    /** The app in a tab of that name, sent to the address; what the tab is called then. */
+    const nameAfter = async (name: string, ...addresses: string[]) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: '', component: Page },
+            { path: 'library', component: Page },
+            { path: 'tokens', component: Page },
+            // As the library sends whoever is no longer signed in to the home page.
+            { path: 'refused', redirectTo: '' },
+          ]),
+        ],
+      });
+      window.name = name;
+      try {
+        const fixture = TestBed.createComponent(App);
+        for (const address of addresses) {
+          await TestBed.inject(Router).navigateByUrl(address);
+        }
+        fixture.destroy();
+        return window.name;
+      } finally {
+        window.name = '';
+      }
+    };
+
+    it.each([
+      ['the library', ['/library'], LIBRARY_TAB],
+      ['the library with parameters', ['/library?a=b'], LIBRARY_TAB],
+      ['the home page, sent there', ['/refused'], ''],
+      ['another page after the library', ['/library', '/tokens'], ''],
+    ])('showing %s, the tab is called right for links to the library', async (_, to, after) => {
+      expect(await nameAfter(LIBRARY_TAB, ...to)).toBe(after);
+    });
+
+    it('leaves a tab of another name its name', async () => {
+      expect(await nameAfter('another', '/tokens')).toBe('another');
+    });
+  });
+
   it('shows the questions pages ask through the ConfirmService, over any page', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(App);
