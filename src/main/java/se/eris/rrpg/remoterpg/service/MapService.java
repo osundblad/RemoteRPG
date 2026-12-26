@@ -418,7 +418,7 @@ public class MapService {
     public BoardEvent setImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID imageId, int width,
                                int height, @Nullable UUID undoId) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        access.requireImage(sessionId, imageId);
+        state.aside(() -> access.requireImage(sessionId, imageId)); // the fog may wait for a thread
         requireWorldSize(width, height);
         FogContext before = fog.lockedContext(mapId);
         if (undoId != null) {
@@ -497,8 +497,8 @@ public class MapService {
         if (imageId == null) {
             throw Errors.badRequest("The map has no picture");
         }
-        ImageDimensions.Dimensions size = images.findByIdAndSessionId(imageId, sessionId)
-                .map(image -> dimensions.of(List.of(image.getDataId())).get(image.getDataId()))
+        ImageDimensions.Dimensions size = state.aside(() -> images.findByIdAndSessionId(imageId, sessionId)
+                        .map(image -> dimensions.of(List.of(image.getDataId())).get(image.getDataId())))
                 .orElseThrow(() -> Errors.badRequest("The size of the map's picture cannot be read"));
         Squares across = fitted(map.getImageOffsetX(), size.width() * map.getImageScale());
         Squares down = fitted(map.getImageOffsetY(), size.height() * map.getImageScale());

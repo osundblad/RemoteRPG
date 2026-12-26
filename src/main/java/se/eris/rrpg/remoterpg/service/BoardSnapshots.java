@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
+import se.eris.rrpg.remoterpg.dto.GlowDto;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -19,7 +20,9 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -99,10 +102,14 @@ public class BoardSnapshots {
         boolean seesAll = actor.isGm() && !asPlayers;
         InitiativeRules initiative = session.getRules().initiativeOrDefault();
         // The GM gets every map; players only the revealed ones, and on those only what the fog lets through.
-        List<MapBoardDto> boards = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
+        // The fog is as last committed, and the rest as when this transaction first read it: so the fog of all of them
+        // is read before the light of any, which may wait. Later it could show where a token was that has gone since.
+        Map<GameMap, FogContext> known = new LinkedHashMap<>();
+        maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .filter(map -> seesAll || map.isRevealed() || actor.isGm() && map.getId().equals(besides))
-                .map(map -> mapBoard(seesAll, map, initiative))
-                .toList();
+                .forEach(map -> known.put(map, seesAll ? FogContext.disabled() : fog.context(map.getId())));
+        List<Lit> lit = known.entrySet().stream().map(map -> lit(map.getKey(), map.getValue())).toList();
+        List<MapBoardDto> boards = lit.stream().map(map -> mapBoard(seesAll, map, initiative)).toList();
         if (!actor.isGm()) {
             boards.stream().filter(map -> map.combat() != null)
                     .forEach(map -> fights.loaded(sessionId, map.id(), map.combat()));
@@ -149,18 +156,30 @@ public class BoardSnapshots {
         GameMap map = maps.findById(mapId)
                 .filter(m -> m.getSessionId().equals(sessionId))
                 .orElseThrow(() -> Errors.notFound("Map not found"));
-        return mapBoard(false, map, fog.previewContext(map.getSessionId(), mapId, x, y, map.getDefaultVisionRadius()),
-                sessions.require(sessionId).getRules().initiativeOrDefault());
+        Lit lit = lit(map, fog.previewContext(map.getSessionId(), mapId, x, y, map.getDefaultVisionRadius()));
+        return mapBoard(false, lit, sessions.require(sessionId).getRules().initiativeOrDefault());
     }
 
-    private MapBoardDto mapBoard(boolean seesAll, GameMap map, InitiativeRules initiative) {
-        // Players get what the fog lets through (walls and doors in explored areas). Secret doors they have not found
-        // yet are sent as plain walls.
-        return mapBoard(seesAll, map, seesAll ? FogContext.disabled() : fog.context(map.getId()), initiative);
+    /** A map, what the caller knows of it, and where its lights shine as far as they know. */
+    private record Lit(GameMap map, FogContext known, List<GlowDto> glows) {
     }
 
-    /** The map with what {@code known} lets through, unless the caller {@code seesAll}. */
-    private @NonNull MapBoardDto mapBoard(boolean seesAll, GameMap map, FogContext known, InitiativeRules initiative) {
+    /**
+     * The map with its light, which may have to wait for a thread that works it out (see {@link FogThreads}). So it
+     * comes before anything that may ask the database, for all the maps there are: the transaction would keep its
+     * connection while it waits, and there are few of those for everybody.
+     */
+    private Lit lit(GameMap map, FogContext known) {
+        return new Lit(map, known, lights.glows(map, known));
+    }
+
+    /**
+     * The map with what the caller knows of it, unless they {@code seesAll}: players get what the fog lets through
+     * (walls and doors in explored areas). Secret doors they have not found yet are sent as plain walls.
+     */
+    private @NonNull MapBoardDto mapBoard(boolean seesAll, Lit lit, InitiativeRules initiative) {
+        GameMap map = lit.map();
+        FogContext known = lit.known();
         UUID mapId = map.getId();
         List<TokenDto> onMap = tokenCache.onMap(map.getSessionId(), mapId);
         CombatDto combat = CombatTracker.dto(map, onMap, initiative);
@@ -228,7 +247,7 @@ public class BoardSnapshots {
                         .map(o -> seesAll ? o : o.forPlayers(objects))
                         .toList(),
                 seesAll ? fog.context(mapId).toGmDto(walls) : known.toDto(),
-                lights.glows(map, known),
+                lit.glows(),
                 caches.floors().onMap(map.getSessionId(), mapId).stream()
                         .filter(f -> seesAll || known.floorVisible(f))
                         .toList(),
