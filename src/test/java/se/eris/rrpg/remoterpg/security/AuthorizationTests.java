@@ -291,6 +291,26 @@ class AuthorizationTests {
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin can switch to it");
     }
 
+    /** One an admin has set back to pending does not switch until approved again; the download stays theirs. */
+    @Test
+    void anOwnerSwitchesToTheirCampaignWhileApprovedOnly_andDownloadsItAlways() {
+        UUID owner = UUID.randomUUID();
+        Principal pending = signedIn(gm, "GM");
+        Principal approved = signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE);
+        Optional<ParticipantPrincipal> login = Optional.of(gm);
+
+        assertThat(GATED.canOpen(pending, login, Optional.of(owner), owner, ownCampaign)).isFalse();
+        assertThat(GATED.canDownload(pending, login, Optional.of(owner), owner, ownCampaign)).isTrue();
+        refused(() -> GATED.requireCanOpen(pending, login, Optional.of(owner), owner, ownCampaign),
+                HttpStatus.FORBIDDEN, "waits for an admin's approval");
+        refused(() -> GATED.requireCanDownload(pending, login, Optional.of(UUID.randomUUID()), owner, ownCampaign),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin can download it");
+        refused(() -> GATED.requireCanOpen(pending, login, Optional.of(UUID.randomUUID()), owner, ownCampaign),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin can switch to it");
+        assertThat(GATED.canOpen(approved, login, Optional.of(owner), owner, ownCampaign)).isTrue();
+        assertThat(GATED.canDownload(approved, login, Optional.of(owner), owner, ownCampaign)).isTrue();
+    }
+
     /** An admin looks at a campaign nobody owns before giving it away; to switch to it they take it over first. */
     @Test
     void anAdminDownloadsACampaignWithoutAnOwner_butNoOther_andItsGmsDoNot() {

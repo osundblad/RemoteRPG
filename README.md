@@ -770,7 +770,8 @@ grayed out for the campaign you are in).
 The page is for admins and superadmins, who sign in, so only with the sign-in gate on. They see every campaign on the
 server and can delete it, restore it from the trash or delete it for good there, manage its images and give it to
 another owner (**Change...** beside its owner: an approved user). Switching to a campaign and downloading it are for its
-owner and superadmins only: the buttons show where you may use them. A campaign whose owner deleted their account and
+owner and superadmins only: the buttons show where you may use them. An owner set back to pending can switch to theirs
+again once they are approved. A campaign whose owner deleted their account and
 left it to the group has no owner: such ones are listed first, any admin can download them, and **Give to...** makes
 somebody their owner. The home page's link says how many there are, and the admins with Telegram are told of new ones. Any other game master manages their campaigns from the home page (download, delete) and each one's
 Campaign page (its images, the download and the import; an approved user can import, as they can create a campaign).
