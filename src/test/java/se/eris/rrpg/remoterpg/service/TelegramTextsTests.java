@@ -14,7 +14,7 @@ class TelegramTextsTests {
             Anna Berg             | "Anna Berg"
             Dr. Who               | "Dr. Who"
             example.com           | "example. com"
-            https://a.example/x   | "https: / / a. example/ x"
+            https://a.example/x   | "https: a. example/ x"
             @somebody #tag /start | "@ somebody # tag / start"
             the "best" one        | "the 'best' one"
             """)
@@ -40,14 +40,29 @@ class TelegramTextsTests {
         assertThat(TelegramTexts.quoted("a" + Character.toString(mark) + "b")).isEqualTo("\"a'b\"");
     }
 
-    /** Two apostrophes in a row look like a quotation mark too; one alone stays as it was written. */
+    /**
+     * Two apostrophes in a row look like a quotation mark too, also with an accent between them, some of which Telegram
+     * leaves out; one alone stays as it was written.
+     */
     @ParameterizedTest
-    @ValueSource(ints = {0x27, 0x60, 0xB4, 0x02B9, 0x02BC, 0x05F3, 0x2018, 0x2019, 0x2032, 0x2035, 0xFF07})
-    void severalApostrophesAreOne(int mark) {
+    @ValueSource(ints = {0x27, 0x60, 0xB4, 0x02B9, 0x02BC, 0x02BD, 0x02BE, 0x02BF, 0x02F4, 0x0384, 0x055A, 0x05F3,
+            0x07F4, 0x07F5, 0x1FBD, 0x1FBF, 0x1FFE, 0x2018, 0x2019, 0x2032, 0x2035, 0xA78B, 0xA78C, 0xFF07, 0xFF40})
+    void ofApostrophesInARowTheFirstIsTold(int mark) {
         String one = Character.toString(mark);
+        String ring = Character.toString(0x030A);
         assertThat(TelegramTexts.quoted("O" + one + "Brien")).isEqualTo("\"O" + one + "Brien\"");
-        assertThat(TelegramTexts.quoted("a" + one + one + "b")).isEqualTo("\"a'b\"");
-        assertThat(TelegramTexts.quoted("a" + one + "\"" + one + "b")).isEqualTo("\"a'b\"");
+        assertThat(TelegramTexts.quoted("a" + one + one + "b")).isEqualTo("\"a" + one + "b\"");
+        assertThat(TelegramTexts.quoted("a" + one + ring + one + ring + one + "b"))
+                .isEqualTo("\"a" + one + "b\"");
+        assertThat(TelegramTexts.quoted("a" + one + "\"" + one + "b")).isEqualTo("\"a" + one + "b\"");
+    }
+
+    /** An accent over a space can look like a quotation mark (U+030B, U+030E); over a letter it is part of a name. */
+    @Test
+    void anAccentStaysOverALetterOnly() {
+        String accent = Character.toString(0x030B);
+        assertThat(TelegramTexts.quoted("a " + accent + "b")).isEqualTo("\"a b\"");
+        assertThat(TelegramTexts.quoted("o" + accent + "b")).isEqualTo("\"o" + accent + "b\"");
     }
 
     @Test
@@ -56,8 +71,8 @@ class TelegramTextsTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"newbie@example.com", "a.b+c@mail.example.com", "First_Last-2@example.co.uk",
-            "abcdefghijklmnopqrstuvwxyz123456789@example.com"})
+    @ValueSource(strings = {"newbie@example.com", "tag+a.b@mail.example.com", "a+b.com@example.com",
+            "First_Last-2@example.co.uk", "abcdefghijklmnopqrstuvwxyz123456789@example.com"})
     void anEmailTelegramTakesForOneIsTold(String email) {
         assertThat(TelegramTexts.isPlainEmail(email)).isTrue();
     }
@@ -66,6 +81,7 @@ class TelegramTextsTests {
     @ParameterizedTest
     @ValueSource(strings = {"approve@rpg-users.technology", "abcdefghijklmnopqrstuvwxyz1234567890@example.com",
             "a%b@evil.example", "a@evil.xn--p1ai", "a.b@c.d.e.f.g.h.evil.example", "a@1.2.3.4", "a@example_x.com",
+            "rpg-users.com+x@evil.example", "a.com+b.org+c@evil.com", "first.last+tag@example.com",
             "abcdefghijklmnopqrstuvwxyz1.b@example.com", "o'brien@example.com", "a/b@example.com",
             "\"a b\"@example.com", "a@b@example.com", "example.com", ""})
     void anyOtherIsNot(String email) {

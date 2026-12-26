@@ -16,26 +16,37 @@ final class TelegramTexts {
             + "\"\\x{00AB}\\x{00BB}\\x{02BA}\\x{02DD}\\x{02EE}\\x{02F5}\\x{02F6}\\x{05F4}\\x{1CD3}"
             + "\\x{201C}-\\x{201F}\\x{2033}\\x{2034}\\x{2036}\\x{2037}\\x{2057}\\x{275D}\\x{275E}\\x{2E42}"
             + "\\x{3003}\\x{301D}-\\x{301F}\\x{FF02}\\x{1F676}-\\x{1F678}]");
-    /** Several single ones in a row, which look like a double one. */
-    private static final Pattern APOSTROPHES = Pattern.compile("["
-            + "'`\\x{00B4}\\x{02B9}\\x{02BB}\\x{02BC}\\x{02C8}\\x{02CA}\\x{02CB}\\x{05F3}"
-            + "\\x{2018}-\\x{201B}\\x{2032}\\x{2035}\\x{275B}\\x{275C}\\x{A78C}\\x{FF07}]{2,}");
+    /** What a letter's accents are added to a space with, as nothing but them would show. */
+    private static final Pattern LOOSE_ACCENTS = Pattern.compile("(?<=^|\\s)\\p{M}+");
+    private static final String MARK = "[\\p{P}\\p{Sk}\\p{Lm}\\x{A78B}\\x{A78C}]";
+    /**
+     * Marks in a row, whatever accents are between them: two apostrophes of any alphabet look like a quotation mark,
+     * and Telegram leaves some accents out. The first alone is kept, so no list of what looks like one is needed.
+     */
+    private static final Pattern MARKS_IN_A_ROW = Pattern.compile("(" + MARK + ")(?:\\p{M}*+" + MARK + ")++");
     /** What holds an address, a mention, a tag or a command together, when something follows it at once. */
     private static final Pattern JOINTS = Pattern.compile("([.:/@#$\\\\\u3002\uFF0E\uFF61\uFF1A\uFF0F\uFF20])(?=\\S)");
     /**
-     * What Telegram takes for an email, or somewhat less: anything else with a dot in it, it makes a web link of. Its
-     * own rule is {@code is_email_address} in its public library (TDLib, {@code MessageEntity.cpp}).
+     * An email that Telegram takes for one as a whole. Anything else with a dot in it, it makes a web link of: what its
+     * own rule for emails refuses ({@code is_email_address} in its public library TDLib, {@code MessageEntity.cpp}),
+     * and what stands before a plus that comes after the first dot, where it cuts an email in two ({@code match_urls}
+     * there).
      */
-    private static final Pattern PLAIN_EMAIL = Pattern.compile("([a-z0-9_-]{1,26}[.+]){0,10}[a-z0-9_-]{0,34}[a-z0-9_]"
-            + "@([a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?\\.){1,6}[a-z]{2,8}", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PLAIN_EMAIL = Pattern.compile("([a-z0-9_-]{1,26}[+]){0,5}([a-z0-9_-]{1,26}[.]){0,5}"
+            + "[a-z0-9_-]{0,34}[a-z0-9_]@([a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?[.]){1,6}[a-z]{2,8}",
+            Pattern.CASE_INSENSITIVE);
 
     private TelegramTexts() {
     }
 
-    /** The name in quotation marks, which it holds none of itself, and without an address: a space parts it. */
+    /**
+     * The name in quotation marks, which it holds none of itself, and without an address: a space parts it. Of marks
+     * in a row the first is told.
+     */
     static @NonNull String quoted(@Nullable String name) {
-        String told = QUOTES.matcher(VisibleText.cleaned(name)).replaceAll("'");
-        told = APOSTROPHES.matcher(told).replaceAll("'");
+        String told = LOOSE_ACCENTS.matcher(VisibleText.cleaned(name)).replaceAll("");
+        told = QUOTES.matcher(told).replaceAll("'");
+        told = MARKS_IN_A_ROW.matcher(told).replaceAll("$1");
         return '"' + JOINTS.matcher(told).replaceAll("$1 ") + '"';
     }
 
