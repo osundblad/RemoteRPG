@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Roll, RollResult } from './models';
-import { cardDrawn, continuedRolls, MAX_ROLLS, mergeRolls, outcomeOf } from './rolls';
+import {
+  cardDrawn,
+  continuedRolls,
+  hitLocationLabel,
+  MAX_ROLLS,
+  mergeRolls,
+  outcomeOf,
+} from './rolls';
 
 /** One die of the given sides that came up {@code face}. */
 function die(sides: number, face: number): RollResult {
@@ -34,6 +41,35 @@ function roll(id: string, at: string, hidden = false): Roll {
     at,
   };
 }
+
+describe('hitLocationLabel', () => {
+  it('names whom the roll is for, and which roll it is', () => {
+    expect(hitLocationLabel('Orc', '')).toBe('Hit location of Orc');
+    expect(hitLocationLabel('Orc', ' (Ranged)')).toBe('Hit location of Orc (Ranged)');
+  });
+
+  it('keeps a name that just fits, and shortens a longer one, not the roll', () => {
+    const note = ` (${'r'.repeat(40)})`; // the longest a hit roll's name may be
+
+    expect(hitLocationLabel('n'.repeat(21), note)).toBe(`Hit location of ${'n'.repeat(21)}${note}`);
+    expect(hitLocationLabel('n'.repeat(22), note)).toBe(
+      `Hit location of ${'n'.repeat(20)}…${note}`,
+    );
+    expect(hitLocationLabel('n'.repeat(50), note)).toHaveLength(80);
+  });
+
+  it('cuts no character in two, and leaves no blank before the dots', () => {
+    const note = ` (${'r'.repeat(40)})`;
+    const dragon = String.fromCodePoint(0x1f409); // two units long
+
+    expect(hitLocationLabel('n'.repeat(19) + dragon.repeat(3), note)).toBe(
+      `Hit location of ${'n'.repeat(19)}…${note}`,
+    );
+    expect(hitLocationLabel('n'.repeat(19) + ' the Great', note)).toBe(
+      `Hit location of ${'n'.repeat(19)}…${note}`,
+    );
+  });
+});
 
 describe('continuedRolls', () => {
   /** A public d6 of Alice's, so many seconds after ten, with what is different about it. */

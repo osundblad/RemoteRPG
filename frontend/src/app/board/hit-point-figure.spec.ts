@@ -557,6 +557,24 @@ describe('HitPointFigure', () => {
         expect(root.querySelector('.change span')?.textContent).toBe('Head');
       });
 
+      it('rolls for a long name too, shortened to what the Dice log takes', async () => {
+        const rollLabeled = vi.fn();
+        const made = await create(twoRolls(), sheet(4), {
+          rolls: signal([]),
+          rollLabeled,
+          isGm: signal(false),
+          activeMap: signal({ tokens: [{ id: 't1', type: 'PC' }] }),
+        });
+        made.fixture.componentRef.setInput('label', 'V'.repeat(80));
+
+        await pick(made, 'Ranged');
+        (made.root.querySelector('.roll') as HTMLButtonElement).click();
+
+        const label = rollLabeled.mock.calls[0][3] as string;
+        expect(label).toHaveLength(80);
+        expect(label).toMatch(/^Hit location of V+… \(Ranged\)$/);
+      });
+
       it('forgets the roll shown when another is picked', async () => {
         dieShows(5);
         const made = await create(twoRolls({ hitRollsInLog: false }));
