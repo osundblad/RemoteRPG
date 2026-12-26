@@ -5,9 +5,9 @@ A map and a token for everyone in the scene: that is all a game needs.
 ## Steps
 
 1. **Put a map on the board.** In the **Getting started** card, press **Open the Map section**. Under
-   **Background**, press **Library...** and pick **River crossing** under **Samples**: a camp, a bridge and an old
-   temple. Later, **Upload...** takes a picture of your own (or a DD2VTT map file, with its walls) and
-   **Generate...** makes one with the background generator.
+   **Background**, press **Library...** and pick **River crossing** under **Samples** (click **Samples** if it is
+   folded): a camp, a bridge and an old temple. Later, **Upload...** takes a picture of your own (or a DD2VTT map
+   file, with its walls) and **Generate...** makes one with the background generator.
 2. **Add a PC for each player.** Press **+ PC** in **PCs/NPCs** and type a name, such as Tobin. Under **Image**,
    press **Library...** and pick a hero from **Samples**, such as the halfling rogue. Pick the player under
    **Controlled by**, so they can move it themselves, and press **Add to board**.

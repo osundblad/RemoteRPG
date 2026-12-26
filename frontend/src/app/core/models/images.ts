@@ -102,9 +102,35 @@ export interface SamplePicture {
   contentType: string;
   width: number;
   height: number;
+  /** The image library's labels on it. */
+  labels: { id: string; name: string }[];
 }
 
-/** A label of the image library, with how many images carry it. */
+/** Pictures whose labels were changed together, as they are now: the library's own, and samples. */
+export interface LibraryLabeled {
+  images: LibraryImage[];
+  samples: SamplePicture[];
+}
+
+/**
+ * What became of a picture uploaded to the library: added as a new one, or found there already, as one of its own
+ * pictures or as a sample (the other is null). {@code labelsPut}: the labels this upload put on it, by their ids.
+ */
+export interface LibraryUploaded {
+  added: boolean;
+  image: LibraryImage | null;
+  sample: SamplePicture | null;
+  labelsPut: string[];
+}
+
+/** One of the ZIP archives the whole library is downloaded as: its pictures, its samples by their keys, its bytes. */
+export interface LibraryPart {
+  ids: string[];
+  samples: string[];
+  size: number;
+}
+
+/** A label of the image library, with how many pictures carry it, the library's own and samples. */
 export interface LibraryLabel {
   id: string;
   name: string;

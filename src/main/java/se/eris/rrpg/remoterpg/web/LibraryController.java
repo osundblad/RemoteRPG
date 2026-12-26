@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -33,7 +34,10 @@ import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
 import se.eris.rrpg.remoterpg.dto.LibraryImagesRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelsRequest;
+import se.eris.rrpg.remoterpg.dto.LibraryLabeledDto;
 import se.eris.rrpg.remoterpg.dto.LibraryPage;
+import se.eris.rrpg.remoterpg.dto.LibraryPartDto;
+import se.eris.rrpg.remoterpg.dto.LibraryUploadedDto;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.security.UserAccess;
@@ -113,18 +117,20 @@ public class LibraryController {
     }
 
     /**
-     * Several library images as one ZIP archive (see {@link LibraryService#download}), saved as
-     * library-2026-12-22.zip; one in the trash only for those who may change the library. It is sent as it is
+     * Several library images, and samples by their keys, as one ZIP archive (see {@link LibraryService#download}),
+     * saved as library-2026-12-22.zip; one in the trash only for those who may change the library. It is sent as it is
      * written, each picture read in a transaction of its own, so nothing is kept on the server's disk and no database
      * connection is held while a client reads slowly; {@link LibraryDownloads} limits how many are under way and how
-     * long and slowly each may go. Before each picture the request must still count as it was let in ({@link LetIn}):
-     * a download outlives no block, sign-out or role taken away. Only for approved users (anyone without the sign-in
+     * long and slowly each may go. Before each picture the request must still count as it was let in ({@link LetIn}): a
+     * download outlives no block, sign-out or role taken away. Only for approved users (anyone without the sign-in
      * gate), one at a time each: a guest or a pending user downloads one picture at a time. HEAD is refused: it would
      * read every picture from the database to send none of them.
      */
     @GetMapping("/images/download")
-    public void download(@RequestParam("id") List<UUID> ids, Principal principal, HttpServletRequest request,
-                         HttpServletResponse response) throws IOException {
+    public void download(@RequestParam(value = "id", required = false) @Nullable List<UUID> ids,
+                         @RequestParam(value = "sample", required = false) @Nullable List<String> sampleKeys,
+                         Principal principal, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         if (HttpMethod.HEAD.matches(request.getMethod())) {
             response.setHeader(HttpHeaders.ALLOW, "GET");
             throw new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED, "Download the archive with GET");
@@ -134,13 +140,13 @@ public class LibraryController {
         String caller = users.currentUserId(request).map(id -> "u:" + id)
                 .orElseGet(() -> LibraryDownloads.callerOf(request, principal));
         downloads.run(caller, response::getOutputStream, out -> {
-            LibraryService.Download download = library.download(ids, trashToo);
+            LibraryService.Download download = library.download(orNone(ids), orNone(sampleKeys), trashToo);
             ZipDownloads.attach(response, "library-" + LocalDate.now(ZoneOffset.UTC) + ".zip");
             response.setContentLengthLong(download.size());
             try {
-                LibraryService.write(download, id -> {
+                LibraryService.write(download, entry -> {
                     letIn.require(request);
-                    return library.downloadData(id, trashToo);
+                    return library.downloadData(entry, trashToo);
                 }, out);
             } catch (IOException | RuntimeException e) {
                 // Once the answer has begun a stop can only cut it off, short of the size it gave, as a client gone
@@ -156,10 +162,25 @@ public class LibraryController {
         });
     }
 
-    /** The sample pictures that come with the app, shown next to the library's own. */
+    /**
+     * The archives the whole library is downloaded as, for {@link #download} one after the other: only for those who
+     * may change the library and may download several pictures at once.
+     */
+    @GetMapping("/parts")
+    public List<LibraryPartDto> parts(Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        authorization.requireHost(principal);
+        return library.parts();
+    }
+
+    private static <T> List<T> orNone(@Nullable List<T> given) {
+        return given == null ? List.of() : given;
+    }
+
+    /** The sample pictures that come with the app, with their labels, shown next to the library's own. */
     @GetMapping("/samples")
     public List<SamplePictureDto> samples() {
-        return samples.list();
+        return library.samples();
     }
 
     /** A sample picture's bytes, which change only with a new version of the app. */
@@ -177,8 +198,9 @@ public class LibraryController {
         return library.labels();
     }
 
+    /** Adds a picture, or puts the labels on the one the library has already (see {@link LibraryService#upload}). */
     @PostMapping(value = "/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public LibraryImageDto upload(@RequestParam("file") MultipartFile file,
+    public LibraryUploadedDto upload(@RequestParam("file") MultipartFile file,
                                   @RequestParam(required = false) String name,
                                   @RequestParam(value = "label", required = false) List<UUID> labels,
                                   Principal principal, HttpServletRequest request) {
@@ -213,11 +235,11 @@ public class LibraryController {
         return library.removeLabel(imageId, labelId);
     }
 
-    /** Puts labels on several pictures and takes others off them at once; the pictures as they are now. */
+    /** Puts labels on several pictures and samples and takes others off them at once; the pictures as they are now. */
     @PostMapping("/images/labels")
-    public List<LibraryImageDto> changeLabels(@Valid @RequestBody LibraryLabelsRequest body, Principal principal) {
+    public LibraryLabeledDto changeLabels(@Valid @RequestBody LibraryLabelsRequest body, Principal principal) {
         authorization.requireLibraryEditor(principal);
-        return library.changeLabels(body.imageIds(), body.add(), body.remove());
+        return library.changeLabels(body.imageIds(), orNone(body.sampleKeys()), body.add(), body.remove());
     }
 
     /** Moves several pictures to the trash; how many went. */
@@ -254,7 +276,7 @@ public class LibraryController {
         return library.renameLabel(labelId, body.name());
     }
 
-    /** Deletes the labels no image carries; answers how many went. */
+    /** Deletes the labels no image and no sample carries; answers how many went. */
     @DeleteMapping("/labels/unused")
     public int deleteUnusedLabels(Principal principal) {
         authorization.requireLibraryEditor(principal);

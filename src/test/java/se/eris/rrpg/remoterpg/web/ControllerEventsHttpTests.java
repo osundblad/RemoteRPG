@@ -427,7 +427,7 @@ class ControllerEventsHttpTests {
         Campaign c = campaign(false);
         try (BrokerMessageRecorder.Watch gmTopic = broker.watch(BoardEventPublisher.gmTopic(c.sessionId()))) {
             JsonNode image = body(ok(c.asGm(MockMvcRequestBuilders.multipart("/api/library/images")
-                    .file(png("lion " + c.tag() + ".png")))));
+                    .file(png("lion " + c.tag() + ".png"))))).get("image");
             String imagePath = "/api/library/images/" + image.get("id").asString();
             assertThat(image.get("name").asString()).isEqualTo("lion " + c.tag());
 
@@ -464,22 +464,23 @@ class ControllerEventsHttpTests {
         Campaign c = campaign(false);
         try (BrokerMessageRecorder.Watch gmTopic = broker.watch(BoardEventPublisher.gmTopic(c.sessionId()))) {
             String a = body(ok(c.asGm(MockMvcRequestBuilders.multipart("/api/library/images")
-                    .file(png("a " + c.tag() + ".png"))))).get("id").asString();
+                    .file(png("a " + c.tag() + ".png"))))).get("image").get("id").asString();
             String b = body(ok(c.asGm(MockMvcRequestBuilders.multipart("/api/library/images")
-                    .file(png("b " + c.tag() + ".png"))))).get("id").asString();
+                    .file(png("b " + c.tag() + ".png"))))).get("image").get("id").asString();
             String labelId = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/labels"),
                     Map.of("name", "Pair " + c.tag()))))).get("id").asString();
 
             JsonNode labeled = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/labels"),
                     Map.of("imageIds", List.of(a, b), "add", List.of(labelId), "remove", List.of())))));
-            assertThat(labeled.size()).isEqualTo(2);
-            assertThat(labeled.get(1).get("labels").get(0).get("id").asString()).isEqualTo(labelId);
+            assertThat(labeled.get("images").size()).isEqualTo(2);
+            assertThat(labeled.get("images").get(1).get("labels").get(0).get("id").asString()).isEqualTo(labelId);
+            assertThat(labeled.get("samples").size()).isZero();
 
             MvcResult zip = ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images/download")
                     .param("id", a, b)));
             assertThat(zip.getResponse().getHeader("Content-Disposition")).contains("library-").contains(".zip");
             assertThat(zipEntries(zip.getResponse().getContentAsByteArray()))
-                    .containsExactly("a " + c.tag() + ".png", "b " + c.tag() + ".png");
+                    .containsExactly("library-labels.json", "a " + c.tag() + ".png", "b " + c.tag() + ".png");
 
             assertThat(body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/trash"),
                     Map.of("ids", List.of(a, b)))))).asInt()).isEqualTo(2);
@@ -495,6 +496,41 @@ class ControllerEventsHttpTests {
                     Map.of("ids", List.of(a)))))).asInt()).isOne();
             assertThat(body(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images")
                     .param("name", c.tag()).param("trash", "true")))).get("images").size()).isZero();
+
+            assertThat(gmTopic.payloads()).isEmpty();
+        }
+    }
+
+    /**
+     * A sample picture is labeled together with a library picture, listed with its label, and downloaded in the same
+     * archive or alone, with nothing sent to a campaign.
+     */
+    @Test
+    void aSamplePicture_isLabeledAndDownloaded_withTheLibrarysPictures() throws Exception {
+        Campaign c = campaign(false);
+        try (BrokerMessageRecorder.Watch gmTopic = broker.watch(BoardEventPublisher.gmTopic(c.sessionId()))) {
+            String a = body(ok(c.asGm(MockMvcRequestBuilders.multipart("/api/library/images")
+                    .file(png("a " + c.tag() + ".png"))))).get("image").get("id").asString();
+            String labelId = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/labels"),
+                    Map.of("name", "Sample " + c.tag()))))).get("id").asString();
+
+            JsonNode labeled = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/labels"),
+                    Map.of("imageIds", List.of(a), "sampleKeys", List.of("wizard"), "add", List.of(labelId),
+                            "remove", List.of())))));
+            assertThat(labeled.get("images").size()).isOne();
+            assertThat(labeled.get("samples").get(0).get("key").asString()).isEqualTo("wizard");
+            assertThat(body(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/samples")))).toString())
+                    .contains(labelId);
+
+            assertThat(zipEntries(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images/download")
+                    .param("id", a).param("sample", "wizard"))).getResponse().getContentAsByteArray()))
+                    .containsExactly("library-labels.json", "a " + c.tag() + ".png", "Wizard.webp");
+            assertThat(zipEntries(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images/download")
+                    .param("sample", "wizard"))).getResponse().getContentAsByteArray()))
+                    .containsExactly("library-labels.json", "Wizard.webp");
+
+            JsonNode parts = body(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/parts"))));
+            assertThat(parts.toString()).contains(a, "\"wizard\"");
 
             assertThat(gmTopic.payloads()).isEmpty();
         }
@@ -729,10 +765,17 @@ class ControllerEventsHttpTests {
         return json.readTree(result.getResponse().getContentAsString());
     }
 
-    /** A small PNG picture to upload, of the file name. */
+    /**
+     * A small PNG picture to upload, of the file name, unlike that of any other name, since the library adds none it has
+     * already.
+     */
     private static MockMultipartFile png(String filename) throws IOException {
+        BufferedImage picture = new BufferedImage(4, 3, BufferedImage.TYPE_INT_RGB);
+        int unique = filename.hashCode();
+        picture.setRGB(0, 0, unique & 0xffffff);
+        picture.setRGB(1, 0, unique >>> 24);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(4, 3, BufferedImage.TYPE_INT_RGB), "png", out);
+        ImageIO.write(picture, "png", out);
         return new MockMultipartFile("file", filename, "image/png", out.toByteArray());
     }
 

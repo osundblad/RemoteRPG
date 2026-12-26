@@ -228,7 +228,7 @@ class ImageSharingTests {
             byte[] lion = realPng();
             LibraryImageDto inLibrary = library.upload(
                     new MockMultipartFile("file", "lion.png", "image/png", lion), "Lion " + UUID.randomUUID(),
-                    List.of(), null);
+                    List.of(), null).image();
             UUID ours = upload(inLibrary.name() + ".png", lion, ImageType.OBJECT);
 
             UUID copy = library.copyToCampaign(gm, sessionId, inLibrary.id(), ImageType.OBJECT);

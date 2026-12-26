@@ -6,9 +6,11 @@ import {
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
   Injector,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -28,44 +30,84 @@ import { LibraryDetails } from './library-details';
 import {
   clickOnCheckBox,
   clickOnPicture,
-  dayText,
-  daysLeft,
   keepShown,
   LibrarySelection,
   NOTHING_SELECTED,
   picturesText,
   selectPicture,
-  sizeText,
-  typeName,
 } from './library-selection';
 import { valueOf } from '../ui/dom-events';
-import { RetryingPicture } from '../ui/retrying-picture';
+import { LibraryExport } from './library-export';
+import { LibraryPictures, LibraryView } from './library-pictures';
+import { LibraryUploader, UploadResult, uploadedText } from './library-uploader';
+import { OfferedLabels, offeredLabels } from './offered-labels';
 import { SamplePictures } from './sample-pictures';
+import { sampleAsShown, ShownPicture, splitSamples } from './shown-picture';
 import { listed } from '../core/words';
+import { anyModalOpen } from '../ui/modal';
+import { UnsavedDrafts } from '../ui/unsaved-drafts';
+import { readUploadFiles, UPLOAD_ACCEPT, UploadFiles } from './upload-files';
+import { UploadLabelsDialog } from './upload-labels-dialog';
+import { UploadProgress } from './upload-progress';
 
 /**
  * What to say when a search of the library finds nothing: what was searched for, by name ({@code name}, trimmed) and by
  * labels ({@code labels}, their names), or for pictures with no label ({@code unlabeled}), so the reader sees which part
- * of it to change.
+ * of it to change. When it found samples ({@code samples}), only the uploaded pictures are said to be missing.
  */
-export function noMatch(name: string, labels: readonly string[], unlabeled = false): string {
+export function noMatch(
+  name: string,
+  labels: readonly string[],
+  unlabeled = false,
+  samples = false,
+): string {
+  const no = samples ? 'No uploaded pictures' : 'No pictures';
+  const end = samples ? '; see the samples above.' : '.';
   if (unlabeled) {
-    return name ? `No pictures with no label match “${name}”.` : 'Every picture has a label.';
+    if (name) {
+      return `${no} with no label match “${name}”${end}`;
+    }
+    return samples
+      ? 'Every uploaded picture has a label; the samples above have none.'
+      : 'Every picture has a label.';
   }
   const withLabels = labels.length
     ? `the label${labels.length > 1 ? 's' : ''} ${listed(labels)}`
     : '';
   if (name && withLabels) {
-    return `No pictures match “${name}” with ${withLabels}.`;
+    return `${no} match “${name}” with ${withLabels}${end}`;
   }
-  return name ? `No pictures match “${name}”.` : `No pictures have ${withLabels}.`;
+  return name ? `${no} match “${name}”${end}` : `${no} have ${withLabels}${end}`;
 }
 
 /** Which sample pictures a library browser shows: all of them, those for one use, or none. */
 export type SampleChoice = ImageType | 'all' | 'none';
 
-/** How the pictures are shown: as large icons, as small ones (more at once), or as a list, one line each. */
-export type LibraryView = 'large' | 'small' | 'list';
+/**
+ * Where the browser remembers whether the samples were folded away ("folded") or unfolded ("open") by hand. (Not
+ * {@code rrpg.library.samplesFolded}, from before, which was written without anybody's choice too.)
+ */
+export const SAMPLES_KEY = 'rrpg.library.samples';
+
+/** What the pictures shown were searched for. */
+interface Search {
+  /** Trimmed. */
+  readonly name: string;
+  readonly labels: readonly string[];
+  readonly unlabeled: boolean;
+}
+
+/** The search that finds everything. */
+const NO_SEARCH: Search = { name: '', labels: [], unlabeled: false };
+
+/** Whether the search finds the sample, as the server decides for the library's own pictures. */
+function finds(search: Search, sample: SamplePicture): boolean {
+  return (
+    sample.name.toLowerCase().includes(search.name.toLowerCase()) &&
+    (!search.unlabeled || !sample.labels.length) &&
+    search.labels.every((id) => sample.labels.some((l) => l.id === id))
+  );
+}
 
 /** Where the browser remembers how the pictures are shown. */
 export const LIBRARY_VIEW_KEY = 'rrpg.library.view';
@@ -79,6 +121,12 @@ const VIEWS: readonly SegmentOption<LibraryView>[] = [
   { value: 'small', label: 'Small icons', title: 'Small icons', icon: 'view-small' },
   { value: 'list', label: 'List', title: 'List', icon: 'view-list' },
 ];
+
+/** Whether the samples were last folded away or unfolded by hand in this browser; null for neither. */
+function rememberedFold(): boolean | null {
+  const kept = readString(SAMPLES_KEY);
+  return kept === 'folded' ? true : kept === 'open' ? false : null;
+}
 
 /** How the pictures were last shown in this browser: large icons unless another way was chosen. */
 function rememberedView(): LibraryView {
@@ -102,10 +150,22 @@ function typingIn(target: EventTarget | null): boolean {
   );
 }
 
+/** Pictures to upload, how many of them came with labels, and those labels. */
+interface Offer {
+  readonly files: UploadFiles;
+  readonly labeled: number;
+  readonly labels: OfferedLabels;
+}
+
+/** The most pictures just uploaded that are selected together: a page of them, as more are not shown. */
+const SELECTED_AFTER_UPLOAD = 60;
+
 /** The pictures about to be deleted, once the confirmation is answered: into the trash, or for good. */
 interface Deleting {
   readonly forGood: boolean;
   readonly images: readonly LibraryImage[];
+  /** How many samples are selected with them, which stay. */
+  readonly samples: number;
 }
 
 /**
@@ -117,8 +177,10 @@ interface Deleting {
  * With {@code canEdit} (an admin) pictures can be uploaded (with the chosen labels, and selected after), labels created
  * (with the pickers' +), renamed and deleted, the selected pictures renamed (one), labeled and deleted together, into the
  * trash, which is shown instead of the library to restore them or delete them for good; and only pictures with no label
- * can be shown, to label them. Above the library's own pictures are the sample pictures that come with the app (all,
- * those for one use, or none: {@code samples}), while no label is chosen, filtered by the name too.
+ * can be shown, to label them. ZIP files are uploaded too, and pictures that came with labels from another library get
+ * those of them that are ticked first ({@link UploadLabelsDialog}). Above the library's own pictures are the sample pictures that come with the app (all,
+ * those for one use, or none: {@code samples}), in a group that folds away: searched, selected, labeled and downloaded
+ * as the library's own, but never renamed or deleted.
  */
 @Component({
   selector: 'app-library-browser',
@@ -129,10 +191,14 @@ interface Deleting {
     LabelManager,
     LabelPicker,
     LibraryDetails,
-    RetryingPicture,
+    LibraryExport,
+    LibraryPictures,
     SamplePictures,
     SegmentedControl,
+    UploadLabelsDialog,
+    UploadProgress,
   ],
+  providers: [LibraryUploader, UnsavedDrafts],
   host: { '(document:keydown)': 'key($event)', '(click)': 'clickedBeside($event)' },
   template: `
     <div class="filters">
@@ -185,7 +251,8 @@ interface Deleting {
             type="button"
             class="upload"
             appFileButton
-            accept="image/png,image/jpeg,image/gif,image/webp"
+            [accept]="uploadAccept"
+            [disabled]="reading() || !!uploads.run()?.uploading"
             [multiple]="true"
             fileInputName="libraryUpload"
             (picked)="upload($event)"
@@ -198,7 +265,11 @@ interface Deleting {
             } @else {
               Choose labels above, or create one with +, to give them to new pictures.
             }
+            ZIP files work too, with the labels of a library download.
           </span>
+          @if (canDownloadSeveral()) {
+            <app-library-export />
+          }
         }
         <button
           type="button"
@@ -223,20 +294,24 @@ interface Deleting {
       </div>
     }
 
+    @if (reading()) {
+      <p class="hint" role="status">Reading pictures...</p>
+    }
+    @if (uploads.run(); as run) {
+      <app-upload-progress
+        [run]="run"
+        [stopping]="stopping()"
+        (stop)="stopUpload()"
+        (goOn)="goOnUploading()"
+        (closed)="uploads.forget()"
+      />
+    }
     @if (error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
     }
 
     <div class="body" [class.with-details]="!pick()">
       <div class="main">
-        @if (shownSamples().length) {
-          <app-sample-pictures
-            [samples]="shownSamples()"
-            [pick]="pick()"
-            (picked)="pickedSample.emit($event)"
-          />
-        }
-
         @if (!pick()) {
           <div class="view-row">
             @if (trash()) {
@@ -253,73 +328,39 @@ interface Deleting {
           <p class="sr-only" role="status">{{ selectionStatus() }}</p>
         }
 
-        <ul
-          class="plain-list pictures"
-          [class.large]="shownView() === 'large'"
-          [class.small]="shownView() === 'small'"
-          [class.list]="shownView() === 'list'"
-          [class.selecting]="selection().ids.size > 0"
-          [class.in-trash]="trash()"
+        @if (shownSamples().length) {
+          <app-sample-pictures
+            [shown]="shownSamples().length"
+            [total]="samplesForUse().length"
+            [open]="samplesOpen()"
+            (openChange)="foldSamples(!$event)"
+          >
+            <app-library-pictures
+              label="Samples"
+              [pictures]="shownSamples()"
+              [view]="shownView()"
+              [pick]="pick()"
+              [selected]="selection().ids"
+              (picked)="chooseSample($event)"
+              (clicked)="clickedPicture($event.event, $event.picture)"
+              (checked)="clickedCheckBox($event.event, $event.picture)"
+            />
+          </app-sample-pictures>
+          <h2 class="view-heading uploaded">Uploaded pictures</h2>
+        }
+
+        <app-library-pictures
+          [label]="trash() ? 'Trash' : 'Uploaded pictures'"
+          [pictures]="images()"
+          [view]="shownView()"
+          [pick]="pick()"
+          [selected]="selection().ids"
+          [trash]="trash()"
+          (picked)="choose($event)"
+          (clicked)="clickedPicture($event.event, $event.picture)"
+          (checked)="clickedCheckBox($event.event, $event.picture)"
         >
-          @for (image of images(); track image.id) {
-            <li class="card" [class.selected]="isSelected(image)">
-              @if (pick()) {
-                <button
-                  type="button"
-                  class="picture"
-                  [attr.aria-label]="'Choose ' + image.name"
-                  (click)="picked.emit(image)"
-                >
-                  <img [appPicture]="thumbnail(image)" alt="" loading="lazy" />
-                </button>
-              } @else {
-                <button
-                  type="button"
-                  class="picture"
-                  [attr.aria-label]="image.name"
-                  [attr.aria-pressed]="isSelected(image)"
-                  [title]="image.name"
-                  (click)="clickedPicture($event, image)"
-                >
-                  <img [appPicture]="thumbnail(image)" alt="" loading="lazy" />
-                </button>
-                <input
-                  type="checkbox"
-                  class="check"
-                  [attr.aria-label]="'Select ' + image.name"
-                  [checked]="isSelected(image)"
-                  (click)="clickedCheckBox($event, image)"
-                />
-              }
-              <span class="name ellipsis" [title]="image.name">{{ image.name }}</span>
-              <div class="image-labels">
-                @for (label of image.labels; track label.id) {
-                  <span class="tag">{{ label.name }}</span>
-                }
-              </div>
-              @if (!pick()) {
-                <span class="meta size">{{ sizeText(image) }}</span>
-                <span class="meta type">{{ typeName(image.contentType) }}</span>
-                <span class="meta added">
-                  @if (image.trashedAt; as trashedAt) {
-                    {{ leftText(trashedAt) }}
-                  } @else {
-                    {{ dayText(image.createdAt) }}
-                  }
-                </span>
-                <!-- Browsing only: while choosing a picture for a campaign, a click on it is the choice. -->
-                <a
-                  class="download"
-                  [href]="downloadUrl(image)"
-                  [download]="image.name"
-                  [attr.aria-label]="'Download ' + image.name"
-                  [title]="'Download ' + image.name"
-                >
-                  <app-icon name="export" [size]="16" />
-                </a>
-              }
-            </li>
-          } @empty {
+          @if (!images().length) {
             <!-- Still loading; then nothing passes the filter, or there is nothing at all: each says how to go on. -->
             @if (loading()) {
               <li class="empty" role="status">Loading the library...</li>
@@ -357,7 +398,7 @@ interface Deleting {
               }
             }
           }
-        </ul>
+        </app-library-pictures>
         @if (more()) {
           <button type="button" class="more" [disabled]="loading()" (click)="loadMore()">
             Show more
@@ -369,7 +410,7 @@ interface Deleting {
         <app-library-details
           class="side"
           [images]="selectedImages()"
-          [shown]="images().length"
+          [shown]="shownPictures().length"
           [more]="more()"
           [labels]="labels()"
           [editing]="editing()"
@@ -396,6 +437,16 @@ interface Deleting {
       (confirmed)="deleteConfirmed()"
       (canceled)="deleting.set(null)"
     />
+    @if (offering(); as offer) {
+      <app-upload-labels-dialog
+        [pictures]="offer.files.pictures.length"
+        [labeled]="offer.labeled"
+        [labels]="offer.labels"
+        [filterLabels]="chosenNames()"
+        (confirmed)="startUpload(offer.files, $event)"
+        (canceled)="offering.set(null)"
+      />
+    }
   `,
   styles: `
     :host {
@@ -412,12 +463,6 @@ interface Deleting {
       align-items: center;
       align-self: flex-start;
       font-size: var(--text-sm);
-    }
-    .image-labels {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.35rem;
-      align-items: center;
     }
     .admin {
       display: flex;
@@ -478,157 +523,11 @@ interface Deleting {
       margin: 0 auto 0 0;
       font-size: var(--text-md);
     }
+    .uploaded {
+      margin-bottom: var(--space-sm);
+    }
     .views {
       width: 7.5rem;
-    }
-
-    /* Shift+click selects a run of pictures, not the words between them. */
-    .pictures {
-      user-select: none;
-    }
-    .pictures.large,
-    .pictures.small {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-      gap: var(--space-md);
-    }
-    .pictures.small {
-      grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
-      gap: var(--space-sm);
-    }
-    .card {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-      min-width: 0;
-    }
-    .picture {
-      display: block;
-      width: 100%;
-      aspect-ratio: 1;
-      object-fit: contain;
-      padding: 0;
-      background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 12px 12px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-    }
-    button.picture {
-      cursor: pointer;
-    }
-    button.picture img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-    .card.selected .picture {
-      border-color: var(--accent);
-      outline: 2px solid var(--accent);
-    }
-    /*
-     * A check box over the picture's corner: shown on hover and focus, and on every picture once one is selected, so
-     * that it is found without taking room; always on a screen without hover.
-     */
-    .check {
-      position: absolute;
-      top: 0.35rem;
-      left: 0.35rem;
-      width: 1.1rem;
-      height: 1.1rem;
-      margin: 0;
-      opacity: 0;
-      cursor: pointer;
-    }
-    .card:hover .check,
-    .check:focus-visible,
-    .pictures.selecting .check {
-      opacity: 1;
-    }
-    @media (hover: none) {
-      .check {
-        opacity: 1;
-      }
-    }
-    .meta {
-      display: none;
-      color: var(--muted);
-      font-size: var(--text-sm);
-      white-space: nowrap;
-    }
-    .download {
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 0.2rem;
-      color: var(--accent);
-      border-radius: var(--radius-sm);
-    }
-    /* Large icons: the download in the corner, on hover and focus. */
-    .large .download {
-      display: inline-flex;
-      position: absolute;
-      top: 0.35rem;
-      right: 0.35rem;
-      background: var(--panel);
-      opacity: 0;
-    }
-    .large .card:hover .download,
-    .large .download:focus-visible {
-      opacity: 1;
-    }
-    @media (hover: none) {
-      .large .download {
-        opacity: 1;
-      }
-    }
-    /* Small icons: just the pictures and their names; labels and more are in the panel. */
-    .small .name {
-      font-size: var(--text-sm);
-    }
-    .small .image-labels {
-      display: none;
-    }
-    /* In the trash, how long each has left, under it. */
-    .in-trash.large .added,
-    .in-trash.small .added {
-      display: block;
-    }
-    /* A list: one line each, the picture small and first, then its check box, name, labels and facts. */
-    .pictures.list {
-      display: flex;
-      flex-direction: column;
-    }
-    .list .card {
-      display: grid;
-      grid-template-columns:
-        2.5rem auto minmax(8rem, 2fr) minmax(0, 3fr)
-        6.5rem 3.5rem 8.5rem 1.75rem;
-      gap: var(--space-sm);
-      align-items: center;
-      padding: 0.2rem 0.35rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .list .card.selected {
-      background: var(--tint);
-    }
-    .list .picture {
-      width: 2.5rem;
-      height: 2.5rem;
-    }
-    .list .card.selected .picture {
-      outline-width: 1px;
-    }
-    .list .check {
-      position: static;
-      opacity: 1;
-    }
-    .list .meta,
-    .list .download {
-      display: inline-flex;
-    }
-    .list .image-labels {
-      flex-wrap: nowrap;
-      overflow: hidden;
     }
 
     /* Across the whole grid, the button that clears the filter after the words. */
@@ -649,6 +548,7 @@ export class LibraryBrowser {
   private readonly libraryApi = inject(LibraryApiService);
   private readonly notices = inject(NoticeService);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Choosing a picture rather than browsing: no admin tools, and a click on a picture chooses it. */
   readonly pick = input(false);
   /** Whether the viewer may change the library (an admin). */
@@ -663,16 +563,14 @@ export class LibraryBrowser {
   readonly pickedSample = output<SamplePicture>();
 
   protected readonly views = VIEWS;
-  protected readonly typeName = typeName;
-  protected readonly sizeText = sizeText;
-  protected readonly dayText = dayText;
   protected readonly name = signal('');
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   /** Only the pictures with no label (an admin's filter, to label them). */
   protected readonly unlabeled = signal(false);
   /** The trash shown instead of the library (an admin's). */
   protected readonly trash = signal(false);
-  protected readonly labels = signal<LibraryLabel[]>([]);
+  /** Every label, counted on all the pictures and samples there are. */
+  private readonly allLabels = signal<LibraryLabel[]>([]);
   protected readonly images = signal<LibraryImage[]>([]);
   /** How the pictures are shown, as last chosen in this browser. */
   protected readonly view = signal<LibraryView>(rememberedView());
@@ -681,22 +579,65 @@ export class LibraryBrowser {
   /** The sample pictures that come with the app, all of them. */
   private readonly allSamples = signal<readonly SamplePicture[]>([]);
   /** The samples for the use asked for, whatever the search. */
-  private readonly samplesForUse = computed(() => {
+  protected readonly samplesForUse = computed(() => {
     const choice = this.samples();
     return choice === 'none'
       ? []
       : this.allSamples().filter((s) => choice === 'all' || s.type === choice);
   });
-  /**
-   * The samples shown: those for the use asked for, whose name holds what is typed, while no label is chosen (the
-   * samples carry none), nor pictures with no label (the samples are not the library's), nor the trash.
-   */
-  protected readonly shownSamples = computed(() => {
-    const name = this.name().trim().toLowerCase();
-    return this.chosen().size || this.unlabeled() || this.trash()
-      ? []
-      : this.samplesForUse().filter((s) => s.name.toLowerCase().includes(name));
+  /** The labels, counted on what is offered here: without the samples that are for another use. */
+  protected readonly labels = computed<LibraryLabel[]>(() => {
+    const offered = new Set(this.samplesForUse());
+    const others = this.allSamples().filter((s) => !offered.has(s));
+    return this.allLabels().map((label) => ({
+      ...label,
+      count: label.count - others.filter((s) => s.labels.some((l) => l.id === label.id)).length,
+    }));
   });
+  /** What the pictures shown were searched for, not what is still being typed. */
+  private readonly searched = signal<Search>(NO_SEARCH);
+  /** Whether anything is searched for: a text that differs for another search, empty for none. */
+  private readonly searchedFor = computed(() => {
+    const { name, labels, unlabeled } = this.searched();
+    return name || labels.length || unlabeled ? JSON.stringify([name, labels, unlabeled]) : '';
+  });
+  /**
+   * The keys of the samples the search shown found. Decided when it was made, as for the library's own pictures, so that
+   * a sample stays shown while its labels are changed.
+   */
+  private readonly foundSamples = signal<ReadonlySet<string>>(new Set());
+  /** Whether the library has pictures of its own, once known (or not to be known, when it could not be loaded). */
+  private readonly hasOwn = signal<boolean | null>(null);
+  /**
+   * The samples shown: those for the use asked for that the search found; none in the trash, nor before it is known
+   * whether they start folded.
+   */
+  protected readonly shownSamples = computed<ShownPicture[]>(() =>
+    this.trash() || this.hasOwn() === null
+      ? []
+      : this.samplesForUse()
+          .filter((s) => this.foundSamples().has(s.key))
+          .map(sampleAsShown),
+  );
+  /** Whether the samples were folded away by hand, as this browser remembers it; null when they never were. */
+  private readonly samplesFolded = signal(rememberedFold());
+  /** Folded away by hand during this search, until the next one. */
+  private readonly foldedInSearch = linkedSignal({
+    source: this.searchedFor,
+    computation: () => false,
+  });
+  /**
+   * Whether the samples are unfolded: while something is searched for, so that what it found is seen; else as last
+   * chosen in this browser, or, before any choice, only while the library has no pictures of its own.
+   */
+  protected readonly samplesOpen = computed(() =>
+    this.searchedFor() ? !this.foldedInSearch() : !(this.samplesFolded() ?? this.hasOwn()),
+  );
+  /** Every picture on the page, in its order: the samples, unless folded away, and the library's own. */
+  protected readonly shownPictures = computed<ShownPicture[]>(() => [
+    ...(this.samplesOpen() ? this.shownSamples() : []),
+    ...this.images(),
+  ]);
   /** Whether there are samples for this use at all, whatever the search: the library is not all there is. */
   protected readonly samplesShown = computed(() => this.samplesForUse().length > 0);
   protected readonly more = signal(false);
@@ -704,12 +645,28 @@ export class LibraryBrowser {
   protected readonly error = signal<string | null>(null);
   /** The pictures about to be deleted, while the confirmation is open. */
   protected readonly deleting = signal<Deleting | null>(null);
+  /** The upload under way, or what is left of one. */
+  protected readonly uploads = inject(LibraryUploader);
+  protected readonly uploadAccept = UPLOAD_ACCEPT;
+  /** Whether the files just chosen are being looked at. */
+  protected readonly reading = signal(false);
+  /** Whether the upload under way was asked to stop. */
+  protected readonly stopping = signal(false);
+  /** The pictures to upload and the labels they came with, while it is asked which of those to put on them. */
+  protected readonly offering = signal<Offer | null>(null);
+  protected readonly chosenNames = computed(() => this.chosenLabels().map((l) => l.name));
+  private destroyed = false;
   /** Changing the library here: an admin browsing, not picking. */
   protected readonly editing = computed(() => this.canEdit() && !this.pick());
   /** The pictures selected, and the one clicked last. */
   protected readonly selection = signal<LibrarySelection>(NOTHING_SELECTED);
   /** The selected pictures, in the order shown. */
   protected readonly selectedImages = computed(() => {
+    const ids = this.selection().ids;
+    return this.shownPictures().filter((i) => ids.has(i.id));
+  });
+  /** Those of them that are the library's own, which can be deleted. */
+  private readonly selectedOwn = computed(() => {
     const ids = this.selection().ids;
     return this.images().filter((i) => ids.has(i.id));
   });
@@ -727,9 +684,14 @@ export class LibraryBrowser {
     const one = deleting.images.length === 1;
     const what = one ? deleting.images[0].name : picturesText(deleting.images.length);
     const them = one ? 'it' : 'them';
+    const stay = !deleting.samples
+      ? ''
+      : deleting.samples === 1
+        ? ' The sample comes with RemoteRPG and stays.'
+        : ` The ${deleting.samples} samples come with RemoteRPG and stay.`;
     return deleting.forGood
       ? `Delete ${what} for good? This cannot be undone. Campaigns that use ${them} keep their copies.`
-      : `Delete ${what}? ${one ? 'It waits' : 'They wait'} in the trash for 7 days, where ${them} can be restored. Campaigns that use ${them} keep their copies.`;
+      : `Delete ${what}? ${one ? 'It waits' : 'They wait'} in the trash for 7 days, where ${them} can be restored. Campaigns that use ${them} keep their copies.${stay}`;
   });
   /** The labels filtered by, in the order of all the labels. */
   protected readonly chosenLabels = computed(() =>
@@ -755,12 +717,6 @@ export class LibraryBrowser {
     }
     return !!label;
   };
-  /** The name and labels of the search shown, not of what is still being typed. */
-  private readonly searched = signal<{
-    name: string;
-    labels: readonly string[];
-    unlabeled: boolean;
-  }>({ name: '', labels: [], unlabeled: false });
   /** What the search shown looked for, when it looked for something and found nothing; null for no filter. */
   protected readonly noMatchText = computed(() => {
     const { name, labels, unlabeled } = this.searched();
@@ -770,7 +726,7 @@ export class LibraryBrowser {
     const names = this.labels()
       .filter((l) => labels.includes(l.id))
       .map((l) => l.name);
-    return noMatch(name, names, unlabeled);
+    return noMatch(name, names, unlabeled, this.shownSamples().length > 0);
   });
   private page = 0;
   /** Counts searches, so an answer to an older one is ignored. */
@@ -788,21 +744,12 @@ export class LibraryBrowser {
       this.trash();
       untracked(() => void this.search());
     });
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
-  }
-
-  protected thumbnail(image: LibraryImage): string {
-    return this.libraryApi.libraryImageUrl(image.id, this.shownView() === 'list' ? 96 : 256);
-  }
-
-  /** The original library image, rather than the smaller preview, for downloading. */
-  protected downloadUrl(image: LibraryImage): string {
-    return this.libraryApi.libraryImageUrl(image.id);
-  }
-
-  protected leftText(trashedAt: string): string {
-    const days = daysLeft(trashedAt, Date.now());
-    return `${days} day${days === 1 ? '' : 's'} left`;
+    const untrack = inject(UnsavedDrafts).track(computed(() => !!this.uploads.run()?.uploading));
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      untrack();
+      clearTimeout(this.timer);
+    });
   }
 
   protected setView(view: LibraryView): void {
@@ -810,14 +757,40 @@ export class LibraryBrowser {
     write(LIBRARY_VIEW_KEY, view);
   }
 
-  // ---- Selecting --------------------------------------------------------------------------------------------------
-
-  protected isSelected(image: LibraryImage): boolean {
-    return this.selection().ids.has(image.id);
+  /** One of the library's own pictures chosen, when picking. */
+  protected choose(picture: ShownPicture): void {
+    const image = this.images().find((i) => i.id === picture.id);
+    if (image) {
+      this.picked.emit(image);
+    }
   }
 
+  /** A sample chosen, when picking. */
+  protected chooseSample(picture: ShownPicture): void {
+    const sample = this.allSamples().find((s) => s.key === picture.sampleKey);
+    if (sample) {
+      this.pickedSample.emit(sample);
+    }
+  }
+
+  /**
+   * Folds the samples away or unfolds them, by hand: remembered in this browser, but during a search only until the next
+   * one. Folded away they are no longer shown, so those selected are let go.
+   */
+  protected foldSamples(folded: boolean): void {
+    if (this.searchedFor()) {
+      this.foldedInSearch.set(folded);
+    } else {
+      this.samplesFolded.set(folded);
+      write(SAMPLES_KEY, folded ? 'folded' : 'open');
+    }
+    this.keepSelectedShown();
+  }
+
+  // ---- Selecting --------------------------------------------------------------------------------------------------
+
   /** A click on a picture: selects just it, or with Ctrl/Cmd adds it or takes it away, or with Shift a run. */
-  protected clickedPicture(event: MouseEvent, image: LibraryImage): void {
+  protected clickedPicture(event: MouseEvent, image: ShownPicture): void {
     const click = clickOnPicture(event);
     this.selectWith(image, click);
     if (click === 'only') {
@@ -826,14 +799,14 @@ export class LibraryBrowser {
   }
 
   /** A click on a picture's check box: adds it or takes it away, or with Shift selects a run. */
-  protected clickedCheckBox(event: MouseEvent, image: LibraryImage): void {
+  protected clickedCheckBox(event: MouseEvent, image: ShownPicture): void {
     this.selectWith(image, clickOnCheckBox(event));
     // The box shows what is selected, which after a run may not be what a click on it alone would make it.
-    (event.target as HTMLInputElement).checked = this.isSelected(image);
+    (event.target as HTMLInputElement).checked = this.selection().ids.has(image.id);
   }
 
-  private selectWith(image: LibraryImage, click: ReturnType<typeof clickOnPicture>): void {
-    const shown = this.images().map((i) => i.id);
+  private selectWith(image: ShownPicture, click: ReturnType<typeof clickOnPicture>): void {
+    const shown = this.shownPictures().map((i) => i.id);
     this.selection.set(selectPicture(this.selection(), shown, image.id, click));
   }
 
@@ -848,7 +821,7 @@ export class LibraryBrowser {
   }
 
   protected selectAll(): void {
-    const ids = this.images().map((i) => i.id);
+    const ids = this.shownPictures().map((i) => i.id);
     this.selection.set({ ids: new Set(ids), anchor: ids[0] ?? null });
   }
 
@@ -862,7 +835,7 @@ export class LibraryBrowser {
    * Ctrl/Cmd+A selects all those shown, and for an admin Delete (or Backspace) asks to delete those selected.
    */
   protected key(event: KeyboardEvent): void {
-    if (this.pick() || this.deleting() || event.defaultPrevented || typingIn(event.target)) {
+    if (this.pick() || anyModalOpen() || event.defaultPrevented || typingIn(event.target)) {
       return;
     }
     if (event.key === 'Escape' && this.selection().ids.size) {
@@ -944,19 +917,25 @@ export class LibraryBrowser {
     const name = this.name();
     const labels = [...this.chosen()];
     const unlabeled = this.unlabeled();
+    const trash = this.trash();
+    const filtered = !!name.trim() || labels.length > 0 || unlabeled || trash;
     this.loading.set(true);
     try {
       const found = await firstValueFrom(
         this.libraryApi.libraryImages(name, labels, this.page, {
           unlabeled,
-          trash: this.trash(),
+          trash,
         }),
       );
+      if (this.hasOwn() === null && (!filtered || (!trash && found.images.length))) {
+        this.hasOwn.set(found.images.length > 0);
+      }
       if (search !== this.searches) {
         return;
       }
       if (!append) {
         this.searched.set({ name: name.trim(), labels, unlabeled });
+        this.findSamples();
       }
       this.images.set(append ? [...this.images(), ...found.images] : found.images);
       this.more.set(found.more);
@@ -965,6 +944,10 @@ export class LibraryBrowser {
         this.keepSelectedShown();
       }
     } catch (e) {
+      // Also when a newer search took its place: that one may never tell whether the library has pictures of its own.
+      if (!filtered || search === this.searches) {
+        this.hasOwn.update((known) => known ?? false);
+      }
       if (search === this.searches) {
         this.error.set(errorText(e, 'Could not load the library.'));
       }
@@ -975,11 +958,11 @@ export class LibraryBrowser {
     }
   }
 
-  /** After another search: keeps the selected pictures still shown, and says how many others were let go. */
+  /** After another search, or the samples folded away: keeps the selected pictures still shown, and says how many others were let go. */
   private keepSelectedShown(): void {
     const { selection, dropped } = keepShown(
       this.selection(),
-      this.images().map((i) => i.id),
+      this.shownPictures().map((i) => i.id),
     );
     this.selection.set(selection);
     if (dropped) {
@@ -991,18 +974,31 @@ export class LibraryBrowser {
     }
   }
 
-  /** The sample pictures; without them the library is shown as it is, so a failure says nothing. */
+  /** The sample pictures with their labels; without them the library is shown as it is, so a failure says nothing. */
   private async loadSamples(): Promise<void> {
     try {
       this.allSamples.set(await firstValueFrom(this.libraryApi.samplePictures()));
     } catch {
       this.allSamples.set([]);
     }
+    this.findSamples();
+  }
+
+  /** Finds the samples that match the search shown. */
+  private findSamples(): void {
+    const search = this.searched();
+    this.foundSamples.set(
+      new Set(
+        this.allSamples()
+          .filter((s) => finds(search, s))
+          .map((s) => s.key),
+      ),
+    );
   }
 
   private async loadLabels(): Promise<void> {
     try {
-      this.labels.set(await firstValueFrom(this.libraryApi.libraryLabels()));
+      this.allLabels.set(await firstValueFrom(this.libraryApi.libraryLabels()));
     } catch {
       this.error.set('Could not load the labels.');
     }
@@ -1023,40 +1019,130 @@ export class LibraryBrowser {
   }
 
   /**
-   * Uploads the files one after the other, with the chosen labels, stopping at the first that fails; then the
-   * pictures uploaded that are shown are selected, with the focus in the panel's label search, to label them at once.
+   * Uploads the pictures chosen, those in ZIP files too, with the labels chosen in the filter. When some came with
+   * labels, as those of a library download do, it is asked first which of those to put on them.
    */
   protected async upload(files: File[]): Promise<void> {
-    const labels = [...this.chosen()];
-    const uploaded: string[] = [];
-    for (const file of files) {
-      if (
-        !(await this.change(`upload ${file.name}`, async () =>
-          uploaded.push(
-            (await firstValueFrom(this.libraryApi.uploadLibraryImage(file, labels))).id,
-          ),
-        ))
-      ) {
-        break;
-      }
+    this.uploads.forget();
+    this.error.set(null);
+    this.reading.set(true);
+    const [read] = await Promise.all([readUploadFiles(files), this.loadLabels()]);
+    this.reading.set(false);
+    if (this.destroyed) {
+      return;
+    }
+    if (read.problems.length || !read.pictures.length) {
+      this.error.set(read.problems.join(' ') || 'There are no pictures in those files.');
+    }
+    if (!read.pictures.length) {
+      return;
+    }
+    const labels = offeredLabels(read.pictures, this.allLabels());
+    if (labels.offered.length || labels.noRoom.length || labels.tooLong.length) {
+      const labeled = read.pictures.filter((p) => p.labels.length).length;
+      this.offering.set({ files: read, labeled, labels });
+    } else {
+      await this.startUpload(read, new Set());
+    }
+  }
+
+  /** Uploads the pictures, those that came with labels with the ones among them that are ticked. */
+  protected async startUpload(files: UploadFiles, ticked: ReadonlySet<string>): Promise<void> {
+    this.offering.set(null);
+    this.stopping.set(false);
+    const done = await this.uploads.start(files.pictures, {
+      forAll: [...this.chosen()],
+      ticked,
+      existing: this.allLabels(),
+    });
+    await this.uploaded(done, files.others);
+  }
+
+  /** Tries the pictures that failed again, and goes on with those left. */
+  protected async goOnUploading(): Promise<void> {
+    this.stopping.set(false);
+    await this.uploaded(await this.uploads.goOn());
+  }
+
+  protected stopUpload(): void {
+    this.stopping.set(true);
+    this.uploads.stop();
+  }
+
+  /**
+   * After an upload: says what it did, with Undo, and selects the new pictures that are shown, with the focus in the
+   * panel's label search, to label them at once. More than a page of them are not selected: only some would be shown.
+   * Nor are any while some failed or are left, which are listed at the top.
+   */
+  private async uploaded(done: UploadResult, others = 0): Promise<void> {
+    if (this.destroyed) {
+      const left = this.uploads.run();
+      this.notices.info(
+        left
+          ? `The upload stopped as you left the library: ${left.uploaded} of ${left.total} pictures were uploaded.`
+          : uploadedText(done),
+      );
+      return;
     }
     this.selection.set(NOTHING_SELECTED);
-    await Promise.all([this.loadLabels(), this.search()]);
+    await this.reload();
+    const text = [
+      uploadedText(done),
+      others
+        ? `${others} ${others === 1 ? 'file that is no picture was' : 'files that are no pictures were'} left out.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (done.added.length || done.known.some((k) => k.labels.length)) {
+      this.notices.info(text, { label: 'Undo', run: () => void this.undoUpload(done) });
+    } else if (text) {
+      this.notices.info(text);
+    }
     const shown = new Set(this.images().map((i) => i.id));
-    const selected = uploaded.filter((id) => shown.has(id));
+    // With some left, the list of them stays in view instead.
+    const selected =
+      done.added.length > SELECTED_AFTER_UPLOAD || this.uploads.run()
+        ? []
+        : done.added.filter((id) => shown.has(id));
     if (selected.length) {
       this.selection.set({ ids: new Set(selected), anchor: selected[0] });
-      afterNextRender(() => this.details()?.focusLabels(), { injector: this.injector });
+      afterNextRender(
+        () => {
+          this.details()?.focusLabels();
+          // Below the samples, they may be out of view.
+          this.host.nativeElement
+            .querySelector('.card.selected')
+            ?.scrollIntoView?.({ block: 'nearest' });
+        },
+        { injector: this.injector },
+      );
     }
   }
 
-  /** Puts the server's answer for images in place of those shown. */
-  private replace(changed: readonly LibraryImage[]): void {
-    const byId = new Map(changed.map((i) => [i.id, i]));
-    this.images.update((all) => all.map((i) => byId.get(i.id) ?? i));
+  private async undoUpload(done: UploadResult): Promise<void> {
+    if (await this.change('undo the upload', () => this.uploads.undo(done))) {
+      this.dropShown(done.added);
+    }
+    await this.reload();
   }
 
-  protected async rename(image: LibraryImage, name: string): Promise<void> {
+  /** The labels, the samples with theirs, and the pictures searched for, as they are on the server now. */
+  private async reload(): Promise<void> {
+    await Promise.all([this.loadLabels(), this.loadSamples(), this.search()]);
+  }
+
+  /** Puts the server's answer for images, and samples, in place of those shown. */
+  private replace(changed: readonly LibraryImage[], samples: readonly SamplePicture[] = []): void {
+    const byId = new Map(changed.map((i) => [i.id, i]));
+    this.images.update((all) => all.map((i) => byId.get(i.id) ?? i));
+    if (samples.length) {
+      const byKey = new Map(samples.map((s) => [s.key, s]));
+      this.allSamples.update((all) => all.map((s) => byKey.get(s.key) ?? s));
+    }
+  }
+
+  protected async rename(image: ShownPicture, name: string): Promise<void> {
     await this.change('rename the picture', async () =>
       this.replace([await firstValueFrom(this.libraryApi.renameLibraryImage(image.id, name))]),
     );
@@ -1068,9 +1154,7 @@ export class LibraryBrowser {
 
   /** Puts a label on every selected picture that lacks it; for several, with Undo. */
   protected async addLabel(labelId: string): Promise<void> {
-    const lacking = this.selectedImages()
-      .filter((i) => !i.labels.some((l) => l.id === labelId))
-      .map((i) => i.id);
+    const lacking = this.selectedImages().filter((i) => !i.labels.some((l) => l.id === labelId));
     if (lacking.length) {
       await this.changeLabels(
         lacking,
@@ -1083,9 +1167,7 @@ export class LibraryBrowser {
 
   /** Takes a label off every selected picture that carries it; for several, with Undo. */
   protected async removeLabel(labelId: string): Promise<void> {
-    const carrying = this.selectedImages()
-      .filter((i) => i.labels.some((l) => l.id === labelId))
-      .map((i) => i.id);
+    const carrying = this.selectedImages().filter((i) => i.labels.some((l) => l.id === labelId));
     if (carrying.length) {
       await this.changeLabels(
         carrying,
@@ -1102,30 +1184,40 @@ export class LibraryBrowser {
    * so ({@code done}), with Undo, which makes the opposite change to the same pictures.
    */
   private async changeLabels(
-    ids: readonly string[],
+    pictures: readonly ShownPicture[],
     add: readonly string[],
     remove: readonly string[],
     done: string | null,
   ): Promise<void> {
+    const { imageIds, sampleKeys } = splitSamples(pictures);
     const changed = await this.change(
       add.length ? 'put the label on' : 'take the label off',
-      async () =>
-        this.replace(await firstValueFrom(this.libraryApi.changeLibraryLabels(ids, add, remove))),
+      async () => {
+        const { images, samples } = await firstValueFrom(
+          this.libraryApi.changeLibraryLabels(imageIds, sampleKeys, add, remove),
+        );
+        this.replace(images, samples);
+      },
     );
     await this.loadLabels();
-    if (changed && done && ids.length > 1) {
+    if (changed && done && pictures.length > 1) {
       this.notices.info(done, {
         label: 'Undo',
-        run: () => void this.changeLabels(ids, remove, add, null),
+        run: () => void this.changeLabels(pictures, remove, add, null),
       });
     }
   }
 
-  /** Asks before deleting the selected pictures: into the trash, or, in the trash, for good. */
+  /**
+   * Asks before deleting the selected pictures: into the trash, or, in the trash, for good. Samples come with the app
+   * and stay; with nothing else selected, that is said.
+   */
   protected askToDelete(forGood: boolean): void {
-    const images = this.selectedImages();
+    const images = this.selectedOwn();
     if (images.length) {
-      this.deleting.set({ forGood, images });
+      this.deleting.set({ forGood, images, samples: this.selectedImages().length - images.length });
+    } else if (this.selectedImages().length) {
+      this.notices.info('Samples come with RemoteRPG and cannot be deleted.');
     }
   }
 
@@ -1163,7 +1255,7 @@ export class LibraryBrowser {
 
   /** Restores the selected pictures in the trash. */
   protected async restoreSelected(): Promise<void> {
-    const images = this.selectedImages();
+    const images = this.selectedOwn();
     if (images.length && (await this.restore(images.map((i) => i.id))) && this.trash()) {
       this.notices.success(
         `Restored ${images.length === 1 ? images[0].name : picturesText(images.length)}.`,
@@ -1205,9 +1297,13 @@ export class LibraryBrowser {
   /** Creates a label, or says why not and answers null. */
   private async createLabel(name: string): Promise<LibraryLabel | null> {
     let label: LibraryLabel | null = null;
-    await this.change(`add the label ${name} (is there one by that name?)`, async () => {
+    try {
       label = await firstValueFrom(this.libraryApi.createLabel(name));
-    });
+      this.error.set(null);
+    } catch (e) {
+      // The server says why: there is one by that name, or the library has as many as it can.
+      this.error.set(errorText(e, `Could not add the label ${name}.`));
+    }
     await this.loadLabels();
     return label;
   }
@@ -1218,7 +1314,7 @@ export class LibraryBrowser {
       firstValueFrom(this.libraryApi.renameLabel(label.id, name)),
     );
     if (renamed) {
-      await Promise.all([this.loadLabels(), this.search()]);
+      await Promise.all([this.loadLabels(), this.loadSamples(), this.search()]);
     }
     return renamed;
   };
@@ -1230,7 +1326,7 @@ export class LibraryBrowser {
     );
     if (deleted) {
       this.unchooseLabel(label.id);
-      await Promise.all([this.loadLabels(), this.search()]);
+      await Promise.all([this.loadLabels(), this.loadSamples(), this.search()]);
     }
     return deleted;
   };

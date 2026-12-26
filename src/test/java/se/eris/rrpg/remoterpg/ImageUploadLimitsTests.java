@@ -85,7 +85,7 @@ class ImageUploadLimitsTests {
         assertThat(images.rename(sessionId, orc, "Big\u0000 orc").name()).isEqualTo("Big orc");
         assertThat(images.list(sessionId)).extracting(ImageDto::name).containsExactly("Big orc");
 
-        UUID lion = library.upload(TestImages.png("lion.png"), "Li\u0000on", List.of(), null).id();
+        UUID lion = library.upload(TestImages.png("lion.png"), "Li\u0000on", List.of(), null).image().id();
         assertThat(library.rename(lion, "Big\u0000 lion").name()).isEqualTo("Big lion");
         assertThat(library.rename(lion, "a".repeat(99) + "\uD83D\uDE00b").name()).isEqualTo("a".repeat(99));
     }
@@ -103,9 +103,9 @@ class ImageUploadLimitsTests {
     void aLibraryPictureMustBeThere_andHaveAName() {
         refused(() -> library.upload(file("empty.png", ""), null, List.of(), null), HttpStatus.BAD_REQUEST, "Empty file");
         refused(() -> library.contentType(UUID.randomUUID(), true), HttpStatus.NOT_FOUND, "Image not found");
-        UUID lion = library.upload(TestImages.png("lion.png"), null, List.of(), null).id();
-        assertThat(library.upload(TestImages.png("tiger.png"), " \u00A0\u0001\u0085", List.of(), null).name())
-                .isEqualTo("tiger");
+        UUID lion = library.upload(TestImages.png("lion.png"), null, List.of(), null).image().id();
+        assertThat(library.upload(TestImages.png("tiger.png"), " \u00A0\u0001\u0085", List.of(), null).image()
+                .name()).isEqualTo("tiger");
 
         refused(() -> library.rename(lion, "  "), HttpStatus.BAD_REQUEST, "A name is needed");
         assertThat(library.rename(lion, "x".repeat(150)).name()).hasSize(100);

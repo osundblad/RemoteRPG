@@ -377,6 +377,7 @@ describe('ImageSelector, from the sample pictures', () => {
     contentType: 'image/webp',
     width: 4,
     height: 4,
+    labels: [],
   });
   const dwarf = sample('dwarf-fighter', 'Dwarf fighter', 'TOKEN');
   const river = sample('river-crossing', 'River crossing', 'BACKGROUND');
