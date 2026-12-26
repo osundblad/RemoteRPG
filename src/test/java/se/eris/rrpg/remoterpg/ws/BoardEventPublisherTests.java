@@ -77,9 +77,12 @@ class BoardEventPublisherTests {
         when(users.getUser(participantId.toString())).thenReturn(user);
     }
 
-    /** That the payload was sent to the participant's queue on that connection of theirs alone. */
-    private void sentOn(String connectionId, UUID participantId, String queue, Object payload) {
-        verify(template).convertAndSendToUser(eq(participantId.toString()), eq(queue), eq(payload),
+    /**
+     * That the payload was sent to the queue on that connection alone: by its id, not the participant's, by which
+     * Spring would send it to their other connections when this one has just closed.
+     */
+    private void sentOn(String connectionId, String queue, Object payload) {
+        verify(template).convertAndSendToUser(eq(connectionId), eq(queue), eq(payload),
                 argThat((Map<String, Object> headers) -> connectionId.equals(headers.get(
                         SimpMessageHeaderAccessor.SESSION_ID_HEADER))));
     }
@@ -104,9 +107,9 @@ class BoardEventPublisherTests {
         publisher.publishRoll(campaign, roll);
         publisher.publishRoll(campaign, bobsRoll);
 
-        sentOn("tab-1", alice, "/queue/roll", roll);
-        sentOn("tab-2", alice, "/queue/roll", roll);
-        verify(template, never()).convertAndSendToUser(eq(bob.toString()), any(), any(), anyMap());
+        sentOn("tab-1", "/queue/roll", roll);
+        sentOn("tab-2", "/queue/roll", roll);
+        verify(template, never()).convertAndSendToUser(any(), any(), eq(bobsRoll), anyMap());
     }
 
     /**
@@ -128,8 +131,8 @@ class BoardEventPublisherTests {
 
         publisher.publish(UUID.randomUUID(), BoardEvent.ownerOffer(List.of(toOwner, toAlice)));
 
-        sentOn("tab-1", owner, "/queue/handout", toOwner.event());
-        sentOn("tab-2", alice, "/queue/handout", toAlice.event());
+        sentOn("tab-1", "/queue/handout", toOwner.event());
+        sentOn("tab-2", "/queue/handout", toAlice.event());
         verifyNoMoreInteractions(template);
     }
 
@@ -220,8 +223,8 @@ class BoardEventPublisherTests {
         publisher.publish(campaign, handout);
 
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), handout);
-        sentOn("a-1", alice, "/queue/handout", forAlice);
-        sentOn("b-1", bob, "/queue/handout", goneForBob);
+        sentOn("a-1", "/queue/handout", forAlice);
+        sentOn("b-1", "/queue/handout", goneForBob);
         verifyNoMoreInteractions(template);
     }
 
@@ -246,8 +249,8 @@ class BoardEventPublisherTests {
                 List.of(wounds)));
 
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), sheet);
-        sentOn("a-1", alice, "/queue/sheet", playerSheet);
-        sentOn("b-1", bob, "/queue/sheet", playerSheet);
+        sentOn("a-1", "/queue/sheet", playerSheet);
+        sentOn("b-1", "/queue/sheet", playerSheet);
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), wounds);
         verify(template).convertAndSend(BoardEventPublisher.playersTopic(campaign), wounds);
         verifyNoMoreInteractions(template);

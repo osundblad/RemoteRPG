@@ -764,6 +764,8 @@ public class CampaignMembers {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         String normalized = Users.normalized(email);
+        // Before the user is looked up: a full campaign answers the same whoever has the email
+        requireRoomFor(sessionId);
         if (unknownEmails.exhausted(sessionId)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many emails nobody here has; try again in an hour");
@@ -783,7 +785,6 @@ public class CampaignMembers {
                     unknownEmails.miss(sessionId);
                     return Errors.notFound("Nobody with that email has signed in here");
                 });
-        requireRoomFor(sessionId);
         Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
         member.setUserId(user.getId());
         return BoardEvent.participantUpdated(participantDto(participants.save(member), Presence.DISCONNECTED, session));

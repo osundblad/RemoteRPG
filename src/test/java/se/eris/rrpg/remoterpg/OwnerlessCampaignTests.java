@@ -304,4 +304,22 @@ class OwnerlessCampaignTests {
         assertThat(sessions.newOwnerChoices(river.sessionId(), service.approvedUsers(), admin).users().getFirst().id())
                 .as("only of one nobody owns the admin comes first").isEqualTo(pat);
     }
+
+    /** A full campaign answers alike whoever has the email, so that it does not tell who may sign in. */
+    @Test
+    void aFullCampaignSaysNothingOfAnEmail() {
+        for (int i = participants.findBySessionIdOrderByCreatedAt(river.sessionId()).size();
+                i < CampaignMembers.MAX_PARTICIPANTS; i++) {
+            join(null);
+        }
+        AppUser blocked = users.findById(anna).orElseThrow();
+        blocked.setStatus(UserStatus.BLOCKED);
+        users.save(blocked);
+
+        for (String email : List.of(blocked.getEmail(), users.findById(user("Pat")).orElseThrow().getEmail(),
+                "nobody-at-all@example.com")) {
+            refused(() -> members.addMember(owner, river.sessionId(), email), HttpStatus.BAD_REQUEST,
+                    "100 participants");
+        }
+    }
 }
