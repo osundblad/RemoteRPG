@@ -762,6 +762,11 @@ once they are signed in. With the gate on, they also have a **Users** page (link
 campaigns page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make
 and unmake admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account.
 
+On a phone (any window up to 1000 pixels wide) the Users page shows a card for each new user, with **Approve** and
+**Block**, and the others in a list below, where a tap on a name shows what can be done. An approved card stays in its
+place while the page is open, with **Undo** to let the user wait again. Opened while signed out, as from the link in the
+Telegram message, the page asks to sign in first and opens after that.
+
 With the gate off nobody signs in, so anyone may create campaigns, and every game master of a campaign may delete it:
 only run a server without the gate for people you trust.
 ## Tests
