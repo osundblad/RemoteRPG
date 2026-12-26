@@ -2,7 +2,9 @@ package se.eris.rrpg.remoterpg.domain;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.Setter;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.UUID;
@@ -23,6 +25,9 @@ public class TravelMap {
     public static final int RIVERS = 0b111;
     /** The bits for roads, likewise: from the hex's middle to that neighbor's. */
     public static final int ROADS = 0b111000;
+
+    /** What the party is called until the GM names it. */
+    public static final String THE_PARTY = "The party";
 
     private final UUID mapId;
 
@@ -45,6 +50,18 @@ public class TravelMap {
     /** A bit for each hex, the lowest of a byte first: whether the players have explored it. */
     private final byte[] explored;
 
+    /** The number of the hex the party is in; null until the GM has placed it. */
+    @Setter
+    private @Nullable Integer partyHex;
+
+    /** What the party is called on this map. */
+    @Setter
+    private String partyName;
+
+    /** The party's picture on this map, one of the campaign's; null for the ordinary sign. */
+    @Setter
+    private @Nullable UUID partyImageId;
+
     /** A land of one terrain with nothing on it, all unexplored. */
     public static @NonNull TravelMap blank(UUID mapId, int columns, int rows, TravelTerrain terrain) {
         int size = columns * rows;
@@ -55,7 +72,7 @@ public class TravelMap {
             putAltitude(altitude, i, USUAL_ALTITUDE);
         }
         return new TravelMap(mapId, columns, rows, land, new byte[size], altitude, new byte[size],
-                new byte[(size + 7) / 8]);
+                new byte[(size + 7) / 8], null, THE_PARTY, null);
     }
 
     public @NonNull TravelGrid grid(GridShape shape) {
@@ -64,6 +81,15 @@ public class TravelMap {
 
     public boolean isExplored(int hex) {
         return (explored[hex >> 3] >> (hex & 7) & 1) != 0;
+    }
+
+    /** Marks a hex as explored or not. Whether that changed it. */
+    public boolean setExplored(int hex, boolean now) {
+        if (isExplored(hex) == now) {
+            return false;
+        }
+        explored[hex >> 3] ^= (byte) (1 << (hex & 7));
+        return true;
     }
 
     /** The altitude at a place of an array of them, as {@link #altitude} holds them. */

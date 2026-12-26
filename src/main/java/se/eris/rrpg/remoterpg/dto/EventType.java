@@ -97,6 +97,6 @@ public enum EventType {
     SAVING_CHANGED,
     /** Rolls or fights of the campaign's logs were deleted or put back: everybody's client asks for them again. */
     LOGS_CHANGED,
-    /** The GM painted hexes of a travel map (players: those they have explored). */
-    TRAVEL_PAINTED
+    /** Something on a travel map changed: its land, what is explored, its sites, the party (players: what they know of it). */
+    TRAVEL_CHANGED
 }

@@ -49,6 +49,11 @@ public record TravelGrid(GridShape shape, int columns, int rows) {
         return index(new Hex(from.q() + step.q(), from.r() + step.r()));
     }
 
+    /** The numbers of the hexes at most {@code steps} from {@code index}, itself among them, that are on the map. */
+    public @NonNull List<Integer> around(int index, int steps) {
+        return Hexes.within(hex(index), steps).stream().map(this::index).filter(hex -> hex >= 0).toList();
+    }
+
     /** How wide the map is, in board pixels. */
     public int width() {
         return (int) Math.ceil(shape == GridShape.HEX_FLAT ? down(columns) : across(columns, rows));

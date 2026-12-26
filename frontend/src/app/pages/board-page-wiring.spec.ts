@@ -37,6 +37,7 @@ import { Brush, FIRST_BRUSH } from '../travel/brush';
 import { hexesOf, Land } from '../travel/land';
 import { HILLS } from '../travel/land-kinds';
 import { setTabParticipant } from '../core/tab-login';
+import { BoardTravel } from './board/board-travel';
 import { BoardPage } from './board-page';
 import { NoticeService } from '../ui/notices';
 import { BoardActions } from './board/board-actions';
@@ -66,6 +67,11 @@ class FakeCanvas {
   readonly landBrush = input<unknown>();
   readonly landPainted = output<{ mapId: string; hexes: TravelHexes }>();
   readonly landPickedUp = output<Brush>();
+  readonly hexesExplored = output<{ mapId: string; hexes: number[]; explored: boolean }>();
+  readonly sitePlaced = output<number>();
+  readonly pickedHex = input<number | null>();
+  readonly hexPicked = output<number | null>();
+  readonly hexOpened = output<number>();
   readonly selectedWalls = input<unknown>();
   readonly selectedStrokes = input<unknown>();
   readonly pingOnHold = input<unknown>();
@@ -394,6 +400,54 @@ describe('BoardPage wiring', () => {
     canvas.landPickedUp.emit({ ...FIRST_BRUSH, reach: 2 });
     fixture.detectChanges();
     expect(canvas.landBrush()).toEqual({ ...FIRST_BRUSH, reach: 2 });
+  });
+
+  it('places the party and a site on a travel map, and marks hexes as explored', async () => {
+    const { fixture, root, canvas, socket, event, child } = await setup();
+    event({
+      type: 'SETTINGS_CHANGED',
+      settings: { ...snapshot.settings, tools: ['TRAVEL'] },
+    } as unknown as BoardEvent);
+    const map = { ...snapshot.maps[0], id: 'm2', name: 'North', gridShape: 'HEX_FLAT' };
+    event({ type: 'MAP_ADDED', mapId: 'm2', map, travel: travelMap() } as unknown as BoardEvent);
+    TestBed.inject(BoardStore).selectMap('m2');
+    fixture.detectChanges();
+    const travel = () => TestBed.inject(BoardStore).activeMap()!.travel!;
+
+    canvas.hexPicked.emit(19);
+    fixture.detectChanges();
+    expect(canvas.pickedHex()).toBe(19);
+    child(BoardToolbar).tool.set('ruler');
+    fixture.detectChanges();
+    expect(canvas.pickedHex()).toBeNull(); // another tool is taken up
+    child(BoardToolbar).tool.set('select');
+    fixture.detectChanges();
+    fixture.debugElement.injector.get(BoardTravel).placeParty(19);
+    expect(socket.bodies.at(-1)).toEqual(['map/m2/travel/party', { hex: 19 }]);
+    expect(travel().party.hex).toBe(19);
+
+    canvas.hexesExplored.emit({ mapId: 'm2', hexes: [0], explored: true });
+    expect(Land.of(travel()).isExplored(0)).toBe(true);
+
+    fixture.debugElement.injector.get(BoardTravel).startPlacing();
+    fixture.detectChanges();
+    expect(canvas.tool()).toBe('site');
+    canvas.sitePlaced.emit(40);
+    fixture.detectChanges();
+    expect(canvas.tool()).toBe('select');
+    expect(root.querySelector('app-site-window')).not.toBeNull();
+    expect(travel().sites).toHaveLength(1);
+
+    const undo = () =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+      );
+    undo();
+    expect(travel().sites).toEqual([]);
+    undo();
+    expect(Land.of(travel()).isExplored(0)).toBe(false);
+    undo();
+    expect(travel().party.hex).toBeNull();
   });
 
   describe('stairs', () => {

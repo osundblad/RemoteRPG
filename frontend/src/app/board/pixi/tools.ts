@@ -30,6 +30,10 @@ export type Tool =
   | 'note'
   // Painting the land of a travel map, with the brush the Paint section has.
   | 'land'
+  // Marking hexes of a travel map as explored or not, and putting a site in one.
+  | 'explore'
+  | 'unexplore'
+  | 'site'
   // Lining the grid up with the map's picture: a click tells where the middle of one of its squares or hexes is.
   | 'line-up'
   // Joining two places with stairs: a click on their foot, then one on their top.

@@ -16,7 +16,7 @@ import {
   Stroke,
   Token,
   Wall,
-  TravelHexes,
+  TravelChange,
 } from './models';
 import { Land } from '../travel/land';
 
@@ -193,7 +193,7 @@ const MAP_CONTENT_TYPES: Record<MapContentEvent['type'], true> = {
   COMBAT_UPDATED: true,
   COMBAT_LOGGED: true,
   STATES_ENDED: true,
-  TRAVEL_PAINTED: true,
+  TRAVEL_CHANGED: true,
 };
 
 function isCampaignEvent(event: BoardEvent): event is CampaignEvent {
@@ -446,8 +446,8 @@ function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
         ...map,
         combatLog: [...(map.combatLog ?? []), ...event.combatLog].slice(-MAX_COMBAT_LOG),
       };
-    case 'TRAVEL_PAINTED':
-      return map.travel ? { ...map, travel: Land.painted(map.travel, event.travelHexes) } : map;
+    case 'TRAVEL_CHANGED':
+      return map.travel ? { ...map, travel: Land.changed(map.travel, event.travelChange) } : map;
     case 'STATES_ENDED':
       // told as a notice (BoardStore); the tokens' states come with their own updates
       return map;
@@ -547,10 +547,10 @@ export function withObjectOrder(
   }));
 }
 
-/** Optimistic local painting of hexes of a travel map. */
-export function withLand(state: BoardState, mapId: string, hexes: TravelHexes): BoardState {
+/** Optimistic local change of what is on a travel map. */
+export function withTravel(state: BoardState, mapId: string, change: TravelChange): BoardState {
   return withMap(state, mapId, (m) =>
-    m.travel ? { ...m, travel: Land.painted(m.travel, hexes) } : m,
+    m.travel ? { ...m, travel: Land.changed(m.travel, change) } : m,
   );
 }
 

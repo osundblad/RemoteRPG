@@ -69,6 +69,9 @@ import { NoteCommands } from '../core/commands/note-commands';
 import { TableCommands } from '../core/commands/table-commands';
 import { TokenCommands } from '../core/commands/token-commands';
 import { TravelCommands } from '../core/commands/travel-commands';
+import { HexCard } from '../travel/hex-card';
+import { SiteWindows } from '../travel/site-windows';
+import { BoardTravel } from './board/board-travel';
 import { WallCommands } from '../core/commands/wall-commands';
 import {
   ImportableToken,
@@ -159,6 +162,8 @@ interface SheetSource {
     MapTabs,
     BoardToolbar,
     BoardCanvas,
+    HexCard,
+    SiteWindows,
     StairsPopover,
     SidePanel,
     ConfirmDialog,
@@ -186,6 +191,7 @@ interface SheetSource {
     BoardGrid,
     GridLineUp,
     BoardStairs,
+    BoardTravel,
     BoardMapFiles,
     BoardActions,
     BoardPreview,
@@ -337,7 +343,7 @@ interface SheetSource {
         [settings]="canvasSettings()"
         [me]="store.viewer()"
         [imageUrl]="actions.imageUrl"
-        [tool]="lineUp.picking() ? 'line-up' : stairs.inHand() ? 'stairs' : tools.tool()"
+        [tool]="toolInHand()"
         [penColor]="tools.penColor()"
         [penWidth]="tools.penWidth()"
         [wallColor]="tools.wallColor()"
@@ -346,6 +352,11 @@ interface SheetSource {
         [landBrush]="landBrush()"
         (landPainted)="undo.paintLand($event.mapId, $event.hexes)"
         (landPickedUp)="landBrush.set($event)"
+        (hexesExplored)="travel.explore($event.mapId, $event.hexes, $event.explored)"
+        (sitePlaced)="travel.placeSite($event)"
+        [pickedHex]="travel.pickedHex()"
+        (hexPicked)="travel.pickedHex.set($event)"
+        (hexOpened)="travel.openHex($event)"
         [selectedWalls]="tools.selectedWallIdsShown()"
         [selectedStrokes]="tools.selectedStrokeIdsShown()"
         (strokeSelected)="tools.selectStroke($event.id, $event.add)"
@@ -491,6 +502,7 @@ interface SheetSource {
           </div>
         }
         <app-board-site-notice-announcer />
+        <app-hex-card [view]="canvas().shownView()" [covered]="layout.covered()" />
         <app-stairs-popover
           [offer]="stairs.offer()"
           [view]="canvas().shownView()"
@@ -640,6 +652,8 @@ interface SheetSource {
       [isGm]="store.seesAsGm()"
       (deleted)="undo.deleted($event.undoId, $event.label + ' deleted', $event.again)"
     />
+
+    <app-site-windows />
 
     <app-board-handouts
       [handouts]="store.board()?.handouts ?? []"
@@ -849,6 +863,18 @@ export class BoardPage implements BoardView {
   protected readonly lineUp = inject(GridLineUp);
   /** Stairs: the buttons beside a PC or NPC on them, and the GM's + Stairs tool. */
   protected readonly stairs = inject(BoardStairs);
+  /** The travel map shown: the hex picked, the party and the sites. */
+  protected readonly travel = inject(BoardTravel);
+  /** The tool the board has: the one in hand, or what a panel has it wait for clicks for. */
+  protected readonly toolInHand = computed(() =>
+    this.lineUp.picking()
+      ? 'line-up'
+      : this.stairs.inHand()
+        ? 'stairs'
+        : this.travel.placing()
+          ? 'site'
+          : this.tools.tool(),
+  );
   /** The + Stairs tool as the board shows it: where the foot was clicked. */
   protected readonly stairsInHand = computed(() => {
     const inHand = this.stairs.inHand();
@@ -1057,6 +1083,8 @@ export class BoardPage implements BoardView {
         this.lineUp.cancel();
         this.stairs.close();
         this.stairs.setInHand(false);
+        this.travel.placing.set(null);
+        this.travel.pickedHex.set(null);
       });
     });
     // Both take the board's clicks: taking one in hand puts the other away.

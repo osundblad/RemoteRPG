@@ -374,7 +374,7 @@ class MapArchive {
         map.setObjectArea(MapService.placementArea(entry.objectArea()));
         map.setCreatedAt(createdAt(entry.createdAt()));
         if (entry.kind() == MapKind.TRAVEL) {
-            return importTravelMap(map, entry);
+            return importTravelMap(map, entry, imageIds);
         }
         UUID mapId = maps.save(map).getId();
 
@@ -406,10 +406,10 @@ class MapArchive {
     }
 
     /**
-     * Adds a travel map with its land: the new id. What only other maps have is left out, whatever the file says, and
+     * Adds a travel map with its land and sites: the new id. What only other maps have is left out, whatever the file says, and
      * so is a picture.
      */
-    private UUID importTravelMap(GameMap map, MapEntry entry) {
+    private UUID importTravelMap(GameMap map, MapEntry entry, Map<UUID, UUID> imageIds) {
         map.setMapImageId(null);
         map.setOriginX(0);
         map.setOriginY(0);
@@ -419,10 +419,21 @@ class MapArchive {
         map.setStatesEnabled(false);
         map.setDark(false);
         map.setHatching(false);
-        TravelMap land = TravelMaps.imported(map, entry.travel());
+        UUID partyImageId = entry.travel() == null || entry.travel().party() == null ? null
+                : imageId(entry.travel().party().imageId(), imageIds);
+        TravelMap land = TravelMaps.imported(map, entry.travel(), partyImageId);
         maps.save(map);
         travelMaps.add(land);
+        travelMaps.addSites(map.getSessionId(), land.grid(map.getGridShape()), map.getId(),
+                ArchiveFile.listOf(entry.travel().sites()));
         return map.getId();
+    }
+
+    /** Has the sites of an imported travel map lead to the maps they did in the archive, once those are there too. */
+    void linkSites(MapEntry entry, Map<UUID, UUID> mapIds) {
+        if (entry.kind() == MapKind.TRAVEL) {
+            travelMaps.linkSites(mapIds.get(entry.id()), ArchiveFile.listOf(entry.travel().sites()), mapIds);
+        }
     }
 
     /**

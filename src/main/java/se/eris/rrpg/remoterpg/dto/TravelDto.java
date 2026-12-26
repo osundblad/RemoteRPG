@@ -1,10 +1,32 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.domain.TravelRules;
+
+import java.util.List;
+
 /**
- * What is on a travel map, all its hexes row by row, each layer as Base64 bytes (see {@code TravelMap}). For the players
- * a hex they have not explored has terrain 0, no vegetation, the usual altitude and only the rivers and roads it shares
- * with an explored one.
+ * What is on a travel map: all its hexes row by row, each layer as Base64 bytes (see {@code TravelMap}), the party and
+ * the sites. For the players a hex they have not explored has terrain 0, no vegetation, the usual altitude and only the
+ * rivers and roads it shares with an explored one, {@code sites} are those they know, and {@code rules}, what the GM has
+ * chosen for the map, is missing.
  */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record TravelDto(int columns, int rows, byte[] terrain, byte[] vegetation, byte[] altitude, byte[] lines,
-                        byte[] explored) {
+                        byte @Nullable [] explored, @Nullable TravelPartyDto party,
+                        @Nullable List<TravelSiteDto> sites, @Nullable TravelRules rules) {
+
+    /**
+     * The land with its sites for another campaign: nothing explored, no party (whose picture may not be there), and no
+     * maps of the sites'.
+     */
+    public @NonNull TravelDto fresh() {
+        return new TravelDto(columns, rows, terrain, vegetation, altitude, lines, null, null,
+                sites == null ? null : sites.stream().map(site -> site == null ? null : new TravelSiteDto(site.id(),
+                        site.hex(), site.type(), site.name(), site.playerText(), site.gmText(), site.hidden(), null))
+                        .toList(),
+                rules);
+    }
 }

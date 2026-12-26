@@ -17,6 +17,71 @@ export interface TravelMap {
   lines: string;
   /** A bit for each hex, the lowest of a byte first. */
   explored: string;
+  party: TravelParty;
+  /** The places on it; for the players those they know. */
+  sites: TravelSite[];
+  /** What the GM has chosen for the map; missing for the players. */
+  rules?: TravelRules;
+}
+
+/** The party on a travel map: one marker for all. */
+export interface TravelParty {
+  /** The number of its hex; null until the GM has placed it. */
+  hex: number | null;
+  name: string;
+  /** Its picture; null for the ordinary sign. */
+  imageId: string | null;
+}
+
+/** What kind of place a site is. */
+export type SiteType =
+  | 'CITY'
+  | 'TOWN'
+  | 'VILLAGE'
+  | 'CASTLE'
+  | 'TEMPLE'
+  | 'RUIN'
+  | 'CAVE'
+  | 'DUNGEON'
+  | 'TOWER'
+  | 'CAMP'
+  | 'PORT'
+  | 'LANDMARK';
+
+/** A place on a travel map; a hex has one at most. */
+export interface TravelSite {
+  id: string;
+  hex: number;
+  type: SiteType;
+  name: string;
+  /** Markdown for whoever knows the site. */
+  playerText: string;
+  /** Markdown for the GM; missing for the players. */
+  gmText?: string;
+  /** Whether the players do not know of it even when they have explored its hex; they are never sent such a one. */
+  hidden: boolean;
+  /** The map of the place itself; missing for none, and for the players. */
+  localMapId?: string | null;
+}
+
+/** What the GM has chosen for a travel map. */
+export interface TravelRules {
+  /** How many hexes around the party are explored as it comes to a hex. */
+  exploredAround: number;
+}
+
+/** What changed on a travel map: what is missing stayed as it was. */
+export interface TravelChange {
+  hexes?: TravelHexes;
+  /** The numbers of the hexes explored now, and of those that no longer are. */
+  explored?: number[];
+  unexplored?: number[];
+  party?: TravelParty;
+  /** Sites that are new, or as they are now. */
+  sites?: TravelSite[];
+  /** The ids of the sites that are gone. */
+  sitesGone?: string[];
+  rules?: TravelRules;
 }
 
 /** New values for some hexes of a travel map, by their numbers; a layer left out stays as it is. */

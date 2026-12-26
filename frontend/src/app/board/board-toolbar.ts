@@ -69,9 +69,19 @@ import { FLYOUT_PANEL_STYLES } from './panels/flyout-panel-styles';
 import { BoardTool, campaignTools } from '../core/board-tools';
 import { Brush, FIRST_BRUSH } from '../travel/brush';
 import { PaintPanel } from '../travel/paint-panel';
+import { TravelPanel } from '../travel/travel-panel';
 
 export type ToolSection =
-  'Play' | 'Paint' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Handouts' | 'Clocks' | 'Sheet';
+  | 'Play'
+  | 'Travel'
+  | 'Paint'
+  | 'Draw'
+  | 'Walls'
+  | 'Floors'
+  | 'Notes'
+  | 'Handouts'
+  | 'Clocks'
+  | 'Sheet';
 
 /**
  * The sections whose tools their shortcut or their icon takes up, the one used last (see
@@ -103,6 +113,7 @@ function rememberSectionTools(tools: SectionTools): void {
 }
 const SECTION_NAMES: readonly ToolSection[] = [
   'Play',
+  'Travel',
   'Paint',
   'Draw',
   'Walls',
@@ -124,7 +135,7 @@ export interface SectionViewer {
   notes: number;
   handouts: number;
   clocks: number;
-  /** The map shown is a travel map, which has a land to paint and no walls, floors, drawings or notes. */
+  /** The map shown is a travel map, which has a land to travel and to paint, and no walls, floors, drawings or notes. */
   travel?: boolean;
 }
 
@@ -139,8 +150,8 @@ export function sectionsFor(viewer: SectionViewer): ToolSection[] {
   const shown = (tool: BoardTool, content: number) => (viewer.isGm ? has(tool) : content > 0);
   const sections: ToolSection[] = ['Play'];
   const place = !viewer.travel;
-  if (viewer.isGm && viewer.travel && has('TRAVEL')) {
-    sections.push('Paint');
+  if (viewer.travel && has('TRAVEL')) {
+    sections.push('Travel', ...(viewer.isGm ? (['Paint'] as const) : []));
   }
   if (place && viewer.canDraw && has('DRAW')) {
     sections.push('Draw');
@@ -169,6 +180,7 @@ export function sectionsFor(viewer: SectionViewer): ToolSection[] {
 /** The left strip's sections, with the icons that stand for them. */
 export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Play: { id: 'Play', label: 'Play', icon: 'pointer' },
+  Travel: { id: 'Travel', label: 'Travel', icon: 'compass' },
   Paint: { id: 'Paint', label: 'Paint', icon: 'hex-flat' },
   Draw: { id: 'Draw', label: 'Draw', icon: 'draw' },
   Walls: { id: 'Walls', label: 'Walls', icon: 'walls' },
@@ -202,6 +214,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     HandoutList,
     NoteList,
     PaintPanel,
+    TravelPanel,
     PinButton,
     PlayTools,
     SectionStrip,
@@ -297,6 +310,12 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   deletion. Ctrl+Shift+Z redoes it.
                 }
               </p>
+            }
+
+            @if (section === 'Travel') {
+              <div class="group">
+                <app-travel-panel [(tool)]="tool" />
+              </div>
             }
 
             @if (section === 'Paint') {
@@ -831,6 +850,9 @@ export class BoardToolbar {
     this.dock.pick(id);
     if (id === 'Paint' && this.dock.shown() === 'Paint') {
       this.tool.set('land');
+    }
+    if (id === 'Travel' && this.dock.shown() === 'Travel') {
+      this.tool.set('select'); // the tools that mark hexes are for now and then
     }
     const section = TOOL_TAB_SECTIONS.find((s) => s === id);
     if (section && this.dock.shown() === section) {

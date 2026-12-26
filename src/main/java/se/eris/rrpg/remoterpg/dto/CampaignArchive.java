@@ -335,8 +335,7 @@ public record CampaignArchive(
                     ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
                     backgroundDesign, scale, tokenSnap, highestAbove, deepestBelow, gridShape, wallsStopTokens,
                     wallsRouteTokens, exploreAlongWay, kind,
-                    travel == null ? null : new TravelDto(travel.columns(), travel.rows(), travel.terrain(),
-                            travel.vegetation(), travel.altitude(), travel.lines(), null));
+                    travel == null ? null : travel.fresh());
         }
     }
 

@@ -1,6 +1,6 @@
 import { hexesOf, HexLand, USUAL_HEIGHT } from '../app/travel/land';
 import { NO_VEGETATION, PLAIN } from '../app/travel/land-kinds';
-import { TravelMap } from '../app/core/models';
+import { TravelMap, TravelSite } from '../app/core/models';
 
 /** A hex of plain land with nothing on it. */
 export const PLAIN_LAND: HexLand = {
@@ -33,5 +33,23 @@ export function travelMap(
     altitude: altitude!,
     lines: lines!,
     explored: btoa('\0'.repeat(Math.ceil((columns * rows) / 8))),
+    party: { hex: null, name: 'The party', imageId: null },
+    sites: [],
+    rules: { exploredAround: 1 },
+  };
+}
+
+/** A site as the server sends it to the GM: a village called Weis in the first hex, with these fields. */
+export function travelSite(fields: Partial<TravelSite> = {}): TravelSite {
+  return {
+    id: 'weis',
+    hex: 0,
+    type: 'VILLAGE',
+    name: 'Weis',
+    playerText: '',
+    gmText: '',
+    hidden: false,
+    localMapId: null,
+    ...fields,
   };
 }

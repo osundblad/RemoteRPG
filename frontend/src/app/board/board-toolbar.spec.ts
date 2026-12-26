@@ -205,16 +205,17 @@ describe('BoardToolbar', () => {
       ).toEqual(['Play', 'Walls', 'Sheet']);
     });
 
-    it('has Paint for the GM of a travel map, and nothing of what such a map cannot hold', () => {
+    it('has Travel on a travel map, Paint too for its GM, and nothing of what such a map cannot hold', () => {
       const travel = { ...viewer, travel: true, canDraw: true, notes: 1, tools: ALL_TOOLS };
       expect(sectionsFor({ ...travel, isGm: true })).toEqual([
         'Play',
+        'Travel',
         'Paint',
         'Handouts',
         'Clocks',
         'Sheet',
       ]);
-      expect(sectionsFor({ ...travel, isGm: false })).toEqual(['Play', 'Sheet']);
+      expect(sectionsFor({ ...travel, isGm: false })).toEqual(['Play', 'Travel', 'Sheet']);
       // Turned off, the map stays to look at.
       expect(sectionsFor({ ...travel, isGm: true, tools: ['WALLS'] })).toEqual(['Play']);
     });

@@ -17,7 +17,7 @@ import { Clock } from './clocks';
 import { Handout } from './handouts';
 import { Resource, Rest } from './resources';
 import { Roll } from './rolls';
-import { TravelHexes, TravelMap } from './travel';
+import { TravelChange, TravelMap } from './travel';
 import { SafetyCard, TableSignals } from './table';
 import { OwnerOffer, Participant, SessionSettings } from './session';
 import {
@@ -458,14 +458,14 @@ export interface StatesEnded extends MapEventOf<'STATES_ENDED'> {
   statesEnded: StateEnded[];
 }
 
-/** Hexes of a travel map were painted; players get those they have explored. */
-export interface TravelPainted extends MapEventOf<'TRAVEL_PAINTED'> {
-  travelHexes: TravelHexes;
+/** Something on a travel map changed; players are told what they know of it. */
+export interface TravelChanged extends MapEventOf<'TRAVEL_CHANGED'> {
+  travelChange: TravelChange;
 }
 
 /** What changes on one map. */
 export type MapContentEvent =
-  | TravelPainted
+  | TravelChanged
   | TokenEvent
   | TokenRemoved
   | StrokeAdded

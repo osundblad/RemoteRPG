@@ -1,4 +1,4 @@
-import { TravelHexes, TravelMap } from '../core/models';
+import { TravelChange, TravelHexes, TravelMap } from '../core/models';
 
 /**
  * The land of a travel map as the server keeps it (its TravelMap): the hexes numbered row by row from the top left one
@@ -28,6 +28,7 @@ export class Land {
     private readonly vegetation: Uint8Array,
     private readonly altitude: Uint8Array,
     private readonly lines: Uint8Array,
+    private readonly explored: Uint8Array,
   ) {}
 
   private static readonly read = new WeakMap<TravelMap, Land>();
@@ -41,6 +42,7 @@ export class Land {
         bytesOf(travel.vegetation),
         bytesOf(travel.altitude),
         bytesOf(travel.lines),
+        bytesOf(travel.explored),
       );
       Land.read.set(travel, land);
     }
@@ -54,6 +56,41 @@ export class Land {
       altitude: altitudeAt(this.altitude, index),
       lines: this.lines[index],
     };
+  }
+
+  /** Whether the players have explored the hex. */
+  isExplored(index: number): boolean {
+    return ((this.explored[index >> 3] >> (index & 7)) & 1) === 1;
+  }
+
+  /** The travel map with what changed on it; the one given stays as it is. */
+  static changed(travel: TravelMap, change: TravelChange): TravelMap {
+    let after = change.hexes ? Land.painted(travel, change.hexes) : travel;
+    if (change.explored?.length || change.unexplored?.length) {
+      const land = Land.of(after);
+      const explored = land.explored.slice();
+      change.explored?.forEach((hex) => (explored[hex >> 3] |= 1 << (hex & 7)));
+      change.unexplored?.forEach((hex) => (explored[hex >> 3] &= ~(1 << (hex & 7))));
+      after = { ...after, explored: textOf(explored) };
+      Land.read.set(
+        after,
+        new Land(land.terrain, land.vegetation, land.altitude, land.lines, explored),
+      );
+    }
+    const { party, sites, sitesGone, rules } = change;
+    if (!party && !sites && !sitesGone && !rules) {
+      return after;
+    }
+    const land = Land.of(after);
+    const other = new Set([...(sites ?? []).map((site) => site.id), ...(sitesGone ?? [])]);
+    after = {
+      ...after,
+      ...(party ? { party } : {}),
+      ...(rules ? { rules } : {}),
+      sites: [...after.sites.filter((site) => !other.has(site.id)), ...(sites ?? [])],
+    };
+    Land.read.set(after, land); // the land is the same: not to be read anew
+    return after;
   }
 
   /** The travel map with some of its hexes painted; the one given stays as it is. */
@@ -75,6 +112,7 @@ export class Land {
       layer(before.vegetation, painted.vegetation, 1),
       layer(before.altitude, painted.altitude, 2),
       layer(before.lines, painted.lines, 1),
+      before.explored,
     );
     const after: TravelMap = {
       ...travel,

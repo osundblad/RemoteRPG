@@ -342,6 +342,18 @@ class StompRoutesTests {
             new Command(MAP + "/ping", "{\"x\":10,\"y\":10}", event("PING")),
             new Command(MAP + "/travel/paint", "{\"hexes\":[0],\"terrain\":\"BA==\"}",
                     error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/explore", "{\"hexes\":[0],\"explored\":true}",
+                    error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/party", "{\"hex\":0}",
+                    error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/party-look", "{\"name\":\"Us\"}",
+                    error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/rules", "{\"exploredAround\":2}",
+                    error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/site", "{\"id\":\"{new}\",\"hex\":0,\"type\":\"CAVE\",\"hidden\":true}",
+                    error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/site/remove", "{\"siteId\":\"{new}\"}",
+                    error("That can only be done on a travel map")),
             new Command(MAP + "/measure", "{\"fromX\":35,\"fromY\":35,\"toX\":175,\"toY\":35}",
                     event("MEASURED")),
             new Command(MAP + "/template", "{\"shape\":\"CONE\",\"originX\":35,\"originY\":35,\"towardX\":175,"
@@ -372,7 +384,8 @@ class StompRoutesTests {
             "participant/{participantId}/remove", "participant/{participantId}/role",
             "participant/{participantId}/offer", "offer/withdraw", "gm-view/publish", "reveal-roll", "combat/start", "combat/end", "combat/begin",
             "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
-            "combat/split", "combat/card", "template/clear", "safety/got", "travel/paint");
+            "combat/split", "combat/card", "template/clear", "safety/got", "travel/paint", "travel/explore", "travel/party",
+            "travel/party-look", "travel/rules", "travel/site", "travel/site/remove");
 
     private static final String GM_ONLY_REFUSAL = "Only the game master can do that";
 
@@ -471,7 +484,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(125);
+        assertThat(COMMANDS).hasSize(131);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

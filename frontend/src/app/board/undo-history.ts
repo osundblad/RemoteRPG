@@ -2,6 +2,7 @@ import { AddedThing, Floor, TravelHexes, WallCap, WallThickness } from '../core/
 import type { Point } from '../core/point';
 import type { WallPlace } from '../core/commands/wall-commands';
 import type { StrokePlace } from '../core/commands/drawing-commands';
+import type { TravelStep } from '../core/commands/travel-commands';
 
 /** Where a token or object stood, and how it was turned, on a map. */
 export interface Placement {
@@ -124,6 +125,11 @@ export type UndoStep =
   | { kind: 'stroke-place'; mapId: string; strokes: StrokePlace[] }
   /** Hexes of a travel map painted (one stroke of the brush), with what they were before. */
   | { kind: 'land'; mapId: string; before: TravelHexes }
+  /**
+   * What takes back something done on a travel map (hexes marked as explored, the party placed, a site changed), or
+   * with {@code undone} does it again; {@code told}: what a notice said was done, to say so of undoing it too.
+   */
+  | { kind: 'travel'; mapId: string; step: TravelStep; told?: string; undone?: boolean }
   /** Walls moved together this far. */
   | { kind: 'wall-move'; mapId: string; ids: string[]; dx: number; dy: number };
 

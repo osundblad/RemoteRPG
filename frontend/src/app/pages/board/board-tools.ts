@@ -35,17 +35,20 @@ const GM_TOOLS: readonly Tool[] = [
   'floor-edit',
   'note',
   'land',
+  'explore',
+  'unexplore',
 ];
 
-/** The tools a travel map has. */
-const TRAVEL_TOOLS: readonly Tool[] = ['select', 'ruler', 'land'];
+/** The tools only a travel map has, and those it shares with the other maps. */
+const LAND_TOOLS: readonly Tool[] = ['land', 'explore', 'unexplore'];
+const TRAVEL_TOOLS: readonly Tool[] = ['select', 'ruler', ...LAND_TOOLS];
 
 /** The tools that draw, which a player has only while the GM lets players draw. */
 const DRAW_TOOLS: readonly Tool[] = ['line-select', 'pen', 'line', 'grid-line'];
 
 /** Whether a tool may stay in hand, with what the viewer may do now, on a travel map or another. */
 export function mayHold(tool: Tool, canDraw: boolean, seesAsGm: boolean, travel = false): boolean {
-  const onMap = travel ? TRAVEL_TOOLS.includes(tool) : tool !== 'land';
+  const onMap = travel ? TRAVEL_TOOLS.includes(tool) : !LAND_TOOLS.includes(tool);
   return onMap && (canDraw || !DRAW_TOOLS.includes(tool)) && (seesAsGm || !GM_TOOLS.includes(tool));
 }
 

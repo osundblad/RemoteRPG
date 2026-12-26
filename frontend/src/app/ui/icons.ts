@@ -1173,6 +1173,71 @@ export const ICONS = {
   'hex-flat': {
     paths: ['M3 12l4.5-7.8h9L21 12l-4.5 7.8h-9Z'],
   },
+  /** A site on a travel map: a city. */
+  'site-city': {
+    paths: ['M3 21V9l4-3 4 3v12M11 21V5l5-3 5 3v16M1 21h22'],
+  },
+  /** A site on a travel map: a town. */
+  'site-town': {
+    paths: ['M3 21V12l5-5 5 5v9M13 21V9l4-4 4 4v12M1 21h22'],
+  },
+  /** A site on a travel map: a village. */
+  'site-village': {
+    paths: ['M4 21V12l8-7 8 7v9M2 21h20M10 21v-5h4v5'],
+  },
+  /** A site on a travel map: a castle. */
+  'site-castle': {
+    paths: ['M4 21V6h3v3h3V6h4v3h3V6h3v15ZM10 21v-5h4v5'],
+  },
+  /** A site on a travel map: a temple. */
+  'site-temple': {
+    paths: ['M2 9l10-6 10 6ZM5 9v11M10 9v11M14 9v11M19 9v11M2 21h20'],
+  },
+  /** A site on a travel map: a ruin. */
+  'site-ruin': {
+    paths: ['M4 21V8l3 3V6M10 21v-8M15 21V5l4 4v12M2 21h20'],
+  },
+  /** A site on a travel map: a cave. */
+  'site-cave': {
+    paths: ['M2 21C3 9 8 4 12 4s9 5 10 17ZM8 21c0-6 2-8 4-8s4 2 4 8'],
+  },
+  /** A site on a travel map: a dungeon. */
+  'site-dungeon': {
+    paths: ['M5 21V10a7 7 0 0 1 14 0v11M9 21V8M12 21V7M15 21V8'],
+  },
+  /** A site on a travel map: a tower. */
+  'site-tower': {
+    paths: ['M7 21V9H5V4h3v2h2V4h4v2h2V4h3v5h-2v12Z'],
+  },
+  /** A site on a travel map: a camp. */
+  'site-camp': {
+    paths: ['M2 20 12 4l10 16ZM12 11l-4 9M12 11l4 9'],
+  },
+  /** A site on a travel map: a port. */
+  'site-port': {
+    paths: ['M12 4v17M8 8h8M4 13c0 5 4 8 8 8s8-3 8-8'],
+  },
+  /** A site on a travel map: a landmark. */
+  'site-landmark': {
+    paths: ['M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1Z'],
+  },
+  /** A compass: travel. */
+  compass: {
+    paths: ['M15.5 8.5l-2 5-5 2 2-5Z'],
+    circles: [{ cx: 12, cy: 12, r: 9 }],
+  },
+  /** A flag: the sites of a travel map. */
+  flag: {
+    paths: ['M5 21V4', 'M5 4h13l-3 4.5 3 4.5H5'],
+  },
+  /** A hexagon with a check: mark as explored. */
+  'hex-explored': {
+    paths: ['M3 12l4.5-7.8h9L21 12l-4.5 7.8h-9Z', 'M8.5 12l2.5 2.5 4.5-5'],
+  },
+  /** A hexagon with a cross: mark as not explored. */
+  'hex-unexplored': {
+    paths: ['M3 12l4.5-7.8h9L21 12l-4.5 7.8h-9Z', 'M9.5 9.5l5 5', 'M14.5 9.5l-5 5'],
+  },
   /** A hexagon with a corner at the top: hexes in rows. */
   'hex-pointy': {
     paths: ['M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z'],

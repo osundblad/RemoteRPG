@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
@@ -180,9 +181,9 @@ class TravelMapTests {
         assertThat(TravelMap.altitudeAt(land.altitude(), 0)).isEqualTo((short) 750);
         assertThat(TravelMap.altitudeAt(land.altitude(), 5)).isEqualTo((short) -20);
         assertThat(land.terrain()[1]).isEqualTo(TravelTerrain.PLAIN.code());
-        assertThat(event.type()).isEqualTo(EventType.TRAVEL_PAINTED);
-        assertThat(event.travelHexes().hexes()).containsExactly(5, 0);
-        assertThat(event.travelHexes().terrain()).isNull();
+        assertThat(event.type()).isEqualTo(EventType.TRAVEL_CHANGED);
+        assertThat(event.travelChange().hexes().hexes()).containsExactly(5, 0);
+        assertThat(event.travelChange().hexes().terrain()).isNull();
     }
 
     @Test
@@ -190,7 +191,7 @@ class TravelMapTests {
         int last = GRID.size() - 1;
         BoardEvent event = paint(lines(last, 0b111111));
 
-        assertThat(event.travelHexes().lines()).containsExactly(0);
+        assertThat(event.travelChange().hexes().lines()).containsExactly(0);
         paint(lines(MIDDLE, 0b111111));
         assertThat(map(gm, travelId).travel().lines()[MIDDLE]).isEqualTo((byte) 0b111111);
         assertThat(map(gm, travelId).travel().lines()[last]).isZero();
@@ -277,9 +278,9 @@ class TravelMapTests {
                 .as("unexplored hexes").isNull();
         assertThat(filter.forPlayers(paint(hills))).as("nothing new where they have been").isNull();
         BoardEvent heard = filter.forPlayers(paint(new TravelHexes(List.of(0, MIDDLE), bytes(5, 5), null, null, null)));
-        assertThat(heard.travelHexes().hexes()).containsExactly(MIDDLE);
-        assertThat(heard.travelHexes().terrain()).containsExactly(5);
-        assertThat(TravelMap.altitudeAt(heard.travelHexes().altitude(), 0)).isEqualTo((short) 901);
+        assertThat(heard.travelChange().hexes().hexes()).containsExactly(MIDDLE);
+        assertThat(heard.travelChange().hexes().terrain()).containsExactly(5);
+        assertThat(TravelMap.altitudeAt(heard.travelChange().hexes().altitude(), 0)).isEqualTo((short) 901);
     }
 
     @Test
@@ -387,13 +388,8 @@ class TravelMapTests {
         maps.setRevealed(gm, sessionId, travelId, new RevealMapCommand(true));
     }
 
-    /** As the party will explore a hex. */
     private void explore(int hex) {
-        transactions.executeWithoutResult(_ -> {
-            TravelMap land = lands.findById(travelId).orElseThrow();
-            land.getExplored()[hex >> 3] |= (byte) (1 << (hex & 7));
-            lands.save(land);
-        });
+        travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(hex), true));
     }
 
     private MapBoardDto map(ParticipantPrincipal actor, UUID mapId) {

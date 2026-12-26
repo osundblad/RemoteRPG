@@ -1,4 +1,4 @@
-import { Hex, HexShape } from '../core/hexes';
+import { Hex, HexShape, hexesWithin } from '../core/hexes';
 
 /** A river runs along the side of a hex, a road from its middle to a neighbor's. */
 export type LineKind = 'river' | 'road';
@@ -38,6 +38,13 @@ export class LandGrid {
     return column < 0 || row < 0 || column >= this.columns || row >= this.rows
       ? -1
       : row * this.columns + column;
+  }
+
+  /** The numbers of the hexes at most {@code steps} from one, itself among them, that are on the map. */
+  around(index: number, steps: number): number[] {
+    return hexesWithin(this.hex(index), steps)
+      .map((hex) => this.index(hex))
+      .filter((hex) => hex >= 0);
   }
 
   /** The number of the hex next to {@code index} in one of the {@link DIRECTIONS}, or -1 past the edge. */

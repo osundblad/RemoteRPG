@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAIN_LAND } from '../../testing/travel-map';
-import { alike, Brush, covered, FIRST_BRUSH, painted, pickedUp } from './brush';
+import { alike, Brush, FIRST_BRUSH, painted, pickedUp } from './brush';
 import { FOREST, HILLS, NO_VEGETATION, SEA } from './land-kinds';
 import { LandGrid } from './land-grid';
 import { USUAL_HEIGHT } from './land';
@@ -51,8 +51,8 @@ describe('the hexes painted', () => {
 
   it('are 1, 7 or 19, and only those on the map', () => {
     const middle = 2 * 8 + 3;
-    expect([0, 1, 2].map((reach) => covered(grid, middle, reach).length)).toEqual([1, 7, 19]);
-    expect(covered(grid, 0, 1).length).toBeLessThan(7);
+    expect([0, 1, 2].map((reach) => grid.around(middle, reach).length)).toEqual([1, 7, 19]);
+    expect(grid.around(0, 1).length).toBeLessThan(7);
   });
 
   it('are with a fill those that look the same and hang together', () => {

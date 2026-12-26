@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.TestPlayState;
@@ -101,7 +102,8 @@ class UndoForgettingTests {
         ImageReferences references = new ImageReferences(maps, new TokenRepository(play.state()),
                 new MapObjectRepository(play.state()), new MapFloorRepository(play.state()),
                 mock(BackgroundDesignRepository.class), sessions, new HandoutRepository(play.state()),
-                mock(HandoutCommands.class), new CampaignCreatureRepository(play.state()));
+                mock(HandoutCommands.class), new CampaignCreatureRepository(play.state()),
+                new TravelMapRepository(play.state()));
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
                 play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class),
                 new KnownPictures(images));

@@ -1,4 +1,3 @@
-import { hexesWithin } from '../core/hexes';
 import { GRASSLAND, HILLS, isWater, NO_VEGETATION } from './land-kinds';
 import { HexLand, Layer, USUAL_HEIGHT } from './land';
 import { LandGrid } from './land-grid';
@@ -69,13 +68,6 @@ export function pickedUp(land: HexLand, brush: Brush): Brush {
     : { ...brush, how: 'brush', terrain: land.terrain, vegetation: land.vegetation };
 }
 
-/** The hexes the brush covers with its middle on {@code index}. */
-export function covered(grid: LandGrid, index: number, reach: number): number[] {
-  return hexesWithin(grid.hex(index), reach)
-    .map((hex) => grid.index(hex))
-    .filter((hex) => hex >= 0);
-}
-
 /** The hexes that look the same as {@code index} and hang together with it. */
 export function alike(grid: LandGrid, at: (index: number) => HexLand, index: number): number[] {
   const look = at(index);
@@ -85,7 +77,7 @@ export function alike(grid: LandGrid, at: (index: number) => HexLand, index: num
     land.altitude === look.altitude;
   const found = new Set([index]);
   for (const hex of found) {
-    for (const next of covered(grid, hex, 1)) {
+    for (const next of grid.around(hex, 1)) {
       if (!found.has(next) && same(at(next))) {
         found.add(next); // the loop goes on with it
       }

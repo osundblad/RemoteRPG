@@ -3,21 +3,6 @@ package se.eris.rrpg.remoterpg.ws;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import se.eris.rrpg.remoterpg.dto.AddedDto;
-import se.eris.rrpg.remoterpg.dto.AwayCommand;
-import se.eris.rrpg.remoterpg.dto.HandCommand;
-import se.eris.rrpg.remoterpg.dto.HeartbeatCommand;
-import se.eris.rrpg.remoterpg.dto.LowerHandCommand;
-import se.eris.rrpg.remoterpg.dto.MeasureCommand;
-import se.eris.rrpg.remoterpg.dto.SafetyCardCommand;
-import se.eris.rrpg.remoterpg.dto.SafetyCardGotCommand;
-import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
-import se.eris.rrpg.remoterpg.dto.TemplateCommand;
-import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
-import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
-import se.eris.rrpg.remoterpg.dto.MapGridCommand;
-import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
-import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
@@ -31,29 +16,10 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.TravelRules;
 import se.eris.rrpg.remoterpg.dto.ActNowCommand;
-import se.eris.rrpg.remoterpg.dto.ChooseCardCommand;
-import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
-import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
-import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
-import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
-import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
-import se.eris.rrpg.remoterpg.dto.MoveStrokesCommand;
-import se.eris.rrpg.remoterpg.dto.PlaceStrokesCommand;
-import se.eris.rrpg.remoterpg.dto.RollDto;
-import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
-import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
-import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
-import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
-import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
-import se.eris.rrpg.remoterpg.dto.StyleStrokesCommand;
-import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
-import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
-import se.eris.rrpg.remoterpg.service.CombatTracker;
-import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
-import se.eris.rrpg.remoterpg.dto.RemoveClockCommand;
-import se.eris.rrpg.remoterpg.dto.UpdateClockCommand;
 import se.eris.rrpg.remoterpg.dto.AddClockCommand;
+import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
@@ -61,12 +27,14 @@ import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
+import se.eris.rrpg.remoterpg.dto.AddedDto;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
+import se.eris.rrpg.remoterpg.dto.AwayCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
-import se.eris.rrpg.remoterpg.dto.RemoveHandoutCommand;
-import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.ChooseCardCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
@@ -75,27 +43,49 @@ import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
+import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
+import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.HandCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
-import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
+import se.eris.rrpg.remoterpg.dto.HeartbeatCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
+import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
 import se.eris.rrpg.remoterpg.dto.LightSettings;
+import se.eris.rrpg.remoterpg.dto.LowerHandCommand;
+import se.eris.rrpg.remoterpg.dto.MakeStairsCommand;
+import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
+import se.eris.rrpg.remoterpg.dto.MapGridCommand;
+import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
+import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
+import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
+import se.eris.rrpg.remoterpg.dto.MeasureCommand;
+import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
-import se.eris.rrpg.remoterpg.dto.MakeStairsCommand;
+import se.eris.rrpg.remoterpg.dto.MoveStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
-import se.eris.rrpg.remoterpg.dto.TakeStairsCommand;
+import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
+import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
+import se.eris.rrpg.remoterpg.dto.PlacePartyCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceStrokesCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
 import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveClockCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderFloorsCommand;
@@ -104,11 +94,15 @@ import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
-import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealRollCommand;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
-import se.eris.rrpg.remoterpg.dto.SheetRollCommand;
+import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
+import se.eris.rrpg.remoterpg.dto.SafetyCardCommand;
+import se.eris.rrpg.remoterpg.dto.SafetyCardGotCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
+import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SetRoleCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenElevationCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
@@ -116,10 +110,21 @@ import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.SettingsChange;
+import se.eris.rrpg.remoterpg.dto.SheetRollCommand;
+import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
-import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.dto.StyleStrokesCommand;
+import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
+import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
+import se.eris.rrpg.remoterpg.dto.TakeStairsCommand;
+import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
+import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.TravelHexes;
+import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
+import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UndoIdCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateClockCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
@@ -129,21 +134,22 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.ClockCommands;
+import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
-import se.eris.rrpg.remoterpg.service.SafetyCards;
-import se.eris.rrpg.remoterpg.service.RollRefusedException;
-import se.eris.rrpg.remoterpg.service.SheetRolls;
-import se.eris.rrpg.remoterpg.service.TableSignals;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
-import se.eris.rrpg.remoterpg.service.MapService;
-import se.eris.rrpg.remoterpg.service.ClockCommands;
 import se.eris.rrpg.remoterpg.service.HandoutCommands;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.RollRefusedException;
+import se.eris.rrpg.remoterpg.service.SafetyCards;
+import se.eris.rrpg.remoterpg.service.SheetRolls;
 import se.eris.rrpg.remoterpg.service.StairsCommands;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
+import se.eris.rrpg.remoterpg.service.TableSignals;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
@@ -721,6 +727,42 @@ public class BoardMessageController {
     public void paintTravelMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload TravelHexes painted, ParticipantPrincipal actor) {
         publisher.publish(sessionId, travelMaps.paint(actor, sessionId, mapId, painted));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/explore")
+    public void exploreHexes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload ExploreHexesCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.explore(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party")
+    public void placeParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload PlacePartyCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.placeParty(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party-look")
+    public void setPartyLook(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload PartyLookCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.setPartyLook(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/rules")
+    public void setTravelRules(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload TravelRules rules, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.setRules(actor, sessionId, mapId, rules));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site")
+    public void saveSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload TravelSiteDto site, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.saveSite(actor, sessionId, mapId, site));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site/remove")
+    public void removeSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                           @Payload RemoveSiteCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.removeSite(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/maps/reorder")

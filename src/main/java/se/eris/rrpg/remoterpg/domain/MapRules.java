@@ -50,6 +50,8 @@ import org.jspecify.annotations.NonNull;
  * @param exploreAlongWay     while the fog is worked out by itself, what a PC sees on its way to where it is moved is
  *                            explored too (default true)
  * @param kind                what the map is for (default {@link MapKind#BOARD})
+ * @param travel              what the GM has chosen for a travel map (default {@link TravelRules#DEFAULT}); means
+ *                            nothing on another
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX, Integer imageOffsetY,
@@ -60,12 +62,12 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                        Integer ambientSight, Boolean bakedLighting, Boolean hatching, String hatchingColor,
                        SquareScale scale, TokenSnap tokenSnap, Integer highestAbove, Integer deepestBelow,
                        GridShape gridShape, Boolean wallsStopTokens, Boolean wallsRouteTokens,
-                       Boolean exploreAlongWay, MapKind kind) {
+                       Boolean exploreAlongWay, MapKind kind, TravelRules travel) {
 
     /** A map's options before the GM changed any. */
     public static final MapRules DEFAULT = new MapRules(null, null, null, null, null, null, null, null, null, null,
             null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            null, null, null);
+            null, null, null, null);
 
     public MapRules {
         showGrid = showGrid == null || showGrid;
@@ -93,6 +95,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         wallsRouteTokens = wallsRouteTokens == null || wallsRouteTokens;
         exploreAlongWay = exploreAlongWay == null || exploreAlongWay;
         kind = kind == null ? MapKind.BOARD : kind;
+        travel = travel == null ? TravelRules.DEFAULT : travel;
     }
 
     /** The options of the map as it is now. */
@@ -103,7 +106,8 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                 m.isStateTurnsGmOnly(), m.getPcArea(), m.getNpcArea(), m.getObjectArea(), m.isDark(),
                 m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(), m.getHatchingColor(),
                 m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(), m.getGridShape(),
-                m.isWallsStopTokens(), m.isWallsRouteTokens(), m.isExploreAlongWay(), m.getKind());
+                m.isWallsStopTokens(), m.isWallsRouteTokens(), m.isExploreAlongWay(), m.getKind(),
+                m.getTravelRules());
     }
 
     /**
@@ -115,7 +119,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                 fogEnabled, autoRecalculateFog, defaultVisionRadius, null, statesEnabled, stateTurnsGmOnly, pcArea,
                 npcArea, objectArea, dark, ambientLight, ambientSight, bakedLighting, hatching, hatchingColor, scale,
                 tokenSnap, highestAbove, deepestBelow, gridShape, wallsStopTokens, wallsRouteTokens, exploreAlongWay,
-                kind);
+                kind, travel);
     }
 
     /** Gives the map these options. */
@@ -151,5 +155,6 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         m.setWallsRouteTokens(wallsRouteTokens);
         m.setExploreAlongWay(exploreAlongWay);
         m.setKind(kind);
+        m.setTravelRules(travel);
     }
 }

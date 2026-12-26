@@ -28,6 +28,7 @@ import { GridLineUp } from './grid-line-up';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { BoardStairs } from './board-stairs';
+import { BoardTravel } from './board-travel';
 import { mayHold } from './board-tools';
 import { BoardUndo } from './board-undo';
 import { ToolSwitch } from '../../core/tool-switch';
@@ -114,6 +115,7 @@ export class BoardShortcuts {
   private readonly actions = inject(BoardActions);
   private readonly lineUp = inject(GridLineUp);
   private readonly stairs = inject(BoardStairs);
+  private readonly travel = inject(BoardTravel);
 
   /** The turn Shift takes the walls and drawings selected: a quarter, or a sixth on a hex map. */
   private bigTurn(): number {
@@ -252,7 +254,7 @@ export class BoardShortcuts {
       event.preventDefault();
       return;
     }
-    // Escape first stops lining up the grid, then a token's drag (back where it started, waypoints and all), then takes the buttons of a token on stairs away, or the + Stairs tool, then takes the viewer's measure away (with a shape in hand, their area
+    // Escape first stops lining up the grid, then a token's drag (back where it started, waypoints and all), then takes the buttons of a token on stairs away, or the + Stairs tool, or the site or hex in hand on a travel map, then takes the viewer's measure away (with a shape in hand, their area
     // template before it), then ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement areas, and
     // then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
@@ -261,7 +263,7 @@ export class BoardShortcuts {
         event.preventDefault();
       } else if (this.board.canvas().cancelTokenDrag()) {
         event.preventDefault();
-      } else if (this.stairs.close() || this.stairs.escape()) {
+      } else if (this.stairs.close() || this.stairs.escape() || this.travel.escape()) {
         event.preventDefault();
       } else if (templateShapeOf(this.board.tool()) && this.board.canvas().clearTemplate()) {
         event.preventDefault();

@@ -536,9 +536,12 @@ public class ArchiveService {
         }
 
         mapEntries.sort(Comparator.comparingInt(MapEntry::sortOrder));
+        Map<UUID, UUID> mapIds = new HashMap<>();
         for (int i = 0; i < mapEntries.size(); i++) {
-            mapArchive.importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, descriptions, states);
+            mapIds.put(mapEntries.get(i).id(),
+                    mapArchive.importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, descriptions, states));
         }
+        mapEntries.forEach(entry -> mapArchive.linkSites(entry, mapIds));
     }
 
     /**

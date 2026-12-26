@@ -160,6 +160,7 @@ export function usedBy(uses: readonly PictureUse[]): string {
     [count('FLOOR'), 'floor'],
     [count('HANDOUT'), 'handout'],
     [count('CREATURE'), 'campaign creature'],
+    [count('PARTY'), 'travel map'],
   ]
     .filter(([n]) => (n as number) > 0)
     .map(([n, word]) => counted(n as number, word as string));
@@ -258,6 +259,9 @@ function mapLines(uses: readonly PictureUse[]): string[] {
   const lines: string[] = [];
   if (of('BACKGROUND').length > 0) {
     lines.push('Its background');
+  }
+  if (of('PARTY').length > 0) {
+    lines.push('The party on it');
   }
   for (const [kind, word] of [
     ['TOKEN', 'token'],

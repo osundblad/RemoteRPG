@@ -1,7 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { HEX_RADIUS, hexAt, hexCorners, hexesWithin, hexNeighbors } from '../../core/hexes';
 import type { Point } from '../../core/point';
-import { alike, Brush, covered, LAYERS, painted, pickedUp } from '../../travel/brush';
+import { alike, Brush, LAYERS, painted, pickedUp } from '../../travel/brush';
 import { hexesOf, HexLand } from '../../travel/land';
 import { LineKind } from '../../travel/land-grid';
 import { UNEXPLORED } from '../../travel/land-kinds';
@@ -144,7 +144,7 @@ export class LandTool {
       return;
     }
     if (brush.what === 'land' || brush.what === 'height') {
-      this.paint(covered(grid, hex, brush.reach));
+      this.paint(grid.around(hex, brush.reach));
     } else if (brush.what === 'river') {
       if (brush.how === 'erase') {
         this.riverBeside(to, false);
@@ -217,7 +217,8 @@ export class LandTool {
 
   private paintRoadsAway(hex: number): void {
     const grid = this.layer.land!.grid;
-    covered(grid, hex, 1)
+    grid
+      .around(hex, 1)
       .filter((next) => next !== hex)
       .forEach((next) => this.line(hex, next, 'road', false));
   }
@@ -295,7 +296,7 @@ export class LandTool {
     } else {
       const hex = this.hexUnder(pointer);
       const reach = brush.how === 'brush' && brush.what !== 'road' ? brush.reach : 0;
-      for (const index of hex < 0 ? [] : covered(grid, hex, reach)) {
+      for (const index of hex < 0 ? [] : grid.around(hex, reach)) {
         const corners = hexCorners(grid.shape, grid.hex(index));
         g.poly(corners.flatMap(({ x, y }) => [x, y])).stroke(line);
       }

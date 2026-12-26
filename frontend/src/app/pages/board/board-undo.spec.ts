@@ -6,8 +6,8 @@ import { floor } from '../../../testing/pixi-board';
 import { AddedThing, Floor, MapState, Token } from '../../core/models';
 import { NOTICE_ACTION_MS } from '../../core/notice-time';
 import { NoticeService } from '../../ui/notices';
-import { PLAIN_LAND, travelMap } from '../../../testing/travel-map';
-import { TravelCommands } from '../../core/commands/travel-commands';
+import { PLAIN_LAND, travelMap, travelSite } from '../../../testing/travel-map';
+import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
 import { hexesOf, Land } from '../../travel/land';
 import { HILLS } from '../../travel/land-kinds';
 import { BoardUndo } from './board-undo';
@@ -72,6 +72,53 @@ describe('BoardUndo', () => {
     expect(map().travel).toEqual(travel);
     undo.redoLast();
     expect(Land.of(map().travel!).at(4).terrain).toBe(HILLS);
+  });
+
+  it('offers to undo what was done on a travel map, and to do it again', () => {
+    const { undo } = setup();
+    const back: TravelStep = { does: 'explore', hexes: [4], explored: false };
+    const step: TravelStep = { ...back, explored: true };
+    const act = vi.spyOn(TestBed.inject(TravelCommands), 'do').mockReturnValueOnce(back);
+    undo.travel('m1', step, '1 hex marked as explored');
+    expect(offer()?.text).toBe('1 hex marked as explored');
+
+    act.mockReturnValueOnce(step);
+    undoFromNotice();
+    expect(act).toHaveBeenLastCalledWith('m1', back);
+    expect(redoOffer()?.text).toBe('Undone: 1 hex marked as explored');
+
+    act.mockReturnValueOnce(back);
+    undo.redoLast();
+    expect(act).toHaveBeenLastCalledWith('m1', step);
+    expect(offer()?.text).toBe('1 hex marked as explored');
+  });
+
+  it('keeps no step on a travel map when nothing was done, and tells of none it is not asked to', () => {
+    const { undo } = setup();
+    const step: TravelStep = { does: 'site', id: 's', site: null };
+    const act = vi.spyOn(TestBed.inject(TravelCommands), 'do').mockReturnValueOnce(null);
+    undo.travel('m1', step, 'Weis deleted');
+    expect(offer()).toBeUndefined();
+    expect(undo.undoLast()).toBe(false);
+
+    act.mockReturnValueOnce(step).mockReturnValueOnce(step);
+    undo.travel('m1', step);
+    expect(offer()).toBeUndefined();
+    expect(undo.undoLast()).toBe(true);
+  });
+
+  it('says that undoing the adding of a site took it away, with what was typed in it', () => {
+    const { undo } = setup();
+    const remove: TravelStep = { does: 'site', id: 'weis', site: null };
+    const add: TravelStep = { ...remove, site: travelSite({ playerText: 'Typed since' }) };
+    const act = vi.spyOn(TestBed.inject(TravelCommands), 'do').mockReturnValueOnce(remove);
+    undo.travel('m1', add);
+    act.mockReturnValueOnce(add);
+    undo.undoLast();
+    expect(redoOffer()?.text).toBe('Weis removed');
+    act.mockReturnValueOnce(remove);
+    undo.redoLast();
+    expect(act).toHaveBeenLastCalledWith('m1', add);
   });
 
   /** The Undo notice shown, if any. */

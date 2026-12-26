@@ -135,6 +135,9 @@ public class GameMap {
     /** What the map is for; never changed once it is made. */
     private MapKind kind = MapKind.BOARD;
 
+    /** What the GM has chosen for a travel map; means nothing on another. */
+    private TravelRules travelRules = TravelRules.DEFAULT;
+
     /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
     private boolean turnsEnabled;
 

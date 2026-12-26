@@ -12,7 +12,10 @@ import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 import type { AreaTemplate, Measure, WallCap, WallThickness } from '../core/models';
 import type { Brush } from '../travel/brush';
 import { LandLayer } from './pixi/land-layer';
+import { hexCenter, hexCorners } from '../core/hexes';
 import { LandTool } from './pixi/land-tool';
+import { HexTool } from './pixi/hex-tool';
+import { outlineHex, TravelLayer } from './pixi/travel-layer';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { PlacementAreas } from './placement-areas';
@@ -128,6 +131,11 @@ export class PixiBoard {
   private readonly map: MapLayer;
   private readonly land = new LandLayer();
   private readonly landTool: LandTool;
+  private readonly hexTool: HexTool;
+  private readonly travel: TravelLayer;
+  /** The hex of a travel map picked, outlined. */
+  private readonly pickedOutline = new Graphics();
+  private pickedHex: number | null = null;
   private readonly floors: FloorLayer;
   private readonly floorEditor: FloorEditor;
   private readonly floorTool: FloorTool;
@@ -205,6 +213,9 @@ export class PixiBoard {
     };
     this.map = new MapLayer(board);
     this.landTool = new LandTool(board, this.land);
+    this.hexTool = new HexTool(board, this.land);
+    this.travel = new TravelLayer(board);
+    this.pickedOutline.eventMode = 'none';
     this.floors = new FloorLayer(board);
     this.floorEditor = new FloorEditor(board, this.floors);
     this.floorTool = new FloorTool(board, this.preview);
@@ -284,6 +295,7 @@ export class PixiBoard {
       templateLayer: this.templateLayer,
       stairs: this.stairs,
       land: this.landTool,
+      hexes: this.hexTool,
       updateOverhead: () => this.updateOverhead(),
     });
   }
@@ -364,6 +376,8 @@ export class PixiBoard {
     }
     this.floorEditor.draw();
     this.landTool.leave();
+    this.hexTool.leave();
+    this.land.setPainting(tool === 'land');
     this.showHeights();
     this.pointer.updateCursor();
     this.tokens.applyAllInteractivity();
@@ -395,6 +409,21 @@ export class PixiBoard {
     this.landTool.setBrush(brush);
     this.showHeights();
     this.requestRender();
+  }
+
+  /** The hex of a travel map picked, by its number; null for none. */
+  setPickedHex(hex: number | null): void {
+    this.pickedHex = hex;
+    this.drawPickedHex();
+    this.requestRender();
+  }
+
+  private drawPickedHex(): void {
+    const g = this.pickedOutline.clear();
+    const grid = this.land.land?.grid;
+    if (grid && this.pickedHex !== null && this.pickedHex < grid.size) {
+      outlineHex(g, hexCorners(grid.shape, grid.hex(this.pickedHex)), this.view.scale);
+    }
   }
 
   /** Heights show only while they are being painted: with the land tool in hand. */
@@ -806,6 +835,12 @@ export class PixiBoard {
     }
     this.map.sync(state);
     this.land.sync(state);
+    const landGrid = this.land.land?.grid;
+    this.travel.sync(
+      state,
+      landGrid ? (hex) => hexCenter(landGrid.shape, landGrid.hex(hex)) : null,
+    );
+    this.drawPickedHex();
     this.floors.sync(state);
     this.floorEditor.draw();
     this.strokes.sync(state);
@@ -912,6 +947,8 @@ export class PixiBoard {
       this.map.mapMask,
       this.map.ground,
       this.land.layer,
+      this.pickedOutline,
+      this.travel.layer,
       this.map.grid,
       this.strokes.highlight,
       this.strokes.layer,
@@ -936,6 +973,7 @@ export class PixiBoard {
       this.areas.layer,
       this.floorEditor.layer,
       this.landTool.outline,
+      this.hexTool.outline,
     );
     this.map.ground.addChild(this.floors.layer);
     // Only there to work the board: left out of its pictures (see sketch()).
@@ -949,6 +987,8 @@ export class PixiBoard {
       this.areas.layer,
       this.floorEditor.layer,
       this.landTool.outline,
+      this.hexTool.outline,
+      this.pickedOutline,
       this.stairs.layer,
       this.pings.layer,
       this.measures.layer,
@@ -977,6 +1017,8 @@ export class PixiBoard {
 
   /** The zoom or the whole view changed: what keeps its size on the screen is drawn anew for it. */
   private viewChanged(): void {
+    this.travel.zoomed();
+    this.drawPickedHex();
     this.tokens.fitNames();
     this.areas.fitToZoom();
     this.floorEditor.draw();

@@ -18,7 +18,8 @@ import {
   withTokenElevation,
   withTokenPosition,
 } from './board-state';
-import { travelMap } from '../../testing/travel-map';
+import type { TravelChange } from './models';
+import { travelMap, travelSite } from '../../testing/travel-map';
 import { HILLS, NO_VEGETATION } from '../travel/land-kinds';
 import { hexesOf, Land, USUAL_HEIGHT } from '../travel/land';
 import {
@@ -1186,11 +1187,23 @@ describe('travel maps', () => {
     new Map([[2, { terrain: HILLS, vegetation: NO_VEGETATION, altitude: USUAL_HEIGHT, lines: 0 }]]),
     ['terrain'],
   );
-  const painted = { type: 'TRAVEL_PAINTED', mapId: 'm1', travelHexes } as unknown as BoardEvent;
+  const changed = (travelChange: TravelChange) =>
+    ({ type: 'TRAVEL_CHANGED', mapId: 'm1', travelChange }) as unknown as BoardEvent;
+  const painted = changed({ hexes: travelHexes });
 
   it('takes the hexes painted', () => {
     const next = applyEvent(board, painted);
     expect(Land.of(next.maps[0].travel!).at(2).terrain).toBe(HILLS);
+  });
+
+  it('takes where the party is, what is explored, and the sites', () => {
+    const party = { hex: 4, name: 'The Few', imageId: null };
+    const site = travelSite();
+    const next = applyEvent(board, changed({ party, explored: [4], sites: [site] }));
+    expect(next.maps[0].travel).toMatchObject({ party, sites: [site] });
+    expect(Land.of(next.maps[0].travel!).isExplored(4)).toBe(true);
+    const gone = applyEvent(next, changed({ sitesGone: [site.id] }));
+    expect(gone.maps[0].travel).toMatchObject({ party, sites: [] });
   });
 
   it('leaves another map as it is', () => {

@@ -18,9 +18,10 @@ import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
-import { TravelCommands } from '../../core/commands/travel-commands';
+import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
 import { Floor, MapState, TravelHexes } from '../../core/models';
 import { unpainted } from '../../travel/land';
+import { siteName } from '../../travel/site-kinds';
 import { NoteCommands } from '../../core/commands/note-commands';
 import { NoticeService } from '../../ui/notices';
 
@@ -343,6 +344,27 @@ export class BoardUndo {
         this.travelCommands.paint(step.mapId, step.before);
         return { back: { kind: 'land', mapId: step.mapId, before: now } };
       }
+      case 'travel': {
+        const back = this.travelCommands.do(step.mapId, step.step);
+        if (!back) {
+          return null;
+        }
+        const undone = !step.undone;
+        const { told } = step;
+        const again = { back: { ...step, step: back, undone } };
+        if (told) {
+          return {
+            ...again,
+            notice: undone
+              ? { text: `Undone: ${told}`, action: 'Redo' }
+              : { text: told, action: 'Undo' },
+          };
+        }
+        // Undoing a site's adding takes what was typed in it since too: say so, with the way back.
+        return back.does === 'site' && back.site && step.step.does === 'site' && !step.step.site
+          ? { ...again, notice: { text: `${siteName(back.site)} removed`, action: 'Redo' } }
+          : again;
+      }
       case 'join':
         return map && map.id === this.store.activeMap()?.id ? this.bring(map, step) : null;
       case 'floor-edit': {
@@ -363,6 +385,19 @@ export class BoardUndo {
     if (travel) {
       this.history.push({ kind: 'land', mapId, before: unpainted(travel, hexes) });
       this.travelCommands.paint(mapId, hexes);
+    }
+  }
+
+  /** Does something on a travel map, as one step; {@code told} in a notice with Undo, unless it is left out. */
+  travel(mapId: string, step: TravelStep, told?: string): void {
+    const back = this.travelCommands.do(mapId, step);
+    if (!back) {
+      return;
+    }
+    const undo: UndoStep = { kind: 'travel', mapId, step: back, ...(told ? { told } : {}) };
+    this.history.push(undo);
+    if (told) {
+      this.showNotice({ step: undo, text: told });
     }
   }
 

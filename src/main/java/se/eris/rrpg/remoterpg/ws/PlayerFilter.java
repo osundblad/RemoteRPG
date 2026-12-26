@@ -138,9 +138,9 @@ public class PlayerFilter {
             case STROKES_CLEARED -> onRevealedMap(event, (_, _) -> event.playersKnew() ? event : null);
             // The players' own drawings gone, which they always see, and a ping: nothing hidden in them
             case PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);
-            // Of a travel map only the hexes they have explored: worked out as it was painted
-            case TRAVEL_PAINTED -> onRevealedMap(event, (_, mapId) -> event.playersTravelHexes() == null ? null
-                    : BoardEvent.travelPainted(mapId, event.playersTravelHexes(), event.playersTravelHexes()));
+            // Of a travel map only what they have explored: worked out as it changed (see TravelKnowledge)
+            case TRAVEL_CHANGED -> onRevealedMap(event, (_, mapId) -> event.playersTravelChange() == null ? null
+                    : BoardEvent.travelChanged(mapId, event.playersTravelChange(), event.playersTravelChange()));
             case MEASURED -> onRevealedMap(event, (_, _) -> event.measure().shown() ? event : null);
             case TEMPLATE_PLACED -> onRevealedMap(event, (_, _) -> event.template().shown() ? event : null);
         };

@@ -13,6 +13,7 @@ import { BoardTokens } from './board-tokens';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { BoardStairs } from './board-stairs';
+import { BoardTravel } from './board-travel';
 import { BoardActions } from './board-actions';
 import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardShortcuts } from './board-shortcuts';
@@ -98,6 +99,7 @@ describe('BoardShortcuts', () => {
     const actions = { centerToken: vi.fn(), centerObject: vi.fn() };
     const lineUp = { state: signal<LineUpState | null>(null), cancel: vi.fn() };
     const stairs = { close: vi.fn(() => false), escape: vi.fn(() => false) };
+    const travel = { escape: vi.fn(() => false) };
     TestBed.configureTestingModule({
       providers: [
         { provide: BoardActions, useValue: actions },
@@ -111,6 +113,7 @@ describe('BoardShortcuts', () => {
         { provide: BoardCommands, useValue: commands },
         { provide: GridLineUp, useValue: lineUp },
         { provide: BoardStairs, useValue: stairs },
+        { provide: BoardTravel, useValue: travel },
       ],
     });
     const canvas = {
@@ -149,6 +152,7 @@ describe('BoardShortcuts', () => {
       shortcuts,
       lineUp,
       stairs,
+      travel,
       store,
       selection,
       commands,
@@ -306,6 +310,15 @@ describe('BoardShortcuts', () => {
       const { shortcuts, canvas } = setup();
       canvas.deleteFloorCorner.mockReturnValueOnce(true);
       expect(press(shortcuts, { key: which })).toBe(true);
+    });
+
+    it('lets go of the site or the hex in hand on a travel map', () => {
+      const { shortcuts, stairs, travel } = setup();
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      travel.escape.mockReturnValueOnce(true);
+      shortcuts.onKeydown(escape);
+      expect(stairs.escape).toHaveBeenCalledOnce();
+      expect(escape.defaultPrevented).toBe(true);
     });
 
     it('takes the buttons of a token on stairs away first, then lets go of + Stairs', () => {

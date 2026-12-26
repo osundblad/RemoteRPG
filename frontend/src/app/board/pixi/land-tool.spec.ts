@@ -167,7 +167,7 @@ describe('LandTool', () => {
 
 describe('LandLayer', () => {
   const tiles = (layer: LandLayer) => (layer.layer.children[0] as Container).children as Sprite[];
-  const labels = (layer: LandLayer) => (layer.layer.children[2] as Container).children;
+  const labels = (layer: LandLayer) => (layer.layer.children[3] as Container).children;
 
   it('has a tile for each hex, and changes only those painted', () => {
     const travel = travelMap();
@@ -197,6 +197,25 @@ describe('LandLayer', () => {
     expect(labels(layer)).toHaveLength(47);
     layer.showHeights(false);
     expect(labels(layer)).toHaveLength(0);
+  });
+
+  it('shows the GM the hexes not explored darker, but for while they paint', () => {
+    const layer = new LandLayer();
+    const travel = Land.changed(travelMap(), { explored: [MIDDLE] });
+    const state = renderState({ travel, gridShape: 'HEX_FLAT' });
+    layer.sync(state);
+    const tint = (index: number) => (layer.layer.children[0].children[index] as Sprite).tint;
+    expect(tint(MIDDLE)).toBe(0xffffff);
+    expect(tint(below)).toBeLessThan(0xffffff);
+    layer.setExploredDraft(new Map([[below, true]]));
+    expect(tint(below)).toBe(0xffffff);
+    layer.setExploredDraft(new Map());
+    layer.setPainting(true);
+    expect(tint(below)).toBe(0xffffff);
+    layer.setPainting(false);
+    expect(tint(below)).toBeLessThan(0xffffff);
+    layer.sync({ ...state, isGm: false });
+    expect(tint(below)).toBe(0xffffff);
   });
 
   it('is empty on a map without a land', () => {
