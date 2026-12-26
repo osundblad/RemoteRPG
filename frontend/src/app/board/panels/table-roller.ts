@@ -7,6 +7,7 @@ import { NAME_ORDER } from '../../core/search';
 import { GeneratorApiService } from '../../core/generator-api.service';
 import { readString, write } from '../../core/storage';
 import { BoardActions } from '../../pages/board/board-actions';
+import { ClickOnce } from '../../ui/click-once';
 import { valueOf } from '../../ui/dom-events';
 import { TableVariablesField } from '../../ui/table-variables-field';
 import { Adding, MadeText } from '../add-to-map';
@@ -55,7 +56,7 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
  */
 @Component({
   selector: 'app-table-roller',
-  imports: [MadeOnMap, TableVariablesField],
+  imports: [ClickOnce, MadeOnMap, TableVariablesField],
   template: `
     <details (toggle)="onToggle($event)">
       <summary>Random tables</summary>
@@ -76,7 +77,9 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
               </optgroup>
             }
           </select>
-          <button type="button" class="small" [disabled]="rolling()" (click)="roll()">Roll</button>
+          <button type="button" class="small" appClickOnce [disabled]="rolling()" (click)="roll()">
+            Roll
+          </button>
         </div>
         @if (choice(); as c) {
           <app-table-variables

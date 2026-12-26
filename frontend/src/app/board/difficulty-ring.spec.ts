@@ -47,9 +47,9 @@ describe('DifficultyRing', () => {
       vi.advanceTimersByTime(ms);
       fixture.detectChanges();
     };
-    const key = (key: string) => {
+    const key = (key: string, repeat = false) => {
       (document.activeElement ?? root).dispatchEvent(
-        new KeyboardEvent('keydown', { key, bubbles: true }),
+        new KeyboardEvent('keydown', { key, repeat, bubbles: true }),
       );
       fixture.detectChanges();
     };
@@ -142,6 +142,26 @@ describe('DifficultyRing', () => {
       { difficulty: 'Svår', mod: 0 },
     ]);
     expect(closed()).toBe(1);
+  });
+
+  it('rolls nothing for the key still held from opening it, on a slice or a modifier', async () => {
+    const { fixture, key, chosen, mods, rest } = create(['Normal', 'Svår'], true);
+    await fixture.whenStable();
+
+    key('Enter', true);
+    key(' ', true);
+    rest('Svår', MODS_HOVER_MS);
+    const held = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    expect(mods()[0].dispatchEvent(held)).toBe(false);
+    expect(chosen).toEqual([]);
+
+    key('Enter');
+    expect(chosen).toEqual([{ difficulty: null, mod: 0 }]);
   });
 
   it('goes round from the focused slice, not from the one the pointer rests on', async () => {

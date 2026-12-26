@@ -1,6 +1,7 @@
 import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
+import { clicksWhileHeld } from '../../../../testing/held-enter';
 import { Gear } from '../../../core/models';
 import { SheetWeaponList, WeaponRow } from './sheet-weapon-list';
 
@@ -186,7 +187,10 @@ describe('SheetWeaponList', () => {
     ]);
     items()[0]
       .querySelectorAll<HTMLButtonElement>('button.roll')
-      .forEach((b) => b.click());
+      .forEach((b) => {
+        b.click();
+        expect(clicksWhileHeld(b)).toBe(false);
+      });
 
     expect(events).toEqual([
       ['rolled', 'SKILL', 'Sword'],

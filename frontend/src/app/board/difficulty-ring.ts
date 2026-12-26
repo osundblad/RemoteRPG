@@ -392,6 +392,11 @@ export class DifficultyRing implements OnDestroy {
    * window by its edge, opens under it.
    */
   protected onKey(event: KeyboardEvent): void {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+      // Still held from opening the ring, or from a choice in it: that is no other choice
+      event.preventDefault();
+      return;
+    }
     const slices = this.slices();
     const focused = this.sliceElements().findIndex((e) => e.nativeElement === event.target);
     const index = focused >= 0 ? focused : (this.hovered() ?? 0);

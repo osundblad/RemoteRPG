@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -100,13 +101,13 @@ public class DiceRolls {
         Authorization.requireMember(actor, sessionId);
         if (DisplayNames.holdsEmoji(cmd.notation())) {
             // A part named in quotes shows under the roller's name, beside the shield an admin's has
-            throw Errors.badRequest("What you roll can't have emoji");
+            throw refused("What you roll can't have emoji");
         }
         DiceNotation dice;
         try {
             dice = DiceNotation.parse(cmd.notation());
         } catch (IllegalArgumentException e) {
-            throw Errors.badRequest(e.getMessage());
+            throw refused(e.getMessage());
         }
         String name = participants.findById(actor.participantId()).map(Participant::getDisplayName).orElse("?");
         List<DiceNotation.RolledRoll> results = List.of();
@@ -119,7 +120,7 @@ public class DiceRolls {
             }
         } catch (IllegalArgumentException e) {
             // A formula the dice made impossible, such as a division by a die minus one that came up 1.
-            throw Errors.badRequest(e.getMessage());
+            throw refused(e.getMessage());
         }
         String label = cmd.label() == null || cmd.label().isBlank() ? null : cmd.label().strip();
         if (label != null && label.length() > MAX_LABEL) {
@@ -142,6 +143,10 @@ public class DiceRolls {
         });
     }
 
+    private static RollRefusedException refused(String message) {
+        return new RollRefusedException(HttpStatus.BAD_REQUEST, message);
+    }
+
     /**
      * The dice rolled once for each of the PCs; refused when they come to more than {@link #MAX_IN_LINE} dice and
      * numbers in all.
@@ -153,7 +158,7 @@ public class DiceRolls {
             List<DiceNotation.RolledRoll> results = dice.roll(random).rolls();
             count += RollSize.count(results);
             if (count > MAX_IN_LINE) {
-                throw Errors.badRequest(String.format(Locale.US,
+                throw refused(String.format(Locale.US,
                         "That is too many dice for %d PCs: roll at most %,d for all of them together", pcs.size(),
                         MAX_IN_LINE));
             }

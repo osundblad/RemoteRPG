@@ -1,6 +1,7 @@
 import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
+import { clicksWhileHeld } from '../../../../testing/held-enter';
 import { SheetSkills, SkillRow } from './sheet-skills';
 
 @Component({
@@ -66,5 +67,6 @@ describe('SheetSkills', () => {
     roll.click();
 
     expect(fixture.componentInstance.rolled).toEqual(['Attack with {weapon}']);
+    expect(clicksWhileHeld(roll)).toBe(false);
   });
 });
