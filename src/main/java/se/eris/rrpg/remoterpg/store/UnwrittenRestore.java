@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.store.DelayedWrites.PutBack;
@@ -87,31 +88,59 @@ class UnwrittenRestore implements SmartLifecycle {
             return true;
         }
         List<OfCampaign> left = new ArrayList<>();
+        Set<UUID> failed = new HashSet<>();
+        Set<UUID> settled = new HashSet<>();
         for (int i = 0; i < campaigns.size(); i++) {
             OfCampaign of = campaigns.get(i);
-            if (inLater.contains(of.campaign())) {
+            if (isSettled(of, settled)) {
+                continue;
+            } else if (inLater.contains(of.campaign())) {
                 log.warn("The changes of campaign {} in {} are not put back: a later file has newer ones",
                         of.campaign(), file);
                 left.add(of);
                 continue;
             }
-            List<Change> refused = putBack(of, file, left, inLater);
-            if (!refused.isEmpty()) {
+            PutBack done = putBack(of, file);
+            if (done == null) {
+                failed.add(of.campaign());
+            }
+            if (done == null || done.outcome() == PutBack.Outcome.OTHER_STATE) {
+                left.add(of);
+                continue;
+            }
+            // Of a campaign that is there twice the other is for how the save under way did not end
+            settled.add(of.campaign());
+            left.removeIf(other -> isSettled(other, Set.of(of.campaign())));
+            if (done.outcome() == PutBack.Outcome.BEFORE_BUT_THE_REFUSED) {
+                left.add(of);
+            } else if (!done.refused().isEmpty()) {
                 // Without the id of a save, so that they are never put back by themselves
-                left.add(new OfCampaign(of.campaign(), null, List.of(), UUID.randomUUID(), refused, List.of()));
+                left.add(new OfCampaign(of.campaign(), null, List.of(), UUID.randomUUID(), done.refused(),
+                        List.of()));
                 // At once: should the server be stopped before the end, the next start finds this campaign put back,
                 // and cannot tell what of it was refused
                 List<OfCampaign> now = new ArrayList<>(left);
-                now.addAll(campaigns.subList(i + 1, campaigns.size()));
+                campaigns.subList(i + 1, campaigns.size()).stream().filter(other -> !isSettled(other, settled))
+                        .forEach(now::add);
                 save(file, unwritten.schema(), now);
             }
         }
+        left.stream().filter(OfCampaign::goesOnFromASave).map(OfCampaign::campaign).distinct()
+                .filter(id -> !failed.contains(id) && !settled.contains(id) && !inLater.contains(id))
+                .forEach(id -> log.warn("The changes of campaign {} in {} are not put back: the database does not have "
+                        + "it as it was when the server stopped", id, file));
+        inLater.addAll(failed);
         if (left.isEmpty()) {
             delete(file);
         } else if (!left.equals(campaigns)) {
             save(file, unwritten.schema(), left);
         }
         return true;
+    }
+
+    /** Whether changes that would go on from a save are of a campaign of which others are put back. */
+    private static boolean isSettled(OfCampaign of, Set<UUID> settled) {
+        return of.goesOnFromASave() && settled.contains(of.campaign());
     }
 
     /** One that cannot be deleted is found to be put back at the next start. */
@@ -124,10 +153,10 @@ class UnwrittenRestore implements SmartLifecycle {
     }
 
     /**
-     * Puts the changes of a campaign back, or adds them to what is {@code left} of the file; gives those the database
-     * refuses. One that fails does not keep the others of the file from being put back, unless the database is away.
+     * Puts the changes of a campaign back, if the database has the campaign as they need it; null when that failed. It
+     * does not keep the others of the file from being put back, unless the database is away.
      */
-    private List<Change> putBack(OfCampaign of, Path file, List<OfCampaign> left, Set<UUID> inLater) {
+    private @Nullable PutBack putBack(OfCampaign of, Path file) {
         PutBack done;
         try {
             done = delayed.putBack(of);
@@ -137,28 +166,23 @@ class UnwrittenRestore implements SmartLifecycle {
             }
             log.error("The changes of campaign {} in {} could not be put back: they stay there", of.campaign(), file,
                     e);
-            left.add(of);
-            inLater.add(of.campaign());
-            return List.of();
+            return null;
         }
         switch (done.outcome()) {
-            case DONE -> log.warn("{} changes of campaign {} that could not be written when the server stopped are put "
-                    + "back", of.size() - done.refused().size(), of.campaign());
-            case BEFORE -> log.info("The changes of campaign {} in {} were put back before", of.campaign(), file);
-            case BEFORE_BUT_THE_REFUSED -> {
-                log.warn("The changes of campaign {} in {} were put back before, but for some that the database "
-                        + "refused: they stay there", of.campaign(), file);
-                left.add(of);
-            }
-            case OTHER_STATE -> {
-                if (of.saved() != null) {
-                    log.warn("The changes of campaign {} in {} are not put back: the database does not have it as it "
-                            + "was when the server stopped", of.campaign(), file);
+            case DONE -> {
+                if (of.size() > 0) {
+                    log.warn("{} changes of campaign {} that could not be written when the server stopped are put "
+                            + "back", of.size() - done.refused().size(), of.campaign());
                 }
-                left.add(of);
+            }
+            case BEFORE -> log.info("The changes of campaign {} in {} were put back before", of.campaign(), file);
+            case BEFORE_BUT_THE_REFUSED -> log.warn("The changes of campaign {} in {} were put back before, but for "
+                    + "some that the database refused: they stay there", of.campaign(), file);
+            case OTHER_STATE -> {
+                // Said once the whole file is read, as the campaign may be there twice
             }
         }
-        return done.refused();
+        return done;
     }
 
     /** Without room for it the file stays as it was, and the campaigns after are put back all the same. */
