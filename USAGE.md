@@ -1542,7 +1542,8 @@ names of PCs and tokens too); it also follows the name of whoever is an admin wh
 and when an admin joins a campaign, the GM's notice says so.
 
 - The owner makes a signed-in player a GM (**Make GM**) and back (**Make player**), removes GMs who have gone, and can
-  give the campaign to another GM (**Make owner**). A guest who joined without signing in can only be a player.
+  [offer the campaign to another GM](#giving-a-campaign-to-another-gm). A guest who joined without signing in can only
+  be a player.
 - Every GM removes players who have gone, and adds someone who has signed in on the server by their email: the
   campaign then shows up on their home page.
 - In a campaign made without signing in nobody owns it, and every GM can do all of this.
@@ -1550,6 +1551,21 @@ and when an admin joins a campaign, the GM's notice says so.
 A changed role takes effect at once: the person's board reconnects in the new role. A GM can also enter the campaign
 **as a player** from the home page (**Enter as a player** under **Your campaigns**): then the server gives them only a
 player's rights, and **Back to GM** in the top bar returns.
+
+### Giving a campaign to another GM
+
+A campaign becomes somebody else's only when they say yes. The owner presses **Offer campaign...** by a GM who has
+signed in, in the **People** box. Nothing changes until that GM answers, and **Take back** in the same place withdraws
+the offer. It waits for one GM at a time.
+
+The GM it is offered to finds it in two places, for as long as it waits: in the campaign's row on their home page, and
+under their own name in the **People** box, whose button in the top bar then has a gold crown. Nobody else is told.
+**Accept...** first says what an owner takes on, and **No thanks** leaves everything as it was. Somebody whose account
+waits for an admin's approval can accept once it is approved.
+
+After a yes the campaign is theirs: they can delete it, download it, and make and remove GMs. The one who gave it away
+stays a GM, and can't take it back. The offer ends by itself when the GM leaves, is removed or is made a player, and
+when the campaign is deleted or an admin gives it to somebody.
 
 To sign in, press **Sign in** beside **Help** at the top right of the home page and pick Google, Discord or Telegram
 (whichever the server offers). Players sign in too, to find their campaigns under **Your campaigns** on every device;
@@ -1596,8 +1612,8 @@ safe is keeping it up to date. Whoever runs the server finds it in the server's 
 
 **Deleting your account:** **Delete account...** in the menu with your name at the top right of the home page,
 under **Sign out**, first says what goes with it:
-the campaigns you own (deleted with everything in them, so give a campaign to another GM with **Make owner** first if
-the group should play on), your place in the other campaigns (your characters stay, with their GMs), and your random
+the campaigns you own (deleted with everything in them, so if the group should play on,
+[offer the campaign to another GM](#giving-a-campaign-to-another-gm) first, and wait for their yes), your place in the other campaigns (your characters stay, with their GMs), and your random
 table projects. Type your display name to confirm. Every browser signed in to the account is signed out. Signing in
 again later makes a new account, which waits for an admin's approval. Admins delete a user's account the same way on
 the **Users** page. Where **Delete** is gray there, the row says why: only a superadmin deletes an admin's account, and
@@ -2170,7 +2186,7 @@ GM): another GM of it asks the owner, whom the row names.
 Deleting moves the campaign to the trash for 30 days. The dialog says first who else is in it, who of them is on the board
 now and which session is off. From then on nobody in it can open it, its invitation code and its links don't work, and
 nobody is reminded of its sessions; whoever is on its board is told that it has been deleted. To let the group play on
-without you, give the campaign to another GM instead (**Make owner** under **People**).
+without you, [offer the campaign to another GM](#giving-a-campaign-to-another-gm) instead.
 
 **Undo** in the notice brings it back, and so does **Restore** under **Trash**, folded below your campaigns while anything is
 in it: everything in the campaign is as it was, for everybody, with the same invitation code, links and planned sessions.
@@ -2190,8 +2206,8 @@ takes it back.
 
 **Leave campaign...** in the **...** menu takes you out of a campaign for good. Your characters stay in it, with the Game Masters,
 who are told if they are on the board. To come back you need a new invitation, and a GM gives you your characters again;
-if you only want it off your list, archive it instead. The owner can't leave: they hand the campaign over first (**Make
-owner** under **People**), or delete it. Nor can the only GM of a campaign that nobody owns. When many who had only just
+if you only want it off your list, archive it instead. The owner can't leave: first another GM accepts the
+campaign ([Giving a campaign to another GM](#giving-a-campaign-to-another-gm)), or the owner deletes it. Nor can the only GM of a campaign that nobody owns. When many who had only just
 joined have left a campaign within the hour, somebody who has only just joined too is asked to try again later; a member
 of longer always leaves.
 

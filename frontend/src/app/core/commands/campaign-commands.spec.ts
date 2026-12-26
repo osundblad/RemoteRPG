@@ -20,13 +20,15 @@ describe('CampaignCommands', () => {
 
     campaign.updateSettings({ playersDraw: true });
     campaign.setParticipantRole('p-cara', 'GM');
-    campaign.transferOwnership('p-cara');
+    campaign.offerOwnership('p-cara');
+    campaign.withdrawOffer();
     campaign.removeParticipant('p-cara');
 
     expect(sent).toEqual([
       { destination: 'settings', body: { playersDraw: true } },
       { destination: 'participant/p-cara/role', body: { role: 'GM' } },
-      { destination: 'participant/p-cara/owner', body: undefined },
+      { destination: 'participant/p-cara/offer', body: undefined },
+      { destination: 'offer/withdraw', body: undefined },
       { destination: 'participant/p-cara/remove', body: undefined },
     ]);
   });

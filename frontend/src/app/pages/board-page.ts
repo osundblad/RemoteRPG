@@ -197,6 +197,7 @@ interface SheetSource {
       [participants]="store.board()?.participants ?? []"
       [selfId]="store.me()?.participantId ?? null"
       [signals]="store.board()?.signals ?? noSignals"
+      [offer]="store.board()?.offer ?? null"
       [safetyCard]="store.board()?.settings?.safetyCard !== false"
       [time]="store.campaign()?.settings?.time ?? null"
       [settings]="store.board()?.settings ?? null"

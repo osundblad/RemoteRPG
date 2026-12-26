@@ -817,6 +817,11 @@ public class Users {
         }
     }
 
+    /** Whether the user may have campaigns of their own: approved by an admin, or a superadmin; not one blocked. */
+    public boolean mayHost(UUID userId) {
+        return directory.read(lookup -> lookup.user(userId).map(this::isApproved).orElse(false));
+    }
+
     private boolean isApproved(AppUser user) {
         return user.getStatus() == UserStatus.APPROVED || auth.isSuperadmin(user.getEmail());
     }

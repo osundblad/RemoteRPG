@@ -376,7 +376,7 @@ class AccountDeletionTests {
             List<HttpStatus> refused = new ArrayList<>();
 
             delete(id -> {
-                refused.add(status(catchThrowable(() -> members.transferOwnership(owner, other.getId(),
+                refused.add(status(catchThrowable(() -> members.offerOwnership(owner, other.getId(),
                         theirs.sessionId(), coGm.participantId()))));
                 refused.add(status(catchThrowable(() -> sessions.setOwner(theirs.sessionId(), id))));
             }, cutOff::add);

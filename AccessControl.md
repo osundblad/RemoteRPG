@@ -140,7 +140,7 @@ All five phases below are built.
 
 | Role   | Who                                                     | Can                                                                                                          |
 |--------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign and download it (home page; the download is on the Campaign page too), transfer ownership to another GM, make GMs, remove GMs, get a guest's rejoin key; each only while signed in as themselves on that browser |
+| owner  | One user: the creator, until another GM accepts it      | Everything a GM can, and: delete the campaign and download it (home page; the download is on the Campaign page too), offer it to another GM, make GMs, remove GMs, get a guest's rejoin key; each only while signed in as themselves on that browser |
 | GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the invitation code |
 | player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed and the campaign has Draw...)        |
 
@@ -202,11 +202,19 @@ All five phases below are built.
   closes when its login is gone: a connection outlives a session that ran out by an hour at most, as long as the page
   asks. The server does not end it by itself then. A switch made before switches were marked as such counts as one, in a
   guest game master's place, while a superadmin is signed in on the browser.
-- **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
-  masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name. The admin picks
-  them from the approved users (and superadmins), whom the dialog shows with their email or, without one, how and when
-  they first signed in (again where the admin confirms, as anybody may choose a name like another's), and their place in
-  the campaign; an owner who is in it stays as a game master.
+- **Offering a campaign to another GM** (its owner, signed in as themselves): it changes owner only when that GM accepts,
+  since an owner answers for what is in it and it counts as theirs. One offer waits at a time, to a user who is a GM of
+  the campaign; the owner takes it back until it is answered. Only that user answers, in a browser signed in as them and
+  through their own place in the campaign (a superadmin who switched to it can't), and only an approved user (or
+  superadmin) can accept; anybody can say no. Accepting checks all of it again in the campaign's turn. An offer ends
+  when it is answered or taken back, when the GM is made a player, is removed, leaves or deletes their account, when an
+  admin changes the owner, and when the campaign goes to the trash; it does not come back. Only the two of them are told
+  of it.
+- **Giving a campaign to another owner** (an admin, on the All campaigns page, at once: the new owner is not asked)
+  makes the new owner one of its game masters: a player of it becomes a GM, and somebody not in it joins it as one,
+  under their display name. The admin picks them from the approved users (and superadmins), whom the dialog shows with
+  their email or, without one, how and when they first signed in (again where the admin confirms, as anybody may choose
+  a name like another's), and their place in the campaign; an owner who is in it stays as a game master.
 - **Renaming any campaign** (an admin, on the All campaigns page), without entering it: everybody in it sees the new
   name at once, as when a GM renames it.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
@@ -218,7 +226,7 @@ All five phases below are built.
   to one who has just joined too, so that joining and leaving in a row does not go on without end, while a member of
   longer always leaves: `LeaveThrottle`); it takes effect at once (sessions, connections, and their tokens go
   back to the GMs). A user's place is given up only by a browser signed in as them. A campaign always has its owner as a
-  GM; the owner can leave only by transferring ownership first, and the only GM of a campaign nobody owns can't.
+  GM; the owner can leave only once another GM has accepted the campaign, and the only GM of a campaign nobody owns can't.
 
 ## Resources
 
@@ -348,7 +356,7 @@ while signed in.
    sign in, or told that only admins can open it); the **All campaigns** page shows each campaign's owner and lets
    an admin rename it and give it to another approved user. Admins use both pages without being in any campaign.
 4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
-   codes; the owner makes and removes GMs and hands the campaign over; entering as a player gives player rights.
+   codes; the owner makes and removes GMs and offers the campaign to another GM; entering as a player gives player rights.
    A login's role is read from the database on every request. In a campaign nobody owns (made without Google
    sign-in), every GM does what the owner does.
 5. **Immediate effect** (done): blocked users and removed GMs are cut off at once, as removed players are: their

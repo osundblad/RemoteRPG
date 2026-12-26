@@ -76,6 +76,10 @@ public class BoardEventPublisher {
     }
 
     public void publish(UUID sessionId, BoardEvent event) {
+        if (event.type() == EventType.OWNER_OFFER) {
+            privately(event); // not the other GMs' business either
+            return;
+        }
         drags.seen(sessionId, event);
         discord.seen(sessionId, event);
         template.convertAndSend(gmTopic(sessionId), event);
@@ -100,8 +104,12 @@ public class BoardEventPublisher {
             fights.on(sessionId).forEach(mapId -> fightIfChanged(sessionId, mapId));
         }
         if (event.privately() != null) {
-            event.privately().forEach(to -> toParticipant(to.participantId(), HANDOUT_QUEUE, to.event()));
+            privately(event);
         }
+    }
+
+    private void privately(BoardEvent event) {
+        event.privately().forEach(to -> toParticipant(to.participantId(), HANDOUT_QUEUE, to.event()));
     }
 
     /** Sends the players the fight on the map as they see it now, when it is not what they have. */
@@ -123,7 +131,7 @@ public class BoardEventPublisher {
         return fight -> template.convertAndSend(playersTopic(sessionId), BoardEvent.combatUpdated(mapId, fight));
     }
 
-    /** The private queue a player gets the handouts they may read on. */
+    /** The private queue a player gets the handouts they may read on, and a GM what only concerns them. */
     static final String HANDOUT_QUEUE = "/queue/handout";
 
     /** Publishes each event it is given in the campaign, as {@link #publish}: for {@code events.forEach(...)}. */

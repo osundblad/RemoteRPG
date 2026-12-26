@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.HandoutDto;
+import se.eris.rrpg.remoterpg.dto.OwnerOffer;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
@@ -39,6 +40,7 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -105,6 +107,23 @@ class BoardEventPublisherTests {
         sentOn("tab-1", alice, "/queue/roll", roll);
         sentOn("tab-2", alice, "/queue/roll", roll);
         verify(template, never()).convertAndSendToUser(eq(bob.toString()), any(), any(), anyMap());
+    }
+
+    /** Not on the GMs' topic: whom the campaign is offered to is no business of the other GMs. */
+    @Test
+    void anOfferOfTheCampaignGoesOnlyToTheTwoItConcerns() {
+        UUID owner = UUID.randomUUID();
+        UUID alice = UUID.randomUUID();
+        connected(owner, "tab-1");
+        connected(alice, "tab-2");
+        OwnerOffer offer = new OwnerOffer(alice, false);
+        BoardEvent event = BoardEvent.ownerOffer(Map.of(owner, Optional.of(offer), alice, Optional.empty()));
+
+        publisher.publish(UUID.randomUUID(), event);
+
+        event.privately().forEach(to -> sentOn(to.participantId().equals(owner) ? "tab-1" : "tab-2",
+                to.participantId(), "/queue/handout", to.event()));
+        verify(template, never()).convertAndSend(anyString(), any(Object.class));
     }
 
     @Test

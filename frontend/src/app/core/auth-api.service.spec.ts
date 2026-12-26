@@ -95,6 +95,15 @@ describe('AuthApiService', () => {
     expect(http.expectOne('/api/me/logins/p%201/campaign/leave').request.method).toBe('POST');
   });
 
+  it('accepts a campaign offered to the caller, and says no to one', () => {
+    const { api, http } = setup();
+
+    api.acceptCampaign('p 1').subscribe();
+    api.declineCampaign('p 1').subscribe();
+    const answers = http.match('/api/me/logins/p%201/campaign/offer');
+    expect(answers.map((a) => a.request.method)).toEqual(['POST', 'DELETE']);
+  });
+
   it('asks for a new rejoin key with a POST, as it voids the one before', () => {
     const { api, http } = setup();
 

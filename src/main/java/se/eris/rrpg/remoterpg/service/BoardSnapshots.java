@@ -140,7 +140,8 @@ public class BoardSnapshots {
                 signals.of(sessionId),
                 safetyCards.visibleTo(actor, sessionId),
                 clocks.visibleTo(actor, sessionId, asPlayers),
-                actor.isGm() ? unsaved.since(sessionId) : null);
+                actor.isGm() ? unsaved.since(sessionId) : null,
+                members.offerFor(actor, session));
     }
 
     /**

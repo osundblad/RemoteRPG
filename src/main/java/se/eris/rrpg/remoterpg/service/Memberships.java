@@ -70,6 +70,14 @@ public class Memberships {
         public boolean mayDelete(@Nullable UUID ownerUserId) {
             return gm() && !visiting && (ownerUserId == null || ownerUserId.equals(userId));
         }
+
+        /**
+         * Whether the campaign is offered to them and they may answer: signed in as themselves, a GM of it, and not a
+         * superadmin on a visit in their place.
+         */
+        public boolean isOffered(GameSession campaign) {
+            return gm() && !visiting && userId != null && userId.equals(campaign.getOfferedToUserId());
+        }
     }
 
     /** The place with the participant id, when it is the browser's or the user's: 404 for any other. */

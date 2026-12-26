@@ -116,6 +116,7 @@ public class CampaignDeletion {
             check.accept(campaign);
             campaign.setTrashedAt(clock.instant());
             campaign.setTrashedByAdmin(byAdmin);
+            campaign.setOfferedToUserId(null);
             // Nobody is there from now on; their heartbeats stop as they are cut off
             state.afterCommit(() -> presence.removeSession(campaignId));
             return participants.findBySessionIdOrderByCreatedAt(campaignId).stream().map(Participant::getId).toList();

@@ -336,8 +336,9 @@ class StompRoutesTests {
             new Command(APP + "/participant/{participantId}/remove", null, event("PARTICIPANT_REMOVED")),
             new Command(APP + "/participant/{participantId}/role", "{\"role\":\"GM\"}",
                     event("PARTICIPANT_UPDATED")),
-            new Command(APP + "/participant/{participantId}/owner", null,
-                    error("The campaign can only be given to a game master who is signed in")),
+            new Command(APP + "/participant/{participantId}/offer", null,
+                    error("The campaign can only be offered to another game master who has an account")),
+            new Command(APP + "/offer/withdraw", null, error("The campaign is offered to nobody now")),
             new Command(MAP + "/ping", "{\"x\":10,\"y\":10}", event("PING")),
             new Command(MAP + "/measure", "{\"fromX\":35,\"fromY\":35,\"toX\":175,\"toY\":35}",
                     event("MEASURED")),
@@ -367,7 +368,7 @@ class StompRoutesTests {
             "grid-color", "scale", "token-snap", "walls-stop-tokens", "elevation-limits", "grid-shape", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
             "states", "image-scale", "image-offset", "grid-opacity", "size", "fit-to-picture", "fog-settings", "remove",
             "participant/{participantId}/remove", "participant/{participantId}/role",
-            "participant/{participantId}/owner", "gm-view/publish", "reveal-roll", "combat/start", "combat/end", "combat/begin",
+            "participant/{participantId}/offer", "offer/withdraw", "gm-view/publish", "reveal-roll", "combat/start", "combat/end", "combat/begin",
             "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
             "combat/split", "combat/card", "template/clear", "safety/got");
 
@@ -468,7 +469,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(123);
+        assertThat(COMMANDS).hasSize(124);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

@@ -18,7 +18,8 @@ The right people in your game, each with the right say.
 5. **Say goodbye.** Somebody who has left the board has a trash can by their name, which removes them. They can
    join again with the old invite link until you press **New code**, which stops it; those already in the game stay.
 
-Only the owner has **Make GM**, and **Rejoin link** for the others.
+Only the owner has **Make GM**, **Rejoin link** for the others, and **Offer campaign...**, which gives the campaign to
+another Game Master once they accept.
 
 ## Try it
 
@@ -27,5 +28,6 @@ Pick **No PCs**, look at the picture in the top bar, and pick **Own PCs** again.
 ## More in the help
 
 - [Owner, GMs and players](../USAGE.md#owner-gms-and-players)
+- [Giving a campaign to another GM](../USAGE.md#giving-a-campaign-to-another-gm)
 - [What players may do](../USAGE.md#what-players-may-do)
 - [Rejoining](../USAGE.md#rejoining)

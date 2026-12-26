@@ -435,6 +435,13 @@ describe('applyEvent', () => {
     expect(changed.participants).toBe(empty.participants);
   });
 
+  it('keeps the offer of the campaign until the server says there is none', () => {
+    const offer = { participantId: 'p', needsApproval: false };
+    const offered = applyEvent(empty, event({ type: 'OWNER_OFFER', mapId: null, offer }));
+    expect(offered.offer).toEqual(offer);
+    expect(applyEvent(offered, event({ type: 'OWNER_OFFER', mapId: null })).offer).toBeNull();
+  });
+
   it('updates a participant whose role changed, keeping how present they are, and adds one a GM added', () => {
     const bob = { id: 'p', displayName: 'Bob', role: 'PLAYER', presence: 'DISCONNECTED' } as const;
     const joined = applyEvent(

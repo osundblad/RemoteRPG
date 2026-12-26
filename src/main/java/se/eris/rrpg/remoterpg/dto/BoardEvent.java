@@ -14,6 +14,8 @@ import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -71,6 +73,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          @JsonInclude(JsonInclude.Include.NON_NULL) StairsTakenDto stairs,
                          @JsonInclude(JsonInclude.Include.NON_NULL) List<String> takenTags,
                          @JsonInclude(JsonInclude.Include.NON_NULL) Instant unsavedSince,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) OwnerOffer offer,
                          @JsonIgnore boolean playersKnew, @JsonIgnore boolean gmOnly,
                          @JsonIgnore List<Private> privately) {
 
@@ -414,6 +417,17 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** A participant changed: their name, role, or the account they are linked to. */
     public static @NonNull BoardEvent participantUpdated(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_UPDATED, null).participant(participant).build();
+    }
+
+    /**
+     * The campaign's owner offers it to a GM, or no longer does: what each of the two gets of it ({@code offers}, by
+     * participant; a null offer for none any more). Sent to nobody else, the other GMs included.
+     */
+    public static @NonNull BoardEvent ownerOffer(Map<UUID, Optional<OwnerOffer>> offers) {
+        return of(EventType.OWNER_OFFER, null).privately(offers.entrySet().stream()
+                .map(to -> new Private(to.getKey(),
+                        of(EventType.OWNER_OFFER, null).offer(to.getValue().orElse(null)).build()))
+                .toList()).build();
     }
 
     /** The game master removed a participant from the game for good, or they left it. */
