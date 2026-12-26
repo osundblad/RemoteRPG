@@ -26,7 +26,8 @@ const MAX_ROLL_LABEL = 80;
 
 /**
  * What the log says a hit location roll is for, e.g. "Hit location of Orc (Ranged)". The name of the PC or NPC is
- * shortened where the whole would be too long, so that the note of which roll it is stays.
+ * shortened in its middle where the whole would be too long, so that the note of which roll it is stays, and so does
+ * the end of the name, where the number of one of several stands.
  */
 export function hitLocationLabel(name: string, note: string): string {
   const before = 'Hit location of ';
@@ -34,14 +35,20 @@ export function hitLocationLabel(name: string, note: string): string {
   if (name.length <= room) {
     return before + name + note;
   }
-  let start = '';
-  for (const character of name) {
-    if (start.length + character.length >= room) {
-      break;
-    }
-    start += character;
-  }
-  return `${before}${start.trimEnd()}…${note}`;
+  const characters = [...name];
+  const kept = room - 1; // beside the dots
+  const end = asManyAsFit([...characters].reverse(), Math.floor(kept / 2))
+    .reverse()
+    .join('');
+  const start = asManyAsFit(characters, kept - end.length).join('');
+  return `${before}${start}…${end}${note}`;
+}
+
+/** The first of the characters that together are no longer than the room, none cut in two. */
+function asManyAsFit(characters: readonly string[], room: number): string[] {
+  let length = 0;
+  const over = characters.findIndex((character) => (length += character.length) > room);
+  return characters.slice(0, over < 0 ? characters.length : over);
 }
 
 /** A roll made this soon after the same one, in milliseconds, goes on under its heading. */
