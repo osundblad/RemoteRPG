@@ -81,6 +81,18 @@ describe('UploadLabelsDialog', () => {
     expect(confirmed).toEqual([['goblin'], [], ['cave']]);
   });
 
+  it('takes no answer from Enter still held from choosing the files', async () => {
+    await setup();
+    const enter = (repeat: boolean) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }),
+      );
+
+    expect(document.activeElement?.textContent?.trim()).toBe('Upload 15 pictures');
+    expect(enter(true)).toBe(false);
+    expect(enter(false)).toBe(true);
+  });
+
   it('uploads nothing when canceled', async () => {
     const { click, confirmed, canceled } = await setup();
 

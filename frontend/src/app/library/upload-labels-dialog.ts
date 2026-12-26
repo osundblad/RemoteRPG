@@ -9,6 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { listed } from '../core/words';
+import { ClickOnce } from '../ui/click-once';
 import { Modal, ModalActions } from '../ui/modal';
 import { labelKey, OfferedLabel, OfferedLabels } from './offered-labels';
 import { picturesText } from './library-selection';
@@ -19,7 +20,7 @@ import { picturesText } from './library-selection';
  */
 @Component({
   selector: 'app-upload-labels-dialog',
-  imports: [Modal, ModalActions],
+  imports: [ClickOnce, Modal, ModalActions],
   template: `
     <app-modal
       heading="Put these labels on the pictures?"
@@ -76,7 +77,8 @@ import { picturesText } from './library-selection';
       }
       <app-modal-actions>
         <button type="button" (click)="canceled.emit()">Cancel</button>
-        <button type="button" class="primary" #upload (click)="confirm()">
+        <!-- Once: Enter still held from choosing the files is no answer. -->
+        <button type="button" class="primary" #upload appClickOnce (click)="confirm()">
           Upload {{ picturesText(pictures()) }}
         </button>
       </app-modal-actions>
