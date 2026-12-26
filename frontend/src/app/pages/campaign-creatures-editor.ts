@@ -58,6 +58,7 @@ import {
   tableComesText,
 } from '../core/creatures';
 import { downloadBlob, downloadText, safeFileName, sheetFileName } from '../core/download';
+import { cut } from '../core/plain-values';
 import { fileData, GearFileData } from '../core/gear-files';
 import { broughtText, LibraryBody } from '../core/library-bodies';
 import { Creature, HitPoints, SheetInput, Token } from '../core/models';
@@ -1572,7 +1573,9 @@ export class CampaignCreaturesEditor {
       const before = at >= 0 ? rows[at].creature : null;
       const linked = file.formFile ? this.formNamed(file.formFile) : undefined;
       if (file.formFile && !linked) {
-        ignored.push(`${file.name}: form ${file.formFile} (not in the campaign's table projects)`);
+        ignored.push(
+          `${file.name}: form ${cut(file.formFile)} (not in the campaign's table projects)`,
+        );
       }
       const copied = linked ? this.copyOfForm(linked) : null;
       const creature: Creature = {

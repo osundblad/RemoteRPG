@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.web.ExportDownloads;
+import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -46,6 +47,8 @@ class ExportDownloadHttpTests {
 
     @LocalServerPort
     int port;
+    @Autowired
+    RequestsUnderWay underWay;
     @Autowired
     StoredImageRepository images;
     @Autowired
@@ -90,13 +93,9 @@ class ExportDownloadHttpTests {
         // The broken-off archive is deleted before its caller may start another, so it is gone by now.
         assertThat(archives()).as("the broken-off archive").doesNotContain(stalledArchive);
         // The server deletes the last one once it has sent its last byte, which the browser may have read a moment
-        // before: give it that moment.
-        List<Path> left = archivesSince(before);
-        for (int tries = 0; tries < 50 && !left.isEmpty(); tries++) {
-            Thread.sleep(100);
-            left = archivesSince(before);
-        }
-        assertThat(left).as("archives left on the server's disk").isEmpty();
+        // before.
+        underWay.awaitEnded(path);
+        assertThat(archivesSince(before)).as("archives left on the server's disk").isEmpty();
     }
 
     @Test

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deflatedZip } from '../../../testing/zip';
 import { readZipBytes } from '../../core/zip-reader';
 import { Creature } from '../../core/models';
 import { zip } from '../../objects/zip-writer';
@@ -98,6 +99,71 @@ describe('creature files', () => {
     expect((await readCreatureFiles([{ name: 'x.zip', bytes: broken }])).problems).toEqual([
       expect.stringMatching(/^x\.zip: x\.yaml: /),
     ]);
+  });
+
+  it('name an archive that unpacks to too much among the problems, and read the others', async () => {
+    const half = '#'.repeat(11 * 1024 * 1024);
+    const bomb = await deflatedZip([
+      { path: 'a.yaml', text: half },
+      { path: 'b.yaml', text: half },
+    ]);
+    const read = await readCreatureFiles([
+      { name: 'bomb.zip', bytes: bomb },
+      { name: 'Orc.yaml', bytes: utf8.encode('type: npc') },
+    ]);
+    expect(read.problems).toEqual(['bomb.zip: more than 20 MB of YAML to unpack']);
+    expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
+  });
+
+  it('share what they may unpack to, several archives together', async () => {
+    const most = await deflatedZip([{ path: 'a.yaml', text: '#'.repeat(11 * 1024 * 1024) }]);
+    const read = await readCreatureFiles([
+      { name: 'one.zip', bytes: most },
+      { name: 'two.zip', bytes: most },
+    ]);
+    expect(read.problems).toEqual([
+      'one.zip: a.yaml: too long for a creature',
+      'two.zip: more than 20 MB of YAML to unpack, all ZIP files together',
+    ]);
+  });
+
+  it('refuse a text too long for a creature, whether or not it is in an archive', async () => {
+    const read = await readCreatureFiles([
+      { name: 'long.yaml', bytes: utf8.encode('#'.repeat(250_001)) },
+      { name: 'Orc.yaml', bytes: utf8.encode(`type: npc\n${'#'.repeat(249_990)}`) },
+    ]);
+    expect(read.problems).toEqual(['long.yaml: too long for a creature']);
+    expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
+  });
+
+  it('name a file that cannot be read once its description is taken out, and read the others', async () => {
+    const read = await readCreatureFiles([
+      file('alias.yaml', 'description: &d x\nskills: *d\n'),
+      file('Orc.yaml', 'type: npc'),
+    ]);
+    expect(read.problems).toEqual(['alias.yaml: could not be read']);
+    expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
+  });
+
+  it('take no other ending for a picture than those the campaign takes', async () => {
+    const data = utf8.encode('picture: x.constructor');
+    const read = await readCreatureFiles([
+      { name: 'orc.zip', bytes: zip([{ path: 'Orc.yaml', data }]) },
+    ]);
+    expect(read.ignored).toEqual(['Orc: picture x.constructor (not a PNG, JPEG, GIF or WebP)']);
+  });
+
+  it('leave what is neither a sheet file nor a picture in an archive alone', async () => {
+    const bytes = zip([
+      { path: 'Orc.yaml', data: utf8.encode('type: npc') },
+      { path: 'notes.pdf', data: utf8.encode('notes') },
+    ]);
+    const view = new DataView(bytes.buffer);
+    const second = view.getUint32(bytes.length - 6, true) + 46 + 'Orc.yaml'.length;
+    view.setUint16(second + 10, 12, true); // bzip2, which cannot be unpacked here
+    const read = await readCreatureFiles([{ name: 'orc.zip', bytes }]);
+    expect(read.problems).toEqual([]);
+    expect(read.creatures).toHaveLength(1);
   });
 
   it('write a creature as an NPC sheet file with its look, its picture when given, and its form', () => {

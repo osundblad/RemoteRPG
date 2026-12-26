@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
+import { cut, isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
 
 describe('plain values', () => {
   it('take only a plain object for a record', () => {
@@ -17,6 +17,32 @@ describe('plain values', () => {
     expect(shown(Number.NaN)).toBe('NaN');
     expect(shown(true)).toBe('true');
     expect(shown(undefined)).toBe('undefined');
+  });
+
+  it('cut a long text, never in the middle of a character', () => {
+    expect(cut('a'.repeat(200))).toBe('a'.repeat(200));
+    expect(cut('a'.repeat(201))).toBe(`${'a'.repeat(199)}...`);
+    expect(cut(`a${'\u{1f600}'.repeat(150)}`)).toBe(`a${'\u{1f600}'.repeat(99)}...`);
+  });
+
+  it('name a large map or list, or a long text in one, without writing it all', () => {
+    const many = Array.from({ length: 100_000 }, () => []);
+    const started = performance.now();
+    for (let i = 0; i < 1000; i++) {
+      expect(shown(many)).toBe('[...]');
+    }
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(shown({ ap: many })).toBe('{...}');
+    expect(shown(Array(49).fill(1))).toBe(`[${Array(49).fill(1).join(',')}]`);
+    expect(shown('a'.repeat(300))).toHaveLength(202);
+    expect(shown(['a'.repeat(300)])).toHaveLength(202);
+  });
+
+  it('name a list or map that holds itself', () => {
+    const list: unknown[] = [];
+    list.push(list);
+    expect(shown(list)).toBe('[...]');
+    expect(shown({ list })).toBe('{...}');
   });
 
   it('tell the keys not known, in the order they come', () => {

@@ -7,9 +7,39 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A value as it is named in a message: a map or list as JSON, anything else as itself. */
+/** How much is shown of a name or a value in a message, in characters, and of how many parts a map or list may be. */
+const SHOWN_LENGTH = 200;
+const SHOWN_PARTS = 50;
+
+/** The text as a message shows it: cut when it is long, before the character at the cut, which may be half of one. */
+export function cut(text: string): string {
+  return text.length > SHOWN_LENGTH
+    ? `${[...text.slice(0, SHOWN_LENGTH)].slice(0, -1).join('')}...`
+    : text;
+}
+
+/**
+ * A value as it is named in a message: a map or list as JSON, or {@code {...}} or {@code [...]} for a large one, which
+ * a YAML file can repeat so often that writing them all would fill the memory; anything else as itself, cut when long.
+ */
 export function shown(value: unknown): string {
-  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  if (typeof value !== 'object') {
+    return cut(String(value));
+  }
+  let parts = 0;
+  try {
+    return cut(
+      JSON.stringify(value, (_, part: unknown) => {
+        if (++parts > SHOWN_PARTS) {
+          throw new Error('too large'); // rather than going through all the rest
+        }
+        return typeof part === 'string' ? cut(part) : part;
+      }),
+    );
+  } catch {
+    // Too large, or it holds itself, as a YAML file can have it.
+    return Array.isArray(value) ? '[...]' : '{...}';
+  }
 }
 
 /** The keys of {@code record} that are not among {@code known}, in the record's order. */

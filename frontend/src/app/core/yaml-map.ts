@@ -1,4 +1,5 @@
-import { Document, isAlias, isMap, isScalar, isSeq, parseDocument, ScalarTag } from 'yaml';
+import { Document, isAlias, isMap, isScalar, isSeq, parseDocument, ScalarTag, visit } from 'yaml';
+import { cut } from './plain-values';
 
 /**
  * A YAML file read as a map: the document (for its comments and nodes) and its entries as plain values; or, when it
@@ -7,6 +8,38 @@ import { Document, isAlias, isMap, isScalar, isSeq, parseDocument, ScalarTag } f
 export type YamlMap =
   { ok: true; doc: Document; file: Record<string, unknown> } | { ok: false; problems: string[] };
 
+/** How many of a file's errors are named. */
+const NAMED_ERRORS = 5;
+
+/**
+ * The first errors of a document read from {@code text} with {@code prettyErrors: false}, with their places. The
+ * library's own way copies the error's line for each, which takes very long for many errors on a long line.
+ */
+export function yamlErrors(doc: Document, text: string): string[] {
+  return doc.errors.slice(0, NAMED_ERRORS).map(({ message, pos }) => {
+    const said = cut(message.split('\n')[0]);
+    if (pos[0] < 0) {
+      return said;
+    }
+    const lines = text.slice(0, pos[0]).split('\n');
+    return `${said} at line ${lines.length}, column ${lines.at(-1)!.length + 1}`;
+  });
+}
+
+/** Why a file with very many aliases is not read. */
+export const TOO_MANY_ALIASES = 'The file uses its aliases (*name) too often to be read.';
+/** The most aliases a file may have: each may stand for much of the file, and finding what it does takes long. */
+const MOST_ALIASES = 200;
+
+/** Whether the document has more aliases than a file may. */
+export function repeatsTooMuch(doc: Document): boolean {
+  let aliases = 0;
+  visit(doc, {
+    Alias: () => (++aliases > MOST_ALIASES ? visit.BREAK : undefined),
+  });
+  return aliases > MOST_ALIASES;
+}
+
 /**
  * Reads {@code text} as a map of entries, where a key given twice keeps its last value. A file that is not YAML, or
  * not a map ({@code notAMap} says what it must give instead), is refused, and so is one the yaml library will not turn
@@ -14,9 +47,12 @@ export type YamlMap =
  */
 export function readYamlMap(text: string, notAMap: string): YamlMap {
   try {
-    const doc = parseDocument(text, { uniqueKeys: false });
+    const doc = parseDocument(text, { uniqueKeys: false, prettyErrors: false });
     if (doc.errors.length) {
-      return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
+      return { ok: false, problems: yamlErrors(doc, text) };
+    }
+    if (repeatsTooMuch(doc)) {
+      return { ok: false, problems: [TOO_MANY_ALIASES] };
     }
     if (!isMap(doc.contents)) {
       return { ok: false, problems: [notAMap] };
@@ -24,14 +60,10 @@ export function readYamlMap(text: string, notAMap: string): YamlMap {
     return { ok: true, doc, file: doc.toJS() as Record<string, unknown> };
   } catch (e) {
     // The library throws instead of reporting an error for a file that repeats its aliases too often.
-    const aliases = e instanceof ReferenceError && /alias/i.test(e.message);
+    const aliases = e instanceof ReferenceError && /excessive alias/i.test(e.message);
     return {
       ok: false,
-      problems: [
-        aliases
-          ? 'The file uses its aliases (*name) too often to be read.'
-          : 'The file could not be read.',
-      ],
+      problems: [aliases ? TOO_MANY_ALIASES : 'The file could not be read.'],
     };
   }
 }

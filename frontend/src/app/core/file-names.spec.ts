@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isYamlName } from './file-names';
+import { isYamlName, isZipName } from './file-names';
 
 describe('isYamlName', () => {
   it('holds for .yaml and .yml in any case, and for nothing else', () => {
@@ -9,5 +9,14 @@ describe('isYamlName', () => {
     expect(isYamlName('fälla.txt')).toBe(false);
     expect(isYamlName('notes.md')).toBe(false);
     expect(isYamlName('yaml')).toBe(false);
+  });
+});
+
+describe('isZipName', () => {
+  it('holds for .zip in any case, and for nothing else', () => {
+    expect(isZipName('orcs.zip')).toBe(true);
+    expect(isZipName('Orcs.ZIP')).toBe(true);
+    expect(isZipName('orcs.zip.yaml')).toBe(false);
+    expect(isZipName('zip')).toBe(false);
   });
 });

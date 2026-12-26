@@ -15,7 +15,13 @@ import { gearEntry, gearValues } from './gear-yaml';
 import { tableNamed } from './hit-tables';
 import { CharacterSheet, Gear, HitLocation, HitLocationTable } from './models';
 import { SheetLook, sheetFromYaml } from './sheet-yaml';
-import { WRITTEN_NUMBERS, WrittenNumber } from './yaml-map';
+import {
+  WRITTEN_NUMBERS,
+  WrittenNumber,
+  yamlErrors,
+  repeatsTooMuch,
+  TOO_MANY_ALIASES,
+} from './yaml-map';
 
 /**
  * A library creature's form: a sheet file in the generator's form syntax, rolled anew for each NPC added from it. Any
@@ -74,9 +80,11 @@ function mask(text: string): Masked | { problem: string } {
   const tokens: FormToken[] = [];
   let out = '';
   let i = 0;
+  let blank = true; // nothing but blanks on the line so far
   while (i < text.length) {
     const open = text[i] === '$' ? text[i + 1] : '';
     if (open !== '{' && open !== '[') {
+      blank = text[i] === '\n' || (blank && !text[i].trim());
       out += text[i++];
       continue;
     }
@@ -96,10 +104,9 @@ function mask(text: string): Masked | { problem: string } {
         problem: `Line ${lineOf(text, i)}: $${open} has no ${close} to end it on its line.`,
       };
     }
-    const lineStart = text.lastIndexOf('\n', i - 1) + 1;
-    const end = text.indexOf('\n', j);
-    const rest = text.slice(j + 1, end === -1 ? text.length : end).replace(/(^|\s)#.*$/, '');
-    const line = open === '[' && !text.slice(lineStart, i).trim() && !rest.trim();
+    // The rest of a line is looked at once at most: a line may have very many tokens.
+    const line = open === '[' && blank && nothingFrom(text, j + 1);
+    blank = false;
     out += `__rrpg${tokens.length}__${line ? ':' : ''}`;
     tokens.push({ text: token, table: open === '[', line });
     i = j + 1;
@@ -107,18 +114,27 @@ function mask(text: string): Masked | { problem: string } {
   return { text: out, tokens };
 }
 
+/** Whether the line has nothing but blanks and a comment from {@code index} on. */
+function nothingFrom(text: string, index: number): boolean {
+  const end = text.indexOf('\n', index);
+  const rest = text.slice(index, end === -1 ? text.length : end);
+  const comment = rest.search(/(^|\s)#/);
+  return !(comment === -1 ? rest : rest.slice(0, comment)).trim();
+}
+
 function lineOf(text: string, index: number): number {
   return text.slice(0, index).split('\n').length;
 }
 
-/** The text with the placeholders put back as the form had them (a table's own line without the colon it got). */
+/** The text with the placeholders put back as the form had them (a table's own line without the colon it got, but with the blanks before its
+ * comment). */
 function unmask(text: string, tokens: readonly FormToken[]): string {
   return text.replace(/__rrpg(\d+)__(:[ \t]*)?/g, (all, n: string, colon: string | undefined) => {
     const token = tokens[Number(n)];
     if (!token) {
       return all;
     }
-    return token.line ? token.text : token.text + (colon ?? '');
+    return token.text + (token.line ? (colon ?? '').slice(1) : (colon ?? ''));
   });
 }
 
@@ -244,10 +260,14 @@ export function formTableName(form: string): string {
 function parse(text: string): Document | { problem: string } {
   const doc: Document = parseDocument(text, {
     uniqueKeys: false,
+    prettyErrors: false,
     customTags: (tags) => [...tags, WRITTEN_NUMBERS],
   });
   if (doc.errors.length) {
-    return { problem: doc.errors[0].message.split('\n')[0] };
+    return { problem: yamlErrors(doc, text)[0] };
+  }
+  if (repeatsTooMuch(doc)) {
+    return { problem: TOO_MANY_ALIASES };
   }
   if (doc.contents == null || (isScalar(doc.contents) && doc.contents.value == null)) {
     doc.contents = new YAMLMap();

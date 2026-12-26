@@ -11,6 +11,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.domain.LibraryLabel;
@@ -26,6 +27,7 @@ import se.eris.rrpg.remoterpg.dto.LibraryPartDto;
 import se.eris.rrpg.remoterpg.dto.LibraryUploadedDto;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
 import se.eris.rrpg.remoterpg.repository.LibraryLabelRepository;
@@ -210,10 +212,17 @@ class LibraryTests {
 
         @Test
         void renamesAndDeletes_intoTheTrash() {
-            LibraryImageDto lion = upload(tag + " lion");
+            LibraryLabelDto statue = label("statue");
+            LibraryImageDto lion = upload(tag + " lion", statue.id());
 
-            assertThat(library.rename(lion.id(), tag + " big lion").name()).isEqualTo(tag + " big lion");
+            assertThat(library.rename(lion.id(), tag + " big lion")).satisfies(renamed -> {
+                assertThat(renamed.name()).isEqualTo(tag + " big lion");
+                assertThat(renamed.labels()).extracting(LibraryImageDto.Label::id).containsExactly(statue.id());
+            });
+            refused(() -> library.rename(lion.id(), " "), HttpStatus.BAD_REQUEST, "A name is needed");
             library.delete(lion.id());
+            refused(() -> library.rename(lion.id(), tag), HttpStatus.NOT_FOUND, "Image not found");
+            refused(() -> library.rename(UUID.randomUUID(), tag), HttpStatus.NOT_FOUND, "Image not found");
             assertThat(library.search(tag, List.of(), 0).images()).isEmpty();
             assertThat(library.search(tag, List.of(), false, true, 0).images()).singleElement()
                     .satisfies(i -> assertThat(i.trashedAt()).isNotNull());
@@ -675,6 +684,8 @@ class LibraryTests {
         LibraryTurns turns;
         @Autowired
         JdbcTemplate jdbc;
+        @Autowired
+        AppUserRepository users;
 
         /** What {@code second} answers when it starts before {@code first} is saved. */
         private <T> T whileUnderWay(Runnable first, Callable<T> second) throws Exception {
@@ -829,6 +840,37 @@ class LibraryTests {
             assertThat(again.added()).isTrue();
             assertThat(library.search(tag, List.of(lion.id()), 0).images()).singleElement()
                     .satisfies(i -> assertThat(i.id()).isEqualTo(again.image().id()).isNotEqualTo(there));
+        }
+
+        /** Deleting an account takes no turn: it takes its uploads' uploader away, for which the rename waits. */
+        @Test
+        void aPictureRenamedWhileItsUploadersAccountIsDeleted_isRenamed() throws Exception {
+            AppUser uploader = users.save(new AppUser(tag + "@example.com", "sub-" + tag, "Uploader " + tag));
+            UUID image = library.upload(png("a.png", 4, 3), tag, List.of(), uploader.getId()).image().id();
+
+            try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+                Future<LibraryImageDto> renamed = new TransactionTemplate(transactions).execute(t -> {
+                    users.deleteById(uploader.getId());
+                    users.flush();
+                    Future<LibraryImageDto> rename = other.submit(() -> library.rename(image, tag + " lion"));
+                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                    while (!somebodyWaitsForThisTransaction() && System.nanoTime() < end) {
+                        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+                    }
+                    assertThat(rename.isDone()).as("the rename is done before the account is gone").isFalse();
+                    return rename;
+                });
+                assertThat(renamed.get(30, TimeUnit.SECONDS).name()).isEqualTo(tag + " lion");
+            }
+
+            assertThat(libraryImages.findById(image).orElseThrow())
+                    .satisfies(i -> assertThat(i.getName()).isEqualTo(tag + " lion"))
+                    .satisfies(i -> assertThat(i.getUploadedBy()).isNull());
+        }
+
+        private boolean somebodyWaitsForThisTransaction() {
+            return Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from pg_stat_activity"
+                    + " where pg_backend_pid() = any(pg_blocking_pids(pid)))", Boolean.class));
         }
 
         @Test

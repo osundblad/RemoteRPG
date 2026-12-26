@@ -2,9 +2,10 @@ import { DraftContext } from '../../board/panels/sheet/sheet-draft';
 import { creatureText, formParts } from '../../core/creature-form';
 import { libraryName } from '../../core/creatures';
 import { safeFileName } from '../../core/download';
-import { isYamlName } from '../../core/file-names';
-import { GearFileData } from '../../core/gear-files';
-import { readZipBytes } from '../../core/zip-reader';
+import { isYamlName, isZipName } from '../../core/file-names';
+import { GearFileData, MAX_YAML_TEXT } from '../../core/gear-files';
+import { cut } from '../../core/plain-values';
+import { readZipBytes, roomFor } from '../../core/zip-reader';
 import { CampaignSkill, Creature } from '../../core/models';
 import { zip, ZipFile } from '../../objects/zip-writer';
 
@@ -65,7 +66,8 @@ function stem(path: string): string {
 
 /** The kind of picture a file name is, by its ending; null when it is none the campaign takes. */
 function pictureType(name: string): string | null {
-  return PICTURE_TYPES[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''] ?? null;
+  const ending = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
+  return Object.hasOwn(PICTURE_TYPES, ending) ? PICTURE_TYPES[ending] : null;
 }
 
 /**
@@ -79,11 +81,16 @@ export async function readCreatureFiles(
 ): Promise<CreatureFilesRead> {
   const result: CreatureFilesRead = { creatures: [], ignored: [], problems: [] };
   const utf8 = new TextDecoder();
+  const room = roomFor(files.filter((f) => isZipName(f.name)).map((f) => f.bytes));
   for (const file of files) {
-    if (/\.zip$/i.test(file.name)) {
+    if (isZipName(file.name)) {
       let entries: Map<string, Uint8Array>;
       try {
-        entries = await readZipBytes(file.bytes);
+        entries = await readZipBytes(
+          file.bytes,
+          (name) => isYamlName(name) || pictureType(name) !== null,
+          room,
+        );
       } catch (e) {
         result.problems.push(
           `${file.name}: ${e instanceof Error ? e.message : 'not a ZIP archive'}`,
@@ -135,7 +142,18 @@ function readOne(
   result: CreatureFilesRead,
   findPicture: (picture: string) => CreaturePicture | null | undefined,
 ): void {
-  const parts = formParts(text);
+  if (text.length > MAX_YAML_TEXT) {
+    result.problems.push(`${label}: too long for a creature`);
+    return;
+  }
+  let parts: ReturnType<typeof formParts>;
+  try {
+    parts = formParts(text);
+  } catch {
+    // Such as an alias of a name, a look or a description, which are taken out of the form.
+    result.problems.push(`${label}: could not be read`);
+    return;
+  }
   if (parts.problem) {
     result.problems.push(`${label}: ${parts.problem}`);
     return;
@@ -148,7 +166,7 @@ function readOne(
       picture = found;
     } else {
       result.ignored.push(
-        `${name}: picture ${parts.look.picture} (${found === null ? 'not a PNG, JPEG, GIF or WebP' : 'not beside it'})`,
+        `${name}: picture ${cut(parts.look.picture)} (${found === null ? 'not a PNG, JPEG, GIF or WebP' : 'not beside it'})`,
       );
     }
   }

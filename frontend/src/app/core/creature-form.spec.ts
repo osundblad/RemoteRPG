@@ -317,6 +317,40 @@ describe('creature forms', () => {
       });
     });
 
+    it('read a line with very many rolls about as fast as as many lines', () => {
+      const started = performance.now();
+      expect(formParts(`a: ${'${}'.repeat(80_000)}`).problem).toBeNull();
+      expect(formParts(`a: ${'$[]'.repeat(80_000)}`).problem).toBeNull();
+      expect(formParts(`weapons:\n  $[a]${' #'.repeat(120_000)}\rx`)).toBeDefined();
+      expect(formParts(`a: ${'}'.repeat(100_000)}`).problem).toMatch(/ at line 1, column \d+$/);
+      expect(performance.now() - started).toBeLessThan(4000);
+    });
+
+    it('take a table alone on its line for an entry, whatever blanks and comment are around it', () => {
+      for (const line of [
+        '$[vapen]',
+        '\t $[vapen] ',
+        '$[vapen] # bra',
+        '$[vapen]\t#',
+        '$[vapen] # bra\r',
+      ]) {
+        const form = `weapons:\n  Dolk: 1\n  ${line.trimStart()}\n`;
+        expect(formParts(form)).toMatchObject({ form, problem: null });
+      }
+      expect(formParts('weapons:\n  Dolk: 1\n  $[a] $[b]\n').problem).not.toBeNull();
+    });
+
+    it('keep a table and its comment readable, with either kind of line ending', () => {
+      for (const end of ['\n', '\r\n']) {
+        const lines = ['name: Orc', 'weapons:', '  $[vapen] # bra', '  Yxa: 2', ''];
+        const { form, problem } = formParts(lines.join(end));
+        expect(problem).toBeNull();
+        expect(form).toContain('  $[vapen] # bra');
+        expect(formParts(form)).toMatchObject({ form, problem: null });
+      }
+      expect(formParts(`a: &a []\nb: [${'*a,'.repeat(201)}]`).problem).toContain('too often');
+    });
+
     it('keep a comment line after an entry without a value where it is', () => {
       const form =
         'skills:\n  # Tjuv\n  Smyga:\n  Gömma Sig:\n  # Vapen\n  $[vapen]: 9\n  Sköld: # bra\n' +
