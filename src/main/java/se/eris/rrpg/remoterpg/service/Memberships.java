@@ -55,6 +55,14 @@ public class Memberships {
         }
 
         /**
+         * Whether they may rename the campaign from the home page: any GM of it, as on the board. A superadmin who
+         * switched to the place renames it as an admin, on the All campaigns page, or on the board.
+         */
+        public boolean mayRename() {
+            return gm() && !visiting;
+        }
+
+        /**
          * Whether they may delete the campaign and download it from the home page (see AccessControl.md): its owner,
          * signed in, or any GM of a campaign nobody owns ({@code ownerUserId} null). A superadmin who switched to the
          * place deletes the campaign as an admin, on the All campaigns page.

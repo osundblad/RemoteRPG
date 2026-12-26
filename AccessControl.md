@@ -104,7 +104,7 @@ All five phases below are built.
 | Role          | Who                                                                                                   | Can                                                                                                     |
 |---------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins and delete their accounts; switch to and download any campaign; choose where the database backups go and back up now (Users page) |
-| admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users (approving or unblocking from a list that is out of date is refused); put up the notices on the home page (everybody reads them, signed in or not); see every campaign; transfer a campaign's ownership; delete campaigns |
+| admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users (approving or unblocking from a list that is out of date is refused); put up the notices on the home page (everybody reads them, signed in or not); see every campaign; rename campaigns; transfer a campaign's ownership; delete campaigns |
 | approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects; see which version the server runs (home page's account menu and the feedback page; no secret, as the app's files and source are public) |
 | pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |
 | blocked user  | Blocked by an admin                                                                                   | Nothing: every sign-in and campaign login of theirs ends at once, on every browser, for good            |
@@ -162,10 +162,12 @@ All five phases below are built.
   getting a key makes a new one, and the earlier one stops working. **Forget me on this computer...**, for a guest on
   the board, logs the browser out of the campaign (also when it is in the trash, as it may be restored) and forgets its
   key; **Back to home** does neither.
-- **Deleting, downloading, archiving and leaving from the home page** (`/api/me/logins/{participantId}/campaign`): the
-  row names the caller's place, as the home page is in no campaign, so it must be one the browser is logged in to or the
-  signed-in user's (404 for any other). Then only the owner, signed in as themselves, may delete or download it, or in a
-  campaign nobody owns any of its GMs; also after entering as a player, as that only narrows what they do on the board.
+- **Renaming, deleting, downloading, archiving and leaving from the home page**
+  (`/api/me/logins/{participantId}/campaign`): the row names the caller's place, as the home page is in no campaign, so
+  it must be one the browser is logged in to or the signed-in user's (404 for any other). Any of its GMs may rename it,
+  as on the board, but not a superadmin on a visit in a GM's place. Only the owner, signed in as themselves, may delete
+  or download it, or in a campaign nobody owns any of its GMs. All of that also after entering as a player, as that only
+  narrows what they do on the board.
   The All campaigns page asks the same of an owner who is no admin: the login to their place is not enough. It answers
   a campaign there is none of as it answers an existing one (403) to somebody who may not switch to, download or delete
   it, so that nobody tells which ids are campaigns.
@@ -198,7 +200,12 @@ All five phases below are built.
   asks. The server does not end it by itself then. A switch made before switches were marked as such counts as one, in a
   guest game master's place, while a superadmin is signed in on the browser.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
-  masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name.
+  masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name. The admin picks
+  them from the approved users (and superadmins), whom the dialog shows with their email or, without one, how and when
+  they first signed in (again where the admin confirms, as anybody may choose a name like another's), and their place in
+  the campaign; an owner who is in it stays as a game master.
+- **Renaming any campaign** (an admin, on the All campaigns page), without entering it: everybody in it sees the new
+  name at once, as when a GM renames it.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
   create a campaign. A campaign's game masters manage that campaign alone (its images, the download and the import on the
   Campaign page; downloading and deleting it on the home page); its players, and the game masters of other campaigns,
@@ -332,7 +339,7 @@ while signed in.
 3. **Admin** (done): a **Users** page (`#/admin/users`, linked from the home page for admins) to approve, block and
    unblock users, and for superadmins to make admins (whoever opens it without being signed in as an admin is asked to
    sign in, or told that only admins can open it); the **All campaigns** page shows each campaign's owner and lets
-   an admin give it to another approved user. Admins use both pages without being in any campaign.
+   an admin rename it and give it to another approved user. Admins use both pages without being in any campaign.
 4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
    codes; the owner makes and removes GMs and hands the campaign over; entering as a player gives player rights.
    A login's role is read from the database on every request. In a campaign nobody owns (made without Google

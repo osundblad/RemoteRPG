@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -11,8 +12,10 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
+import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.NewOwnerChoices;
 import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -35,6 +38,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -198,6 +203,31 @@ public class SessionService {
     }
 
     /**
+     * Who the campaign can be given to ({@link #setOwner}), of the {@code approved} users: all but its owner, those in it
+     * first (its GMs, then its players), else in the order given; and what becomes of its owner. For a caller who has
+     * checked that the actor is an admin.
+     */
+    @Transactional(readOnly = true)
+    public @NonNull NewOwnerChoices newOwnerChoices(UUID sessionId, List<AdminUserDto> approved) {
+        UUID owner = sessions.require(sessionId).getOwnerUserId();
+        List<Participant> inIt = participants.findBySessionIdOrderByCreatedAt(sessionId);
+        Map<UUID, Role> places = inIt.stream().filter(member -> member.getUserId() != null)
+                .collect(Collectors.toMap(Participant::getUserId, Participant::getRole, (first, _) -> first));
+        List<NewOwnerChoices.Choice> choices = approved.stream()
+                .filter(user -> !user.id().equals(owner))
+                .map(user -> new NewOwnerChoices.Choice(user.id(), user.displayName(), user.email(), user.methods(),
+                        user.createdAt(), places.get(user.id())))
+                .sorted(Comparator.comparing(NewOwnerChoices.Choice::place,
+                        Comparator.nullsLast(Comparator.comparing((Role place) -> place != Role.GM))))
+                .toList();
+        return new NewOwnerChoices(
+                owner == null ? null : users.findById(owner).map(AppUser::getDisplayName).orElse(null),
+                owner != null && places.get(owner) == Role.GM,
+                (int) inIt.stream().filter(member -> member.getRole() == Role.GM).count(),
+                choices);
+    }
+
+    /**
      * The owner's own game master of the campaign, for its owner switching to it: their participant, made a GM if it
      * is not, or a new one when they are not in it (as for a campaign given to them before owners were always its
      * GMs). They never switch in as another person.
@@ -328,6 +358,36 @@ public class SessionService {
     /** GM: gives the campaign a new name (stripped), for everybody in it. */
     public BoardEvent rename(ParticipantPrincipal actor, UUID sessionId, String name) {
         Authorization.requireGm(actor, sessionId);
+        return rename(sessionId, name);
+    }
+
+    /**
+     * Gives the member's campaign a new name, from its row on the home page: for any GM of it, asked again in the
+     * campaign's turn, as one may have been made a player a moment before. In a transaction of its own in that turn, in
+     * which {@code publish} gets the event for everybody in it. Returns the name as stored.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public @NonNull String rename(Memberships.Member member, String name, Consumer<BoardEvent> publish) {
+        AtomicReference<String> stored = new AtomicReference<>();
+        state.inCampaignTurn(member.sessionId(), () -> {
+            boolean stillGm = participants.findByIdAndSessionId(member.participantId(), member.sessionId())
+                    .map(now -> now.getRole() == Role.GM).orElse(false);
+            if (!stillGm || !member.mayRename()) {
+                throw Errors.forbidden("Only a game master can rename the campaign");
+            }
+            return rename(member.sessionId(), name);
+        }, event -> {
+            stored.set(event.sessionName());
+            publish.accept(event);
+        });
+        return stored.get();
+    }
+
+    /**
+     * Gives the campaign a new name (stripped), for a caller who has checked who may: a GM of it, or an admin of the
+     * server. Returns the event for everybody in it.
+     */
+    public @NonNull BoardEvent rename(UUID sessionId, String name) {
         GameSession session = sessions.require(sessionId);
         session.setName(validName(name));
         return BoardEvent.sessionRenamed(session.getName());
@@ -399,6 +459,7 @@ public class SessionService {
                 asPlayer && participant.getRole() == Role.GM,
                 session.getRules().campaignImageId(),
                 null,
+                false,
                 false,
                 false,
                 false,

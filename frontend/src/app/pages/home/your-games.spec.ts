@@ -156,21 +156,27 @@ describe('YourGames', () => {
 
   it("has in each row's menu what the user may do with the campaign", () => {
     const { root, rows } = create([
-      game({ participantId: 'p1', role: 'GM', mayDelete: true }),
+      game({ participantId: 'p1', role: 'GM', mayRename: true, mayDelete: true }),
       game({ participantId: 'p2', sessionName: 'Theirs', mayLeave: true }),
       game({ participantId: 'p3' }),
+      game({ participantId: 'p4', role: 'GM', mayRename: true, mayLeave: true }),
+      game({ participantId: 'p5', role: 'GM', mayRename: true, mayArchive: false }),
     ]);
     expect(rows().map(itemsOf)).toEqual([
-      ['Download campaign', 'Archive campaign', 'Delete campaign...'],
+      ['Rename campaign...', 'Download campaign', 'Archive campaign', 'Delete campaign...'],
       ['Archive campaign', 'Leave campaign...'],
       ['Archive campaign'],
+      ['Rename campaign...', 'Archive campaign', 'Leave campaign...'],
+      ['Rename campaign...'],
     ]);
     const buttons = [...root.querySelectorAll('app-menu.more .menu-trigger')];
     expect(buttons[1].getAttribute('aria-label')).toBe('More for Theirs');
     expect(buttons.map((b) => b.getAttribute('title'))).toEqual([
-      'More: download, archive or delete the campaign',
+      'More: rename, download, archive or delete the campaign',
       'More: archive or leave the campaign',
       'More: archive the campaign',
+      'More: rename, archive or leave the campaign',
+      'More: rename the campaign',
     ]);
   });
 
@@ -185,6 +191,7 @@ describe('YourGames', () => {
     const mine = game({
       participantId: 'p2',
       sessionName: 'Mine',
+      mayRename: true,
       mayDelete: true,
       mayLeave: true,
     });
@@ -211,6 +218,10 @@ describe('YourGames', () => {
 
     item('Delete campaign...').click();
     expect(asked).toEqual([mine]);
+    const renamed: SessionInfo[] = [];
+    fixture.componentInstance.rename.subscribe((login) => renamed.push(login));
+    item('Rename campaign...').click();
+    expect(renamed).toEqual([mine]);
     item('Leave campaign...').click();
     expect(left).toEqual([mine]);
     item('Archive campaign').click();

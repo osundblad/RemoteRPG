@@ -28,6 +28,8 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.NewOwnerChoices;
+import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -461,7 +463,7 @@ class AdminWithoutCampaignTests {
     @Test
     void aCampaignGivenToSomebodyNotInItMakesThemAGameMasterOfTheirOwn() {
         AppUser next = approvedUser("next");
-        admin.setOwner(campaign.sessionId(), new SetOwnerRequest(next.getEmail()), signedIn("GM_ALLOWED", "ADMIN"));
+        admin.setOwner(campaign.sessionId(), new SetOwnerRequest(next.getId()), signedIn("GM_ALLOWED", "ADMIN"));
 
         Participant joined = participants.findBySessionIdAndUserId(campaign.sessionId(), next.getId()).orElseThrow();
         assertThat(joined.getRole()).isEqualTo(Role.GM);
@@ -482,11 +484,115 @@ class AdminWithoutCampaignTests {
         ParticipantPrincipal gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
         members.addMember(gm, campaign.sessionId(), player.getEmail());
 
-        admin.setOwner(campaign.sessionId(), new SetOwnerRequest(player.getEmail()), signedIn("GM_ALLOWED", "ADMIN"));
+        admin.setOwner(campaign.sessionId(), new SetOwnerRequest(player.getId()), signedIn("GM_ALLOWED", "ADMIN"));
 
         Participant member = participants.findBySessionIdAndUserId(campaign.sessionId(), player.getId()).orElseThrow();
         assertThat(member.getRole()).isEqualTo(Role.GM);
         assertThat(participants.findBySessionIdOrderByCreatedAt(campaign.sessionId())).hasSize(2);
+    }
+
+    /** Those in it come first, its GMs before its players; its owner, and whoever waits to be approved, are left out. */
+    @Test
+    void whoACampaignCanBeGivenToSaysWhatTheyAreInIt() {
+        AppUser stranger = approvedUser("a-stranger");
+        AppUser player = approvedUser("b-player");
+        AppUser coGm = approvedUser("c-gm");
+        AppUser waiting = approvedUser("waiting");
+        waiting.setStatus(UserStatus.PENDING);
+        users.save(waiting);
+        ParticipantPrincipal gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
+        members.addMember(gm, campaign.sessionId(), player.getEmail());
+        members.addMember(gm, campaign.sessionId(), coGm.getEmail());
+        members.setRole(gm, owner.getId(), campaign.sessionId(), participants
+                .findBySessionIdAndUserId(campaign.sessionId(), coGm.getId()).orElseThrow().getId(), Role.GM);
+
+        NewOwnerChoices choices = admin.newOwners(campaign.sessionId(), signedIn("GM_ALLOWED", "ADMIN"));
+
+        assertThat(choices.owner()).isEqualTo(owner.getDisplayName());
+        assertThat(choices.ownerStays()).isTrue();
+        assertThat(choices.gameMasters()).isEqualTo(2);
+        assertThat(choices.users()).extracting(NewOwnerChoices.Choice::id)
+                .startsWith(coGm.getId(), player.getId()).contains(stranger.getId())
+                .doesNotContain(owner.getId(), waiting.getId());
+        assertThat(choices.users()).extracting(NewOwnerChoices.Choice::place)
+                .startsWith(Role.GM, Role.PLAYER, null);
+        assertThat(choices.users().getFirst()).satisfies(first -> {
+            assertThat(first.email()).isEqualTo(coGm.getEmail());
+            assertThat(first.methods()).containsExactly("GOOGLE");
+        });
+    }
+
+    @Test
+    void aCampaignNobodyOwnsHasNoOwnerToStay() {
+        SessionInfo unowned = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
+
+        NewOwnerChoices choices = admin.newOwners(unowned.sessionId(), signedIn("GM_ALLOWED", "ADMIN"));
+
+        assertThat(choices.owner()).isNull();
+        assertThat(choices.ownerStays()).isFalse();
+        assertThat(choices.gameMasters()).isEqualTo(1);
+        assertThat(choices.users()).extracting(NewOwnerChoices.Choice::id).contains(owner.getId());
+    }
+
+    @Test
+    void aCampaignIsNotGivenToSomebodyNotApproved() {
+        AppUser waiting = approvedUser("waiting");
+        waiting.setStatus(UserStatus.PENDING);
+        users.save(waiting);
+
+        assertThatThrownBy(() -> admin.setOwner(campaign.sessionId(), new SetOwnerRequest(waiting.getId()),
+                signedIn("GM_ALLOWED", "ADMIN")))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+
+        assertThat(campaigns.findById(campaign.sessionId()).orElseThrow().getOwnerUserId()).isEqualTo(owner.getId());
+    }
+
+    @Test
+    void anAdminRenamesACampaignTheyAreNotIn_andNobodyElseDoes() {
+        SessionNameDto renamed = admin.rename(campaign.sessionId(), new SessionNameDto("  Dark Woods "),
+                signedIn("GM_ALLOWED", "ADMIN"));
+
+        assertThat(renamed.name()).isEqualTo("Dark Woods");
+        assertThatThrownBy(() -> admin.rename(campaign.sessionId(), new SessionNameDto("Mine now"),
+                signedIn("GM_ALLOWED")))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> admin.rename(campaign.sessionId(), new SessionNameDto(" "),
+                signedIn("GM_ALLOWED", "ADMIN")))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThat(campaigns.findById(campaign.sessionId()).orElseThrow().getName()).isEqualTo("Dark Woods");
+    }
+
+    /** A superadmin on a visit in a GM's place has the admins' page for it, so the home page does not offer it. */
+    @Test
+    void onlyAGameMasterRenamesFromTheHomePage_notOnAVisit() {
+        Participant gm = participants.findById(campaign.participantId()).orElseThrow();
+        AppUser player = approvedUser("player");
+        members.addMember(new ParticipantPrincipal(gm.getId(), campaign.sessionId(), Role.GM), campaign.sessionId(),
+                player.getEmail());
+
+        assertThat(members.campaignsOf(owner.getId())).singleElement().extracting(SessionInfo::mayRename)
+                .isEqualTo(true);
+        assertThat(members.campaignsOf(player.getId())).singleElement().extracting(SessionInfo::mayRename)
+                .isEqualTo(false);
+        Memberships.Member visit = new Memberships.Member(gm.getId(), campaign.sessionId(), Role.GM, null, "Owner GM",
+                false, true, null);
+        assertThatThrownBy(() -> sessions.rename(visit, "Visited", _ -> {
+        })).satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    /** They were a GM as the request came, and a player once it had the campaign's turn. */
+    @Test
+    void aGameMasterMadeAPlayerMeanwhileDoesNotRename() {
+        AppUser player = approvedUser("player");
+        members.addMember(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM),
+                campaign.sessionId(), player.getEmail());
+        Participant now = participants.findBySessionIdAndUserId(campaign.sessionId(), player.getId()).orElseThrow();
+        Memberships.Member asItWas = new Memberships.Member(now.getId(), campaign.sessionId(), Role.GM,
+                player.getId(), now.getDisplayName());
+
+        assertThatThrownBy(() -> sessions.rename(asItWas, "Too late", _ -> {
+        })).satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(campaigns.findById(campaign.sessionId()).orElseThrow().getName()).isEqualTo("Someone's");
     }
 
     /** An owner given the campaign before owners were always its game masters switches in as a new GM of their own. */

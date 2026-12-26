@@ -1,12 +1,10 @@
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
+import { MAX_CAMPAIGN_NAME } from '../core/models';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from '../ui/save-run';
 import { valueOf } from '../ui/dom-events';
-
-/** The longest campaign name the server accepts. */
-export const MAX_CAMPAIGN_NAME = 100;
 
 /** GM: the campaign's name, renamed for everybody in it when saved. */
 @Component({
