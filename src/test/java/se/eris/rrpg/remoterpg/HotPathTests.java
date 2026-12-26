@@ -449,7 +449,6 @@ class HotPathTests {
 
     @Test
     void aFight_fromItsStartToItsEnd() {
-        turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true)); // else the fight does, a setting
         initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("d20").withWithoutSheet(""));
         map();
         CombatEntriesCommand theOrc = new CombatEntriesCommand(List.of(new CombatEntriesCommand.NewEntry(
