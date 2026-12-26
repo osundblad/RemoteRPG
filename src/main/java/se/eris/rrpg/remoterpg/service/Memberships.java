@@ -65,6 +65,7 @@ public class Memberships {
         /**
          * Whether they may delete the campaign and download it from the home page (see AccessControl.md): its owner,
          * signed in, or any GM where {@code gmsOwn} ({@link se.eris.rrpg.remoterpg.security.Authorization#gmsOwn}).
+         * An owner deletes it only while approved, which is asked besides ({@link Users#requireApprovedOwner}).
          * A superadmin who switched to the place deletes the campaign as an admin, on the All campaigns page.
          */
         public boolean mayDelete(@Nullable UUID ownerUserId, boolean gmsOwn) {

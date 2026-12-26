@@ -814,6 +814,22 @@ public class Users {
         return directory.read(lookup -> lookup.user(userId).map(this::isApproved).orElse(false));
     }
 
+    /**
+     * Refuses (403) the owner of a campaign, {@code ownerUserId}, while they wait for an admin's approval, as one an
+     * admin has set back to pending does: they run their campaign, but do not do {@code what} ("delete the campaign").
+     * Nobody waits where nobody signs in. For a caller who has checked that it is the owner who asks.
+     */
+    public void requireApprovedOwner(@Nullable UUID ownerUserId, String what) {
+        if (ownerWaits(ownerUserId)) {
+            throw Authorization.waitsForApproval(what);
+        }
+    }
+
+    /** Whether the owner of a campaign waits for an admin's approval ({@link #requireApprovedOwner}). */
+    boolean ownerWaits(@Nullable UUID ownerUserId) {
+        return auth.requireSignIn() && ownerUserId != null && !mayHost(ownerUserId);
+    }
+
     private boolean isApproved(AppUser user) {
         return user.getStatus() == UserStatus.APPROVED || auth.isSuperadmin(user.getEmail());
     }

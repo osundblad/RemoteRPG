@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,11 +40,13 @@ public class CampaignDeletion {
     private final SessionService sessions;
     private final PlayState state;
     private final Authorization authorization;
+    private final Users users;
     private final Clock clock = Clock.systemUTC();
 
     public CampaignDeletion(GameSessionRepository campaigns, ParticipantRepository participants,
                             PlannedSessionRepository planned, PresenceTracker presence, SessionService sessions,
-                            PlayState state, Authorization authorization) {
+                            PlayState state, Authorization authorization, Users users) {
+        this.users = users;
         this.authorization = authorization;
         this.campaigns = campaigns;
         this.participants = participants;
@@ -73,13 +76,14 @@ public class CampaignDeletion {
     /** What deleting their campaign takes with it, for a member who may delete it; 403 for any other. */
     @Transactional(readOnly = true)
     public @NonNull CampaignDeletionPreview preview(Memberships.Member member) {
-        requireMayDelete(member);
+        requireMayDownload(member);
+        requireApproved(sessions.ownerOf(member.sessionId()));
         return preview(member.sessionId(), other -> other.getId().equals(member.participantId()));
     }
 
-    /** Refuses (403) a member who may not delete the campaign, or download it from the home page. */
+    /** Refuses (403) a member who may not download the campaign from the home page: its owner may, approved or not. */
     @Transactional(readOnly = true)
-    public void requireMayDelete(Memberships.Member member) {
+    public void requireMayDownload(Memberships.Member member) {
         UUID owner = sessions.ownerOf(member.sessionId());
         if (!member.mayDelete(owner, authorization.gmsOwn(owner))) {
             throw refused();
@@ -101,7 +105,13 @@ public class CampaignDeletion {
             if (!stillGm || !member.mayDelete(owner, authorization.gmsOwn(owner))) {
                 throw refused();
             }
+            requireApproved(owner);
         });
+    }
+
+    /** Refuses the owner while their account waits for approval; {@code owner} is null for a campaign nobody owns. */
+    private void requireApproved(@Nullable UUID owner) {
+        users.requireApprovedOwner(owner, "delete the campaign");
     }
 
     /**

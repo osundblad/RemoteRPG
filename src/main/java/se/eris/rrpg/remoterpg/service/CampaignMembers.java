@@ -600,6 +600,7 @@ public class CampaignMembers {
         GameSession session = sessions.require(sessionId);
         requireOwner(actor, signedInUserId, session);
         requireOwnOffer(actor);
+        requireApprovedIfOwner(actor, signedInUserId, session, "offer the campaign to somebody");
         Participant next = member(sessionId, participantId);
         if (session.getOwnerUserId() == null || session.isOwnedBy(next) || next.getRole() != Role.GM
                 || next.getUserId() == null) {
@@ -758,11 +759,14 @@ public class CampaignMembers {
 
     /**
      * GM: adds a user who has signed in (and is not blocked) as a player, by their email (see AccessControl.md); the
-     * campaign is then in their list. Returns the event to broadcast.
+     * campaign is then in their list. Not for the campaign's owner while their account waits for approval
+     * ({@code signedInUserId}: the user signed in on the browser, null for nobody). Returns the event to broadcast.
      */
-    public BoardEvent addMember(ParticipantPrincipal actor, UUID sessionId, String email) {
+    public BoardEvent addMember(ParticipantPrincipal actor, @Nullable UUID signedInUserId, UUID sessionId,
+                                String email) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
+        requireApprovedIfOwner(actor, signedInUserId, session, "add people to the campaign");
         String normalized = Users.normalized(email);
         // Before the user is looked up: a full campaign answers the same whoever has the email
         requireRoomFor(sessionId);
@@ -788,6 +792,24 @@ public class CampaignMembers {
         Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
         member.setUserId(user.getId());
         return BoardEvent.participantUpdated(participantDto(participants.save(member), Presence.DISCONNECTED, session));
+    }
+
+    /**
+     * Refuses the campaign's owner to do {@code what} while their account waits for approval
+     * ({@link Users#requireApprovedOwner}). Its other GMs are not asked, who need no approval to be one, nor a
+     * superadmin on a visit in the owner's place. {@code signedInUserId} is the user signed in on the browser (null
+     * for nobody): one who is not the owner, on a browser that holds the owner's campaign login, is refused too, and
+     * not told how it is with the owner's account.
+     */
+    void requireApprovedIfOwner(ParticipantPrincipal actor, @Nullable UUID signedInUserId, GameSession session,
+                                String what) {
+        UUID owner = session.getOwnerUserId();
+        if (actor.visiting() || !userService.ownerWaits(owner)
+                || participants.findById(actor.participantId()).filter(session::isOwnedBy).isEmpty()) {
+            return;
+        }
+        throw owner.equals(signedInUserId) ? Authorization.waitsForApproval(what)
+                : Errors.forbidden("Only the campaign's owner can do that, signed in as themselves");
     }
 
     /**

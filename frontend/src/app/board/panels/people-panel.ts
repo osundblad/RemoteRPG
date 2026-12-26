@@ -194,6 +194,7 @@ import { DescriptionTip } from '../description-tip';
                     <button
                       type="button"
                       class="small"
+                      [disabled]="awaitingApproval()"
                       [attr.aria-label]="'Offer the campaign to ' + p.displayName"
                       (click)="offering.set(p)"
                     >
@@ -243,11 +244,12 @@ import { DescriptionTip } from '../description-tip';
           #email
           type="email"
           required
+          [disabled]="awaitingApproval()"
           aria-label="Email of someone to add"
           placeholder="Add by email"
           title="Add someone who has signed in on this server, by the email they sign in with"
         />
-        <button type="submit" class="small" [disabled]="adding()">Add</button>
+        <button type="submit" class="small" [disabled]="adding() || awaitingApproval()">Add</button>
       </form>
       @if (addError(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
@@ -413,6 +415,8 @@ export class PeoplePanel {
   readonly campaign = input('');
   /** The campaign offered to a GM, when the viewer is its owner or that GM; null for none. */
   readonly offer = input<OwnerOffer | null>(null);
+  /** Whether the viewer is the owner and waits for an admin's approval: they add nobody, nor offer the campaign. */
+  readonly awaitingApproval = input(false);
   /** The GM the owner is about to offer the campaign to, while the dialog asks. */
   protected readonly offering = signal<Participant | null>(null);
   /** Whether the dialog asks the viewer to accept the campaign offered to them. */

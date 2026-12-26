@@ -450,6 +450,35 @@ describe('BoardHeader people', () => {
     expect(box()!.querySelector('app-people-panel')?.textContent).toContain('Bob');
   });
 
+  it('tells an owner who waits for approval that they invite nobody new until then, and no other GM', () => {
+    const { fixture, box, open } = withCode();
+    const own = (owner: boolean) =>
+      fixture.componentRef.setInput(
+        'participants',
+        people.map((p) => (p.id === 'gm' ? { ...p, account: true, owner } : p)),
+      );
+    const newCode = () =>
+      [...box()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'New code')!;
+    const email = () => box()!.querySelector<HTMLInputElement>('app-people-panel input')!;
+    const reason = 'once an admin has approved your account';
+    const words = () => box()!.textContent!.replace(/\s+/g, ' ');
+    own(true);
+    open();
+    expect([newCode().disabled, email().disabled]).toEqual([false, false]);
+    expect(words()).not.toContain(reason);
+
+    fixture.componentRef.setInput('approved', false);
+    fixture.detectChanges();
+    expect([newCode().disabled, email().disabled]).toEqual([true, true]);
+    expect(words()).toContain(reason);
+    expect(words()).toContain('Copy invite link');
+
+    own(false);
+    fixture.detectChanges();
+    expect([newCode().disabled, email().disabled]).toEqual([false, false]);
+    expect(words()).not.toContain(reason);
+  });
+
   it('opens from the getting-started card with the People button marked, and closes from it again', () => {
     const { fixture, button, box, open } = withCode();
     const header = fixture.componentInstance;

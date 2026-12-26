@@ -135,6 +135,10 @@ export interface EnterGame {
                   <span class="by-admin"
                     >Deleted by an admin of this server. Ask them if you want it back.</span
                   >
+                } @else if (awaitingApproval()) {
+                  <span class="by-admin"
+                    >You can delete it for good once an admin has approved your account.</span
+                  >
                 }
               </div>
               @if (!campaign.byAdmin) {
@@ -150,6 +154,7 @@ export interface EnterGame {
                     </button>
                     <button
                       type="button"
+                      [disabled]="awaitingApproval()"
                       [attr.aria-label]="'Delete ' + campaign.name + ' for good'"
                       (click)="deleteForGood.emit(campaign)"
                     >
@@ -281,7 +286,15 @@ export interface EnterGame {
                     <app-icon name="leave" [size]="16" /> Leave campaign...
                   </button>
                 }
-                @if (login.mayDelete) {
+                @if (login.mayDelete && awaitingApproval()) {
+                  <!-- Not disabled, so that the keys reach the reason. -->
+                  <button appMenuItem class="refused" aria-disabled="true">
+                    <span class="what"
+                      ><app-icon name="trash" [size]="16" /> Delete campaign...</span
+                    >
+                    <span class="why">Once an admin has approved your account</span>
+                  </button>
+                } @else if (login.mayDelete) {
                   <button appMenuItem (click)="delete.emit(login)">
                     <app-icon name="trash" [size]="16" /> Delete campaign...
                   </button>
@@ -355,6 +368,24 @@ export interface EnterGame {
     }
     .by-admin {
       font-size: var(--text-sm);
+    }
+    /* A menu item that cannot be chosen says why, under its name: only the name is gray. */
+    [role='menuitem'].refused {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+      cursor: not-allowed;
+    }
+    .refused .what {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      opacity: 0.5;
+    }
+    .refused .why {
+      padding-left: calc(16px + var(--space-sm)); /* under the name, past the icon */
+      color: var(--muted);
+      font-size: var(--text-xs);
     }
     .game {
       display: flex;
@@ -461,7 +492,10 @@ export class YourGames {
   readonly schedules = input<ReadonlyMap<string, Schedule>>(new Map());
   readonly enter = output<EnterGame>();
   readonly scheduleChanged = output<GameScheduleChange>();
-  /** Whether an admin has yet to approve the user's account, before which they can own no campaign. */
+  /**
+   * Whether an admin has yet to approve the user's account, before which they are given no campaign, and delete none of
+   * those they own from before.
+   */
   readonly awaitingApproval = input(false);
   /** Rename campaign... was chosen on a row: the page asks for the new name. */
   readonly rename = output<SessionInfo>();
@@ -510,7 +544,7 @@ export class YourGames {
       login.mayDelete && 'download',
       login.mayArchive && 'archive',
       login.mayLeave && 'leave',
-      login.mayDelete && 'delete',
+      login.mayDelete && !this.awaitingApproval() && 'delete',
     ].filter((word) => !!word);
     const last = may.pop();
     return `More: ${may.length ? may.join(', ') + ' or ' : ''}${last} the campaign`;

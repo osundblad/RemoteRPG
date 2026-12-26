@@ -105,6 +105,49 @@ describe('YourGames', () => {
     );
   });
 
+  it('says why an owner who waits for approval deletes no campaign, which they may download', () => {
+    const { fixture, root, rows, asked } = create([game({ role: 'GM', mayDelete: true })]);
+    const forGood: unknown[] = [];
+    fixture.componentInstance.deleteForGood.subscribe((campaign) => forGood.push(campaign));
+    fixture.componentRef.setInput('awaitingApproval', true);
+    fixture.componentRef.setInput('trash', [
+      {
+        participantId: 'p9',
+        name: 'Old',
+        trashedAt: '2026-12-20T10:00:00Z',
+        goneAt: '2027-01-19T10:00:00Z',
+        byAdmin: false,
+        others: false,
+      },
+    ]);
+    fixture.detectChanges();
+    const items = () => [...rows()[0].querySelectorAll<HTMLButtonElement>('[role=menuitem]')];
+    const item = (words: string) => items().find((i) => i.textContent?.includes(words))!;
+
+    expect(rows()[0].querySelector('.more .menu-trigger')?.getAttribute('title')).toBe(
+      'More: download or archive the campaign',
+    );
+    expect(item('Download campaign').getAttribute('aria-disabled')).toBeNull();
+    expect(item('Delete campaign...').getAttribute('aria-disabled')).toBe('true');
+    expect(item('Delete campaign...').textContent).toContain(
+      'Once an admin has approved your account',
+    );
+    item('Delete campaign...').click();
+    const last = root.querySelector<HTMLButtonElement>('[aria-label="Delete Old for good"]')!;
+    expect(last.disabled).toBe(true);
+    expect(rows()[1].textContent).toContain('once an admin has approved your account');
+    last.click();
+    expect(asked).toEqual([]);
+    expect(forGood).toEqual([]);
+
+    fixture.componentRef.setInput('awaitingApproval', false);
+    fixture.detectChanges();
+    item('Delete campaign...').click();
+    last.click();
+    expect(asked).toHaveLength(1);
+    expect(forGood).toHaveLength(1);
+  });
+
   it('enters a game, and a GM may enter theirs as a player', () => {
     const player = game({ participantId: 'p1' });
     const gm = game({ participantId: 'p2', role: 'GM', sessionName: 'Mine', displayName: 'Gwen' });

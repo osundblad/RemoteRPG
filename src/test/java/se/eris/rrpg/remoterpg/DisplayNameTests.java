@@ -317,7 +317,7 @@ class DisplayNameTests {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Lothlórien", null), gm.getId());
 
         var event = members.addMember(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(),
-                campaign.role()), campaign.sessionId(), added.getEmail());
+                campaign.role()), null, campaign.sessionId(), added.getEmail());
 
         assertThat(event.participant().displayName()).isEqualTo(added.getDisplayName());
     }

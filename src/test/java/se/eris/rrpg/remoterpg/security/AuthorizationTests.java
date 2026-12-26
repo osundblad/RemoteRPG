@@ -265,8 +265,11 @@ class AuthorizationTests {
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
         assertThatCode(() -> UNGATED.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.empty(), null))
                 .as("a GM of one nobody owns, without the gate").doesNotThrowAnyException();
-        assertThatCode(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.of(owner), owner))
+        Principal approved = signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE);
+        assertThatCode(() -> access.requireMayDelete(approved, gm::equals, Optional.of(owner), owner))
                 .doesNotThrowAnyException();
+        refused(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.of(owner), owner),
+                HttpStatus.FORBIDDEN, "waits for an admin's approval");
         // The login to the owner's place, on a browser signed in as somebody else or nobody
         for (Optional<UUID> user : List.of(Optional.of(UUID.randomUUID()), Optional.<UUID>empty())) {
             refused(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, user, owner),

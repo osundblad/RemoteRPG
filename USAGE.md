@@ -1567,6 +1567,10 @@ running games of your own waits for an admin's approval. Once signed in, that bu
 **Ways to sign in...**, **Sign out** and **Delete account...**. A name has 1-50 characters
 and no emoji, and only an admin's may read as admin, moderator, staff and the like.
 
+If an admin sets your own account back to waiting for approval, you still run your campaigns, download them and play.
+Until you are approved again you can't delete them, add people by email, make a new invitation code or offer a campaign.
+The invite link you have still works.
+
 **Ways to sign in...** in that menu shows how you sign in to your account, such as Google and Telegram, and when you
 added each. **Add** another the server offers, and you can still get in if you lose one. **Remove...** one you no longer
 use: every device signed in with it is signed out right away and its boards close, but your account, campaigns and
