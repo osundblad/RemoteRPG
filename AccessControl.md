@@ -55,18 +55,21 @@ All five phases below are built.
   the one removed is read, only a neutral line comes, as it may be a stranger's, and nothing of what changes later.
   Changes soon after each other are told together; those waiting when the server restarts are forgotten, and a message
   that cannot be sent is tried again for a day, unless the user's account is deleted meanwhile. Each says when it was
-  so. At most five ways are added to a user in a day, and the same one (one account at Google, Discord or Telegram)
-  five times to whichever users, so that nobody has the server send messages without end, not by deleting their
-  account over and over either. Emails have limits of their own within a day (`MailLimit`): 10 to one address, and 200
-  to everybody together (`RRPG_MAIL_MOST_A_DAY`); half of these are about approved users, half about the others. In the
-  first half of each at most 10 about one user go to the address of the oldest way, 6 to later ones, and 5 more tell
-  whoever had a way for more than a day that it is gone, so that three or four users can use it up; the second half is
-  kept for users who signed up more than a week ago, with at most 3 more about each, one of them only for an email that
-  tells of a way that was added. The address of the oldest way that has a verified one is told first. That makes them
-  hard to use up, not impossible: who has many accounts can. Those past a limit wait as one that cannot be sent, and are
-  given up as it is. A block, which removes all but the first, is not told of. The home page tells of one added in the
-  last 30 days too, on every browser of the user's (also one signed in with it) until "It was me" is pressed there;
-  somebody at that browser can press it.
+  so. A user has at most five ways at a time (`Users.MOST_WAYS`; who had more before keeps them), so that no more than
+  that many that were there for a day can be removed within one, each with an email of its own to whoever had it: one
+  more is refused, also one that has the user's verified email, which can be no account of its own either (the page
+  says to sign in with another, or to ask an admin to make room). At most five are added to a user in a day, and the
+  same one (one account at Google, Discord or Telegram) five times to whichever users, so that nobody has the server
+  send messages without end, not by deleting their account over and over either. Emails have limits of their own
+  within a day (`MailLimit`): 10 to one address, and 200 to everybody together (`RRPG_MAIL_MOST_A_DAY`); half of these
+  are about approved users, half about the others. In the first half of each at most 10 about one user go to the
+  address of the oldest way, 6 to later ones, and 5 more tell whoever had a way for more than a day that it is gone,
+  so that three or four users can use it up; the second half is kept for users who signed up more than a week ago,
+  with at most 3 more about each, one of them only for an email that tells of a way that was added. The address of the
+  oldest way that has a verified one is told first. That makes them hard to use up, not impossible: who has many
+  accounts can. Those past a limit wait as one that cannot be sent, and are given up as it is. A block, which removes
+  all but the first, is not told of. The home page tells of one added in the last 30 days too, on every browser of the
+  user's (also one signed in with it) until "It was me" is pressed there; somebody at that browser can press it.
 
   A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
   they then sign in.

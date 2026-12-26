@@ -37,8 +37,11 @@ final class MailLimit {
     static final int MOST_TO_OLDEST = 10;
     /** The most about one user to their other addresses, in the first half of a share. */
     static final int MOST_TO_LATER = 6;
-    /** The most about one user, past those, that tell whoever has a way that it is gone, in the first half. */
-    static final int MOST_GONE = 5;
+    /**
+     * The most about one user, past those, that tell whoever has a way that it is gone, in the first half: as many as
+     * can be removed in a day of those that were there for one, which all were there at the same time.
+     */
+    static final int MOST_GONE = Users.MOST_WAYS;
     /** The most about one user in the second half of a share. */
     static final int MOST_KEPT = 3;
     private static final Duration DAY = Duration.ofDays(1);

@@ -179,6 +179,27 @@ class BlockedSignInHttpTests {
         assertThat(status(browser)).contains("\"email\":\"d-mine@example.com\"");
     }
 
+    /**
+     * An account that has as many ways to sign in as it may: one more is refused, whether it was asked for or has its
+     * email, and never as if its user were blocked.
+     */
+    @Test
+    void oneMoreThanAnAccountMayHaveEndsOnTheHomePageSayingSo() throws Exception {
+        CookieManager cookies = new CookieManager();
+        HttpClient browser = HttpClient.newBuilder().cookieHandler(cookies).build();
+        signInWithDiscord("d-full", browser);
+        UUID user = identities.findByProviderAndSubject(SignInProvider.DISCORD, "d-full").orElseThrow().getUserId();
+        users.signedIn(new Users.Account(SignInProvider.GOOGLE, "g-full", "d-same@example.com", true, "Full"), user);
+        for (int n = 0; n < 3; n++) {
+            users.signedIn(new Users.Account(SignInProvider.TELEGRAM, "t-full-" + n, null, false, "Full"), user);
+        }
+
+        ask("/api/auth/link", browser, cookies);
+        assertThat(signInWithDiscord("d-sixth", browser)).isEqualTo(uri("/#/?refused=full").toString());
+        assertThat(status(browser)).contains("\"userId\":\"" + user + "\"");
+        assertThat(signInWithDiscord("d-same")).isEqualTo(uri("/#/?refused=email-full").toString());
+    }
+
     /** Asks the server, as the home page does, for the browser's next sign-in to be added or made once more. */
     private void ask(String path, HttpClient browser, CookieManager cookies) throws Exception {
         status(browser);

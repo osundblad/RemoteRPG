@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -50,6 +51,23 @@ public class SignIns {
     public static final String DIFFERENT = "different";
     /** The error of a sign-in that would add one more way to sign in than a user may add in a day. */
     public static final String OFTEN = "often";
+    /** The error of a sign-in to be added to the account signed in on the browser, which has as many as it may have. */
+    public static final String FULL = "full";
+    /**
+     * The error of a sign-in nobody asked to add, with the verified email of an account that has as many ways to sign
+     * in as it may have.
+     */
+    public static final String EMAIL_FULL = "email-full";
+    /**
+     * The errors of a sign-in that is refused though its user is not blocked: the browser stays signed in as it was,
+     * and the pages say why by the code (home-page.ts and telegram-login.js).
+     */
+    private static final Set<String> CHANGES_NOTHING = Set.of(TAKEN, DIFFERENT, OFTEN, FULL, EMAIL_FULL);
+
+    /** Whether the sign-in was refused though its user is not blocked: the pages say why by its error code. */
+    public static boolean changesNothing(OAuth2AuthenticationException refused) {
+        return CHANGES_NOTHING.contains(refused.getError().getErrorCode());
+    }
 
     private final Users users;
     private final SignInLinking linking;
@@ -76,8 +94,10 @@ public class SignIns {
      * @throws OAuth2AuthenticationException ({@code blocked}) when the user is blocked, ({@value #TAKEN}) when it is to
      *                                       be added to the account signed in, and has another one already, or
      *                                       ({@value #DIFFERENT}) when it is not the one to be signed in with once
-     *                                       more, or ({@value #OFTEN}) when too many were added in a day:
-     *                                       the browser stays signed in as it was, and nothing is changed
+     *                                       more, or ({@value #OFTEN}) when too many were added in a day, or
+     *                                       ({@value #FULL}, {@value #EMAIL_FULL}) when the account it would be added
+     *                                       to has as many as it may have: the browser stays signed in as it was, and
+     *                                       nothing is changed
      */
     public void record(SignInProvider provider, OAuth2User user, @Nullable HttpServletRequest request) {
         Users.AskedFor asked = request == null ? null : linking.target(request).orElse(null);
@@ -90,6 +110,9 @@ public class SignIns {
                     provider.name(), null), taken);
         } catch (Users.TooManyAdded tooMany) {
             throw new OAuth2AuthenticationException(new OAuth2Error(OFTEN, provider.name(), null), tooMany);
+        } catch (Users.TooManyWays full) {
+            throw new OAuth2AuthenticationException(new OAuth2Error(full.asked() ? FULL : EMAIL_FULL,
+                    provider.name(), null), full);
         }
         if (recorded.role() == Users.ServerRole.BLOCKED) {
             throw new OAuth2AuthenticationException(new OAuth2Error("blocked"), BLOCKED);

@@ -1572,7 +1572,12 @@ to make it the owner of your campaigns.
 When a way to sign in is added to your account or removed from it, you are told on Telegram and by email, at the accounts
 you had before (by email only if the server sends any, and not at an address your provider has not verified). The home
 page tells of one added in the last month too, until you press **It was me** there. Was it not you? Sign in with one you
-had before and remove the new one, right away. You can add five in a day.
+had before and remove the new one, right away.
+
+An account can have at most five ways to sign in, and at most five are added in a day, those removed since counted.
+With five, remove one before you add another; to swap your first one for another then, remove one of the others first.
+Signing in with a new Google or Discord account that has the email of an account with five does not work either: sign
+in with one you have used before, or ask an admin to remove one.
 
 **A user's ways to sign in (admins):** on the **Users** page, **Change...** beside **Signs in with** shows a user's ways
 to sign in, and removes one they ask you to, such as one they can no longer use. The last one always stays, and you

@@ -140,6 +140,23 @@ public class Users {
     }
 
     /**
+     * A sign-in would be the user's as one more way to sign in, and they have {@link #MOST_WAYS}: because it was asked
+     * for ({@code asked}), or because it has a verified email of theirs.
+     */
+    public static final class TooManyWays extends RuntimeException {
+        private final boolean asked;
+
+        TooManyWays(boolean asked) {
+            super("The user has as many ways to sign in as there may be");
+            this.asked = asked;
+        }
+
+        public boolean asked() {
+            return asked;
+        }
+    }
+
+    /**
      * Someone new has signed up and waits for an admin's approval: published when their user is made, and heard once
      * the sign-in is committed ({@link SignUpNotices}). Their email is null when no provider verified one.
      */
@@ -162,6 +179,13 @@ public class Users {
 
     /** How many numbered names {@link #freeDisplayName} asks about at most in one query. */
     private static final int MOST_NAMES_ASKED = 1024;
+
+    /**
+     * How many ways to sign in a user may have at a time (the frontend has it too: MOST_SIGN_IN_WAYS). Who had more
+     * before there was a most keeps them. It bounds how many that were there for a day can be removed within one, and
+     * so the emails that tell of it ({@link MailLimit#MOST_GONE}).
+     */
+    static final int MOST_WAYS = 5;
 
     /**
      * How many ways to sign in are added to a user in a day, those removed since counted, and how often the same one
@@ -220,6 +244,7 @@ public class Users {
      *
      * @throws TooManyAdded when it would add a way to sign in to a user who was given {@link #MOST_ADDED_A_DAY} in the
      *                      last day, or one that was added as often
+     * @throws TooManyWays  when it would add one to a user who has {@link #MOST_WAYS}
      */
     public @NonNull Recorded recordAsked(Account account, @Nullable AskedFor asked) {
         UUID signedInUserId = asked == null ? null : asked.userId();
@@ -233,7 +258,7 @@ public class Users {
                 .flatMap(this::stillTheirsOnceLocked)
                 .orElseGet(() -> added(account, new UserIdentity(userFor(account.provider(), email, verified,
                         account.name(), signedInUserId, isSuperadmin(account)).getId(), account.provider(),
-                        account.subject())));
+                        account.subject()), asked != null));
         identity.setEmail(email);
         identity.setEmailVerified(verified);
         identity.setName(account.name());
@@ -263,9 +288,12 @@ public class Users {
     }
 
     /** The new way to sign in, of which the user is told when they had one before (see {@link SignInNotices}). */
-    private UserIdentity added(Account with, UserIdentity way) {
+    private UserIdentity added(Account with, UserIdentity way, boolean asked) {
         List<UserIdentity> before = identities.findByUserIdIn(List.of(way.getUserId())).stream()
                 .sorted(OLDEST_FIRST).toList();
+        if (before.size() >= MOST_WAYS) { // counted with the user locked: two at once do not both get the last place
+            throw new TooManyWays(asked);
+        }
         if (!before.isEmpty()) {
             UUID account = UUID.nameUUIDFromBytes(
                     (way.getProvider() + " " + way.getSubject()).getBytes(StandardCharsets.UTF_8));
