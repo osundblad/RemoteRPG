@@ -25,7 +25,18 @@ export interface Described {
 }
 
 /** The text without the blanks at its ends, that of braille too, as the server names a label. */
-const trimmed = (text: string): string => text.replace(/^[\s\u2800]+|[\s\u2800]+$/g, '');
+function trimmed(text: string): string {
+  const blank = /[\s\u2800]/;
+  let start = 0;
+  let end = text.length;
+  while (start < end && blank.test(text[start])) {
+    start++;
+  }
+  while (end > start && blank.test(text[end - 1])) {
+    end--;
+  }
+  return text.slice(start, end);
+}
 
 /** The start of a text, on one line, without what cannot be seen or turns the text round; '' when nothing is left. */
 function clean(text: unknown): string {

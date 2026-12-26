@@ -737,6 +737,23 @@ class LibraryTests {
             }
         }
 
+        /** The others who change the library wait for whoever deletes. */
+        @Test
+        void aPictureACampaignIsCopying_isWaitedForOnlyShortly() throws Exception {
+            UUID image = upload(tag).id();
+            library.trash(List.of(image));
+            try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+                new TransactionTemplate(transactions).executeWithoutResult(t -> {
+                    jdbc.queryForList("select id from library_image where id = ? for key share", image);
+                    assertThat(other.submit(() -> refused(() -> library.deleteForGood(List.of(image)),
+                            HttpStatus.TOO_MANY_REQUESTS, "A campaign is copying one of the pictures")))
+                            .succeedsWithin(Duration.ofSeconds(8));
+                });
+            }
+
+            assertThat(library.deleteForGood(List.of(image))).isEqualTo(1);
+        }
+
         @Test
         void theTrashIsNotEmptied_whileTheLibraryIsChanged() throws Exception {
             UUID old = upload(tag).id();

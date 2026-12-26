@@ -58,6 +58,16 @@ describe('readLabelFile', () => {
     expect(said.get('a.png')!.labels).toEqual(['cave']);
   });
 
+  it('reads labels with many blanks inside as fast as others', () => {
+    const labels = Array.from({ length: 500 }, (_, i) => `a${' '.repeat(990)}${i}`);
+    const pictures = Array.from({ length: 20 }, (_, i) => ({ file: `${i}.png`, labels }));
+    const text = file(pictures);
+
+    const start = performance.now();
+    expect(readLabelFile(text)!.size).toBe(20);
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+
   it('reads only the start of what is far too long, and only so many labels', () => {
     const many = Array.from({ length: 200_000 }, (_, i) => `label ${i}`);
     const said = readLabelFile(

@@ -95,8 +95,9 @@ final class PictureStream extends InputStream {
                 return;
             }
         } catch (RuntimeException e) {
-            log.info("Sending a picture stopped part-way: {}", e.getMessage());
-            throw new ClientAbortException(e);
+            log.info("Sending a picture stopped part-way: {}", e.toString());
+            // Not with its cause: a refusal would be answered as one, into the picture
+            throw new ClientAbortException(e.getMessage());
         }
         log.info("Sending a picture stopped part-way: it was deleted");
         throw new ClientAbortException("The picture was deleted while it was sent");

@@ -3,13 +3,16 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
@@ -45,6 +48,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 import java.util.zip.ZipOutputStream;
 
@@ -407,7 +411,7 @@ public class LibraryService {
     public int deleteForGood(Collection<UUID> imageIds) {
         List<UUID> wanted = batch(imageIds);
         turns.take();
-        if (library.deleteTrashed(wanted) != wanted.size()) {
+        if (deleting(() -> library.deleteTrashed(wanted)) != wanted.size()) {
             throw Errors.conflict("Only pictures in the trash can be deleted for good");
         }
         return wanted.size();
@@ -422,7 +426,21 @@ public class LibraryService {
         if (!turns.takeIfFree()) {
             return 0; // the next hour does: the other scheduled tasks wait for this one
         }
-        return library.deleteTrashedBefore(Instant.now().minus(TRASH_TIME));
+        return deleting(() -> library.deleteTrashedBefore(Instant.now().minus(TRASH_TIME)));
+    }
+
+    /**
+     * Deletes pictures, waiting only shortly for a campaign that is taking a copy of one: everybody else who changes
+     * the library waits for this.
+     */
+    private int deleting(IntSupplier delete) {
+        library.waitShortly();
+        try {
+            return delete.getAsInt();
+        } catch (PessimisticLockingFailureException e) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "A campaign is copying one of the pictures; try again in a moment", e);
+        }
     }
 
     /**

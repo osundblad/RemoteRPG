@@ -151,6 +151,10 @@ public interface LibraryImageRepository extends JpaRepository<LibraryImage, UUID
     @Query("delete from LibraryImage i where i.id in :ids and i.trashedAt is not null")
     int deleteTrashed(@Param("ids") Collection<UUID> ids);
 
+    /** Has this transaction's statements fail when they wait for longer than two seconds for a row another has. */
+    @Query(value = "select set_config('lock_timeout', '2s', true)", nativeQuery = true)
+    String waitShortly();
+
     /** Deletes, in one statement, the images that went to the trash before {@code before}; how many went. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from LibraryImage i where i.trashedAt < :before")

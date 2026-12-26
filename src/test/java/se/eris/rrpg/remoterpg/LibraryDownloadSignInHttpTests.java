@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
@@ -14,6 +16,8 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+import se.eris.rrpg.remoterpg.service.LibraryTurns;
+import se.eris.rrpg.remoterpg.service.LibraryTurnsProbe;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
@@ -22,12 +26,20 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegram;
@@ -52,6 +64,10 @@ class LibraryDownloadSignInHttpTests {
     AppUserRepository users;
     @Autowired
     UserIdentityRepository identities;
+    @Autowired
+    PlatformTransactionManager transactions;
+    @Autowired
+    LibraryTurns turns;
 
     private final ObjectMapper json = new ObjectMapper();
     private final List<UUID> pictures = new ArrayList<>();
@@ -139,6 +155,50 @@ class LibraryDownloadSignInHttpTests {
                 .doesNotContain("Failure in @ExceptionHandler").doesNotContain("ClientAbortException");
     }
 
+    @Test
+    void aChangeThatWaitedForItsTurn_isRefused_whenTheRoleWasTakenAwayMeanwhile() throws Exception {
+        UUID picture = library.save(new LibraryImage("map", "image/png", new byte[10], 10, 10, null)).getId();
+        pictures.add(picture);
+        long abeId = System.nanoTime();
+        HttpTestClient admin = new HttpTestClient(port);
+        signIn(admin, abeId, "Abe");
+        approve(abeId);
+        setAdmin(abeId, true);
+        String ids = "{\"ids\":[\"" + picture + "\"]}";
+        try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+            Future<HttpResponse<String>> trashed = new TransactionTemplate(transactions).execute(t -> {
+                LibraryTurnsProbe.take(turns);
+                Future<HttpResponse<String>> sent = other.submit(() -> admin.post("/api/library/images/trash", ids));
+                await(() -> LibraryTurnsProbe.waiting(turns) > 0);
+                assertThat(beside(() -> setAdmin(abeId, false))).succeedsWithin(Duration.ofSeconds(5));
+                return sent;
+            });
+            assertThat(trashed.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(401);
+        }
+        assertThat(library.findById(picture).orElseThrow().getTrashedAt()).isNull();
+    }
+
+    /** Runs beside the transaction under way. */
+    private static Future<?> beside(Runnable change) {
+        FutureTask<Void> task = new FutureTask<>(change, null);
+        Thread.ofVirtual().start(task);
+        return task;
+    }
+
+    private static void await(BooleanSupplier until) {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (!until.getAsBoolean() && System.nanoTime() < end) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+        }
+        assertThat(until.getAsBoolean()).isTrue();
+    }
+
+    private void setAdmin(long telegramId, boolean admin) {
+        AppUser user = user(telegramId);
+        user.setAdmin(admin);
+        users.save(user);
+    }
+
     /** Pictures in the library, all zeros, enough not to fit in the sockets' buffers. */
     private void pictures() {
         for (int i = 0; i < PICTURES; i++) {
@@ -166,9 +226,13 @@ class LibraryDownloadSignInHttpTests {
     }
 
     private void set(long telegramId, UserStatus status) {
-        AppUser user = identities.findByProviderAndSubject(SignInProvider.TELEGRAM, String.valueOf(telegramId))
-                .flatMap(identity -> users.findById(identity.getUserId())).orElseThrow();
+        AppUser user = user(telegramId);
         user.setStatus(status);
         users.save(user);
+    }
+
+    private AppUser user(long telegramId) {
+        return identities.findByProviderAndSubject(SignInProvider.TELEGRAM, String.valueOf(telegramId))
+                .flatMap(identity -> users.findById(identity.getUserId())).orElseThrow();
     }
 }
