@@ -204,12 +204,15 @@ All five phases below are built.
   guest game master's place, while a superadmin is signed in on the browser.
 - **Offering a campaign to another GM** (its owner, signed in as themselves): it changes owner only when that GM accepts,
   since an owner answers for what is in it and it counts as theirs. One offer waits at a time, to a user who is a GM of
-  the campaign; the owner takes it back until it is answered. Only that user answers, in a browser signed in as them and
+  the campaign; the owner takes it back until it is answered. A superadmin who switched to the owner's place can do
+  neither: an admin changes the owner instead (below). Five offers may be made at once, then one each half minute. Only
+  that user answers, in a browser signed in as them and
   through their own place in the campaign (a superadmin who switched to it can't), and only an approved user (or
   superadmin) can accept; anybody can say no. Accepting checks all of it again in the campaign's turn. An offer ends
   when it is answered or taken back, when the GM is made a player, is removed, leaves or deletes their account, when an
   admin changes the owner, and when the campaign goes to the trash; it does not come back. Only the two of them are told
-  of it.
+  of it, where they are signed in as themselves and run the campaign as a GM (on the home page also when they entered it
+  as a player). The owner is not told whether the account it is offered to waits for approval or is blocked.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page, at once: the new owner is not asked)
   makes the new owner one of its game masters: a player of it becomes a GM, and somebody not in it joins it as one,
   under their display name. The admin picks them from the approved users (and superadmins), whom the dialog shows with
@@ -358,7 +361,7 @@ while signed in.
 4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
    codes; the owner makes and removes GMs and offers the campaign to another GM; entering as a player gives player rights.
    A login's role is read from the database on every request. In a campaign nobody owns (made without Google
-   sign-in), every GM does what the owner does.
+   sign-in), every GM does what the owner does, but offers it to nobody.
 5. **Immediate effect** (done): blocked users and removed GMs are cut off at once, as removed players are: their
    campaign logins stop working on the next request, and their open connections are closed. A block ends every
    sign-in, campaign login and connection the user made before it, on every browser (also one signed in as somebody

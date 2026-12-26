@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -92,11 +93,12 @@ public class BoardSnapshots {
     /**
      * The board as the caller sees it. With {@code asPlayers} the GM gets exactly what the players get, to check
      * what they can see; for players the flag changes nothing. The GM also gets the map {@code besides} (null for
-     * none) when it is hidden from the players: as they would get it.
+     * none) when it is hidden from the players: as they would get it. {@code signedInUserId} is the user signed in on the
+     * browser (null for nobody), whom an offer of the campaign may be for.
      */
     @Transactional(readOnly = true)
-    public @NonNull BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers,
-                                           UUID besides) {
+    public @NonNull BoardSnapshot snapshot(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
+                                           UUID sessionId, boolean asPlayers, UUID besides) {
         Authorization.requireMember(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         boolean seesAll = actor.isGm() && !asPlayers;
@@ -141,7 +143,7 @@ public class BoardSnapshots {
                 safetyCards.visibleTo(actor, sessionId),
                 clocks.visibleTo(actor, sessionId, asPlayers),
                 actor.isGm() ? unsaved.since(sessionId) : null,
-                members.offerFor(actor, session));
+                members.offerFor(actor, signedInUserId, session));
     }
 
     /**

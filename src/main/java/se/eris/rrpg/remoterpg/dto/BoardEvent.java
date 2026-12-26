@@ -14,8 +14,6 @@ import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -79,9 +77,16 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     /**
      * What one player gets of an event privately, on their own queue ({@code /user/queue/handout}), besides what goes
-     * on the topics: a handout is never sent on the players topic.
+     * on the topics: a handout is never sent on the players topic. With {@code themselves}, their user, it is for them
+     * as a person rather than for their place in the campaign: only where they are signed in and run the campaign, not
+     * where somebody else is signed in or a superadmin has switched to their place; null for all their connections.
      */
-    public record Private(UUID participantId, BoardEvent event) {
+    public record Private(UUID participantId, BoardEvent event, @Nullable UUID themselves) {
+
+        /** For all the participant's connections. */
+        public Private(UUID participantId, BoardEvent event) {
+            this(participantId, event, null);
+        }
     }
 
     /** An event of the type about the map (null: campaign wide), settled, with nothing else set yet. */
@@ -420,14 +425,16 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     }
 
     /**
-     * The campaign's owner offers it to a GM, or no longer does: what each of the two gets of it ({@code offers}, by
-     * participant; a null offer for none any more). Sent to nobody else, the other GMs included.
+     * The campaign's owner offers it to a GM, or no longer does: what each of the two gets of it. Sent to nobody else,
+     * the other GMs included.
      */
-    public static @NonNull BoardEvent ownerOffer(Map<UUID, Optional<OwnerOffer>> offers) {
-        return of(EventType.OWNER_OFFER, null).privately(offers.entrySet().stream()
-                .map(to -> new Private(to.getKey(),
-                        of(EventType.OWNER_OFFER, null).offer(to.getValue().orElse(null)).build()))
-                .toList()).build();
+    public static @NonNull BoardEvent ownerOffer(List<Private> toTheTwo) {
+        return of(EventType.OWNER_OFFER, null).privately(toTheTwo).build();
+    }
+
+    /** What the one with the place gets of the offer (null: there is none any more), signed in as themselves. */
+    public static @NonNull Private ownerOfferTo(UUID participantId, UUID userId, @Nullable OwnerOffer offer) {
+        return new Private(participantId, of(EventType.OWNER_OFFER, null).offer(offer).build(), userId);
     }
 
     /** The game master removed a participant from the game for good, or they left it. */

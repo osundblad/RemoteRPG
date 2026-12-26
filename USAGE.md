@@ -1546,7 +1546,7 @@ and when an admin joins a campaign, the GM's notice says so.
   be a player.
 - Every GM removes players who have gone, and adds someone who has signed in on the server by their email: the
   campaign then shows up on their home page.
-- In a campaign made without signing in nobody owns it, and every GM can do all of this.
+- In a campaign made without signing in nobody owns it, and every GM can do all of this but offer it.
 
 A changed role takes effect at once: the person's board reconnects in the new role. A GM can also enter the campaign
 **as a player** from the home page (**Enter as a player** under **Your campaigns**): then the server gives them only a

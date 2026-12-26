@@ -11,9 +11,9 @@ import java.util.UUID;
 import java.util.function.LongSupplier;
 
 /**
- * How often a participant may ping a map, measure with the ruler, place area templates, roll dice and do what adds a
- * line to the campaign's logs, so holding a key or clicking fast cannot flood the table or the logs. Kept in this
- * server's memory (see "One instance" in CLAUDE.md).
+ * How often a participant may ping a map, measure with the ruler, place area templates, roll dice, offer the campaign to
+ * a GM and do what adds a line to the campaign's logs, so holding a key or clicking fast cannot flood the table or the
+ * logs. Kept in this server's memory (see "One instance" in CLAUDE.md).
  */
 @Component
 public class CommandThrottles {
@@ -38,6 +38,10 @@ public class CommandThrottles {
     static final int LOGGED_BURST = 30;
     /** and how long it takes, in milliseconds, before one more may be given: far more than anybody plays. */
     static final long LOGGED_INTERVAL_MS = 100;
+    /** How many times an owner may offer the campaign at once: to one GM, and to another when that was wrong, */
+    static final int OFFER_BURST = 5;
+    /** and how long it takes, in milliseconds, before one more offer may be made, so that nobody is pestered with them. */
+    static final long OFFER_INTERVAL_MS = 30_000;
     /** How long a participant's last ping or measure is remembered. */
     static final long FORGET_AFTER_MS = 60_000;
 
@@ -55,6 +59,8 @@ public class CommandThrottles {
     private final MinInterval<UUID> templateEnds;
     /** The participants' commands that add to the logs: a fight's, and changes of clocks, resources and the time. */
     private final Pace logged;
+    /** The owners' offers of their campaign to a GM. */
+    private final Pace offers;
 
     public CommandThrottles() {
         this(System::currentTimeMillis);
@@ -68,6 +74,7 @@ public class CommandThrottles {
         this.templates = new MinInterval<>(MEASURE_INTERVAL_MS, clock);
         this.templateEnds = new MinInterval<>(MEASURE_END_INTERVAL_MS, clock);
         this.logged = new Pace(LOGGED_BURST, LOGGED_INTERVAL_MS, clock);
+        this.offers = new Pace(OFFER_BURST, OFFER_INTERVAL_MS, clock);
     }
 
     /** Whether the participant's ping goes out: not sooner than {@link #PING_INTERVAL_MS} after the last. */
@@ -115,7 +122,18 @@ public class CommandThrottles {
     }
 
     /**
-     * Forgets the times of pings and measures older than a minute, and the rolls and logged commands paid back, so the
+     * Refuses with 429 an offer of the campaign when the owner made too many lately: each one is written at once, and
+     * shows on the page of whom it is made to. Taking one back needs an offer, so it is held to the same pace.
+     */
+    public void offered(UUID participantId) {
+        if (!offers.allow(participantId, 1)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many offers at once. Wait half a minute.");
+        }
+    }
+
+    /**
+     * Forgets the times of pings and measures older than a minute, and the rolls, logged commands and offers paid back, so the
      * maps do not keep an entry for every participant there has ever been. Only the last few seconds matter.
      */
     @Scheduled(fixedRate = FORGET_AFTER_MS)
@@ -127,11 +145,12 @@ public class CommandThrottles {
         templates.forgetOlderThan(FORGET_AFTER_MS);
         templateEnds.forgetOlderThan(FORGET_AFTER_MS);
         logged.forget();
+        offers.forget();
     }
 
     /** How many participants are remembered, for tests. */
     int remembered() {
         return pings.size() + rolls.kept() + measures.size() + measureEnds.size() + templates.size()
-                + templateEnds.size() + logged.kept();
+                + templateEnds.size() + logged.kept() + offers.kept();
     }
 }

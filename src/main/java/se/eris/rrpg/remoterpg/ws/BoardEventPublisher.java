@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Sends board events on two topics: the game master's topic gets everything, the players' topic only what
@@ -53,10 +54,13 @@ public class BoardEventPublisher {
     private final SimpUserRegistry users;
     private final PlayersFights fights;
     private final ShownDrags shownDrags;
+    private final ParticipantSockets sockets;
 
     public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter, FogService fog,
                                DragSnapshots drags, DiscordEvents discord, SimpUserRegistry users,
-                               PlayersFights fights, ShownDrags shownDrags) {
+                               PlayersFights fights, ShownDrags shownDrags,
+                               ParticipantSockets sockets) {
+        this.sockets = sockets;
         this.shownDrags = shownDrags;
         this.template = template;
         this.users = users;
@@ -109,7 +113,14 @@ public class BoardEventPublisher {
     }
 
     private void privately(BoardEvent event) {
-        event.privately().forEach(to -> toParticipant(to.participantId(), HANDOUT_QUEUE, to.event()));
+        event.privately().forEach(to -> {
+            if (to.themselves() == null) {
+                toParticipant(to.participantId(), HANDOUT_QUEUE, to.event());
+            } else {
+                Set<String> theirs = sockets.runningAs(to.participantId(), to.themselves());
+                toParticipant(to.participantId(), HANDOUT_QUEUE, to.event(), theirs::contains);
+            }
+        });
     }
 
     /** Sends the players the fight on the map as they see it now, when it is not what they have. */
@@ -205,11 +216,19 @@ public class BoardEventPublisher {
      * only the first of them.
      */
     private void toParticipant(UUID participantId, String queue, Object payload) {
+        toParticipant(participantId, queue, payload, _ -> true);
+    }
+
+    /** The same, only on the connections whose id passes. */
+    private void toParticipant(UUID participantId, String queue, Object payload, Predicate<String> connections) {
         SimpUser user = users.getUser(participantId.toString());
         if (user == null) {
             return;
         }
         for (SimpSession connection : user.getSessions()) {
+            if (!connections.test(connection.getId())) {
+                continue;
+            }
             SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
             // With the connection's id, the user's queue is that connection's alone
             headers.setSessionId(connection.getId());

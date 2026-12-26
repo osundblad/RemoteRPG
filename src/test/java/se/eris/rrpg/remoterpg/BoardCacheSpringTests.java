@@ -102,7 +102,7 @@ class BoardCacheSpringTests {
     }
 
     private MapBoardDto board(ParticipantPrincipal viewer) {
-        BoardSnapshot snapshot = snapshots.snapshot(viewer, sessionId, false, null);
+        BoardSnapshot snapshot = snapshots.snapshot(viewer, null, sessionId, false, null);
         return snapshot.maps().stream().filter(m -> m.id().equals(mapId)).findFirst().orElseThrow();
     }
 
@@ -117,7 +117,7 @@ class BoardCacheSpringTests {
         SessionInfo info = sessions.create(new CreateSessionRequest("Walled", "GM"), null);
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
-        mapId = snapshots.snapshot(gm, sessionId, false, null).maps().getFirst().id();
+        mapId = snapshots.snapshot(gm, null, sessionId, false, null).maps().getFirst().id();
         SessionInfo alice = members.join(new JoinSessionRequest(info.joinCode(), "Alice", null), null).info();
         player = new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER);
         UUID pc = tokenCommands.addToken(gm, sessionId, mapId,

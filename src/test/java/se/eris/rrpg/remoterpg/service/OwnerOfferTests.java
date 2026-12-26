@@ -2,11 +2,13 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -24,6 +26,10 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -117,8 +123,8 @@ class OwnerOfferTests {
         return members.campaignsOf(userId).getFirst().offered();
     }
 
-    private OwnerOffer onTheBoardOf(ParticipantPrincipal viewer) {
-        return boards.snapshot(viewer, campaign.sessionId(), false, null).offer();
+    private OwnerOffer onTheBoardOf(ParticipantPrincipal viewer, UUID signedIn) {
+        return boards.snapshot(viewer, signedIn, campaign.sessionId(), false, null).offer();
     }
 
     @Test
@@ -151,9 +157,9 @@ class OwnerOfferTests {
                         tuple(owner.participantId(), new OwnerOffer(alice.participantId(), false)),
                         tuple(alice.participantId(), new OwnerOffer(alice.participantId(), false)));
         assertThat(events.getFirst().offer()).isNull();
-        assertThat(onTheBoardOf(owner)).isEqualTo(new OwnerOffer(alice.participantId(), false));
-        assertThat(onTheBoardOf(alice)).isEqualTo(new OwnerOffer(alice.participantId(), false));
-        assertThat(onTheBoardOf(bob)).isNull();
+        assertThat(onTheBoardOf(owner, ownerUser)).isEqualTo(new OwnerOffer(alice.participantId(), false));
+        assertThat(onTheBoardOf(alice, aliceUser)).isEqualTo(new OwnerOffer(alice.participantId(), false));
+        assertThat(onTheBoardOf(bob, bobUser)).isNull();
         assertThat(offeredAtHome(aliceUser)).isTrue();
         assertThat(offeredAtHome(bobUser)).isFalse();
         assertThat(offeredAtHome(ownerUser)).isFalse();
@@ -169,7 +175,7 @@ class OwnerOfferTests {
         assertThat(published).singleElement().satisfies(event -> assertThat(event.privately())
                 .extracting(BoardEvent.Private::participantId, to -> to.event().offer())
                 .containsExactlyInAnyOrder(tuple(owner.participantId(), null), tuple(alice.participantId(), null)));
-        assertThat(onTheBoardOf(owner)).isNull();
+        assertThat(onTheBoardOf(owner, ownerUser)).isNull();
         assertThat(offerTo(alice)).hasSize(1);
     }
 
@@ -194,8 +200,8 @@ class OwnerOfferTests {
                 .extracting(BoardEvent.Private::participantId, to -> to.event().offer().needsApproval())
                 .as("the owner is not told of their account")
                 .containsExactlyInAnyOrder(tuple(owner.participantId(), false), tuple(alice.participantId(), true));
-        assertThat(onTheBoardOf(alice).needsApproval()).isTrue();
-        assertThat(onTheBoardOf(owner).needsApproval()).isFalse();
+        assertThat(onTheBoardOf(alice, aliceUser).needsApproval()).isTrue();
+        assertThat(onTheBoardOf(owner, ownerUser).needsApproval()).isFalse();
         refused(() -> members.acceptOffer(member(alice, aliceUser), published::add), HttpStatus.FORBIDDEN,
                 "once an admin has approved your account");
         assertThat(ownerNow()).isEqualTo(ownerUser);
@@ -231,7 +237,7 @@ class OwnerOfferTests {
         }
         refused(() -> members.acceptOffer(member(bob, bobUser), published::add), HttpStatus.CONFLICT, NO_LONGER);
         assertThat(members.loginsOf(List.of(alice), null).getFirst().offered()).isFalse();
-        assertThat(onTheBoardOf(visit)).isNull();
+        assertThat(onTheBoardOf(visit, aliceUser)).isNull();
         assertThat(offeredTo()).isEqualTo(aliceUser);
         assertThat(ownerNow()).isEqualTo(ownerUser);
     }
@@ -251,9 +257,80 @@ class OwnerOfferTests {
         offerTo(alice);
         refused(() -> members.withdrawOffer(alice, aliceUser, campaign.sessionId()), HttpStatus.FORBIDDEN,
                 "Only the campaign's owner");
-        setStatus(bobUser, UserStatus.BLOCKED);
-        refused(() -> offerTo(bob), HttpStatus.CONFLICT, "blocked");
-        assertThat(offeredTo()).as("the one before stands").isEqualTo(aliceUser);
+        assertThat(offeredTo()).isEqualTo(aliceUser);
+    }
+
+    /** Otherwise an owner could ask again and again how a GM's account is doing. */
+    @Test
+    void anOfferTellsTheOwnerNothingOfABlockedAccount_whichCannotAccept() {
+        setStatus(aliceUser, UserStatus.BLOCKED);
+
+        assertThat(offerTo(alice).getFirst().privately())
+                .filteredOn(to -> to.participantId().equals(owner.participantId())).singleElement()
+                .satisfies(to -> assertThat(to.event().offer()).isEqualTo(new OwnerOffer(alice.participantId(), false)));
+        assertThat(offerTo(alice)).isEmpty();
+        refused(() -> members.acceptOffer(member(alice, aliceUser), published::add), HttpStatus.FORBIDDEN,
+                "once an admin has approved your account");
+        assertThat(ownerNow()).isEqualTo(ownerUser);
+    }
+
+    /** A login to the place of one of the two, in a browser where they are not signed in, or in it as a player. */
+    @Test
+    void nobodyElseInTheirPlaceSeesTheOffer() {
+        offerTo(alice);
+
+        for (ParticipantPrincipal place : List.of(alice, owner)) {
+            UUID user = place == alice ? aliceUser : ownerUser;
+            assertThat(onTheBoardOf(place, user)).isNotNull();
+            assertThat(onTheBoardOf(place, bobUser)).as("somebody else signed in there").isNull();
+            assertThat(onTheBoardOf(place, null)).isNull();
+            assertThat(onTheBoardOf(new ParticipantPrincipal(place.participantId(), place.sessionId(), Role.GM, false,
+                    true), user)).as("a superadmin's visit").isNull();
+            assertThat(onTheBoardOf(new ParticipantPrincipal(place.participantId(), place.sessionId(), Role.PLAYER,
+                    true), user)).as("as a player").isNull();
+        }
+    }
+
+    /** An offer is made in the owner's name, so only by them; an admin changes the owner on a page of their own. */
+    @Test
+    void aSuperadminOnAVisitInTheOwnersPlaceNeitherOffersItNorTakesItBack() {
+        ParticipantPrincipal visit = new ParticipantPrincipal(owner.participantId(), owner.sessionId(), Role.GM, false,
+                true);
+        refused(() -> members.offerOwnership(visit, bobUser, campaign.sessionId(), alice.participantId()),
+                HttpStatus.FORBIDDEN, "Only the owner themselves");
+        offerTo(alice);
+        refused(() -> members.withdrawOffer(visit, bobUser, campaign.sessionId()), HttpStatus.FORBIDDEN,
+                "Only the owner themselves");
+        assertThat(offeredTo()).isEqualTo(aliceUser);
+    }
+
+    /** Each looks at the offer in the campaign's turn, so one of the two finds it gone. */
+    @RepeatedTest(10)
+    void acceptedAndTakenBackAtTheSameMoment_onlyOneHappens() throws Exception {
+        offerTo(alice);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService both = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Boolean> accepted = both.submit(() -> done(start,
+                    () -> members.acceptOffer(member(alice, aliceUser), _ -> { })));
+            Future<Boolean> takenBack = both.submit(() -> done(start,
+                    () -> members.withdrawOffer(owner, ownerUser, campaign.sessionId())));
+            start.countDown();
+
+            assertThat(accepted.get()).isNotEqualTo(takenBack.get());
+            assertThat(ownerNow()).isEqualTo(accepted.get() ? aliceUser : ownerUser);
+            assertThat(offeredTo()).isNull();
+        }
+    }
+
+    /** Whether it went through, once started, rather than being refused. */
+    private static boolean done(CountDownLatch start, Runnable what) throws InterruptedException {
+        start.await();
+        try {
+            what.run();
+            return true;
+        } catch (ResponseStatusException refused) {
+            return false;
+        }
     }
 
     @Nested

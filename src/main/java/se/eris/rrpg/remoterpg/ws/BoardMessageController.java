@@ -1115,6 +1115,7 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/participant/{participantId}/offer")
     public void offerOwnership(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
                                ParticipantPrincipal actor, Principal user) {
+        throttles.offered(actor.participantId());
         members.offerOwnership(actor, signedInUserOf(user), sessionId, participantId)
                 .forEach(publisher.to(sessionId));
     }

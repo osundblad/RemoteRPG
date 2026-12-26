@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.stream.Collectors;
 
 /**
  * The open WebSocket connections of each participant, so that they can be closed when something about the participant
@@ -282,6 +283,20 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 close(participantId, session, REMOVED);
             }
         }
+    }
+
+    /**
+     * The ids (the STOMP sessions') of the participant's open connections where they run the campaign as themselves:
+     * the user is signed in on the browser, as of when it connected, and it is neither a superadmin's visit in their
+     * place nor theirs as a player.
+     */
+    public @NonNull Set<String> runningAs(UUID participantId, UUID userId) {
+        return open.getOrDefault(participantId, Set.of()).stream()
+                .filter(session -> Principals.detailsOf(session.getPrincipal())
+                        .filter(login -> userId.equals(login.signedInUserId())).isPresent()
+                        && Principals.find(session.getPrincipal())
+                        .filter(login -> login.isGm() && !login.visiting()).isPresent())
+                .map(WebSocketSession::getId).collect(Collectors.toUnmodifiableSet());
     }
 
     /** Closes every open connection of the participant with the status, e.g. {@link #ROLE_CHANGED}. */

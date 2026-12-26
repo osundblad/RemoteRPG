@@ -580,18 +580,19 @@ public class CampaignMembers {
                                                     UUID sessionId, UUID participantId) {
         GameSession session = sessions.require(sessionId);
         requireOwner(actor, signedInUserId, session);
+        requireOwnOffer(actor);
         Participant next = member(sessionId, participantId);
         if (session.getOwnerUserId() == null || session.isOwnedBy(next) || next.getRole() != Role.GM
                 || next.getUserId() == null) {
             throw Errors.badRequest("The campaign can only be offered to another game master who has an account");
         }
-        userService.requireMayReceive(next.getUserId());
+        // Nothing is said of an account that is blocked or being deleted: whose it is can't accept, nor sees the offer
         if (session.isOfferedTo(next)) {
             return List.of();
         }
         List<BoardEvent> events = new ArrayList<>(endOffer(session));
         session.setOfferedToUserId(next.getUserId());
-        events.add(offerEvent(session, next, true));
+        events.add(BoardEvent.ownerOffer(offersOf(session, true)));
         return events;
     }
 
@@ -600,10 +601,19 @@ public class CampaignMembers {
                                                    UUID sessionId) {
         GameSession session = sessions.require(sessionId);
         requireOwner(actor, signedInUserId, session);
+        requireOwnOffer(actor);
         if (session.getOfferedToUserId() == null) {
             throw Errors.conflict("The campaign is offered to nobody now");
         }
         return endOffer(session);
+    }
+
+    /** Refuses a superadmin on a visit in the owner's place, who would offer in their name: an admin changes the owner. */
+    private static void requireOwnOffer(ParticipantPrincipal actor) {
+        if (actor.visiting()) {
+            throw Errors.forbidden("Only the owner themselves can offer the campaign; "
+                    + "an admin changes its owner on the All campaigns page");
+        }
     }
 
     /**
@@ -651,16 +661,19 @@ public class CampaignMembers {
     }
 
     /**
-     * The offer of the campaign the viewer is to see: its owner, or the GM it is offered to, but not a superadmin who
-     * switched to that GM's place, which only the GM answers for; null for anybody else and for none.
+     * The offer of the campaign the viewer is to see: its owner, or the GM it is offered to, each signed in as
+     * themselves ({@code signedInUserId}: the browser's user, null for nobody); null for anybody else and for none.
+     * Not a superadmin on a visit in their place, nor one who entered as a player. What is told live goes to the same
+     * ({@link se.eris.rrpg.remoterpg.ws.ParticipantSockets#runningAs}).
      */
-    @Nullable OwnerOffer offerFor(ParticipantPrincipal viewer, GameSession session) {
-        return offeredGm(session)
-                .filter(gm -> gm.getId().equals(viewer.participantId()) ? !viewer.visiting()
-                        : ownerOf(session).filter(o -> o.getId().equals(viewer.participantId())).isPresent())
-                .map(gm -> new OwnerOffer(gm.getId(), gm.getId().equals(viewer.participantId())
-                        && !userService.mayHost(gm.getUserId())))
-                .orElse(null);
+    @Nullable OwnerOffer offerFor(ParticipantPrincipal viewer, @Nullable UUID signedInUserId, GameSession session) {
+        if (!viewer.isGm() || viewer.visiting() || signedInUserId == null) {
+            return null;
+        }
+        return offersOf(session, true).stream()
+                .filter(to -> to.participantId().equals(viewer.participantId())
+                        && signedInUserId.equals(to.themselves()))
+                .map(to -> to.event().offer()).findFirst().orElse(null);
     }
 
     /** Ends the offer of the campaign when it is to this member, who stops being a GM of it. */
@@ -670,20 +683,24 @@ public class CampaignMembers {
 
     /** Ends the offer that waits, if any; returns the events for the two it concerned. */
     List<BoardEvent> endOffer(GameSession session) {
-        Optional<Participant> offered = offeredGm(session);
-        List<BoardEvent> events = offered.map(gm -> List.of(offerEvent(session, gm, false))).orElse(List.of());
+        List<BoardEvent.Private> toTheTwo = offersOf(session, false);
         session.setOfferedToUserId(null);
-        return events;
+        return toTheTwo.isEmpty() ? List.of() : List.of(BoardEvent.ownerOffer(toTheTwo));
     }
 
-    /** Tells the owner and the GM that the campaign is offered ({@code on}), or no longer. */
-    private BoardEvent offerEvent(GameSession session, Participant gm, boolean on) {
-        Map<UUID, Optional<OwnerOffer>> offers = new HashMap<>();
-        ownerOf(session).ifPresent(owner -> offers.put(owner.getId(),
-                on ? Optional.of(new OwnerOffer(gm.getId(), false)) : Optional.empty()));
-        offers.put(gm.getId(), on ? Optional.of(new OwnerOffer(gm.getId(), !userService.mayHost(gm.getUserId())))
-                : Optional.empty());
-        return BoardEvent.ownerOffer(offers);
+    /**
+     * What the owner and the GM get of the offer that waits, or, when it is no longer {@code on}, of its end; none
+     * while the campaign is offered to nobody. Only the GM is told that their account waits for approval.
+     */
+    private List<BoardEvent.Private> offersOf(GameSession session, boolean on) {
+        return offeredGm(session).map(gm -> {
+            List<BoardEvent.Private> toTheTwo = new ArrayList<>();
+            ownerOf(session).ifPresent(owner -> toTheTwo.add(BoardEvent.ownerOfferTo(owner.getId(),
+                    owner.getUserId(), on ? new OwnerOffer(gm.getId(), false) : null)));
+            toTheTwo.add(BoardEvent.ownerOfferTo(gm.getId(), gm.getUserId(),
+                    on ? new OwnerOffer(gm.getId(), !userService.mayHost(gm.getUserId())) : null));
+            return toTheTwo;
+        }).orElse(List.of());
     }
 
     private Optional<Participant> offeredGm(GameSession session) {
