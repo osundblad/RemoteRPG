@@ -142,7 +142,7 @@ All five phases below are built.
   is the admins': none of its GMs, nor a superadmin on a visit in a GM's place, deletes or downloads it, offers it, or
   makes or removes GMs. Its GMs get the rejoin key of a guest who is a player, so that nobody is locked out, but not of a
   guest who is a GM. Any admin may download it, to look at it before giving it to somebody or deleting it; to switch to
-  it they take it over first (a superadmin need not while it has a GM: without one there is nobody to switch in as). Its
+  it they take it over first (a superadmin need not while it has a GM: without one only its owner can, who is made one). Its
   last GM may leave, which calls off its planned sessions, as does an owner who leaves it with no other GM. The admins
   with Telegram get one message for each deletion that leaves any, with how many there are, unless an admin made it; the
   number is told to admins only. Such campaigns share one place in the queues for the server's calculating threads, as

@@ -476,7 +476,7 @@ class AdminUsersTests {
         users.requireApproved(approved.getId());
         sessions.setOwner(campaign.sessionId(), approved.getId());
 
-        assertThat(sessions.listAll((_, _) -> false, (_, _) -> false)).filteredOn(s -> s.id()
+        assertThat(sessions.listAll(null, (_, _) -> false, (_, _) -> false)).filteredOn(s -> s.id()
                 .equals(campaign.sessionId()))
                 .singleElement().extracting(AdminSessionDto::ownerEmail).isEqualTo(approved.getEmail());
         for (UUID refused : List.of(pending.getId(), UUID.randomUUID())) {

@@ -138,10 +138,11 @@ public class SessionService {
     /**
      * Every campaign in the installation, those without an owner first and then newest first, for the admin page: the
      * caller has checked who may. Each says whether the caller may switch to it ({@code canOpen}) and download it
-     * ({@code canDownload}), as those answer from its owner; nobody switches to one that has neither an owner nor a GM.
+     * ({@code canDownload}), as those answer from its owner. Without a GM only its owner switches to it, the
+     * caller's user ({@code userId}, null for none): they are made one ({@link #gameMasterToEnter}).
      */
     @Transactional(readOnly = true)
-    public @NonNull List<AdminSessionDto> listAll(OwnerCheck canOpen, OwnerCheck canDownload) {
+    public @NonNull List<AdminSessionDto> listAll(@Nullable UUID userId, OwnerCheck canOpen, OwnerCheck canDownload) {
         List<GameSession> all = sessions.findAllByOrderByCreatedAtDesc();
         Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
@@ -169,8 +170,7 @@ public class SessionService {
                     session.getCreatedAt(),
                     session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()),
                     session.getOwnerLeftAt(),
-                    // Without an owner or a GM there is nobody to switch in as
-                    (gameMaster != null || session.getOwnerUserId() != null)
+                    (gameMaster != null || isOwner(session, userId))
                             && canOpen.may(session.getId(), session.getOwnerUserId()),
                     canDownload.may(session.getId(), session.getOwnerUserId()));
         }).toList();
@@ -317,20 +317,29 @@ public class SessionService {
 
     /**
      * The game master someone who may open the campaign switches in as (see AccessControl.md): a superadmin as its
-     * game master ({@link #gameMasterOf}), changing nothing about them; its owner as their own participant, made one
-     * of its GMs when they are not ({@link #ownersGameMaster(GameSession)}); in a campaign nobody owns, a GM of it
-     * ({@code login}) as themselves.
+     * game master ({@link #gameMasterOf}), changing nothing about them; its owner ({@code userId}), a superadmin too
+     * when it has no GM, as their own participant, made one of its GMs when they are not
+     * ({@link #ownersGameMaster(GameSession)}); in a campaign nobody owns, a GM of it ({@code login}) as themselves.
      */
-    public @NonNull OwnerChange gameMasterToEnter(UUID sessionId, boolean superadmin,
+    public @NonNull OwnerChange gameMasterToEnter(UUID sessionId, boolean superadmin, @Nullable UUID userId,
                                                   Optional<ParticipantPrincipal> login) {
-        if (superadmin) {
+        GameSession session = sessions.require(sessionId);
+        if (superadmin && (hasGameMaster(sessionId) || !isOwner(session, userId))) {
             return new OwnerChange(gameMasterOf(sessionId), List.of(), null);
         }
-        GameSession session = sessions.require(sessionId);
         if (session.getOwnerUserId() != null) {
             return ownersGameMaster(session);
         }
         return new OwnerChange(me(login.orElseThrow()), List.of(), null);
+    }
+
+    private boolean hasGameMaster(UUID sessionId) {
+        return participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                .anyMatch(member -> member.getRole() == Role.GM);
+    }
+
+    private static boolean isOwner(GameSession session, @Nullable UUID userId) {
+        return userId != null && userId.equals(session.getOwnerUserId());
     }
 
     /**

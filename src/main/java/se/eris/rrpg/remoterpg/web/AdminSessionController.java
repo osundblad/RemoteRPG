@@ -124,7 +124,8 @@ public class AdminSessionController {
         Optional<UUID> user = users.currentUserId(request);
         Predicate<UUID> managed = authorization.managedBy(principal);
         // Whether each may be opened is told from its owner as listed: no campaign is read into memory for it.
-        return sessions.listAll((id, owner) -> authorization.canOpen(principal, login, user, owner, id),
+        return sessions.listAll(user.orElse(null),
+                        (id, owner) -> authorization.canOpen(principal, login, user, owner, id),
                         (id, owner) -> authorization.canDownload(principal, login, user, owner, id))
                 .stream()
                 .filter(session -> managed.test(session.id()))
@@ -188,18 +189,18 @@ public class AdminSessionController {
     /**
      * Switches this browser to the campaign as a game master, for its owner or a superadmin (see AccessControl.md).
      * The owner comes in as their own participant, made one of its GMs when they are not (see
-     * {@link SessionService#ownersGameMaster(GameSession)}). A superadmin comes in as the campaign's game master (its owner's
-     * participant, or the first GM), changing nothing about them: they do not rename the owner or take over a guest
-     * game master, as joining with their key would. In a campaign nobody owns, a GM comes in as themselves (see
-     * {@link SessionService#gameMasterToEnter}). Anyone but a superadmin comes in only as their own place, and is
-     * refused another's.
+     * {@link SessionService#ownersGameMaster(GameSession)}). A superadmin comes in as the campaign's game master (its
+     * owner's participant, or the first GM), changing nothing about them: they do not rename the owner or take over a
+     * guest game master, as joining with their key would; without a GM only one who owns it comes in, as its owner. In
+     * a campaign nobody owns, a GM comes in as themselves (see {@link SessionService#gameMasterToEnter}). Anyone but a
+     * superadmin comes in only as their own place, and is refused another's.
      */
     @PostMapping("/{sessionId}/enter")
     public SessionInfo enter(@PathVariable UUID sessionId, Principal principal, Optional<ParticipantPrincipal> login,
                              HttpServletRequest request) {
         requireCanOpen(principal, login, request, sessionId);
         SessionInfo gm = apply(sessionId, sessions.gameMasterToEnter(sessionId, authorization.superadmin(principal),
-                login));
+                users.currentUserId(request).orElse(null), login));
         // The place of the request's own login (a GM in a campaign nobody owns) is kept with what that login was kept
         // with, the signed-in user's own place with the sign-in as it let this request in, another's (a superadmin's
         // switch only) as the place is now

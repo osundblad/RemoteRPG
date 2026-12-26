@@ -133,7 +133,7 @@ class StoreMemoryTests {
         forget(id);
         assertThat(store.isLoaded(id)).isFalse();
 
-        AdminSessionDto listed = sessions.listAll((_, _) -> false, (_, _) -> false).stream().filter(s -> s.id()
+        AdminSessionDto listed = sessions.listAll(null, (_, _) -> false, (_, _) -> false).stream().filter(s -> s.id()
                 .equals(id)).findFirst()
                 .orElseThrow();
         assertThat(listed.participantCount()).isEqualTo(1);
