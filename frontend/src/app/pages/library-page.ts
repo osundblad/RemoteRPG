@@ -1,7 +1,8 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { LibraryApiService } from '../core/library-api.service';
+import { onLibraryAdded } from '../core/library-tab';
 import { LibraryBrowser } from '../library/library-browser';
 import { PageHeader } from '../ui/page-header';
 
@@ -31,7 +32,10 @@ export class LibraryPage {
   protected readonly canEdit = signal(false);
   protected readonly canDownloadSeveral = signal(false);
 
+  private readonly browser = viewChild.required(LibraryBrowser);
+
   constructor() {
+    onLibraryAdded(() => this.browser().addedElsewhere());
     void firstValueFrom(this.libraryApi.libraryAccess()).then(
       (access) => {
         this.canEdit.set(access.canEdit);

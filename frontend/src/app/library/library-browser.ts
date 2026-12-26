@@ -1157,6 +1157,24 @@ export class LibraryBrowser {
     await this.reload();
   }
 
+  /**
+   * Another tab added pictures: they are shown at once, or offered while loading again would let go of what is selected
+   * or shown beyond the first page. An upload under way here loads everything again when it ends.
+   */
+  addedElsewhere(): void {
+    if (this.uploads.run()?.uploading) {
+      return;
+    }
+    if (this.page === 0 && !this.selection().ids.size) {
+      void this.reload();
+      return;
+    }
+    this.notices.info('Pictures were added to the library in another tab.', {
+      label: 'Show them',
+      run: () => void this.reload(),
+    });
+  }
+
   /** The labels, the samples with theirs, and the pictures searched for, as they are on the server now. */
   private async reload(): Promise<void> {
     await Promise.all([this.loadLabels(), this.loadSamples(), this.search()]);

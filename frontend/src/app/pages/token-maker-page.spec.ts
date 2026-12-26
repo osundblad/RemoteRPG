@@ -10,6 +10,7 @@ import { unzip } from '../../testing/zip';
 import { AdminApiService } from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
 import { LibraryApiService } from '../core/library-api.service';
+import { LIBRARY_TAB, onLibraryAdded } from '../core/library-tab';
 import { setTabParticipant } from '../core/tab-login';
 import { TokenPicture } from '../tokens/token-batch';
 import { TokenEditor } from '../tokens/token-editor';
@@ -341,6 +342,30 @@ describe('TokenMakerPage', () => {
     expect([link.getAttribute('href'), link.target]).toEqual(['#/feedback', '_blank']);
   });
 
+  /** The link to the image library in the page's header, if it is there. */
+  const libraryLink = (el: HTMLElement) =>
+    el.querySelector<HTMLAnchorElement>('app-page-header a[href="#/library"]');
+
+  it.each([
+    ['an admin', { email: 'admin@example.com' }],
+    ['a GM without the sign-in gate', { role: 'GM' as const }],
+  ])('has a link to the image library for %s who may add to it', async (_who, who) => {
+    const { el } = await render({ ...who, canEdit: true });
+    const link = libraryLink(el)!;
+    expect(link.textContent).toBe('Image library (opens in another tab)');
+    expect([link.target, link.rel]).toEqual([LIBRARY_TAB, 'noopener']); // the pictures stay
+  });
+
+  it.each([
+    ['a visitor', {}],
+    ['a player', { role: 'PLAYER' as const }],
+    ['a GM who may not add to it', { role: 'GM' as const }],
+    ['an account that may not add to it', { email: 'gm@example.com' }],
+  ])('has no link to the image library for %s', async (_who, who) => {
+    const { el } = await render(who);
+    expect(libraryLink(el)).toBeNull();
+  });
+
   it('has the link for buying the developer a tea before the way back', async () => {
     const { el } = await render();
     const tea = el.querySelector<HTMLAnchorElement>('app-page-header app-tea-link a')!;
@@ -641,10 +666,14 @@ describe('TokenMakerPage', () => {
 
     it('whoever may change the library adds the tokens there', async () => {
       const page = await render({ email: 'admin@example.com', canEdit: true });
+      const added = vi.fn(); // the image library open in another tab
+      TestBed.runInInjectionContext(() => onLibraryAdded(added));
       await page.add(file('orc.png'));
       await page.click('Done');
       await page.click('Add to Library...');
+      expect(added).not.toHaveBeenCalled();
       await page.click('Add to Library');
+      await vi.waitFor(() => expect(added).toHaveBeenCalledOnce());
 
       expect(page.libraryApi.uploadLibraryImage.mock.calls[0][0].name).toBe('orc.webp');
       expect(page.notices()).toEqual(['Added 1 token to the image library.']);
