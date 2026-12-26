@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, ElementRef, inject, OnInit, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
-import { errorText } from '../core/api-error';
+import { apiError, errorText } from '../core/api-error';
 import { BackupDestination, BackupStatus } from '../core/models';
 
 /** How often the status is fetched again while a backup is asked for or being made. */
@@ -208,7 +208,8 @@ export class AdminBackups implements OnInit {
       this.show(status);
     } catch (e) {
       this.failedLooks++;
-      this.error.set(errorText(e, 'Could not load the backups. Only superadmins can see them.'));
+      const refused = apiError(e)?.status === 403 ? ' Only superadmins can see them.' : '';
+      this.error.set(errorText(e, `Could not load the backups.${refused}`));
       if (this.watching()) {
         const wait = Math.min(BACKUP_POLL_MS * 2 ** this.failedLooks, BACKUP_POLL_MAX_MS);
         this.lookAgainIn(wait);
