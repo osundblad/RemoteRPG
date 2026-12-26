@@ -8,6 +8,14 @@ async function expectScrolledTo(page: Page, to: number): Promise<void> {
   expect(await y()).toBe(to);
 }
 
+/** Has the app's code come long after the browser has loaded the page it is started from. */
+async function slowCode(page: Page): Promise<void> {
+  await page.route('**/*.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+}
+
 test('a page opens at its top, and Back returns to where the one before was left', async ({
   page,
 }) => {
@@ -58,17 +66,38 @@ test('a reload finds the place again on a page that is slow to be drawn', async 
   await page.goto('/#/terms');
   await expect(page.locator('app-terms-page h1')).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 200));
-  // The app's code comes long after the browser has loaded the page it is started from.
-  await page.route('**/*.js', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await route.continue();
-  });
+  await slowCode(page);
   await page.reload();
   await expectScrolledTo(page, 200);
+});
 
-  // Impatient: once more before the app is there
-  await page.reload({ waitUntil: 'commit' });
-  await page.reload();
+test('so does an impatient second reload, before the first has shown the page', async ({
+  page,
+}) => {
+  await page.goto('/#/terms');
+  await expect(page.locator('app-terms-page h1')).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await slowCode(page);
+  // The page reloads itself: asked for from here, the second could come before the browser has gone to the first.
+  await page.addInitScript(() => {
+    const loads = Number(sessionStorage.getItem('test.loads')) + 1;
+    sessionStorage.setItem('test.loads', String(loads));
+    if (loads === 1) {
+      // The app has started once it fills its element, while the code of the page to show is still on its way
+      new MutationObserver((_, observer) => {
+        if (document.querySelector('app-root')?.hasChildNodes()) {
+          observer.disconnect();
+          const shown = document.querySelector('app-terms-page') !== null;
+          sessionStorage.setItem('test.shown', String(shown));
+          location.reload();
+        }
+      }).observe(document, { childList: true, subtree: true });
+    }
+  });
+  await page.evaluate(() => void setTimeout(() => location.reload()));
+  await page.waitForFunction(() => sessionStorage.getItem('test.loads') === '2');
+  await expect(page.locator('app-terms-page h1')).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('test.shown'))).toBe('false');
   await expectScrolledTo(page, 200);
 });
 
