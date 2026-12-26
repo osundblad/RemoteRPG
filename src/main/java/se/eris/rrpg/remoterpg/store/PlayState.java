@@ -35,6 +35,7 @@ public class PlayState {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate ownTransaction;
     private final TransactionTemplate newTransaction;
+    private final TransactionTemplate asideTransaction;
 
     public PlayState(CampaignStore store, CampaignOrder order, RowWriter writer, DelayedWrites delayed,
                      EntityManagerFactory entityManagers, PlatformTransactionManager transactions, JdbcTemplate jdbc) {
@@ -47,6 +48,9 @@ public class PlayState {
         this.ownTransaction = new TransactionTemplate(transactions);
         this.newTransaction = new TransactionTemplate(transactions);
         this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.asideTransaction = new TransactionTemplate(transactions);
+        this.asideTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.asideTransaction.setReadOnly(true);
     }
 
     /** The thing of a campaign with an id. */
@@ -287,6 +291,23 @@ public class PlayState {
     /** Runs {@code work} in a transaction of its own, whatever the caller is in: one per campaign it changes. */
     public void inNewTransaction(Runnable work) {
         newTransaction.executeWithoutResult(_ -> work.run());
+    }
+
+    /**
+     * Asks the database something in a transaction of its own, whose connection goes back at once: for a change that
+     * goes on to wait for something else than the database (a thread that works out what is in view, see {@code
+     * FogThreads}), as its own transaction would keep the connection meanwhile, and there are few of those for
+     * everybody. The caller has asked the database nothing yet, or it would have two: nor to read its campaign, which
+     * the check of the caller's login has done before the transaction began. What is asked sees only what is committed,
+     * none of the caller's own changes.
+     */
+    public <T> T aside(Supplier<T> question) {
+        return asideTransaction.execute(_ -> question.get());
+    }
+
+    /** {@link #aside(Supplier)}, for a check that throws when it refuses. */
+    public void aside(Runnable check) {
+        asideTransaction.executeWithoutResult(_ -> check.run());
     }
 
     /**

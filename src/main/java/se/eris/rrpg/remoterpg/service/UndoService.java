@@ -257,7 +257,8 @@ public class UndoService {
                 && board.left().isOn(map, fog.shownOnExploredLand(map));
         // Kept up to date as the campaign deletes and merges pictures; one it no longer has is none.
         UUID imageId = picture.imageId();
-        map.setMapImageId(access.hasImage(map.getSessionId(), imageId) ? imageId : null);
+        boolean stillThere = state.aside(() -> access.hasImage(map.getSessionId(), imageId)); // the fog may wait
+        map.setMapImageId(stillThere ? imageId : null);
         map.setImageScale(picture.scale());
         map.setImageOffsetX(picture.offsetX());
         map.setImageOffsetY(picture.offsetY());
