@@ -104,8 +104,10 @@ The service keeps as little about you as it can, only to run it, and never sells
   is of use for answering you and improving the service. Ask, and it is deleted.
 - **What you put in your games**, as in section 3, with who did it where that matters (whose token it is, who
   rolled).
-- **In your browser:** a session cookie while you are signed in, and in its local storage your rejoin keys and
-  settings such as the tools you used last. There are no tracking cookies or analytics.
+- **In your browser:** a security cookie that protects against forged requests and guessing of invitation codes, and a
+  session cookie once you sign in or join a game. Its local storage keeps your rejoin keys, and settings and choices
+  such as your panel layout and the tools you used last. All of it is only for running the service and remembering your
+  choices, so there is no cookie banner. There are no tracking cookies or analytics.
 - **On the server:** an access log of requests (time, your IP address and the address asked for, without cookies, keys
   or sign-in codes), to run the server and keep it safe. It is deleted after 14 days. The campaigns' rolls and
   fight logs, with who rolled, are kept for a year (a GM may delete a session's log sooner), and recaps as long as
