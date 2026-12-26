@@ -28,6 +28,7 @@ import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { placeInViewport } from '../ui/viewport';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
 import { errorText } from '../core/api-error';
+import { hitLocationLabel } from '../core/rolls';
 import { MIN_CURRENT_HP } from './panels/sheet/sheet-rules';
 
 /** Above this max HP a location shows just its numbers: the damage boxes would not fit. */
@@ -840,7 +841,7 @@ export class HitPointFigure {
       `d${roll.die}`,
       hidden,
       id,
-      `Hit location of ${this.label()}${this.rollNote()}`,
+      hitLocationLabel(this.label(), this.rollNote()),
     );
     setTimeout(() => {
       if (this.waitingFor() === id) {
