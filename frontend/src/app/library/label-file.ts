@@ -15,7 +15,7 @@ const FORMAT = 'remoterpg-library-1';
 /** The most pictures the file is read for, and labels of all of them together; the server's have 50 pictures. */
 const MAX_PICTURES = 2000;
 const MAX_LABELS_READ = 50 * MAX_LABELS;
-/** How long a name or a label is read: the longest name in the library, so a label cut here is still too long. */
+/** How long a name or a label is read: as the longest name in the library, and longer than a label may be. */
 const MAX_TEXT = 100;
 
 /** What the file says of a picture: its name in the library, null for that of its file, and the names of its labels. */
