@@ -856,8 +856,8 @@ public class BoardMessageController {
     }
 
     /**
-     * Rolls initiative. A player's rolls closer together than {@link CommandThrottles#ROLL_INTERVAL_MS} are refused, as
-     * their dice rolls are.
+     * Rolls initiative. A player's rolls that come too fast are refused, counted together with their dice rolls (see
+     * {@link CommandThrottles#roll}).
      */
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/roll")
     public void rollInitiative(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
@@ -1173,7 +1173,7 @@ public class BoardMessageController {
 
     /**
      * Anyone rolls dice; everybody sees the result, or for a hidden roll only the game master and the roller. Rolls
-     * closer together than {@link CommandThrottles#ROLL_INTERVAL_MS} are refused.
+     * that come too fast are refused (see {@link CommandThrottles#roll}).
      */
     @MessageMapping("/session/{sessionId}/roll")
     public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, ParticipantPrincipal actor) {

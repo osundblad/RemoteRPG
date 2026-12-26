@@ -5,7 +5,7 @@ import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 import { plannedSession, schedule } from '../../testing/schedule';
 
@@ -60,6 +60,7 @@ async function render(
         authStatus: () => of(status),
         me: () => throwError(() => new Error('no session')),
         logins: () => of(logins),
+        trash: () => of([]),
         enterLogin: (participantId: string) =>
           of(logins.find((l) => l.participantId === participantId)),
         ...api,
@@ -220,29 +221,30 @@ describe('HomePage tools for new campaigns', () => {
 });
 
 describe('HomePage links', () => {
-  it('links at the bottom to the help, the guides, the generators, the token maker and the image library, then feedback, the about page and the terms', async () => {
+  it('groups the links at the bottom: the help and the guides, the tools, then what is about the app', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
-    const groups = [...el.querySelectorAll('footer.tools nav')].map((nav) =>
-      [...nav.querySelectorAll('a')].map(
+    const groups = [...el.querySelectorAll('app-home-footer nav ul')].map((group) => [
+      group.getAttribute('aria-label'),
+      ...[...group.querySelectorAll('a')].map(
         (a) => `${a.textContent?.trim()} ${a.getAttribute('href')}`,
       ),
-    );
+    ]);
     expect(groups).toEqual([
+      ['Help', 'Help #/help', 'Step-by-step guides #/guide'],
       [
-        'Help #/help',
-        'Step-by-step guides #/guide',
+        'Tools',
         'Background generator #/backgrounds',
         'Object generator #/objects',
         'Token maker #/tokens',
         'Image library #/library',
       ],
-      ['Feedback #/feedback', 'About #/about', 'Terms & privacy #/terms'],
+      ['About RemoteRPG', 'About #/about', 'Terms & privacy #/terms', 'Feedback #/feedback'],
     ]);
     // What each is for, as its title.
-    expect(el.querySelector('footer.tools a[href="#/objects"]')?.getAttribute('title')).toContain(
-      'for your maps',
-    );
+    expect(
+      el.querySelector('app-home-footer a[href="#/objects"]')?.getAttribute('title'),
+    ).toContain('for your maps');
   });
 
   it('has Help in the upper right corner, and no account menu where nobody signs in', async () => {
@@ -460,7 +462,7 @@ describe('HomePage links', () => {
     const router = TestBed.inject(Router);
     const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    (el.querySelector('.tools a') as HTMLAnchorElement).click();
+    (el.querySelector('app-home-footer a') as HTMLAnchorElement).click();
 
     expect(router.serializeUrl(navigateByUrl.mock.calls[0][0] as UrlTree)).toBe('/help');
   });
@@ -529,6 +531,14 @@ describe('HomePage heading', () => {
     expect(logo.getAttribute('alt')).toBe(''); // the heading's text names it
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('RemoteRPG');
   });
+
+  it('says under the name what it is, and that it is open source and free', async () => {
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+
+    expect(el.querySelector('.tagline')?.textContent?.trim().replace(/\s+/g, ' ')).toBe(
+      'Your shared tabletop for online paper RPGs. Open source, completely free, and ready to play.',
+    );
+  });
 });
 
 describe('HomePage hosting gate', () => {
@@ -588,7 +598,12 @@ describe('HomePage hosting gate', () => {
   });
 
   it('says beside the sign-in that signing in accepts the terms of use, linked', async () => {
-    const el = await render({ loginRequired: true, canHost: false, email: null });
+    const el = await render({
+      loginRequired: true,
+      canHost: false,
+      email: null,
+      providers: ['GOOGLE'],
+    });
 
     const hint = [...el.querySelectorAll('.card .hint')].find((p) =>
       p.textContent?.includes('Signing in means you accept'),
@@ -2014,12 +2029,9 @@ describe('HomePage games of this browser', () => {
     expect(el.querySelector('.banner.error')).toBeNull();
   });
 
-  it('says how to join a game when the browser is in none', async () => {
+  it('leaves the list out when the browser is in no game', async () => {
     const el = await render(open);
-    expect(el.querySelector('app-your-games li.game')).toBeNull();
-    expect(el.querySelector('app-your-games .empty')?.textContent).toContain(
-      'Enter the invitation code your Game Master sent you',
-    );
+    expect(el.querySelector('app-your-games')).toBeNull();
   });
 });
 
@@ -2031,6 +2043,13 @@ describe('HomePage invitation', () => {
     providers: ['GOOGLE', 'DISCORD'],
   };
   const joinCard = (el: HTMLElement) => el.querySelector('form.join') as HTMLFormElement;
+  const game = {
+    sessionId: 's1',
+    sessionName: 'Kryptan',
+    participantId: 'p1',
+    displayName: 'Olle',
+    role: 'GM',
+  } as SessionInfo;
 
   it('puts joining first for someone who came with an invite link, with the cursor in their name', async () => {
     const el = await render(open, [], undefined, undefined, {}, false, 'abcd2345');
@@ -2064,7 +2083,7 @@ describe('HomePage invitation', () => {
     const el = await render(open);
     expect(el.querySelector('.run-own')).toBeNull();
     const tools = el.querySelector('details.gm-tools') as HTMLDetailsElement;
-    expect(tools.querySelector('h2')?.textContent?.trim()).toBe('Game Master tools');
+    expect(tools.querySelector('h2')?.textContent?.trim()).toBe('Run your own game');
     expect(tools.querySelector('a.button')?.textContent?.trim()).toBe('Sign in with Google');
   });
 
@@ -2113,7 +2132,7 @@ describe('HomePage invitation', () => {
   });
 
   it('has joining first, then the games, then the Game Master tools, closed at first', async () => {
-    const el = await render({ loginRequired: false, canHost: true, email: null });
+    const el = await render({ loginRequired: false, canHost: true, email: null }, [game]);
 
     expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
       'Join a game',
@@ -2134,7 +2153,7 @@ describe('HomePage invitation', () => {
 
   it('remembers in this browser whether the Game Master tools were left open', async () => {
     localStorage.removeItem(GM_TOOLS_OPEN_KEY);
-    const el = await render({ loginRequired: false, canHost: true, email: null });
+    const el = await render({ loginRequired: false, canHost: true, email: null }, [game]);
     const tools = el.querySelector('details.gm-tools') as HTMLDetailsElement;
 
     tools.open = true;
@@ -2145,7 +2164,7 @@ describe('HomePage invitation', () => {
     expect(tools.querySelector('form.create input[name="sessionName"]')).not.toBeNull();
 
     TestBed.resetTestingModule();
-    const again = await render({ loginRequired: false, canHost: true, email: null });
+    const again = await render({ loginRequired: false, canHost: true, email: null }, [game]);
     expect((again.querySelector('details.gm-tools') as HTMLDetailsElement).open).toBe(true);
     localStorage.removeItem(GM_TOOLS_OPEN_KEY);
   });
@@ -2159,6 +2178,233 @@ describe('HomePage invitation', () => {
     expect(card.classList).not.toContain('invited');
     expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join a game');
     expect(card.textContent).not.toContain('invited');
+  });
+});
+
+describe('HomePage for somebody without any campaign', () => {
+  const guest: AuthStatus = { loginRequired: false, canHost: true, email: null };
+  const signedOut: AuthStatus = {
+    loginRequired: true,
+    canHost: false,
+    email: null,
+    providers: ['GOOGLE', 'DISCORD'],
+  };
+  const signedIn: AuthStatus = {
+    loginRequired: true,
+    canHost: true,
+    email: 'ada@example.com',
+    displayName: 'Ada',
+    role: 'USER',
+    providers: ['GOOGLE'],
+  };
+  const mine = {
+    sessionId: 's1',
+    sessionName: 'Mine',
+    participantId: 'p1',
+    displayName: 'Ada',
+    role: 'GM',
+    mayLeave: true,
+    mayArchive: true,
+  } as SessionInfo;
+  const refused = () => throwError(() => new HttpErrorResponse({ status: 500 }));
+
+  const words = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim();
+  const card = (el: HTMLElement) => el.querySelector('.gm-tools') as HTMLElement;
+  const button = (el: HTMLElement) => card(el).querySelector('.toggle');
+  const headings = (el: HTMLElement) => [...el.querySelectorAll('h2')].map((h) => words(h));
+  const scrolled = vi.fn();
+  /** Presses the card's summary, and waits for the toggle event, which comes after it. */
+  const press = async (el: HTMLElement) => {
+    card(el).scrollIntoView = scrolled; // jsdom has none
+    (card(el).querySelector('summary') as HTMLElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    TestBed.tick();
+  };
+
+  beforeEach(() => {
+    localStorage.removeItem(GM_TOOLS_OPEN_KEY);
+    scrolled.mockClear();
+  });
+  afterEach(() => localStorage.removeItem(GM_TOOLS_OPEN_KEY));
+
+  it.each([
+    ['a guest where anybody may', guest],
+    ['an approved user', signedIn],
+  ])('offers %s to create their first one, in place of the empty list', async (_, status) => {
+    const el = await render(status);
+
+    expect(headings(el)).toEqual(['Join a game', 'Run your own game']);
+    expect(words(card(el).querySelector('.lead'))).toBe(
+      'A campaign holds your maps, characters and players. Give it a name to start.',
+    );
+    expect(words(button(el))).toBe('Create your first campaign');
+    expect(button(el)?.classList).toContain('primary');
+    expect(button(el)?.hasAttribute('aria-hidden')).toBe(false); // it says what a press does
+    expect(card(el).textContent).not.toContain('Manage a campaign of yours');
+    expect(card(el).querySelector('summary')?.textContent).not.toContain('account');
+  });
+
+  it('opens the form in place when pressed, with the cursor in the name', async () => {
+    const el = await render(guest);
+    document.body.append(el);
+    await press(el);
+
+    expect((card(el) as HTMLDetailsElement).open).toBe(true);
+    expect(document.activeElement?.getAttribute('name')).toBe('sessionName');
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(words(button(el))).toBe('Close');
+    expect(button(el)?.classList).not.toContain('primary');
+    expect(button(el)?.getAttribute('aria-hidden')).toBe('true');
+    el.remove();
+  });
+
+  it('leaves the cursor alone when the card was left open, and when it is closed', async () => {
+    localStorage.setItem(GM_TOOLS_OPEN_KEY, '1');
+    const el = await render(guest);
+    document.body.append(el);
+    const details = card(el) as HTMLDetailsElement;
+    expect(details.open).toBe(true);
+    details.dispatchEvent(new Event('toggle')); // as the browser sends for one that is open at first
+    expect(document.activeElement?.getAttribute('name')).not.toBe('sessionName');
+
+    await press(el);
+    expect(details.open).toBe(false);
+    expect(document.activeElement?.getAttribute('name')).not.toBe('sessionName');
+    expect(scrolled).not.toHaveBeenCalled();
+    el.remove();
+  });
+
+  it('tells somebody signed out that it takes an account, with the ways to sign in once pressed', async () => {
+    const el = await render(signedOut);
+    document.body.append(el);
+
+    expect(headings(el)).toEqual(['Join a game', 'Run your own game']);
+    expect(words(card(el).querySelector('.lead'))).toBe(
+      'Create an account to create a campaign. An admin approves each new account first.',
+    );
+    expect(words(button(el))).toBe('Sign in or create an account');
+
+    await press(el);
+    const body = card(el).querySelector('.tools-body') as HTMLElement;
+    expect(words(body)).toContain(
+      'The first time you sign in, your account is created. Once an admin has approved it, you can create campaigns.',
+    );
+    expect(words(body)).toContain('Already have an account? Sign in the same way as before.');
+    expect([...body.querySelectorAll('a.button')].map(words)).toEqual([
+      'Sign in with Google',
+      'Sign in with Discord',
+    ]);
+    expect(body.contains(document.activeElement)).toBe(false); // the words come before the ways
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' }); // it opened below the window, maybe
+    el.remove();
+  });
+
+  it('says that the account waits for approval, with nothing to open', async () => {
+    const el = await render({ ...signedIn, canHost: false, role: 'PENDING' });
+
+    expect(headings(el)).toEqual(['Join a game', 'Run your own game']);
+    expect(words(card(el).querySelector('.lead'))).toBe(
+      'Your account is waiting for an admin to approve it. Until then you can join games as a player.',
+    );
+    expect(card(el).tagName).toBe('SECTION');
+    expect(button(el)).toBeNull();
+    expect(card(el).querySelector('.guides')).not.toBeNull();
+  });
+
+  it('says so where an account is needed and the server offers no way to sign in', async () => {
+    const el = await render({ ...signedOut, providers: [] });
+
+    expect(words(card(el).querySelector('.lead'))).toBe(
+      'Creating campaigns needs an account, and this server has no way to sign in set up.',
+    );
+    expect(button(el)).toBeNull();
+  });
+
+  it('keeps the button in a development build, whose made-up users are inside', async () => {
+    const el = await render({ ...signedOut, providers: [] }, [], undefined, undefined, {}, true);
+
+    expect(words(button(el))).toBe('Sign in or create an account');
+    expect(card(el).querySelector('a[href="/api/auth/dev"]')).not.toBeNull();
+  });
+
+  it("keeps the admins' name for the card, which holds their links", async () => {
+    const el = await render({ ...signedIn, role: 'ADMIN' });
+
+    expect(headings(el)).toEqual(['Join a game', 'Game Master tools']);
+    expect(words(button(el))).toBe('Create your first campaign');
+    expect(card(el).querySelector('a[href="#/admin/users"]')).not.toBeNull();
+  });
+
+  it('shows neither the list nor the offer until both the campaigns and the trash are read', async () => {
+    const logins = new Subject<SessionInfo[]>();
+    const trash = new Subject<TrashedCampaign[]>();
+    const el = await render(guest, [], undefined, undefined, {
+      logins: () => logins,
+      trash: () => trash,
+    });
+    const answer = async <T>(subject: Subject<T>, value: T) => {
+      subject.next(value);
+      subject.complete();
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+    };
+    expect(headings(el)).toEqual(['Join a game', 'Game Master tools']);
+    await answer(logins, []);
+    expect(headings(el)).toEqual(['Join a game', 'Game Master tools']);
+    await answer(trash, []);
+    expect(headings(el)).toEqual(['Join a game', 'Run your own game']);
+  });
+
+  it('keeps the list and the usual words for somebody whose only campaign is archived or deleted', async () => {
+    const archived = await render(signedIn, [{ ...mine, archived: true }]);
+    expect(headings(archived)).toEqual(['Join a game', 'Your campaigns', 'Game Master tools']);
+    TestBed.resetTestingModule();
+
+    const gone: TrashedCampaign = {
+      participantId: 'p1',
+      name: 'Gone',
+      trashedAt: '2026-12-20T10:00:00Z',
+      goneAt: '2027-01-19T10:00:00Z',
+      byAdmin: false,
+      others: false,
+    };
+    const trashed = await render(signedIn, [], undefined, undefined, {
+      trash: () => of([gone]),
+    });
+    expect(headings(trashed)).toEqual(['Join a game', 'Your campaigns', 'Game Master tools']);
+  });
+
+  it('does not say that there are none when the trash could not be read', async () => {
+    const el = await render(signedIn, [], undefined, undefined, { trash: refused });
+
+    expect(headings(el)).toEqual(['Join a game', 'Your campaigns', 'Game Master tools']);
+    expect(words(el.querySelector('app-your-games .empty'))).toBe('No campaigns here now.');
+  });
+
+  it('keeps the list, with the focus on its heading, once the last campaign was left', async () => {
+    const leaveCampaign = vi.fn(() => of(undefined));
+    const el = await render(signedIn, [mine], undefined, undefined, { leaveCampaign });
+    document.body.append(el);
+    const page_ = page.componentInstance as unknown as {
+      leaving: { set(value: unknown): void };
+      leaveCampaign(): Promise<void>;
+    };
+    page_.leaving.set({ login: mine, error: null });
+    await page_.leaveCampaign();
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(headings(el)).toEqual(['Join a game', 'Your campaigns', 'Game Master tools']);
+    expect(words(el.querySelector('app-your-games .empty'))).toBe('No campaigns here now.');
+    expect(document.activeElement?.id).toBe('your-games-heading');
+    el.remove();
+  });
+
+  it('offers nothing new to somebody who came by an invite link', async () => {
+    const el = await render(guest, [], undefined, undefined, {}, false, 'ABCD2345');
+
+    expect(headings(el)).toEqual(['Join the game', 'Game Master tools']);
+    expect(words(button(el))).toBe('Open tools');
   });
 });
 
@@ -2197,11 +2443,11 @@ describe('HomePage Game Master tools before the server has said who the visitor 
 
   it('shows a guest the sign-in once the server asks for it, never the create form', async () => {
     const { tools, answer } = await unanswered();
-    await answer({ loginRequired: true, canHost: false, email: null });
+    await answer({ loginRequired: true, canHost: false, email: null, providers: ['GOOGLE'] });
 
     expect(tools.querySelector('.checking')).toBeNull();
     expect(tools.querySelector('form.create')).toBeNull();
-    expect(tools.textContent).toContain('Running a game is restricted.');
+    expect(tools.textContent).toContain('The first time you sign in, your account is created.');
   });
 
   it('shows the create form once the server says the visitor may host', async () => {
@@ -2256,7 +2502,7 @@ describe('HomePage Game Master tools before the server has said who the visitor 
       expect(games.querySelector('.failed')?.textContent).toContain(
         'Your campaigns could not be loaded.',
       );
-      expect(games.textContent).not.toContain('You are not in any campaigns yet');
+      expect(games.textContent).not.toContain('No campaigns here now.');
 
       reachable = true;
       (games.querySelector('.failed button') as HTMLButtonElement).click();

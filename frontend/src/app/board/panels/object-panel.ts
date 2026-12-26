@@ -175,6 +175,7 @@ export type { NewObject } from './object/new-object-form';
               <button
                 type="button"
                 class="action"
+                [class.locked]="o.locked"
                 [attr.aria-label]="(o.locked ? 'Unlock ' : 'Lock ') + targetsName(o)"
                 [attr.aria-pressed]="o.locked"
                 [title]="
@@ -324,6 +325,10 @@ export type { NewObject } from './object/new-object-form';
       /* Shift+click selects a range of rows, not their text. */
       .row {
         user-select: none;
+      }
+      /* A closed padlock stands out from the open ones, which are gray like the row's other buttons. */
+      .action.locked {
+        color: var(--text);
       }
       .swatch.round {
         border-radius: 50%;

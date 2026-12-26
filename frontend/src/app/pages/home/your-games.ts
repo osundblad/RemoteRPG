@@ -62,7 +62,8 @@ export interface EnterGame {
  * GM plans here too, and a player says they can't make), and a link to the latest recap until the next session ends. A GM may also
  * enter as a player, with only a player's rights. The row's menu archives the campaign for oneself, and has what the
  * user may do with the whole of it: leave it, or download and delete it (its owner). The archived ones, and the deleted
- * ones that wait in the trash, are folded away below. With none, it says how to join one.
+ * ones that wait in the trash, are folded away below. The page leaves the list out for somebody without any campaign,
+ * and says how to get a first one instead.
  */
 @Component({
   selector: 'app-your-games',
@@ -93,12 +94,8 @@ export interface EnterGame {
         Your campaigns could not be loaded.
         <button type="button" class="link" (click)="retry.emit()">Try again</button>
       </p>
-    } @else if (archived().length || trash().length) {
-      <p class="empty">No campaigns here now.</p>
     } @else {
-      <p class="empty">
-        You are not in any campaigns yet. Enter the invitation code your Game Master sent you above.
-      </p>
+      <p class="empty">No campaigns here now.</p>
     }
     @if (archived().length) {
       <details class="fold archived">

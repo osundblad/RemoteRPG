@@ -436,11 +436,14 @@ export const ICONS = {
   'light-off': {
     paths: ['M9 18h6', 'M10 21h4', 'M9 15.5a5.5 5.5 0 1 1 6 0V18H9Z'],
   },
-  /** An open padlock: an object that can be moved, to lock in place. */
+  /**
+   * An open padlock: an object that can be moved, to lock in place. Its shackle is swung out beside the body, so that
+   * its outline differs from the closed one's at the small size of a list's buttons too.
+   */
   'lock-open': {
     paths: [
-      'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z',
-      'M7 11V7a5 5 0 0 1 9.9-1',
+      'M3 11h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z',
+      'M12 11V7a5 5 0 0 1 10 0v3',
     ],
   },
   /** A drawing pin: keeps a section in view. */

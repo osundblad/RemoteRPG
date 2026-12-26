@@ -22,6 +22,15 @@ describe('ICONS', () => {
     }
   });
 
+  it("swings the open padlock's shackle out beside its body, past where the closed one's ends", () => {
+    const [closedBody, closedShackle] = ICONS.lock.paths;
+    const [openBody, openShackle] = ICONS['lock-open'].paths;
+    expect(openBody).not.toBe(closedBody);
+    // The closed shackle stands on the body with both legs; the open one's right leg hangs free, right of the body.
+    expect(closedShackle).toBe('M7 11V7a5 5 0 0 1 10 0v4');
+    expect(openShackle).toBe('M12 11V7a5 5 0 0 1 10 0v3');
+  });
+
   it('draws the random tables apart from the dice', () => {
     expect(JSON.stringify(ICONS['random-tables'])).not.toBe(JSON.stringify(ICONS.dice));
   });
