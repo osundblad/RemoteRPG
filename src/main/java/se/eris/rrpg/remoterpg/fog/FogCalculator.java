@@ -34,6 +34,25 @@ public final class FogCalculator {
     private static final double BESIDE = 2;
     /** How closely a wall's face is looked at for where it is lit, in pixels. */
     private static final double FACE_STEP = 10;
+    /** As long as it takes. */
+    public static final Duration NO_LIMIT = Duration.ofDays(1);
+
+    /** When a calculation is to end, whatever is left of it. */
+    private record Deadline(long began, long most) {
+
+        static Deadline in(Duration most) {
+            return new Deadline(System.nanoTime(), most.toNanos());
+        }
+
+        /** With half the time this one had from the start: for what the rest needs first. */
+        Deadline half() {
+            return new Deadline(began, most / 2);
+        }
+
+        boolean passed() {
+            return System.nanoTime() - began >= most;
+        }
+    }
 
     /**
      * The walls and objects that block or limit the PCs' view, as the calculation needs them: {@code all} is what blocks
@@ -67,7 +86,7 @@ public final class FogCalculator {
         }
 
         /** How many fields of vision it has worked out, of those it was asked to keep. */
-        synchronized int workedOut() {
+        public synchronized int workedOut() {
             return scene == null ? 0 : scene.kept().workedOut();
         }
 
@@ -89,8 +108,11 @@ public final class FogCalculator {
      */
     private static final class Kept {
 
-        /** How many are kept at most: the PCs and the lamps of a map, with room to spare. */
-        static final int MOST = 64;
+        /**
+         * How many are kept at most, when they are small enough: as many as a map may have tokens, their lights, and
+         * objects that shine.
+         */
+        static final int MOST = 1500;
         /** How many numbers they hold together at most, about a megabyte; one that holds more is not kept. */
         static final int MOST_NUMBERS = 1 << 17;
 
@@ -168,7 +190,7 @@ public final class FogCalculator {
      */
     public static void see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
                            @Nullable List<Lamp> lamps, FogGrid visible, SeenWalls seenWalls) {
-        see(walls, objects, eyes, lamps, visible, null, seenWalls, new Memo());
+        see(walls, objects, eyes, lamps, visible, null, seenWalls, NO_LIMIT, new Memo());
     }
 
     /**
@@ -176,21 +198,29 @@ public final class FogCalculator {
      * before taken from {@code memo}, and what is worked out now kept in it: the eyes' and the lamps' fields of
      * vision. What the eyes see of a dark map without light, and the blocking objects in view, are added to {@code dim}
      * too, unless that is null.
+     *
+     * <p>Past the time given, what is left is not seen, and past half of it, the lamps left are not lit: only a map with
+     * very many walls, PCs and lamps together takes that long.
+     *
+     * @return whether everything was worked out within the time
      */
-    public static void see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
-                           @Nullable List<Lamp> lamps, FogGrid visible, @Nullable FogGrid dim, SeenWalls seenWalls,
-                           Memo memo) {
+    public static boolean see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
+                              @Nullable List<Lamp> lamps, FogGrid visible, @Nullable FogGrid dim, SeenWalls seenWalls,
+                              Duration most, Memo memo) {
+        Deadline deadline = Deadline.in(most);
         Scene scene = memo.scene(walls, objects);
         Set<Integer> seenObjects = new LinkedHashSet<>();
-        Lit lit = lamps == null ? null : lit(scene, lamps, visible);
+        List<Lit.Shining> shining = lamps == null ? List.of() : shining(scene, lamps, deadline.half());
+        Lit lit = lamps == null ? null : new Lit(shining, visible.emptied());
         for (Eye eye : eyes) {
-            look(scene, eye, lit, visible, dim == null ? visible : dim, seenWalls, seenObjects, true);
+            look(scene, eye, lit, visible, dim == null ? visible : dim, seenWalls, seenObjects, true, deadline);
         }
         // The objects in view are shown dim at the least, by whatever light a side of them was seen.
         seeObjects(scene, seenObjects, dim == null ? visible : dim);
         if (dim != null) {
             visible.or(dim);
         }
+        return !deadline.passed() && (lamps == null || shining.size() == lamps.size());
     }
 
     /**
@@ -229,18 +259,18 @@ public final class FogCalculator {
         if (walks.isEmpty()) {
             return took;
         }
-        long began = System.nanoTime();
-        long from = began;
+        Deadline deadline = Deadline.in(most);
+        long from = deadline.began();
         Scene scene = memo.scene(walls, objects);
-        List<Lit.Shining> shining = lamps == null ? List.of() : shining(scene, lamps);
+        List<Lit.Shining> shining = lamps == null ? List.of() : shining(scene, lamps, deadline);
         Map<Optional<Lamp>, Lit> standing = new HashMap<>(); // by the lamp left out
         Set<Integer> seenObjects = new LinkedHashSet<>();
-        for (int i = 0; i < walks.size() && System.nanoTime() - began < most.toNanos(); i++) {
+        for (int i = 0; i < walks.size() && !deadline.passed(); i++) {
             Walk walk = walks.get(i);
             Lit without = lamps == null ? null : standing.computeIfAbsent(Optional.ofNullable(walk.left()),
                     left -> new Lit(without(shining, left.orElse(null)), explored.emptied()));
             for (Eye eye : walk.eyes()) {
-                if (System.nanoTime() - began >= most.toNanos()) {
+                if (deadline.passed()) {
                     break;
                 }
                 Lit lit = without;
@@ -249,7 +279,7 @@ public final class FogCalculator {
                             true);
                     lit = lit.withCarried(new Lit.Shining(here, shine(scene, here, false)));
                 }
-                look(scene, eye, lit, explored, explored, seenWalls, seenObjects, false);
+                look(scene, eye, lit, explored, explored, seenWalls, seenObjects, false, deadline);
             }
             long now = System.nanoTime();
             took[i] = now - from;
@@ -271,25 +301,22 @@ public final class FogCalculator {
         return rest;
     }
 
-    private static List<Lit.Shining> shining(Scene scene, List<Lamp> lamps) {
-        return lamps.stream().map(lamp -> new Lit.Shining(lamp, shine(scene, lamp, true))).toList();
-    }
-
-    /** What the lamps light of the map, on a grid like {@code like}. */
-    private static @NonNull Lit lit(Scene scene, List<Lamp> lamps, FogGrid like) {
-        return new Lit(shining(scene, lamps), like.emptied());
+    /** The lamps and what they shine on, but those not come to before the deadline. */
+    private static List<Lit.Shining> shining(Scene scene, List<Lamp> lamps, Deadline deadline) {
+        return lamps.stream().takeWhile(_ -> !deadline.passed())
+                .map(lamp -> new Lit.Shining(lamp, shine(scene, lamp, true))).toList();
     }
 
     /**
      * What the eye sees, on a map lit by {@code lit}, or not dark at all when that is null: see the other looks. What
      * it sees of a dark map without light goes into {@code dim}, the rest into {@code visible}. Its
      * field of vision is kept with the scene when {@code keep} says so, for an eye that may well look from the same spot
-     * again.
+     * again. Past the deadline it sees nothing more.
      */
     private static void look(Scene scene, Eye eye, @Nullable Lit lit, FogGrid visible, FogGrid dim,
-                             SeenWalls seenWalls, Set<Integer> seenObjects, boolean keep) {
-        if (eye.radiusSquares() <= 0) {
-            // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
+                             SeenWalls seenWalls, Set<Integer> seenObjects, boolean keep, Deadline deadline) {
+        if (eye.radiusSquares() <= 0 || deadline.passed()) {
+            // Without a radius not even its own spot, as a PC without vision is not an eye at all (see FogService).
             return;
         }
         double radius = eye.radiusSquares() * SQUARE;
@@ -301,22 +328,24 @@ public final class FogCalculator {
         if (dark > 0) {
             look(scene, eye.x(), eye.y(), dark, dim, seenWalls, seenObjects, keep);
         }
-        lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, keep);
+        lookAtLight(scene, lit, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, keep, deadline);
     }
 
     /** The polygon each lamp shines on, within its radius; as {@link Visibility#sight} gives them. */
     public static @NonNull List<double[]> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps) {
-        return shine(walls, objects, lamps, new Memo());
+        return shine(walls, objects, lamps, NO_LIMIT, new Memo());
     }
 
     /**
      * {@link #shine(List, List, List)}, with what was worked out of the same walls and objects before taken from
-     * {@code memo}, and what is worked out now kept in it. The polygons are the memo's: never to be changed.
+     * {@code memo}, and what is worked out now kept in it. The polygons are the memo's: never to be changed. Those of
+     * lamps not come to within the time given are empty.
      */
     public static @NonNull List<double[]> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps,
-                                                Memo memo) {
+                                                Duration most, Memo memo) {
+        Deadline deadline = Deadline.in(most);
         Scene scene = memo.scene(walls, objects);
-        return lamps.stream().map(lamp -> shine(scene, lamp, true)).toList();
+        return lamps.stream().map(lamp -> deadline.passed() ? new double[0] : shine(scene, lamp, true)).toList();
     }
 
     /**
@@ -440,7 +469,7 @@ public final class FogCalculator {
 
     /** As {@link #look} for what is lit: the cells in view that are lit, and the faces in view that light falls on. */
     private static void lookAtLight(Scene scene, Lit lit, double x, double y, double radius, FogGrid visible,
-                                    SeenWalls seenWalls, Set<Integer> seenObjects, boolean keep) {
+                                    SeenWalls seenWalls, Set<Integer> seenObjects, boolean keep, Deadline deadline) {
         Blockers blockers = blockers(scene, x, y);
         Visibility.Sight sight = sight(scene, blockers, x, y, radius, keep);
         FogGrid seen = visible.emptied();
@@ -448,8 +477,12 @@ public final class FogCalculator {
         seen.and(lit.cells());
         visible.or(seen);
         for (Visibility.Glimpse glimpse : sight.glimpses()) {
+            if (deadline.passed()) {
+                return;
+            }
             Segment face = blockers.segments().get(glimpse.wall());
-            for (double[] stretch : litStretches(face, glimpse.from(), glimpse.to(), lit, x, y)) {
+            for (double[] stretch : litStretches(face, glimpse.from(), glimpse.to(), lit, x, y,
+                    deadline)) {
                 glimpsed(scene, blockers, glimpse.wall(), stretch[0], stretch[1], seenWalls, seenObjects);
             }
         }
@@ -457,9 +490,10 @@ public final class FogCalculator {
 
     /**
      * The stretches of a face, from {@code from} to {@code to} along it, that light falls on from the side the eye at
-     * ({@code x}, {@code y}) looks from.
+     * ({@code x}, {@code y}) looks from; those not come to before the deadline are left out.
      */
-    private static List<double[]> litStretches(Segment face, double from, double to, Lit lit, double x, double y) {
+    private static List<double[]> litStretches(Segment face, double from, double to, Lit lit, double x, double y,
+                                               Deadline deadline) {
         double length = face.length();
         double side = face.side(x, y) >= 0 ? BESIDE : -BESIDE;
         double[] normal = face.normal(side);
@@ -468,7 +502,7 @@ public final class FogCalculator {
         int pieces = Math.max(1, (int) Math.ceil((to - from) * length / FACE_STEP));
         List<double[]> stretches = new ArrayList<>();
         double[] current = null;
-        for (int piece = 0; piece < pieces; piece++) {
+        for (int piece = 0; piece < pieces && !deadline.passed(); piece++) {
             double start = from + (to - from) * piece / pieces;
             double end = from + (to - from) * (piece + 1) / pieces;
             double[] middle = face.pointAt((start + end) / 2);

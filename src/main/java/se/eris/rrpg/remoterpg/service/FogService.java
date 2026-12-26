@@ -3,12 +3,13 @@ package se.eris.rrpg.remoterpg.service;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.Combat;
@@ -142,6 +143,11 @@ public class FogService {
      * unexplored: many times what a party's ways take, but on a dark map with very many walls and lights.
      */
     private static final Duration MOST_EXPLORING = Duration.ofMillis(200);
+    /**
+     * How long what is in view on a heavy map (see {@link FogThreads}) is worked out, for a recalculation or for a look
+     * from a spot for the GM, before the rest is left unseen.
+     */
+    private static final Duration MOST_SEEING = Duration.ofSeconds(2);
     /** The ways PCs went that the next automatic recalculation explores along, by map (see {@link #exploreAlong}). */
     private final PassedWays passed = new PassedWays();
     /** The campaign's tokens, and their characters' descriptions. */
@@ -149,6 +155,8 @@ public class FogService {
     private final BoardCaches caches;
     private final LightChanges lights;
     private final UndoStash undo;
+    private final FogThreads threads;
+    private final TransactionTemplate inTransaction;
 
     /*
      * The runner is handed this service's method before the constructor ends, but calls it only once a run is asked
@@ -156,8 +164,9 @@ public class FogService {
      */
     @SuppressWarnings("this-escape")
     public FogService(GameMapRepository maps, FogStateRepository states, ApplicationEventPublisher events,
-                      PlatformTransactionManager transactions, @Qualifier("fogExecutor") Executor fogExecutor,
-                      BoardCaches caches, PlayState state, LightChanges lights, UndoStash undo) {
+                      PlatformTransactionManager transactions, FogThreads threads, BoardCaches caches,
+                      PlayState state, LightChanges lights, UndoStash undo) {
+        this.threads = threads;
         this.lights = lights;
         this.undo = undo;
         this.tokenCache = caches.tokens();
@@ -166,8 +175,9 @@ public class FogService {
         this.states = states;
         this.events = events;
         this.state = state;
-        this.recalculations = CoalescingRunner.inOwnTransaction(fogExecutor, transactions, false,
-                this::recalculateIfAutomatic, log, "Recalculating the fog of war of map {} failed");
+        this.inTransaction = new TransactionTemplate(transactions);
+        this.inTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.recalculations = new CoalescingRunner<>(threads.runs(), this::recalculateInBackground);
     }
 
     /**
@@ -379,14 +389,49 @@ public class FogService {
         return recalculations.idle();
     }
 
-    /** The automatic recalculation itself, in a transaction of its own; the settings may have changed meanwhile. */
-    private void recalculateIfAutomatic(UUID mapId) {
+    /** An automatic recalculation, in the campaign's turn and a transaction of its own; what it throws ends only it. */
+    private void recalculateInBackground(UUID mapId) {
+        try {
+            UUID sessionId = state.campaignOf(Kinds.GAME_MAP, mapId);
+            if (sessionId == null) {
+                passed.take(mapId); // the map is gone
+            } else {
+                threads.inTurn(sessionId, isHeavy -> Boolean.TRUE.equals(
+                        inTransaction.execute(_ -> recalculateIfAutomatic(mapId, isHeavy))));
+            }
+        } catch (RuntimeException e) {
+            log.warn("Recalculating the fog of war of map {} failed", mapId, e);
+        }
+    }
+
+    /**
+     * The automatic recalculation itself; the settings may have changed meanwhile. False, with nothing done, when the
+     * map is heavy and {@code isHeavy} says that it has no place for one (see {@link FogThreads.Run}).
+     */
+    private boolean recalculateIfAutomatic(UUID mapId, boolean isHeavy) {
         FogContext before = lockedContext(mapId);
-        // Taken in the campaign's turn, also when they are not to be explored any more: then they are forgotten.
-        List<PassedWays.Way> ways = passed.take(mapId);
-        maps.findById(mapId)
-                .filter(map -> map.isFogEnabled() && map.isAutoRecalculateFog())
-                .ifPresent(map -> recalculate(map, before, true, map.isExploreAlongWay() ? ways : List.of()));
+        GameMap map = maps.findById(mapId).filter(m -> m.isFogEnabled() && m.isAutoRecalculateFog()).orElse(null);
+        if (map == null) {
+            passed.take(mapId); // they are not to be explored any more
+            return true;
+        }
+        Scene scene = scene(map);
+        if (scene.heavy() && !isHeavy) {
+            return false;
+        }
+        FogThreads.Result<Seen> seen = threads.calculate(isHeavy,
+                () -> see(map, scene, isHeavy ? MOST_SEEING : threads.mostOrdinary()));
+        if (!seen.whole() && !isHeavy) {
+            return false;
+        }
+        // Taken in the campaign's turn, also when ways are not explored any more: then they are forgotten.
+        List<PassedWays.Way> passedNow = passed.take(mapId);
+        List<PassedWays.Way> ways = map.isExploreAlongWay() ? passedNow : List.of();
+        if (!ways.isEmpty()) {
+            explore(map, scene, seen.value(), ways, isHeavy);
+        }
+        keep(map, before, scene, seen.value(), true);
+        return true;
     }
 
     /** The GM's "recalculate" button. */
@@ -394,7 +439,7 @@ public class FogService {
         FogContext before = lockedContext(mapId);
         GameMap map = foggedMap(mapId);
         // Sent even when nothing changed: the GM's button also brings every client up to date.
-        recalculate(map, before, false);
+        recalculate(map, before);
     }
 
     /**
@@ -409,7 +454,7 @@ public class FogService {
         passed.take(mapId); // nor what a PC passed just before
         undo.forgetFog(map.getSessionId(), mapId); // an undone picture must not bring back what was explored
         if (map.isAutoRecalculateFog()) {
-            recalculate(map, before, false);
+            recalculate(map, before);
         } else {
             publish(map, before, fogOf(map, null), null);
         }
@@ -433,7 +478,7 @@ public class FogService {
         UUID id = map.getId();
         boolean fog = map.isFogEnabled();
         if (fog && (!wasFog || (map.isAutoRecalculateFog() && !wasAuto))) {
-            recalculate(map, before, false);
+            recalculate(map, before);
         } else if (!fog && wasFog) {
             // Everything is revealed again.
             if (map.isDark()) {
@@ -458,7 +503,7 @@ public class FogService {
             return;
         }
         if (map.isAutoRecalculateFog()) {
-            recalculate(map, before, false);
+            recalculate(map, before);
         } else {
             publish(map, before, fogOf(map, null), null);
         }
@@ -509,7 +554,7 @@ public class FogService {
             // on recalculates.
             write(map.getId(), kept);
             if (map.isFogEnabled()) {
-                recalculate(map, before, false);
+                recalculate(map, before);
             }
             return;
         }
@@ -600,63 +645,99 @@ public class FogService {
     // ---- the calculation ----
 
     /**
-     * Calculates what the PCs see and have explored, stores it and tells everybody. An automatic recalculation
-     * ({@code skipUnchanged}) whose result is what is stored already stores and sends nothing: the GM moving a wall
-     * or door no PC can see, for one. The caller has taken the map's campaign's turn (see {@link #lockedContext})
-     * before it read {@code before}.
+     * Calculates what the PCs see and have explored, stores it and tells everybody, for a request. The caller has taken
+     * the map's campaign's turn (see {@link #lockedContext}) before it read {@code before}.
      */
-    private void recalculate(GameMap map, FogContext before, boolean skipUnchanged) {
-        recalculate(map, before, skipUnchanged, List.of());
+    private void recalculate(GameMap map, FogContext before) {
+        Scene scene = scene(map);
+        keep(map, before, scene, threads.onRequestInTurn(scene.heavy(), MOST_SEEING, most -> see(map, scene, most)),
+                false);
     }
 
-    /** As {@link #recalculate(GameMap, FogContext, boolean)}, with what PCs saw along {@code ways} explored too. */
-    private void recalculate(GameMap map, FogContext before, boolean skipUnchanged, List<PassedWays.Way> ways) {
+    /**
+     * What a recalculation works with: the map's board, who looks, what shines, what is stored of the fog, what the
+     * walls keep, and whether it looks to take long.
+     */
+    private record Scene(Board board, List<FogCalculator.Eye> eyes, @Nullable List<Lamp> lamps, @Nullable Bitmaps state,
+                         FogCalculator.Memo memo, boolean heavy) {
+    }
+
+    /** What the PCs see and have explored of a map, as a recalculation finds it. */
+    private record Seen(FogGrid visible, FogGrid explored, @Nullable FogGrid dim, SeenWalls walls) {
+    }
+
+    /**
+     * The map's board, read once for the calculation and for what the players gain or lose by it. As committed, from the
+     * board caches: a recalculation changes no tokens, walls, objects or drawings, and every caller runs it after its
+     * own changes are committed, or makes none; nothing else commits in the turn.
+     */
+    private Scene scene(GameMap map) {
         UUID id = map.getId();
-        int originX = map.getOriginX();
-        int originY = map.getOriginY();
-        int width = map.getWorldWidth();
-        int height = map.getWorldHeight();
-
-        // In the campaign's turn: what is stored is what the caller read in it, unless the caller deleted it since.
-        Bitmaps state = stored(id);
-        FogGrid explored = state == null ? FogGrid.empty(originX, originY, width, height)
-                : FogGrid.fromBytes(originX, originY, width, height, state.explored());
-        FogGrid visible = FogGrid.empty(originX, originY, width, height);
-        FogGrid dim = map.isDark() ? visible.emptied() : null;
-        SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.seenWalls());
-
-        // The board is read once, for the calculation and for what the players gain or lose by it.
-        // As committed, from the board caches: a recalculation changes no tokens, walls, objects or drawings, and every
-        // caller runs it after its own changes are committed, or makes none; nothing else commits in the turn.
         UUID sessionId = map.getSessionId();
         Board board = new Board(caches.walls().committedOnMap(sessionId, id), tokenCache.committedOnMap(sessionId, id),
                 caches.objects().committedOnMap(sessionId, id), caches.strokes().committedOnMap(sessionId, id),
                 caches.floors().committedOnMap(sessionId, id));
-        seenWalls.retain(board.walls().stream().map(WallDto::id).collect(Collectors.toSet())); // forget deleted walls
         List<FogCalculator.Eye> eyes = board.tokens().stream()
                 .filter(token -> token.type() == TokenType.PC && token.visionRadius() > 0)
                 .map(token -> eye(token, map))
                 .toList();
         List<Lamp> lamps = map.isDark() ? lamps(board.objects(), board.tokens()) : null;
+        // In the campaign's turn: what is stored is what the caller read in it, unless the caller deleted it since.
         // The PCs that stand where they stood, and the lamps, see and light what they did: kept with the walls.
-        FogCalculator.Memo memo = caches.walls().committedFogMemo(sessionId, id);
-        FogCalculator.see(board.walls(), board.objects(), eyes, lamps, visible, dim, seenWalls, memo);
+        return new Scene(board, eyes, lamps, stored(id), caches.walls().committedFogMemo(sessionId, id),
+                FogThreads.isHeavy(eyes.size(), lamps == null ? 0 : lamps.size(), board.walls().size(),
+                        board.objects()));
+    }
+
+    /** What the PCs see now, with it added to what they had explored: a calculation alone (see {@link FogThreads}). */
+    private static FogThreads.Result<Seen> see(GameMap map, Scene scene, Duration most) {
+        int originX = map.getOriginX();
+        int originY = map.getOriginY();
+        int width = map.getWorldWidth();
+        int height = map.getWorldHeight();
+        Bitmaps state = scene.state();
+        List<WallDto> walls = scene.board().walls();
+        FogGrid explored = state == null ? FogGrid.empty(originX, originY, width, height)
+                : FogGrid.fromBytes(originX, originY, width, height, state.explored());
+        FogGrid visible = FogGrid.empty(originX, originY, width, height);
+        FogGrid dim = map.isDark() ? visible.emptied() : null;
+        SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.seenWalls());
+        seenWalls.retain(walls.stream().map(WallDto::id).collect(Collectors.toSet())); // forget deleted walls
+        boolean whole = FogCalculator.see(walls, scene.board().objects(), scene.eyes(), scene.lamps(), visible, dim,
+                seenWalls, most, scene.memo());
+        if (!whole && most.equals(MOST_SEEING)) {
+            log.debug("What is in view on map {} took too long to work out; the rest is left unseen", map.getId());
+        }
         explored.or(visible);
-        long[] took = FogCalculator.explore(board.walls(), board.objects(),
-                ways.stream().map(way -> walk(map, board, way)).toList(), lamps, explored, seenWalls, MOST_EXPLORING,
-                memo);
+        return new FogThreads.Result<>(new Seen(visible, explored, dim, seenWalls), whole);
+    }
+
+    /** Adds what PCs saw along the ways to what is explored, for a run in the background. */
+    private void explore(GameMap map, Scene scene, Seen seen, List<PassedWays.Way> ways, boolean isHeavy) {
+        Board board = scene.board();
+        List<FogCalculator.Walk> walks = ways.stream().map(way -> walk(map, board, way)).toList();
+        long[] took = threads.calculate(isHeavy, () -> FogCalculator.explore(board.walls(), board.objects(), walks,
+                scene.lamps(), seen.explored(), seen.walls(), MOST_EXPLORING, scene.memo()));
         for (int i = 0; i < took.length; i++) {
             passed.took(ways.get(i), took[i]);
         }
+    }
 
-        Bitmaps now = new Bitmaps(visible.toBytes(), explored.toBytes(), bytes(dim), seenWalls.toBytes());
-        if (state != null && skipUnchanged && before.enabled() && state.sameAs(now)) {
+    /**
+     * Stores what a recalculation found and tells everybody. An automatic one ({@code skipUnchanged}) whose result is
+     * what is stored already stores and sends nothing: the GM moving a wall or door no PC can see, for one.
+     */
+    private void keep(GameMap map, FogContext before, Scene scene, Seen seen, boolean skipUnchanged) {
+        Bitmaps now = new Bitmaps(seen.visible().toBytes(), seen.explored().toBytes(), bytes(seen.dim()),
+                seen.walls().toBytes());
+        if (scene.state() != null && skipUnchanged && before.enabled() && scene.state().sameAs(now)) {
             return;
         }
-        write(id, now);
+        write(map.getId(), now);
 
-        FogContext after = new FogContext(true, visible, explored, dim, seenWalls, map.getGridShape());
-        publish(map, before, after, board);
+        FogContext after = new FogContext(true, seen.visible(), seen.explored(), seen.dim(), seen.walls(),
+                map.getGridShape());
+        publish(map, before, after, scene.board());
     }
 
     /** The PC on its way, with the light it carried then, as the lamp it carries now stands where it is now. */
@@ -702,19 +783,26 @@ public class FogService {
         if (!base.enabled()) {
             return base;
         }
-        FogGrid visible = base.visible().copy();
-        FogGrid explored = base.explored().copy();
-        SeenWalls seenWalls = SeenWalls.fromBytes(base.seenWalls().toBytes());
         List<MapObjectDto> mapObjects = caches.objects().onMap(sessionId, mapId);
         GameMap map = maps.findById(mapId).orElse(null);
         boolean dark = map != null && map.isDark();
-        FogGrid dim = !dark ? null : base.dim() == null ? visible.copy() : base.dim().copy();
-        FogCalculator.see(caches.walls().onMap(sessionId, mapId), mapObjects,
-                List.of(new FogCalculator.Eye(x, y, radius, dark ? map.ambientVision(radius) : 0)),
-                dark ? lamps(mapObjects, tokenCache.onMap(sessionId, mapId)) : null, visible, dim, seenWalls,
-                new FogCalculator.Memo());
-        explored.or(visible);
-        return new FogContext(true, visible, explored, dim, seenWalls, base.shape());
+        List<WallDto> walls = caches.walls().onMap(sessionId, mapId);
+        List<Lamp> lamps = dark ? lamps(mapObjects, tokenCache.onMap(sessionId, mapId)) : null;
+        FogCalculator.Eye eye = new FogCalculator.Eye(x, y, radius, dark ? map.ambientVision(radius) : 0);
+        // What the lamps light is worked out already, more often than not.
+        FogCalculator.Memo memo = caches.walls().fogMemo(sessionId, mapId);
+        boolean heavy = FogThreads.isHeavy(1, lamps == null ? 0 : lamps.size(), walls.size(), mapObjects);
+        return threads.onRequest(sessionId, heavy, MOST_SEEING, most -> {
+            FogGrid visible = base.visible().copy();
+            FogGrid explored = base.explored().copy();
+            SeenWalls seenWalls = SeenWalls.fromBytes(base.seenWalls().toBytes());
+            FogGrid dim = !dark ? null : base.dim() == null ? visible.copy() : base.dim().copy();
+            boolean whole = FogCalculator.see(walls, mapObjects, List.of(eye), lamps, visible, dim, seenWalls, most,
+                    memo);
+            explored.or(visible);
+            return new FogThreads.Result<>(new FogContext(true, visible, explored, dim, seenWalls, base.shape()),
+                    whole);
+        });
     }
 
     /** The lights that are lit on a map: the objects that shine and the lights tokens carry. */
