@@ -131,6 +131,14 @@ public interface LibraryImageRepository extends JpaRepository<LibraryImage, UUID
     long countLive(@Param("ids") Collection<UUID> ids);
 
     /**
+     * Names the image if it is in the library (not in the trash): only its name is written, as whoever uploaded it may
+     * be deleted at the same moment, and its bytes are not loaded. How many were named.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update LibraryImage i set i.name = :name where i.id = :id and i.trashedAt is null")
+    int rename(@Param("id") UUID id, @Param("name") String name);
+
+    /**
      * Moves the images with these ids that are in the library to the trash, without loading them (or their bytes);
      * how many moved.
      */

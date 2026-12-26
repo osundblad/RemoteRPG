@@ -48,6 +48,17 @@ describe('readZip', () => {
     expect((await readZip(archive)).get('Orc.yaml')).toBe('name: Orc\n');
   });
 
+  it('passes over what is not YAML, and does not unpack it', async () => {
+    const archive = zip([
+      { path: 'Whip.yaml', data: utf8.encode('Whip: { damage: 1D3 }') },
+      { path: 'Whip.png', data: new Uint8Array(3) },
+    ]);
+    const view = new DataView(archive.buffer);
+    const second = view.getUint32(archive.length - 6, true) + 46 + 'Whip.yaml'.length;
+    view.setUint16(second + 10, 12, true); // bzip2, which cannot be unpacked here
+    expect([...(await readZip(archive)).keys()]).toEqual(['Whip.yaml']);
+  });
+
   it('refuses what is not an archive', async () => {
     await expect(readZip(utf8.encode('not a zip'))).rejects.toThrow('Not a ZIP archive');
   });
@@ -55,6 +66,21 @@ describe('readZip', () => {
 
 describe('readGearFiles', () => {
   const options = { weapons: true, stats, locations, onSheet: false };
+
+  it('names an archive that unpacks to too much among the problems, and reads the others', async () => {
+    const bomb = await deflatedZip([
+      { path: 'a.yaml', text: '#'.repeat(11 * 1024 * 1024) },
+      { path: 'b.yaml', text: '#'.repeat(11 * 1024 * 1024) },
+    ]);
+    const read = await readGearFiles(
+      [{ name: 'bomb.zip', bytes: bomb }, file('whip.yaml', 'Whip: { damage: 1D3 }')],
+      options,
+    );
+    expect(read.problems).toEqual([
+      'bomb.zip: the YAML files in it are larger than 20 MB together',
+    ]);
+    expect(read.weapons.map((w) => w.name)).toEqual(['Whip']);
+  });
 
   it('reads the weapons of a ZIP and a YAML file, leaving out what the campaign does not have', async () => {
     const read = await readGearFiles(

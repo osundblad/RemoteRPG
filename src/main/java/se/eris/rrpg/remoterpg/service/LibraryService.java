@@ -373,9 +373,10 @@ public class LibraryService {
 
     public @NonNull LibraryImageDto rename(UUID imageId, String name) {
         turns.take();
-        LibraryImage image = image(imageId, false);
-        image.setName(cleanName(name));
-        return describe(image);
+        if (library.rename(imageId, cleanName(name)) == 0) {
+            throw Errors.notFound("Image not found");
+        }
+        return describeIds(List.of(imageId)).getFirst();
     }
 
     /** Moves the picture to the trash (see {@link #trash}). */

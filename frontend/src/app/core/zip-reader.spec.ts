@@ -111,3 +111,68 @@ describe('zipEntries', () => {
     expect(() => zipEntries(utf8.encode('not a zip'))).toThrow('Not a ZIP archive');
   });
 });
+
+describe('readZipBytes', () => {
+  /** An archive whose directory names its one file this many times, all of them the same bytes. */
+  function sameFile(archive: Uint8Array, times: number): Uint8Array {
+    const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+    const end = archive.length - 22;
+    const directory = view.getUint32(end + 16, true);
+    const entry = archive.subarray(directory, end);
+    const bytes = new Uint8Array(directory + entry.length * times + 22);
+    bytes.set(archive.subarray(0, directory));
+    for (let i = 0; i < times; i++) {
+      bytes.set(entry, directory + i * entry.length);
+    }
+    bytes.set(archive.subarray(end), directory + entry.length * times);
+    new DataView(bytes.buffer).setUint16(bytes.length - 12, times, true);
+    return bytes;
+  }
+
+  it('stops when the files unpack to more together than the most, however small the archive', async () => {
+    const bytes = sameFile(await deflatedZip([{ path: 'a.png', text: '0'.repeat(1_000_000) }]), 3);
+
+    await expect(readZipBytes(bytes, { most: 2_999_999 })).rejects.toThrow(
+      'the files in it are larger than 2.9 MB together',
+    );
+    expect((await readZipBytes(bytes, { most: 3_000_000 })).size).toBe(1);
+  });
+
+  it('reads an archive of files not packed whatever it holds, as the app writes them', async () => {
+    const bytes = zip([
+      { path: 'a.png', data: new Uint8Array(5000) },
+      { path: 'b.png', data: new Uint8Array(5000) },
+    ]);
+    expect((await readZipBytes(bytes, { most: 10 })).size).toBe(2);
+  });
+
+  it('takes less text than pictures, as each text is read as YAML after', async () => {
+    const zeros = '0'.repeat(1_000_000);
+    const bytes = await deflatedZip([
+      { path: 'a.yaml', text: zeros },
+      { path: 'b.YML', text: zeros },
+    ]);
+
+    await expect(readZipBytes(bytes, { mostText: 1_999_999 })).rejects.toThrow(
+      'the YAML files in it are larger than 1.9 MB together',
+    );
+    expect((await readZipBytes(bytes, { mostText: 2_000_000, most: 0 })).size).toBe(2);
+  });
+
+  it('refuses more files than an archive of the app holds, before it unpacks one', async () => {
+    const one = zip([{ path: 'x', data: new Uint8Array(1) }]);
+    expect((await readZipBytes(sameFile(one, 2000))).size).toBe(1);
+    await expect(readZipBytes(sameFile(one, 2001))).rejects.toThrow(
+      'it holds more than 2000 files',
+    );
+  });
+
+  it('unpacks only the files asked for', async () => {
+    const bytes = await deflatedZip([
+      { path: 'a.yaml', text: 'a' },
+      { path: 'b.png', text: '0'.repeat(1_000_000) },
+    ]);
+    const files = await readZipBytes(bytes, { most: 10, only: (name) => name === 'a.yaml' });
+    expect([...files.keys()]).toEqual(['a.yaml']);
+  });
+});

@@ -28,11 +28,11 @@ export async function fileData(files: Iterable<File>): Promise<GearFileData[]> {
   return data;
 }
 
-/** The entries of a ZIP archive by name, as text: stored or deflated, the methods archives use. */
+/** The YAML files of a ZIP archive by name, as text: stored or deflated, the methods archives use. */
 export async function readZip(bytes: Uint8Array): Promise<Map<string, string>> {
   const utf8 = new TextDecoder();
   const files = new Map<string, string>();
-  for (const [name, content] of await readZipBytes(bytes)) {
+  for (const [name, content] of await readZipBytes(bytes, { only: isYamlName })) {
     files.set(name, utf8.decode(content));
   }
   return files;
@@ -61,9 +61,7 @@ export async function readGearFiles(
       try {
         const entries = await readZip(file.bytes);
         for (const [name, text] of entries) {
-          if (isYamlName(name)) {
-            texts.push({ name: `${file.name}: ${name}`, text });
-          }
+          texts.push({ name: `${file.name}: ${name}`, text });
         }
       } catch (e) {
         texts.push({

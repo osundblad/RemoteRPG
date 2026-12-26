@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deflatedZip } from '../../../testing/zip';
 import { readZipBytes } from '../../core/zip-reader';
 import { Creature } from '../../core/models';
 import { zip } from '../../objects/zip-writer';
@@ -98,6 +99,22 @@ describe('creature files', () => {
     expect((await readCreatureFiles([{ name: 'x.zip', bytes: broken }])).problems).toEqual([
       expect.stringMatching(/^x\.zip: x\.yaml: /),
     ]);
+  });
+
+  it('name an archive that unpacks to too much among the problems, and read the others', async () => {
+    const half = '#'.repeat(11 * 1024 * 1024);
+    const bomb = await deflatedZip([
+      { path: 'a.yaml', text: half },
+      { path: 'b.yaml', text: half },
+    ]);
+    const read = await readCreatureFiles([
+      { name: 'bomb.zip', bytes: bomb },
+      { name: 'Orc.yaml', bytes: utf8.encode('type: npc') },
+    ]);
+    expect(read.problems).toEqual([
+      'bomb.zip: the YAML files in it are larger than 20 MB together',
+    ]);
+    expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
   });
 
   it('write a creature as an NPC sheet file with its look, its picture when given, and its form', () => {
