@@ -38,6 +38,13 @@ describe('plain values', () => {
     expect(shown(['a'.repeat(300)])).toHaveLength(202);
   });
 
+  it('name a list or map that holds itself', () => {
+    const list: unknown[] = [];
+    list.push(list);
+    expect(shown(list)).toBe('[...]');
+    expect(shown({ list })).toBe('{...}');
+  });
+
   it('tell the keys not known, in the order they come', () => {
     expect(unknownKeys({ name: 1, colour: 2, hp: 3, size: 4 }, ['name', 'hp'])).toEqual([
       'colour',

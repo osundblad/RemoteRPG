@@ -118,6 +118,15 @@ describe('readGearFiles', () => {
     expect(read.problems[0].length).toBeLessThan(1100);
   });
 
+  it('reads the others beside a file whose piece holds itself', async () => {
+    const read = await readGearFiles(
+      [file('a.yaml', 'Whip: &a [*a]'), file('b.yaml', 'Axe:')],
+      options,
+    );
+    expect(read.weapons.map((w) => w.name)).toEqual(['Axe']);
+    expect(read.ignored).toEqual(['Whip [...]']);
+  });
+
   it('refuses a text longer than gear takes, whether or not it is in an archive', async () => {
     const read = await readGearFiles(
       [file('long.yaml', '#'.repeat(250_001)), file('a.yaml', `Whip:\n${'#'.repeat(249_994)}`)],

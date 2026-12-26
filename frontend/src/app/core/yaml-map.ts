@@ -1,4 +1,4 @@
-import { Document, isAlias, isMap, isScalar, isSeq, parseDocument, ScalarTag } from 'yaml';
+import { Document, isAlias, isMap, isScalar, isSeq, parseDocument, ScalarTag, visit } from 'yaml';
 import { cut } from './plain-values';
 
 /**
@@ -26,6 +26,20 @@ export function yamlErrors(doc: Document, text: string): string[] {
   });
 }
 
+/** Why a file with very many aliases is not read. */
+export const TOO_MANY_ALIASES = 'The file uses its aliases (*name) too often to be read.';
+/** The most aliases a file may have: each may stand for much of the file, and finding what it does takes long. */
+const MOST_ALIASES = 200;
+
+/** Whether the document has more aliases than a file may. */
+export function repeatsTooMuch(doc: Document): boolean {
+  let aliases = 0;
+  visit(doc, {
+    Alias: () => (++aliases > MOST_ALIASES ? visit.BREAK : undefined),
+  });
+  return aliases > MOST_ALIASES;
+}
+
 /**
  * Reads {@code text} as a map of entries, where a key given twice keeps its last value. A file that is not YAML, or
  * not a map ({@code notAMap} says what it must give instead), is refused, and so is one the yaml library will not turn
@@ -37,20 +51,19 @@ export function readYamlMap(text: string, notAMap: string): YamlMap {
     if (doc.errors.length) {
       return { ok: false, problems: yamlErrors(doc, text) };
     }
+    if (repeatsTooMuch(doc)) {
+      return { ok: false, problems: [TOO_MANY_ALIASES] };
+    }
     if (!isMap(doc.contents)) {
       return { ok: false, problems: [notAMap] };
     }
     return { ok: true, doc, file: doc.toJS() as Record<string, unknown> };
   } catch (e) {
     // The library throws instead of reporting an error for a file that repeats its aliases too often.
-    const aliases = e instanceof ReferenceError && /alias/i.test(e.message);
+    const aliases = e instanceof ReferenceError && /excessive alias/i.test(e.message);
     return {
       ok: false,
-      problems: [
-        aliases
-          ? 'The file uses its aliases (*name) too often to be read.'
-          : 'The file could not be read.',
-      ],
+      problems: [aliases ? TOO_MANY_ALIASES : 'The file could not be read.'],
     };
   }
 }

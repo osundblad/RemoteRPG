@@ -4,6 +4,7 @@ import { libraryName } from '../../core/creatures';
 import { safeFileName } from '../../core/download';
 import { isYamlName, isZipName } from '../../core/file-names';
 import { GearFileData, MAX_YAML_TEXT } from '../../core/gear-files';
+import { cut } from '../../core/plain-values';
 import { readZipBytes, roomFor } from '../../core/zip-reader';
 import { CampaignSkill, Creature } from '../../core/models';
 import { zip, ZipFile } from '../../objects/zip-writer';
@@ -165,7 +166,7 @@ function readOne(
       picture = found;
     } else {
       result.ignored.push(
-        `${name}: picture ${parts.look.picture} (${found === null ? 'not a PNG, JPEG, GIF or WebP' : 'not beside it'})`,
+        `${name}: picture ${cut(parts.look.picture)} (${found === null ? 'not a PNG, JPEG, GIF or WebP' : 'not beside it'})`,
       );
     }
   }

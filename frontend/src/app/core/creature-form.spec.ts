@@ -340,6 +340,17 @@ describe('creature forms', () => {
       expect(formParts('weapons:\n  Dolk: 1\n  $[a] $[b]\n').problem).not.toBeNull();
     });
 
+    it('keep a table and its comment readable, with either kind of line ending', () => {
+      for (const end of ['\n', '\r\n']) {
+        const lines = ['name: Orc', 'weapons:', '  $[vapen] # bra', '  Yxa: 2', ''];
+        const { form, problem } = formParts(lines.join(end));
+        expect(problem).toBeNull();
+        expect(form).toContain('  $[vapen] # bra');
+        expect(formParts(form)).toMatchObject({ form, problem: null });
+      }
+      expect(formParts(`a: &a []\nb: [${'*a,'.repeat(201)}]`).problem).toContain('too often');
+    });
+
     it('keep a comment line after an entry without a value where it is', () => {
       const form =
         'skills:\n  # Tjuv\n  Smyga:\n  Gömma Sig:\n  # Vapen\n  $[vapen]: 9\n  Sköld: # bra\n' +

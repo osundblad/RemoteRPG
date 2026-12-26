@@ -31,20 +31,16 @@ export function shown(value: unknown): string {
     return cut(
       JSON.stringify(value, (_, part: unknown) => {
         if (++parts > SHOWN_PARTS) {
-          throw new TooLarge(); // rather than going through all the rest
+          throw new Error('too large'); // rather than going through all the rest
         }
         return typeof part === 'string' ? cut(part) : part;
       }),
     );
-  } catch (e) {
-    if (e instanceof TooLarge) {
-      return Array.isArray(value) ? '[...]' : '{...}';
-    }
-    throw e;
+  } catch {
+    // Too large, or it holds itself, as a YAML file can have it.
+    return Array.isArray(value) ? '[...]' : '{...}';
   }
 }
-
-class TooLarge extends Error {}
 
 /** The keys of {@code record} that are not among {@code known}, in the record's order. */
 export function unknownKeys(record: Record<string, unknown>, known: readonly string[]): string[] {

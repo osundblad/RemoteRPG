@@ -31,6 +31,23 @@ describe('readYamlMap', () => {
     expect(read).toEqual({ ok: false, problems: Array(5).fill(expect.any(String)) });
   });
 
+  it('takes 200 aliases, and refuses more at once', () => {
+    const often = (n: number) => `a: &a []\nb: [${'*a,'.repeat(n)}]`;
+    expect(readYamlMap(often(200), '').ok).toBe(true);
+    const started = performance.now();
+    for (const n of [201, 60_000]) {
+      expect(readYamlMap(often(n), '')).toEqual({
+        ok: false,
+        problems: ['The file uses its aliases (*name) too often to be read.'],
+      });
+    }
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(readYamlMap('a: *b\n', '')).toEqual({
+      ok: false,
+      problems: [expect.not.stringContaining('too often')],
+    });
+  });
+
   it('refuses a file that is not YAML, with the first line of each problem', () => {
     const read = readYamlMap('name: [Pip\n', 'A sheet file is a map.');
 

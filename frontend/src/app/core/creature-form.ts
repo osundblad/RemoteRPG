@@ -15,7 +15,13 @@ import { gearEntry, gearValues } from './gear-yaml';
 import { tableNamed } from './hit-tables';
 import { CharacterSheet, Gear, HitLocation, HitLocationTable } from './models';
 import { SheetLook, sheetFromYaml } from './sheet-yaml';
-import { WRITTEN_NUMBERS, WrittenNumber, yamlErrors } from './yaml-map';
+import {
+  WRITTEN_NUMBERS,
+  WrittenNumber,
+  yamlErrors,
+  repeatsTooMuch,
+  TOO_MANY_ALIASES,
+} from './yaml-map';
 
 /**
  * A library creature's form: a sheet file in the generator's form syntax, rolled anew for each NPC added from it. Any
@@ -120,14 +126,15 @@ function lineOf(text: string, index: number): number {
   return text.slice(0, index).split('\n').length;
 }
 
-/** The text with the placeholders put back as the form had them (a table's own line without the colon it got). */
+/** The text with the placeholders put back as the form had them (a table's own line without the colon it got, but with the blanks before its
+ * comment). */
 function unmask(text: string, tokens: readonly FormToken[]): string {
   return text.replace(/__rrpg(\d+)__(:[ \t]*)?/g, (all, n: string, colon: string | undefined) => {
     const token = tokens[Number(n)];
     if (!token) {
       return all;
     }
-    return token.line ? token.text : token.text + (colon ?? '');
+    return token.text + (token.line ? (colon ?? '').slice(1) : (colon ?? ''));
   });
 }
 
@@ -258,6 +265,9 @@ function parse(text: string): Document | { problem: string } {
   });
   if (doc.errors.length) {
     return { problem: yamlErrors(doc, text)[0] };
+  }
+  if (repeatsTooMuch(doc)) {
+    return { problem: TOO_MANY_ALIASES };
   }
   if (doc.contents == null || (isScalar(doc.contents) && doc.contents.value == null)) {
     doc.contents = new YAMLMap();
