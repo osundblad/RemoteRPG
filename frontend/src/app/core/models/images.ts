@@ -121,6 +121,8 @@ export interface LibraryUploaded {
   image: LibraryImage | null;
   sample: SamplePicture | null;
   labelsPut: string[];
+  /** How long ago, in milliseconds by the server's clock, a picture the library had already was added. */
+  addedMsAgo?: number | null;
 }
 
 /** One of the ZIP archives the whole library is downloaded as: its pictures, its samples by their keys, its bytes. */

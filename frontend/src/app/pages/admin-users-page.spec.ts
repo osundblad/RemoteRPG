@@ -6,7 +6,13 @@ import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
-import { AdminUser, AuthStatus, ServerRole, SignInWay } from '../core/models';
+import {
+  AccountDeletionPreview,
+  AdminUser,
+  AuthStatus,
+  ServerRole,
+  SignInWay,
+} from '../core/models';
 import { signInWay } from '../../testing/sign-in-ways';
 import { ConfirmService } from '../ui/confirm';
 import { AdminUsersPage } from './admin-users-page';
@@ -52,16 +58,19 @@ async function render(
   const updateUser = vi.fn((id: string, change: Partial<AdminUser>): Observable<AdminUser> =>
     of({ ...users.find((u) => u.id === id)!, ...change }),
   );
-  const userDeletion = vi.fn((id: string) =>
+  const userDeletion = vi.fn((id: string): Observable<AccountDeletionPreview> =>
     of({
       displayName: id,
       ownedCampaigns: ['Their game'],
+      sharedCampaigns: [],
       trashedCampaigns: [],
       otherCampaigns: [],
       tableProjects: [],
     }),
   );
-  const deleteUser = vi.fn((_: string): Observable<void> => of(undefined));
+  const deleteUser = vi.fn((_id: string, _shared: string | null): Observable<void> =>
+    of(undefined),
+  );
   TestBed.configureTestingModule({
     providers: [
       ...provideApi({
@@ -375,9 +384,50 @@ describe('AdminUsersPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(deleteUser).toHaveBeenCalledWith('player@example.com');
+    expect(deleteUser).toHaveBeenCalledWith('player@example.com', null);
     expect(root.textContent).not.toContain('player@example.com');
     expect(root.querySelector('app-delete-account-dialog')).toBeNull();
+  });
+
+  it('asks what becomes of a campaign somebody joined meanwhile, when the server refuses', async () => {
+    const { fixture, root, row, userDeletion, deleteUser } = await render('ADMIN');
+    deleteUser.mockReturnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 409, error: { message: 'Others are in it' } }),
+      ),
+    );
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    row('player@example.com')
+      .querySelector<HTMLButtonElement>('button[aria-label^="Delete"]')!
+      .click();
+    await settle();
+    const dialog = root.querySelector('app-delete-account-dialog')!;
+    expect(dialog.querySelector('.shared')).toBeNull();
+    userDeletion.mockReturnValue(
+      of({
+        displayName: 'player@example.com',
+        ownedCampaigns: [],
+        sharedCampaigns: [{ name: 'The River', players: 1, gameMasters: [], offeredTo: null }],
+        trashedCampaigns: [],
+        otherCampaigns: [],
+        tableProjects: [],
+      }),
+    );
+    const field = dialog.querySelector<HTMLInputElement>('input[name="confirmName"]')!;
+    field.value = 'player@example.com';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    [...dialog.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Delete account')!
+      .click();
+    await settle();
+    await settle();
+
+    expect(dialog.querySelector('.shared')?.textContent).toContain('The River: 1 player');
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Others are in it');
   });
 
   it('keeps the user, and says why, when the server refuses to delete them', async () => {

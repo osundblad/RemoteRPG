@@ -50,6 +50,11 @@ export interface SessionInfo {
    * elsewhere).
    */
   offered?: boolean;
+  /**
+   * Whether nobody owns the campaign, as its owner left it, in the home page's list (missing elsewhere): an admin of
+   * the server can make somebody in it its owner.
+   */
+  ownerless?: boolean;
 }
 
 /** The campaign as its owner offers it to another GM, who has not answered yet: only the two of them get it. */
@@ -159,12 +164,29 @@ export interface AppVersion {
  */
 export interface AccountDeletionPreview {
   displayName: string;
+  /** Those they own that nobody else is in: they go with the account. */
   ownedCampaigns: string[];
+  /** Those they own that others are in too, of which must be chosen whether they go. */
+  sharedCampaigns: SharedCampaign[];
   /** Those they own that are in the trash already, which can no longer be restored then. */
   trashedCampaigns: string[];
   otherCampaigns: string[];
   tableProjects: string[];
 }
+
+/** A campaign of somebody whose account is to be deleted, that others are in. */
+export interface SharedCampaign {
+  name: string;
+  /** How many players it has, without them. */
+  players: number;
+  /** The names of its other game masters: with none, nobody can run it once it is left. */
+  gameMasters: string[];
+  /** The game master it is offered to, who has not answered yet. */
+  offeredTo: string | null;
+}
+
+/** What becomes of those campaigns, all alike: they stay with the group, without an owner, or go for everybody. */
+export type SharedCampaigns = 'LEAVE' | 'DELETE';
 
 /** A way to sign in (see AccessControl.md). */
 export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';
@@ -209,13 +231,24 @@ export interface SignInWay {
   endsSignUpMessages: boolean;
 }
 
-/** Quotation marks of every kind a name may hold, and what looks like them, also as several of them in a row. */
-const QUOTES =
-  /[\p{Quotation_Mark}\u02B9-\u02BF\u02DD\u02EE\u02F4-\u02F6\u05F3\u05F4\u1CD3\u2032-\u2037\u2057\u275B-\u2760\u3003`\u00B4\u{1F676}-\u{1F678}]+/gu;
+/** Quotation marks of every kind a name may hold, and characters that look like them. */
+const QUOTE =
+  '[\\p{Quotation_Mark}\\u02B9-\\u02BF\\u02C8\\u02CA\\u02CB\\u02DD\\u02EE\\u02F4-\\u02F6\\u0384\\u055A\\u055B\\u055D\\u05F3\\u05F4' +
+  '\\u07F4\\u07F5\\u1426\\u144A\\u1CD3\\u1FBD\\u1FBF\\u1FFE\\u2032-\\u2037\\u2057\\u275B-\\u2760\\u3003\\uA78B\\uA78C\\uFF40`\\u00A8\\u00B4' +
+  '\\u{1F676}-\\u{1F678}]';
+/** An accent that stands on no letter, and so looks like a mark of its own; on a letter it is a part of the name. */
+const LOOSE_ACCENT = '(?<![\\p{L}\\p{N}][\\u0300-\\u036F]*)[\\u0300-\\u036F]';
+/** The mark that voices a Japanese syllable, two small strokes, where it follows none. */
+const LOOSE_VOICING = '(?<![\\p{Script=Hiragana}\\p{Script=Katakana}])[\\u3099\\u309B\\uFF9E]';
+/** All of these, also as several of them in a row. */
+const QUOTES = new RegExp(`(?:${QUOTE}|${LOOSE_ACCENT}|${LOOSE_VOICING})+`, 'gu');
 
-/** A name somebody chose, in quotation marks, of which it holds none itself: so it passes for nothing beside it. */
+/**
+ * A name somebody chose, in quotation marks, of which it holds none itself: so it passes for nothing beside it. Its
+ * accents are first put together with their letters.
+ */
 export function quoted(name: string): string {
-  return `"${name.replace(QUOTES, "'")}"`;
+  return `"${name.normalize('NFC').replace(QUOTES, "'")}"`;
 }
 
 /**

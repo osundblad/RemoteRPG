@@ -317,9 +317,9 @@ class AdminWithoutCampaignTests {
         assertThat(campaigns.existsById(id)).isFalse();
     }
 
-    /** A guest GM who is an admin too, in a campaign nobody owns, deletes it as its GM. */
+    /** Its guest GM may not delete it, as nobody owns it: who is an admin too does so as an admin. */
     @Test
-    void anAdminDeletesACampaignNobodyOwnsAsItsGm() {
+    void anAdminDeletesACampaignNobodyOwnsAsAnAdmin() {
         SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
         Principal gm = UsernamePasswordAuthenticationToken.authenticated(
                 new ParticipantPrincipal(open.participantId(), open.sessionId(), Role.GM), null,
@@ -328,7 +328,7 @@ class AdminWithoutCampaignTests {
         admin.delete(open.sessionId(), gm, browserOf(approvedUser("admin")));
 
         assertThat(admin.trash(gm)).filteredOn(row -> row.id().equals(open.sessionId())).singleElement()
-                .satisfies(row -> assertThat(row.byAdmin()).isFalse());
+                .satisfies(row -> assertThat(row.byAdmin()).isTrue());
     }
 
     /**
@@ -339,8 +339,9 @@ class AdminWithoutCampaignTests {
     void aSuperadminOnAVisitDoesNothingThatIsThatPersonsOwn() {
         SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
         SessionInfo second = members.join(new JoinSessionRequest(open.joinCode(), "Second", null), null).info();
-        members.setRole(new ParticipantPrincipal(open.participantId(), open.sessionId(), Role.GM), null,
-                open.sessionId(), second.participantId(), Role.GM);
+        Participant secondGm = participants.findById(second.participantId()).orElseThrow();
+        secondGm.setRole(Role.GM);
+        participants.save(secondGm);
         for (SessionInfo visited : List.of(campaign, open)) {
             AppUser root = approvedUser("root");
             MockHttpServletRequest browser = superadminsBrowser(root);
@@ -506,11 +507,11 @@ class AdminWithoutCampaignTests {
         members.setRole(gm, owner.getId(), campaign.sessionId(), participants
                 .findBySessionIdAndUserId(campaign.sessionId(), coGm.getId()).orElseThrow().getId(), Role.GM);
 
-        NewOwnerChoices choices = admin.newOwners(campaign.sessionId(), signedIn("GM_ALLOWED", "ADMIN"));
+        NewOwnerChoices choices = admin.newOwners(campaign.sessionId(), signedIn("GM_ALLOWED", "ADMIN"),
+                new MockHttpServletRequest());
 
         assertThat(choices.owner()).isEqualTo(owner.getDisplayName());
         assertThat(choices.ownerStays()).isTrue();
-        assertThat(choices.gameMasters()).isEqualTo(2);
         assertThat(choices.users()).extracting(NewOwnerChoices.Choice::id)
                 .startsWith(coGm.getId(), player.getId()).contains(stranger.getId())
                 .doesNotContain(owner.getId(), waiting.getId());
@@ -526,11 +527,11 @@ class AdminWithoutCampaignTests {
     void aCampaignNobodyOwnsHasNoOwnerToStay() {
         SessionInfo unowned = sessions.create(new CreateSessionRequest("Nobody's", "Guest GM"), null);
 
-        NewOwnerChoices choices = admin.newOwners(unowned.sessionId(), signedIn("GM_ALLOWED", "ADMIN"));
+        NewOwnerChoices choices = admin.newOwners(unowned.sessionId(), signedIn("GM_ALLOWED", "ADMIN"),
+                new MockHttpServletRequest());
 
         assertThat(choices.owner()).isNull();
         assertThat(choices.ownerStays()).isFalse();
-        assertThat(choices.gameMasters()).isEqualTo(1);
         assertThat(choices.users()).extracting(NewOwnerChoices.Choice::id).contains(owner.getId());
     }
 

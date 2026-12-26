@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GridShape;
@@ -46,6 +47,8 @@ import static org.mockito.Mockito.mock;
  */
 class LightViewTests {
 
+    private static final RrpgAuthProperties NO_SIGN_IN = new RrpgAuthProperties(false, List.of());
+
     private final GameSession session = new GameSession("Campaign", "JOIN");
     private final UUID campaign = session.getId();
     private final GameMap cave = new GameMap(campaign, "Cave", 0, true);
@@ -65,7 +68,8 @@ class LightViewTests {
                 new FloorCache(play.state()));
         lights = new LightService(new GameMapRepository(play.state(), mock(JdbcTemplate.class)),
                 mock(FogService.class), caches, mock(ApplicationEventPublisher.class), play.transactions(),
-                new FogThreads(Runnable::run, Runnable::run, Runnable::run, Runnable::run, play.order(), play.state()),
+                new FogThreads(Runnable::run, Runnable::run, Runnable::run, Runnable::run, play.order(), play.state(),
+                        NO_SIGN_IN),
                 play.state());
     }
 
@@ -122,7 +126,8 @@ class LightViewTests {
             });
             LightService light = new LightService(new GameMapRepository(play.state(), mock(JdbcTemplate.class)),
                     mock(FogService.class), caches, mock(ApplicationEventPublisher.class), play.transactions(),
-                    new FogThreads(loads, counting, counting, counting, play.order(), play.state()), play.state());
+                    new FogThreads(loads, counting, counting, counting, play.order(), play.state(), NO_SIGN_IN),
+                            play.state());
             Set<Thread> asking = ConcurrentHashMap.newKeySet();
             List<Future<LightService.Shone>> all = IntStream.range(0, 8).mapToObj(_ -> loads.submit(() -> {
                 asking.add(Thread.currentThread());
@@ -191,7 +196,7 @@ class LightViewTests {
                 new FogThreads(Runnable::run, Runnable::run, Runnable::run, work -> {
                     heavy.incrementAndGet();
                     work.run();
-                }, play.order(), play.state()), play.state());
+                }, play.order(), play.state(), NO_SIGN_IN), play.state());
 
         assertThat(light.glows(large, fog(coarse, 14_000))).hasSize(1);
         assertThat(heavy).as("the fog is of the same board").hasValue(0);
@@ -233,7 +238,7 @@ class LightViewTests {
         };
         LightService unlit = new LightService(new GameMapRepository(play.state(), mock(JdbcTemplate.class)),
                 mock(FogService.class), caches, mock(ApplicationEventPublisher.class), play.transactions(),
-                new FogThreads(none, none, none, none, play.order(), play.state()), play.state());
+                new FogThreads(none, none, none, none, play.order(), play.state(), NO_SIGN_IN), play.state());
 
         assertThat(unlit.glows(field, FogContext.disabled())).isEmpty();
     }

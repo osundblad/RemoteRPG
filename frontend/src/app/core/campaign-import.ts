@@ -1,7 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiError, errorText } from './api-error';
+import { apiError, errorText, leavesOpen, uncertain } from './api-error';
 import { AuthApiService } from './auth-api.service';
 import { AdminApiService } from './admin-api.service';
 import { BoardStore } from './board.store';
@@ -56,21 +56,21 @@ export class CampaignImport {
     }
   }
 
-  /** Why the import failed; without an answer the campaign may be there all the same, and the file is not to blame. */
+  /** Why the import failed; without an answer, or when the server failed, the campaign may be there all the same, and the file is not to blame. */
   private whyNotImported(e: unknown): string {
     const failure = apiError(e);
     if (failure?.tooLarge) {
       return 'The file is too large to import; the limit is 100 MB.';
     }
-    if (failure?.unreachable) {
-      return (
-        'The server gave no answer, so it is not certain whether the campaign was imported. ' +
-        'Look among your campaigns before you try again.'
-      );
-    }
     return errorText(
       e,
-      'Could not import the campaign. Choose a file made with Download campaign.',
+      leavesOpen(e)
+        ? uncertain(
+            e,
+            'the campaign was imported',
+            'Look among your campaigns before you try again.',
+          )
+        : 'Could not import the campaign. Choose a file made with Download campaign.',
     );
   }
 

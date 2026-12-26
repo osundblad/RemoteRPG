@@ -320,7 +320,7 @@ class CampaignTrashTests {
         Users.Actor aliceSelf = new Users.Actor(Users.ServerRole.USER, aliceUser);
         Users.Actor ownerSelf = new Users.Actor(Users.ServerRole.USER, ownerUser);
 
-        accounts.delete(aliceSelf, aliceUser, true, _ -> {
+        accounts.delete(aliceSelf, aliceUser, true, null, _ -> {
         }, _ -> {
         }, _ -> {
         }, _ -> {
@@ -331,7 +331,7 @@ class CampaignTrashTests {
         AccountDeletionPreview preview = accounts.preview(ownerSelf, ownerUser, true);
         assertThat(preview.ownedCampaigns()).isEmpty();
         assertThat(preview.trashedCampaigns()).containsExactly(campaign.sessionName());
-        accounts.delete(ownerSelf, ownerUser, true, _ -> {
+        accounts.delete(ownerSelf, ownerUser, true, null, _ -> {
         }, _ -> {
         }, _ -> {
         }, _ -> {

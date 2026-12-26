@@ -38,8 +38,14 @@ public class GameSession {
 
     private Instant createdAt;
 
-    /** The user who owns the campaign (see AccessControl.md); null for a campaign nobody signed in created. */
+    /**
+     * The user who owns the campaign (see AccessControl.md); null for a campaign nobody signed in created, and for one
+     * whose owner left it to those in it.
+     */
     private @Nullable UUID ownerUserId;
+
+    /** When its owner deleted their account and left it to those in it; null while it has one, or never had. */
+    private @Nullable Instant ownerLeftAt;
 
     /**
      * The user the owner offers the campaign to, a GM of it, until they answer (see AccessControl.md); null while it is
@@ -63,7 +69,14 @@ public class GameSession {
     /** Gives the campaign to the user. Whatever offer of it was waiting is over: it was the earlier owner's. */
     public void setOwnerUserId(@Nullable UUID ownerUserId) {
         this.ownerUserId = ownerUserId;
+        this.ownerLeftAt = null;
         this.offeredToUserId = null;
+    }
+
+    /** Leaves the campaign without an owner, from {@code at} on: theirs deleted their account, but not the campaign. */
+    public void leaveWithoutOwner(Instant at) {
+        setOwnerUserId(null);
+        this.ownerLeftAt = at;
     }
 
     /** Whether the campaign is offered to the participant: to their user, and as a GM of it. */

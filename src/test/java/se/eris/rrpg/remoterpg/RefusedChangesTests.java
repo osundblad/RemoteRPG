@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.dto.SharedCampaigns;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -196,7 +197,9 @@ class RefusedChangesTests {
     }
 
     private void delete(AppUser user) {
-        accounts.delete(new Users.Actor(Users.ServerRole.USER, user.getId()), user.getId(), true, _ -> { }, _ -> { },
+        accounts.delete(new Users.Actor(Users.ServerRole.USER, user.getId()), user.getId(), true,
+                SharedCampaigns.DELETE, _ -> { },
+                _ -> { },
                 _ -> { }, _ -> { });
     }
 

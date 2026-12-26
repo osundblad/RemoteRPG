@@ -62,6 +62,16 @@ describe('UploadLabelsDialog', () => {
     expect(text()).toContain(said);
   });
 
+  it('says how much the ZIP files hold, when there are any', async () => {
+    const { fixture, text } = await setup();
+    expect(text()).not.toContain('ZIP');
+
+    fixture.componentRef.setInput('zipped', 'The ZIP files you chose hold 15 pictures.');
+    await fixture.whenStable();
+
+    expect(text()).toContain('The ZIP files you chose hold 15 pictures.');
+  });
+
   it('puts on only those left ticked', async () => {
     const { el, click, confirmed, fixture } = await setup();
     const boxes = () => [...el.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];

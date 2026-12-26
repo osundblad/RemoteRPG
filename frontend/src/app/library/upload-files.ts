@@ -76,7 +76,14 @@ class OpenZips {
   of(file: File): Promise<ZipEntry[]> {
     if (this.file !== file || !this.entries) {
       this.file = file;
-      this.entries = file.arrayBuffer().then((bytes) => zipEntries(new Uint8Array(bytes)));
+      const entries = file.arrayBuffer().then((bytes) => zipEntries(new Uint8Array(bytes)));
+      this.entries = entries;
+      // One that could not be read is read anew the next time, as when its picture is tried again.
+      entries.catch(() => {
+        if (this.entries === entries) {
+          this.close();
+        }
+      });
     }
     return this.entries;
   }
@@ -153,6 +160,9 @@ async function readZip(
   const labelFiles = entries.filter((e) => baseName(e.name) === LABEL_FILE);
   const room = { left: MAX_LABEL_FILE_BYTES };
   for (const { entry } of labelFiles) {
+    if (room.left <= 0) {
+      break;
+    }
     const bytes = await entry.read(room).catch(() => new Uint8Array());
     const said = readLabelFile(new TextDecoder().decode(bytes));
     if (said) {

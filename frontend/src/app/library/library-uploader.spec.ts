@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 import { LibraryImage, LibraryLabel, LibraryUploaded, SamplePicture } from '../core/models';
 import { LibraryUploader, uploadedText, UploadLabels, UploadResult } from './library-uploader';
@@ -43,6 +43,8 @@ function setup(existing: LibraryLabel[] = []) {
 }
 
 describe('LibraryUploader', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('puts the labels for all and the ticked ones on, creating a new one once', async () => {
     const { api, uploader, labels, sent } = setup([{ id: 'l1', name: 'Lion', count: 1 }]);
 
@@ -124,7 +126,10 @@ describe('LibraryUploader', () => {
       expect(uploader.run()).toMatchObject({ uploading: false, uploaded: 1, failed: [] });
       expect(uploader.run()!.left.map((p) => p.title)).toEqual(['b', 'c']);
       expect(uploader.run()!.stoppedBy).toBe(
-        status === 0 ? 'The server could not be reached.' : 'Not now',
+        {
+          0: 'The server could not be reached. It is not certain whether b was uploaded: Continue finds out.',
+          503: 'Not now. It is not certain whether b was uploaded: Continue finds out.',
+        }[status] ?? 'Not now',
       );
 
       await uploader.goOn();
@@ -132,6 +137,68 @@ describe('LibraryUploader', () => {
       expect(uploader.run()).toBeNull();
     },
   );
+
+  it('counts a picture as uploaded when it was, though the answer was lost, and undoes it', async () => {
+    const { api, uploader, labels } = setup();
+    const known = (id: string, addedMsAgo: number): LibraryUploaded => ({
+      ...added(id),
+      added: false,
+      addedMsAgo,
+    });
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    api.uploadLibraryImage.mockReturnValueOnce(refusal(0, ''));
+    await uploader.start([picture('a'), picture('b')], labels());
+
+    // Again without an answer: it is from the first time it was sent that it may be there.
+    clock.mockReturnValue(5_000);
+    api.uploadLibraryImage.mockReturnValueOnce(refusal(502, ''));
+    await uploader.goOn();
+    clock.mockReturnValue(9_000);
+    api.uploadLibraryImage
+      .mockReturnValueOnce(of(known('mine', 7_900)))
+      .mockReturnValueOnce(of(known('before', 10)));
+    const done = await uploader.goOn();
+
+    expect(done.added).toEqual(['mine']);
+    // This one was answered for the first time: it was there.
+    expect(done.known.map((k) => k.imageId)).toEqual(['before']);
+  });
+
+  it('counts a picture the library had before the answer was lost as known', async () => {
+    const { api, uploader, labels } = setup();
+    vi.spyOn(performance, 'now').mockReturnValueOnce(1_000).mockReturnValue(2_000);
+    api.uploadLibraryImage.mockReturnValueOnce(refusal(0, ''));
+    await uploader.start([picture('a')], labels());
+    api.uploadLibraryImage.mockReturnValueOnce(
+      of({ ...added('old'), added: false, addedMsAgo: 60_000 }),
+    );
+
+    expect(await uploader.goOn()).toMatchObject({ added: [], known: [{ imageId: 'old' }] });
+  });
+
+  it('goes on without a label for all that was deleted, and creates a ticked one again', async () => {
+    const { api, uploader, labels, sent } = setup();
+    api.uploadLibraryImage.mockReturnValueOnce(refusal(400, 'No'));
+    await uploader.start([picture('a', 'cave')], { ...labels('cave'), forAll: ['gone', 'kept'] });
+    api.libraryLabels.mockReturnValue(of([{ id: 'kept', name: 'Kept', count: 0 }]));
+    api.createLabel.mockReturnValueOnce(of({ id: 'anew', name: 'cave', count: 0 }));
+
+    await uploader.goOn();
+
+    expect(sent()[1]).toEqual(['a', ['kept', 'anew']]);
+  });
+
+  it('goes on with the labels it knows when they cannot be read again', async () => {
+    const { api, uploader, labels, sent } = setup();
+    api.uploadLibraryImage.mockReturnValueOnce(refusal(400, 'No'));
+    await uploader.start([picture('a', 'cave')], { ...labels('cave'), forAll: ['all'] });
+    api.libraryLabels.mockReturnValue(refusal(500, ''));
+
+    await uploader.goOn();
+
+    expect(sent()[1]).toEqual(['a', ['all', 'l-cave']]);
+    expect(api.createLabel).toHaveBeenCalledTimes(1);
+  });
 
   it('stops, when asked, after the picture under way', async () => {
     const { api, uploader, labels } = setup();
@@ -186,6 +253,51 @@ describe('LibraryUploader', () => {
       [['x'], ['cow'], [], ['l1']],
       [['x'], [], [], ['l2']],
     ]);
+  });
+
+  it('undoes the rest when some of the pictures are gone already', async () => {
+    const { api, uploader } = setup();
+    const gone = (ids: readonly string[]) => ids.some((id) => ['b', 'y'].includes(id));
+    const trashed: string[] = [];
+    const unlabeled: string[] = [];
+    api.trashLibraryImages.mockImplementation((ids) => {
+      if (gone(ids)) {
+        return refusal(404, 'Image not found');
+      }
+      trashed.push(...ids);
+      return of(ids.length);
+    });
+    api.changeLibraryLabels.mockImplementation(((ids: string[], samples: string[]) => {
+      if (gone(ids)) {
+        return refusal(404, 'Image not found');
+      }
+      unlabeled.push(...ids, ...samples);
+      return of({ images: [], samples: [] });
+    }) as never);
+    const known = (imageId: string | null, sampleKey: string | null = null) => ({
+      imageId,
+      sampleKey,
+      labels: ['l1'],
+    });
+
+    await uploader.undo({
+      added: ['a', 'b', 'c'],
+      known: [known('x'), known('y'), known(null, 'cow')],
+      problems: [],
+    });
+
+    expect(trashed).toEqual(['a', 'c']);
+    expect(unlabeled).toEqual(['x', 'cow']);
+  });
+
+  it('stops undoing at any other failure', async () => {
+    const { api, uploader } = setup();
+    api.trashLibraryImages.mockReturnValue(refusal(403, 'No'));
+
+    await expect(
+      uploader.undo({ added: ['a', 'b'], known: [], problems: [] }),
+    ).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(api.trashLibraryImages).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the labels of a new picture that came twice, which is in the trash', async () => {

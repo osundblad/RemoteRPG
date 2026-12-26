@@ -7,6 +7,7 @@ import { DeleteAccountDialog } from './delete-account-dialog';
 const EVERYTHING: AccountDeletionPreview = {
   displayName: 'Olle',
   ownedCampaigns: ['Keep on the Borderlands', 'Ravenloft'],
+  sharedCampaigns: [],
   trashedCampaigns: ['Old one'],
   otherCampaigns: ['Tomb'],
   tableProjects: ['Names'],
@@ -45,7 +46,7 @@ describe('DeleteAccountDialog', () => {
 
     expect(el.querySelector('h2')?.textContent).toContain('Delete your account?');
     expect(el.querySelector('.owned')?.textContent).toContain('Keep on the Borderlands, Ravenloft');
-    expect(el.querySelector('.owned')?.textContent).toContain('Offer campaign...');
+    expect(el.querySelector('.shared')).toBeNull();
     expect(el.querySelector('.trashed')?.textContent).toContain('Old one');
     expect(el.querySelector('.others')?.textContent).toContain('Your place in Tomb');
     expect(el.querySelector('.projects')?.textContent).toContain('Names');
@@ -56,6 +57,7 @@ describe('DeleteAccountDialog', () => {
     const { el } = render({
       displayName: 'Olle',
       ownedCampaigns: [],
+      sharedCampaigns: [],
       trashedCampaigns: [],
       otherCampaigns: [],
       tableProjects: [],
@@ -82,7 +84,7 @@ describe('DeleteAccountDialog', () => {
     expect(deleteButton()?.disabled).toBe(false);
     deleteButton()!.click();
 
-    expect(confirmed).toHaveBeenCalledOnce();
+    expect(confirmed).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it('waits while a deletion is under way, and says why one failed', () => {
@@ -104,5 +106,58 @@ describe('DeleteAccountDialog', () => {
     expect(deleteButton()).toBeUndefined();
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close')!.click();
     expect(canceled).toHaveBeenCalledOnce();
+  });
+
+  describe('with campaigns others are in', () => {
+    const SHARED: AccountDeletionPreview = {
+      ...EVERYTHING,
+      sharedCampaigns: [
+        { name: 'The River', players: 4, gameMasters: ['Anna'], offeredTo: 'Anna' },
+        { name: 'Old test', players: 1, gameMasters: [], offeredTo: null },
+      ],
+    };
+    const choice = (el: HTMLElement, value: string) =>
+      el.querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`)!;
+
+    it('says who is in them, and what an unanswered offer is', () => {
+      const { el } = render(SHARED);
+      const items = [...el.querySelectorAll('.shared li')].map((li) => li.textContent?.trim());
+
+      expect(items).toEqual([
+        'The River: 4 players, Game Master Anna. Anna has not answered your offer of it yet',
+        'Old test: 1 player, no other Game Master',
+      ]);
+      expect(el.querySelector('.shared')?.textContent).toContain('nobody can run Old test');
+    });
+
+    it.each(['LEAVE', 'DELETE'] as const)(
+      'chooses nothing beforehand, and waits for the answer: %s',
+      (value) => {
+        const { el, deleteButton, type, confirmed } = render(SHARED);
+        type('Olle');
+
+        expect(el.querySelector('input[type="radio"]:checked')).toBeNull();
+        expect(deleteButton()?.disabled).toBe(true);
+        const why = deleteButton()!.getAttribute('aria-describedby')!;
+        expect(el.querySelector(`#${why}`)?.textContent).toContain('Choose first');
+
+        choice(el, value).click();
+        type('Olle');
+        expect(el.querySelector('.unanswered')).toBeNull();
+        expect(deleteButton()?.disabled).toBe(false);
+        deleteButton()!.click();
+
+        expect(confirmed).toHaveBeenCalledExactlyOnceWith(value);
+      },
+    );
+
+    it('tells an admin where those left are found', () => {
+      const { el } = render(SHARED, { own: false });
+
+      expect(el.querySelector('.shared')?.textContent).toContain(
+        'listed first under All campaigns',
+      );
+      expect(el.querySelector('.shared')?.textContent).not.toContain('your maps');
+    });
   });
 });

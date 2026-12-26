@@ -1,8 +1,8 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
-import { apiError, errorText } from '../core/api-error';
+import { firstValueFrom, Observable } from 'rxjs';
+import { apiError, errorText, leavesOpen } from '../core/api-error';
 import { LibraryApiService, MAX_BATCH } from '../core/library-api.service';
-import { LibraryLabel } from '../core/models';
+import { LibraryLabel, LibraryUploaded } from '../core/models';
 import { labelKey } from './offered-labels';
 import { PictureTooLarge, UploadPicture } from './upload-files';
 
@@ -71,6 +71,8 @@ export class LibraryUploader {
   private labels: UploadLabels = { forAll: [], ticked: new Set(), existing: [] };
   /** The ids of the ticked labels, once known; null for one that could not be created. */
   private readonly ids = new Map<string, string | null>();
+  /** When a picture was first sent (by this page's clock), of those the server may have added without saying so. */
+  private readonly unsure = new Map<UploadPicture, number>();
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -81,19 +83,37 @@ export class LibraryUploader {
 
   /** Uploads the pictures; what it did, once it ends or is stopped. */
   start(pictures: readonly UploadPicture[], labels: UploadLabels): Promise<UploadResult> {
+    this.stopping = this.destroyed;
     this.labels = labels;
     this.ids.clear();
+    this.unsure.clear();
     labels.existing.forEach((l) => this.ids.set(labelKey(l.name), l.id));
     return this.upload(pictures, pictures.length, 0);
   }
 
   /** Uploads those that failed and those left. */
-  goOn(): Promise<UploadResult> {
+  async goOn(): Promise<UploadResult> {
     const run = this.current();
     const pictures = run ? [...run.failed.map((f) => f.picture), ...run.left] : [];
-    // A label that could not be created gets another try too.
-    [...this.ids].filter(([, id]) => id === null).forEach(([key]) => this.ids.delete(key));
+    this.stopping = this.destroyed;
+    this.current.set(run && { ...run, uploading: true });
+    await this.readLabelsAgain();
     return this.upload(pictures, run?.total ?? 0, run?.uploaded ?? 0);
+  }
+
+  /** Lets go of the labels deleted since, and of those that could not be created, which get another try. */
+  private async readLabelsAgain(): Promise<void> {
+    const now = await firstValueFrom(this.api.libraryLabels()).catch(() => null);
+    const there = now && new Set(now.map((l) => l.id));
+    for (const [key, id] of [...this.ids]) {
+      if (id === null || there?.has(id) === false) {
+        this.ids.delete(key);
+      }
+    }
+    if (now && there) {
+      now.forEach((l) => this.ids.set(labelKey(l.name), l.id));
+      this.labels = { ...this.labels, forAll: this.labels.forAll.filter((id) => there.has(id)) };
+    }
   }
 
   /** Stops once the picture under way is uploaded. */
@@ -113,7 +133,6 @@ export class LibraryUploader {
     total: number,
     before: number,
   ): Promise<UploadResult> {
-    this.stopping = this.destroyed;
     const added: string[] = [];
     const known: UploadResult['known'][number][] = [];
     const problems: string[] = [];
@@ -133,11 +152,13 @@ export class LibraryUploader {
     for (; next < pictures.length && !this.stopping; next++) {
       const picture = pictures[next];
       show(true);
+      let sent: number | null = null;
       try {
         const file = await picture.open(); // before its labels: one not sent has none created for it
         const labels = await this.labelsOf(picture, problems);
+        sent = performance.now();
         const done = await firstValueFrom(this.api.uploadLibraryImage(file, labels, picture.name));
-        if (done.added && done.image) {
+        if (done.image && (done.added || this.addedBefore(picture, done))) {
           added.push(done.image.id);
         } else {
           known.push({
@@ -153,8 +174,14 @@ export class LibraryUploader {
             : apiError(e)?.unreachable
               ? 'The server could not be reached.'
               : errorText(e, 'It could not be read or uploaded.');
+        const unsure = sent !== null && leavesOpen(e);
+        if (unsure && !this.unsure.has(picture)) {
+          this.unsure.set(picture, sent!);
+        }
         if (failsForAll(e)) {
-          stoppedBy = reason;
+          stoppedBy = unsure
+            ? `${reason.replace(/\.$/, '')}. It is not certain whether ${picture.title} was uploaded: Continue finds out.`
+            : reason;
           break;
         }
         failed.push({ picture, reason });
@@ -166,6 +193,17 @@ export class LibraryUploader {
       this.current.set(null);
     }
     return { added, known, problems };
+  }
+
+  /**
+   * Whether a picture the library has was added by this upload, which got no answer then: it was added after it was
+   * first sent. Told by how long ago each was, as the clocks of the server and of this computer may differ.
+   */
+  private addedBefore(picture: UploadPicture, { addedMsAgo }: LibraryUploaded): boolean {
+    const sent = this.unsure.get(picture);
+    return (
+      sent !== undefined && typeof addedMsAgo === 'number' && addedMsAgo <= performance.now() - sent
+    );
   }
 
   /** The ids of the labels the picture gets, creating those the library lacks. */
@@ -203,10 +241,15 @@ export class LibraryUploader {
     return labels.find((l) => labelKey(l.name) === key)?.id ?? null;
   }
 
-  /** Undoes what a go did: the pictures added go to the trash, and the labels put on others come off again. */
+  /**
+   * Undoes what a go did: the pictures added go to the trash, and the labels put on others come off again. A picture
+   * somebody else moved to the trash or deleted meanwhile is passed over.
+   */
   async undo(result: UploadResult): Promise<void> {
     for (let at = 0; at < result.added.length; at += MAX_BATCH) {
-      await firstValueFrom(this.api.trashLibraryImages(result.added.slice(at, at + MAX_BATCH)));
+      await withThoseThere(result.added.slice(at, at + MAX_BATCH), (ids) =>
+        this.api.trashLibraryImages(ids),
+      );
     }
     const carrying = new Map<string, UploadResult['known'][number][]>();
     // One that came twice is both: it is in the trash now, with its labels, where they cannot be changed.
@@ -218,8 +261,7 @@ export class LibraryUploader {
     }
     for (const [label, pictures] of carrying) {
       for (let at = 0; at < pictures.length; at += MAX_BATCH) {
-        const some = pictures.slice(at, at + MAX_BATCH);
-        await firstValueFrom(
+        await withThoseThere(pictures.slice(at, at + MAX_BATCH), (some) =>
           this.api.changeLibraryLabels(
             [...new Set(some.flatMap((p) => p.imageId ?? []))],
             [...new Set(some.flatMap((p) => p.sampleKey ?? []))],
@@ -228,6 +270,28 @@ export class LibraryUploader {
           ),
         );
       }
+    }
+  }
+}
+
+/**
+ * Changes things together, which the server refuses whole when it does not find one of them: then in halves, down to
+ * the ones that are gone, which are passed over.
+ */
+async function withThoseThere<T>(
+  things: readonly T[],
+  change: (some: readonly T[]) => Observable<unknown>,
+): Promise<void> {
+  try {
+    await firstValueFrom(change(things));
+  } catch (e) {
+    if (apiError(e)?.status !== 404) {
+      throw e;
+    }
+    const half = Math.ceil(things.length / 2);
+    if (things.length > 1) {
+      await withThoseThere(things.slice(0, half), change);
+      await withThoseThere(things.slice(half), change);
     }
   }
 }

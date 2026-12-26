@@ -87,7 +87,7 @@ public final class Kinds {
                     JsonColumn.RULES.write(s.getRules()), JsonColumn.LAYOUT.write(s.getSheetLayout()),
                     JsonColumn.LAYOUT.write(s.getSheetPanelLayout()), micros(s.getCreatedAt()),
                     s.getOwnerUserId(), JsonColumn.GAME_TIME.write(s.getTime()), micros(s.getTrashedAt()),
-                    s.isTrashedByAdmin(), s.getOfferedToUserId())),
+                    s.isTrashedByAdmin(), s.getOfferedToUserId(), micros(s.getOwnerLeftAt()))),
             stored -> {
                 GameSessionRow row = (GameSessionRow) stored.row();
                 GameSession s = new GameSession();
@@ -103,6 +103,7 @@ public final class Kinds {
                 s.setTrashedAt(row.trashedAt());
                 s.setTrashedByAdmin(row.trashedByAdmin());
                 s.setOfferedToUserId(row.offeredToUserId());
+                s.setOwnerLeftAt(row.ownerLeftAt());
                 return s;
             },
             // Play moves the time on; the rest of the game time is settings (whether the players see it, say). The GM
@@ -112,7 +113,7 @@ public final class Kinds {
                 GameTime time = JsonColumn.GAME_TIME.read(s.gameTime());
                 return List.of(new GameSessionRow(s.id(), s.name(), s.joinCode(), null, s.sheetLayout(),
                         s.sheetPanelLayout(), s.createdAt(), s.ownerUserId(), null, s.trashedAt(), s.trashedByAdmin(),
-                        s.offeredToUserId()),
+                        s.offeredToUserId(), s.ownerLeftAt()),
                         JsonColumn.RULES.read(s.rules()).withPlayersFrozen(false),
                         time == null ? GameTime.DEFAULT : time.withNow(null).withoutWaiting());
             },

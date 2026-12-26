@@ -3,7 +3,7 @@
 /** An archive's file unpacked to more than the reader takes. */
 export class ZipTooLarge extends Error {}
 
-/** How many bytes may still be unpacked; reading takes from it, also what comes to nothing. */
+/** How many bytes may still be unpacked; reading takes from it, also packed ones that come to nothing. */
 export interface UnpackRoom {
   left: number;
 }
@@ -11,6 +11,8 @@ export interface UnpackRoom {
 /** How many packed bytes are unpacked at a time, and the most that one can become. */
 const PIECE = 4096;
 const MOST_FROM_A_BYTE = 1032;
+/** How many times the room there is a file may be packed to: what unpacks at all is hardly larger packed. */
+const MOST_PACKED = 2;
 
 /** A file in a ZIP archive, not unpacked until it is read. */
 export interface ZipEntry {
@@ -93,6 +95,11 @@ async function inflate(
   packed: Uint8Array,
   room: UnpackRoom,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  // Blocks that unpack to nothing take as long to read as others, and would never fill the room.
+  if (packed.length > MOST_PACKED * room.left + PIECE) {
+    room.left -= packed.length;
+    throw new ZipTooLarge(name);
+  }
   let read = 0;
   // Piece by piece, so that no more than a piece becomes is unpacked before it is counted.
   const reader = new ReadableStream<BufferSource>({
@@ -115,7 +122,7 @@ async function inflate(
       next = await reader.read();
     } catch (e) {
       // What the last piece became was thrown away with the error, uncounted.
-      room.left -= PIECE * MOST_FROM_A_BYTE;
+      room.left -= Math.max(PIECE * MOST_FROM_A_BYTE, read - length);
       throw e;
     }
     if (next.done) {
@@ -130,6 +137,7 @@ async function inflate(
     }
     chunks.push(next.value);
   }
+  room.left -= Math.max(0, packed.length - length);
   const all = new Uint8Array(length);
   let at = 0;
   for (const chunk of chunks) {

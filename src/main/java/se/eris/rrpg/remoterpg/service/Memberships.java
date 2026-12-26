@@ -64,11 +64,11 @@ public class Memberships {
 
         /**
          * Whether they may delete the campaign and download it from the home page (see AccessControl.md): its owner,
-         * signed in, or any GM of a campaign nobody owns ({@code ownerUserId} null). A superadmin who switched to the
-         * place deletes the campaign as an admin, on the All campaigns page.
+         * signed in, or any GM where {@code gmsOwn} ({@link se.eris.rrpg.remoterpg.security.Authorization#gmsOwn}).
+         * A superadmin who switched to the place deletes the campaign as an admin, on the All campaigns page.
          */
-        public boolean mayDelete(@Nullable UUID ownerUserId) {
-            return gm() && !visiting && (ownerUserId == null || ownerUserId.equals(userId));
+        public boolean mayDelete(@Nullable UUID ownerUserId, boolean gmsOwn) {
+            return gm() && !visiting && (gmsOwn || ownerUserId != null && ownerUserId.equals(userId));
         }
 
         /**

@@ -184,6 +184,23 @@ public class SessionSchedule {
     }
 
     /**
+     * Cancels every session of the campaign that has not started, as nobody is left to run it: within the change that
+     * took its last GM, and not posted in Discord, where nobody chose to.
+     */
+    void callOff(UUID campaignId) {
+        Instant now = now();
+        List<PlannedSession> ahead = planned
+                .findBySessionIdInAndStartsAtAfterOrderByStartsAt(List.of(campaignId), now).stream()
+                .filter(session -> !session.canceled())
+                .toList();
+        if (!ahead.isEmpty()) {
+            ahead.forEach(session -> session.cancel(now));
+            planned.saveAllAndFlush(ahead);
+            changed(campaignId);
+        }
+    }
+
+    /**
      * A player can't make a planned session, or can after all: the GMs see it at once, and the campaign's Discord
      * channel is told (when it has one) when that changed anything.
      */

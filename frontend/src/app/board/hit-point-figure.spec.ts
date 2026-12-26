@@ -572,7 +572,7 @@ describe('HitPointFigure', () => {
 
         const label = rollLabeled.mock.calls[0][3] as string;
         expect(label).toHaveLength(80);
-        expect(label).toMatch(/^Hit location of V+… \(Ranged\)$/);
+        expect(label).toMatch(/^Hit location of V+…V+ \(Ranged\)$/);
       });
 
       it('forgets the roll shown when another is picked', async () => {

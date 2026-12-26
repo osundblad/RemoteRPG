@@ -81,13 +81,18 @@ describe('CampaignImport', () => {
     expect(importSession).toHaveBeenCalledTimes(1);
   });
 
-  it('does not blame the file when the connection broke, as the campaign may be imported', async () => {
-    const lost = new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') });
-    const { importer } = setup({ importSession: () => throwError(() => lost) });
+  it.each([
+    [0, 'gave no answer'],
+    [502, 'failed'],
+  ])('does not blame the file when the campaign may be imported (%s)', async (status, why) => {
+    const error = status === 0 ? new TypeError('Failed to fetch') : null;
+    const { importer } = setup({
+      importSession: () => throwError(() => new HttpErrorResponse({ status, error })),
+    });
 
     expect(await importer.importFile(file)).toBe(false);
     expect(lastError()).toBe(
-      'The server gave no answer, so it is not certain whether the campaign was imported. ' +
+      `The server ${why}, so it is not certain whether the campaign was imported. ` +
         'Look among your campaigns before you try again.',
     );
   });

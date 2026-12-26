@@ -15,7 +15,6 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
-import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
 import java.nio.charset.StandardCharsets;
@@ -204,18 +203,16 @@ public class Users {
     private final MissLimit added = new MissLimit(MOST_ADDED_A_DAY, Duration.ofDays(1), System::currentTimeMillis);
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
-    private final GameSessionRepository campaigns;
     private final RrpgAuthProperties auth;
     private final ApplicationEventPublisher events;
     /** Where the questions of every request are answered, from memory when it holds what the database does. */
     private final UserDirectory directory;
 
-    public Users(AppUserRepository users, UserIdentityRepository identities, GameSessionRepository campaigns,
-                 RrpgAuthProperties auth, ApplicationEventPublisher events, UserDirectory directory) {
+    public Users(AppUserRepository users, UserIdentityRepository identities, RrpgAuthProperties auth,
+                 ApplicationEventPublisher events, UserDirectory directory) {
         this.directory = directory;
         this.users = users;
         this.identities = identities;
-        this.campaigns = campaigns;
         this.auth = auth;
         this.events = events;
         DisplayNames.lookalikeCount(); // loads the look-alike table now: a missing one stops the startup
@@ -225,9 +222,8 @@ public class Users {
      * Records a sign-in (see AccessControl.md). An account signed in with before is its user's. A new one becomes a
      * way to sign in for: the user with the same verified email (so Google and Discord with one address are one
      * person), else the user already signed in on this browser ({@code signedInUserId}), else a new user, pending
-     * until an admin approves them (a superadmin is approved at once), and the admins are told ({@link SignedUp}). The
-     * first superadmin is given the campaigns
-     * that have no owner (those from before user accounts). Returns their role.
+     * until an admin approves them (a superadmin is approved at once), and the admins are told ({@link SignedUp}).
+     * Returns their role.
      *
      * @throws AnotherAccount when it is to be a way to sign in for {@code signedInUserId}, and is another user's: the
      *                        one's who signed in with it before, or who has its verified email
@@ -284,11 +280,7 @@ public class Users {
         if (superadmin) {
             user.setStatus(UserStatus.APPROVED);
         }
-        // Written now: the bulk update below refers to the user, and runs straight in the database.
         users.saveAndFlush(user);
-        if (superadmin && auth.isFirstSuperadmin(user.getEmail())) {
-            campaigns.assignOwnerless(user.getId());
-        }
         // The user as read above, once: the status the role comes from and the times blocked are of one read
         return new Recorded(roleOf(account, directory.stored()), user.getTimesBlocked(), user.getId(),
                 identity.getId());

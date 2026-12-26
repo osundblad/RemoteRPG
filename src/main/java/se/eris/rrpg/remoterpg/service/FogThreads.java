@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -60,6 +61,9 @@ public class FogThreads {
     private static final int LAST_TRY = 3;
     private static final Duration AS_LONG_AS_IT_TAKES = Duration.ofDays(1);
 
+    /** Who the campaigns without an owner count for, together. */
+    private static final UUID NOBODY = new UUID(0, 0);
+
     private final Executor runs;
     private final Places background;
     private final Places requests;
@@ -72,8 +76,9 @@ public class FogThreads {
     @Autowired
     FogThreads(@Qualifier("fogRuns") Executor runs, @Qualifier("fogExecutor") Executor background,
                @Qualifier("fogRequestExecutor") Executor requests, @Qualifier("heavyFogExecutor") Executor heavy,
-               CampaignOrder turns, PlayState state) {
-        this(runs, background, requests, heavy, turns, MOST_ORDINARY, campaignId -> payer(state, campaignId));
+               CampaignOrder turns, PlayState state, RrpgAuthProperties auth) {
+        this(runs, background, requests, heavy, turns, MOST_ORDINARY,
+                campaignId -> payer(state, auth.requireSignIn(), campaignId));
     }
 
     FogThreads(Executor runs, Executor background, Executor requests, Executor heavy, CampaignOrder turns,
@@ -88,11 +93,12 @@ public class FogThreads {
     }
 
     /**
-     * The user whose campaign it is, so that who has many has no more of the threads than who has one; the campaign
-     * itself when it is nobody's.
+     * The user whose campaign it is, so that who has many has no more of the threads than who has one. Those without an
+     * owner share as if they were one user's where people sign in ({@code signIn}), as their owners left them; without
+     * the gate nobody owns any, and each counts for itself.
      */
-    private static UUID payer(PlayState state, UUID campaignId) {
-        UUID owner = state.ownerIfInMemory(campaignId);
+    private static UUID payer(PlayState state, boolean signIn, UUID campaignId) {
+        UUID owner = state.ownerIfInMemory(campaignId, signIn ? NOBODY : campaignId);
         return owner == null ? campaignId : owner;
     }
 
@@ -161,14 +167,17 @@ public class FogThreads {
 
     /** False when the run needs a place for a heavy map and this is none. */
     private boolean inTurn(Places places, UUID campaignId, Run run, boolean isHeavy) {
+        // Before the wait, as in inPlace
+        Share waiting = share(campaignId, false);
+        Share withTurn = share(campaignId, true);
         places.running.lock(campaignId);
         try {
             for (int tries = 1; !Thread.currentThread().isInterrupted(); tries++) {
                 Duration moment = MOMENT.multipliedBy(Math.min(tries, LAST_TRY));
-                Outcome outcome = placeFirst(places, campaignId, moment, run, isHeavy);
+                Outcome outcome = placeFirst(places, campaignId, waiting, moment, run, isHeavy);
                 if (outcome == Outcome.NOT_YET) {
-                    outcome = turnFirst(places, campaignId, tries < LAST_TRY ? moment : AS_LONG_AS_IT_TAKES, run,
-                            isHeavy);
+                    outcome = turnFirst(places, campaignId, withTurn,
+                            tries < LAST_TRY ? moment : AS_LONG_AS_IT_TAKES, run, isHeavy);
                 }
                 if (outcome != Outcome.NOT_YET) {
                     return outcome == Outcome.DONE;
@@ -180,8 +189,9 @@ public class FogThreads {
         throw new CancellationException("The server stops");
     }
 
-    private Outcome placeFirst(Places places, UUID campaignId, Duration moment, Run run, boolean isHeavy) {
-        SharedPlaces.Place place = places.free.take(share(campaignId, false));
+    private Outcome placeFirst(Places places, UUID campaignId, Share share, Duration moment, Run run,
+                               boolean isHeavy) {
+        SharedPlaces.Place place = places.free.take(share);
         try {
             if (!turns.tryLock(campaignId, moment)) {
                 return Outcome.NOT_YET;
@@ -196,10 +206,11 @@ public class FogThreads {
         }
     }
 
-    private Outcome turnFirst(Places places, UUID campaignId, Duration most, Run run, boolean isHeavy) {
+    private Outcome turnFirst(Places places, UUID campaignId, Share share, Duration most, Run run,
+                              boolean isHeavy) {
         turns.lock(campaignId);
         try {
-            SharedPlaces.Place place = places.free.takeWithin(share(campaignId, true), most);
+            SharedPlaces.Place place = places.free.takeWithin(share, most);
             if (place == null) {
                 return Outcome.NOT_YET;
             }
@@ -294,10 +305,12 @@ public class FogThreads {
         if (hasTurn) {
             return inPlace(places, share(campaignId, true), work);
         }
+        // Before the wait: a campaign deleted for good meanwhile still counts for its owner
+        Share share = share(campaignId, false);
         places.rest.lock(campaignId);
         try {
             T there = made.get();
-            return there != null ? there : inPlace(places, share(campaignId, false), work);
+            return there != null ? there : inPlace(places, share, work);
         } finally {
             places.rest.unlock(campaignId);
         }

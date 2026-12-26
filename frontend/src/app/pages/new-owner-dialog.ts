@@ -11,7 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { NewOwnerChoice, NewOwnerChoices, SIGN_IN_LABELS } from '../core/models';
+import { NewOwnerChoice, NewOwnerChoices, quoted, SIGN_IN_LABELS } from '../core/models';
 import { valueOf } from '../ui/dom-events';
 import { Modal, ModalActions } from '../ui/modal';
 
@@ -19,7 +19,8 @@ let nextId = 0;
 
 /**
  * How the user signs in, after "signs in": what they cannot choose, which tells them from one who took a name that
- * looks the same or like another's email. Never put right after their name, which could be made to read as this does.
+ * looks the same or like another's email. Put after their name only where that is {@link quoted}, as a bare name could be
+ * made to read as this does.
  */
 export function signsIn(user: NewOwnerChoice, locale: string): string {
   const methods = user.methods.map((method) => SIGN_IN_LABELS[method]).join(', ');
@@ -71,16 +72,20 @@ export function signsIn(user: NewOwnerChoice, locale: string): string {
                   <strong>{{ user.displayName }}</strong>
                   <span class="muted">{{ signsInAs(user) }}</span>
                 </span>
-                @if (user.place) {
-                  <span class="place">{{ user.place === 'GM' ? 'Game Master' : 'Player' }}</span>
+                @if (standing(user); as text) {
+                  <span class="place">{{ text }}</span>
                 }
               </label>
             }
           </div>
         } @else {
           <p class="empty">
-            No such user. Only somebody who has signed in on this server and been approved can own a
-            campaign.
+            @if (byEmail()) {
+              No approved user has such an email. Try their name: not everybody has an email here.
+            } @else {
+              No such user. Only somebody who has signed in on this server and been approved can own
+              a campaign.
+            }
           </p>
         }
       } @else if (!error()) {
@@ -90,9 +95,7 @@ export function signsIn(user: NewOwnerChoice, locale: string): string {
         @if (chosen(); as user) {
           <p class="identity">{{ identity(user) }}</p>
           <p>{{ becomes(user) }}</p>
-          @if (before(user); as text) {
-            <p>{{ text }}</p>
-          }
+          <p>{{ before(user) }}</p>
         }
       </div>
       @if (error(); as message) {
@@ -101,7 +104,7 @@ export function signsIn(user: NewOwnerChoice, locale: string): string {
       <app-modal-actions>
         <button type="button" [disabled]="busy()" (click)="cancel()">Cancel</button>
         <button type="button" class="primary" [disabled]="busy() || !chosen()" (click)="confirm()">
-          {{ chosen() ? 'Give to ' + chosen()!.displayName : 'Give it away' }}
+          {{ giveLabel() }}
         </button>
       </app-modal-actions>
     </app-modal>
@@ -175,19 +178,29 @@ export class NewOwnerDialog {
   private readonly locale = inject(LOCALE_ID);
   private readonly search = viewChild.required<ElementRef<HTMLInputElement>>('search');
 
-  /** The users whose name or email holds what is typed: only the email once it has an @, as a name may look like one. */
+  /** Whether what is typed is a part of an email: then no name is searched, as a name may look like one. */
+  protected readonly byEmail = computed(() => this.typed().includes('@'));
+  /** The users whose name or email holds what is typed. */
   protected readonly shown = computed(() => {
     const part = this.typed().trim().toLowerCase();
     return (this.choices()?.users ?? []).filter(
       (user) =>
         user.email?.toLowerCase().includes(part) ||
-        (!part.includes('@') && user.displayName.toLowerCase().includes(part)),
+        (!this.byEmail() && user.displayName.toLowerCase().includes(part)),
     );
   });
   /** The user chosen, while they show: nobody out of sight is given a campaign. */
   protected readonly chosen = computed(
     () => this.shown().find((user) => user.id === this.chosenId()) ?? null,
   );
+
+  protected readonly giveLabel = computed(() => {
+    const user = this.chosen();
+    if (!user) {
+      return 'Give it away';
+    }
+    return this.isYou(user) ? 'Take it over' : `Give to ${quoted(user.displayName)}`;
+  });
 
   constructor() {
     // Before the dialog's own focus, which then leaves it in the field.
@@ -208,6 +221,21 @@ export class NewOwnerDialog {
     }
   }
 
+  /** Whether the user is the admin asking, listed first of a campaign nobody owns: choosing them takes it over. */
+  protected isYou(user: NewOwnerChoice): boolean {
+    const choices = this.choices();
+    return !choices?.owner && choices?.you === user.id;
+  }
+
+  /**
+   * What stands at the right of the user's row: that it is the admin asking, and their place in the campaign. Not in
+   * the name's place, as anybody may call themselves "You".
+   */
+  protected standing(user: NewOwnerChoice): string {
+    const place = user.place && (user.place === 'GM' ? 'Game Master' : 'Player');
+    return [this.isYou(user) && 'You', place].filter(Boolean).join(', ');
+  }
+
   /** The line under the user's name in the list. */
   protected signsInAs(user: NewOwnerChoice): string {
     return user.email ?? `Signs in ${signsIn(user, this.locale)}`;
@@ -220,27 +248,41 @@ export class NewOwnerDialog {
 
   /** What the user becomes. */
   protected becomes(user: NewOwnerChoice): string {
+    if (this.isYou(user)) {
+      return this.youBecome(user);
+    }
+    const name = quoted(user.displayName);
     switch (user.place) {
       case 'GM':
-        return `${user.displayName} becomes the owner.`;
+        return `${name} becomes the owner.`;
       case 'PLAYER':
-        return `${user.displayName} becomes the owner and a Game Master. If they are on the board now, it reconnects.`;
+        return `${name} becomes the owner and a Game Master. If they are on the board now, it reconnects.`;
       default:
-        return `${user.displayName} becomes the owner, and joins the campaign as a Game Master.`;
+        return `${name} becomes the owner, and joins the campaign as a Game Master.`;
     }
   }
 
-  /** What whoever had the owner's rights loses; null when nobody else had them. */
-  protected before(user: NewOwnerChoice): string | null {
-    const { owner, ownerStays, gameMasters } = this.choices()!;
+  /** The same of the admin asking. */
+  private youBecome(user: NewOwnerChoice): string {
+    switch (user.place) {
+      case 'GM':
+        return 'You become the owner.';
+      case 'PLAYER':
+        return 'You become the owner and a Game Master. If you are on the board now, it reconnects.';
+      default:
+        return 'You become the owner, and join the campaign as a Game Master.';
+    }
+  }
+
+  /** What whoever had the owner's rights loses, or who has them when nobody had. */
+  protected before(user: NewOwnerChoice): string {
+    const { owner, ownerStays } = this.choices()!;
     if (owner) {
       return ownerStays
-        ? `${owner} stays as a Game Master, but can no longer delete or download the campaign, or hand it over.`
-        : `${owner} is no longer its owner.`;
+        ? `${quoted(owner)} stays as a Game Master, but can no longer delete or download the campaign, or hand it over.`
+        : `${quoted(owner)} is no longer its owner.`;
     }
-    const others = gameMasters - (user.place === 'GM' ? 1 : 0);
-    return others > 0
-      ? `Nobody owns it now, so every Game Master can delete, download and manage it. From then on only ${user.displayName} can.`
-      : null;
+    const who = this.isYou(user) ? 'you' : quoted(user.displayName);
+    return `Nobody owns it now. From then on ${who} can delete, download and manage it.`;
   }
 }

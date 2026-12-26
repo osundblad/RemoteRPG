@@ -1295,6 +1295,7 @@ describe('HomePage hosting gate', () => {
     const preview = {
       displayName: 'Olle',
       ownedCampaigns: ['Mine'],
+      sharedCampaigns: [],
       trashedCampaigns: [],
       otherCampaigns: [],
       tableProjects: [],
@@ -1378,6 +1379,46 @@ describe('HomePage hosting gate', () => {
       expect(leaveFor).toHaveBeenCalledWith('/');
     });
 
+    it('says that it is not certain when no answer came', async () => {
+      const lost = new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') });
+      const deleteAccount = () => throwError(() => lost);
+      const el = await openDialog({ accountDeletion: () => of(preview), deleteAccount }, vi.fn());
+
+      confirm(el);
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(el.querySelector('app-delete-account-dialog [role="alert"]')?.textContent).toContain(
+        'not certain whether your account was deleted',
+      );
+    });
+
+    it('asks what becomes of a campaign somebody joined meanwhile, when the server refuses', async () => {
+      const river = { name: 'The River', players: 1, gameMasters: [], offeredTo: null };
+      const accountDeletion = vi
+        .fn()
+        .mockReturnValueOnce(of(preview))
+        .mockReturnValue(of({ ...preview, sharedCampaigns: [river] }));
+      const deleteAccount = vi.fn(() =>
+        throwError(
+          () => new HttpErrorResponse({ status: 409, error: { message: 'Others are in it' } }),
+        ),
+      );
+      const el = await openDialog({ accountDeletion, deleteAccount });
+
+      confirm(el);
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(deleteAccount).toHaveBeenCalledExactlyOnceWith(null);
+      expect(el.querySelector('app-delete-account-dialog .shared')?.textContent).toContain(
+        'The River: 1 player',
+      );
+      expect(el.querySelector('app-delete-account-dialog [role="alert"]')?.textContent).toContain(
+        'Others are in it',
+      );
+    });
+
     it('says why it failed, and stays', async () => {
       const leaveFor = vi.fn();
       const deleteAccount = vi.fn(() =>
@@ -1429,6 +1470,22 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('input[name="gmName"]')).toBeNull();
     expect(el.querySelector('input[name="playerName"]')).toBeNull();
     expect(el.textContent).toContain('You join as Olle.');
+  });
+
+  it.each([
+    [2, 'All campaigns (2 without an owner)'],
+    [0, 'All campaigns'],
+  ])('tells an admin how many campaigns have no owner: %s', async (count, link) => {
+    const el = await render(
+      { loginRequired: true, canHost: true, email: 'a@example.com', role: 'ADMIN' },
+      [],
+      undefined,
+      undefined,
+      { ownerlessCampaigns: () => of({ count }) },
+    );
+    await TestBed.inject(ApplicationRef).whenStable();
+    TestBed.inject(ApplicationRef).tick();
+    expect(el.querySelector('a[href="#/admin"]')?.textContent).toBe(link);
   });
 
   it('links an admin to the users', async () => {
@@ -2196,6 +2253,53 @@ describe('HomePage games of this browser', () => {
       button(el, 'Cancel')!.click();
       await settle();
       expect(names(el)).toEqual(['Mine']);
+    });
+
+    describe('when no answer comes, or the server fails', () => {
+      const lost = new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') });
+      const failed = new HttpErrorResponse({ status: 502 });
+      const game = { ...mine, mayRename: true, mayLeave: true, offered: true };
+      it.each([
+        [
+          'deleteCampaign',
+          ['Delete campaign...', 'Delete campaign'],
+          'Mine was moved to the trash',
+        ],
+        ['deleteCampaignForGood', ['Delete for good...', 'Delete for good'], 'Gone was deleted'],
+        ['restoreCampaign', ['Restore'], 'Gone was restored'],
+        ['archiveCampaign', ['Archive campaign'], 'Mine was archived'],
+        ['renameCampaign', ['Rename campaign...', 'Save'], 'Mine was renamed'],
+        ['acceptCampaign', ['Accept...', 'Become owner'], 'Mine is yours now'],
+        ['declineCampaign', ['No thanks'], 'your answer arrived'],
+        ['leaveCampaign', ['Leave campaign...', 'Leave campaign'], 'you left Mine'],
+      ])('says that it is not certain (%s)', async (call, buttons, done) => {
+        for (const [error, why] of [
+          [lost, 'gave no answer'],
+          [failed, 'failed'],
+        ] as const) {
+          TestBed.resetTestingModule();
+          const el = await render(open, [game], undefined, undefined, {
+            campaignDeletion: () => of(preview),
+            trash: () => of([{ ...trashed, name: 'Gone' }]),
+            [call]: () => throwError(() => error),
+          });
+          for (const words of buttons) {
+            button(el, words)!.click();
+            await settle();
+            const field = el.querySelector<HTMLInputElement>('[role="dialog"] input');
+            if (field && call === 'renameCampaign') {
+              field.value = 'Dark Woods';
+              field.dispatchEvent(new Event('input'));
+              await settle();
+            }
+          }
+
+          const said = el.querySelector('[role="dialog"] [role="alert"]')?.textContent ?? told()[0];
+          expect(said?.replace(/^error: /, '').trim()).toBe(
+            `The server ${why}, so it is not certain whether ${done}. Load the page again in a moment to be sure.`,
+          );
+        }
+      });
     });
 
     it('leaves an answer that comes after the dialog was closed', async () => {

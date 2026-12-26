@@ -24,6 +24,20 @@ export interface Described {
   readonly labels: readonly string[];
 }
 
+/** The text without the blanks at its ends, that of braille too, as the server names a label. */
+function trimmed(text: string): string {
+  const blank = /[\s\u2800]/;
+  let start = 0;
+  let end = text.length;
+  while (start < end && blank.test(text[start])) {
+    start++;
+  }
+  while (end > start && blank.test(text[end - 1])) {
+    end--;
+  }
+  return text.slice(start, end);
+}
+
 /** The start of a text, on one line, without what cannot be seen or turns the text round; '' when nothing is left. */
 function clean(text: unknown): string {
   if (typeof text !== 'string') {
@@ -32,8 +46,7 @@ function clean(text: unknown): string {
   const seen = text
     .slice(0, 10 * MAX_TEXT)
     .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, '');
-  // The blank of braille shows nothing either.
-  return /[^\s\u2800]/.test(seen) ? [...seen.trim()].slice(0, MAX_TEXT).join('').trim() : '';
+  return trimmed([...trimmed(seen)].slice(0, MAX_TEXT).join(''));
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

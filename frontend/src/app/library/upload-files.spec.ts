@@ -202,6 +202,31 @@ describe('readUploadFiles', () => {
     expect(await (await read.pictures[1].open()).text()).toBe('b');
   });
 
+  it('leaves the label files unread once those before took all the room', async () => {
+    const said = (name: string) => labelFile([{ file: 'a.png', name, labels: [] }]);
+    const names = Array.from({ length: 5 }, (_, i) => `${i}/library-labels.json`);
+    const files = Object.fromEntries(names.map((name) => [name, said('A')]));
+    // Exactly the room: nothing is left, but nothing was too large either.
+    files[names[0]] = said('A').padEnd(5 * 1024 * 1024);
+    const file = zipFile('a.zip', { ...files, '0/a.png': 'a' });
+    const decoded = vi.spyOn(JSON, 'parse');
+
+    const read = await readUploadFiles([file]);
+
+    expect(read.pictures[0].name).toBe('A');
+    expect(decoded).toHaveBeenCalledTimes(1);
+    decoded.mockRestore();
+  });
+
+  it('reads a ZIP file anew after a reading that failed', async () => {
+    const file = zipFile('a.zip', { 'a.png': 'a' });
+    const read = await readUploadFiles([file]);
+    vi.spyOn(file, 'arrayBuffer').mockRejectedValueOnce(new Error('no memory'));
+
+    await expect(read.pictures[0].open()).rejects.toThrow('no memory');
+    expect(await (await read.pictures[0].open()).text()).toBe('a');
+  });
+
   it('keeps one ZIP file in memory at a time while its pictures wait', async () => {
     const buffers: WeakRef<ArrayBuffer>[] = [];
     const tracked = (name: string) => {

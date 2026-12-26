@@ -1,5 +1,5 @@
 import { FileButton } from '../ui/file-button';
-import { errorText } from '../core/api-error';
+import { changeErrorText, errorText } from '../core/api-error';
 import { DatePipe } from '@angular/common';
 import {
   afterNextRender,
@@ -140,16 +140,29 @@ import { AdminTrash } from './admin-trash';
                       <span class="current-label">Current</span>
                     }
                   </td>
-                  <td>{{ session.gameMaster }}</td>
+                  <td>{{ session.gameMaster ?? 'None' }}</td>
                   <td>
-                    {{ session.ownerEmail ?? 'Nobody' }}
+                    @if (session.ownerEmail) {
+                      {{ session.ownerEmail }}
+                    } @else {
+                      <span class="no-owner">
+                        <strong>No owner</strong>
+                        @if (session.ownerLeftAt; as left) {
+                          &ngsp;<span class="since">since {{ left | date: 'yyyy-MM-dd' }}</span>
+                        }
+                      </span>
+                    }
                     <button
                       type="button"
                       class="link change-owner"
-                      [attr.aria-label]="'Change the owner of ' + session.name"
+                      [attr.aria-label]="
+                        session.ownerEmail
+                          ? 'Change the owner of ' + session.name
+                          : 'Give ' + session.name + ' to somebody'
+                      "
                       (click)="askForOwner(session)"
                     >
-                      Change...
+                      {{ session.ownerEmail ? 'Change...' : 'Give to...' }}
                     </button>
                   </td>
                   <td>
@@ -183,6 +196,8 @@ import { AdminTrash } from './admin-trash';
                         >
                           <app-icon name="swap" [size]="16" /><span class="label">Switch</span>
                         </button>
+                      }
+                      @if (session.canDownload) {
                         <a
                           class="export"
                           [href]="exportUrl(session.id)"
@@ -314,6 +329,16 @@ import { AdminTrash } from './admin-trash';
       td:first-child app-inline-edit.editing {
         width: 100%;
       }
+      /* Since when below, so that the row's buttons stay in view */
+      .no-owner {
+        display: inline-block;
+        vertical-align: middle;
+      }
+      .since {
+        display: block;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
       .change-owner {
         margin-left: var(--space-xs);
       }
@@ -398,7 +423,9 @@ export class AdminPage implements OnInit {
       }
       this.nameEditing.set(null);
     } catch (e) {
-      this.nameError.set(errorText(e, `Could not rename ${session.name}.`));
+      this.nameError.set(
+        changeErrorText(e, `Could not rename ${session.name}.`, `${session.name} was renamed`),
+      );
     } finally {
       this.savingName.set(false);
     }
@@ -435,7 +462,11 @@ export class AdminPage implements OnInit {
     try {
       await firstValueFrom(this.adminApi.setCampaignOwner(session.id, user.id));
     } catch (e) {
-      const error = errorText(e, `Could not change the owner of ${session.name}.`);
+      const error = changeErrorText(
+        e,
+        `Could not change the owner of ${session.name}.`,
+        `${session.name} has a new owner`,
+      );
       this.newOwner.update((asked) => asked && { ...asked, error });
       return;
     } finally {
@@ -544,7 +575,9 @@ export class AdminPage implements OnInit {
     try {
       await firstValueFrom(this.adminApi.restoreSession(session.id));
     } catch (e) {
-      this.notices.error(errorText(e, `Could not restore ${session.name}.`));
+      this.notices.error(
+        changeErrorText(e, `Could not restore ${session.name}.`, `${session.name} was restored`),
+      );
       return;
     }
     this.notices.success(`Restored ${session.name}.`);
@@ -576,7 +609,15 @@ export class AdminPage implements OnInit {
       await firstValueFrom(this.adminApi.deleteAdminSession(session.id));
     } catch (e) {
       this.deletion.update(
-        (asked) => asked && { ...asked, error: errorText(e, 'Could not delete the campaign.') },
+        (asked) =>
+          asked && {
+            ...asked,
+            error: changeErrorText(
+              e,
+              'Could not delete the campaign.',
+              `${session.name} was moved to the trash`,
+            ),
+          },
       );
       return;
     } finally {

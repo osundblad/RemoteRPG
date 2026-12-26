@@ -129,18 +129,19 @@ public class SessionService {
         this.maps = maps;
     }
 
-    /** Whether the caller may switch to a campaign and download it, from its id and its owner (null for nobody). */
+    /** Whether the caller may do something with a campaign, from its id and its owner (null for nobody). */
     @FunctionalInterface
-    public interface OpenCheck {
-        boolean canOpen(UUID sessionId, UUID ownerUserId);
+    public interface OwnerCheck {
+        boolean may(UUID sessionId, @Nullable UUID ownerUserId);
     }
 
     /**
-     * Every campaign in the installation, newest first, for the admin page: the caller has checked who may. Each says
-     * whether the caller may switch to it and download it, as {@code canOpen} answers from its owner.
+     * Every campaign in the installation, those without an owner first and then newest first, for the admin page: the
+     * caller has checked who may. Each says whether the caller may switch to it ({@code canOpen}) and download it
+     * ({@code canDownload}), as those answer from its owner; nobody switches to one that has neither an owner nor a GM.
      */
     @Transactional(readOnly = true)
-    public @NonNull List<AdminSessionDto> listAll(OpenCheck canOpen) {
+    public @NonNull List<AdminSessionDto> listAll(OwnerCheck canOpen, OwnerCheck canDownload) {
         List<GameSession> all = sessions.findAllByOrderByCreatedAtDesc();
         Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
@@ -150,13 +151,13 @@ public class SessionService {
                 .collect(Collectors.groupingBy(Participant::getSessionId));
         Map<UUID, Long> mapsOf = maps.countCommittedBySession();
         Map<UUID, Long> imagesOf = images.countBySession();
-        return all.stream().map(session -> {
+        return all.stream().sorted(Comparator.comparing(session -> session.getOwnerUserId() != null)).map(session -> {
             List<Participant> inIt = membersOf.getOrDefault(session.getId(), List.of());
             String gameMaster = inIt.stream()
                     .filter(member -> member.getRole() == Role.GM)
                     .map(Participant::getDisplayName)
                     .findFirst()
-                    .orElse("Unknown");
+                    .orElse(null);
             return new AdminSessionDto(
                     session.getId(),
                     session.getName(),
@@ -167,7 +168,11 @@ public class SessionService {
                     imagesOf.getOrDefault(session.getId(), 0L),
                     session.getCreatedAt(),
                     session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()),
-                    canOpen.canOpen(session.getId(), session.getOwnerUserId()));
+                    session.getOwnerLeftAt(),
+                    // Without an owner or a GM there is nobody to switch in as
+                    (gameMaster != null || session.getOwnerUserId() != null)
+                            && canOpen.may(session.getId(), session.getOwnerUserId()),
+                    canDownload.may(session.getId(), session.getOwnerUserId()));
         }).toList();
     }
 
@@ -206,11 +211,13 @@ public class SessionService {
 
     /**
      * Who the campaign can be given to ({@link #setOwner}), of the {@code approved} users: all but its owner, those in it
-     * first (its GMs, then its players), else in the order given; and what becomes of its owner. For a caller who has
+     * first (its GMs, then its players), else in the order given; and what becomes of its owner. When nobody owns it
+     * the admin {@code asking} comes before them, as taking it over is one way to look after it. For a caller who has
      * checked that the actor is an admin.
      */
     @Transactional(readOnly = true)
-    public @NonNull NewOwnerChoices newOwnerChoices(UUID sessionId, List<AdminUserDto> approved) {
+    public @NonNull NewOwnerChoices newOwnerChoices(UUID sessionId, List<AdminUserDto> approved,
+                                                    @Nullable UUID asking) {
         UUID owner = sessions.require(sessionId).getOwnerUserId();
         List<Participant> inIt = participants.findBySessionIdOrderByCreatedAt(sessionId);
         Map<UUID, Role> places = inIt.stream().filter(member -> member.getUserId() != null)
@@ -219,13 +226,15 @@ public class SessionService {
                 .filter(user -> !user.id().equals(owner))
                 .map(user -> new NewOwnerChoices.Choice(user.id(), user.displayName(), user.email(), user.methods(),
                         user.createdAt(), places.get(user.id())))
-                .sorted(Comparator.comparing(NewOwnerChoices.Choice::place,
-                        Comparator.nullsLast(Comparator.comparing((Role place) -> place != Role.GM))))
+                .sorted(Comparator.comparing((NewOwnerChoices.Choice choice) ->
+                                owner != null || !choice.id().equals(asking))
+                        .thenComparing(NewOwnerChoices.Choice::place,
+                                Comparator.nullsLast(Comparator.comparing((Role place) -> place != Role.GM))))
                 .toList();
         return new NewOwnerChoices(
                 owner == null ? null : users.findById(owner).map(AppUser::getDisplayName).orElse(null),
                 owner != null && places.get(owner) == Role.GM,
-                (int) inIt.stream().filter(member -> member.getRole() == Role.GM).count(),
+                choices.stream().anyMatch(choice -> choice.id().equals(asking)) ? asking : null,
                 choices);
     }
 
@@ -302,7 +311,7 @@ public class SessionService {
         Participant gm = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .filter(member -> member.getRole() == Role.GM)
                 .min(Comparator.comparing((Participant member) -> !session.isOwnedBy(member)))
-                .orElseThrow(() -> Errors.notFound("The campaign has no game master"));
+                .orElseThrow(() -> Errors.notFound("The campaign has no game master now: give it to somebody first"));
         return info(session, gm);
     }
 
@@ -408,6 +417,12 @@ public class SessionService {
         return session.getJoinCode();
     }
 
+    /** How many campaigns nobody owns, but those in the trash. */
+    @Transactional(readOnly = true)
+    public long countOwnerless() {
+        return sessions.countOwnerless();
+    }
+
     /** Whether there is a campaign of the id, not in the trash. */
     @Transactional(readOnly = true)
     public boolean exists(UUID sessionId) {
@@ -466,6 +481,7 @@ public class SessionService {
                 false,
                 false,
                 participant.getArchivedAt() != null,
+                false,
                 false);
     }
 

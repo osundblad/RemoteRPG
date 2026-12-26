@@ -76,6 +76,7 @@ async function render(role: ServerRole = 'ADMIN', api: Record<string, unknown> =
           of({
             displayName: id,
             ownedCampaigns: [],
+            sharedCampaigns: [],
             trashedCampaigns: [],
             otherCampaigns: [],
             tableProjects: [],
@@ -628,6 +629,42 @@ describe('AdminUsersPage on a narrow window', () => {
       expect(line('Elric').textContent).toContain('Blocked');
       expect(alerts()).toEqual([UNSURE]);
       expect(root.querySelector('p.sr-only')?.textContent).not.toContain('Elric blocked');
+    });
+
+    it("says it in the user's own row of the table, so that the rows above stay where they are", async () => {
+      const { root, press } = await failing(false, lost, true);
+
+      await press('Approve New');
+
+      const row = [...root.querySelectorAll('tbody tr')].find((r) =>
+        r.querySelector('[aria-label="Approve New"]'),
+      )!;
+      expect(row.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+        UNSURE.replace('Elric', 'New'),
+      );
+      expect(root.querySelector('main > .problem')).toBeNull();
+    });
+
+    it('leaves the rows of the table in their places, with those new to the list last', async () => {
+      const { root, press, adminUsers } = await failing(true, lost, true);
+      const rows = () =>
+        [...root.querySelectorAll('tbody tr')].map((r) =>
+          r.querySelector('[aria-label^="Rename "]')!.getAttribute('aria-label')!.slice(7),
+        );
+      expect(rows()).toEqual(['Old', 'New', 'Elric', 'Me']);
+      // As the server gives them: those waiting first
+      adminUsers.mockImplementation(() => {
+        const all = [...server, waiting('Newer', 26)];
+        return of([
+          ...all.filter((u) => u.status === 'PENDING'),
+          ...all.filter((u) => u.status !== 'PENDING'),
+        ]);
+      });
+
+      await press('Approve Old');
+
+      expect(rows()).toEqual(['Old', 'New', 'Elric', 'Me', 'Newer']);
+      expect(root.querySelector('tbody tr')!.textContent).toContain('Approved');
     });
 
     it.each([false, true])(

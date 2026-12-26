@@ -50,6 +50,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -140,7 +141,7 @@ public class LibraryController {
         String caller = users.currentUserId(request).map(id -> "u:" + id)
                 .orElseGet(() -> LibraryDownloads.callerOf(request, principal));
         downloads.run(caller, response::getOutputStream, out -> {
-            LibraryService.Download download = library.download(orNone(ids), orNone(sampleKeys), trashToo);
+            LibraryService.Download download = library.download(whole(ids), orNone(sampleKeys), trashToo);
             ZipDownloads.attach(response, "library-" + LocalDate.now(ZoneOffset.UTC) + ".zip");
             response.setContentLengthLong(download.size());
             try {
@@ -156,8 +157,9 @@ public class LibraryController {
                     response.setContentLengthLong(-1);
                     throw e;
                 }
-                log.info("A download of library pictures stopped part-way: {}", e.getMessage());
-                throw new ClientAbortException(e);
+                log.info("A download of library pictures stopped part-way: {}", e.toString());
+                // Not with its cause: a refusal would be answered as one, into the archive
+                throw new ClientAbortException("The download stopped part-way");
             }
         });
     }
@@ -171,6 +173,14 @@ public class LibraryController {
         authorization.requireLibraryEditor(principal);
         authorization.requireHost(principal);
         return library.parts();
+    }
+
+    /** The ids given; an empty one, as in {@code id=,}, is refused. */
+    private static List<UUID> whole(@Nullable List<UUID> given) {
+        if (given != null && given.stream().anyMatch(Objects::isNull)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An id is empty");
+        }
+        return orNone(given);
     }
 
     private static <T> List<T> orNone(@Nullable List<T> given) {
@@ -205,7 +215,7 @@ public class LibraryController {
                                   @RequestParam(value = "label", required = false) List<UUID> labels,
                                   Principal principal, HttpServletRequest request) {
         authorization.requireLibraryEditor(principal);
-        return library.upload(file, name, labels, users.currentUserId(request).orElse(null));
+        return library.upload(file, name, whole(labels), users.currentUserId(request).orElse(null));
     }
 
     @PatchMapping("/images/{imageId}")

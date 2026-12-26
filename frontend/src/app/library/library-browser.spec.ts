@@ -1105,6 +1105,18 @@ describe('LibraryBrowser', () => {
       });
     });
 
+    it('says how much ZIP files hold when it asks about their labels', async () => {
+      const { el, settle } = setup({ canEdit: true });
+      await settle();
+      choose(el, zipOf(3), new File(['x'], 'a.png'), labelsOfA('lion'));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(el.querySelector('app-upload-labels-dialog')?.textContent).toContain(
+          'The ZIP files you chose hold 3 pictures, 3 B unpacked.',
+        );
+      });
+    });
+
     it('uploads few pictures from a ZIP file unasked', async () => {
       const { el, api, settle } = setup({ canEdit: true });
       await settle();
