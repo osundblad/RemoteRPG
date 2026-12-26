@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clicksWhileHeld } from '../../../testing/held-enter';
 import { provideBoardActions } from '../../../testing/board-actions';
 import { boardErrors, provideBoardStore } from '../../../testing/board-store';
 import { GeneratorApiService } from '../../core/generator-api.service';
@@ -163,12 +164,13 @@ describe('TableRoller', () => {
   });
 
   it('rolls a table and shows its result and attributes as text, the newest first', async () => {
-    const { open, rollNow, results, roll } = setup();
+    const { open, rollNow, results, roll, button } = setup();
     await open();
     await rollNow();
     await rollNow();
 
     expect(roll).toHaveBeenCalledWith('p1', 'paths', 1, [], '');
+    expect(clicksWhileHeld(button('Roll')!)).toBe(false);
     expect(results()).toEqual([
       ['paths', 'turns left 300m', 'kind: path'],
       ['paths', 'turns left 300m', 'kind: path'],

@@ -25,8 +25,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
@@ -350,6 +352,154 @@ class UnwrittenRoundTripTests {
         assertThat(ends(stopping, 30)).isTrue();
         assertThat(waited).as("the connections close after the stop").isTrue();
         assertThat(heroInTheDatabase()).isEqualTo(12);
+        assertThat(files()).isEmpty();
+    }
+
+    /** The stop gives up waiting for the commit and makes the file; then the commit ends, or fails after all. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void whatACommitThatOutlastsTheStopHadToLeaveOutIsPutBack_ifItCommits(boolean commits) throws IOException {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        orc.setX(7);
+        server.changed(id, List.of(now(orc)));
+        hero.setX(12);
+
+        outlastTheStop(server, commits);
+        // Nothing that a version before could not read, and put back
+        assertThat(Files.readString(files().getFirst())).doesNotContain("newer").contains("\"format\":2");
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(commits ? 12 : 1);
+        assertThat(((Rows.TokenRow) loader.load(id).get(Kinds.TOKEN, orc.getId()).row()).x()).isEqualTo(7);
+        assertThat(files()).isEmpty();
+    }
+
+    /** Nothing waited of the campaign, but another has something that makes the stop leave a file. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void soItIsWhenNothingElseOfTheCampaignWaited(boolean commits) throws IOException {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        UUID gone = UUID.randomUUID();
+        Token lost = new Token(gone, UUID.randomUUID(), TokenType.NPC, "Lost", 0, 0, "#000000", null, null);
+        server.changed(gone, List.of(now(lost)));
+        hero.setX(12);
+
+        outlastTheStop(server, commits);
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(commits ? 12 : 1);
+        assertThat(Unwritten.fromJson(Files.readString(files().getFirst())).campaigns())
+                .extracting(Unwritten.OfCampaign::campaign).containsExactly(gone);
+    }
+
+    /** What the commit left out is then all that the stop makes the file for. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void soItIsWhenNothingElseWaitedAtAll(boolean commits) {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        hero.setX(12);
+
+        outlastTheStop(server, commits);
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(commits ? 12 : 1);
+        assertThat(files()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void soItIsWhenAnEarlierMoveOfTheSameTokenWaited(boolean commits) {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        hero.setX(9);
+        server.changed(id, List.of(now(hero)));
+        hero.setX(12);
+
+        outlastTheStop(server, commits);
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(commits ? 12 : 9);
+        assertThat(files()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theLinesOfTheLogsAreSentOnce(boolean commits) {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        OffsetDateTime at = OffsetDateTime.parse("2026-12-25T20:15:30.123456Z");
+        server.later(id, LaterWrite.of(LogStatement.FIGHT.sql(), fight, id, map.getId(), at));
+        server.later(id, LaterWrite.of(LogStatement.FIGHT_LINE.sql(), fight, at, 1, "One", false));
+        hero.setX(12);
+
+        outlastTheStop(server, commits);
+        startAgain();
+
+        assertThat(jdbc.queryForList("select text from fight_log_line where fight_id = ?", String.class, fight))
+                .containsExactly("One");
+        assertThat(files()).isEmpty();
+    }
+
+    /** Neither of the two of the campaign stays behind then. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aFileThatWasPutBackButNotDeletedGoesAtTheNextStart(boolean commits) throws IOException {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        orc.setX(7);
+        server.changed(id, List.of(now(orc)));
+        hero.setX(12);
+        outlastTheStop(server, commits);
+        Path file = files().getFirst();
+        String json = Files.readString(file);
+        startAgain();
+        Files.writeString(file, json);
+
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(commits ? 12 : 1);
+        assertThat(files()).isEmpty();
+    }
+
+    private void outlastTheStop(DelayedWrites server, boolean commits) {
+        Holder holder = new Holder();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            server.startCommit(id);
+            server.writeInCommit(id, List.of(nowCampaign()), List.of(now(hero)));
+            holder.letGo();
+            assertThat(ends(Thread.ofPlatform().start(server::stop), 30)).isTrue();
+            if (!commits) {
+                status.setRollbackOnly();
+            }
+        });
+        if (commits) {
+            server.committed(id);
+        } else {
+            server.notCommitted(id);
+        }
+        assertThat(files()).hasSize(1);
+        assertThat(heroInTheDatabase()).isEqualTo(1);
+    }
+
+    /** One that tells of the save under way what it wrote anew, rather than having the campaign twice. */
+    @Test
+    void aFileOfAVersionBeforeIsPutBackToo() throws IOException {
+        hero.setX(9);
+        orc.setX(7);
+        UUID has = state.writer().saveOf(id);
+        Unwritten.Attempt underWay = new Unwritten.Attempt(has, 0,
+                Set.of(new DelayedWrites.Key(Kinds.TOKEN, hero.getId())));
+        UnwrittenFiles.save(UnwrittenFiles.in(dir, Instant.now()), new Unwritten(state.writer().schemaVersion(),
+                List.of(new Unwritten.OfCampaign(id, UUID.randomUUID(), List.of(underWay), UUID.randomUUID(),
+                        List.of(now(hero), now(orc)), List.of()))).toJson());
+
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(1);
+        assertThat(((Rows.TokenRow) loader.load(id).get(Kinds.TOKEN, orc.getId()).row()).x()).isEqualTo(7);
         assertThat(files()).isEmpty();
     }
 

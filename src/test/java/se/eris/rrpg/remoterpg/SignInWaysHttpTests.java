@@ -263,7 +263,10 @@ class SignInWaysHttpTests {
         HttpTestClient browser = signedIn(firstId);
         String me = status(browser).get("userId").asString();
         for (int n = 0; n < 5; n++) {
-            add(browser, uniqueId());
+            long addedId = uniqueId();
+            add(browser, addedId);
+            identities.delete(way(firstId)); // so there is room for more: those removed since count too
+            firstId = addedId;
         }
         long onceMoreId = uniqueId();
         assertThat(browser.post("/api/auth/link", "{}").statusCode()).isEqualTo(200);

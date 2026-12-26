@@ -23,6 +23,7 @@ import {
 import { CombatCommands } from '../../core/commands/combat-commands';
 import { Combat, CombatEntry, CombatLogLine, InitiativeRules, Token } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
+import { ClickOnce } from '../../ui/click-once';
 import { ConfirmService } from '../../ui/confirm';
 import { checkedOf, valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
@@ -59,7 +60,7 @@ interface Row {
  */
 @Component({
   selector: 'app-combat-tracker',
-  imports: [Icon],
+  imports: [ClickOnce, Icon],
   host: { '[class.cards]': 'cards()' },
   template: `
     <div class="head" role="group" aria-label="Fight">
@@ -82,6 +83,7 @@ interface Row {
               <button
                 type="button"
                 class="small"
+                appClickOnce
                 [title]="
                   cards()
                     ? 'Deal a card to every PC and NPC that has none yet'
@@ -247,6 +249,7 @@ interface Row {
             <button
               type="button"
               class="small roll"
+              appClickOnce
               [attr.aria-label]="(cards() ? 'Draw a card for ' : 'Roll initiative for ') + row.name"
               [title]="
                 cards()

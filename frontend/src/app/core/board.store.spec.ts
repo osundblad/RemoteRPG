@@ -106,6 +106,9 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   const playersEvent = (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'players');
   /** The server rejected a command, e.g. a move the viewer may not make. */
   const error = (message: string) => handlers.onError({ status: 400, message });
+  /** The server did not make a roll. */
+  const rollRefused = (message: string) =>
+    handlers.onError({ status: 429, message, rollRefused: true });
   /** The server refused the board itself, e.g. as the viewer's campaign login was logged out. */
   const refused = (message: string) => handlers.onRefused(message);
   /** The server says what a command sent with a request id added. */
@@ -119,6 +122,7 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
     event,
     playersEvent,
     error,
+    rollRefused,
     refused,
     campaignCommands: TestBed.inject(CampaignCommands),
     drawingCommands: TestBed.inject(DrawingCommands),
@@ -1020,6 +1024,25 @@ describe('BoardStore', () => {
 
       expect(told()).toEqual(['error: The board is busy.']);
       expect(store.stayingError()).toBeNull();
+    });
+
+    it('only tells of a roll that was not made, and loads the board again after any other refusal', async () => {
+      const { store, api, connected, error, rollRefused } = setup(() => of(snapshot('m1')));
+      await connected();
+      const loads = api.board.mock.calls.length;
+
+      rollRefused('Too many rolls at once, so this one was not made. Wait a second.');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(told()).toEqual([
+        'error: Too many rolls at once, so this one was not made. Wait a second.',
+      ]);
+      expect(store.rollsRefused()).toBe(1);
+      expect(api.board.mock.calls.length).toBe(loads);
+
+      error('Too many changes, wait a moment');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(store.rollsRefused()).toBe(1);
+      expect(api.board.mock.calls.length).toBe(loads + 1);
     });
 
     it('loads once more after the load under way, not once per error, when errors come in a burst', async () => {

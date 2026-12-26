@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clicksWhileHeld } from '../../../testing/held-enter';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { token } from '../../../testing/pixi-board';
 import { CombatCommands } from '../../core/commands/combat-commands';
@@ -199,6 +200,7 @@ describe('CombatTracker', () => {
 
     button('Roll initiative for Hero')!.click();
     expect(commands.roll).toHaveBeenCalledWith(['b']);
+    expect(clicksWhileHeld(button('Roll initiative for Hero')!)).toBe(false);
     expect(button('Roll initiative for Orc 1')).toBeUndefined();
 
     button('Value of Hero: –')!.click();
@@ -223,6 +225,7 @@ describe('CombatTracker', () => {
     );
     button('Roll the rest')!.click();
     expect(commands.rollTheRest).toHaveBeenCalled();
+    expect(clicksWhileHeld(button('Roll the rest')!)).toBe(false);
     button('Start round')!.click();
     expect(commands.begin).toHaveBeenCalled();
   });

@@ -1155,6 +1155,75 @@ describe('HomePage hosting gate', () => {
       expect(dialog(el)).toBeNull();
       expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBeNull();
     });
+
+    describe('An account with as many ways to sign in as it may have', () => {
+      const PROVIDERS = ['GOOGLE', 'GOOGLE', 'DISCORD', 'DISCORD', 'DISCORD'] as const;
+      const five = PROVIDERS.map((provider, n) =>
+        signInWay(provider, { id: `way-${n}`, email: `olle${n}@example.com`, current: n === 0 }),
+      );
+      const withTelegram: AuthStatus = {
+        ...signedIn,
+        providers: ['GOOGLE', 'DISCORD', 'TELEGRAM'],
+        telegramBotId: '123456',
+      };
+
+      it('says with the list that nothing was added when one more is refused', async () => {
+        sessionStorage.setItem(SIGNING_IN_KEY, 'add:TELEGRAM');
+
+        const el = await show({ signInWays: () => of(five) }, vi.fn(), withTelegram, 'full');
+        await settled();
+
+        expect(dialog(el)?.querySelector('[role="alert"]')?.textContent).toContain(
+          'Nothing was added',
+        );
+        expect(dialog(el)?.textContent).toContain('at most 5 ways to sign in');
+        expect(told()).toEqual([]);
+        expect(sessionStorage.getItem(SIGNING_IN_KEY)).toBeNull();
+      });
+
+      it('says so in a notice to somebody signed out meanwhile', async () => {
+        const el = await show({}, vi.fn(), { ...signedIn, displayName: null, role: null }, 'full');
+
+        expect(told().join()).toContain('Nothing was added');
+        expect(dialog(el)).toBeNull();
+      });
+
+      it('says on the page, to stay, what to do when an account with its email signs in', async () => {
+        const el = await show(
+          {},
+          vi.fn(),
+          { ...signedIn, displayName: null, role: null },
+          'email-full',
+        );
+
+        const said = el.querySelector('.banner.error[role="alert"]')?.textContent;
+        expect(said).toContain('You already have a RemoteRPG account with this email');
+        expect(said).toContain('(5)');
+        expect(said).toContain('Ask an admin of this server to make room');
+        expect(told()).toEqual([]);
+      });
+
+      it.each([
+        [five, true],
+        [five.slice(0, 4), false],
+        [[...five, signInWay('GOOGLE', { id: 'sixth' })], false],
+      ])('says that there is room again once there is (%#)', async (ways, room) => {
+        let now = ways;
+        const el = await show(
+          { signInWays: () => of(now), removeSignInWay: () => of(undefined) },
+          vi.fn(),
+          withTelegram,
+        );
+        await press(el, 'Ways to sign in...');
+        await press(el, 'Remove Discord, olle3@example.com');
+        now = ways.filter((way) => way.id !== 'way-3');
+        await press(el, 'Remove Discord');
+
+        const said = dialog(el)?.querySelector('.banner.success')?.textContent;
+        expect(said).toContain('Discord (olle3@example.com) removed.');
+        expect(said?.includes('You can add another now.')).toBe(room);
+      });
+    });
   });
 
   it('signs out of the account and the campaigns, and starts afresh', async () => {

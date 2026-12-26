@@ -7,14 +7,27 @@
 // any other tab has none, so somebody else's Telegram result in such a link signs nobody in.
 (function () {
   const NONCE_KEY = 'rrpg.telegramSignIn';
+  const ASKED_KEY = 'rrpg.signingIn'; // SIGNING_IN_KEY in src/app/pages/home-page.ts
   const message = document.getElementById('message');
 
-  function fail(text) {
+  function fail(text, href, label) {
+    forgetAdding();
     message.textContent = text + ' ';
-    const home = document.createElement('a');
-    home.href = '/';
-    home.textContent = 'Back to RemoteRPG';
-    message.appendChild(home);
+    const link = document.createElement('a');
+    link.href = href || '/';
+    link.textContent = label || 'Back to RemoteRPG';
+    message.appendChild(link);
+  }
+
+  // None was added, so the home page is not to say that one was.
+  function forgetAdding() {
+    try {
+      if ((sessionStorage.getItem(ASKED_KEY) || '').startsWith('add:')) {
+        sessionStorage.removeItem(ASKED_KEY);
+      }
+    } catch (e) {
+      // Nothing is kept in this browser
+    }
   }
 
   function decode(base64) {
@@ -75,17 +88,23 @@
         fail('This account is blocked.');
       } else if (response.status === 409) {
         // Not what was asked for under "Ways to sign in": the browser stays signed in as it was
-        return response
-          .json()
-          .then((refusal) =>
+        return response.json().then((refusal) => {
+          if (refusal.message === 'full') {
             fail(
-              refusal.message === 'different'
-                ? 'That was a different Telegram account. Nothing was changed.'
-                : refusal.message === 'often'
-                  ? 'Many ways to sign in were added to this account today. Try again tomorrow. Not you? Sign in with your oldest one, and remove what is not yours.'
-                  : "That Telegram account already has its own RemoteRPG account, so it can't be added here.",
-            ),
+              'Nothing was added: your account has all the ways to sign in it can have (5). Remove one first.',
+              '/#/ways',
+              'Ways to sign in',
+            );
+            return;
+          }
+          fail(
+            refusal.message === 'different'
+              ? 'That was a different Telegram account. Nothing was changed.'
+              : refusal.message === 'often'
+                ? 'Many ways to sign in were added to this account today. Try again tomorrow. Not you? Sign in with your oldest one, and remove what is not yours.'
+                : "That Telegram account already has its own RemoteRPG account, so it can't be added here.",
           );
+        });
       } else {
         fail('Telegram sign-in did not work. Try again.');
       }

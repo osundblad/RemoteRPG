@@ -35,7 +35,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -657,6 +662,80 @@ class SignInWaysTests {
             assertThat(changes()).isEmpty();
             assertThat(users.userOf(more)).isEmpty();
             assertThat(users.record(first, null).userId()).as("signing in as before").isEqualTo(user);
+        }
+
+        @Test
+        void aUserHasOnlySoManyAtATime() {
+            Account first = google(unique("full"));
+            Account last = telegram();
+            UUID user = userWith(first, telegram(), telegram(), telegram(), last);
+            published.clear();
+            Account more = telegram();
+            Account sameEmail = discord(first.email());
+
+            assertThatThrownBy(() -> users.signedIn(more, user))
+                    .isInstanceOfSatisfying(Users.TooManyWays.class, full -> assertThat(full.asked()).isTrue());
+            assertThatThrownBy(() -> users.signedIn(sameEmail, null))
+                    .isInstanceOfSatisfying(Users.TooManyWays.class, full -> assertThat(full.asked()).isFalse());
+
+            assertThat(changes()).isEmpty();
+            assertThat(users.userOf(more)).isEmpty();
+            assertThat(users.userOf(sameEmail)).isEmpty();
+            assertThat(users.record(last, null).userId()).as("signing in as before").isEqualTo(user);
+            ways.removeOwn(user, justNow(first), idOf(last));
+            assertThat(users.record(sameEmail, null).userId()).as("one was removed").isEqualTo(user);
+        }
+
+        /** Both say no: the one the user can do something about is said. */
+        @Test
+        void thatThereAreAsManyAsThereMayBeIsSaidBeforeThatManyWereAddedToday() {
+            Account first = google(unique("both"));
+            Account removed = telegram();
+            UUID user = userWith(first, removed);
+            ways.removeOwn(user, justNow(first), idOf(removed));
+            for (int n = 1; n < Users.MOST_ADDED_A_DAY; n++) {
+                users.signedIn(telegram(), user);
+            }
+
+            assertThatThrownBy(() -> users.signedIn(telegram(), user)).isInstanceOf(Users.TooManyWays.class);
+        }
+
+        /** Who had more before there was a most keeps them, and adds none until there is room. */
+        @Test
+        void moreFromBeforeAreKept_andNoneIsAddedUntilThereIsRoom() {
+            Account first = google(unique("more"));
+            UUID user = userWith(first, telegram(), telegram(), telegram(), telegram());
+            Account sixth = telegram();
+            identities.save(new UserIdentity(user, sixth.provider(), sixth.subject()));
+            assertThat(users.record(sixth, null).userId()).isEqualTo(user);
+            assertThat(list(user, justNow(first))).hasSize(6);
+
+            ways.removeOwn(user, justNow(first), idOf(sixth));
+
+            assertThatThrownBy(() -> users.signedIn(sixth, user)).isInstanceOf(Users.TooManyWays.class);
+        }
+
+        /** Two sign-ins at the same moment: one gets the last place. */
+        @Test
+        void twoAtOnceDoNotBothGetTheLastPlace() throws Exception {
+            UUID user = userWith(telegram(), telegram(), telegram(), telegram());
+            List<Callable<Object>> both = List.of(() -> users.signedIn(telegram(), user),
+                    () -> users.signedIn(telegram(), user));
+            int refused = 0;
+
+            try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+                for (Future<Object> one : threads.invokeAll(both)) {
+                    try {
+                        one.get();
+                    } catch (ExecutionException e) {
+                        assertThat(e).hasCauseInstanceOf(Users.TooManyWays.class);
+                        refused++;
+                    }
+                }
+            }
+
+            assertThat(refused).isEqualTo(1);
+            assertThat(identities.findByUserIdIn(List.of(user))).hasSize(Users.MOST_WAYS);
         }
 
         /** Deleting the account and signing up again does not start the count anew. */

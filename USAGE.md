@@ -1572,7 +1572,12 @@ to make it the owner of your campaigns.
 When a way to sign in is added to your account or removed from it, you are told on Telegram and by email, at the accounts
 you had before (by email only if the server sends any, and not at an address your provider has not verified). The home
 page tells of one added in the last month too, until you press **It was me** there. Was it not you? Sign in with one you
-had before and remove the new one, right away. You can add five in a day.
+had before and remove the new one, right away.
+
+An account can have at most five ways to sign in, and at most five are added in a day, those removed since counted.
+With five, remove one before you add another; to swap your first one for another then, remove one of the others first.
+Signing in with a new Google or Discord account that has the email of an account with five does not work either: sign
+in with one you have used before, or ask an admin to remove one.
 
 **A user's ways to sign in (admins):** on the **Users** page, **Change...** beside **Signs in with** shows a user's ways
 to sign in, and removes one they ask you to, such as one they can no longer use. The last one always stays, and you
@@ -2072,10 +2077,11 @@ dice on their own (`sb:`, with its colon added when it has none). A name of seve
 read as dice or a formula, goes in quotes, and shows as written: `"Three d6:" 3d6` or `'Attack' d20+5`.
 
 The dice are rolled on the server, and the log lists every roll with who rolled it, what they rolled, each die that came
-up and the total, newest at the bottom. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll
-secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for
-all PCs**: the dice are then rolled once for each PC on the shown map, and the log lists the results one PC per line,
-sorted by name; all PCs together roll at most 2,000 dice and numbers at once.
+up and the total, newest at the bottom. The same roll made again within 5 seconds goes under the same heading, with its
+own total. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll secretly: then only the GM and the
+one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for all PCs**: the dice are then rolled
+once for each PC on the shown map, and the log lists the results one PC per line, sorted by name; all PCs together roll
+at most 2,000 dice and numbers at once.
 
 You can make ten rolls as fast as you like, and then about four a second; after a few seconds without rolling you have
 all ten again. Every kind of roll counts, and **Roll for all PCs** counts as one. To roll several dice in one go, type

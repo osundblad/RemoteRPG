@@ -11,6 +11,8 @@ import {
   signal,
 } from '@angular/core';
 import {
+  missingProviders,
+  MOST_SIGN_IN_WAYS,
   SIGN_IN_LABELS,
   SignInProvider,
   SignInWay,
@@ -33,9 +35,12 @@ import { Modal, ModalActions } from './modal';
     <app-modal [heading]="heading()" width="36rem" (canceled)="escape()">
       @if (ways(); as list) {
         <p>{{ intro() }}</p>
-        @if (message(); as text) {
-          <p class="banner success" role="status">{{ text }}</p>
-        }
+        <!-- Always there while the list is, so that what comes into it is read out. -->
+        <div role="status">
+          @if (message(); as text) {
+            <p class="banner success">{{ text }}</p>
+          }
+        </div>
         <ul>
           @for (way of list; track way.id) {
             <li>
@@ -128,6 +133,9 @@ import { Modal, ModalActions } from './modal';
             </li>
           }
         </ul>
+        @if (most(); as text) {
+          <p class="hint most">{{ text }}</p>
+        }
         @if (footnote(); as text) {
           <p class="hint">{{ text }}</p>
         }
@@ -252,9 +260,28 @@ export class SignInWaysDialog {
   });
 
   /** The providers of which the user has none yet. */
-  protected readonly addable = computed(() => {
-    const theirs = this.ways()?.map((way) => way.provider) ?? [];
-    return this.user() === null ? this.offered().filter((p) => !theirs.includes(p)) : [];
+  private readonly missing = computed(() =>
+    this.user() === null ? missingProviders(this.offered(), this.ways() ?? []) : [],
+  );
+  private readonly full = computed(() => (this.ways()?.length ?? 0) >= MOST_SIGN_IN_WAYS);
+  protected readonly addable = computed(() => (this.full() ? [] : this.missing()));
+
+  /**
+   * That there is a most, said only once it is reached: with how to add another where one can be added then (a second
+   * account of a provider is not offered), and to an admin, whom a user who cannot add one is sent to.
+   */
+  protected readonly most = computed(() => {
+    if (!this.full()) {
+      return null;
+    }
+    const most = `An account can have at most ${MOST_SIGN_IN_WAYS} ways to sign in.`;
+    const user = this.user();
+    if (user !== null) {
+      return `${most} ${user} can add another once fewer than ${MOST_SIGN_IN_WAYS} are left.`;
+    }
+    return this.missing().length
+      ? `${most} To add another, first remove one you no longer use or don't recognize.`
+      : most;
   });
 
   /** What to know of those that cannot be removed. */
@@ -307,7 +334,12 @@ export class SignInWaysDialog {
     }
     if (way.sameEmailAs) {
       const same = SIGN_IN_LABELS[way.sameEmailAs];
-      lines.push(`It has the same email as ${same}, so signing in with it later adds it back.`);
+      lines.push(
+        others.length < MOST_SIGN_IN_WAYS
+          ? `It has the same email as ${same}, so signing in with it later adds it back.`
+          : `It has the same email as ${same}, so signing in with it later does not work while there are ` +
+              `${MOST_SIGN_IN_WAYS} or more.`,
+      );
     } else if (user === null) {
       lines.push(`If you sign in with ${label} later, you get a new, empty account.`);
     }

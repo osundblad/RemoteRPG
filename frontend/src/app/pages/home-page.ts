@@ -34,6 +34,8 @@ import { BoardStore } from '../core/board.store';
 import {
   AccountDeletionPreview,
   CampaignDeletionPreview,
+  missingProviders,
+  MOST_SIGN_IN_WAYS,
   Schedule,
   SessionInfo,
   SIGN_IN_LABELS,
@@ -86,6 +88,18 @@ export const SIGNING_IN_KEY = 'rrpg.signingIn';
 
 /** Kept in the tab's storage when its user has just removed the way it was signed in with: what the page then says. */
 export const SIGN_IN_REMOVED_KEY = 'rrpg.signInRemoved';
+
+/** What is said when one more was to be added to an account that has as many as it may; the list then says how many. */
+const FULL = 'Nothing was added: your account has all the ways to sign in it can have.';
+
+/**
+ * What is said, until the page is left, when a sign-in nobody asked to add has the email of an account that has as many
+ * as it may: it opens no account, and cannot make one of its own.
+ */
+const EMAIL_FULL =
+  'You already have a RemoteRPG account with this email, but it has all the ways to sign in it can have ' +
+  `(${MOST_SIGN_IN_WAYS}). Sign in with one you have used before. ` +
+  "Can't? Ask an admin of this server to make room; then this one works.";
 
 /** What is said when a sign-in was not the one asked for: the browser stays signed in as it was. */
 const NOT_AS_ASKED: Readonly<Record<string, string>> = {
@@ -1164,10 +1178,13 @@ export class HomePage implements OnInit {
     }
   }
 
-  /** Opens the ways to sign in, saying what was just done, if anything. */
-  protected async openSignInWays(message: string | null = null): Promise<void> {
+  /** Opens the ways to sign in, saying what was just done, or why it was not, if anything. */
+  protected async openSignInWays(
+    message: string | null = null,
+    refused: string | null = null,
+  ): Promise<void> {
     this.signInWays.set({ ways: null, message, error: null });
-    await this.loadSignInWays(null);
+    await this.loadSignInWays(refused);
   }
 
   /** Reads the ways to sign in again, with why something failed, if it did. */
@@ -1207,19 +1224,24 @@ export class HomePage implements OnInit {
     this.busy.set(true);
     try {
       await firstValueFrom(this.authApi.removeSignInWay(way.id));
+      const left = (this.signInWays()?.ways ?? []).filter((w) => w !== way);
       if (way.current) {
-        const left = (this.signInWays()?.ways ?? []).filter((w) => w !== way).map(signInWayName);
         setTabParticipant(null);
         write(
           SIGN_IN_REMOVED_KEY,
           `${SIGN_IN_LABELS[way.provider]} was removed from your account, and you are signed out here. ` +
-            `To get back to your campaigns, sign in with ${left.join(' or ')}.`,
+            `To get back to your campaigns, sign in with ${left.map(signInWayName).join(' or ')}.`,
           'session',
         );
         this.leaveFor('/');
         return;
       }
-      const message = `${signInWayName(way)} removed. Devices signed in with it are signed out.`;
+      const room =
+        left.length === MOST_SIGN_IN_WAYS - 1 &&
+        missingProviders(this.offeredProviders(), left).length > 0;
+      const message =
+        `${signInWayName(way)} removed. Devices signed in with it are signed out.` +
+        (room ? ' You can add another now.' : '');
       this.signInWays.update((open) => open && { ...open, message, error: null });
       await this.loadSignInWays(null);
       this.waysDialog()?.removed();
@@ -1283,6 +1305,15 @@ export class HomePage implements OnInit {
     if (added && this.auth.status()?.signInMethods?.includes(added)) {
       this.justAdded = true;
       void this.openWithAdded(added);
+    }
+  }
+
+  /** One more was refused, as the account has as many as it may: said with the list, where one can be removed. */
+  private tellFull(): void {
+    if (this.signedInName()) {
+      void this.openSignInWays(null, FULL);
+    } else {
+      this.notices.error(FULL);
     }
   }
 
@@ -1436,7 +1467,9 @@ export class HomePage implements OnInit {
       this.removedHere.set(removedHere);
     }
     const refused = this.refused();
-    if (refused !== undefined) {
+    if (refused === 'email-full') {
+      this.error.set(EMAIL_FULL);
+    } else if (refused !== undefined && refused !== 'full') {
       this.notices.error(NOT_AS_ASKED[refused] ?? 'That sign-in did not work. Try again.');
     }
     if (this.denied() !== undefined || refused !== undefined) {
@@ -1456,6 +1489,9 @@ export class HomePage implements OnInit {
     this.askedAfresh.set(true);
     const forUsers = this.users() || this.signedInForUsers(refused !== undefined);
     this.backFromSigningIn(refused !== undefined);
+    if (refused === 'full') {
+      this.tellFull();
+    }
     void this.loadWaysToTell();
 
     const code = this.code();

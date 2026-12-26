@@ -492,6 +492,48 @@ describe('DicePanel', () => {
     }
   });
 
+  it('puts quick rolls of the same dice under one heading, each read out with who and what', async () => {
+    const quick = (id: string, second: string, face: number) =>
+      roll({ id, notation: 'd20', results: [die(20, face)], at: `2026-01-01T10:00:0${second}Z` });
+    const { fixture, el } = setup([quick('a', '0', 12), quick('b', '1', 7)]);
+    fixture.componentRef.setInput('rolls', [
+      quick('a', '0', 12),
+      quick('b', '1', 7),
+      quick('c', '3', 19),
+    ]);
+    fixture.componentRef.setInput('liveRolls', ['c']);
+    fixture.detectChanges();
+    const entries = [...el.querySelectorAll('li.roll')];
+
+    expect(entries.map((e) => e.classList.contains('continued'))).toEqual([false, true, true]);
+    expect(entries.map((e) => e.querySelector('.who')!.classList.contains('sr-only'))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(entries.map((e) => e.querySelector('.name')?.textContent?.trim())).toEqual([
+      'Bob',
+      'Bob',
+      'Bob',
+    ]);
+    expect(entries.map((e) => e.querySelector('.total')?.textContent?.trim())).toEqual([
+      '12',
+      '7',
+      '19',
+    ]);
+    expect(entries.map((e) => e.classList.contains('fresh'))).toEqual([false, false, true]);
+
+    vi.useFakeTimers();
+    try {
+      entries[1].querySelector('.result')!.dispatchEvent(new MouseEvent('mouseenter'));
+      vi.advanceTimersByTime(400);
+      fixture.detectChanges();
+      expect(entries[1].querySelector('.result [role=tooltip]')?.textContent).toMatch(/:00:01/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('lists separate rolls one per line, each with its own total and no grand total', () => {
     const { el } = setup([
       roll({ notation: 'd20 d20 d6', results: [die(20, 4), die(20, 17), die(6, 2)] }),

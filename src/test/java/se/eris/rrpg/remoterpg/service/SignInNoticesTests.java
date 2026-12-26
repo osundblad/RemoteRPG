@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
@@ -403,9 +404,14 @@ class SignInNoticesTests {
     }
 
     private void remove(List<UserIdentity> ways, UserIdentity way) {
+        removeSoon(ways, way);
+        allAreTold();
+    }
+
+    /** Removes the way, told of together with others soon after it. */
+    private void removeSoon(List<UserIdentity> ways, UserIdentity way) {
         ways.remove(way);
         notices.changed(SignInWayChanged.removed(way, List.copyOf(ways), false, false, about()));
-        allAreTold();
     }
 
     /** However many ways are added in a day, each in a message of its own. */
@@ -452,6 +458,32 @@ class SignInNoticesTests {
         mailed.clear();
 
         remove(ways, gone);
+
+        assertThat(mailed).contains("ada@example.com");
+    }
+
+    /**
+     * Somebody who has all the other ways a user may have, there for a while, removes them one by one, and then the
+     * user's, the last added: there is an email left to tell them.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void whoeverHasTheLastAddedWayIsToldThatItIsGone_afterAllTheOthersThatMayBeRemoved(boolean oneByOne) {
+        List<UserIdentity> ways = new ArrayList<>(IntStream.rangeClosed(1, Users.MOST_WAYS - 1)
+                .mapToObj(n -> addedBefore("x" + n + "@example.com", 60 - n)).toList());
+        UserIdentity theirs = addedBefore("ada@example.com", 2);
+        ways.add(theirs);
+        List<String> mailed = mailedWithin(new MailLimit(200, clock));
+
+        for (UserIdentity way : List.copyOf(ways.subList(1, ways.size() - 1))) {
+            removeSoon(ways, way);
+            if (oneByOne) {
+                allAreTold();
+            }
+        }
+        mailed.clear();
+        removeSoon(ways, theirs);
+        allAreTold();
 
         assertThat(mailed).contains("ada@example.com");
     }

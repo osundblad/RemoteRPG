@@ -8,6 +8,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
+import se.eris.rrpg.remoterpg.service.RollRefusedException;
 import se.eris.rrpg.remoterpg.store.DatabaseAway;
 
 import java.sql.SQLException;
@@ -26,6 +27,15 @@ class BoardMessageErrorsTests {
     void aRefusedCommandKeepsItsStatusAndReason() {
         assertThat(controller.onRejected(new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the GM")))
                 .isEqualTo(new ErrorMessage(403, "Only the GM"));
+    }
+
+    /** So the tab does not load the board again for it, as it does after others: also after too many changes at once. */
+    @Test
+    void aRollThatWasNotMadeSaysSo() {
+        assertThat(controller.onRejected(new RollRefusedException(HttpStatus.TOO_MANY_REQUESTS, "Too many rolls")))
+                .isEqualTo(new ErrorMessage(429, "Too many rolls", true));
+        assertThat(controller.onRejected(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many changes"))
+                .rollRefused()).isFalse();
     }
 
     @Test

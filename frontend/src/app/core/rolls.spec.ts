@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Roll, RollResult } from './models';
-import { cardDrawn, MAX_ROLLS, mergeRolls, outcomeOf } from './rolls';
+import { cardDrawn, continuedRolls, MAX_ROLLS, mergeRolls, outcomeOf } from './rolls';
 
 /** One die of the given sides that came up {@code face}. */
 function die(sides: number, face: number): RollResult {
@@ -34,6 +34,68 @@ function roll(id: string, at: string, hidden = false): Roll {
     at,
   };
 }
+
+describe('continuedRolls', () => {
+  /** A public d6 of Alice's, so many seconds after ten, with what is different about it. */
+  const at = (id: string, seconds: number, other: Partial<Roll> = {}): Roll => ({
+    ...roll(id, new Date(Date.UTC(2026, 0, 1, 10, 0, seconds)).toISOString()),
+    ...other,
+  });
+  const continued = (...rolls: Roll[]) => [...continuedRolls(rolls)];
+
+  it('are the same rolls made within five seconds of the one before', () => {
+    expect(continued(at('a', 0), at('b', 5), at('c', 10), at('d', 16))).toEqual(['b', 'c']);
+  });
+
+  it('are at most four after the first, so that the sixth has a heading of its own', () => {
+    const rolls = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => at(id, i));
+
+    expect(continued(...rolls)).toEqual(['b', 'c', 'd', 'e', 'g']);
+  });
+
+  it('are none when two people take turns', () => {
+    const bob = { participantId: 'p2', name: 'Bob' };
+
+    expect(continued(at('a', 0), at('b', 1, bob), at('c', 2), at('d', 3, bob))).toEqual([]);
+  });
+
+  it.each<[string, Partial<Roll>]>([
+    ['other dice', { notation: 'd8' }],
+    ['another name', { name: 'Hero' }],
+    ['another sheet', { tokenId: 't2' }],
+    ['another label', { label: 'Dodge 30, Hard' }],
+    ['the shield of an admin', { admin: true }],
+    ['a hidden roll', { hidden: true }],
+    ['two results', { results: [die(6, 1), die(6, 2)] }],
+    [
+      'a roll for all PCs',
+      { results: [], pcs: [{ tokenId: 't', name: 'A', results: [die(6, 1)] }] },
+    ],
+    ['a line that is no roll', { note: 'Hero · Bennies 3 → 2', results: [] }],
+  ])('do not go on from, nor into, one with %s', (_, other) => {
+    expect(continued(at('a', 0), at('b', 1, other), at('c', 2))).toEqual([]);
+  });
+
+  it('are not hidden rolls, nor several with two results each', () => {
+    const two = { notation: 'd6 d6', results: [die(6, 1), die(6, 2)] };
+
+    expect(continued(at('a', 0, { hidden: true }), at('b', 1, { hidden: true }))).toEqual([]);
+    expect(continued(at('a', 0, two), at('b', 1, two))).toEqual([]);
+  });
+
+  it('are the equal tests from one sheet too', () => {
+    const test = { tokenId: 't1', name: 'Hero', label: 'Dodge 30' };
+
+    expect(continued(at('a', 0, test), at('b', 1, test))).toEqual(['b']);
+  });
+
+  it('start anew from the next roll when a full log drops the first', () => {
+    const rolls = [at('a', 0), at('b', 1), at('c', 2)];
+
+    expect(continued(...rolls)).toEqual(['b', 'c']);
+    expect(continued(...rolls.slice(1))).toEqual(['c']);
+  });
+});
 
 describe('mergeRolls', () => {
   it('keeps each roll once, oldest first', () => {
