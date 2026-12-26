@@ -416,6 +416,47 @@ describe('LibraryBrowser', () => {
     expect(button('Show more')).toBeUndefined();
   });
 
+  describe('when another tab added pictures', () => {
+    const notices = () => TestBed.inject(NoticeService).notices();
+
+    it('shows them at once while nothing here would be let go', async () => {
+      const { fixture, api, settle } = setup();
+      await settle();
+      api.libraryImages.mockClear();
+      fixture.componentInstance.addedElsewhere();
+      await settle();
+      expect(api.libraryImages).toHaveBeenCalledExactlyOnceWith('', [], 0, PLAIN);
+      expect(notices()).toEqual([]);
+    });
+
+    it.each(['a selected picture', 'more pages'])('offers them over %s', async (kept) => {
+      const { fixture, api, settle, button, select, names } = setup({ more: true });
+      await settle();
+      if (kept === 'more pages') {
+        button('Show more').click();
+        await settle();
+      } else {
+        await select('Lion');
+      }
+      const shown = names();
+      api.libraryImages.mockClear();
+
+      fixture.componentInstance.addedElsewhere();
+      await settle();
+      expect(api.libraryImages).not.toHaveBeenCalled();
+      expect(names()).toEqual(shown);
+      const [notice] = notices();
+      expect([notice.text, notice.action?.label]).toEqual([
+        'Pictures were added to the library in another tab.',
+        'Show them',
+      ]);
+
+      TestBed.inject(NoticeService).act(notice.id);
+      await settle();
+      expect(api.libraryImages).toHaveBeenCalledExactlyOnceWith('', [], 0, PLAIN);
+    });
+  });
+
   it('chooses a picture with a click when picking, with no tools for changing the library', async () => {
     const { el, picked, settle } = setup({ pick: true, canEdit: true });
     await settle();
@@ -1184,6 +1225,24 @@ describe('LibraryBrowser', () => {
         );
       });
       expect(api.uploadLibraryImage).not.toHaveBeenCalled();
+    });
+
+    it('leaves the pictures another tab added meanwhile to the loading again as an upload ends', async () => {
+      const { el, api, fixture, settle } = setup({ canEdit: true });
+      await settle();
+      const sending = new Subject<LibraryUploaded>();
+      api.uploadLibraryImage.mockReturnValueOnce(sending);
+      choose(el, new File(['x'], 'a.png'));
+      await vi.waitFor(() => expect(api.uploadLibraryImage).toHaveBeenCalled());
+      api.libraryImages.mockClear();
+
+      fixture.componentInstance.addedElsewhere();
+      await settle();
+      expect(api.libraryImages).not.toHaveBeenCalled();
+
+      sending.next({ added: true, image: image('n', 'New'), sample: null, labelsPut: [] });
+      sending.complete();
+      await vi.waitFor(() => expect(api.libraryImages).toHaveBeenCalledOnce());
     });
 
     it('says how far an upload came when the page is left during it', async () => {

@@ -16,6 +16,7 @@ import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
 import { downloadBlob, safeFileName } from '../core/download';
 import { LibraryApiService } from '../core/library-api.service';
+import { LibraryTabLink, tellLibraryTabs } from '../core/library-tab';
 import { readNumberField } from '../core/number-field';
 import { isRecord } from '../core/plain-values';
 import { readJson, writeJson } from '../core/storage';
@@ -87,8 +88,8 @@ interface Drawn {
  * The token maker: cuts round tokens with a border out of pictures, one at a time, by moving and zooming each picture
  * behind a circle that stays where it is. Done keeps a token, and one picture gives as many as are wanted. They are
  * downloaded one by one or as a zip; a GM whose tab is in a campaign adds them to its token pictures, and whoever may
- * change the image library adds them there. Open to everybody, as the object generator is: it draws in the browser, and
- * the server gets only what is added.
+ * change the image library adds them there, and has a link to it (in another tab, so that the pictures here stay). Open to
+ * everybody, as the object generator is: it draws in the browser, and the server gets only what is added.
  */
 @Component({
   selector: 'app-token-maker-page',
@@ -99,6 +100,7 @@ interface Drawn {
     Icon,
     PageHeader,
     FeedbackLink,
+    LibraryTabLink,
     RouterLink,
     TeaLink,
     TokenEditor,
@@ -116,6 +118,15 @@ interface Drawn {
         heading="Token maker"
         subtitle="Round tokens with a border, cut out of your own pictures. All is done locally in your browser."
       >
+        @if (canAddToLibrary()) {
+          <a
+            class="button"
+            href="#/library"
+            appLibraryTab
+            title="Pictures for everybody on this server: objects, tokens and backgrounds"
+            >Image library<span class="sr-only"> (opens in another tab)</span></a
+          >
+        }
         <app-feedback-link newTab />
         <app-tea-link />
       </app-page-header>
@@ -730,6 +741,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
   /** Whether the tokens can go to a campaign: this is a GM, in one in this tab. */
   protected readonly canAddToCampaign = this.store.isGm;
   protected readonly campaign = computed(() => this.store.me()?.sessionName ?? 'the campaign');
+  /** Whether the tokens can go to the image library; its link in the header shows for the same people. */
   protected readonly canAddToLibrary = signal(false);
 
   protected readonly sizes = TOKEN_PIXELS;
@@ -777,7 +789,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
         const access = await firstValueFrom(this.libraryApi.libraryAccess());
         this.canAddToLibrary.set(access.canEdit);
       } catch {
-        // Not known to be allowed: the button stays away.
+        // Not known to be allowed: the button and the link stay away.
       }
     }
   }
@@ -1094,6 +1106,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
   protected addedToLibrary(count: number): void {
     this.toLibrary.set(null);
     if (count) {
+      tellLibraryTabs();
       this.notices.success(
         `Added ${count} ${count === 1 ? 'token' : 'tokens'} to the image library.`,
       );

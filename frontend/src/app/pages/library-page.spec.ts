@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
+import { tellLibraryTabs } from '../core/library-tab';
 import { LibraryBrowser } from '../library/library-browser';
 import { LibraryPage } from './library-page';
 
@@ -43,6 +44,20 @@ describe('LibraryPage', () => {
     const el = (await render(false)).nativeElement as HTMLElement;
     const link = [...el.querySelectorAll('a')].find((a) => a.textContent === 'Token maker');
     expect(link?.getAttribute('href')).toBe('/tokens');
+  });
+
+  it('tells its library when another tab has added pictures, until it is left', async () => {
+    const fixture = await render(true);
+    const browser = fixture.debugElement.query(By.directive(LibraryBrowser))
+      .componentInstance as LibraryBrowser;
+    const added = vi.spyOn(browser, 'addedElsewhere').mockReturnValue();
+    tellLibraryTabs();
+    await vi.waitFor(() => expect(added).toHaveBeenCalledOnce());
+
+    fixture.destroy();
+    tellLibraryTabs();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(added).toHaveBeenCalledOnce();
   });
 
   it('gives an admin the tools for changing the library', async () => {
