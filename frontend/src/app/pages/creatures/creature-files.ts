@@ -2,9 +2,9 @@ import { DraftContext } from '../../board/panels/sheet/sheet-draft';
 import { creatureText, formParts } from '../../core/creature-form';
 import { libraryName } from '../../core/creatures';
 import { safeFileName } from '../../core/download';
-import { isYamlName } from '../../core/file-names';
-import { GearFileData } from '../../core/gear-files';
-import { readZipBytes } from '../../core/zip-reader';
+import { isYamlName, isZipName } from '../../core/file-names';
+import { GearFileData, MAX_YAML_TEXT } from '../../core/gear-files';
+import { readZipBytes, roomFor } from '../../core/zip-reader';
 import { CampaignSkill, Creature } from '../../core/models';
 import { zip, ZipFile } from '../../objects/zip-writer';
 
@@ -79,11 +79,16 @@ export async function readCreatureFiles(
 ): Promise<CreatureFilesRead> {
   const result: CreatureFilesRead = { creatures: [], ignored: [], problems: [] };
   const utf8 = new TextDecoder();
+  const room = roomFor(files.filter((f) => isZipName(f.name)).map((f) => f.bytes));
   for (const file of files) {
-    if (/\.zip$/i.test(file.name)) {
+    if (isZipName(file.name)) {
       let entries: Map<string, Uint8Array>;
       try {
-        entries = await readZipBytes(file.bytes);
+        entries = await readZipBytes(
+          file.bytes,
+          (name) => isYamlName(name) || pictureType(name) !== null,
+          room,
+        );
       } catch (e) {
         result.problems.push(
           `${file.name}: ${e instanceof Error ? e.message : 'not a ZIP archive'}`,
@@ -135,6 +140,10 @@ function readOne(
   result: CreatureFilesRead,
   findPicture: (picture: string) => CreaturePicture | null | undefined,
 ): void {
+  if (text.length > MAX_YAML_TEXT) {
+    result.problems.push(`${label}: too long for a creature`);
+    return;
+  }
   const parts = formParts(text);
   if (parts.problem) {
     result.problems.push(`${label}: ${parts.problem}`);

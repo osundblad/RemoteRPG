@@ -111,10 +111,42 @@ describe('creature files', () => {
       { name: 'bomb.zip', bytes: bomb },
       { name: 'Orc.yaml', bytes: utf8.encode('type: npc') },
     ]);
-    expect(read.problems).toEqual([
-      'bomb.zip: the YAML files in it are larger than 20 MB together',
-    ]);
+    expect(read.problems).toEqual(['bomb.zip: more than 20 MB of YAML to unpack']);
     expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
+  });
+
+  it('share what they may unpack to, several archives together', async () => {
+    const most = await deflatedZip([{ path: 'a.yaml', text: '#'.repeat(11 * 1024 * 1024) }]);
+    const read = await readCreatureFiles([
+      { name: 'one.zip', bytes: most },
+      { name: 'two.zip', bytes: most },
+    ]);
+    expect(read.problems).toEqual([
+      'one.zip: a.yaml: too long for a creature',
+      'two.zip: more than 20 MB of YAML to unpack',
+    ]);
+  });
+
+  it('refuse a text too long for a creature, whether or not it is in an archive', async () => {
+    const read = await readCreatureFiles([
+      { name: 'long.yaml', bytes: utf8.encode('#'.repeat(250_001)) },
+      { name: 'Orc.yaml', bytes: utf8.encode(`type: npc\n${'#'.repeat(249_990)}`) },
+    ]);
+    expect(read.problems).toEqual(['long.yaml: too long for a creature']);
+    expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
+  });
+
+  it('leave what is neither a sheet file nor a picture in an archive alone', async () => {
+    const bytes = zip([
+      { path: 'Orc.yaml', data: utf8.encode('type: npc') },
+      { path: 'notes.pdf', data: utf8.encode('notes') },
+    ]);
+    const view = new DataView(bytes.buffer);
+    const second = view.getUint32(bytes.length - 6, true) + 46 + 'Orc.yaml'.length;
+    view.setUint16(second + 10, 12, true); // bzip2, which cannot be unpacked here
+    const read = await readCreatureFiles([{ name: 'orc.zip', bytes }]);
+    expect(read.problems).toEqual([]);
+    expect(read.creatures).toHaveLength(1);
   });
 
   it('write a creature as an NPC sheet file with its look, its picture when given, and its form', () => {

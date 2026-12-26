@@ -965,8 +965,8 @@ The **Campaign** page keeps a library of gear (armor, items, effects) and weapon
 and **Add weapon**, **Upload gear** and **Upload weapons** read files: YAML files listing pieces by name (as
 `systems/Drakar & Demoner/gear/närstridsvapen.yaml`), sheet or campaign settings files, and ZIP archives of them, several
 at once. A piece with a name the library already has replaces it, so uploading an edited file again updates the library;
-the rest are added. Stats and hit locations the campaign does not have are left out, and the notice says what was. A
-ZIP archive may hold 2000 files, with 20 MB of YAML once unpacked.
+the rest are added. Stats and hit locations the campaign does not have are left out, and the notice says what was. At
+most 2000 YAML files of a ZIP archive are read, and 20 MB of YAML once unpacked, all archives together.
 Nothing is kept until **Save**. The search box above the lists shows only the pieces whose name, damage or skill has
 the text in it.
 
@@ -1064,7 +1064,8 @@ color or picture keeps the creature's). A file of before that names a table proj
 normal.yaml"`) gets a copy of that form, found by name in the campaign's table projects. **Download creatures** saves
 every creature as such a ZIP archive, to upload again here or in another campaign. In a Drakar & Demoner campaign
 **Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the campaign does not have yet).
-A ZIP archive may hold 2000 files, with 20 MB of YAML and 510 MB of pictures once unpacked.
+A ZIP archive may hold 2000 sheet files and pictures; all archives together may hold 20 MB of YAML and 510 MB of
+pictures once unpacked.
 Nothing is kept until **Save**; Save sends only what changed, so a creature saved from the board meanwhile stays.
 
 **From table projects** lists the NPC forms of the campaign's table projects (or says how to get some). **Copy to

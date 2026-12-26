@@ -317,6 +317,21 @@ describe('creature forms', () => {
       });
     });
 
+    it('read a line with very many rolls about as fast as as many lines', () => {
+      const started = performance.now();
+      expect(formParts(`a: ${'${}'.repeat(80_000)}`).problem).toBeNull();
+      expect(formParts(`a: ${'$[]'.repeat(80_000)}`).problem).toBeNull();
+      expect(performance.now() - started).toBeLessThan(4000);
+    });
+
+    it('take a table alone on its line for an entry, whatever blanks and comment are around it', () => {
+      for (const line of ['$[vapen]', '\t $[vapen] ', '$[vapen] # bra', '$[vapen]\t#']) {
+        const form = `weapons:\n  Dolk: 1\n  ${line.trimStart()}\n`;
+        expect(formParts(form)).toMatchObject({ form, problem: null });
+      }
+      expect(formParts('weapons:\n  Dolk: 1\n  $[a] $[b]\n').problem).not.toBeNull();
+    });
+
     it('keep a comment line after an entry without a value where it is', () => {
       const form =
         'skills:\n  # Tjuv\n  Smyga:\n  Gömma Sig:\n  # Vapen\n  $[vapen]: 9\n  Sköld: # bra\n' +

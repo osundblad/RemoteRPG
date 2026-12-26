@@ -74,9 +74,11 @@ function mask(text: string): Masked | { problem: string } {
   const tokens: FormToken[] = [];
   let out = '';
   let i = 0;
+  let blank = true; // nothing but blanks on the line so far
   while (i < text.length) {
     const open = text[i] === '$' ? text[i + 1] : '';
     if (open !== '{' && open !== '[') {
+      blank = text[i] === '\n' || (blank && !text[i].trim());
       out += text[i++];
       continue;
     }
@@ -96,15 +98,21 @@ function mask(text: string): Masked | { problem: string } {
         problem: `Line ${lineOf(text, i)}: $${open} has no ${close} to end it on its line.`,
       };
     }
-    const lineStart = text.lastIndexOf('\n', i - 1) + 1;
-    const end = text.indexOf('\n', j);
-    const rest = text.slice(j + 1, end === -1 ? text.length : end).replace(/(^|\s)#.*$/, '');
-    const line = open === '[' && !text.slice(lineStart, i).trim() && !rest.trim();
+    // The rest of a line is looked at once at most: a line may have very many tokens.
+    const line = open === '[' && blank && nothingFrom(text, j + 1);
+    blank = false;
     out += `__rrpg${tokens.length}__${line ? ':' : ''}`;
     tokens.push({ text: token, table: open === '[', line });
     i = j + 1;
   }
   return { text: out, tokens };
+}
+
+/** Whether the line has nothing but blanks and a comment from {@code index} on. */
+function nothingFrom(text: string, index: number): boolean {
+  const end = text.indexOf('\n', index);
+  const rest = text.slice(index, end === -1 ? text.length : end);
+  return !rest.replace(/(^|\s)#.*$/, '').trim();
 }
 
 function lineOf(text: string, index: number): number {

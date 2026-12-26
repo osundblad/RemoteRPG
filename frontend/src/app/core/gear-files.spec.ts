@@ -67,6 +67,52 @@ describe('readZip', () => {
 describe('readGearFiles', () => {
   const options = { weapons: true, stats, locations, onSheet: false };
 
+  it('reads no more once there are 2000 pieces, and says so', async () => {
+    const pieces = (n: number, of: string) =>
+      Array.from({ length: n }, (_, i) => `${of}${i}:\n`).join('');
+    const read = await readGearFiles(
+      [file('a.yaml', pieces(1999, 'a')), file('b.yaml', 'Whip:'), file('c.yaml', 'Axe:')],
+      options,
+    );
+    expect(read.weapons).toHaveLength(2000);
+    expect(read.problems).toEqual([
+      'c.yaml: more than 2000 pieces in all, so the rest was left out',
+    ]);
+
+    const many = await readGearFiles(
+      [file('a.yaml', pieces(20_000, 'a')), file('b.yaml', 'Whip:')],
+      options,
+    );
+    expect(many.weapons).toEqual([]);
+    expect(many.problems).toEqual([
+      'a.yaml: more than 2000 pieces in all, so the rest was left out',
+    ]);
+  });
+
+  it('names the first thousand things left out, also when a file repeats its own', async () => {
+    const ap = Array.from({ length: 900 }, (_, i) => `${i + 6}: 1`).join(', ');
+    const repeats = Array.from({ length: 98 }, (_, i) => `b${i}: *a\n`).join('');
+    const read = await readGearFiles(
+      [
+        file('a.yaml', `a: &a { ap: { ${ap} } }\n${repeats}`),
+        file('b.yaml', 'Whip: { ap: { 9: 1 } }'),
+      ],
+      options,
+    );
+    expect(read.weapons).toHaveLength(100);
+    expect(read.ignored).toHaveLength(1001);
+    expect(read.ignored.slice(-2)).toEqual(['b0 location 105', '...']);
+  });
+
+  it('refuses a text longer than gear takes, whether or not it is in an archive', async () => {
+    const read = await readGearFiles(
+      [file('long.yaml', '#'.repeat(250_001)), file('a.yaml', `Whip:\n${'#'.repeat(249_994)}`)],
+      options,
+    );
+    expect(read.problems).toEqual(['long.yaml: too long for a file of gear']);
+    expect(read.weapons.map((w) => w.name)).toEqual(['Whip']);
+  });
+
   it('names an archive that unpacks to too much among the problems, and reads the others', async () => {
     const bomb = await deflatedZip([
       { path: 'a.yaml', text: '#'.repeat(11 * 1024 * 1024) },
@@ -76,9 +122,7 @@ describe('readGearFiles', () => {
       [{ name: 'bomb.zip', bytes: bomb }, file('whip.yaml', 'Whip: { damage: 1D3 }')],
       options,
     );
-    expect(read.problems).toEqual([
-      'bomb.zip: the YAML files in it are larger than 20 MB together',
-    ]);
+    expect(read.problems).toEqual(['bomb.zip: more than 20 MB of YAML to unpack']);
     expect(read.weapons.map((w) => w.name)).toEqual(['Whip']);
   });
 

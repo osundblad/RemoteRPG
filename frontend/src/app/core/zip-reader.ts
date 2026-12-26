@@ -77,48 +77,58 @@ export function zipEntries(bytes: Uint8Array): ZipEntry[] {
   return entries;
 }
 
-/** The most files an archive read whole may hold. */
+/** The most files read of an archive. */
 const MOST_FILES = 2000;
-/** The most bytes the files of an archive read whole may unpack to together. */
+/** The most bytes the files of the archives read together may unpack to. */
 const MOST_UNPACKED = 510 * 1024 * 1024;
-/** The same for its YAML files, which take longer to read than to unpack: 200 creatures' longest forms, and more. */
+/** The same for their YAML files, which take longer to read than to unpack: 200 creatures' longest forms, and more. */
 const MOST_TEXT = 20 * 1024 * 1024;
 
-interface ReadWhole {
-  /** The files to unpack, by name; the others are passed over. */
-  readonly only?: (name: string) => boolean;
-  /** The most bytes of the files that are not YAML; never less than the archive is, for files that are not packed. */
-  readonly most?: number;
-  /** The most bytes of the YAML files. */
-  readonly mostText?: number;
+/** What the archives read together may still unpack to, and could at first. */
+export interface ZipRoom {
+  readonly most: number;
+  readonly mostText: number;
+  readonly texts: UnpackRoom;
+  readonly others: UnpackRoom;
+}
+
+/** The room for these archives together. Pictures not packed in them, as the app writes them, always have room. */
+export function roomFor(
+  archives: readonly Uint8Array[],
+  { most = MOST_UNPACKED, mostText = MOST_TEXT } = {},
+): ZipRoom {
+  const size = archives.reduce((sum, bytes) => sum + bytes.length, 0);
+  const others = Math.max(most, size);
+  return { most: others, mostText, texts: { left: mostText }, others: { left: others } };
 }
 
 /**
- * The entries of a ZIP archive by name, unpacked, as they are (e.g. pictures). One that holds or unpacks to too much
- * is refused with {@link ZipTooLarge}, whose message says what of it is too large.
+ * The files of a ZIP archive by name, unpacked, as they are (e.g. pictures): those {@code wanted} by their names,
+ * without folders and what macOS puts beside each file ({@code __MACOSX}). Refused with {@link ZipTooLarge}, whose
+ * message says why, when they are too many or the {@code room}, which archives read together share, is too small.
  */
 export async function readZipBytes(
   bytes: Uint8Array,
-  { only = () => true, most = MOST_UNPACKED, mostText = MOST_TEXT }: ReadWhole = {},
+  wanted: (name: string) => boolean = () => true,
+  room = roomFor([bytes]),
 ): Promise<Map<string, Uint8Array>> {
-  const entries = zipEntries(bytes);
+  const entries = zipEntries(bytes).filter(
+    ({ name }) => !name.endsWith('/') && !/(^|\/)__MACOSX\//.test(name) && wanted(name),
+  );
   if (entries.length > MOST_FILES) {
-    throw new ZipTooLarge(`it holds more than ${MOST_FILES} files`);
+    throw new ZipTooLarge(`more than ${MOST_FILES} files to read`);
   }
-  const mostOthers = Math.max(most, bytes.length);
-  const texts: UnpackRoom = { left: mostText };
-  const others: UnpackRoom = { left: mostOthers };
   const files = new Map<string, Uint8Array>();
-  for (const entry of entries.filter((e) => only(e.name))) {
+  for (const entry of entries) {
     const isText = isYamlName(entry.name);
     try {
-      files.set(entry.name, await entry.read(isText ? texts : others));
+      files.set(entry.name, await entry.read(isText ? room.texts : room.others));
     } catch (e) {
       if (e instanceof ZipTooLarge) {
         throw new ZipTooLarge(
           isText
-            ? `the YAML files in it are larger than ${fileSize(mostText)} together`
-            : `the files in it are larger than ${fileSize(mostOthers)} together`,
+            ? `more than ${fileSize(room.mostText)} of YAML to unpack`
+            : `more than ${fileSize(room.most)} of pictures to unpack`,
         );
       }
       throw e;
