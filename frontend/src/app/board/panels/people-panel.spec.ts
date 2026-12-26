@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Participant, TableSignals } from '../../core/models';
+import { OwnerOffer, Participant, TableSignals } from '../../core/models';
 import { PeoplePanel } from './people-panel';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 
@@ -294,11 +294,17 @@ describe('PeoplePanel', () => {
       { id: 'g', displayName: 'Gus', role: 'PLAYER', presence: 'CONNECTED' },
     ];
 
-    function createOwned(selfId: string, addMember = vi.fn(async () => undefined)) {
+    function createOwned(
+      selfId: string,
+      addMember = vi.fn(async () => undefined),
+      offer: OwnerOffer | null = null,
+    ) {
       const fixture = TestBed.createComponent(PeoplePanel);
       const actions = providedBoardActions();
       actions.addMember.mockImplementation(addMember);
       fixture.componentRef.setInput('participants', owned);
+      fixture.componentRef.setInput('campaign', 'Kryptan');
+      fixture.componentRef.setInput('offer', offer);
       fixture.componentRef.setInput('selfId', selfId);
       fixture.componentRef.setInput('isGm', true);
       fixture.detectChanges();
@@ -308,7 +314,7 @@ describe('PeoplePanel', () => {
       return { fixture, root, actions, button };
     }
 
-    it('lets the owner make signed-in players GMs, GMs players, and give the campaign to a GM', () => {
+    it('lets the owner make signed-in players GMs, GMs players, and offer the campaign to a GM', () => {
       const { root, actions, button, fixture } = createOwned('o');
 
       expect(root.querySelector('.badge.owner')?.getAttribute('aria-label')).toBe(
@@ -324,14 +330,80 @@ describe('PeoplePanel', () => {
       button('Make Hedda a player')!.click();
       expect(actions.setParticipantRole).toHaveBeenCalledWith('h', 'PLAYER');
 
-      button('Give the campaign to Hedda')!.click();
+      button('Offer the campaign to Hedda')!.click();
       fixture.detectChanges();
-      (
-        [...root.querySelectorAll('button')].find(
-          (b) => b.textContent?.trim() === 'Give it away',
-        ) as HTMLButtonElement
-      ).click();
-      expect(actions.transferOwnership).toHaveBeenCalledWith('h');
+      expect(root.querySelector('h2')?.textContent).toBe('Offer the campaign to Hedda?');
+      expect(actions.offerOwnership).not.toHaveBeenCalled();
+      labeled(root, 'Offer it')!.click();
+      expect(actions.offerOwnership).toHaveBeenCalledWith('h');
+      fixture.detectChanges();
+      expect(root.querySelector('app-modal')).toBeNull();
+    });
+
+    const labeled = (root: HTMLElement, words: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === words);
+    const toHedda = { participantId: 'h', needsApproval: false };
+
+    it('shows the owner whom the campaign is offered to, to take it back before offering it again', () => {
+      const { root, actions, button } = createOwned('o', undefined, toHedda);
+
+      expect(root.querySelector('.waiting')?.textContent).toBe('Offered the campaign');
+      expect(button('Offer the campaign to Hedda')).toBeNull();
+      expect(root.querySelector('.offered')).toBeNull();
+      button('Take back the offer to Hedda')!.click();
+      expect(actions.withdrawOffer).toHaveBeenCalledOnce();
+    });
+
+    it('asks the GM it is offered to, who accepts it once told what it means', async () => {
+      const { root, actions, fixture, button } = createOwned('h', undefined, toHedda);
+
+      expect(root.querySelector('.offered p')?.textContent?.trim()).toBe(
+        'Olle offers you this campaign.',
+      );
+      expect(button('Take back the offer to Hedda')).toBeNull();
+      labeled(root, 'Accept...')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('h2')?.textContent).toBe('Become the owner of Kryptan?');
+      expect(actions.answerOffer).not.toHaveBeenCalled();
+      labeled(root, 'Become owner')!.click();
+      expect(actions.answerOffer).toHaveBeenCalledWith(true);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(root.querySelector('app-modal')).toBeNull();
+    });
+
+    it('lets them say no at once, and says when the answer did not get through', async () => {
+      const { root, actions, fixture } = createOwned('h', undefined, toHedda);
+      actions.answerOffer.mockRejectedValueOnce(new Error('offline'));
+
+      labeled(root, 'No thanks')!.click();
+      expect(actions.answerOffer).toHaveBeenCalledWith(false);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(root.querySelector('.offered [role="alert"]')?.textContent).toBe(
+        'Could not send your answer. Try again.',
+      );
+    });
+
+    it('closes the question when the offer is taken back meanwhile', () => {
+      const { root, fixture } = createOwned('h', undefined, toHedda);
+      labeled(root, 'Accept...')!.click();
+      fixture.detectChanges();
+
+      fixture.componentRef.setInput('offer', null);
+      fixture.detectChanges();
+
+      expect(root.querySelector('app-modal, .offered')).toBeNull();
+    });
+
+    it('tells one who waits for approval that they can accept after it', () => {
+      const { root } = createOwned('h', undefined, { ...toHedda, needsApproval: true });
+
+      expect(root.querySelector('.offered p')?.textContent).toContain(
+        'once an admin has approved your account',
+      );
+      expect(labeled(root, 'Accept...')).toBeUndefined();
+      expect(labeled(root, 'No thanks')).toBeDefined();
     });
 
     it('shows a crown for every GM, gold for the owner, a shield for admins and a mark for guests, each with its words', () => {

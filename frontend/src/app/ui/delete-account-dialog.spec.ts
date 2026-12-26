@@ -45,7 +45,7 @@ describe('DeleteAccountDialog', () => {
 
     expect(el.querySelector('h2')?.textContent).toContain('Delete your account?');
     expect(el.querySelector('.owned')?.textContent).toContain('Keep on the Borderlands, Ravenloft');
-    expect(el.querySelector('.owned')?.textContent).toContain('Make owner');
+    expect(el.querySelector('.owned')?.textContent).toContain('Offer campaign...');
     expect(el.querySelector('.trashed')?.textContent).toContain('Old one');
     expect(el.querySelector('.others')?.textContent).toContain('Your place in Tomb');
     expect(el.querySelector('.projects')?.textContent).toContain('Names');

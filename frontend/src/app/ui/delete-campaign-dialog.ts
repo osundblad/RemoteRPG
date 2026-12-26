@@ -65,8 +65,8 @@ const MOST_NAMES = 5;
         }
         @if (canHandOver() && p.others.length) {
           <p class="hint hand-over">
-            To let the group play on, give the campaign to another GM instead (<strong
-              >Make owner</strong
+            To let the group play on, offer the campaign to another GM instead (<strong
+              >Offer campaign...</strong
             >
             under <strong>People</strong>).
           </p>

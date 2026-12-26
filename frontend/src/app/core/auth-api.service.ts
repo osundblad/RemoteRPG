@@ -242,6 +242,16 @@ export class AuthApiService {
     });
   }
 
+  /** Takes the campaign of one of {@link logins}, which its owner offers the caller: it is theirs from now on. */
+  acceptCampaign(participantId: string): Observable<void> {
+    return this.http.post<void>(`${campaignOf(participantId)}/offer`, null);
+  }
+
+  /** Says no to the campaign offered to the caller. */
+  declineCampaign(participantId: string): Observable<void> {
+    return this.http.delete<void>(`${campaignOf(participantId)}/offer`);
+  }
+
   /** Leaves the campaign of one of {@link logins} for good: for anybody but its owner. */
   leaveCampaign(participantId: string): Observable<void> {
     return this.http.post<void>(`${campaignOf(participantId)}/leave`, null);

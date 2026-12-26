@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.HandoutDto;
+import se.eris.rrpg.remoterpg.dto.OwnerOffer;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
@@ -58,9 +59,10 @@ class BoardEventPublisherTests {
     private final PlayerFilter filter = mock(PlayerFilter.class);
     private final DiscordEvents discord = mock(DiscordEvents.class);
     private final SimpUserRegistry users = mock(SimpUserRegistry.class);
+    private final ParticipantSockets sockets = mock(ParticipantSockets.class);
     private final BoardEventPublisher publisher = new BoardEventPublisher(template, filter, mock(FogService.class),
             mock(DragSnapshots.class), discord, users, mock(PlayersFights.class),
-            new ShownDrags());
+            new ShownDrags(), sockets);
 
     /** The participant has these connections open (tabs), as Spring's registry of users knows them. */
     private void connected(UUID participantId, String... connectionIds) {
@@ -105,6 +107,30 @@ class BoardEventPublisherTests {
         sentOn("tab-1", alice, "/queue/roll", roll);
         sentOn("tab-2", alice, "/queue/roll", roll);
         verify(template, never()).convertAndSendToUser(eq(bob.toString()), any(), any(), anyMap());
+    }
+
+    /**
+     * Not on the GMs' topic: whom the campaign is offered to is no business of the other GMs. Nor on a connection in
+     * the place of one of the two where they are not signed in as themselves, as a superadmin's visit.
+     */
+    @Test
+    void anOfferOfTheCampaignGoesOnlyToTheTwoItConcerns_whereTheyAreSignedInAsThemselves() {
+        UUID owner = UUID.randomUUID();
+        UUID ownerUser = UUID.randomUUID();
+        UUID alice = UUID.randomUUID();
+        UUID aliceUser = UUID.randomUUID();
+        connected(owner, "tab-1");
+        connected(alice, "tab-2", "a visit");
+        when(sockets.runningAs(owner, ownerUser)).thenReturn(Set.of("tab-1"));
+        when(sockets.runningAs(alice, aliceUser)).thenReturn(Set.of("tab-2"));
+        BoardEvent.Private toOwner = BoardEvent.ownerOfferTo(owner, ownerUser, new OwnerOffer(alice, false));
+        BoardEvent.Private toAlice = BoardEvent.ownerOfferTo(alice, aliceUser, new OwnerOffer(alice, true));
+
+        publisher.publish(UUID.randomUUID(), BoardEvent.ownerOffer(List.of(toOwner, toAlice)));
+
+        sentOn("tab-1", owner, "/queue/handout", toOwner.event());
+        sentOn("tab-2", alice, "/queue/handout", toAlice.event());
+        verifyNoMoreInteractions(template);
     }
 
     @Test
@@ -267,7 +293,7 @@ class BoardEventPublisherTests {
         when(combats.playersFight(map)).thenReturn(Optional.of(now));
         PlayersFights fights = new PlayersFights(combats, mock(ApplicationEventPublisher.class));
         BoardEventPublisher publisher = new BoardEventPublisher(template, filter, mock(FogService.class),
-                mock(DragSnapshots.class), discord, users, fights, new ShownDrags());
+                mock(DragSnapshots.class), discord, users, fights, new ShownDrags(), sockets);
 
         publisher.onPlayersFightBehind(new PlayersFightBehind(campaign, map));
         publisher.onPlayersFightBehind(new PlayersFightBehind(campaign, map));

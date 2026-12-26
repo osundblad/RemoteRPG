@@ -54,6 +54,7 @@ import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { SignInWaysDialog } from '../ui/sign-in-ways-dialog';
 import { DeleteCampaignDialog } from '../ui/delete-campaign-dialog';
 import { DeleteForGoodDialog } from '../ui/delete-for-good-dialog';
+import { AcceptCampaignDialog } from '../ui/accept-campaign-dialog';
 import { LeaveCampaignDialog } from '../ui/leave-campaign-dialog';
 import { RenameCampaignDialog } from '../ui/rename-campaign-dialog';
 import { valueOf } from '../ui/dom-events';
@@ -130,6 +131,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     SignInForWays,
     DeleteCampaignDialog,
     DeleteForGoodDialog,
+    AcceptCampaignDialog,
     LeaveCampaignDialog,
     RenameCampaignDialog,
     Icon,
@@ -338,6 +340,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             (delete)="openCampaignDeletion($event)"
             (archive)="archiveCampaign($event.login, $event.archived)"
             (leave)="leaving.set({ login: $event, error: null })"
+            [awaitingApproval]="awaitingApproval()"
+            (accept)="accepting.set({ login: $event, error: null })"
+            (decline)="declineCampaign($event)"
             [trash]="trash()"
             (restore)="restoreCampaign($event)"
             (deleteForGood)="deletingForGood.set({ campaign: $event, error: null })"
@@ -547,6 +552,17 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         [error]="asked.error"
         (save)="renameCampaign($event)"
         (canceled)="renaming.set(null)"
+      />
+    }
+
+    @if (accepting(); as asked) {
+      <app-accept-campaign-dialog
+        [campaign]="asked.login.sessionName"
+        [owner]="asked.login.gmName ?? 'The owner'"
+        [busy]="busy()"
+        [error]="asked.error"
+        (confirmed)="acceptCampaign()"
+        (canceled)="accepting.set(null)"
       />
     }
 
@@ -1728,6 +1744,50 @@ export class HomePage implements OnInit {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** The campaign offered to the user that they are asked to become the owner of; null while none is. */
+  protected readonly accepting = signal<{ login: SessionInfo; error: string | null } | null>(null);
+
+  protected async acceptCampaign(): Promise<void> {
+    const login = this.accepting()?.login;
+    if (!login || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.authApi.acceptCampaign(login.participantId));
+    } catch (e) {
+      const error = errorText(e, 'Could not accept the campaign. Try again.');
+      this.accepting.update((open) => open && { ...open, error });
+      return;
+    } finally {
+      this.busy.set(false);
+    }
+    this.accepting.set(null);
+    this.notices.success(`${login.sessionName} is yours now.`);
+    await this.loadLogins(); // what they may do with it has changed
+    this.focusList();
+  }
+
+  protected async declineCampaign(login: SessionInfo): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.authApi.declineCampaign(login.participantId));
+    } catch (e) {
+      this.notices.error(errorText(e, 'Could not send your answer. Try again.'));
+      return;
+    } finally {
+      this.busy.set(false);
+    }
+    this.logins.update((all) =>
+      all.map((l) => (l.participantId === login.participantId ? { ...l, offered: false } : l)),
+    );
+    this.notices.info(`You said no to ${login.sessionName}. You are still a Game Master of it.`);
+    this.focusList();
   }
 
   /** The campaign asked to be left, in its dialog; null while none is. */

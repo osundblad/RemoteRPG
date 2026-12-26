@@ -75,9 +75,10 @@ public class PlayerFilter {
             // Fog and lights come with an event of their own for the players (see BoardEventPublisher.onFogChanged).
             // Handouts go privately to the players they are for (see BoardEvent.privately).
             // The campaign's Discord channel is the GM's business, and so is whether the game is saved, and who left
-            // rather than was removed.
+            // rather than was removed. Whom the campaign is offered to, only the two know (see BoardEvent.privately).
             case GM_VIEW_REQUEST, GM_VIEW, SHEET_CHANGED, MAP_IMPORTED, FOG_UPDATED, GLOWS_UPDATED, HANDOUT_UPDATED,
-                 HANDOUT_OPENED, HANDOUT_REMOVED, DISCORD_CHANGED, SAVING_CHANGED, PARTICIPANT_LEFT -> null;
+                 HANDOUT_OPENED, HANDOUT_REMOVED, DISCORD_CHANGED, SAVING_CHANGED, PARTICIPANT_LEFT,
+                 OWNER_OFFER -> null;
             // A hidden roll goes privately to the player who rolled it (see BoardEventPublisher.publishRoll).
             case ROLLED -> event.roll().hidden() ? null : event;
             case WALL_ADDED, WALL_UPDATED -> onRevealedMap(event, this::wall);

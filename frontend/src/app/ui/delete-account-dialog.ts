@@ -27,8 +27,9 @@ import { valueOf } from './dom-events';
             <li class="owned">
               <strong>{{ own() ? 'The campaigns you own' : 'The campaigns they own' }}</strong>,
               deleted with everything in them: {{ p.ownedCampaigns.join(', ') }}. Everybody playing
-              them loses them; to let a group play on, give its campaign to another GM first
-              (<strong>Make owner</strong> under <strong>People</strong>).
+              them loses them; to let a group play on, offer its campaign to another GM first
+              (<strong>Offer campaign...</strong> under <strong>People</strong>), and wait for their
+              yes.
             </li>
           }
           @if (p.trashedCampaigns.length) {

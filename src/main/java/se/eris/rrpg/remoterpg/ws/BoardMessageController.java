@@ -1099,21 +1099,34 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/participant/{participantId}/role")
     public void setRole(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
                         @Payload SetRoleCommand cmd, ParticipantPrincipal actor, Principal user) {
-        BoardEvent changed = members.setRole(actor, signedInUserOf(user), sessionId, participantId, cmd.role());
+        List<BoardEvent> changed = members.setRole(actor, signedInUserOf(user), sessionId, participantId, cmd.role());
         try {
-            publisher.publish(sessionId, changed);
+            changed.forEach(publisher.to(sessionId));
         } finally {
             // Closed even if announcing it failed: the role is saved, and the old connection carries the old role.
             sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
         }
     }
 
-    /** Owner: gives the campaign to another GM who is signed in. */
-    @MessageMapping("/session/{sessionId}/participant/{participantId}/owner")
-    public void transferOwnership(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
-                                  ParticipantPrincipal actor, Principal user) {
-        members.transferOwnership(actor, signedInUserOf(user), sessionId, participantId)
+    /**
+     * Owner: offers the campaign to another GM who has an account, who answers on the board or on the home page (see
+     * {@link se.eris.rrpg.remoterpg.web.OwnCampaignController}).
+     */
+    @MessageMapping("/session/{sessionId}/participant/{participantId}/offer")
+    public void offerOwnership(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
+                               ParticipantPrincipal actor, Principal user) {
+        UUID signedIn = signedInUserOf(user);
+        if (signedIn != null) { // nobody signed in is refused
+            throttles.offered(signedIn);
+        }
+        members.offerOwnership(actor, signedIn, sessionId, participantId)
                 .forEach(publisher.to(sessionId));
+    }
+
+    /** Owner: takes back the offer of the campaign that waits for an answer. */
+    @MessageMapping("/session/{sessionId}/offer/withdraw")
+    public void withdrawOffer(@DestinationVariable UUID sessionId, ParticipantPrincipal actor, Principal user) {
+        members.withdrawOffer(actor, signedInUserOf(user), sessionId).forEach(publisher.to(sessionId));
     }
 
     /** The user signed in on the connection's browser as it opened (see {@link LoginDetails}); null for nobody. */

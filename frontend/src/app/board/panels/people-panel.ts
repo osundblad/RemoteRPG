@@ -1,11 +1,12 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { errorText } from '../../core/api-error';
-import { NO_SIGNALS, Participant, TableSignals } from '../../core/models';
+import { NO_SIGNALS, OwnerOffer, Participant, TableSignals } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
+import { AcceptCampaignDialog } from '../../ui/accept-campaign-dialog';
 import { CopyButton } from '../../ui/copy-button';
 import { Icon } from '../../ui/icon';
+import { OfferCampaignDialog } from '../../ui/offer-campaign-dialog';
 import { AdminMark } from '../admin-mark';
-import { ConfirmDialog } from '../confirm-dialog';
 import { DescriptionTip } from '../description-tip';
 
 /**
@@ -14,12 +15,12 @@ import { DescriptionTip } from '../description-tip';
  * copies their own personal rejoin link and one that says they are away (or back). A click on a hand lowers it: the
  * viewer's own, or (GM) anybody's; the GM can also lower them all.
  * The GM additionally gets a link button for each player, can remove a player who has gone, and can add someone who
- * has signed in by email. The campaign's owner also makes players GMs and back, removes GMs, and can hand the campaign
- * to another GM (see AccessControl.md).
+ * has signed in by email. The campaign's owner also makes players GMs and back, removes GMs, and can offer the campaign
+ * to another GM, who says yes or no on their own row (see AccessControl.md).
  */
 @Component({
   selector: 'app-people-panel',
-  imports: [Icon, ConfirmDialog, CopyButton, AdminMark, DescriptionTip],
+  imports: [Icon, AcceptCampaignDialog, OfferCampaignDialog, CopyButton, AdminMark, DescriptionTip],
   template: `
     <ul class="plain-list">
       @for (p of participants(); track p.id) {
@@ -179,19 +180,54 @@ import { DescriptionTip } from '../description-tip';
                   >
                     Make player
                   </button>
-                  @if (p.account && ownedCampaign()) {
+                  @if (offer()?.participantId === p.id) {
+                    <span class="waiting">Offered the campaign</span>
                     <button
                       type="button"
                       class="small"
-                      [attr.aria-label]="'Give the campaign to ' + p.displayName"
-                      (click)="handOver.set(p)"
+                      [attr.aria-label]="'Take back the offer to ' + p.displayName"
+                      (click)="actions.withdrawOffer()"
                     >
-                      Make owner
+                      Take back
+                    </button>
+                  } @else if (p.account && ownedCampaign() && !offer()) {
+                    <button
+                      type="button"
+                      class="small"
+                      [attr.aria-label]="'Offer the campaign to ' + p.displayName"
+                      (click)="offering.set(p)"
+                    >
+                      Offer campaign...
                     </button>
                   }
                 }
               </span>
             }
+          }
+          @if (p.id === selfId() && offer()?.participantId === p.id) {
+            <div class="offered">
+              <p>
+                {{ ownerName() }} offers you this campaign.
+                @if (offer()?.needsApproval) {
+                  You can accept once an admin has approved your account.
+                }
+              </p>
+              @if (!offer()?.needsApproval) {
+                <button
+                  type="button"
+                  class="small"
+                  (click)="acceptError.set(null); accepting.set(true)"
+                >
+                  Accept...
+                </button>
+              }
+              <button type="button" class="small" [disabled]="answering()" (click)="answer(false)">
+                No thanks
+              </button>
+              @if (!accepting() && acceptError(); as message) {
+                <p class="problem" role="alert">{{ message }}</p>
+              }
+            </div>
           }
         </li>
       }
@@ -217,17 +253,23 @@ import { DescriptionTip } from '../description-tip';
         <p class="problem" role="alert">{{ message }}</p>
       }
     }
-    <app-confirm-dialog
-      [open]="handOver() !== null"
-      heading="Give the campaign away?"
-      [message]="
-        (handOver()?.displayName ?? '') +
-        ' becomes the owner: they can delete the campaign, make GMs and remove them, you included.'
-      "
-      confirmLabel="Give it away"
-      (confirmed)="confirmHandOver()"
-      (canceled)="handOver.set(null)"
-    />
+    @if (offering(); as next) {
+      <app-offer-campaign-dialog
+        [name]="next.displayName"
+        (confirmed)="offerTo(next)"
+        (canceled)="offering.set(null)"
+      />
+    }
+    @if (accepting()) {
+      <app-accept-campaign-dialog
+        [campaign]="campaign()"
+        [owner]="ownerName()"
+        [busy]="answering()"
+        [error]="acceptError()"
+        (confirmed)="answer(true)"
+        (canceled)="accepting.set(false); acceptError.set(null)"
+      />
+    }
   `,
   styles: `
     ul {
@@ -249,6 +291,24 @@ import { DescriptionTip } from '../description-tip';
     /* The rejoin link's copy button (a small button, not the global button.link, which reads as a link). */
     .rejoin {
       grid-column: 2;
+    }
+    /* The campaign offered to the viewer, under their own name, for as long as it waits. */
+    .offered {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs) var(--space-sm);
+      margin-bottom: var(--space-sm);
+    }
+    .offered p {
+      flex-basis: 100%;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .waiting {
+      align-self: center;
+      color: var(--muted);
+      font-size: var(--text-sm);
     }
     /* Green while connected, gray once disconnected; a faint ring of the same color around it. */
     .dot {
@@ -349,8 +409,23 @@ export class PeoplePanel {
 
   /** Makes the rejoin links, removes players (the page confirms first) and changes who is GM and who owns. */
   protected readonly actions = inject(BoardActions);
-  /** The GM the owner is about to give the campaign to, while the dialog asks. */
-  protected readonly handOver = signal<Participant | null>(null);
+  /** The campaign's name, for the question whether to become its owner. */
+  readonly campaign = input('');
+  /** The campaign offered to a GM, when the viewer is its owner or that GM; null for none. */
+  readonly offer = input<OwnerOffer | null>(null);
+  /** The GM the owner is about to offer the campaign to, while the dialog asks. */
+  protected readonly offering = signal<Participant | null>(null);
+  /** Whether the dialog asks the viewer to accept the campaign offered to them. */
+  protected readonly accepting = linkedSignal<OwnerOffer | null, boolean>({
+    source: this.offer,
+    computation: () => false, // answered, taken back or another one: there is nothing to accept any more
+  });
+  protected readonly answering = signal(false);
+  protected readonly acceptError = signal<string | null>(null);
+  /** The name of the owner, who offers it. */
+  protected readonly ownerName = computed(
+    () => this.participants().find((p) => p.owner)?.displayName ?? 'The owner',
+  );
   protected readonly adding = signal(false);
   protected readonly addError = signal<string | null>(null);
 
@@ -398,11 +473,25 @@ export class PeoplePanel {
     }
   }
 
-  protected confirmHandOver(): void {
-    const next = this.handOver();
-    this.handOver.set(null);
-    if (next) {
-      this.actions.transferOwnership(next.id);
+  protected offerTo(next: Participant): void {
+    this.offering.set(null);
+    this.actions.offerOwnership(next.id);
+  }
+
+  /** Takes the campaign offered to the viewer, or says no; what changes comes with the board's events. */
+  protected async answer(accept: boolean): Promise<void> {
+    if (this.answering()) {
+      return;
+    }
+    this.answering.set(true);
+    this.acceptError.set(null);
+    try {
+      await this.actions.answerOffer(accept);
+      this.accepting.set(false);
+    } catch (e) {
+      this.acceptError.set(errorText(e, 'Could not send your answer. Try again.'));
+    } finally {
+      this.answering.set(false);
     }
   }
 }

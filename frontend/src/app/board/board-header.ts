@@ -22,6 +22,7 @@ import {
   SafetyCardKind,
   Saving,
   SessionSettings,
+  OwnerOffer,
   TableSignals,
   TokenSnap,
 } from '../core/models';
@@ -114,7 +115,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
       <button
         type="button"
         class="small labelled"
-        aria-label="People"
+        [attr.aria-label]="offeredToMe() ? 'People: this campaign is offered to you' : 'People'"
         aria-haspopup="dialog"
         [attr.aria-expanded]="peopleOpen()"
         [title]="peopleTitle()"
@@ -131,6 +132,9 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
         <span class="count">{{ connectedCount() }}/{{ participants().length }}</span>
         @if (signals().hands.length) {
           <app-icon class="hands-up" name="hand" [size]="14" />
+        }
+        @if (offeredToMe()) {
+          <app-icon class="offered" name="game-master" [size]="14" />
         }
       </button>
       @if (peopleOpen()) {
@@ -170,6 +174,8 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
             [selfId]="selfId()"
             [isGm]="isGm() && !viewAsPlayers()"
             [signals]="signals()"
+            [offer]="viewAsPlayers() ? null : offer()"
+            [campaign]="sessionName()"
           />
         </div>
       }
@@ -575,8 +581,12 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
     .card-menu [role='menuitem']:focus-visible {
       background: var(--tint);
     }
-    /* Raised hands in gold: on People while any is up, and on a player's own button while theirs is. */
+    /*
+     * Raised hands in gold: on People while any is up, and on a player's own button while theirs is. So is the crown on
+     * People while the campaign is offered to the viewer.
+     */
     .hands-up,
+    .offered,
     .raise-hand.up {
       color: var(--gold);
     }
@@ -785,6 +795,13 @@ export class BoardHeader {
   readonly selfId = input<string | null>(null);
   /** Who said they are away, and the hands up in the order they went up. */
   readonly signals = input<TableSignals>(NO_SIGNALS);
+  /** The campaign offered to a GM, when the viewer is its owner or that GM; null for none. */
+  readonly offer = input<OwnerOffer | null>(null);
+  /** Whether it is offered to the viewer, whom the People button tells for as long as it waits. */
+  protected readonly offeredToMe = computed(() => {
+    const offer = this.offer();
+    return offer !== null && offer.participantId === this.selfId() && !this.viewAsPlayers();
+  });
   /** Whether the campaign has the safety card on (the GM's switch on the Campaign page). */
   readonly safetyCard = input(true);
   /** The campaign's in-game time, shown after the safety card while the GM keeps it. */
@@ -832,7 +849,8 @@ export class BoardHeader {
     const names = this.signals()
       .hands.map((id) => this.participants().find((p) => p.id === id)?.displayName)
       .filter((name) => name !== undefined);
-    return names.length ? `${people}. Hands up: ${names.join(', then ')}` : people;
+    const offered = this.offeredToMe() ? `${people}. This campaign is offered to you` : people;
+    return names.length ? `${offered}. Hands up: ${names.join(', then ')}` : offered;
   });
   readonly connection = input.required<ConnectionState>();
   /** GM: whether the game is saved. */

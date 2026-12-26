@@ -41,6 +41,12 @@ public class GameSession {
     /** The user who owns the campaign (see AccessControl.md); null for a campaign nobody signed in created. */
     private @Nullable UUID ownerUserId;
 
+    /**
+     * The user the owner offers the campaign to, a GM of it, until they answer (see AccessControl.md); null while it is
+     * offered to nobody.
+     */
+    private @Nullable UUID offeredToUserId;
+
     /** When it was deleted, while it waits in the trash (see CampaignTrash); null while it is not there. */
     private @Nullable Instant trashedAt;
 
@@ -52,6 +58,18 @@ public class GameSession {
         this.name = name;
         this.joinCode = joinCode;
         this.createdAt = Instant.now();
+    }
+
+    /** Gives the campaign to the user. Whatever offer of it was waiting is over: it was the earlier owner's. */
+    public void setOwnerUserId(@Nullable UUID ownerUserId) {
+        this.ownerUserId = ownerUserId;
+        this.offeredToUserId = null;
+    }
+
+    /** Whether the campaign is offered to the participant: to their user, and as a GM of it. */
+    public boolean isOfferedTo(Participant participant) {
+        return offeredToUserId != null && offeredToUserId.equals(participant.getUserId())
+                && participant.getRole() == Role.GM;
     }
 
     /** Whether the participant is the campaign's owner: their user owns it. */

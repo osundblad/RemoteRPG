@@ -111,7 +111,8 @@ class CampaignRolesTests {
 
     @Test
     void theOwnerMakesASignedInPlayerGm_andBackAgain() {
-        BoardEvent event = members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
+        BoardEvent event = members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM)
+                .getFirst();
 
         assertThat(event.type()).isEqualTo(EventType.PARTICIPANT_UPDATED);
         assertThat(event.participant().role()).isEqualTo(Role.GM);
@@ -159,22 +160,6 @@ class CampaignRolesTests {
         assertThat(participants.existsById(bob.participantId())).isFalse();
     }
 
-    @Test
-    void theOwnerHandsTheCampaignToAnotherSignedInGm() {
-        assertThatThrownBy(() -> members.transferOwnership(owner, ownerUser,
-                campaign.sessionId(), alice.participantId()))
-                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
-
-        assertThat(members.transferOwnership(owner, ownerUser, campaign.sessionId(), alice.participantId()))
-                .extracting(e -> e.participant().owner()).containsExactly(false, true);
-
-        assertThat(sessions.me(asGm(alice)).owner()).isTrue();
-        assertThat(sessions.me(owner).owner()).isFalse();
-        assertThat(sessions.ownsOrRuns(owner, campaign.sessionId())).isFalse();
-        assertThat(sessions.ownsOrRuns(asGm(alice), campaign.sessionId())).isTrue();
-    }
-
     /** Trying many addresses to find out who has an account here is stopped: after ten unknown ones, for an hour. */
     @Test
     void aGmCannotKeepTryingEmails() {
@@ -218,6 +203,19 @@ class CampaignRolesTests {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
+    /** Adding a member again gets the same answer when they are blocked: a GM does not learn it that way. */
+    @Test
+    void addingABlockedMemberAgainSaysOnlyThatTheyAreInTheCampaign() {
+        AppUser carol = users.findById(user("carol")).orElseThrow();
+        members.addMember(owner, campaign.sessionId(), carol.getEmail());
+        carol.setStatus(UserStatus.BLOCKED);
+        users.save(carol);
+
+        assertThatThrownBy(() -> members.addMember(owner, campaign.sessionId(), carol.getEmail()))
+                .hasMessageContaining("is in the campaign already")
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
     @Test
     void aNewJoinCodeStopsTheOldOne() {
         String code = sessions.newJoinCode(owner, campaign.sessionId());
@@ -242,7 +240,7 @@ class CampaignRolesTests {
             for (Runnable ownersOnly : List.<Runnable>of(
                     () -> members.setRole(owner, signedIn, campaign.sessionId(), alice.participantId(), Role.PLAYER),
                     () -> members.removeParticipant(owner, signedIn, campaign.sessionId(), alice.participantId()),
-                    () -> members.transferOwnership(owner, signedIn, campaign.sessionId(), alice.participantId()),
+                    () -> members.offerOwnership(owner, signedIn, campaign.sessionId(), alice.participantId()),
                     () -> members.rejoinKeyOf(owner, signedIn, campaign.sessionId(), guest.participantId()))) {
                 assertThatThrownBy(ownersOnly::run)
                         .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));

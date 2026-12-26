@@ -155,6 +155,7 @@ const CAMPAIGN_TYPES: Record<CampaignEvent['type'], true> = {
   PARTICIPANT_LEFT: true,
   PARTICIPANT_UPDATED: true,
   SIGNALS_CHANGED: true,
+  OWNER_OFFER: true,
 };
 /** The most lines of a fight's log a map keeps, as the server does. */
 export const MAX_COMBAT_LOG = 200;
@@ -325,6 +326,8 @@ function applyCampaignEvent(state: BoardState, event: CampaignEvent): BoardState
       return state; // the event before took them away; the store tells the GMs
     case 'SIGNALS_CHANGED':
       return { ...state, signals: event.signals };
+    case 'OWNER_OFFER':
+      return { ...state, offer: event.offer ?? null };
   }
 }
 

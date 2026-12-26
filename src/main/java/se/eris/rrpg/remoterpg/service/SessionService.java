@@ -190,9 +190,11 @@ public class SessionService {
                 : participants.findBySessionIdAndUserId(sessionId, session.getOwnerUserId());
         // Again in the campaign's turn: one whose account is being deleted would take the campaign with them
         accounts.requireMayReceive(ownerUserId);
+        List<BoardEvent> offerEnded = members.endOffer(session);
         session.setOwnerUserId(ownerUserId);
         OwnerChange change = ownersGameMaster(session);
         List<BoardEvent> events = new ArrayList<>(change.events());
+        events.addAll(offerEnded);
         if (change.events().isEmpty()) {
             // a game master already: only whether they are the owner changed
             events.add(updated(change.gameMaster().participantId(), session));
@@ -463,7 +465,8 @@ public class SessionService {
                 false,
                 false,
                 false,
-                participant.getArchivedAt() != null);
+                participant.getArchivedAt() != null,
+                false);
     }
 
     /** A join code no session uses yet. */

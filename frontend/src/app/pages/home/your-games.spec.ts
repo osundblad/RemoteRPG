@@ -60,6 +60,34 @@ describe('YourGames', () => {
     ]);
   });
 
+  it('asks about a campaign offered to the user in its row, and says so on the archived fold', () => {
+    const offered = game({ role: 'GM', gmName: 'Olle', offered: true });
+    const { fixture, root, rows } = create([
+      offered,
+      game({ participantId: 'p2' }),
+      game({ participantId: 'p3', archived: true, offered: true, gmName: 'Olle' }),
+    ]);
+    const answers: string[] = [];
+    fixture.componentInstance.accept.subscribe((l) => answers.push(`yes ${l.participantId}`));
+    fixture.componentInstance.decline.subscribe((l) => answers.push(`no ${l.participantId}`));
+
+    expect(rows()[0].querySelector('.offered p')?.textContent?.trim()).toBe(
+      'Olle offers you this campaign.',
+    );
+    expect(rows()[1].querySelector('.offered')).toBeNull();
+    expect(root.querySelector('.archived summary')?.textContent).toContain('1 is offered to you');
+    rows()[0].querySelector<HTMLButtonElement>('[aria-label="Accept Sasserine"]')!.click();
+    rows()[0].querySelector<HTMLButtonElement>('[aria-label="No thanks to Sasserine"]')!.click();
+    expect(answers).toEqual(['yes p1', 'no p1']);
+
+    fixture.componentRef.setInput('awaitingApproval', true);
+    fixture.detectChanges();
+    expect(rows()[0].querySelector('[aria-label="Accept Sasserine"]')).toBeNull();
+    expect(rows()[0].querySelector('.offered p')?.textContent).toContain(
+      'once an admin has approved your account',
+    );
+  });
+
   it('enters a game, and a GM may enter theirs as a player', () => {
     const player = game({ participantId: 'p1' });
     const gm = game({ participantId: 'p2', role: 'GM', sessionName: 'Mine', displayName: 'Gwen' });

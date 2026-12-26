@@ -74,8 +74,10 @@ class StoreSchemaTests {
                 expected.add(new Rule(child.name(), child.parentColumn(), kind.table().name(), Action.CASCADE));
             }
         }
-        // Users are never deleted, so these do nothing the store must follow.
+        // A deleted user's campaigns and places in others go before the user (AccountDeletion), an offer to them with
+        // their place, so these do nothing the store must follow.
         expected.add(new Rule("game_session", "owner_user_id", "app_user", Action.SET_NULL));
+        expected.add(new Rule("game_session", "offered_to_user_id", "app_user", Action.SET_NULL));
         expected.add(new Rule("participant", "user_id", "app_user", Action.SET_NULL));
 
         assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);

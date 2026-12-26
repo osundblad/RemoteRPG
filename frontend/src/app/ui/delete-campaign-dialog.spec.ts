@@ -79,7 +79,7 @@ describe('DeleteCampaignDialog', () => {
   it('offers another GM as owner to one who can hand it over', () => {
     const others = people('Alice');
     const owner = render({ ...EMPTY, others }, { canHandOver: true });
-    expect(owner.text('.hand-over')).toContain('Make owner');
+    expect(owner.text('.hand-over')).toContain('Offer campaign...');
 
     expect(render({ ...EMPTY, others }).el.querySelector('.hand-over')).toBeNull();
     expect(render(EMPTY, { canHandOver: true }).el.querySelector('.hand-over')).toBeNull();
