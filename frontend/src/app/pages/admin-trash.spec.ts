@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -89,6 +90,30 @@ describe('AdminTrash', () => {
     expect(restored).toHaveBeenCalledOnce();
     expect(root.querySelector('tbody')).toBeNull();
     expect(told()).toEqual(['Restored Gone.']);
+  });
+
+  it('says that it is not certain when no answer came', async () => {
+    const lost = new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') });
+    const { fixture, root, click } = await render({
+      trashedSessions: () => of([gone]),
+      restoreSession: () => throwError(() => lost),
+      deleteSessionForGood: () => throwError(() => lost),
+    });
+
+    await click('Restore Gone');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      'not certain whether Gone was restored',
+    );
+
+    await click('Delete Gone for good');
+    const field = root.querySelector<HTMLInputElement>('input[name="confirmDelete"]')!;
+    field.value = 'delete';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await click('Delete for good');
+    expect(root.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain(
+      'not certain whether Gone was deleted',
+    );
   });
 
   it('deletes one for good once the word is typed, as people are in it', async () => {

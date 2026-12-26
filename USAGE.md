@@ -1546,26 +1546,15 @@ and when an admin joins a campaign, the GM's notice says so.
   be a player.
 - Every GM removes players who have gone, and adds someone who has signed in on the server by their email: the
   campaign then shows up on their home page.
-- In a campaign made without signing in nobody owns it, and every GM can do all of this but offer it.
+- A campaign can be without an owner: whoever owned it deleted their account and left it to the group. The game goes on
+  as before, and its GMs still send guests their rejoin links, but only an admin of the server can delete or download
+  it, or say who is a GM. Its GMs see **No owner now** on their home page: ask an admin to become its owner. When no GM
+  is left either, the players' home pages say so.
+- On a server where nobody signs in, no campaign has an owner, and every GM can do all of this but offer it.
 
 A changed role takes effect at once: the person's board reconnects in the new role. A GM can also enter the campaign
 **as a player** from the home page (**Enter as a player** under **Your campaigns**): then the server gives them only a
 player's rights, and **Back to GM** in the top bar returns.
-
-### Giving a campaign to another GM
-
-A campaign becomes somebody else's only when they say yes. The owner presses **Offer campaign...** by a GM who has
-signed in, in the **People** box. Nothing changes until that GM answers, and **Take back** in the same place withdraws
-the offer. It waits for one GM at a time.
-
-The GM it is offered to finds it in two places, for as long as it waits: in the campaign's row on their home page, and
-under their own name in the **People** box, whose button in the top bar then has a gold crown. Nobody else is told.
-**Accept...** first says what an owner takes on, and **No thanks** leaves everything as it was. Somebody whose account
-waits for an admin's approval can accept once it is approved.
-
-After a yes the campaign is theirs: they can delete it, download it, and make and remove GMs. The one who gave it away
-stays a GM, and can't take it back. The offer ends by itself when the GM leaves, is removed or is made a player, and
-when the campaign is deleted or an admin gives it to somebody.
 
 To sign in, press **Sign in** beside **Help** at the top right of the home page and pick Google, Discord or Telegram
 (whichever the server offers). Players sign in too, to find their campaigns under **Your campaigns** on every device;
@@ -1612,9 +1601,17 @@ safe is keeping it up to date. Whoever runs the server finds it in the server's 
 
 **Deleting your account:** **Delete account...** in the menu with your name at the top right of the home page,
 under **Sign out**, first says what goes with it:
-the campaigns you own (deleted with everything in them, so if the group should play on,
-[offer the campaign to another GM](#giving-a-campaign-to-another-gm) first, and wait for their yes), your place in the other campaigns (your characters stay, with their GMs), and your random
-table projects. Type your display name to confirm. Every browser signed in to the account is signed out. Signing in
+the campaigns you own that nobody else is in, your place in the other campaigns (your characters stay, with their GMs),
+and your random table projects. If others are in a campaign you own, it asks what should happen to it, and to every other
+such campaign of yours:
+
+- **Leave them to the group:** they play on, with everything in the campaign, your maps, pictures and texts too. It has
+  no owner until an admin of the server gives it to somebody. Without another GM nobody can run it until then, and its
+  planned sessions are called off.
+- **Delete them for everybody:** the campaigns and all that is in them are gone, for good.
+
+To choose who takes over, [offer the campaign to another GM](#giving-a-campaign-to-another-gm) first, and wait for their
+yes. Type your display name to confirm. Every browser signed in to the account is signed out. Signing in
 again later makes a new account, which waits for an admin's approval. Admins delete a user's account the same way on
 the **Users** page. Where **Delete** is gray there, the row says why: only a superadmin deletes an admin's account, and
 you delete your own on the home page. Nobody can delete a superadmin's, not even the superadmin, whose **Delete
@@ -1645,6 +1642,21 @@ sign in gets a message there when somebody new waits for approval, and when Remo
 save a game: one when that begins and one when all works again (and another between them if it gets worse, or comes back
 for long). Under **Telegram messages to you** on the **Users** page each admin turns the messages about the database off
 or on for themselves, and **Send a test message** shows whether messages arrive. None comes if the whole server is down.
+
+### Giving a campaign to another GM
+
+A campaign becomes somebody else's only when they say yes. The owner presses **Offer campaign...** by a GM who has
+signed in, in the **People** box. Nothing changes until that GM answers, and **Take back** in the same place withdraws
+the offer. It waits for one GM at a time.
+
+The GM it is offered to finds it in two places, for as long as it waits: in the campaign's row on their home page, and
+under their own name in the **People** box, whose button in the top bar then has a gold crown. Nobody else is told.
+**Accept...** first says what an owner takes on, and **No thanks** leaves everything as it was. Somebody whose account
+waits for an admin's approval can accept once it is approved.
+
+After a yes the campaign is theirs: they can delete it, download it, and make and remove GMs. The one who gave it away
+stays a GM, and can't take it back. The offer ends by itself when the GM leaves, is removed or is made a player, and
+when the campaign is deleted or an admin gives it to somebody.
 
 ### Planning sessions
 
@@ -2180,8 +2192,9 @@ under **Your campaigns** on the front page. Everybody in the campaign sees the n
 ### Deleting a campaign
 
 The **...** beside **Enter** under **Your campaigns** on the front page has **Download campaign**, which saves everything in
-the campaign as one file, and **Delete campaign...**. Only the campaign's owner has them (in a campaign nobody owns, every
-GM): another GM of it asks the owner, whom the row names.
+the campaign as one file, and **Delete campaign...**. Only the campaign's owner has them: another GM of
+it asks the owner, whom the row names, or an admin when it has [no owner](#owner-gms-and-players). On a server where
+nobody signs in, every GM has them.
 
 Deleting moves the campaign to the trash for 30 days. The dialog says first who else is in it, who of them is on the board
 now and which session is off. From then on nobody in it can open it, its invitation code and its links don't work, and
@@ -2207,7 +2220,9 @@ takes it back.
 **Leave campaign...** in the **...** menu takes you out of a campaign for good. Your characters stay in it, with the Game Masters,
 who are told if they are on the board. To come back you need a new invitation, and a GM gives you your characters again;
 if you only want it off your list, archive it instead. The owner can't leave: first another GM accepts the
-campaign ([Giving a campaign to another GM](#giving-a-campaign-to-another-gm)), or the owner deletes it. Nor can the only GM of a campaign that nobody owns. When many who had only just
+campaign ([Giving a campaign to another GM](#giving-a-campaign-to-another-gm)), or the owner deletes it. When a campaign without an owner
+loses its last GM, its planned sessions are called off, and an admin can make one of the players its owner. On a server where nobody signs in,
+the only GM can't leave. When many who had only just
 joined have left a campaign within the hour, somebody who has only just joined too is asked to try again later; a member
 of longer always leaves.
 
@@ -2327,6 +2342,11 @@ Admins also find **Manage users** and **All campaigns** in the Game Master tools
 campaign on the server, to rename, download, delete (it asks as for [a campaign of your own](#deleting-a-campaign)) or
 give to another owner, and imports campaign files. Its **Trash** lists every deleted campaign, to restore or delete for
 good; one that an admin deleted, its owner sees in their own trash but can't restore.
+
+Campaigns without an owner come first, with the day their owner left, and the link on the home page says how many there
+are, as in _All campaigns (2 without an owner)_. An owner who deletes their account can leave them to the group; admins
+who signed in with Telegram get a message then. **Download** shows you what is in one, **Give to...** makes somebody its
+owner (yourself too: you come first in the list, marked _You_), and **Delete...** deletes it.
 
 **Change...** beside a campaign's owner lists the approved users, those in the campaign first; type a part of a name or an
 email to find one. The dialog says what the change does before you make it: the new owner becomes a Game Master of the
@@ -2575,7 +2595,7 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
   forgets nothing.
 - **New device, cleared browser data or after Forget me on this computer:** the campaign's owner opens **People** in the top bar and
   clicks **Rejoin link** next to the player and sends it to them privately (a player can make their own the same way).
-  Co-GMs don't get the link: it lets whoever opens it in as that player. In a campaign made without signing in, any GM
+  Co-GMs don't get the link: it lets whoever opens it in as that player. In a campaign without an owner, any GM
   can make it. Opening the
   link (`.../#/join/CODE?key=...`) and pressing **Join game** restores the player's identity on that device; the key leaves
   the address bar at once. Each link has a new key: the player's earlier links and the key kept by their other
@@ -3244,7 +3264,8 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     new pictures to the trash and takes the labels off the others again.
   - While pictures are uploaded you see how many are done, with **Stop**; keep the page open. Pictures that fail are
     listed with the reason, and **Try again** uploads only those. When the server cannot be reached or you were signed
-    out, the upload stops, and **Continue** goes on where it was.
+    out, the upload stops, and **Continue** goes on where it was. When the connection broke while a picture was sent, it
+    may have been uploaded all the same: **Continue** finds out, so that **Undo** takes it too.
   - **Download the whole library...** (with an approved account) saves every picture with its name and labels, and the
     samples that have labels, as ZIP files of at most 50 pictures, one after the other: a copy to keep, or to upload to
     another RemoteRPG by choosing all the ZIP files at once. Let the browser download several files if it asks. When

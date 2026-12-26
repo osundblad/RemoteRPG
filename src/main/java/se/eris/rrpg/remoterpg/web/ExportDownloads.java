@@ -164,8 +164,9 @@ public class ExportDownloads extends PacedDownloads {
                         if (!response.isCommitted()) {
                             throw e;
                         }
-                        log.info("A download of an archive stopped part-way: {}", e.getMessage());
-                        throw new ClientAbortException(e);
+                        log.info("A download of an archive stopped part-way: {}", e.toString());
+                        // Not with its cause: a refusal would be answered as one, into the archive
+                        throw new ClientAbortException(e.getMessage());
                     }
                 } finally {
                     Files.deleteIfExists(file);

@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Clock;
@@ -37,11 +38,13 @@ public class CampaignDeletion {
     private final PresenceTracker presence;
     private final SessionService sessions;
     private final PlayState state;
+    private final Authorization authorization;
     private final Clock clock = Clock.systemUTC();
 
     public CampaignDeletion(GameSessionRepository campaigns, ParticipantRepository participants,
                             PlannedSessionRepository planned, PresenceTracker presence, SessionService sessions,
-                            PlayState state) {
+                            PlayState state, Authorization authorization) {
+        this.authorization = authorization;
         this.campaigns = campaigns;
         this.participants = participants;
         this.planned = planned;
@@ -77,7 +80,8 @@ public class CampaignDeletion {
     /** Refuses (403) a member who may not delete the campaign, or download it from the home page. */
     @Transactional(readOnly = true)
     public void requireMayDelete(Memberships.Member member) {
-        if (!member.mayDelete(sessions.ownerOf(member.sessionId()))) {
+        UUID owner = sessions.ownerOf(member.sessionId());
+        if (!member.mayDelete(owner, authorization.gmsOwn(owner))) {
             throw refused();
         }
     }
@@ -93,7 +97,8 @@ public class CampaignDeletion {
         return trash(campaignId, false, campaign -> {
             boolean stillGm = participants.findByIdAndSessionId(member.participantId(), campaignId)
                     .map(now -> now.getRole() == Role.GM).orElse(false);
-            if (!stillGm || !member.mayDelete(campaign.getOwnerUserId())) {
+            UUID owner = campaign.getOwnerUserId();
+            if (!stillGm || !member.mayDelete(owner, authorization.gmsOwn(owner))) {
                 throw refused();
             }
         });

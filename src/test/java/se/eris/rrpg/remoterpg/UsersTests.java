@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Signing in with Google, and what each user may do on the server (see AccessControl.md).
  * <p>
- * A context and database of its own, not the shared one ({@link ApplicationTest}): the first superadmin's sign-in is
- * given every campaign without an owner in the database, which there would be those of every other test class.
+ * A context and database of its own, not the shared one ({@link ApplicationTest}): it has superadmins of its
+ * own, as the tests sign them in and change what they may do.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.auth.superadmins=Boss@example.com, other.boss@example.com")
@@ -123,9 +123,13 @@ class UsersTests {
         assertThat(stored(after).getName()).isEqualTo("Renamed");
     }
 
+    /**
+     * One without an owner waits until an admin gives it to somebody: signing in takes none, not the first one's
+     * either.
+     */
     @Test
-    void theFirstSuperadminIsGivenTheCampaignsFromBeforeUserAccounts() {
-        SessionInfo old = sessions.create(new CreateSessionRequest("From before accounts", "GM"), null);
+    void aSuperadminsSignInGivesThemNoCampaign() {
+        SessionInfo old = sessions.create(new CreateSessionRequest("Nobody's", "GM"), null);
         Account second = account("other.boss@example.com");
         users.signedIn(second, null);
         assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isNull();
@@ -133,7 +137,7 @@ class UsersTests {
         Account first = account("boss@example.com");
         users.signedIn(first, null);
 
-        assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isEqualTo(stored(first).getId());
+        assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isNull();
     }
 
     @Test

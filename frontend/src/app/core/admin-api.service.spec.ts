@@ -46,8 +46,17 @@ describe('AdminApiService', () => {
 
     api.userDeletion('u1').subscribe();
     expect(http.expectOne('/api/admin/users/u1/deletion').request.method).toBe('GET');
-    api.deleteUser('u1').subscribe();
+    api.deleteUser('u1', null).subscribe();
     expect(http.expectOne('/api/admin/users/u1').request.method).toBe('DELETE');
+    api.deleteUser('u1', 'LEAVE').subscribe();
+    expect(http.expectOne('/api/admin/users/u1?shared=LEAVE').request.method).toBe('DELETE');
+  });
+
+  it('counts the campaigns nobody owns', () => {
+    const { api, http } = setup();
+
+    api.ownerlessCampaigns().subscribe();
+    expect(http.expectOne('/api/admin/sessions/ownerless').request.method).toBe('GET');
   });
 
   it('renames a campaign, asks who it can be given to, and gives it to one of them', () => {

@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -69,6 +70,7 @@ export interface EnterGame {
 @Component({
   selector: 'app-your-games',
   imports: [
+    RouterLink,
     CampaignRow,
     NgTemplateOutlet,
     Icon,
@@ -170,7 +172,19 @@ export interface EnterGame {
         }
         <div class="who">
           <strong class="name">{{ login.sessionName }}</strong>
-          <span class="gm">{{ gameMasterLine(login) }}</span>
+          @if (login.ownerless && !login.gmName) {
+            <span class="gm ownerless"
+              >No Game Master now. An admin of this server can make one of you Game Master:
+              <a routerLink="/feedback">ask them</a>.</span
+            >
+          } @else {
+            <span class="gm">{{ gameMasterLine(login) }}</span>
+          }
+          @if (login.ownerless && login.role === 'GM') {
+            <span class="gm ownerless"
+              >No owner now. Want to be? <a routerLink="/feedback">Ask an admin</a>.</span
+            >
+          }
           @if (login.offered) {
             <div class="offered">
               <p>

@@ -7,6 +7,7 @@ import {
   AuthStatus,
   CampaignDeletionPreview,
   SessionInfo,
+  SharedCampaigns,
   SignInWay,
   TrashedCampaign,
   UserSettings,
@@ -113,10 +114,10 @@ export class AuthApiService {
 
   /**
    * Deletes the signed-in user's own account and what belongs to it; signs this browser (and every other) out of it
-   * and of its campaigns.
+   * and of its campaigns. `shared` is what becomes of their campaigns that others are in, null when there are none.
    */
-  deleteAccount(): Observable<void> {
-    return this.http.delete<void>('/api/me/account');
+  deleteAccount(shared: SharedCampaigns | null): Observable<void> {
+    return this.http.delete<void>('/api/me/account', { params: shared ? { shared } : {} });
   }
 
   /** The signed-in user's own settings that follow them to every device (newCampaignTools null while none chosen). */

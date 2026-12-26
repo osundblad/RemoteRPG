@@ -13,8 +13,10 @@ describe('AuthApiService', () => {
 
     api.accountDeletion().subscribe();
     expect(http.expectOne('/api/me/account').request.method).toBe('GET');
-    api.deleteAccount().subscribe();
+    api.deleteAccount(null).subscribe();
     expect(http.expectOne('/api/me/account').request.method).toBe('DELETE');
+    api.deleteAccount('DELETE').subscribe();
+    expect(http.expectOne('/api/me/account?shared=DELETE').request.method).toBe('DELETE');
   });
 
   it("reads and saves the user's own settings", () => {

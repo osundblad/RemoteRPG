@@ -230,10 +230,11 @@ public class BoardEventPublisher {
                 continue;
             }
             SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
-            // With the connection's id, the user's queue is that connection's alone
+            // Its id as the user's name too: the message reaches that connection or, when it has just closed, nobody.
+            // By the participant's id Spring would then send it to their other connections, which may not have passed.
             headers.setSessionId(connection.getId());
             headers.setLeaveMutable(true);
-            template.convertAndSendToUser(participantId.toString(), queue, payload, headers.getMessageHeaders());
+            template.convertAndSendToUser(connection.getId(), queue, payload, headers.getMessageHeaders());
         }
     }
 

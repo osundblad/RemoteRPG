@@ -19,6 +19,7 @@ import {
   NewOwnerChoices,
   PicturesSummary,
   SessionInfo,
+  SharedCampaigns,
   SignInWay,
   SiteNoticeChange,
   TestMessageSent,
@@ -37,6 +38,11 @@ export class AdminApiService {
   /** Every campaign in the installation. The server permits game masters only. */
   adminSessions(): Observable<AdminSession[]> {
     return this.http.get<AdminSession[]>('/api/admin/sessions');
+  }
+
+  /** Admin: how many campaigns nobody owns. */
+  ownerlessCampaigns(): Observable<{ count: number }> {
+    return this.http.get<{ count: number }>('/api/admin/sessions/ownerless');
   }
 
   /** Admin: renames the campaign for everybody in it, and returns the name as stored. */
@@ -99,8 +105,10 @@ export class AdminApiService {
   }
 
   /** Admin: deletes the user's account and what belongs to it (an admin's only as a superadmin). */
-  deleteUser(userId: string): Observable<void> {
-    return this.http.delete<void>(`/api/admin/users/${userId}`);
+  deleteUser(userId: string, shared: SharedCampaigns | null): Observable<void> {
+    return this.http.delete<void>(`/api/admin/users/${userId}`, {
+      params: shared ? { shared } : {},
+    });
   }
 
   /**

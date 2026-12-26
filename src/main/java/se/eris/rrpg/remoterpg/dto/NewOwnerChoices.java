@@ -12,10 +12,11 @@ import java.util.UUID;
  *
  * @param owner       the display name of its owner now, or null when nobody owns it
  * @param ownerStays  whether the owner now stays in it as one of its game masters
- * @param gameMasters how many game masters it has
- * @param users       the users it can be given to, those in it first
+ * @param you         the admin asking, when they are among the users; else null
+ * @param users       the users it can be given to: of a campaign nobody owns the admin asking first, then those in it
  */
-public record NewOwnerChoices(@Nullable String owner, boolean ownerStays, int gameMasters, List<Choice> users) {
+public record NewOwnerChoices(@Nullable String owner, boolean ownerStays, @Nullable UUID you,
+                              List<Choice> users) {
 
     /**
      * A user the campaign can be given to. The email (null for someone without one), the ways they sign in and when they

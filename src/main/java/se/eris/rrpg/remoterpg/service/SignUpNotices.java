@@ -9,18 +9,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
-import se.eris.rrpg.remoterpg.domain.SignInProvider;
-import se.eris.rrpg.remoterpg.domain.UserIdentity;
-import se.eris.rrpg.remoterpg.repository.AppUserRepository;
-import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 /**
  * Tells the admins on Telegram that someone new waits for approval (see AccessControl.md): every admin and superadmin
@@ -35,25 +27,19 @@ public class SignUpNotices {
     /** How many of the sign-ups told together are named; the rest are counted. */
     static final int NAMED = 10;
 
-    private final UserIdentityRepository identities;
-    private final AppUserRepository users;
-    private final Users access;
+    private final AdminChats admins;
     private final TelegramMessages telegram;
     private final String publicUrl;
     private final SignUpThrottle throttle;
 
     @Autowired
-    public SignUpNotices(UserIdentityRepository identities, AppUserRepository users, Users access,
-                         TelegramMessages telegram, @Value("${rrpg.public-url:}") String publicUrl,
+    public SignUpNotices(AdminChats admins, TelegramMessages telegram, @Value("${rrpg.public-url:}") String publicUrl,
                          @Value("${rrpg.auth.telegram.sign-up-interval:10m}") Duration interval) {
-        this(identities, users, access, telegram, publicUrl, interval, Clock.systemUTC());
+        this(admins, telegram, publicUrl, interval, Clock.systemUTC());
     }
 
-    SignUpNotices(UserIdentityRepository identities, AppUserRepository users, Users access, TelegramMessages telegram,
-                  String publicUrl, Duration interval, Clock clock) {
-        this.identities = identities;
-        this.users = users;
-        this.access = access;
+    SignUpNotices(AdminChats admins, TelegramMessages telegram, String publicUrl, Duration interval, Clock clock) {
+        this.admins = admins;
         this.telegram = telegram;
         this.publicUrl = publicUrl == null ? "" : publicUrl.strip().replaceAll("/+$", "");
         this.throttle = new SignUpThrottle(interval, clock);
@@ -89,20 +75,7 @@ public class SignUpNotices {
             return;
         }
         String text = text(signUps);
-        recipients().forEach(chatId -> telegram.send(chatId, text));
-    }
-
-    /** The Telegram chats of the admins and superadmins: one for each (the Telegram account they added first). */
-    private @NonNull Collection<String> recipients() {
-        Map<UUID, String> chats = new LinkedHashMap<>();
-        for (UserIdentity identity : identities.findByProvider(SignInProvider.TELEGRAM).stream()
-                .sorted(Users.OLDEST_FIRST).toList()) {
-            chats.putIfAbsent(identity.getUserId(), identity.getSubject());
-        }
-        return users.findAllById(chats.keySet()).stream()
-                .filter(access::isAdmin)
-                .map(user -> chats.get(user.getId()))
-                .toList();
+        admins.all().forEach(chatId -> telegram.send(chatId, text));
     }
 
     /**
@@ -126,9 +99,13 @@ public class SignUpNotices {
         return text.toString();
     }
 
-    /** A sign-up as the message names it: the display name, how they signed in, and their verified email. */
+    /**
+     * A sign-up as the message names it: the display name, how they signed in, and their verified email. The name is
+     * of their choosing, so it is told as {@link TelegramTexts} says; an email that is not an ordinary one is left to
+     * the Users page.
+     */
     private static @NonNull String who(Users.SignedUp signUp) {
-        return signUp.displayName() + " (signed in with " + signUp.provider().label()
-                + (signUp.email() == null ? "" : ", " + signUp.email()) + ")";
+        return TelegramTexts.quoted(signUp.displayName()) + " (signed in with " + signUp.provider().label()
+                + (TelegramTexts.isPlainEmail(signUp.email()) ? ", " + signUp.email() : "") + ")";
     }
 }

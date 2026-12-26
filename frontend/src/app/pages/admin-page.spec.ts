@@ -30,7 +30,9 @@ const campaign: AdminSession = {
   imageCount: 7,
   createdAt: '2026-10-04T18:00:00Z',
   ownerEmail: null,
+  ownerLeftAt: null,
   canOpen: true,
+  canDownload: true,
 };
 
 const currentCampaign: AdminSession = {
@@ -50,6 +52,9 @@ const importedInfo: SessionInfo = {
   role: 'GM',
   rejoinKey: 'new-key',
 };
+
+/** No answer came, as the browser tells it. */
+const lost = new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') });
 
 async function render(
   campaigns: AdminSession[] = [campaign],
@@ -154,7 +159,7 @@ async function render(
 const choices: NewOwnerChoices = {
   owner: 'Olle',
   ownerStays: true,
-  gameMasters: 1,
+  you: null,
   users: [
     {
       id: 'u-alice',
@@ -241,6 +246,17 @@ describe('AdminPage', () => {
       );
     });
 
+    it('says that it is not certain whether it was given away when no answer came', async () => {
+      const page = await render([owned]);
+      page.setCampaignOwner.mockReturnValueOnce(throwError(() => lost));
+      await open(page);
+      await chooseAlice(page);
+
+      expect(dialog(page.root)?.querySelector('[role="alert"]')?.textContent).toContain(
+        'not certain whether The Lost Mine has a new owner',
+      );
+    });
+
     it('keeps the dialog open and says why the campaign was not given away', async () => {
       const page = await render([owned]);
       page.setCampaignOwner.mockReturnValueOnce(
@@ -317,9 +333,21 @@ describe('AdminPage', () => {
       expect(dialog(page.root)).toBeNull();
     });
 
-    it('says Nobody for a campaign without an owner', async () => {
-      const { root } = await render([campaign]);
-      expect(changeOwner(root).closest('td')?.textContent).toContain('Nobody');
+    it('says that a campaign has no owner, and since when', async () => {
+      const cells = async (more: Partial<AdminSession>) => {
+        const { root } = await render([{ ...campaign, ownerEmail: null, ...more }]);
+        const give = root.querySelector('[aria-label="Give The Lost Mine to somebody"]')!;
+        expect(give.textContent?.trim()).toBe('Give to...');
+        return [...give.closest('tr')!.cells].map((c) =>
+          c.textContent!.replace(/\s+/g, ' ').trim(),
+        );
+      };
+      expect(await cells({})).toContain('No owner Give to...');
+
+      TestBed.resetTestingModule();
+      const left = await cells({ gameMaster: null, ownerLeftAt: '2026-12-26T12:00:00Z' });
+      expect(left).toContain('No owner since 2026-12-26 Give to...');
+      expect(left).toContain('None');
     });
   });
 
@@ -365,6 +393,15 @@ describe('AdminPage', () => {
       expect(input.isConnected).toBe(true);
       expect(input.closest('td')?.querySelector('[role="alert"]')?.textContent).toBe(
         'Could not rename The Lost Mine.',
+      );
+    });
+
+    it('says that it is not certain when no answer came', async () => {
+      const page = await render();
+      page.renameCampaign.mockReturnValueOnce(throwError(() => lost));
+      const input = await rename(page, 'The Lost Mine', 'Dark Woods');
+      expect(input.closest('td')?.querySelector('[role="alert"]')?.textContent).toContain(
+        'not certain whether The Lost Mine was renamed',
       );
     });
   });
@@ -417,7 +454,7 @@ describe('AdminPage', () => {
   });
 
   it('offers switching and downloading only for campaigns the viewer may open', async () => {
-    const { root } = await render([{ ...campaign, canOpen: false }]);
+    const { root } = await render([{ ...campaign, canOpen: false, canDownload: false }]);
 
     expect(root.querySelector('[aria-label="Switch to The Lost Mine"]')).toBeNull();
     expect(root.querySelector('[aria-label="Export The Lost Mine"]')).toBeNull();
@@ -654,6 +691,33 @@ describe('AdminPage', () => {
 
     expect(root.querySelector('[role="dialog"] .problem')?.textContent).toContain(
       'Could not ask the server.',
+    );
+  });
+
+  it('says that it is not certain when no answer came to a deletion, or to its Undo', async () => {
+    const { fixture, root, deleteAdminSession, restoreSession } = await render();
+    deleteAdminSession.mockReturnValueOnce(throwError(() => lost));
+    restoreSession.mockReturnValueOnce(throwError(() => lost));
+    const press = async (label: string) => {
+      [...root.querySelectorAll('button')]
+        .find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)!
+        .click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    await press('Delete The Lost Mine');
+    await press('Delete campaign');
+    expect(root.querySelector('[role="dialog"] .problem')?.textContent).toContain(
+      'not certain whether The Lost Mine was moved to the trash',
+    );
+
+    await press('Delete campaign');
+    const notices = TestBed.inject(NoticeService);
+    notices.act(notices.notices()[0].id);
+    await fixture.whenStable();
+    expect(notices.notices().at(-1)?.text).toContain(
+      'not certain whether The Lost Mine was restored',
     );
   });
 

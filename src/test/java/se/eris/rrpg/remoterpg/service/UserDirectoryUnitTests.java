@@ -9,7 +9,6 @@ import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
-import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
 import java.util.List;
@@ -30,8 +29,8 @@ class UserDirectoryUnitTests {
     private final AppUserRepository userRows = mock(AppUserRepository.class);
     private final UserIdentityRepository identities = mock(UserIdentityRepository.class);
     private final UserChanges changes = new UserChanges();
-    private final Users users = new Users(userRows, identities, mock(GameSessionRepository.class),
-            new RrpgAuthProperties(true, List.of()), mock(ApplicationEventPublisher.class),
+    private final Users users = new Users(userRows, identities, new RrpgAuthProperties(true, List.of()),
+            mock(ApplicationEventPublisher.class),
             new UserDirectory(userRows, identities, changes, mock(PlatformTransactionManager.class)));
 
     @Test

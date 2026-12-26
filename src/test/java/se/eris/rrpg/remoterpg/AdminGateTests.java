@@ -82,10 +82,12 @@ class AdminGateTests {
         }
     }
 
+    /** Nobody owns it, as it was made without a sign-in: its pictures are its GM's, the whole of it an owner's. */
     @Test
-    void canStillManageTheirOwnCampaign() throws Exception {
+    void canStillManageThePicturesOfTheirOwnCampaign_butNotDownloadIt() throws Exception {
         String base = "/api/admin/sessions/" + mine.sessionId();
-        assertThat(send("GET", base + "/export", null).statusCode()).isEqualTo(200);
+        assertThat(send("GET", base + "/export", null).statusCode()).isEqualTo(403);
+        assertThat(send("DELETE", base, null).statusCode()).isEqualTo(403);
         assertThat(send("GET", base + "/images", null).statusCode()).isEqualTo(200);
     }
 

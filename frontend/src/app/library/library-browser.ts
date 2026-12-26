@@ -162,6 +162,14 @@ interface Offer {
 /** From how much in ZIP files it is asked before the upload: more than one file of a whole library's download holds. */
 const ASKED_FROM = { pictures: 50, bytes: 200 * 1024 * 1024 };
 
+/** What the ZIP files chosen hold, in a sentence; empty without any. Those too large to upload have no size. */
+function zippedText({ zipped }: Pick<UploadFiles, 'zipped'>): string {
+  const size = zipped.bytes ? `, ${fileSize(zipped.bytes)} unpacked` : '';
+  return zipped.pictures
+    ? `The ZIP files you chose hold ${picturesText(zipped.pictures)}${size}.`
+    : '';
+}
+
 /** The most pictures just uploaded that are selected together: a page of them, as more are not shown. */
 const SELECTED_AFTER_UPLOAD = 60;
 
@@ -448,6 +456,7 @@ interface Deleting {
         [labeled]="offer.labeled"
         [labels]="offer.labels"
         [filterLabels]="chosenNames()"
+        [zipped]="zippedText(offer.files)"
         (confirmed)="startUpload(offer.files, $event)"
         (canceled)="offering.set(null)"
       />
@@ -654,6 +663,7 @@ export class LibraryBrowser {
   protected readonly uploads = inject(LibraryUploader);
   private readonly confirm = inject(ConfirmService);
   protected readonly uploadAccept = UPLOAD_ACCEPT;
+  protected readonly zippedText = zippedText;
   /** Whether the files just chosen are being looked at. */
   protected readonly reading = signal(false);
   /** Whether the upload under way was asked to stop. */
@@ -1061,7 +1071,7 @@ export class LibraryBrowser {
     const upload = `Upload ${picturesText(pictures.length)}`;
     return this.confirm.ask({
       heading: `${upload}?`,
-      message: `The ZIP files you chose hold ${picturesText(zipped.pictures)}, ${fileSize(zipped.bytes)} unpacked.`,
+      message: zippedText({ zipped }),
       confirmLabel: upload,
     });
   }

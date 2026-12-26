@@ -3,13 +3,16 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
@@ -45,6 +48,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 import java.util.zip.ZipOutputStream;
 
@@ -55,6 +59,7 @@ import java.util.zip.ZipOutputStream;
  * The sample pictures that come with the app ({@link SamplePictures}) are shown with it, carry its labels and are
  * downloaded with its pictures, but are no part of it: they are never renamed or deleted.
  * Who is an admin is decided by the caller (the web layer), as for the other admin actions.
+ * Changes are made one at a time ({@link LibraryTurns}), whoever makes them.
  */
 @Service
 @Transactional
@@ -75,22 +80,26 @@ public class LibraryService {
     static final long MAX_DOWNLOAD_BYTES = 500L * 1024 * 1024;
     /** How long a deleted picture waits in the trash before it is deleted for good. */
     public static final Duration TRASH_TIME = Duration.ofDays(7);
+    /** How long emptying the trash waits for others who change the library. */
+    private static final Duration TRASH_WAIT = Duration.ofSeconds(1);
 
     private final LibraryImageRepository library;
     private final LibraryLabelRepository labels;
     private final StoredImageRepository images;
     private final ImageService imageService;
     private final SamplePictures samples;
+    private final LibraryTurns turns;
     private final long maxUploadBytes;
 
     public LibraryService(LibraryImageRepository library, LibraryLabelRepository labels, StoredImageRepository images,
-                          ImageService imageService, SamplePictures samples,
+                          ImageService imageService, SamplePictures samples, LibraryTurns turns,
                           @Value("${rrpg.library.max-upload:20MB}") DataSize maxUpload) {
         this.library = library;
         this.labels = labels;
         this.images = images;
         this.imageService = imageService;
         this.samples = samples;
+        this.turns = turns;
         this.maxUploadBytes = maxUpload.toBytes();
     }
 
@@ -318,6 +327,7 @@ public class LibraryService {
      */
     public @NonNull LibraryUploadedDto upload(MultipartFile file, String name, @Nullable Collection<UUID> labelIds,
                                            UUID uploadedBy) {
+        turns.take(); // before the file is read: who waits keeps no picture in memory
         ImageService.Upload upload = ImageService.readImage(file, maxUploadBytes,
                 "Library images may be up to " + DataSize.ofBytes(maxUploadBytes).toMegabytes() + " MB");
         List<UUID> wanted = labelIds == null ? List.of()
@@ -337,21 +347,23 @@ public class LibraryService {
         LibraryImage image = new LibraryImage(named, upload.contentType(), upload.data(),
                 size == null ? null : size[0], size == null ? null : size[1], uploadedBy);
         wanted.forEach(labelId -> image.getLabels().add(label(labelId)));
-        return new LibraryUploadedDto(true, describe(library.save(image)), null, wanted);
+        return new LibraryUploadedDto(true, describe(library.save(image)), null, wanted, null);
     }
 
     /** The labels put on a picture the library has already. */
     private @NonNull LibraryUploadedDto putOnKnown(UUID id, List<UUID> labelIds) {
         List<UUID> lacking = lacking(labelsOf(List.of(id)).getOrDefault(id, List.of()), labelIds);
         lacking.forEach(label -> library.addLabel(List.of(id), label));
-        return new LibraryUploadedDto(false, describeIds(List.of(id)).getFirst(), null, lacking);
+        LibraryImageDto image = describeIds(List.of(id)).getFirst();
+        return new LibraryUploadedDto(false, image, null, lacking,
+                Duration.between(image.createdAt(), Instant.now()).toMillis());
     }
 
     /** The labels put on the sample. */
     private @NonNull LibraryUploadedDto putOnSample(String key, List<UUID> labelIds) {
         List<UUID> lacking = lacking(describeSamples(List.of(key)).getFirst().labels(), labelIds);
         lacking.forEach(label -> labels.addToSamples(key, label));
-        return new LibraryUploadedDto(false, null, describeSamples(List.of(key)).getFirst(), lacking);
+        return new LibraryUploadedDto(false, null, describeSamples(List.of(key)).getFirst(), lacking, null);
     }
 
     /** Those of the labels {@code wanted} that are not among the labels {@code on} a picture. */
@@ -360,6 +372,7 @@ public class LibraryService {
     }
 
     public @NonNull LibraryImageDto rename(UUID imageId, String name) {
+        turns.take();
         LibraryImage image = image(imageId, false);
         image.setName(cleanName(name));
         return describe(image);
@@ -377,6 +390,7 @@ public class LibraryService {
      */
     public int trash(Collection<UUID> imageIds) {
         List<UUID> wanted = batch(imageIds);
+        turns.take();
         if (library.trash(wanted, Instant.now()) != wanted.size()) {
             throw Errors.notFound("Image not found");
         }
@@ -386,6 +400,7 @@ public class LibraryService {
     /** Puts pictures in the trash back in the library, with the labels they had; as they are now. */
     public @NonNull List<LibraryImageDto> restore(Collection<UUID> imageIds) {
         List<UUID> wanted = batch(imageIds);
+        turns.take();
         if (library.restore(wanted) != wanted.size()) {
             throw Errors.notFound("Some of those pictures are not in the trash");
         }
@@ -397,7 +412,8 @@ public class LibraryService {
      */
     public int deleteForGood(Collection<UUID> imageIds) {
         List<UUID> wanted = batch(imageIds);
-        if (library.deleteTrashed(wanted) != wanted.size()) {
+        turns.take();
+        if (deleting(() -> library.deleteTrashed(wanted)) != wanted.size()) {
             throw Errors.conflict("Only pictures in the trash can be deleted for good");
         }
         return wanted.size();
@@ -405,11 +421,29 @@ public class LibraryService {
 
     /**
      * Deletes the pictures that have been in the trash for longer than {@link #TRASH_TIME}, in one statement that looks
-     * at each picture as it is then (one restored meanwhile stays); how many went.
+     * at each picture as it is then (one restored meanwhile stays), unless one change of the library takes long; how
+     * many went.
      */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT10M")
     public int emptyTrash() {
-        return library.deleteTrashedBefore(Instant.now().minus(TRASH_TIME));
+        if (!turns.takeWithin(TRASH_WAIT)) {
+            return 0; // the next hour does: the other scheduled tasks wait for this one
+        }
+        return deleting(() -> library.deleteTrashedBefore(Instant.now().minus(TRASH_TIME)));
+    }
+
+    /**
+     * Deletes pictures, waiting only shortly for a campaign that is taking a copy of one: everybody else who changes
+     * the library waits for this.
+     */
+    private int deleting(IntSupplier delete) {
+        library.waitShortly();
+        try {
+            return delete.getAsInt();
+        } catch (PessimisticLockingFailureException e) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "A campaign is copying one of the pictures; try again in a moment", e);
+        }
     }
 
     /**
@@ -425,6 +459,7 @@ public class LibraryService {
         List<UUID> wanted = imageIds.stream().distinct().toList();
         List<String> wantedSamples = sampleKeys.stream().distinct().toList();
         requireBatch(wanted.size() + wantedSamples.size());
+        turns.take();
         if (!wanted.isEmpty() && library.countLive(wanted) != wanted.size()) {
             throw Errors.notFound("Image not found");
         }
@@ -447,12 +482,14 @@ public class LibraryService {
     }
 
     public @NonNull LibraryImageDto addLabel(UUID imageId, UUID labelId) {
+        turns.take();
         LibraryImage image = image(imageId, false);
         image.getLabels().add(label(labelId));
         return describe(image);
     }
 
     public @NonNull LibraryImageDto removeLabel(UUID imageId, UUID labelId) {
+        turns.take();
         LibraryImage image = image(imageId, false);
         image.getLabels().removeIf(l -> l.getId().equals(labelId));
         return describe(image);
@@ -463,7 +500,8 @@ public class LibraryService {
      */
     public @NonNull LibraryLabelDto createLabel(String name) {
         String named = labelName(name);
-        if (labels.existsByNameIgnoreCase(named)) {
+        turns.take();
+        if (labels.isTaken(named)) {
             throw Errors.conflict("There is already a label called " + named);
         }
         if (labels.count() >= MAX_LABELS) {
@@ -474,9 +512,10 @@ public class LibraryService {
 
     /** Renames a label; images carry it by its id, so they need no change. */
     public @NonNull LibraryLabelDto renameLabel(UUID labelId, String name) {
-        LibraryLabel label = label(labelId);
         String named = labelName(name);
-        if (labels.existsByNameIgnoreCaseAndIdNot(named, labelId)) {
+        turns.take();
+        LibraryLabel label = label(labelId);
+        if (labels.isTakenByAnother(named, labelId)) {
             throw Errors.conflict("There is already a label called " + named);
         }
         label.setName(named);
@@ -487,11 +526,13 @@ public class LibraryService {
 
     /** Deletes a label, taking it off every image and sample that carried it. */
     public void deleteLabel(UUID labelId) {
+        turns.take();
         labels.delete(label(labelId));
     }
 
     /** Deletes every label no image and no sample carries, to tidy up; how many went. */
     public int deleteUnusedLabels() {
+        turns.take();
         return labels.deleteUnused();
     }
 
@@ -625,10 +666,10 @@ public class LibraryService {
     }
 
     private static String labelName(@Nullable String name) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty() || trimmed.length() > MAX_LABEL_LENGTH) {
+        String cleaned = VisibleText.cleaned(name);
+        if (cleaned.isEmpty() || cleaned.length() > MAX_LABEL_LENGTH) {
             throw Errors.badRequest("A label's name is 1 to " + MAX_LABEL_LENGTH + " characters");
         }
-        return trimmed;
+        return cleaned;
     }
 }

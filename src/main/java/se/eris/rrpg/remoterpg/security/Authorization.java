@@ -146,18 +146,32 @@ public class Authorization {
     }
 
     /**
+     * Whether the game masters of a campaign do what its owner does: only when nobody owns it ({@code ownerUserId}
+     * null) on a server without the gate, where nobody can. Where people sign in, a campaign without an owner is one
+     * whose owner left, and the server's admins do that.
+     */
+    public boolean gmsOwn(@Nullable UUID ownerUserId) {
+        return ownerUserId == null && !auth.requireSignIn();
+    }
+
+    /**
      * Requires the campaign's owner, acting as one of its game masters: the GM whose user ({@code actorUserId}, null
      * for a guest) owns it, signed in on the browser ({@code signedInUserId}, null for nobody), as for deleting it
      * ({@link #requireMayDelete}): the owner's campaign login alone, which the browser may still hold after somebody
      * else signed in there, is not enough. A superadmin's switch to the owner's place runs the campaign as them, as it
-     * counts only while a superadmin is signed in. In a campaign nobody owns ({@code ownerUserId} null, made without
-     * sign-in) every GM may.
+     * counts only while a superadmin is signed in. In a campaign nobody owns ({@code ownerUserId} null) every GM may
+     * without the gate, and nobody with it ({@link #gmsOwn}).
      */
-    public static void requireOwner(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID ownerUserId,
+    public void requireOwner(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID ownerUserId,
                                     @Nullable UUID actorUserId, @Nullable UUID signedInUserId) {
         requireGm(actor, sessionId);
-        if (ownerUserId != null && (!ownerUserId.equals(actorUserId)
-                || !actor.visiting() && !ownerUserId.equals(signedInUserId))) {
+        if (gmsOwn(ownerUserId)) {
+            return;
+        }
+        if (ownerUserId == null) {
+            throw forbidden("The campaign has no owner now: an admin of this server can make somebody its owner");
+        }
+        if (!ownerUserId.equals(actorUserId) || !actor.visiting() && !ownerUserId.equals(signedInUserId)) {
             throw forbidden("Only the campaign's owner can do that");
         }
     }
@@ -194,15 +208,17 @@ public class Authorization {
     }
 
     /**
-     * Requires a server administrator, or the campaign's owner acting as one of its game masters (in a campaign nobody
-     * owns, any of its GMs), to delete the campaign. {@code ownsOrRuns} tells whether a campaign login is that owner
-     * or GM; it is asked only for a caller who is no administrator and has a campaign login. The owner
-     * ({@code ownerUserId}, null for nobody) must be signed in on this browser ({@code user}), as on the home page.
+     * Requires a server administrator, or the campaign's owner acting as one of its game masters (without the gate, any
+     * GM of a campaign nobody owns, see {@link #gmsOwn}), to delete the campaign. {@code ownsOrRuns} tells whether a
+     * campaign login is that owner or GM; it is asked only for a caller who is no administrator and has a campaign
+     * login. The owner ({@code ownerUserId}, null for nobody) must be signed in on this browser ({@code user}), as on
+     * the home page.
      */
     public void requireMayDelete(Principal principal, Predicate<ParticipantPrincipal> ownsOrRuns, Optional<UUID> user,
                                  @Nullable UUID ownerUserId) {
         if (!serverAdmin(principal) && !(Principals.find(principal).map(ownsOrRuns::test).orElse(false)
-                && (ownerUserId == null || user.map(ownerUserId::equals).orElse(false)))) {
+                && (gmsOwn(ownerUserId)
+                || ownerUserId != null && user.map(ownerUserId::equals).orElse(false)))) {
             throw forbidden("Only the campaign's owner or an admin can delete it");
         }
     }
@@ -211,22 +227,17 @@ public class Authorization {
      * Whether a caller who may delete the campaign ({@link #requireMayDelete}) does so as an admin of the server, which
      * its owner cannot undo, rather than as its owner: {@code user}, the user signed in on this browser, is not
      * {@code ownerUserId}. An admin's campaign login does not make them the owner, as a superadmin may have switched to
-     * the owner's place; in a campaign nobody owns, one of their own place as a GM does ({@code ownsOrRuns}).
+     * the owner's place. A campaign nobody owns is the admins' to delete, whoever of them runs it.
      */
-    public boolean deletesAsAdmin(Principal principal, Predicate<ParticipantPrincipal> ownsOrRuns,
-                                  Optional<UUID> user, @Nullable UUID ownerUserId) {
-        if (!serverAdmin(principal)) {
-            return false;
-        }
-        return ownerUserId == null ? !Principals.find(principal).map(ownsOrRuns::test).orElse(false)
-                : !user.map(ownerUserId::equals).orElse(false);
+    public boolean deletesAsAdmin(Principal principal, Optional<UUID> user, @Nullable UUID ownerUserId) {
+        return serverAdmin(principal)
+                && (ownerUserId == null || !user.map(ownerUserId::equals).orElse(false));
     }
 
     /**
-     * Whether the caller may switch to the campaign or download it from the admin page: a superadmin, or its owner
-     * ({@code user}, the user signed in on this browser, is {@code ownerUserId}). A campaign nobody owns is its own
-     * GMs' ({@code login}, the caller's campaign login, is one of them); without the gate nobody signs in, so that is
-     * every campaign.
+     * Whether the caller may switch to the campaign from the admin page: a superadmin, or its owner ({@code user}, the
+     * user signed in on this browser, is {@code ownerUserId}). Without the gate a campaign nobody owns, which is every
+     * campaign there, is its own GMs' ({@code login}, the caller's campaign login, is one of them).
      */
     public boolean canOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
                            @Nullable UUID ownerUserId, UUID sessionId) {
@@ -234,16 +245,34 @@ public class Authorization {
             return true;
         }
         if (ownerUserId == null) {
-            return login.map(actor -> isGmOf(actor, sessionId)).orElse(false);
+            return gmsOwn(null) && login.map(actor -> isGmOf(actor, sessionId)).orElse(false);
         }
         return user.map(ownerUserId::equals).orElse(false);
     }
 
-    /** Requires someone who may switch to the campaign or download it (see {@link #canOpen}). */
+    /**
+     * Whether the caller may download the campaign from the admin page: whoever may switch to it ({@link #canOpen}),
+     * and any admin one without an owner, to look at before giving it to somebody or deleting it.
+     */
+    public boolean canDownload(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
+                               @Nullable UUID ownerUserId, UUID sessionId) {
+        return ownerUserId == null && serverAdmin(principal)
+                || canOpen(principal, login, user, ownerUserId, sessionId);
+    }
+
+    /** Requires someone who may download the campaign (see {@link #canDownload}). */
+    public void requireCanDownload(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
+                                   @Nullable UUID ownerUserId, UUID sessionId) {
+        if (!canDownload(principal, login, user, ownerUserId, sessionId)) {
+            throw forbidden("Only the campaign's owner or a superadmin can download it");
+        }
+    }
+
+    /** Requires someone who may switch to the campaign (see {@link #canOpen}). */
     public void requireCanOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
                                UUID ownerUserId, UUID sessionId) {
         if (!canOpen(principal, login, user, ownerUserId, sessionId)) {
-            throw forbidden("Only the campaign's owner or a superadmin can switch to it or download it");
+            throw forbidden("Only the campaign's owner or a superadmin can switch to it");
         }
     }
 

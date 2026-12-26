@@ -26,11 +26,6 @@ public record RrpgAuthProperties(boolean requireSignIn, List<String> superadmins
                 : superadmins.stream().filter(email -> !email.isBlank() && !key(email).isEmpty()).toList();
     }
 
-    /** True when the email is the first superadmin's: they own the campaigns from before user accounts. */
-    public boolean isFirstSuperadmin(@Nullable String email) {
-        return email != null && !superadmins.isEmpty() && key(superadmins.getFirst()).equals(key(email));
-    }
-
     /** True when the email is a superadmin's (compared by its {@link #key}). */
     public boolean isSuperadmin(@Nullable String email) {
         if (email == null) {

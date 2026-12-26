@@ -434,7 +434,8 @@ The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 Each way to sign in is offered only once it is set up. One person can have several ways to sign in and stays one user: a
 way they add while signed in (**Ways to sign in...** in the menu with their name on the home page), or one whose email Google or Discord verified for them already (see
 [AccessControl.md](AccessControl.md)). The same menu changes their display name, signs them out, and deletes their
-account (**Delete account...**, which deletes the campaigns they own too).
+account (**Delete account...**, which asks whether the campaigns they own with others in them go too, or stay with the
+group).
 
 - **Discord** beside Google, or Google beside Discord: set up the other as above. Discord, like Google, gives the
   account's email and whether it is verified, so a superadmin can sign in with either.
@@ -767,9 +768,11 @@ map with its walls, doors and lights.
 grayed out for the campaign you are in).
 
 The page is for admins and superadmins, who sign in, so only with the sign-in gate on. They see every campaign on the
-server and can delete it, restore it from the trash or delete it for good there, manage its images and give it to another owner by double-clicking (or pressing F2 on) its
-owner (an approved user, by email). Switching to a campaign and downloading it are for its owner and superadmins only: the buttons show where
-you may use them. Any other game master manages their campaigns from the home page (download, delete) and each one's
+server and can delete it, restore it from the trash or delete it for good there, manage its images and give it to
+another owner (**Change...** beside its owner: an approved user). Switching to a campaign and downloading it are for its
+owner and superadmins only: the buttons show where you may use them. A campaign whose owner deleted their account and
+left it to the group has no owner: such ones are listed first, any admin can download them, and **Give to...** makes
+somebody their owner. The home page's link says how many there are, and the admins with Telegram are told of new ones. Any other game master manages their campaigns from the home page (download, delete) and each one's
 Campaign page (its images, the download and the import; an approved user can import, as they can create a campaign).
 
 Admins and superadmins need not be in any campaign to use this page: the home page links to it (**All campaigns**)

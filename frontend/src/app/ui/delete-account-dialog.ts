@@ -1,12 +1,16 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccountDeletionPreview } from '../core/models';
+import { AccountDeletionPreview, SharedCampaign, SharedCampaigns } from '../core/models';
+import { listed } from '../core/words';
 import { Modal, ModalActions } from './modal';
 import { valueOf } from './dom-events';
 
+let nextId = 0;
+
 /**
  * Asks to confirm deleting an account (see AccessControl.md), one's own on the home page or a user's on the Users
- * page: says what goes with it (the campaigns owned, the places in others, the table projects) and is confirmed by
+ * page: says what goes with it (the campaigns owned, the places in others, the table projects), asks what becomes of
+ * the campaigns owned that others are in, with nothing chosen beforehand, and is confirmed by
  * typing the account's display name, so a stray click or Enter never deletes one. The parent loads the preview (null
  * while it loads) and does the deleting.
  */
@@ -25,11 +29,9 @@ import { valueOf } from './dom-events';
         <ul>
           @if (p.ownedCampaigns.length) {
             <li class="owned">
-              <strong>{{ own() ? 'The campaigns you own' : 'The campaigns they own' }}</strong>,
-              deleted with everything in them: {{ p.ownedCampaigns.join(', ') }}. Everybody playing
-              them loses them; to let a group play on, offer its campaign to another GM first
-              (<strong>Offer campaign...</strong> under <strong>People</strong>), and wait for their
-              yes.
+              <strong>{{ own() ? 'The campaigns you own' : 'The campaigns they own' }}</strong>
+              that nobody else is in, deleted with everything in them:
+              {{ p.ownedCampaigns.join(', ') }}.
             </li>
           }
           @if (p.trashedCampaigns.length) {
@@ -55,6 +57,61 @@ import { valueOf } from './dom-events';
             a new account, waiting for approval.
           </li>
         </ul>
+        @if (p.sharedCampaigns.length) {
+          <fieldset class="shared">
+            <legend>
+              Others are in {{ own() ? 'these campaigns of yours' : 'these campaigns of theirs' }}.
+              What happens to them?
+            </legend>
+            <ul>
+              @for (campaign of p.sharedCampaigns; track $index) {
+                <li>{{ whoIsIn(campaign) }}</li>
+              }
+            </ul>
+            <label class="choice">
+              <input
+                type="radio"
+                [name]="group"
+                value="LEAVE"
+                [checked]="chosen() === 'LEAVE'"
+                (change)="chosen.set('LEAVE')"
+              />
+              <span>
+                <strong>Leave them to the group.</strong>
+                @if (own()) {
+                  Everything in them stays, your maps, pictures and notes too. You can't get them
+                  back or delete them later. An admin of this server finds a new owner, or deletes
+                  them.
+                } @else {
+                  They then have no owner, and are listed first under All campaigns.
+                }
+                @if (withoutGm(); as names) {
+                  Until then nobody can run {{ names }}: sessions planned there are called off.
+                }
+              </span>
+            </label>
+            <label class="choice">
+              <input
+                type="radio"
+                [name]="group"
+                value="DELETE"
+                [checked]="chosen() === 'DELETE'"
+                (change)="chosen.set('DELETE')"
+              />
+              <span>
+                <strong>Delete them for everybody.</strong>
+                At once and for good: they don't go to the trash.
+              </span>
+            </label>
+            @if (own()) {
+              <p class="hint">
+                Want to leave some and delete others? Delete those first, under Your campaigns. Want
+                a copy? Download them there first. Rather give one to somebody yourself? Under
+                <strong>People</strong>, offer it to a Game Master, and wait for their yes.
+              </p>
+            }
+          </fieldset>
+        }
         <p class="hint">
           The nightly backups keep a copy for about two months (see the
           <a routerLink="/terms">terms of use</a>).
@@ -76,6 +133,11 @@ import { valueOf } from './dom-events';
       @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
       }
+      @if (unanswered()) {
+        <p class="hint unanswered" [id]="group + '-why'">
+          Choose first what happens to the campaigns others are in.
+        </p>
+      }
       <app-modal-actions>
         <button type="button" (click)="canceled.emit()">
           {{ preview() ? 'Cancel' : 'Close' }}
@@ -84,8 +146,9 @@ import { valueOf } from './dom-events';
           <button
             type="button"
             class="danger"
-            [disabled]="busy() || !confirmedName()"
-            (click)="confirmed.emit()"
+            [disabled]="busy() || !confirmedName() || unanswered()"
+            [attr.aria-describedby]="unanswered() ? group + '-why' : null"
+            (click)="confirmed.emit(shared())"
           >
             Delete account
           </button>
@@ -105,6 +168,35 @@ import { valueOf } from './dom-events';
       display: grid;
       gap: var(--space-xs);
     }
+    li,
+    .choice span {
+      overflow-wrap: anywhere;
+    }
+    .shared {
+      margin: var(--space-md) 0;
+      padding: var(--space-sm) var(--space-md);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    /* Inside the frame rather than on it, where a question of two lines crosses the border */
+    legend {
+      float: left;
+      width: 100%;
+      margin-bottom: var(--space-sm);
+      font-weight: 600;
+    }
+    legend + ul {
+      clear: both;
+    }
+    .choice {
+      grid-template-columns: auto 1fr;
+      align-items: baseline;
+      gap: var(--space-sm);
+      margin-top: var(--space-sm);
+    }
+    .shared .hint {
+      margin: var(--space-sm) 0 0;
+    }
   `,
 })
 export class DeleteAccountDialog {
@@ -117,8 +209,28 @@ export class DeleteAccountDialog {
   /** Why loading the preview or deleting failed. */
   readonly error = input<string | null>(null);
 
-  readonly confirmed = output<void>();
+  /** Confirmed, with what becomes of the campaigns others are in; null when there are none. */
+  readonly confirmed = output<SharedCampaigns | null>();
   readonly canceled = output<void>();
+
+  protected readonly group = `shared-campaigns-${nextId++}`;
+  /** What was chosen for the campaigns others are in: nothing until it is, as either harms somebody. */
+  protected readonly chosen = signal<SharedCampaigns | null>(null);
+  /** The choice, while there are campaigns to choose for. */
+  protected readonly shared = computed(() =>
+    this.preview()?.sharedCampaigns.length ? this.chosen() : null,
+  );
+  protected readonly unanswered = computed(
+    () => !!this.preview()?.sharedCampaigns.length && !this.chosen(),
+  );
+  /** The campaigns that would have no game master left. */
+  protected readonly withoutGm = computed(() =>
+    listed(
+      (this.preview()?.sharedCampaigns ?? [])
+        .filter((campaign) => !campaign.gameMasters.length)
+        .map((campaign) => campaign.name),
+    ),
+  );
 
   /** The name typed to confirm. */
   protected readonly typed = signal('');
@@ -133,4 +245,16 @@ export class DeleteAccountDialog {
   });
 
   protected readonly valueOf = valueOf;
+
+  /** A campaign others are in, with who they are and an offer of it that waits. */
+  protected whoIsIn(campaign: SharedCampaign): string {
+    const players = campaign.players === 1 ? '1 player' : `${campaign.players} players`;
+    const gms = campaign.gameMasters.length
+      ? `Game Master ${listed(campaign.gameMasters)}`
+      : 'no other Game Master';
+    const offer = campaign.offeredTo
+      ? `. ${campaign.offeredTo} has not answered your offer of it yet`
+      : '';
+    return `${campaign.name}: ${players}, ${gms}${offer}`;
+  }
 }

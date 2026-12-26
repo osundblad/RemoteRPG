@@ -23,6 +23,9 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 /** Who may do what, decided in one place (see Authorization). */
 class AuthorizationTests {
 
+    private static final Authorization UNGATED = new Authorization(new RrpgAuthProperties(false, List.of()));
+    private static final Authorization GATED = new Authorization(new RrpgAuthProperties(true, List.of()));
+
     private final UUID ownCampaign = UUID.randomUUID();
     private final ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.GM);
 
@@ -121,11 +124,11 @@ class AuthorizationTests {
 
         @Test
         void isAGmWhoseUserOwnsIt() {
-            assertThatCode(() -> Authorization.requireOwner(gm, ownCampaign, owner, owner, owner))
+            assertThatCode(() -> UNGATED.requireOwner(gm, ownCampaign, owner, owner, owner))
                     .doesNotThrowAnyException();
-            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, UUID.randomUUID(), owner),
+            refused(() -> UNGATED.requireOwner(gm, ownCampaign, owner, UUID.randomUUID(), owner),
                     HttpStatus.FORBIDDEN, "owner");
-            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, null, owner),
+            refused(() -> UNGATED.requireOwner(gm, ownCampaign, owner, null, owner),
                     HttpStatus.FORBIDDEN, "Only the campaign's owner");
         }
 
@@ -136,32 +139,45 @@ class AuthorizationTests {
          */
         @Test
         void isSignedInAsThemselves_unlessASuperadminSwitchedToTheirPlace() {
-            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, owner, UUID.randomUUID()),
+            refused(() -> UNGATED.requireOwner(gm, ownCampaign, owner, owner, UUID.randomUUID()),
                     HttpStatus.FORBIDDEN, "Only the campaign's owner");
-            refused(() -> Authorization.requireOwner(gm, ownCampaign, owner, owner, null),
+            refused(() -> UNGATED.requireOwner(gm, ownCampaign, owner, owner, null),
                     HttpStatus.FORBIDDEN, "Only the campaign's owner");
             ParticipantPrincipal visit = new ParticipantPrincipal(gm.participantId(), ownCampaign, Role.GM, false,
                     true);
-            assertThatCode(() -> Authorization.requireOwner(visit, ownCampaign, owner, owner, UUID.randomUUID()))
+            assertThatCode(() -> UNGATED.requireOwner(visit, ownCampaign, owner, owner, UUID.randomUUID()))
                     .doesNotThrowAnyException();
         }
 
+        /**
+         * Where people sign in, its owner left it: no GM, nor a superadmin in a GM's place, does what an owner does.
+         */
         @Test
-        void isEveryGmInACampaignNobodyOwns_butNeverAPlayerOrAnotherCampaignsGm() {
+        void isNobodyInACampaignWithoutOneWhereThePeopleSignIn() {
+            assertThat(GATED.gmsOwn(null)).isFalse();
+            assertThat(UNGATED.gmsOwn(null)).isTrue();
+            assertThat(UNGATED.gmsOwn(owner)).isFalse();
+            refused(() -> GATED.requireOwner(gm, ownCampaign, null, owner, owner),
+                    HttpStatus.FORBIDDEN, "no owner now");
+            assertThatCode(() -> GATED.requireOwner(gm, ownCampaign, owner, owner, owner)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void isEveryGmWithoutTheGateInACampaignNobodyOwns_butNeverAPlayerOrAnotherCampaignsGm() {
             ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.PLAYER);
 
-            assertThatCode(() -> Authorization.requireOwner(gm, ownCampaign, null, null, null))
+            assertThatCode(() -> UNGATED.requireOwner(gm, ownCampaign, null, null, null))
                     .doesNotThrowAnyException();
-            refused(() -> Authorization.requireOwner(player, ownCampaign, null, null, null),
+            refused(() -> UNGATED.requireOwner(player, ownCampaign, null, null, null),
                     HttpStatus.FORBIDDEN, "Only the game master");
-            refused(() -> Authorization.requireOwner(gm, UUID.randomUUID(), null, null, null),
+            refused(() -> UNGATED.requireOwner(gm, UUID.randomUUID(), null, null, null),
                     HttpStatus.FORBIDDEN, "Not a participant");
         }
     }
 
     /** Switching to a campaign or downloading it from the admin page. */
     @Test
-    void aCampaignIsOpenedByASuperadminOrItsOwner_oneNobodyOwnsByItsGms() {
+    void aCampaignIsOpenedByASuperadminOrItsOwner_andWithoutTheGateByItsGms() {
         Authorization access = new Authorization(new RrpgAuthProperties(true, List.of()));
         UUID owner = UUID.randomUUID();
         Principal someone = signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE);
@@ -171,8 +187,10 @@ class AuthorizationTests {
         assertThat(access.canOpen(someone, Optional.of(gm), Optional.of(owner), owner, ownCampaign)).isTrue();
         assertThat(access.canOpen(someone, Optional.of(gm), Optional.of(UUID.randomUUID()), owner, ownCampaign))
                 .as("its GM, but not its owner").isFalse();
-        assertThat(access.canOpen(someone, Optional.of(gm), Optional.empty(), null, ownCampaign)).isTrue();
-        assertThat(access.canOpen(someone, Optional.of(gm), Optional.empty(), null, UUID.randomUUID())).isFalse();
+        assertThat(access.canOpen(someone, Optional.of(gm), Optional.empty(), null, ownCampaign))
+                .as("its GM, when nobody owns it").isFalse();
+        assertThat(UNGATED.canOpen(someone, Optional.of(gm), Optional.empty(), null, ownCampaign)).isTrue();
+        assertThat(UNGATED.canOpen(someone, Optional.of(gm), Optional.empty(), null, UUID.randomUUID())).isFalse();
     }
 
     @Test
@@ -243,8 +261,10 @@ class AuthorizationTests {
             throw new AssertionError("not asked for an admin");
         }, Optional.empty(), UUID.randomUUID())).doesNotThrowAnyException();
         UUID owner = UUID.randomUUID();
-        assertThatCode(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.empty(), null))
-                .as("a GM of one nobody owns").doesNotThrowAnyException();
+        refused(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.of(owner), null),
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
+        assertThatCode(() -> UNGATED.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.empty(), null))
+                .as("a GM of one nobody owns, without the gate").doesNotThrowAnyException();
         assertThatCode(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.of(owner), owner))
                 .doesNotThrowAnyException();
         // The login to the owner's place, on a browser signed in as somebody else or nobody
@@ -268,6 +288,35 @@ class AuthorizationTests {
         assertThatCode(() -> access.requireCanOpen(someone, Optional.of(gm), Optional.of(owner), owner, ownCampaign))
                 .doesNotThrowAnyException();
         refused(() -> access.requireCanOpen(someone, Optional.of(gm), Optional.empty(), owner, ownCampaign),
-                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin can switch to it or download it");
+                HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin can switch to it");
+    }
+
+    /** An admin looks at a campaign nobody owns before giving it away; to switch to it they take it over first. */
+    @Test
+    void anAdminDownloadsACampaignWithoutAnOwner_butNoOther_andItsGmsDoNot() {
+        Principal admin = signedIn(null, RrpgAuthProperties.ADMIN_ROLE);
+        Principal gms = signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE);
+        Optional<UUID> user = Optional.of(UUID.randomUUID());
+
+        assertThatCode(() -> GATED.requireCanDownload(admin, Optional.empty(), user, null, ownCampaign))
+                .doesNotThrowAnyException();
+        assertThat(GATED.canOpen(admin, Optional.empty(), user, null, ownCampaign)).isFalse();
+        refused(() -> GATED.requireCanDownload(admin, Optional.empty(), user, UUID.randomUUID(), ownCampaign),
+                HttpStatus.FORBIDDEN, "download it");
+        refused(() -> GATED.requireCanDownload(gms, Optional.of(gm), user, null, ownCampaign),
+                HttpStatus.FORBIDDEN, "download it");
+        assertThat(UNGATED.canDownload(signedIn(gm, "GM"), Optional.of(gm), Optional.empty(), null, ownCampaign))
+                .isTrue();
+    }
+
+    @Test
+    void anAdminDeletesACampaignWithoutAnOwnerAsAnAdmin_andTheirOwnAsItsOwner() {
+        Principal admin = signedIn(gm, RrpgAuthProperties.ADMIN_ROLE);
+        UUID me = UUID.randomUUID();
+
+        assertThat(GATED.deletesAsAdmin(admin, Optional.of(me), null)).isTrue();
+        assertThat(GATED.deletesAsAdmin(admin, Optional.of(me), UUID.randomUUID())).isTrue();
+        assertThat(GATED.deletesAsAdmin(admin, Optional.of(me), me)).isFalse();
+        assertThat(GATED.deletesAsAdmin(signedIn(gm, "GM"), Optional.of(me), me)).isFalse();
     }
 }

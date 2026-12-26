@@ -3,14 +3,17 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.AccountDeletionPreview;
+import se.eris.rrpg.remoterpg.dto.SharedCampaigns;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.AccountDeletion;
@@ -51,12 +54,13 @@ public class AccountController {
     /**
      * Deletes the account and what belongs to it, and signs this browser out of it and of every campaign it is logged
      * in to, as signing out does; every other browser signed in to it is signed out too. Superadmins cannot (they are
-     * named in the configuration).
+     * named in the configuration). {@code shared}: what becomes of the campaigns others are in too; needed when there
+     * are any.
      */
     @DeleteMapping
-    public void delete(HttpServletRequest request) {
+    public void delete(@RequestParam(required = false) @Nullable SharedCampaigns shared, HttpServletRequest request) {
         Users.Actor me = me(request);
-        deletion.delete(me, me.userId(), true, publisher::publish, publisher::publishSheet,
+        deletion.delete(me, me.userId(), true, shared, publisher::publish, publisher::publishSheet,
                 sockets::closeUser, sockets::close);
         logins.toSignOut(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         HttpSession session = request.getSession(false);

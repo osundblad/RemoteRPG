@@ -92,4 +92,38 @@ class OwnerOfferHttpTests {
         assertThat(row(anna).get("mayDelete").asBoolean()).isTrue();
         assertThat(row(owner).get("mayDelete").asBoolean()).isFalse();
     }
+
+    /** The owner deletes their account: asked for what becomes of the campaign Anna is in, and told only to admins. */
+    @Test
+    void theCampaignIsLeftToTheGroup_onlyOnceThatIsChosen() throws Exception {
+        long ownerId = UniqueIds.next();
+        long annaId = UniqueIds.next();
+        HttpTestClient owner = signIn(ownerId, "Olle");
+        HttpTestClient anna = signIn(annaId, "Anna");
+        JsonNode campaign = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
+        anna.post("/api/sessions/join", "{\"joinCode\":\"" + campaign.get("joinCode").asString() + "\"}");
+        String all = "/api/admin/sessions";
+
+        assertThat(HttpTestClient.json(owner.get("/api/me/account")).get("sharedCampaigns").get(0).get("name")
+                .asString()).isEqualTo("The River");
+        assertThat(owner.send("DELETE", "/api/me/account", null).statusCode()).as("not asked").isEqualTo(409);
+        assertThat(owner.send("DELETE", "/api/me/account?shared=KEEP", null).statusCode()).as("no such choice")
+                .isEqualTo(400);
+        assertThat(row(anna).get("ownerless").asBoolean()).isFalse();
+
+        assertThat(owner.send("DELETE", "/api/me/account?shared=LEAVE", null).statusCode()).isEqualTo(200);
+
+        assertThat(row(anna).get("ownerless").asBoolean()).isTrue();
+        assertThat(anna.get(all + "/ownerless").statusCode()).as("for the admins only").isEqualTo(403);
+        String export = all + "/" + campaign.get("sessionId").asString() + "/export";
+        assertThat(anna.get(export).statusCode()).isEqualTo(403);
+
+        AppUser user = users.findById(userOf(annaId)).orElseThrow();
+        user.setAdmin(true);
+        users.save(user);
+        assertThat(HttpTestClient.json(anna.get(all + "/ownerless")).get("count").asInt()).isPositive();
+        assertThat(anna.get(export).statusCode()).as("an admin looks at it first").isEqualTo(200);
+        assertThat(anna.post(all + "/" + campaign.get("sessionId").asString() + "/enter", "").statusCode())
+                .as("but does not switch to it").isEqualTo(403);
+    }
 }

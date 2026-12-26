@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AccountDeletionPreview;
+import se.eris.rrpg.remoterpg.dto.SharedCampaigns;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
@@ -164,11 +165,14 @@ class AccountDeletionTests {
 
         AccountDeletionPreview preview = deletion.preview(own(leaving), leaving.getId(), true);
         assertThat(preview.displayName()).isEqualTo(leaving.getDisplayName());
-        assertThat(preview.ownedCampaigns()).containsExactly("Owned " + tag);
+        assertThat(preview.ownedCampaigns()).isEmpty();
+        assertThat(preview.sharedCampaigns())
+                .containsExactly(new AccountDeletionPreview.Shared("Owned " + tag, 1, List.of(), null));
         assertThat(preview.otherCampaigns()).containsExactly("Theirs " + tag);
         assertThat(preview.tableProjects()).containsExactly("Tables " + tag);
 
-        deletion.delete(own(leaving), leaving.getId(), true, published::add, noSheets, noUser, cutOff::add);
+        deletion.delete(own(leaving), leaving.getId(), true, SharedCampaigns.DELETE, published::add, noSheets, noUser,
+                cutOff::add);
 
         assertThat(users.findById(leaving.getId())).isEmpty();
         assertThat(identities.findByUserIdIn(List.of(leaving.getId()))).isEmpty();
@@ -198,7 +202,8 @@ class AccountDeletionTests {
         // As if a deletion had deleted the campaign before it failed
         sessions.deleteCampaign(owned.sessionId());
 
-        deletion.delete(own(leaving), leaving.getId(), true, published::add, noSheets, noUser, cutOff::add);
+        deletion.delete(own(leaving), leaving.getId(), true, SharedCampaigns.DELETE, published::add, noSheets, noUser,
+                cutOff::add);
 
         assertThat(cutOff).isEmpty();
         assertThat(users.findById(leaving.getId())).isEmpty();
@@ -218,7 +223,8 @@ class AccountDeletionTests {
             throw new IllegalStateException("not announced");
         };
 
-        assertThatThrownBy(() -> deletion.delete(own(leaving), leaving.getId(), true, failing, noSheets, noUser,
+        assertThatThrownBy(() -> deletion.delete(own(leaving), leaving.getId(), true, SharedCampaigns.DELETE, failing,
+                noSheets, noUser,
                 cutOff::add))
                 .hasMessage("not announced");
 
@@ -251,7 +257,8 @@ class AccountDeletionTests {
         }
 
         private void delete(Consumer<UUID> cutOffUser, Consumer<UUID> cutOffOne) {
-            deletion.delete(own(leaving), leaving.getId(), true, published::add, noSheets, cutOffUser, cutOffOne);
+            deletion.delete(own(leaving), leaving.getId(), true, SharedCampaigns.DELETE, published::add, noSheets,
+                    cutOffUser, cutOffOne);
         }
 
         @Test
@@ -350,7 +357,8 @@ class AccountDeletionTests {
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
             assertThat(signIn()).isEqualTo(ServerRole.BLOCKED);
 
-            deletion.delete(admin, leaving.getId(), false, published::add, noSheets, noUser, cutOff::add);
+            deletion.delete(admin, leaving.getId(), false, SharedCampaigns.DELETE, published::add, noSheets, noUser,
+                    cutOff::add);
             assertThat(users.findById(leaving.getId())).isEmpty();
         }
 
@@ -358,7 +366,8 @@ class AccountDeletionTests {
         void aUserAnAdminWasDeletingStaysBlockedWhenThatFails() {
             Actor admin = own(user("Admin", true));
 
-            assertThatThrownBy(() -> deletion.delete(admin, leaving.getId(), false, published::add, noSheets, _ -> {
+            assertThatThrownBy(() -> deletion.delete(admin, leaving.getId(), false, SharedCampaigns.DELETE,
+                    published::add, noSheets, _ -> {
                 throw new IllegalStateException("not closed");
             }, cutOff::add)).hasMessage("not closed");
 
@@ -470,7 +479,8 @@ class AccountDeletionTests {
 
             assertThatThrownBy(() -> deletion.preview(own(admin), admin.getId(), false))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-            deletion.delete(own(admin), user.getId(), false, published::add, noSheets, noUser, cutOff::add);
+            deletion.delete(own(admin), user.getId(), false, SharedCampaigns.DELETE, published::add, noSheets, noUser,
+                    cutOff::add);
 
             assertThat(users.findById(user.getId())).isEmpty();
         }
@@ -480,7 +490,8 @@ class AccountDeletionTests {
             AppUser user = user("Plain", false);
             AppUser other = user("Victim", false);
 
-            assertThatThrownBy(() -> deletion.delete(own(user), other.getId(), false, published::add, noSheets, noUser,
+            assertThatThrownBy(() -> deletion.delete(own(user), other.getId(), false, SharedCampaigns.DELETE,
+                    published::add, noSheets, noUser,
                     cutOff::add))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
             assertThat(users.findById(other.getId())).isPresent();
@@ -494,7 +505,8 @@ class AccountDeletionTests {
 
             assertThatThrownBy(() -> deletion.preview(own(admin), otherAdmin.getId(), false))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-            deletion.delete(superadmin, otherAdmin.getId(), false, published::add, noSheets, noUser, cutOff::add);
+            deletion.delete(superadmin, otherAdmin.getId(), false, SharedCampaigns.DELETE, published::add, noSheets,
+                    noUser, cutOff::add);
 
             assertThat(users.findById(otherAdmin.getId())).isEmpty();
         }

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, withHashLocation } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { schedule, STOCKHOLM_CLOCK } from '../../../testing/schedule';
 import { HomeRecap, Schedule, SessionInfo, TrashedCampaign } from '../../core/models';
@@ -58,6 +59,22 @@ describe('YourGames', () => {
       'Game Master: Gwen · you are a Game Master too',
       'You play as Alice',
     ]);
+  });
+
+  it('says whom to ask when a campaign has no owner, and when nobody runs it', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([], withHashLocation())] });
+    const { rows } = create([
+      game({ role: 'GM', gmName: 'Alice', ownerless: true }),
+      game({ participantId: 'p2', gmName: 'Gwen', ownerless: true }),
+      game({ participantId: 'p3', gmName: null, ownerless: true }),
+    ]);
+    const said = rows().map((r) => r.querySelector('.ownerless')?.textContent?.trim() ?? null);
+    expect(said).toEqual([
+      'No owner now. Want to be? Ask an admin.',
+      null, // a player whose game still has a game master sees no difference
+      'No Game Master now. An admin of this server can make one of you Game Master: ask them.',
+    ]);
+    expect(rows()[0].querySelector('.ownerless a')?.getAttribute('href')).toContain('/feedback');
   });
 
   it('asks about a campaign offered to the user in its row, and says so on the archived fold', () => {

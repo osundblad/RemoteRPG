@@ -26,7 +26,6 @@ class RrpgAuthPropertiesTests {
         var props = new RrpgAuthProperties(true, List.of("mike@examples.com", "mike@example.com"));
 
         assertThat(props.isSuperadmin(email)).isFalse();
-        assertThat(props.isFirstSuperadmin(email)).isFalse();
         assertThat(props.isSuperadmin("MIKE@example.com")).isTrue();
     }
 
@@ -44,7 +43,6 @@ class RrpgAuthPropertiesTests {
         var props = new RrpgAuthProperties(true, List.of("", "olle@eris.se", " "));
         assertThat(props.superadmins()).containsExactly("olle@eris.se");
         assertThat(props.isSuperadmin("")).isFalse();
-        assertThat(props.isFirstSuperadmin("olle@eris.se")).isTrue();
     }
 
     /** Not blank, but with nothing left once it is trimmed. */

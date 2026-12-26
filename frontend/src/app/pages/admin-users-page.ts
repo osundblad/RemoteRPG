@@ -16,7 +16,7 @@ import {
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
-import { apiError, errorText } from '../core/api-error';
+import { apiError, errorText, leavesOpen, unanswered, uncertain } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
 import {
   AccountDeletionPreview,
@@ -26,6 +26,7 @@ import {
   SignInWay,
   signInWayName,
   UserStatus,
+  SharedCampaigns,
 } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
@@ -234,6 +235,9 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                         </button>
                       </div>
                     }
+                    @if (problems().get(user.id); as message) {
+                      <p class="problem" role="alert">{{ message }}</p>
+                    }
                   </td>
                 </tr>
               }
@@ -271,7 +275,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
           [preview]="open.preview"
           [busy]="busy()"
           [error]="open.error"
-          (confirmed)="deleteUser(open.user)"
+          (confirmed)="deleteUser(open.user, $event)"
           (canceled)="deletion.set(null)"
         />
       }
@@ -323,6 +327,13 @@ const STATUS_LABELS: Record<UserStatus, string> = {
       }
       .problem {
         white-space: pre-line;
+      }
+      /* As wide as the buttons above it, so that a long text makes the row higher and not the table wider. */
+      td > .problem {
+        width: 0;
+        min-width: 100%;
+        margin: var(--space-xs) 0 0;
+        text-align: right;
       }
       .try-again,
       .stale button {
@@ -385,7 +396,10 @@ export class AdminUsersPage implements OnInit {
   });
   /** Whom the viewer has approved or blocked since the page opened. */
   protected readonly decided = signal<ReadonlySet<string>>(new Set());
-  /** Why the last change of a user failed, by their id, on a narrow window: said by the user it is about. */
+  /**
+   * Why the last change of a user failed, by their id: said by the user it is about, as a line above the table would
+   * move every row under the pointer.
+   */
   protected readonly problems = signal<ReadonlyMap<string, string>>(new Map());
   /** What was just done, for a screen reader. */
   protected readonly said = signal('');
@@ -451,8 +465,11 @@ export class AdminUsersPage implements OnInit {
     }
   }
 
+  /** Shows the users as loaded, those shown already in the places they have: a row must not move under the pointer. */
   private show(users: AdminUser[]): void {
-    this.users.set(users);
+    const places = new Map(this.users().map((user, place) => [user.id, place]));
+    const place = (user: AdminUser) => places.get(user.id) ?? places.size;
+    this.users.set([...users].sort((a, b) => place(a) - place(b)));
     this.loadedAt.set(new Date());
     this.stale.set(false);
   }
@@ -777,11 +794,11 @@ export class AdminUsersPage implements OnInit {
   }
 
   /** Deletes the user's account; they leave the list, also when the answer is lost and the list shows them gone. */
-  protected async deleteUser(user: AdminUser): Promise<void> {
+  protected async deleteUser(user: AdminUser, shared: SharedCampaigns | null): Promise<void> {
     this.dialogBusy.set(true);
     this.changes++;
     try {
-      await firstValueFrom(this.adminApi.deleteUser(user.id));
+      await firstValueFrom(this.adminApi.deleteUser(user.id, shared));
       this.changes++;
       this.users.update((users) => users.filter((u) => u.id !== user.id));
       this.closeDeletion(user);
@@ -798,11 +815,25 @@ export class AdminUsersPage implements OnInit {
       }
       if (this.deletion()?.user.id === user.id) {
         this.deletion.update((open) => open && { ...open, error });
+        if (apiError(e)?.status === 409) {
+          await this.askAgain(user);
+        }
       } else {
         this.notices.error(`Deleting ${this.label(user)}: ${error}`);
       }
     } finally {
       this.dialogBusy.set(false);
+    }
+  }
+
+  /**
+   * Asks once more what the deletion takes with it: somebody joined a campaign of the user's meanwhile, so that the
+   * dialog did not ask what becomes of it. What was refused stays said, also when there is no answer.
+   */
+  private async askAgain(user: AdminUser): Promise<void> {
+    const preview = await firstValueFrom(this.adminApi.userDeletion(user.id)).catch(() => null);
+    if (preview) {
+      this.deletion.update((open) => (open?.user.id === user.id ? { ...open, preview } : open));
     }
   }
 
@@ -835,7 +866,7 @@ export class AdminUsersPage implements OnInit {
 
   /**
    * Changes the user as asked; says whether it worked, and tells {@code refused} why not (by default as
-   * {@link sayProblem}). That the user is gone is said in the page's error line whatever was asked, as their row goes.
+   * {@link setProblem}). That the user is gone is said in the page's error line whatever was asked, as their row goes.
    * When the failure leaves open whether the change was saved, the users are loaded again: a lost answer to a change
    * they show counts as worked, and else {@code refused} is told that it is uncertain.
    */
@@ -848,7 +879,7 @@ export class AdminUsersPage implements OnInit {
       shownStatus?: UserStatus;
     },
     refused: (message: string, unsure: boolean) => void = (message) =>
-      this.sayProblem(user, message),
+      this.setProblem(user, message),
   ): Promise<boolean> {
     this.setWorking(user, true);
     this.changes++;
@@ -890,15 +921,6 @@ export class AdminUsersPage implements OnInit {
     }
   }
 
-  /** Says why a change of the user failed: by the user on a narrow window, else in the page's error line. */
-  private sayProblem(user: AdminUser, message: string): void {
-    if (this.narrow()) {
-      this.setProblem(user, message);
-    } else {
-      this.error.set(message);
-    }
-  }
-
   private setWorking(user: AdminUser, on: boolean): void {
     this.working.update((ids) => {
       const next = new Set(ids);
@@ -911,6 +933,7 @@ export class AdminUsersPage implements OnInit {
     });
   }
 
+  /** Says why a change of the user failed, by the user; null takes it away. */
   private setProblem(user: AdminUser, message: string | null): void {
     this.problems.update((problems) => {
       const next = new Map(problems);
@@ -944,25 +967,6 @@ export class AdminUsersPage implements OnInit {
     }
     return false;
   }
-}
-
-/** Whether a change got no answer, as the connection broke: the server may have saved all of it. */
-function unanswered(e: unknown): boolean {
-  return apiError(e)?.unreachable ?? false;
-}
-
-/** Whether a failed change may be saved all the same: it got no answer, or the server failed on the way. */
-function leavesOpen(e: unknown): boolean {
-  return unanswered(e) || (apiError(e)?.status ?? 0) >= 500;
-}
-
-/**
- * Says that nobody knows whether something was done ("Elric was changed"), and why. The users loaded since may not show
- * it yet: the server may still be at work on it.
- */
-function uncertain(e: unknown, done: string): string {
-  const why = unanswered(e) ? 'gave no answer' : 'failed';
-  return `The server ${why}, so it is not certain whether ${done}. Load the page again in a moment to be sure.`;
 }
 
 /**

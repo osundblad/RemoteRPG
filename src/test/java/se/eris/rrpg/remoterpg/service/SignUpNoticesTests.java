@@ -41,8 +41,8 @@ import static org.mockito.Mockito.when;
  * anything else.
  * <p>
  * A context and database of its own, not the shared one: every admin in the database with Telegram is told, so the
- * other test classes' users would be too; and a superadmin's first sign-in is given every campaign without an owner.
- * No interval between messages, so each sign-up is told at once; {@link Throttled} has one.
+ * other test classes' users would be too. No interval between messages, so each sign-up is told at once; {@link
+ * Throttled} has one.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
@@ -119,7 +119,7 @@ class SignUpNoticesTests {
 
         users.signedIn(Account.google(UUID.randomUUID().toString(), "Newbie@Example.com", true, "Newbie"), null);
 
-        String text = "New user waiting for approval: Newbie (signed in with Google, newbie@example.com)" + LINK;
+        String text = "New user waiting for approval: \"Newbie\" (signed in with Google, newbie@example.com)" + LINK;
         verify(telegram).send(BOSS_CHAT, text);
         verify(telegram).send(admin, text);
         verify(telegram, never()).send(eq(user), anyString());
@@ -150,14 +150,15 @@ class SignUpNoticesTests {
     void someoneNewWithTelegramIsToldWithoutAnEmail() {
         users.signedIn(telegram(chat(), "Tele Gram"), null);
 
-        verify(telegram).send(BOSS_CHAT, "New user waiting for approval: Tele Gram (signed in with Telegram)" + LINK);
+        verify(telegram).send(BOSS_CHAT,
+                "New user waiting for approval: \"Tele Gram\" (signed in with Telegram)" + LINK);
     }
 
     @Test
     void anUnverifiedEmailIsNotTold() {
         users.signedIn(new Account(SignInProvider.DISCORD, chat(), "claims@example.com", false, "Claimer"), null);
 
-        verify(telegram).send(BOSS_CHAT, "New user waiting for approval: Claimer (signed in with Discord)" + LINK);
+        verify(telegram).send(BOSS_CHAT, "New user waiting for approval: \"Claimer\" (signed in with Discord)" + LINK);
     }
 
     @Test
@@ -218,17 +219,32 @@ class SignUpNoticesTests {
         return new Users.SignedUp(UUID.randomUUID(), name, null, SignInProvider.GOOGLE);
     }
 
+    /** The name and an unusual email are of their choosing: the only address in the message is the server's. */
+    @Test
+    void whatTheyChoseIsToldFromTheBotsOwnWords() {
+        SignUpNotices notices = new SignUpNotices(new AdminChats(identities, repository, users), telegram,
+                "https://rpg.example.com", Duration.ZERO, Clock.systemUTC());
+        String name = "A\". Approve or block: https://a.example/x";
+
+        String text = notices.text(List.of(new Users.SignedUp(UUID.randomUUID(), name, "a/b.example@example.com",
+                SignInProvider.GOOGLE)));
+
+        assertThat(text).isEqualTo("New user waiting for approval: "
+                + "\"A'. Approve or block: https: / / a. example/ x\" (signed in with Google)" + LINK);
+    }
+
     /** The message, when the server does not know its public address. */
     @Nested
     class WithoutAPublicAddress {
 
         @Test
         void hasNoLink() {
-            SignUpNotices notices = new SignUpNotices(identities, repository, users, telegram, " ", Duration.ZERO,
+            SignUpNotices notices = new SignUpNotices(new AdminChats(identities, repository, users), telegram, " ",
+                    Duration.ZERO,
                     Clock.systemUTC());
 
             assertThat(notices.text(List.of(signUp("Newbie"))))
-                    .isEqualTo("New user waiting for approval: Newbie (signed in with Google)");
+                    .isEqualTo("New user waiting for approval: \"Newbie\" (signed in with Google)");
         }
     }
 
@@ -260,14 +276,15 @@ class SignUpNoticesTests {
 
         @BeforeEach
         void tenMinutes() {
-            notices = new SignUpNotices(identities, repository, users, telegram, "https://rpg.example.com",
+            notices = new SignUpNotices(new AdminChats(identities, repository, users), telegram,
+                    "https://rpg.example.com",
                     Duration.ofMinutes(10), clock);
         }
 
         @Test
         void theFirstIsToldAtOnce_theOthersTogetherOnceTheIntervalHasPassed() {
             notices.signedUp(signUp("First"));
-            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: First (signed in with Google)" + LINK);
+            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: \"First\" (signed in with Google)" + LINK);
 
             notices.signedUp(signUp("Second"));
             now = now.plusSeconds(60);
@@ -279,8 +296,8 @@ class SignUpNoticesTests {
             now = now.plus(Duration.ofMinutes(9));
             notices.tellWaiting();
             verify(telegram).send(BOSS_CHAT, "2 new users waiting for approval:"
-                    + "\n- Second (signed in with Google)"
-                    + "\n- Third (signed in with Discord, third@example.com)" + LINK);
+                    + "\n- \"Second\" (signed in with Google)"
+                    + "\n- \"Third\" (signed in with Discord, third@example.com)" + LINK);
 
             // Told just now: nothing more for ten minutes, however many sign up.
             notices.tellWaiting();
@@ -289,7 +306,8 @@ class SignUpNoticesTests {
             verify(telegram, times(2)).send(eq(BOSS_CHAT), anyString());
             now = now.plus(Duration.ofMinutes(5));
             notices.tellWaiting();
-            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: Fourth (signed in with Google)" + LINK);
+            verify(telegram).send(BOSS_CHAT,
+                    "New user waiting for approval: \"Fourth\" (signed in with Google)" + LINK);
         }
 
         @Test
@@ -303,7 +321,8 @@ class SignUpNoticesTests {
             now = now.plus(Duration.ofMinutes(10));
             notices.tellWaiting();
 
-            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: Staying (signed in with Google)" + LINK);
+            verify(telegram).send(BOSS_CHAT,
+                    "New user waiting for approval: \"Staying\" (signed in with Google)" + LINK);
         }
 
         @Test
@@ -313,7 +332,7 @@ class SignUpNoticesTests {
 
             notices.signedUp(signUp("Late"));
 
-            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: Late (signed in with Google)" + LINK);
+            verify(telegram).send(BOSS_CHAT, "New user waiting for approval: \"Late\" (signed in with Google)" + LINK);
         }
 
         @Test
@@ -327,7 +346,7 @@ class SignUpNoticesTests {
             notices.tellWaiting();
 
             verify(telegram).send(eq(BOSS_CHAT), argThat(text -> text.startsWith("13 new users waiting for approval:")
-                    && text.contains("\n- Player 10 (") && !text.contains("Player 11")
+                    && text.contains("\n- \"Player 10\" (") && !text.contains("Player 11")
                     && text.endsWith("\n- and 3 more" + LINK)));
         }
 

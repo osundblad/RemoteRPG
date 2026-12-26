@@ -90,7 +90,7 @@ class PictureStreamTests {
         stream.readNBytes(PIECE);
 
         assertThatThrownBy(stream::read).isInstanceOf(ClientAbortException.class)
-                .hasRootCauseMessage("no connection");
+                .hasMessage("no connection").hasNoCause(); // which would be answered, into the picture
     }
 
     private PictureStream stream(byte[] picture) {

@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -42,6 +43,8 @@ import static org.mockito.Mockito.verify;
  */
 class FogViewTests {
 
+    private static final RrpgAuthProperties NO_SIGN_IN = new RrpgAuthProperties(false, List.of());
+
     private final GameSession session = new GameSession("Campaign", "JOIN");
     private final UUID campaign = session.getId();
     private final GameMap map = new GameMap(campaign, "Map", 0, true);
@@ -67,7 +70,7 @@ class FogViewTests {
                 new FloorCache(play.state()));
         fog = new FogService(maps, states, events, play.transactions(),
                 new FogThreads(Runnable::run, Runnable::run, Runnable::run, Runnable::run, play.order(),
-                        play.state()), caches, play.state(),
+                        play.state(), NO_SIGN_IN), caches, play.state(),
                 new LightChanges(events), undo);
     }
 

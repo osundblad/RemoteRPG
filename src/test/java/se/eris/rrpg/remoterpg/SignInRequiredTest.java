@@ -12,7 +12,7 @@ import java.lang.annotation.Target;
 
 /**
  * A test of the application on a server of its own (a random port), as production runs it: hosting a campaign needs a
- * sign-in, with a superadmin (the first one never signs in, as they would be given every campaign without an owner),
+ * sign-in, with superadmins (the first one never signs in: a test may rely on there being no user with that email),
  * and Telegram's sign-in is offered (with a made-up bot token, whose messages go to a closed port here,
  * never to Telegram). The test classes with it share one context and database, apart from those of
  * {@link ApplicationTest}.

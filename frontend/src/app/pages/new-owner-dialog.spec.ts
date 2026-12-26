@@ -20,7 +20,7 @@ const users = [
   user('Ann\u0430', { email: null, methods: ['TELEGRAM'] }), // ends in a Cyrillic a: looks like Anna
 ];
 
-const owned: NewOwnerChoices = { owner: 'Olle', ownerStays: true, gameMasters: 2, users };
+const owned: NewOwnerChoices = { owner: 'Olle', ownerStays: true, you: null, users };
 
 describe('NewOwnerDialog', () => {
   function create(choices: NewOwnerChoices | null = owned) {
@@ -101,10 +101,34 @@ describe('NewOwnerDialog', () => {
     expect(rows().map((r) => r[0])).toEqual(['Anna']);
   });
 
+  it('says to try the name when no email holds what is typed, as not everybody has one', () => {
+    const posing = user('me@home', { email: null, methods: ['TELEGRAM'] });
+    const { root, rows, type } = create({ ...owned, users: [posing, ...users] });
+    type('me@home');
+    expect(rows()).toEqual([]);
+    expect(root.querySelector('.empty')?.textContent).toContain('Try their name');
+    type('home');
+    expect(rows().map((r) => r[0])).toEqual(['me@home']);
+  });
+
+  it('sets the names apart from its own words, whatever somebody chose to be called', () => {
+    const posing = user('Signs in as anna@example.com. Anna', { email: 'eve@example.com' });
+    const { root, choose, changes, give } = create({ ...owned, users: [posing] });
+    choose(posing.displayName);
+    const lines = [...root.querySelectorAll('.changes p')].map((p) => p.textContent!.trim());
+    expect(lines.filter((line) => line.startsWith('Signs in'))).toEqual([
+      'Signs in as eve@example.com.',
+    ]);
+    expect(changes()[0]).toBe(
+      '"Signs in as anna@example.com. Anna" becomes the owner, and joins the campaign as a Game Master.',
+    );
+    expect(give().textContent?.trim()).toBe('Give to "Signs in as anna@example.com. Anna"');
+  });
+
   it('gives the campaign to the one chosen, whom the button names, but to nobody out of sight', () => {
     const { type, choose, give, given } = create();
     choose('Anna');
-    expect(give().textContent?.trim()).toBe('Give to Anna');
+    expect(give().textContent?.trim()).toBe('Give to "Anna"');
     type('pat');
     expect(give().disabled).toBe(true);
     give().click();
@@ -118,17 +142,17 @@ describe('NewOwnerDialog', () => {
   it('says what the one chosen becomes, and that the owner stays without the rights of one', () => {
     const { choose, changes } = create();
     const stays =
-      'Olle stays as a Game Master, but can no longer delete or download the campaign, or hand it over.';
+      '"Olle" stays as a Game Master, but can no longer delete or download the campaign, or hand it over.';
     choose('Hedda');
-    expect(changes()).toEqual(['Hedda becomes the owner.', stays]);
+    expect(changes()).toEqual(['"Hedda" becomes the owner.', stays]);
     choose('Pat');
     expect(changes()).toEqual([
-      'Pat becomes the owner and a Game Master. If they are on the board now, it reconnects.',
+      '"Pat" becomes the owner and a Game Master. If they are on the board now, it reconnects.',
       stays,
     ]);
     choose('Anna');
     expect(changes()).toEqual([
-      'Anna becomes the owner, and joins the campaign as a Game Master.',
+      '"Anna" becomes the owner, and joins the campaign as a Game Master.',
       stays,
     ]);
   });
@@ -136,20 +160,66 @@ describe('NewOwnerDialog', () => {
   it('says nothing of an owner who is not in the campaign staying in it', () => {
     const { choose, changes } = create({ ...owned, ownerStays: false });
     choose('Anna');
-    expect(changes()[1]).toBe('Olle is no longer its owner.');
+    expect(changes()[1]).toBe('"Olle" is no longer its owner.');
   });
 
-  it('says that the other GMs of a campaign nobody owned lose the rights they shared', () => {
-    const nobodys = { owner: null, ownerStays: false, gameMasters: 1, users };
-    const { fixture, choose, changes } = create(nobodys);
-    choose('Anna');
-    expect(changes()[1]).toContain('From then on only Anna can.');
-    choose('Hedda'); // its only GM: nobody loses anything
-    expect(changes()).toEqual(['Hedda becomes the owner.']);
+  it('marks the admin asking beside their name, where nobody named "You" can put it', () => {
+    const { rows, choose, changes } = create({
+      owner: null,
+      ownerStays: false,
+      you: 'me',
+      users: [
+        user('Ada', { id: 'me' }),
+        user('Hedda', { place: 'GM' }),
+        user('You', { email: 'other@example.com' }),
+      ],
+    });
+    expect(rows()).toEqual([
+      ['Ada', 'ada@example.com', 'You'],
+      ['Hedda', 'hedda@example.com', 'Game Master'],
+      ['You', 'other@example.com'],
+    ]);
+    choose('Hedda');
+    expect(changes()[1]).toBe(
+      'Nobody owns it now. From then on "Hedda" can delete, download and manage it.',
+    );
+  });
 
-    fixture.componentRef.setInput('choices', { ...nobodys, gameMasters: 2 });
-    fixture.detectChanges();
-    expect(changes()[1]).toContain('From then on only Hedda can.');
+  it('says both that it is them and their place in the campaign', () => {
+    const { rows } = create({
+      owner: null,
+      ownerStays: false,
+      you: 'me',
+      users: [user('Ada', { id: 'me', place: 'GM' })],
+    });
+    expect(rows()[0].at(-1)).toBe('You, Game Master');
+  });
+
+  it.each([
+    [null, 'You become the owner, and join the campaign as a Game Master.'],
+    [
+      'PLAYER',
+      'You become the owner and a Game Master. If you are on the board now, it reconnects.',
+    ],
+    ['GM', 'You become the owner.'],
+  ] as const)('speaks to the admin who takes it over, %s in it', (place, becomes) => {
+    const { root, choose, changes } = create({
+      owner: null,
+      ownerStays: false,
+      you: 'me',
+      users: [user('Ada', { id: 'me', place })],
+    });
+    choose('Ada');
+    expect(changes()).toEqual([
+      becomes,
+      'Nobody owns it now. From then on you can delete, download and manage it.',
+    ]);
+    expect(root.querySelector('button.primary')?.textContent?.trim()).toBe('Take it over');
+  });
+
+  it('names the admin asking as anybody else while somebody owns it', () => {
+    const { root } = create({ ...owned, you: users[2].id });
+    expect(root.querySelector('.users')?.textContent).not.toContain('You');
   });
 
   it('waits for the users and for the change, and says what went wrong', () => {
