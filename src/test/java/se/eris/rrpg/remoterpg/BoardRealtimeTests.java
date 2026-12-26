@@ -35,6 +35,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +45,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -627,6 +629,7 @@ class BoardRealtimeTests {
         BlockingQueue<JsonNode> aliceRolls = subscribe(aliceWs, "/user/queue/roll");
         BlockingQueue<JsonNode> bobRolls = subscribe(bobWs, "/user/queue/roll");
         BlockingQueue<JsonNode> aliceErrors = subscribe(aliceWs, "/user/queue/errors");
+        BlockingQueue<JsonNode> bobErrors = subscribe(bobWs, "/user/queue/errors");
 
         String destination = "/app/session/" + sessionId + "/roll";
         aliceWs.send(destination, json.readTree("{\"notation\":\"2d6+1\",\"hidden\":false}"));
@@ -647,13 +650,30 @@ class BoardRealtimeTests {
 
         // Thirty rolls at once: what is left of the ten quick ones is made, the rest refused, and none is lost
         int sent = 30;
+        Set<String> ids = new HashSet<>();
         for (int i = 0; i < sent; i++) {
-            aliceWs.send(destination, json.readTree("{\"notation\":\"d6\",\"hidden\":false}"));
+            String id = UUID.randomUUID().toString();
+            ids.add(id);
+            aliceWs.send(destination,
+                    json.readTree("{\"notation\":\"d6\",\"hidden\":false,\"id\":\"" + id + "\"}"));
         }
         await().until(() -> gmEvents.size() + aliceErrors.size() == sent);
         assertThat(gmEvents).hasSizeBetween(8, sent - 1)
                 .allSatisfy(event -> assertThat(event.get("roll").get("notation").asString()).isEqualTo("d6"));
-        assertThat(aliceErrors).allSatisfy(error -> assertThat(error.get("status").asInt()).isEqualTo(429));
+        assertThat(aliceErrors).allSatisfy(error -> {
+            assertThat(error.get("status").asInt()).isEqualTo(429);
+            assertThat(error.get("rollRefused").asBoolean()).isTrue();
+        });
+        // Each is told of by its id, the made ones in the log and the refused ones in the errors
+        assertThat(Stream.concat(gmEvents.stream().map(event -> event.get("roll").get("id")),
+                aliceErrors.stream().map(error -> error.get("rollId"))).map(JsonNode::asString))
+                .containsExactlyInAnyOrderElementsOf(ids);
+        // Dice that cannot be read too
+        String unreadable = UUID.randomUUID().toString();
+        bobWs.send(destination, json.readTree("{\"notation\":\"2x6\",\"hidden\":false,\"id\":\"" + unreadable + "\"}"));
+        JsonNode refused = next(bobErrors);
+        assertThat(refused.get("status").asInt()).isEqualTo(400);
+        assertThat(refused.get("rollId").asString()).isEqualTo(unreadable);
         gmEvents.clear();
         // The players' next roll is one of these: neither hidden roll reached them
         assertThat(next(playerEvents).get("roll").get("notation").asString()).isEqualTo("d6");
