@@ -871,6 +871,9 @@ public class DelayedWrites implements SmartLifecycle {
             ended(campaignId, w, left);
         }
         w.writing.unlock();
+        if (stopped) {
+            writeAllOf(campaignId, w, STOP_WAITS_MS); // what it left out: nobody else may come to write it
+        }
     }
 
     /** A transaction that wrote all but what is {@code left} has committed. Called holding {@code w}. */
@@ -1411,7 +1414,7 @@ public class DelayedWrites implements SmartLifecycle {
         boolean logs = false;
         while (true) {
             // Asked before what waits is looked for: then what a commit that has ended by now left out is found
-            boolean underWay = waiting.values().stream().anyMatch(w -> w.writing.isLocked());
+            boolean underWay = isCommitUnderWay();
             Set<UUID> known = new HashSet<>(campaigns);
             turns((_, w) -> !w.isEmpty()).stream().map(Turn::campaignId).filter(id -> !known.contains(id))
                     .forEach(campaigns::add);
@@ -1419,7 +1422,7 @@ public class DelayedWrites implements SmartLifecycle {
                 database.ping(); // else what is tried is refused until it is asked next, which may be too late
             }
             boolean all = true;
-            boolean mayHelp = underWay;
+            boolean mayHelp = false;
             boolean more = false;
             for (int i = 0; i < campaigns.size() && clock.getAsLong() < until; i++) {
                 Waiting w = waiting.get(campaigns.get(i));
@@ -1439,14 +1442,17 @@ public class DelayedWrites implements SmartLifecycle {
                     break;
                 }
             }
-            if (unwritten() == 0 && (!underWay || clock.getAsLong() >= until)) {
+            underWay |= isCommitUnderWay(); // one may have begun, or waited for its turn, meanwhile
+            mayHelp |= underWay;
+            boolean over = clock.getAsLong() >= until;
+            if (unwritten() == 0 && (!underWay || over)) {
                 return true;
             }
             if (all && !logs) {
                 logs = true;
                 more = true;
             }
-            if (!mayHelp && !more || clock.getAsLong() >= until) {
+            if (!mayHelp && !more || over) {
                 return false;
             }
             if (more) {
@@ -1456,9 +1462,14 @@ public class DelayedWrites implements SmartLifecycle {
                 Thread.sleep(500);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return false;
+                return unwritten() == 0;
             }
         }
+    }
+
+    /** Whether a commit writes a campaign's changes, or waits to; the caller writes none just then. */
+    private boolean isCommitUnderWay() {
+        return waiting.values().stream().anyMatch(w -> w.commits.get() > 0 || w.writing.isLocked());
     }
 
     @Override

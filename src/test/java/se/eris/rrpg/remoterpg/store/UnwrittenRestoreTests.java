@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.store.DelayedWrites.PutBack;
 import se.eris.rrpg.remoterpg.store.Unwritten.OfCampaign;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -24,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -244,6 +246,43 @@ class UnwrittenRestoreTests {
         assertThat(later).exists();
         assertThat(latest).doesNotExist();
         assertThat(log).contains("The changes in " + first + " are not put back: a later file may have newer ones");
+    }
+
+    /** It has what was refused, say, which is never put back: the save the older goes on from decides alone. */
+    @Test
+    void whatALaterFileHasThatIsNotOfThisStateDoesNotKeepAnOlderFromBeingPutBack() throws IOException {
+        OfCampaign older = olderOf(one);
+        Path first = file(5, "134", older);
+        Path later = file(6, "134", one);
+        when(delayed.putBack(one)).thenReturn(OTHER_STATE);
+        when(delayed.putBack(older)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed).putBack(older);
+        assertThat(first).doesNotExist();
+        assertThat(in(later)).containsExactly(one);
+    }
+
+    @Test
+    void aLaterFileThatCannotBeDeletedDoesNotKeepAnOlderFromBeingPutBack(CapturedOutput log) throws IOException {
+        Path first = file(5, "134", one);
+        Path later = file(6, "134", two);
+        when(delayed.putBack(any())).thenReturn(DONE);
+
+        try (var _ = mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("deleteIfExists") && later.equals(call.getArgument(0))) {
+                throw new AccessDeniedException("no");
+            }
+            return call.callRealMethod();
+        })) {
+            restore.start();
+        }
+
+        verify(delayed).putBack(one);
+        assertThat(first).doesNotExist();
+        assertThat(later).exists();
+        assertThat(log).contains(later + " could not be deleted, though all in it is put back");
     }
 
     @Test

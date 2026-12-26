@@ -123,13 +123,13 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                   <td>{{ user.lastSignedInAt | date: 'yyyy-MM-dd HH:mm' }}</td>
                   <td>
                     <!-- What varies comes first, so that Block and Delete stand in the same place on every row. -->
-                    @if (user.superadmin) {
+                    @if (whyNotDeleted(user); as why) {
                       <div class="actions">
+                        <span class="why">{{ why }}</span>
                         <button
                           type="button"
                           class="small danger"
                           disabled
-                          title="Superadmins cannot be deleted: they are set in the server's configuration."
                           [attr.aria-label]="'Delete ' + label(user)"
                         >
                           Delete
@@ -248,8 +248,17 @@ const STATUS_LABELS: Record<UserStatus, string> = {
       }
       .actions {
         display: flex;
+        align-items: center;
         gap: var(--space-xs);
         justify-content: flex-end;
+      }
+      .why {
+        max-width: 16rem;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        text-align: right;
+        white-space: normal;
+        text-wrap: balance;
       }
       .empty {
         color: var(--muted);
@@ -301,6 +310,22 @@ export class AdminUsersPage implements OnInit {
       !this.isViewer(user, viewer) &&
       (!user.admin || this.superadmin())
     );
+  }
+
+  /**
+   * Why the viewer cannot delete the user here, said beside the gray button; null when they can, or when the server
+   * could not say who is looking.
+   */
+  protected whyNotDeleted(user: AdminUser): string | null {
+    const viewer = this.viewer();
+    if (user.superadmin) {
+      return "Superadmins are set in the server's configuration";
+    } else if (viewer && this.isViewer(user, viewer)) {
+      return 'Delete your own account on the home page';
+    } else if (viewer?.role === 'ADMIN' && user.admin) {
+      return 'Only a superadmin can block or delete an admin';
+    }
+    return null;
   }
 
   /** How a user is shown: by their display name. */

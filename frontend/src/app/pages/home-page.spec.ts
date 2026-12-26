@@ -10,7 +10,7 @@ import { provideApi } from '../../testing/api';
 import { plannedSession, schedule } from '../../testing/schedule';
 
 import { AuthService } from '../core/auth.service';
-import { AuthStatus, SessionInfo, SiteNotice, TrashedCampaign } from '../core/models';
+import { AuthStatus, ServerRole, SessionInfo, SiteNotice, TrashedCampaign } from '../core/models';
 import { SiteNotices } from '../core/site-notices';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
@@ -1131,6 +1131,40 @@ describe('HomePage hosting gate', () => {
     }
 
     afterEach(() => sessionStorage.removeItem(ACCOUNT_DELETED_KEY));
+
+    it('is gray for a superadmin and says why, and choosing it only leaves the menu open', async () => {
+      const accountDeletion = vi.fn(() => of(preview));
+      const el = await render({ ...signedIn, role: 'SUPERADMIN' }, [], undefined, undefined, {
+        accountDeletion,
+      });
+      el.querySelector<HTMLButtonElement>('app-account-menu button.trigger')!.click();
+      TestBed.inject(ApplicationRef).tick();
+      const item = el.querySelector<HTMLButtonElement>('button.delete-account')!;
+      expect(item.getAttribute('aria-disabled')).toBe('true');
+      expect(item.disabled).toBe(false); // the arrow keys pass by a disabled one
+      expect(item.querySelector('.name')?.textContent?.trim()).toBe('Delete account...');
+      expect(item.querySelector('.why')?.textContent).toBe(
+        "Not while you are a superadmin in the server's configuration",
+      );
+
+      item.click();
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(accountDeletion).not.toHaveBeenCalled();
+      expect(el.querySelector('app-delete-account-dialog')).toBeNull();
+      expect(el.querySelector<HTMLElement>('#account-menu-panel')!.hidden).toBe(false);
+    });
+
+    it.each<ServerRole>(['PENDING', 'USER', 'ADMIN'])(
+      'can be chosen by a user (%s)',
+      async (role) => {
+        const el = await render({ ...signedIn, role });
+        const item = el.querySelector<HTMLButtonElement>('button.delete-account')!;
+        expect(item.hasAttribute('aria-disabled')).toBe(false);
+        expect(item.textContent?.trim()).toBe('Delete account...');
+      },
+    );
 
     it('is offered beside Sign out, and asks first, saying what goes with it', async () => {
       const deleteAccount = vi.fn(() => of(undefined));
