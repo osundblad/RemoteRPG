@@ -92,6 +92,35 @@ describe('readUploadFiles', () => {
     expect(read.pictures[0]).toMatchObject({ name: 'Ape', labels: ['animal'] });
   });
 
+  it('takes two pictures of one name for two, and a name like a word of JavaScript for no picture', async () => {
+    const text = (data: string) => new TextEncoder().encode(data);
+    const twice = zip([
+      { path: 'a.png', data: text('first') },
+      { path: 'a.png', data: text('second') },
+      { path: 'x.constructor', data: text('no picture') },
+    ]);
+
+    const read = await readUploadFiles([new File([twice.buffer as ArrayBuffer], 'twice.zip')]);
+
+    const files = await Promise.all(read.pictures.map((p) => p.open()));
+    expect(await Promise.all(files.map((f) => f.text()))).toEqual(['first', 'second']);
+    expect(read.others).toBe(1);
+  });
+
+  it('reads no more label files of a ZIP file than fit in one', async () => {
+    const said = (name: string) => labelFile([{ file: 'a.png', name, labels: [] }]);
+    const read = await readUploadFiles([
+      zipFile('many.zip', {
+        '1/library-labels.json': said('One'),
+        '1/a.png': 'a',
+        '2/library-labels.json': said('Two').padEnd(5 * 1024 * 1024),
+        '2/a.png': 'b',
+      }),
+    ]);
+
+    expect(read.pictures.map((p) => p.name)).toEqual(['One', null]);
+  });
+
   it('says which files it could not read, and takes the others', async () => {
     const read = await readUploadFiles([
       new File(['no zip'], 'broken.zip'),

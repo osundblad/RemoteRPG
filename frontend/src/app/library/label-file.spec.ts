@@ -41,4 +41,32 @@ describe('readLabelFile', () => {
 
     expect(said.get('a.png')).toEqual({ name: 'Lion', labels: ['cat'] });
   });
+
+  it('has no label that shows nothing', () => {
+    const blank = String.fromCodePoint(0x2800);
+    const said = readLabelFile(
+      file([{ file: 'a.png', name: blank, labels: [blank, ` ${blank}`] }]),
+    )!;
+
+    expect(said.get('a.png')).toEqual({ name: null, labels: [] });
+  });
+
+  it('reads only the start of what is far too long, and only so many labels', () => {
+    const many = Array.from({ length: 200_000 }, (_, i) => `label ${i}`);
+    const said = readLabelFile(
+      file([
+        { file: 'a.png', name: 'n'.repeat(2_000_000), labels: many },
+        { file: 'b.png', name: 'B', labels: ['l'.repeat(2_000_000)] },
+        ...Array.from({ length: 100 }, (_, i) => ({
+          file: `${i}.png`,
+          labels: many.slice(0, 500),
+        })),
+      ]),
+    )!;
+
+    expect(said.get('a.png')!.name).toBe('n'.repeat(100));
+    expect(said.get('a.png')!.labels).toHaveLength(500);
+    expect(said.get('b.png')!.labels).toEqual(['l'.repeat(100)]);
+    expect([...said.values()].reduce((sum, d) => sum + d.labels.length, 0)).toBe(25_000);
+  });
 });

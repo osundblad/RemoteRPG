@@ -40,16 +40,17 @@ export function offeredLabels(
     }
   }
   const all = [...counts].map(([key, label]) => ({ ...label, isNew: !here.has(key) }));
-  const fitting = all.filter((l) => !l.isNew || l.name.length <= MAX_LABEL_LENGTH);
+  const fits = (l: OfferedLabel) => !l.isNew || l.name.length <= MAX_LABEL_LENGTH;
+  const fitting = all.filter(fits);
   const room = Math.max(0, MAX_LABELS - existing.length);
   const byUse = fitting.filter((l) => l.isNew).sort((a, b) => b.pictures - a.pictures);
   const noRoom = new Set(byUse.slice(room));
-  const byName = (a: { name: string }, b: { name: string }) =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base' });
+  const byName = (a: OfferedLabel, b: OfferedLabel) => collator.compare(a.name, b.name);
   const names = (labels: readonly OfferedLabel[]) => [...labels].sort(byName).map((l) => l.name);
   return {
     offered: fitting.filter((l) => !noRoom.has(l)).sort(byName),
-    tooLong: names(all.filter((l) => !fitting.includes(l))),
+    tooLong: names(all.filter((l) => !fits(l))),
     noRoom: names([...noRoom]),
     room,
   };

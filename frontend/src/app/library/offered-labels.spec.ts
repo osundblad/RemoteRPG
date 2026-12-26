@@ -38,6 +38,12 @@ describe('offeredLabels', () => {
     expect(labels.offered.map((l) => l.name)).toEqual(['x'.repeat(50)]);
   });
 
+  it('sorts out very many in a moment', () => {
+    const long = Array.from({ length: 100_000 }, (_, i) => `${i} ${'x'.repeat(60)}`);
+
+    expect(offeredLabels([picture(...long)], []).tooLong).toHaveLength(long.length);
+  });
+
   it('keeps the most used of the new ones when there is not room for all', () => {
     const labels = offeredLabels(
       [picture('rare', 'common', 'label 0'), picture('common')],

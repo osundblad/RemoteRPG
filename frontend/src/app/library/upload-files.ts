@@ -14,13 +14,13 @@ const MAX_LABEL_FILE_BYTES = 5 * 1024 * 1024;
 /** The most files of a ZIP file that are looked at, as on the server. */
 const MAX_ZIP_FILES = 2000;
 
-const TYPES: Readonly<Record<string, string>> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-};
+const TYPES = new Map([
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['gif', 'image/gif'],
+  ['webp', 'image/webp'],
+]);
 
 /** A picture to upload, not read from its ZIP file until its turn comes. */
 export interface UploadPicture {
@@ -48,7 +48,7 @@ const isJson = (file: File) => /\.json$/i.test(file.name) || file.type === 'appl
 
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
-const typeOf = (path: string) => TYPES[/\.([a-z]+)$/i.exec(path)?.[1].toLowerCase() ?? ''];
+const typeOf = (path: string) => TYPES.get(/\.([a-z]+)$/i.exec(path)?.[1].toLowerCase() ?? '');
 
 /** Files archivers and systems put beside the user's own: passed over without a word. */
 const isHidden = (path: string) =>
@@ -125,32 +125,37 @@ async function readZip(
   if (file.size > MAX_ZIP_BYTES) {
     throw new ZipTooLarge(`${file.name} is larger than ${fileSize(MAX_ZIP_BYTES)}.`);
   }
-  const entries = (await zips.of(file)).filter((e) => !e.name.endsWith('/') && !isHidden(e.name));
+  const all = await zips.of(file);
+  const entries = all.filter((e) => !e.name.endsWith('/') && !isHidden(e.name));
   if (entries.length > MAX_ZIP_FILES) {
     throw new ZipTooLarge(`${file.name} holds more than ${MAX_ZIP_FILES} files.`);
   }
   // In a ZIP file made again from an unpacked one, the pictures and their label file are in a folder.
   const labels = new Map<string, Map<string, Described>>();
   const labelFiles = entries.filter((e) => baseName(e.name) === LABEL_FILE);
+  const room = { left: MAX_LABEL_FILE_BYTES };
   for (const entry of labelFiles) {
-    const bytes = await entry.read({ left: MAX_LABEL_FILE_BYTES }).catch(() => new Uint8Array());
+    const bytes = await entry.read(room).catch(() => new Uint8Array());
     const said = readLabelFile(new TextDecoder().decode(bytes));
     if (said) {
       labels.set(folderOf(entry.name), said);
     }
   }
   const found = entries.filter((e) => typeOf(e.name));
+  const places = new Map(all.map((e, at) => [e, at]));
   return {
     others: entries.length - labelFiles.length - found.length,
-    pictures: found.map(({ name: path }) => {
+    pictures: found.map((picture) => {
+      const path = picture.name;
+      // By its place: a ZIP file can hold two files of one name.
+      const at = places.get(picture)!;
       const described = labels.get(folderOf(path))?.get(baseName(path));
       return {
         title: described?.name ?? baseName(path),
         name: described?.name ?? null,
         labels: described?.labels ?? [],
         open: async () => {
-          const entry = (await zips.of(file)).find((e) => e.name === path)!;
-          const bytes = await entry.read({ left: MAX_PICTURE_BYTES });
+          const bytes = await (await zips.of(file))[at].read({ left: MAX_PICTURE_BYTES });
           return new File([bytes], baseName(path), { type: typeOf(path) });
         },
       };

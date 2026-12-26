@@ -1,3 +1,5 @@
+import { MAX_LABELS } from '../core/library-api.service';
+
 /**
  * The file in a ZIP file of library pictures that tells their names in the library and their labels, as the server
  * writes it ({@code LibraryLabelFile}): a picture's own file says nothing of them. It is read when the pictures are
@@ -10,8 +12,11 @@ export const LABEL_FILE = 'library-labels.json';
 export const MAX_LABEL_LENGTH = 50;
 
 const FORMAT = 'remoterpg-library-1';
-/** The most pictures the file is read for; the server's have 50. */
+/** The most pictures the file is read for, and labels of all of them together; the server's have 50 pictures. */
 const MAX_PICTURES = 2000;
+const MAX_LABELS_READ = 50 * MAX_LABELS;
+/** How long a name or a label is read: the longest name in the library, so a label cut here is still too long. */
+const MAX_TEXT = 100;
 
 /** What the file says of a picture: its name in the library, null for that of its file, and the names of its labels. */
 export interface Described {
@@ -19,11 +24,16 @@ export interface Described {
   readonly labels: readonly string[];
 }
 
-/** A text on one line, without what cannot be seen or turns the text round. */
+/** The start of a text, on one line, without what cannot be seen or turns the text round; '' when nothing is left. */
 function clean(text: unknown): string {
-  return typeof text === 'string'
-    ? text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, '').trim()
-    : '';
+  if (typeof text !== 'string') {
+    return '';
+  }
+  const seen = text
+    .slice(0, 10 * MAX_TEXT)
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, '');
+  // The blank of braille shows nothing either.
+  return /[^\s\u2800]/.test(seen) ? [...seen.trim()].slice(0, MAX_TEXT).join('').trim() : '';
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -41,14 +51,17 @@ export function readLabelFile(text: string): Map<string, Described> | null {
     return null;
   }
   const described = new Map<string, Described>();
+  let room = MAX_LABELS_READ;
   for (const picture of file['pictures'].slice(0, MAX_PICTURES) as unknown[]) {
     if (!isRecord(picture) || typeof picture['file'] !== 'string') {
       continue;
     }
-    const labels = Array.isArray(picture['labels']) ? picture['labels'].map(clean) : [];
+    const said: unknown[] = Array.isArray(picture['labels']) ? picture['labels'] : [];
+    const read = said.slice(0, Math.min(room, MAX_LABELS));
+    room -= read.length;
     described.set(picture['file'], {
       name: clean(picture['name']) || null,
-      labels: labels.filter((label, i) => label && labels.indexOf(label) === i),
+      labels: [...new Set(read.map(clean))].filter((label) => label),
     });
   }
   return described;
