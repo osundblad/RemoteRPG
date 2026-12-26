@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.service.CampaignDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.Memberships;
+import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
@@ -53,7 +54,8 @@ class OwnCampaignControllerTests {
     private final LetIn letIn = mock(LetIn.class);
     private final OwnCampaignController controller = new OwnCampaignController(login, mock(UserAccess.class),
             memberships, deletion, mock(ArchiveService.class), mock(ExportDownloads.class), sockets,
-            trash, members, mock(BoardEventPublisher.class), new LeaveThrottle(1), order, letIn);
+            trash, members, mock(BoardEventPublisher.class), new LeaveThrottle(1), order, letIn,
+            mock(SessionService.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID place = UUID.randomUUID();
     private final UUID campaign = UUID.randomUUID();

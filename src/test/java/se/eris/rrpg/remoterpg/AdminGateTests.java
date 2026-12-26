@@ -94,8 +94,21 @@ class AdminGateTests {
         assertThat(send("GET", "/api/admin/users", null).statusCode()).isEqualTo(403);
         assertThat(send("PATCH", "/api/admin/users/" + UUID.randomUUID(), "{\"status\":\"APPROVED\"}").statusCode())
                 .isEqualTo(403);
-        assertThat(send("PUT", "/api/admin/sessions/" + mine.sessionId() + "/owner", "{\"email\":\"a@b.c\"}")
-                .statusCode()).isEqualTo(403);
+        assertThat(send("PUT", "/api/admin/sessions/" + mine.sessionId() + "/owner",
+                "{\"userId\":\"" + UUID.randomUUID() + "\"}").statusCode()).isEqualTo(403);
+        // Who it could be given to are the server's users, with their emails
+        assertThat(send("GET", "/api/admin/sessions/" + mine.sessionId() + "/new-owners", null).statusCode())
+                .isEqualTo(403);
+    }
+
+    /** They rename it on the board, the Campaign page or their home page; this is the admins' way to any campaign. */
+    @Test
+    void cannotRenameACampaignAsAnAdminDoes() throws Exception {
+        for (SessionInfo campaign : new SessionInfo[]{mine, other}) {
+            assertThat(send("PUT", "/api/admin/sessions/" + campaign.sessionId() + "/name", "{\"name\":\"Taken over\"}")
+                    .statusCode()).isEqualTo(403);
+            assertThat(campaigns.findById(campaign.sessionId()).orElseThrow().getName()).isNotEqualTo("Taken over");
+        }
     }
 
     @Test

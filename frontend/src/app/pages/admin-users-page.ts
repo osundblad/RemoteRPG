@@ -420,6 +420,12 @@ export class AdminUsersPage implements OnInit {
         untracked(() => void this.reload());
       }
     });
+    // The name's field goes with the table: a rename left open would hold up loading the users for good.
+    effect(() => {
+      if (this.narrow() && untracked(this.renaming) !== null) {
+        this.startRename(null);
+      }
+    });
   }
 
   ngOnInit(): Promise<void> {
@@ -621,8 +627,8 @@ export class AdminUsersPage implements OnInit {
       heading: `Make ${this.label(user)} an admin?`,
       message:
         this.signsInAs(user) +
-        ' Admins can approve, rename, block and delete users, see, delete and hand over every campaign ' +
-        "(to themselves too), change every campaign's pictures and the image library, and put up notices.",
+        ' Admins can approve, rename, block and delete users, see, rename, delete and hand over every ' +
+        "campaign (to themselves too), change every campaign's pictures and the image library, and put up notices.",
       confirmLabel: 'Make admin',
     });
     if (sure) {

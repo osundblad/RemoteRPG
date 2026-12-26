@@ -13,25 +13,26 @@ import java.util.UUID;
  * with it, and null otherwise: the server keeps only its hash. {@code imageId} is the campaign's picture (null: none),
  * for its row on the home page; {@code gmName} is the name of its game master there (the owner's participant when
  * they are a GM of it, else the first GM), only filled in the list of the caller's campaigns and null elsewhere.
- * {@code mayDelete}: in that list too (false elsewhere), whether the caller may delete the campaign and download it from
- * there, also when they entered it as a player (see AccessControl.md); {@code mayLeave}, there too, whether they may
- * leave it, and {@code mayArchive}, whether they may move it out of the way there: anyone in a place of their own.
+ * {@code mayRename}: in that list too (false elsewhere), whether the caller may rename the campaign from there: any GM of
+ * it; {@code mayDelete}, there too, whether they may delete it and download it, also when they entered it as a player
+ * (see AccessControl.md); {@code mayLeave}, whether they may leave it, and {@code mayArchive}, whether they may move it
+ * out of the way there: anyone in a place of their own.
  * {@code archived}: whether they did, which nobody else is told.
  */
 public record SessionInfo(UUID sessionId, String sessionName, String joinCode, UUID participantId,
                           String displayName, Role role, String rejoinKey, boolean owner, boolean asPlayer,
-                          UUID imageId, String gmName, boolean mayDelete, boolean mayLeave,
-                          boolean mayArchive, boolean archived) {
+                          UUID imageId, String gmName, boolean mayRename, boolean mayDelete,
+                          boolean mayLeave, boolean mayArchive, boolean archived) {
 
     /** The same, naming the campaign's game master. */
     public @NonNull SessionInfo withGmName(String name) {
         return new SessionInfo(sessionId, sessionName, joinCode, participantId, displayName, role, rejoinKey, owner,
-                asPlayer, imageId, name, mayDelete, mayLeave, mayArchive, archived);
+                asPlayer, imageId, name, mayRename, mayDelete, mayLeave, mayArchive, archived);
     }
 
-    /** The same, saying whether the caller may delete the campaign, leave it, and archive it. */
-    public @NonNull SessionInfo withMay(boolean delete, boolean leave, boolean archive) {
+    /** The same, saying whether the caller may rename the campaign, delete it, leave it, and archive it. */
+    public @NonNull SessionInfo withMay(boolean rename, boolean delete, boolean leave, boolean archive) {
         return new SessionInfo(sessionId, sessionName, joinCode, participantId, displayName, role, rejoinKey, owner,
-                asPlayer, imageId, gmName, delete, leave, archive, archived);
+                asPlayer, imageId, gmName, rename, delete, leave, archive, archived);
     }
 }

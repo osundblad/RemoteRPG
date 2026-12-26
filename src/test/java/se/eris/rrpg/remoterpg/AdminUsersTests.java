@@ -470,15 +470,31 @@ class AdminUsersTests {
     }
 
     @Test
-    void aCampaignIsGivenToAnApprovedUserByEmail() {
+    void aCampaignIsGivenToAnApprovedUser() {
         SessionInfo campaign = sessions.create(new CreateSessionRequest("Handed over", "GM"), null);
-        ParticipantPrincipal gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
 
-        sessions.setOwner(campaign.sessionId(), users.approvedUserWithEmail(approved.getEmail().toUpperCase()).getId());
+        users.requireApproved(approved.getId());
+        sessions.setOwner(campaign.sessionId(), approved.getId());
 
         assertThat(sessions.listAll((_, _) -> false)).filteredOn(s -> s.id().equals(campaign.sessionId()))
                 .singleElement().extracting(AdminSessionDto::ownerEmail).isEqualTo(approved.getEmail());
-        assertThatThrownBy(() -> users.approvedUserWithEmail(pending.getEmail()))
-                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        for (UUID refused : List.of(pending.getId(), UUID.randomUUID())) {
+            assertThatThrownBy(() -> users.requireApproved(refused))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+    }
+
+    /** A superadmin is let in whatever their status says, so a campaign can be given to them too. */
+    @Test
+    void theApprovedUsersAreThoseLetIn_byName() {
+        AppUser blocked = user("blocked-" + UUID.randomUUID() + "@example.com", UserStatus.BLOCKED, false);
+        root.setStatus(UserStatus.PENDING);
+        repository.save(root);
+
+        List<AdminUserDto> listed = users.approvedUsers();
+
+        assertThat(listed).extracting(AdminUserDto::id).contains(approved.getId(), admin.getId(), root.getId())
+                .doesNotContain(pending.getId(), blocked.getId());
+        assertThat(listed).extracting(AdminUserDto::displayName).isSortedAccordingTo(String.CASE_INSENSITIVE_ORDER);
     }
 }

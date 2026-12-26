@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.AdminTrashedCampaign;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.CampaignPicturesDto;
 import se.eris.rrpg.remoterpg.dto.DeleteImagesRequest;
@@ -32,9 +33,11 @@ import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.ImagesDeleted;
 import se.eris.rrpg.remoterpg.dto.ImagesMerged;
+import se.eris.rrpg.remoterpg.dto.NewOwnerChoices;
 import se.eris.rrpg.remoterpg.dto.PicturesSummary;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -208,14 +211,34 @@ public class AdminSessionController {
     }
 
     /**
-     * Admin: gives the campaign to the approved user with the email, who becomes one of its game masters (see
+     * Admin: who the campaign can be given to ({@link #setOwner}): the approved users but its owner, those in it first.
+     */
+    @GetMapping("/{sessionId}/new-owners")
+    public NewOwnerChoices newOwners(@PathVariable UUID sessionId, Principal principal) {
+        authorization.requireServerAdmin(principal);
+        return sessions.newOwnerChoices(sessionId, userService.approvedUsers());
+    }
+
+    /** Admin: renames the campaign for everybody in it, and returns the name as stored. */
+    @PutMapping("/{sessionId}/name")
+    public SessionNameDto rename(@PathVariable UUID sessionId, @RequestBody SessionNameDto body,
+                                 Principal principal) {
+        authorization.requireServerAdmin(principal);
+        BoardEvent event = sessions.rename(sessionId, body.name());
+        publisher.publish(sessionId, event);
+        return new SessionNameDto(event.sessionName());
+    }
+
+    /**
+     * Admin: gives the campaign to the approved user, who becomes one of its game masters (see
      * AccessControl.md). Its players see the change at once; a player made GM reconnects as one.
      */
     @PutMapping("/{sessionId}/owner")
     public void setOwner(@PathVariable UUID sessionId, @Valid @RequestBody SetOwnerRequest body,
                          Principal principal) {
         authorization.requireServerAdmin(principal);
-        apply(sessionId, sessions.setOwner(sessionId, userService.approvedUserWithEmail(body.email()).getId()));
+        userService.requireApproved(body.userId());
+        apply(sessionId, sessions.setOwner(sessionId, body.userId()));
     }
 
     /** Tells the campaign what changed, and sends a player made GM back in as one. */
