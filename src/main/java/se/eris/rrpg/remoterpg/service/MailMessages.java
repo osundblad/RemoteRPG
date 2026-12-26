@@ -130,7 +130,8 @@ public class MailMessages {
      * Sends the text to the address, in the background; done at once when no mail server is configured. The future
      * completes normally whether or not the mail server took the email. One it does not take is tried again for a day,
      * as long as {@code wanted} (asked before each attempt, on another thread) says that it is still to be sent. Of
-     * the day's limit it takes its place at once, so that those sent one after the other have theirs in that order.
+     * the day's limit it takes its place at once, so that those sent one after the other have theirs in that order; one
+     * that finds no mail server asks for a place anew at its next attempt, in no order.
      */
     public @NonNull CompletableFuture<Void> send(String to, String subject, String text, About about,
                                                  BooleanSupplier wanted) {
@@ -143,6 +144,8 @@ public class MailMessages {
             if (!Attempts.make(() -> mail(email, to, subject, text), wanted, waits)) {
                 log.warn("An email is given up: it could not be sent for a day");
             }
+            // One that cannot be written, or was not wanted any more, never got to the mail server
+            limit.giveBack(email);
         }, command -> Thread.ofVirtual().name("mail-message").start(command));
     }
 
@@ -169,11 +172,7 @@ public class MailMessages {
         } catch (MessagingException | RuntimeException e) {
             // Neither the address nor the exception's message, which may hold it
             log.warn("Could not send an email: {}", e.getClass().getSimpleName());
-            if (e instanceof MessagingException) {
-                limit.giveBack(email);
-                return true;
-            }
-            return false;
+            return e instanceof MessagingException;
         }
     }
 
@@ -196,6 +195,7 @@ public class MailMessages {
         }
         try {
             sendInTime(message);
+            limit.reached(email);
             return true;
         } catch (MailException e) {
             if (neverConnected(e)) {

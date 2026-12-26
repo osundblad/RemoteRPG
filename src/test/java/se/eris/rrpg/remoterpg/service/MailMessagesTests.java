@@ -232,6 +232,26 @@ class MailMessagesTests {
         assertThat(limit.take(new MailLimit.Email("ada@example.com", about()))).isTrue();
     }
 
+    @Test
+    void oneNoLongerWantedLeavesItsPlace() throws Exception {
+        MailLimit limit = new MailLimit(1, Clock.systemUTC());
+
+        messages(false, limit).send("ada@example.com", "A change", "Text", about(), () -> false)
+                .get(20, TimeUnit.SECONDS);
+
+        assertThat(limit.take(new MailLimit.Email("bob@example.com", about()))).isTrue();
+    }
+
+    @Test
+    void oneThatWasSentKeepsItsPlace() throws Exception {
+        MailLimit limit = new MailLimit(1, Clock.systemUTC());
+
+        messages(false, limit).send("ada@example.com", "A change", "Text", about(), () -> true)
+                .get(20, TimeUnit.SECONDS);
+
+        assertThat(limit.take(new MailLimit.Email("bob@example.com", about()))).isFalse();
+    }
+
     /** One the server refused may have counted there; one that never got to it has not, and leaves room for another. */
     @ParameterizedTest
     @CsvSource({"true, 2", "false, 4"})

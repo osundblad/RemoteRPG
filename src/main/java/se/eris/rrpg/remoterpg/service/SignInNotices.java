@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -151,11 +152,16 @@ public class SignInNotices {
         }
     }
 
-    /** Sends each of the places concerned one message, of the changes to be told there. */
+    /**
+     * Sends each of the places concerned one message, of the changes to be told there: that of the oldest way first,
+     * also when it is the one removed, as there may not be room for an email to each ({@link MailLimit}), and somebody
+     * else may have added the later ones.
+     */
     private void tell(Batch batch) {
         List<Contact> contacts = new ArrayList<>();
         BooleanSupplier wanted = () -> !batch.user().deleted;
         batch.changes().stream().flatMap(change -> Stream.concat(change.told().stream(), change.own().stream()))
+                .sorted(Comparator.comparing(Contact::since))
                 .filter(contact -> contacts.stream().noneMatch(contact::same))
                 .forEach(contacts::add);
         for (Contact contact : contacts) {

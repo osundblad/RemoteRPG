@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -33,9 +34,9 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
 
     /**
      * Where somebody who signs in is written to: a Telegram chat, or an email address ({@code provider} is of the way
-     * it was first found with).
+     * it was first found with, and {@code since} when that was added).
      */
-    public record Contact(boolean telegram, String address, SignInProvider provider) {
+    public record Contact(boolean telegram, String address, SignInProvider provider, Instant since) {
 
         /** Whether both lead to the same place. */
         boolean same(Contact other) {
@@ -44,11 +45,12 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
 
         private static Stream<Contact> of(UserIdentity way) {
             if (way.getProvider() == SignInProvider.TELEGRAM) {
-                return Stream.of(new Contact(true, way.getSubject(), way.getProvider()));
+                return Stream.of(new Contact(true, way.getSubject(), way.getProvider(), way.getCreatedAt()));
             }
             // One not verified may be anybody's
             return way.isEmailVerified() && way.getEmail() != null
-                    ? Stream.of(new Contact(false, way.getEmail(), way.getProvider())) : Stream.empty();
+                    ? Stream.of(new Contact(false, way.getEmail(), way.getProvider(), way.getCreatedAt()))
+                    : Stream.empty();
         }
     }
 

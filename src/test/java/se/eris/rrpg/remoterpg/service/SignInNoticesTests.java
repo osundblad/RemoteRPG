@@ -11,10 +11,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -283,6 +286,61 @@ class SignInNoticesTests {
 
         verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(added), any());
         verify(mail).send(eq("eve@example.com"), anyString(), anyString(), eq(about()), any());
+    }
+
+    /** As many emails about the user as the day's limit lets through, by the addresses they go to. */
+    private List<String> mailedWithin(MailLimit limit) {
+        List<String> mailed = new ArrayList<>();
+        when(mail.send(any(), any(), any(), any(), any())).thenAnswer(call -> {
+            if (limit.take(new MailLimit.Email(call.getArgument(0), call.getArgument(3)))) {
+                mailed.add(call.getArgument(0));
+            }
+            return CompletableFuture.completedFuture(null);
+        });
+        return mailed;
+    }
+
+    /** The way with the address, added so many days after the user's first. */
+    private UserIdentity addedLater(String address, int days) {
+        UserIdentity way = way(SignInProvider.DISCORD, address, address, true);
+        way.setCreatedAt(google.getCreatedAt().plus(Duration.ofDays(days)));
+        return way;
+    }
+
+    /** Whoever added ways of their own before does not have the places there are for the news that one is gone. */
+    @Test
+    void theOneOfTheOldestWayIsToldFirst_alsoWhenThatIsTheOneRemoved() {
+        MailLimit limit = new MailLimit(80, clock);
+        MailMessages.About made = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true);
+        MailMessages.About too = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true);
+        for (int n = 0; n < 20; n++) {
+            assertThat(limit.take(new MailLimit.Email(n + "@example.com", n % 2 == 0 ? made : too))).isTrue();
+        }
+        List<String> mailed = mailedWithin(limit);
+        List<UserIdentity> later = List.of(addedLater("b@example.com", 1), addedLater("c@example.com", 2),
+                addedLater("d@example.com", 3));
+
+        notices.changed(SignInWayChanged.removed(google, later, false, false, about()));
+
+        assertThat(mailed).containsExactly("ada@example.com", "b@example.com");
+    }
+
+    /** Nor when another change came before it, on a day with room for many. */
+    @Test
+    void theOneOfTheOldestWayIsToldFirst_afterAnotherChangeToo() {
+        List<UserIdentity> later = IntStream.rangeClosed(1, 5)
+                .mapToObj(n -> addedLater("later" + n + "@example.com", n)).toList();
+        List<UserIdentity> left = Stream.concat(Stream.of(google), later.subList(0, 4).stream()).toList();
+        List<String> mailed = mailedWithin(new MailLimit(200, clock));
+        notices.changed(SignInWayChanged.removed(later.getLast(), left, false, false, about()));
+        assertThat(mailed).hasSize(6).startsWith("ada@example.com").endsWith("later5@example.com");
+        mailed.clear();
+
+        notices.changed(SignInWayChanged.removed(google, later.subList(0, 4), false, false, about()));
+        clock.turn(SignInNotices.GAP);
+        notices.tellWaiting();
+
+        assertThat(mailed).containsExactly("ada@example.com", "later1@example.com", "later2@example.com");
     }
 
     /** One the mail server or Telegram has not taken yet is tried again for a day, but not for somebody gone. */
