@@ -751,6 +751,21 @@ describe('LibraryBrowser', () => {
         expect(group(el).open).toBe(true);
       });
 
+      it('is shown when the first search failed after another took its place', async () => {
+        const shown = setup({ empty: true, samples: [DWARF] });
+        const first = new Subject<{ images: LibraryImage[]; more: boolean }>();
+        shown.api.libraryImages.mockReturnValueOnce(first);
+        await shown.settle();
+        await search(shown, 'dwarf');
+        expect(group(shown.el)).toBeNull();
+
+        first.error(new Error('down'));
+        await shown.settle();
+
+        expect(group(shown.el).open).toBe(true);
+        expect(shown.el.querySelector('.problem')).toBeNull();
+      });
+
       it('stays as it was left by hand the next time', async () => {
         const first = setup({ samples: [DWARF] });
         await first.settle();
@@ -1365,6 +1380,19 @@ describe('LibraryBrowser', () => {
         expect(api.deleteUnusedLabels).toHaveBeenCalledTimes(1);
         expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0, PLAIN);
       });
+    });
+
+    it("gives the server's reason when a label cannot be created", async () => {
+      const { el, api, settle, createLabel } = setup({ canEdit: true });
+      const message = 'The library can have at most 500 labels: delete one first';
+      api.createLabel.mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status: 409, error: { message } })),
+      );
+      await settle();
+
+      await createLabel('.filters', 'griffin');
+
+      expect(el.querySelector('.problem')?.textContent).toContain(message);
     });
 
     it('says when a change fails', async () => {

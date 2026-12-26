@@ -3226,7 +3226,8 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     labels on no picture. Click a label to select it: rename it in its name field (Escape puts the name back; the
     pictures keep the label), click **show them** to filter the pictures by it, or delete it with the trashcan. A label
     on no picture goes at once; for one in use you are first told on how many pictures it is (they keep their other
-    labels). With **Unused only** on, **Delete all … unused labels** deletes every label on no picture at once.
+    labels). With **Unused only** on, **Delete all … unused labels** deletes every label on no picture at once. The
+    library can have 500 labels.
 
 ## Feedback
 

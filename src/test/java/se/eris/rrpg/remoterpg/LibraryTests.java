@@ -6,9 +6,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
+import se.eris.rrpg.remoterpg.domain.LibraryLabel;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -21,6 +23,7 @@ import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
+import se.eris.rrpg.remoterpg.repository.LibraryLabelRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -38,6 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -65,6 +69,8 @@ class LibraryTests {
     ImageDataRepository imageData;
     @Autowired
     LibraryImageRepository libraryImages;
+    @Autowired
+    LibraryLabelRepository libraryLabels;
 
     /** A unique word, so each test finds only what it uploaded among everything else in the shared database. */
     private final String tag = "t" + UUID.randomUUID().toString().substring(0, 8);
@@ -486,6 +492,21 @@ class LibraryTests {
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
             assertThatThrownBy(() -> library.createLabel("   "))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+
+        /** Rolled back, so that no other test finds the library full. */
+        @Test
+        @Transactional
+        void areLimitedInNumber() {
+            LibraryLabelDto last = label("last");
+            libraryLabels.saveAllAndFlush(LongStream.range(libraryLabels.count(), LibraryService.MAX_LABELS)
+                    .mapToObj(i -> new LibraryLabel(tag + " " + i)).toList());
+
+            refused(() -> label("one more"), HttpStatus.CONFLICT, "The library can have at most 500 labels");
+
+            library.deleteLabel(last.id());
+            libraryLabels.flush();
+            assertThat(label("one more").name()).isEqualTo(tag + " one more");
         }
 
         @Test

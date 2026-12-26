@@ -37,6 +37,7 @@ import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegra
 class LibraryDownloadSignInHttpTests {
 
     private static final int PICTURES = 20;
+    private static final String SAMPLE_PATH = "/api/library/images/download?sample=cow";
 
     @LocalServerPort
     int port;
@@ -74,10 +75,13 @@ class LibraryDownloadSignInHttpTests {
         for (HttpTestClient browser : List.of(pending, guest)) {
             assertThat(HttpTestClient.json(browser.get("/api/library")).get("canDownloadSeveral").asBoolean())
                     .isFalse();
-            assertThat(status(browser)).isEqualTo(403);
+            assertThat(status(browser, path)).isEqualTo(403);
+            assertThat(status(browser, SAMPLE_PATH)).as("a sample").isEqualTo(403);
+            assertThat(browser.get("/api/library/samples/cow").statusCode()).isEqualTo(200);
             assertThat(browser.get("/api/library/images/" + pictures.getFirst()).statusCode()).isEqualTo(200);
         }
         assertThat(HttpTestClient.json(gm.get("/api/library")).get("canDownloadSeveral").asBoolean()).isTrue();
+        assertThat(status(gm, SAMPLE_PATH)).as("a sample, for an approved user").isEqualTo(200);
     }
 
     @Test
@@ -99,7 +103,7 @@ class LibraryDownloadSignInHttpTests {
             InputStream in = stalled.getInputStream();
             assertThat(new String(in.readNBytes(12), StandardCharsets.US_ASCII)).isEqualTo("HTTP/1.1 200");
 
-            assertThat(status(tablet)).as("another browser of the same user").isEqualTo(429);
+            assertThat(status(tablet, path)).as("another browser of the same user").isEqualTo(429);
         }
     }
 
@@ -112,7 +116,7 @@ class LibraryDownloadSignInHttpTests {
         path = "/api/library/images/download?" + String.join("&", pictures.stream().map(id -> "id=" + id).toList());
     }
 
-    private int status(HttpTestClient browser) throws Exception {
+    private int status(HttpTestClient browser, String path) throws Exception {
         return browser.send(browser.request(path).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 

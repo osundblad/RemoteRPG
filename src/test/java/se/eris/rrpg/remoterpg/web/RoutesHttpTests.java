@@ -705,6 +705,8 @@ class RoutesHttpTests {
                     Map.entry("unlabel", MockMvcRequestBuilders.delete(image + "/labels/" + UUID.randomUUID())),
                     Map.entry("label several", json(MockMvcRequestBuilders.post("/api/library/images/labels"),
                             "{\"imageIds\":[\"" + UUID.randomUUID() + "\"],\"add\":[],\"remove\":[]}")),
+                    Map.entry("label samples", json(MockMvcRequestBuilders.post("/api/library/images/labels"),
+                            "{\"imageIds\":[],\"sampleKeys\":[\"cow\"],\"add\":[],\"remove\":[]}")),
                     Map.entry("trash several", json(MockMvcRequestBuilders.post("/api/library/images/trash"), ids)),
                     Map.entry("restore", json(MockMvcRequestBuilders.post("/api/library/images/restore"), ids)),
                     Map.entry("delete for good",
@@ -718,7 +720,7 @@ class RoutesHttpTests {
                     Map.entry("delete the unused labels",
                             MockMvcRequestBuilders.delete("/api/library/labels/unused")),
                     Map.entry("delete a label", MockMvcRequestBuilders.delete(label)));
-            assertThat(changes).hasSize(14);
+            assertThat(changes).hasSize(15);
             return changes.entrySet().stream().map(change -> DynamicTest.dynamicTest(change.getKey(), () ->
                     assertRefused(change.getValue().cookie(player.cookies()),
                             "Only an admin may change the image library")));

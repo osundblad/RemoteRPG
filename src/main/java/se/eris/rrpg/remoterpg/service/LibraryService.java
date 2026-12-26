@@ -61,6 +61,8 @@ public class LibraryService {
     /** The folder a campaign's copies of library images are put in. */
     static final String COPY_FOLDER = "Library";
     private static final int MAX_LABEL_LENGTH = 50;
+    /** The most labels the library has: every one is sent with the samples and the list of labels, not in pages. */
+    public static final int MAX_LABELS = 500;
     /** The most pictures one change of several (labels, trash, restore, delete) takes. */
     public static final int MAX_BATCH = 500;
     /** The most pictures one download of several takes, in one ZIP archive. */
@@ -388,11 +390,16 @@ public class LibraryService {
         return describe(image);
     }
 
-    /** A new label; its name must differ from every other label's, ignoring case. */
+    /**
+     * A new label, of at most {@link #MAX_LABELS} in all; its name must differ from every other label's, ignoring case.
+     */
     public @NonNull LibraryLabelDto createLabel(String name) {
         String named = labelName(name);
         if (labels.existsByNameIgnoreCase(named)) {
             throw Errors.conflict("There is already a label called " + named);
+        }
+        if (labels.count() >= MAX_LABELS) {
+            throw Errors.conflict("The library can have at most " + MAX_LABELS + " labels: delete one first");
         }
         return new LibraryLabelDto(labels.save(new LibraryLabel(named)).getId(), named, 0);
     }

@@ -852,6 +852,7 @@ export class LibraryBrowser {
     const labels = [...this.chosen()];
     const unlabeled = this.unlabeled();
     const trash = this.trash();
+    const filtered = !!name.trim() || labels.length > 0 || unlabeled || trash;
     this.loading.set(true);
     try {
       const found = await firstValueFrom(
@@ -860,7 +861,6 @@ export class LibraryBrowser {
           trash,
         }),
       );
-      const filtered = !!name.trim() || labels.length > 0 || unlabeled || trash;
       if (this.hasOwn() === null && (!filtered || (!trash && found.images.length))) {
         this.hasOwn.set(found.images.length > 0);
       }
@@ -878,9 +878,12 @@ export class LibraryBrowser {
         this.keepSelectedShown();
       }
     } catch (e) {
+      // Also when a newer search took its place: that one may never tell whether the library has pictures of its own.
+      if (!filtered || search === this.searches) {
+        this.hasOwn.update((known) => known ?? false);
+      }
       if (search === this.searches) {
         this.error.set(errorText(e, 'Could not load the library.'));
-        this.hasOwn.update((known) => known ?? false);
       }
     } finally {
       if (search === this.searches) {
@@ -1151,9 +1154,13 @@ export class LibraryBrowser {
   /** Creates a label, or says why not and answers null. */
   private async createLabel(name: string): Promise<LibraryLabel | null> {
     let label: LibraryLabel | null = null;
-    await this.change(`add the label ${name} (is there one by that name?)`, async () => {
+    try {
       label = await firstValueFrom(this.libraryApi.createLabel(name));
-    });
+      this.error.set(null);
+    } catch (e) {
+      // The server says why: there is one by that name, or the library has as many as it can.
+      this.error.set(errorText(e, `Could not add the label ${name}.`));
+    }
     await this.loadLabels();
     return label;
   }
