@@ -27,8 +27,11 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -252,6 +255,53 @@ class UnwrittenRoundTripTests {
         assertThat(files()).isEmpty();
     }
 
+    /**
+     * The database is there, but somebody holds the hero's row: the commit goes on without its move, which only waits
+     * in memory once the commit has ended.
+     */
+    @Test
+    void whatACommitUnderWayAtTheStopHadToLeaveOutIsWritten() throws InterruptedException {
+        DelayedWrites server = server(transactions, 1);
+        server.start(mock(ScheduledExecutorService.class));
+        campaign.setJoinCode("NEW" + campaign.getJoinCode());
+        hero.setX(12);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch letGo = new CountDownLatch(1);
+        Thread holder = Thread.ofPlatform().start(() -> inTransaction(() -> {
+            jdbc.queryForList("select id from token where id = ? for update", hero.getId());
+            held.countDown();
+            await(letGo);
+        }));
+        await(held);
+        AtomicReference<Thread> stopping = new AtomicReference<>();
+
+        inTransaction(() -> {
+            server.startCommit(id);
+            server.writeInCommit(id, List.of(nowCampaign()), List.of(now(hero)));
+            letGo.countDown();
+            stopping.set(Thread.ofPlatform().start(server::stop));
+            try {
+                stopping.get().join(Duration.ofSeconds(1));
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        server.committed(id);
+
+        assertThat(stopping.get().join(Duration.ofSeconds(30))).isTrue();
+        assertThat(holder.join(Duration.ofSeconds(30))).isTrue();
+        assertThat(heroInTheDatabase()).isEqualTo(12);
+        assertThat(files()).isEmpty();
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private Change nowCampaign() {
         return new Change(Kinds.GAME_SESSION, id, Kinds.GAME_SESSION.toStored().apply(campaign), false);
     }
@@ -275,14 +325,37 @@ class UnwrittenRoundTripTests {
         assertThat(files()).singleElement().satisfies(file -> assertThat(Files.readString(file)).contains("9.0"));
     }
 
-    @Test
-    void whatTheDatabaseRefusesStaysInTheFile_andTheRestIsPutBack() throws IOException {
+    /** The hero moves, and a token comes to a map that is not there, on a server that cannot write that. */
+    private Token stopWithOneTheDatabaseRefuses() {
         DelayedWrites server = server(new Broken(false), 20_000);
         server.start(mock(ScheduledExecutorService.class));
         hero.setX(9);
         Token nowhere = new Token(id, UUID.randomUUID(), TokenType.NPC, "Lost", 0, 0, "#000000", null, null);
         server.changed(id, List.of(now(nowhere), now(hero)));
         server.stop();
+        return nowhere;
+    }
+
+    /** As with a full disk, or when the server is killed between the two. */
+    @Test
+    void whatTheDatabaseRefusesIsNotLostWhenTheFileCouldNotBeWrittenAgain() throws IOException {
+        stopWithOneTheDatabaseRefuses();
+        Path file = files().getFirst();
+        String text = Files.readString(file);
+        startAgain();
+        Files.writeString(file, text);
+
+        startAgain();
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(9);
+        assertThat(files()).containsExactly(file);
+        assertThat(file).hasContent(text);
+    }
+
+    @Test
+    void whatTheDatabaseRefusesStaysInTheFile_andTheRestIsPutBack() throws IOException {
+        Token nowhere = stopWithOneTheDatabaseRefuses();
 
         startAgain();
         startAgain();

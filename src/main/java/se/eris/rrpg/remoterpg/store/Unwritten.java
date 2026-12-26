@@ -8,6 +8,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -59,6 +60,14 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
 
         int size() {
             return changes.size() + statements.size();
+        }
+
+        /**
+         * The id of the save that puts all of this back but for changes the database refuses: should these not get into
+         * a file of their own, the next start can tell that this one still has something.
+         */
+        UUID nextButTheRefused() {
+            return UUID.nameUUIDFromBytes((next + " but the refused").getBytes(StandardCharsets.UTF_8));
         }
     }
 

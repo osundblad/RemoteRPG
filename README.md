@@ -239,7 +239,8 @@ campaign as it was when the app stopped: each save has a random id (table `campa
 goes on from. When it does not (a backup was restored, somebody has played on), when the file is for other versions of the
 database's tables (a deployment with a migration came in between), or for what the database refuses, the file stays; the
 log says so then and once a day after, and it is deleted after 60 days. Lines of the dice and fight logs that the
-database refuses are not kept: the app's log says how many. Of two files with the same campaign the later is put back.
+database refuses are not kept: the app's log says how many. Of two files with the same campaign the later is put back,
+and the older never while the later is still there, or cannot be read.
 To look at the files that are left: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after
 `down`, start the app first), outside the checkout, as they hold what only the GMs may see, and invitation codes; delete
 the copy afterwards. Putting one back by hand may bring back what somebody has deleted since.

@@ -58,7 +58,11 @@ class UnwrittenRestoreTests {
     }
 
     private Path file(String schema, OfCampaign... campaigns) throws IOException {
-        Path file = UnwrittenFiles.in(dir, Instant.ofEpochMilli(5));
+        return file(5, schema, campaigns);
+    }
+
+    private Path file(long at, String schema, OfCampaign... campaigns) throws IOException {
+        Path file = UnwrittenFiles.in(dir, Instant.ofEpochMilli(at));
         UnwrittenFiles.save(file, new Unwritten(schema, List.of(campaigns)).toJson());
         return file;
     }
@@ -174,6 +178,85 @@ class UnwrittenRestoreTests {
         verify(delayed).putBack(two);
         assertThat(in(file)).containsExactly(one, two);
         assertThat(log).contains("What is left of " + file + " could not be saved");
+    }
+
+    /** Without room the refused ones were not saved by themselves: the file is all that has them. */
+    @Test
+    void aFileThatStillHasWhatWasRefusedStaysAsItIs(CapturedOutput log) throws IOException {
+        Path file = file("134", one, two);
+        when(delayed.putBack(one)).thenReturn(new PutBack(PutBack.Outcome.BEFORE_BUT_THE_REFUSED, List.of()));
+        when(delayed.putBack(two)).thenReturn(new PutBack(PutBack.Outcome.BEFORE, List.of()));
+
+        restore.start();
+
+        assertThat(in(file)).containsExactly(one);
+        assertThat(log).contains("were put back before, but for some that the database refused");
+    }
+
+    private static OfCampaign olderOf(OfCampaign later) {
+        return new OfCampaign(later.campaign(), later.saved(), List.of(), UUID.randomUUID(),
+                List.of(later.changes().getFirst()), List.of());
+    }
+
+    /** Else the later, which has what the players saw last, could never be put back. */
+    @Test
+    void whatALaterFileKeepsOfACampaignIsNotPutBackFromAnOlder(CapturedOutput log) throws IOException {
+        OfCampaign older = olderOf(one);
+        Path first = file(5, "134", older, two);
+        Path later = file(6, "134", one);
+        when(delayed.putBack(one)).thenThrow(new IllegalStateException("a fault of ours"));
+        when(delayed.putBack(two)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed, never()).putBack(older);
+        assertThat(in(first)).containsExactly(older);
+        assertThat(in(later)).containsExactly(one);
+        assertThat(log).contains("The changes of campaign " + one.campaign() + " in " + first
+                + " are not put back: a later file has newer ones");
+    }
+
+    @Test
+    void neitherWhenTheLaterIsForOtherTables_butOtherCampaignsAre() throws IOException {
+        OfCampaign older = olderOf(one);
+        Path first = file(5, "134", older, two);
+        file(6, "133", one);
+        when(delayed.putBack(two)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed, never()).putBack(older);
+        assertThat(in(first)).containsExactly(older);
+    }
+
+    /** Nobody can tell which campaigns it has. */
+    @Test
+    void nothingOlderIsPutBackWhileALaterFileCannotBeRead(CapturedOutput log) throws IOException {
+        Path first = file(5, "134", one);
+        Path later = Files.writeString(UnwrittenFiles.in(dir, Instant.ofEpochMilli(6)), "{");
+        Path latest = file(7, "134", two);
+        when(delayed.putBack(two)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed, never()).putBack(one);
+        assertThat(in(first)).containsExactly(one);
+        assertThat(later).exists();
+        assertThat(latest).doesNotExist();
+        assertThat(log).contains("The changes in " + first + " are not put back: a later file may have newer ones");
+    }
+
+    @Test
+    void norWhenALaterFileFailsAsAWhole() throws IOException {
+        Path first = file(5, "134", one);
+        file(6, "134", two);
+        when(writer.schemaVersion()).thenThrow(new IllegalStateException("a fault of ours")).thenReturn("134");
+
+        restore.start();
+
+        verify(delayed, never()).putBack(any());
+        assertThat(in(first)).containsExactly(one);
+        assertThat(restore.isRunning()).isTrue();
     }
 
     /** Played on from the older state, the campaign could never get its changes back. */
