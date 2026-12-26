@@ -123,7 +123,7 @@ describe('creature files', () => {
     ]);
     expect(read.problems).toEqual([
       'one.zip: a.yaml: too long for a creature',
-      'two.zip: more than 20 MB of YAML to unpack',
+      'two.zip: more than 20 MB of YAML to unpack, all ZIP files together',
     ]);
   });
 
@@ -134,6 +134,23 @@ describe('creature files', () => {
     ]);
     expect(read.problems).toEqual(['long.yaml: too long for a creature']);
     expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
+  });
+
+  it('name a file that cannot be read once its description is taken out, and read the others', async () => {
+    const read = await readCreatureFiles([
+      file('alias.yaml', 'description: &d x\nskills: *d\n'),
+      file('Orc.yaml', 'type: npc'),
+    ]);
+    expect(read.problems).toEqual(['alias.yaml: could not be read']);
+    expect(read.creatures.map((c) => c.name)).toEqual(['Orc']);
+  });
+
+  it('take no other ending for a picture than those the campaign takes', async () => {
+    const data = utf8.encode('picture: x.constructor');
+    const read = await readCreatureFiles([
+      { name: 'orc.zip', bytes: zip([{ path: 'Orc.yaml', data }]) },
+    ]);
+    expect(read.ignored).toEqual(['Orc: picture x.constructor (not a PNG, JPEG, GIF or WebP)']);
   });
 
   it('leave what is neither a sheet file nor a picture in an archive alone', async () => {

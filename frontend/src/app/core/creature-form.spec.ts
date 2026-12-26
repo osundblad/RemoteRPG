@@ -321,6 +321,7 @@ describe('creature forms', () => {
       const started = performance.now();
       expect(formParts(`a: ${'${}'.repeat(80_000)}`).problem).toBeNull();
       expect(formParts(`a: ${'$[]'.repeat(80_000)}`).problem).toBeNull();
+      expect(formParts(`weapons:\n  $[a]${' #'.repeat(120_000)}\rx`)).toBeDefined();
       expect(performance.now() - started).toBeLessThan(4000);
     });
 

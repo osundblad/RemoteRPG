@@ -90,16 +90,27 @@ export interface ZipRoom {
   readonly mostText: number;
   readonly texts: UnpackRoom;
   readonly others: UnpackRoom;
+  /** Whether several archives share it. */
+  readonly shared: boolean;
 }
 
-/** The room for these archives together. Pictures not packed in them, as the app writes them, always have room. */
+/**
+ * The room for these archives together: for pictures never less than the archives' own size, so that those the app
+ * writes, whose files are not packed, can be read.
+ */
 export function roomFor(
   archives: readonly Uint8Array[],
   { most = MOST_UNPACKED, mostText = MOST_TEXT } = {},
 ): ZipRoom {
   const size = archives.reduce((sum, bytes) => sum + bytes.length, 0);
   const others = Math.max(most, size);
-  return { most: others, mostText, texts: { left: mostText }, others: { left: others } };
+  return {
+    most: others,
+    mostText,
+    texts: { left: mostText },
+    others: { left: others },
+    shared: archives.length > 1,
+  };
 }
 
 /**
@@ -125,10 +136,11 @@ export async function readZipBytes(
       files.set(entry.name, await entry.read(isText ? room.texts : room.others));
     } catch (e) {
       if (e instanceof ZipTooLarge) {
+        const what = isText
+          ? `${fileSize(room.mostText)} of YAML`
+          : `${fileSize(room.most)} of pictures`;
         throw new ZipTooLarge(
-          isText
-            ? `more than ${fileSize(room.mostText)} of YAML to unpack`
-            : `more than ${fileSize(room.most)} of pictures to unpack`,
+          `more than ${what} to unpack${room.shared ? ', all ZIP files together' : ''}`,
         );
       }
       throw e;

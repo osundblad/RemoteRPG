@@ -110,9 +110,17 @@ function mask(text: string): Masked | { problem: string } {
 
 /** Whether the line has nothing but blanks and a comment from {@code index} on. */
 function nothingFrom(text: string, index: number): boolean {
-  const end = text.indexOf('\n', index);
-  const rest = text.slice(index, end === -1 ? text.length : end);
-  return !rest.replace(/(^|\s)#.*$/, '').trim();
+  const newline = text.indexOf('\n', index);
+  const end = newline === -1 ? text.length : newline;
+  // A comment goes on to the end of the line, so past the last of the characters that end one elsewhere.
+  let from = end;
+  while (from > index && !/[\r\u2028\u2029]/.test(text[from - 1])) {
+    from--;
+  }
+  while (from < end && !(text[from] === '#' && (from === index || !text[from - 1].trim()))) {
+    from++;
+  }
+  return !text.slice(index, from).trim();
 }
 
 function lineOf(text: string, index: number): number {

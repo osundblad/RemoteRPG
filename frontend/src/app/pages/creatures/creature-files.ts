@@ -65,7 +65,8 @@ function stem(path: string): string {
 
 /** The kind of picture a file name is, by its ending; null when it is none the campaign takes. */
 function pictureType(name: string): string | null {
-  return PICTURE_TYPES[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''] ?? null;
+  const ending = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
+  return Object.hasOwn(PICTURE_TYPES, ending) ? PICTURE_TYPES[ending] : null;
 }
 
 /**
@@ -144,7 +145,14 @@ function readOne(
     result.problems.push(`${label}: too long for a creature`);
     return;
   }
-  const parts = formParts(text);
+  let parts: ReturnType<typeof formParts>;
+  try {
+    parts = formParts(text);
+  } catch {
+    // Such as an alias of a name, a look or a description, which are taken out of the form.
+    result.problems.push(`${label}: could not be read`);
+    return;
+  }
   if (parts.problem) {
     result.problems.push(`${label}: ${parts.problem}`);
     return;

@@ -104,6 +104,20 @@ describe('readGearFiles', () => {
     expect(read.ignored.slice(-2)).toEqual(['b0 location 105', '...']);
   });
 
+  it('cuts long names of what is left out, and names a few of the errors of a file', async () => {
+    const read = await readGearFiles(
+      [
+        file('a.yaml', `Whip:\n${'😀'.repeat(300)}: [1]`),
+        file('b.yaml', `a: "${'\\q'.repeat(50)}"`),
+      ],
+      options,
+    );
+    expect(read.ignored).toEqual([`${'😀'.repeat(99)}...`]);
+    expect(read.problems).toHaveLength(1);
+    expect(read.problems[0].split(', ')).not.toHaveLength(50);
+    expect(read.problems[0].length).toBeLessThan(1100);
+  });
+
   it('refuses a text longer than gear takes, whether or not it is in an archive', async () => {
     const read = await readGearFiles(
       [file('long.yaml', '#'.repeat(250_001)), file('a.yaml', `Whip:\n${'#'.repeat(249_994)}`)],

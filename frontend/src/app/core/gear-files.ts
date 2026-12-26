@@ -11,6 +11,16 @@ export const MAX_YAML_TEXT = 250_000;
 const MOST_PIECES = 2000;
 /** How many of the things left out are named. */
 const MOST_NAMED = 1000;
+/** How much of each is shown, in characters, and how many of what is wrong with a file. */
+const SHOWN_NAME = 200;
+const SHOWN_PROBLEMS = 5;
+
+/** The text, cut when it is longer than is shown of one; the character at the cut may be half of one, so it goes. */
+function cut(text: string): string {
+  return text.length > SHOWN_NAME
+    ? `${[...text.slice(0, SHOWN_NAME)].slice(0, -1).join('')}...`
+    : text;
+}
 
 /** A file to read gear from: its name and contents. */
 export interface GearFileData {
@@ -87,7 +97,10 @@ export async function readGearFiles(
   const leaveOut = (names: readonly string[]) => {
     const room = MOST_NAMED - result.ignored.length;
     if (room > 0) {
-      result.ignored.push(...names.slice(0, room), ...(names.length > room ? ['...'] : []));
+      result.ignored.push(
+        ...names.slice(0, room).map(cut),
+        ...(names.length > room ? ['...'] : []),
+      );
     }
   };
   let pieces = 0;
@@ -104,7 +117,9 @@ export async function readGearFiles(
     const read = gearFromYaml(text, ignored, options.weapons ? 'weapons' : 'gear');
     leaveOut(ignored);
     if (!read.ok) {
-      result.problems.push(`${name}: ${read.problems.join(', ')}`);
+      result.problems.push(
+        `${name}: ${read.problems.slice(0, SHOWN_PROBLEMS).map(cut).join(', ')}`,
+      );
       continue;
     }
     pieces += read.gear.length + read.weapons.length;
