@@ -420,6 +420,12 @@ export class AdminUsersPage implements OnInit {
         untracked(() => void this.reload());
       }
     });
+    // The name's field goes with the table: a rename left open would hold up loading the users for good.
+    effect(() => {
+      if (this.narrow() && untracked(this.renaming) !== null) {
+        this.startRename(null);
+      }
+    });
   }
 
   ngOnInit(): Promise<void> {
