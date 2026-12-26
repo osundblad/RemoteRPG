@@ -565,6 +565,8 @@ under a public top-level domain, and localhost). Telegram's sign-in works on its
 Leave `TELEGRAM_BOT_TOKEN` and `RRPG_MAIL_HOST` out of `.env.stage`: stage has a copy of production's users, and would
 write to real people. `deploy-stage.sh` and `stage-refresh.sh` stop when either is set, however the line is written:
 they ask Compose how it reads the file (`check-stage-env.sh`). Without them it sends no Telegram messages and no emails.
+Both also stop when it sets `BACKUP_GOOGLE_DRIVE_DIR`, as stage's backups could take the place of production's there, or
+`COMPOSE_FILE`, as another Compose file could set all of this.
 
 Once, on the development computer:
 

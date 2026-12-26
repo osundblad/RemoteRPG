@@ -1,7 +1,8 @@
 #!/bin/sh
-# Says the Compose project of stage's env file, and stops when stage could be production or write to real people with
-# it: stage has a copy of production's campaigns, with the players' real Discord channels, and of its users, admins
-# among them, whom a bot or a mail server would write to. deploy-stage.sh and stage-refresh.sh run it first.
+# Says the Compose project of stage's env file, and stops when stage could be production, write to real people or change
+# production's backups with it: stage has a copy of production's campaigns, with the players' real Discord channels, of
+# its users, admins among them, whom a bot or a mail server would write to, and of where its backups go.
+# deploy-stage.sh and stage-refresh.sh run it first.
 # Compose itself is asked how it reads the file, as there are many ways to write a line, and a command typed by hand
 # (docker compose --env-file .env.stage ...) goes by nothing else.
 # Usage: ./check-stage-env.sh ENV_FILE
@@ -10,9 +11,10 @@ cd "$(dirname "$0")"
 ENV_FILE="${1:?Usage: ./check-stage-env.sh ENV_FILE}"
 
 # What the shell has exported would win over the file
-unset COMPOSE_PROJECT_NAME RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST
-# Of the bot and the mail server only whether they are set, so that no secret is shown. The name here is the one Compose
-# gives when the file has none: production's, which is refused below.
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST
+unset BACKUP_GOOGLE_DRIVE_DIR
+# Of what must not be set only whether it is, so that no secret is shown. The name here is the one Compose gives when
+# the file has none: production's, which is refused below.
 if ! READ="$(docker compose --env-file "$ENV_FILE" -f - config 2>&1 <<'COMPOSE'
 name: remoterpg
 services:
@@ -23,6 +25,8 @@ services:
       DISCORD: "${RRPG_DISCORD_ENABLED-}"
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:+set}"
       RRPG_MAIL_HOST: "${RRPG_MAIL_HOST:+set}"
+      BACKUP_GOOGLE_DRIVE_DIR: "${BACKUP_GOOGLE_DRIVE_DIR:+set}"
+      COMPOSE_FILE: "${COMPOSE_FILE:+set}"
 COMPOSE
 )"; then
   # Compose's own words may quote the line, and so a secret
@@ -30,8 +34,9 @@ COMPOSE
   echo "docker compose --env-file $ENV_FILE config -q" >&2
   exit 1
 fi
+# Indented as the settings are: of a value of several lines, the lines are indented more
 is() {
-  printf '%s\n' "$READ" | grep -Eq "^ +$1: \"?$2\"?\$"
+  printf '%s\n' "$READ" | grep -Eq "^ {6}$1: \"?$2\"?\$"
 }
 
 # Without a project name of its own, stage would be the project "remoterpg" (this folder's name), that is production's
@@ -48,4 +53,12 @@ for NAME in TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST; do
     echo "$ENV_FILE must not set $NAME, or stage writes to production's users" >&2; exit 1
   fi
 done
-printf '%s\n' "$READ" | sed -n 's/^ *PROJECT: //p' | tr -d '"'
+if is BACKUP_GOOGLE_DRIVE_DIR set; then
+  echo "$ENV_FILE must not set BACKUP_GOOGLE_DRIVE_DIR, or stage's backups can take the place of production's" >&2
+  exit 1
+fi
+# Another Compose file can set everything the checks above look at
+if is COMPOSE_FILE set; then
+  echo "$ENV_FILE must not set COMPOSE_FILE: stage runs docker-compose.yaml alone" >&2; exit 1
+fi
+printf '%s\n' "$READ" | sed -n 's/^ \{6\}PROJECT: //p' | tr -d '"'
