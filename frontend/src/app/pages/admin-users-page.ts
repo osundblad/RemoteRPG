@@ -16,7 +16,7 @@ import {
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
-import { errorText } from '../core/api-error';
+import { apiError, errorText } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
 import {
   AccountDeletionPreview,
@@ -607,9 +607,11 @@ export class AdminUsersPage implements OnInit {
   private async saveName(user: AdminUser, name: string, close: () => void): Promise<void> {
     const rename = this.renames;
     this.renameError.set(null);
-    const saved = await this.update(user, { displayName: name }, (message) => {
+    const saved = await this.update(user, { displayName: name }, (message, unsure) => {
       if (rename === this.renames) {
         this.renameError.set(message);
+      } else if (unsure) {
+        this.notices.error(`Renaming ${this.label(user)}: ${message}`);
       } else {
         this.notices.error(`${this.label(user)} was not renamed. ${message}`);
       }
@@ -713,22 +715,45 @@ export class AdminUsersPage implements OnInit {
     this.changes++;
     this.signInWays.update((open) => open && { ...open, message: null, error: null });
     try {
-      await firstValueFrom(this.adminApi.removeUserSignInWay(user.id, way.id));
+      await firstValueFrom(this.adminApi.removeUserSignInWay(user.id, way.id)).catch(async (e) => {
+        if (!unanswered(e) || !(await this.wayIsGone(user, way))) {
+          throw e;
+        }
+      });
       this.changes++;
       await this.loadWays(
         user,
         `${signInWayName(way)} removed from ${this.label(user)}'s account. Devices signed in with it are signed out.`,
       );
-      this.waysDialog()?.removed();
+      if (this.signInWays()?.user.id === user.id) {
+        this.waysDialog()?.removed();
+      }
       await this.reload();
     } catch (e) {
+      const from = `${SIGN_IN_LABELS[way.provider]} was removed from ${this.label(user)}'s account`;
       const error = errorText(
         e,
-        `Could not remove ${SIGN_IN_LABELS[way.provider]} from ${this.label(user)}'s account. Try again.`,
+        leavesOpen(e)
+          ? uncertain(e, from)
+          : `Could not remove ${SIGN_IN_LABELS[way.provider]} from ${this.label(user)}'s account. Try again.`,
       );
-      this.signInWays.update((open) => open && { ...open, error });
+      if (this.signInWays()?.user.id === user.id) {
+        this.signInWays.update((open) => open && { ...open, error });
+      } else {
+        this.notices.error(`Changing how ${this.label(user)} signs in: ${error}`);
+      }
     } finally {
       this.dialogBusy.set(false);
+    }
+  }
+
+  /** Whether the user is known not to sign in this way any more. */
+  private async wayIsGone(user: AdminUser, way: SignInWay): Promise<boolean> {
+    try {
+      const ways = await firstValueFrom(this.adminApi.userSignInWays(user.id));
+      return !ways.some((w) => w.id === way.id);
+    } catch {
+      return false;
     }
   }
 
@@ -751,7 +776,7 @@ export class AdminUsersPage implements OnInit {
     }
   }
 
-  /** Deletes the user's account; they leave the list. */
+  /** Deletes the user's account; they leave the list, also when the answer is lost and the list shows them gone. */
   protected async deleteUser(user: AdminUser): Promise<void> {
     this.dialogBusy.set(true);
     this.changes++;
@@ -759,13 +784,31 @@ export class AdminUsersPage implements OnInit {
       await firstValueFrom(this.adminApi.deleteUser(user.id));
       this.changes++;
       this.users.update((users) => users.filter((u) => u.id !== user.id));
-      this.deletion.set(null);
+      this.closeDeletion(user);
     } catch (e) {
-      const error = errorText(e, `Could not delete ${this.label(user)}.`);
-      this.deletion.update((open) => open && { ...open, error });
+      let error = errorText(e, `Could not delete ${this.label(user)}.`);
+      if (leavesOpen(e)) {
+        this.changes++;
+        const loaded = await this.reload();
+        if (loaded && !this.users().some((u) => u.id === user.id)) {
+          this.closeDeletion(user);
+          return;
+        }
+        error = errorText(e, uncertain(e, `${this.label(user)} was deleted`));
+      }
+      if (this.deletion()?.user.id === user.id) {
+        this.deletion.update((open) => open && { ...open, error });
+      } else {
+        this.notices.error(`Deleting ${this.label(user)}: ${error}`);
+      }
     } finally {
       this.dialogBusy.set(false);
     }
+  }
+
+  /** Closes the dialog that deletes the user; one opened for another user meanwhile stays. */
+  private closeDeletion(user: AdminUser): void {
+    this.deletion.update((open) => (open?.user.id === user.id ? null : open));
   }
 
   /**
@@ -793,6 +836,8 @@ export class AdminUsersPage implements OnInit {
   /**
    * Changes the user as asked; says whether it worked, and tells {@code refused} why not (by default as
    * {@link sayProblem}). That the user is gone is said in the page's error line whatever was asked, as their row goes.
+   * When the failure leaves open whether the change was saved, the users are loaded again: a lost answer to a change
+   * they show counts as worked, and else {@code refused} is told that it is uncertain.
    */
   protected async update(
     user: AdminUser,
@@ -802,7 +847,8 @@ export class AdminUsersPage implements OnInit {
       displayName?: string;
       shownStatus?: UserStatus;
     },
-    refused: (message: string) => void = (message) => this.sayProblem(user, message),
+    refused: (message: string, unsure: boolean) => void = (message) =>
+      this.sayProblem(user, message),
   ): Promise<boolean> {
     this.setWorking(user, true);
     this.changes++;
@@ -817,10 +863,22 @@ export class AdminUsersPage implements OnInit {
       const status = e instanceof HttpErrorResponse ? e.status : 0;
       const message = errorText(e, `Could not change ${this.label(user)}.`);
       this.changes++;
+      if (leavesOpen(e)) {
+        const loaded = await this.reload();
+        const now = this.users().find((u) => u.id === user.id);
+        if (loaded && !now) {
+          this.error.set(`${this.label(user)} is no longer among the users.`);
+        } else if (loaded && now && unanswered(e) && shows(now, change)) {
+          return true;
+        } else {
+          refused(errorText(e, uncertain(e, `${this.label(user)} was changed`)), true);
+        }
+        return false;
+      }
       if (status === GONE) {
         this.error.set(message);
       } else {
-        refused(message);
+        refused(message, false);
       }
       const stale = change.displayName === undefined ? STALE_ANSWERS : STALE_ANSWERS_TO_NAMES;
       if (stale.includes(status)) {
@@ -869,22 +927,63 @@ export class AdminUsersPage implements OnInit {
    * Loads the users again, as they are now: after a change refused because the list was out of date (another admin
    * made the user an admin, say), so it no longer offers what the server refuses; and when a phone's tab is shown again.
    * A failure leaves the list as it was, and a narrow window says so. A list asked for before a change is not shown
-   * after it, as it may be from before it: the users are then loaded once more.
+   * after it, as it may be from before it: the users are then loaded once more. Says whether the list is now up to date.
    */
-  protected async reload(): Promise<void> {
+  protected async reload(): Promise<boolean> {
     const changes = this.changes;
     try {
       const users = await firstValueFrom(this.adminApi.adminUsers());
       if (changes === this.changes) {
         this.show(users);
-      } else {
-        this.reloadDue.set(true);
+        return true;
       }
+      this.reloadDue.set(true);
     } catch (e) {
       this.stale.set(true);
       await this.leaveIfNoAdmin(e);
     }
+    return false;
   }
+}
+
+/** Whether a change got no answer, as the connection broke: the server may have saved all of it. */
+function unanswered(e: unknown): boolean {
+  return apiError(e)?.unreachable ?? false;
+}
+
+/** Whether a failed change may be saved all the same: it got no answer, or the server failed on the way. */
+function leavesOpen(e: unknown): boolean {
+  return unanswered(e) || (apiError(e)?.status ?? 0) >= 500;
+}
+
+/**
+ * Says that nobody knows whether something was done ("Elric was changed"), and why. The users loaded since may not show
+ * it yet: the server may still be at work on it.
+ */
+function uncertain(e: unknown, done: string): string {
+  const why = unanswered(e) ? 'gave no answer' : 'failed';
+  return `The server ${why}, so it is not certain whether ${done}. Load the page again in a moment to be sure.`;
+}
+
+/**
+ * Whether the user is as a change asked for; the status it was asked from does not matter. A block never counts: a user
+ * deleting their own account is blocked for a moment too, and let back in when that fails.
+ */
+function shows(
+  user: AdminUser,
+  change: { status?: UserStatus; admin?: boolean; displayName?: string },
+): boolean {
+  return (
+    change.status !== 'BLOCKED' &&
+    (change.status === undefined || user.status === change.status) &&
+    (change.admin === undefined || user.admin === change.admin) &&
+    (change.displayName === undefined || user.displayName === tidied(change.displayName))
+  );
+}
+
+/** The name as the server keeps it, as far as spaces and composed letters go. */
+function tidied(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 
 /** The answer that there is no such user any more. */
