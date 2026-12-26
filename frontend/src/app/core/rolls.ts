@@ -21,6 +21,29 @@ export function mergeRolls(
     .slice(-MAX_ROLLS);
 }
 
+/** What a roll is for can be at most this long: the server refuses a longer one ({@code DiceRolls.MAX_LABEL}). */
+const MAX_ROLL_LABEL = 80;
+
+/**
+ * What the log says a hit location roll is for, e.g. "Hit location of Orc (Ranged)". The name of the PC or NPC is
+ * shortened where the whole would be too long, so that the note of which roll it is stays.
+ */
+export function hitLocationLabel(name: string, note: string): string {
+  const before = 'Hit location of ';
+  const room = MAX_ROLL_LABEL - before.length - note.length;
+  if (name.length <= room) {
+    return before + name + note;
+  }
+  let start = '';
+  for (const character of name) {
+    if (start.length + character.length >= room) {
+      break;
+    }
+    start += character;
+  }
+  return `${before}${start.trimEnd()}…${note}`;
+}
+
 /** A roll made this soon after the same one, in milliseconds, goes on under its heading. */
 const CONTINUES_MS = 5000;
 /** At most this many rolls stand under one heading, so that the name above them stays in view in a small log. */
