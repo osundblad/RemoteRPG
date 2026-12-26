@@ -36,7 +36,7 @@ let server: AdminUser[];
 beforeEach(() => {
   media = Object.assign(new EventTarget(), { matches: true });
   vi.stubGlobal('matchMedia', (query: string) =>
-    query === '(max-width: 1000px)' ? media : Object.assign(new EventTarget(), { matches: false }),
+    query === '(max-width: 1100px)' ? media : Object.assign(new EventTarget(), { matches: false }),
   );
   server = [waiting('Old', 21), waiting('New', 25), user('Elric'), user('Me', { admin: true })];
 });
