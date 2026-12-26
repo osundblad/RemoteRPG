@@ -41,8 +41,11 @@ import { AdminUsersPhone, UserChoice } from './admin-users-phone';
 import { isWaiting, WaitingCard, waitingCards } from './admin-waiting-cards';
 import { BOXED_TABLE_STYLES } from './page-styles';
 
-/** A window too narrow for the table: a phone upright or on its side, a small tablet. */
-export const NARROW_USERS = '(max-width: 1000px)';
+/**
+ * A window too narrow for the table, whose cells never wrap: a phone upright or on its side, a tablet. With names and
+ * emails of a usual length the table needs about 1050 pixels.
+ */
+export const NARROW_USERS = '(max-width: 1100px)';
 
 /** How long the tab must have been out of sight for the users to be loaded again when it is shown. */
 export const AWAY_MS = 10_000;
