@@ -3,12 +3,14 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntConsumer;
 
@@ -29,34 +31,41 @@ public final class FogThreadsProbe {
     public static int atEachWait(FogThreads threads, Runnable request, IntConsumer atWait) throws Exception {
         Object places = ReflectionTestUtils.getField(threads, "requests");
         assertThat(places).isNotNull();
-        Semaphore free = (Semaphore) ReflectionTestUtils.getField(places, "free");
-        assertThat(free).isNotNull();
+        SharedPlaces<Object> free = asked(places);
         int waits = 0;
         try (ExecutorService callers = Executors.newVirtualThreadPerTaskExecutor()) {
-            assertThat(free.tryAcquire(FogThreads.REQUESTS_AT_ONCE, 10, TimeUnit.SECONDS)).isTrue();
-            int mine = FogThreads.REQUESTS_AT_ONCE;
+            UUID me = UUID.randomUUID();
+            Deque<SharedPlaces.Place> mine = new ArrayDeque<>();
+            for (int i = 0; i < FogThreads.REQUESTS_AT_ONCE; i++) {
+                SharedPlaces.Place place = free.takeWithin(me, Duration.ofSeconds(10));
+                assertThat(place).isNotNull();
+                mine.add(place);
+            }
             try {
                 Future<?> asked = callers.submit(request);
                 while (true) {
-                    await().atMost(Duration.ofSeconds(10)).until(() -> asked.isDone() || free.hasQueuedThreads());
+                    await().atMost(Duration.ofSeconds(10)).until(() -> asked.isDone() || free.waiting() > 0);
                     if (asked.isDone()) {
                         asked.get();
                         return waits;
                     }
                     waits++;
                     atWait.accept(waits);
-                    // It gets one thread, which is taken again as soon as it is done with it: places are given in turn.
-                    Future<?> again = callers.submit(() -> free.acquireUninterruptibly());
-                    await().atMost(Duration.ofSeconds(10)).until(() -> free.getQueueLength() == 2);
-                    free.release();
-                    mine--;
-                    again.get(10, TimeUnit.SECONDS);
-                    mine++;
+                    // It gets one thread, having had less of them, and it is taken again as soon as it is done with it.
+                    Future<SharedPlaces.Place> again = callers.submit(() -> free.take(me));
+                    await().atMost(Duration.ofSeconds(10)).until(() -> free.waiting() == 2);
+                    free.giveBack(mine.remove());
+                    mine.add(again.get(10, TimeUnit.SECONDS));
                 }
             } finally {
-                free.release(mine);
+                mine.forEach(free::giveBack);
             }
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static SharedPlaces<Object> asked(Object places) {
+        return (SharedPlaces<Object>) Objects.requireNonNull(ReflectionTestUtils.getField(places, "free"));
     }
 
     /** Forgets the logs of the fights on these maps, as a restart does: they are read from the database again. */

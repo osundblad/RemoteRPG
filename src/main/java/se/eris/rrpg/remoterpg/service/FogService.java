@@ -650,8 +650,8 @@ public class FogService {
      */
     private void recalculate(GameMap map, FogContext before) {
         Scene scene = scene(map);
-        keep(map, before, scene, threads.onRequestInTurn(scene.heavy(), MOST_SEEING, most -> see(map, scene, most)),
-                false);
+        keep(map, before, scene, threads.onRequestInTurn(map.getSessionId(), scene.heavy(), MOST_SEEING,
+                most -> see(map, scene, most)), false);
     }
 
     /**
