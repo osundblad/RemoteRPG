@@ -103,6 +103,24 @@ public class TravelMap {
         altitudes[2 * place + 1] = (byte) altitude;
     }
 
+    /** Whether the hex is sea or lake. */
+    public boolean isWater(int hex) {
+        TravelTerrain here = TravelTerrain.of(terrain[hex]);
+        return here == TravelTerrain.SEA || here == TravelTerrain.LAKE;
+    }
+
+    /** Whether a road leads between two hexes next to each other. */
+    public boolean hasRoad(TravelGrid grid, int a, int b) {
+        for (int direction = 0; direction < TravelGrid.DIRECTIONS.size(); direction++) {
+            int road = 0b1000 << direction;
+            if (grid.next(a, direction) == b && (lines[a] & road) != 0
+                    || grid.next(b, direction) == a && (lines[b] & road) != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * The rivers and roads of the hex that the players see: all of an explored one, and of another those it shares with
      * an explored neighbor.

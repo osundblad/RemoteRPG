@@ -4,6 +4,7 @@ import { BoardTravel } from '../pages/board/board-travel';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
 import { HexDetails } from './hex-details';
+import { JourneyPanel } from './journey-panel';
 
 interface TravelButton {
   readonly tool: Tool;
@@ -17,7 +18,7 @@ const BUTTONS: readonly TravelButton[] = [
     tool: 'select',
     label: 'Travel',
     icon: 'compass',
-    hint: 'click a hex to read about it, or to put the party or a site there.',
+    hint: 'click a hex to send the party there, or to put a site in it.',
   },
   {
     tool: 'explore',
@@ -39,7 +40,7 @@ const BUTTONS: readonly TravelButton[] = [
  */
 @Component({
   selector: 'app-travel-panel',
-  imports: [HexDetails, Icon],
+  imports: [HexDetails, Icon, JourneyPanel],
   template: `
     @if (travel.mayChange()) {
       <div class="tools" role="group" aria-label="Travel tools">
@@ -68,8 +69,9 @@ const BUTTONS: readonly TravelButton[] = [
         <p class="hint">Paint the land, then click where the party starts.</p>
       }
     } @else {
-      <p class="hint">Click a hex to read about it.</p>
+      <p class="hint">Click a hex to read about it, or to suggest the way there.</p>
     }
+    <app-journey-panel />
     @if (travel.here(); as hex) {
       <section class="here" aria-label="Here">
         <h3 class="caps-label">{{ hex.partyIsHere ? 'Here' : 'The hex picked' }}</h3>

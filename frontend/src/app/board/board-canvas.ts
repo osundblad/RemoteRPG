@@ -32,6 +32,7 @@ import {
   WallThickness,
   TravelHexes,
 } from '../core/models';
+import type { ShownWay } from '../pages/board/board-journey';
 import { Brush } from '../travel/brush';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import type { SketchOptions } from './sketch-options';
@@ -382,6 +383,8 @@ export class BoardCanvas implements OnDestroy {
   readonly sitePlaced = output<number>();
   /** The hex of a travel map picked, which is outlined; and one was clicked (null: beside the map) or double-clicked. */
   readonly pickedHex = input<number | null>(null);
+  /** The ways drawn on a travel map: to the hex picked, and those the players suggest. */
+  readonly ways = input<readonly ShownWay[]>([]);
   readonly hexPicked = output<number | null>();
   readonly hexOpened = output<number>();
   /** GM: what a hex has was taken up, to paint with. */
@@ -596,6 +599,13 @@ export class BoardCanvas implements OnDestroy {
       const hex = this.pickedHex();
       if (this.ready() && this.pixi) {
         this.pixi.setPickedHex(hex);
+      }
+    });
+
+    effect(() => {
+      const ways = this.ways();
+      if (this.ready() && this.pixi) {
+        this.pixi.setWays(ways);
       }
     });
 

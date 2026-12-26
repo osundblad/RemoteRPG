@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { PLAIN_LAND, travelMap, travelSite } from '../../../testing/travel-map';
+import { TRAVEL_TIMES, PLAIN_LAND, travelMap, travelSite } from '../../../testing/travel-map';
 import { HILLS } from '../../travel/land-kinds';
 import { hexesOf, Land } from '../../travel/land';
 import { BoardState } from '../board-state';
@@ -88,10 +88,10 @@ describe('TravelCommands', () => {
   });
 
   it('explores as far around the party as the map says', () => {
-    const { commands, travel } = setup({ rules: { exploredAround: 0 } });
+    const { commands, travel } = setup({ rules: { exploredAround: 0, times: TRAVEL_TIMES } });
     commands.do('m1', { does: 'party', hex: 19, unexplore: null });
     expect(explored(travel())).toEqual([19]);
-    commands.setRules('m1', { exploredAround: 2 });
+    commands.setRules('m1', { exploredAround: 2, times: TRAVEL_TIMES });
     commands.do('m1', { does: 'party', hex: 20, unexplore: null });
     expect(explored(travel()).length).toBeGreaterThan(12);
   });

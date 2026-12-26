@@ -11,7 +11,6 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.ResourceValue;
 import se.eris.rrpg.remoterpg.domain.Rest;
-import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.RestDto;
 import se.eris.rrpg.remoterpg.dto.RestRequest;
@@ -28,7 +27,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -123,7 +121,7 @@ public class Rests {
     }
 
     /**
-     * Gives the PCs on a map (GM) one of the campaign's rests, by name (ignoring case): one character once, however
+     * Gives the PCs on a map, or on a travel map the party's (see {@link TokenCache#pcsOn}), one of the campaign's rests, by name (ignoring case): one character once, however
      * many of its tokens are there.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 when the campaign has no such rest, the rest
@@ -165,9 +163,9 @@ public class Rests {
             throw Errors.badRequest(rest.name() + " brings nothing back: no resource comes back with it, and it heals"
                     + " nobody");
         }
-        List<TokenDto> pcs = pcsOn(sessionId, map.getId());
+        List<TokenDto> pcs = tokenCache.pcsOn(map);
         if (pcs.isEmpty() && seconds == 0) {
-            throw Errors.badRequest("There are no PCs on this map");
+            throw Errors.badRequest(map.isTravel() ? "No player has a PC to rest" : "There are no PCs on this map");
         }
         List<CharacterSheets.Change> changes = new ArrayList<>();
         Map<UUID, Step> steps = new HashMap<>();
@@ -221,16 +219,6 @@ public class Rests {
         }));
         List<BoardEvent> events = rest.timeId() == null ? null : time.takeBack(sessionId, rest.timeId());
         return new Undone(changes, events == null ? List.of() : events, events == null ? null : rest.timeId());
-    }
-
-    /** The PC tokens on the map, one per character, by name. */
-    private @NonNull List<TokenDto> pcsOn(UUID sessionId, UUID mapId) {
-        Set<UUID> characters = new HashSet<>();
-        return tokenCache.onMap(sessionId, mapId).stream()
-                .filter(t -> t.type() == TokenType.PC)
-                .sorted(Comparator.comparing(TokenDto::label, String.CASE_INSENSITIVE_ORDER))
-                .filter(t -> characters.add(t.characterId()))
-                .toList();
     }
 
     /** Brings back the resources on the sheet: those it has, with a maximum to fill to, or emptied. */

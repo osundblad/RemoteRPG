@@ -63,7 +63,13 @@ public class BoardAccess {
 
     /** The travel map the GM works on; any other map is refused. */
     GameMap gmTravelMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        GameMap map = gmAnyMap(actor, sessionId, mapId);
+        Authorization.requireGm(actor, sessionId);
+        return travelMapFor(actor, sessionId, mapId);
+    }
+
+    /** The travel map a participant is on; any other map is refused, and to a player one not shown to them. */
+    GameMap travelMapFor(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        GameMap map = anyMapFor(actor, sessionId, mapId);
         if (!map.isTravel()) {
             throw Errors.badRequest("That can only be done on a travel map");
         }

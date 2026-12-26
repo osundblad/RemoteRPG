@@ -37,6 +37,7 @@ import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
+import se.eris.rrpg.remoterpg.dto.DismissSuggestionCommand;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.EraseAlongCommand;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
@@ -119,6 +120,7 @@ import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.TakeStairsCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateCommand;
+import se.eris.rrpg.remoterpg.dto.TravelCommand;
 import se.eris.rrpg.remoterpg.dto.TravelHexes;
 import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
@@ -739,6 +741,21 @@ public class BoardMessageController {
     public void placeParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                            @Payload PlacePartyCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, travelMaps.placeParty(actor, sessionId, mapId, cmd));
+    }
+
+    /** A player suggests a route, at most as often as they may place an area template, so that nobody floods the table. */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/suggest")
+    public void suggestRoute(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload TravelCommand route, ParticipantPrincipal actor) {
+        if (throttles.template(actor.participantId(), true)) {
+            publisher.publish(sessionId, travelMaps.suggest(actor, sessionId, mapId, route));
+        }
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/dismiss")
+    public void dismissRoute(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload DismissSuggestionCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.dismiss(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party-look")

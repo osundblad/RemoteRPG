@@ -77,8 +77,8 @@ export class Land {
         new Land(land.terrain, land.vegetation, land.altitude, land.lines, explored),
       );
     }
-    const { party, sites, sitesGone, rules } = change;
-    if (!party && !sites && !sitesGone && !rules) {
+    const { party, sites, sitesGone, rules, times, suggestions } = change;
+    if (!party && !sites && !sitesGone && !rules && !times && !suggestions) {
       return after;
     }
     const land = Land.of(after);
@@ -87,7 +87,11 @@ export class Land {
       ...after,
       ...(party ? { party } : {}),
       ...(rules ? { rules } : {}),
-      sites: [...after.sites.filter((site) => !other.has(site.id)), ...(sites ?? [])],
+      ...(times ? { times } : {}),
+      ...(suggestions ? { suggestions } : {}),
+      ...(other.size
+        ? { sites: [...after.sites.filter((site) => !other.has(site.id)), ...(sites ?? [])] }
+        : {}),
     };
     Land.read.set(after, land); // the land is the same: not to be read anew
     return after;

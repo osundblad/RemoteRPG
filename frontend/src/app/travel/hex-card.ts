@@ -15,6 +15,7 @@ import { HEX_RADIUS } from '../core/hexes';
 import { BoardTravel } from '../pages/board/board-travel';
 import { Icon } from '../ui/icon';
 import { HexDetails } from './hex-details';
+import { RouteDetails } from './route-details';
 
 /** About how large the card is before it is measured, in pixels. */
 const FIRST_SIZE = { width: 240, height: 120 };
@@ -22,7 +23,7 @@ const FIRST_SIZE = { width: 240, height: 120 };
 /** The card beside the hex picked on a travel map, laid over the board; it follows the hex as the view moves. */
 @Component({
   selector: 'app-hex-card',
-  imports: [HexDetails, Icon],
+  imports: [HexDetails, Icon, RouteDetails],
   template: `
     @if (travel.picked(); as hex) {
       @if (at(); as spot) {
@@ -43,7 +44,7 @@ const FIRST_SIZE = { width: 240, height: 120 };
           >
             <app-icon name="close" [size]="14" />
           </button>
-          <app-hex-details [facts]="hex" />
+          <app-hex-details [facts]="hex"><app-route-details /></app-hex-details>
         </div>
       }
     }

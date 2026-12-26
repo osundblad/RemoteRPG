@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
@@ -547,15 +548,17 @@ public class DiceRolls {
     /** The PC tokens on a map of the campaign, sorted by name; only the GM rolls for them all. */
     private List<TokenDto> pcsOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         Authorization.requireGm(actor);
-        if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).isEmpty()) {
+        GameMap map = mapId == null ? null : maps.findByIdAndSessionId(mapId, sessionId).orElse(null);
+        if (map == null) {
             throw Errors.badRequest("Choose a map to roll for its PCs");
         }
-        List<TokenDto> pcs = tokenCache.onMap(sessionId, mapId).stream()
+        List<TokenDto> pcs = map.isTravel() ? tokenCache.pcsOn(map) : tokenCache.onMap(sessionId, mapId).stream()
                 .filter(token -> token.type() == TokenType.PC)
                 .sorted(Comparator.comparing(TokenDto::label, String.CASE_INSENSITIVE_ORDER))
                 .toList();
         if (pcs.isEmpty()) {
-            throw Errors.badRequest("There are no PCs on this map to roll for");
+            throw Errors.badRequest(map.isTravel() ? "No player has a PC to roll for"
+                    : "There are no PCs on this map to roll for");
         }
         return pcs;
     }

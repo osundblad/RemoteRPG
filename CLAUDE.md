@@ -146,6 +146,7 @@ The server keeps state in its own memory: the campaigns' play state, the source 
 with the changes not yet written in `DelayedWrites`, and the statements of the dice and fight logs not yet sent), the
 STOMP simple broker and its subscriptions, undo, dice logs, presence, the throttles (`WallStopPace` too), the drags
 under way (`DragSnapshots`, `UnfinishedDrags`), the side each token on a wall line came from (`TokenApproaches`), the
+party's journeys over travel maps (`Journeys`) and the ways players suggest (`TravelSuggestions`), the
 campaigns' Discord channels (`DiscordChannels`), whose turn it is to change the image library (`LibraryTurns`), the open
 sockets and the per-campaign ordering (`CampaignOrder`). So
 only one instance may run against a database, and nothing else may write the play state's tables; all of that but the

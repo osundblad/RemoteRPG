@@ -18,6 +18,8 @@ import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
+import { errorText } from '../../core/api-error';
+import { JourneyCommands } from '../../core/commands/journey-commands';
 import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
 import { Floor, MapState, TravelHexes } from '../../core/models';
 import { unpainted } from '../../travel/land';
@@ -46,6 +48,7 @@ export class BoardUndo {
   private readonly tableCommands = inject(TableCommands);
   private readonly tokenCommands = inject(TokenCommands);
   private readonly wallCommands = inject(WallCommands);
+  private readonly journeyCommands = inject(JourneyCommands);
   private readonly travelCommands = inject(TravelCommands);
   private readonly notices = inject(NoticeService);
 
@@ -365,6 +368,12 @@ export class BoardUndo {
           ? { ...again, notice: { text: `${siteName(back.site)} removed`, action: 'Redo' } }
           : again;
       }
+      case 'journey':
+        // Not to be redone: the party can be sent the same way again.
+        this.journeyCommands
+          .undo(step.mapId, step.journeyId)
+          .catch((e) => this.store.showError(errorText(e, 'Could not take the journey back.')));
+        return { back: null };
       case 'join':
         return map && map.id === this.store.activeMap()?.id ? this.bring(map, step) : null;
       case 'floor-edit': {
@@ -399,6 +408,13 @@ export class BoardUndo {
     if (told) {
       this.showNotice({ step: undo, text: told });
     }
+  }
+
+  /** The party's journey is over: one step, taken back whole by the server; {@code told} in a notice with Undo. */
+  traveled(mapId: string, journeyId: string, told: string): void {
+    const undo: UndoStep = { kind: 'journey', mapId, journeyId };
+    this.history.push(undo);
+    this.showNotice({ step: undo, text: told });
   }
 
   /** Brings PCs from the corner to the party and turns their vision on, telling so with Undo. */

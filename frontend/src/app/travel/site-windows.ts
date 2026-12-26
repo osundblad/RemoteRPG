@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { BoardStore } from '../core/board.store';
+import { BoardJourney } from '../pages/board/board-journey';
 import { BoardTravel } from '../pages/board/board-travel';
 import { SiteWindow } from './site-window';
 
@@ -21,6 +22,7 @@ import { SiteWindow } from './site-window';
         (focusout)="travel.flush(site.id)"
         (focused)="travel.bringToFront(site.id)"
         (mapRequested)="store.selectMap($event)"
+        (everyoneRequested)="journey.takeEveryone($event)"
         (moveRequested)="travel.startPlacing(site.id)"
         (deleteRequested)="travel.deleteSite(site.id)"
         (closed)="travel.close(site.id)"
@@ -30,6 +32,7 @@ import { SiteWindow } from './site-window';
 })
 export class SiteWindows {
   protected readonly store = inject(BoardStore);
+  protected readonly journey = inject(BoardJourney);
   protected readonly travel = inject(BoardTravel);
   /** The maps a site can lead to: all but the one it is on. */
   protected readonly maps = computed(() =>

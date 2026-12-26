@@ -130,6 +130,8 @@ export type UndoStep =
    * with {@code undone} does it again; {@code told}: what a notice said was done, to say so of undoing it too.
    */
   | { kind: 'travel'; mapId: string; step: TravelStep; told?: string; undone?: boolean }
+  /** The party's journey over a travel map, which the server takes back whole. */
+  | { kind: 'journey'; mapId: string; journeyId: string }
   /** Walls moved together this far. */
   | { kind: 'wall-move'; mapId: string; ids: string[]; dx: number; dy: number };
 

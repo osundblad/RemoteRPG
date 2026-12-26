@@ -22,6 +22,37 @@ export interface TravelMap {
   sites: TravelSite[];
   /** What the GM has chosen for the map; missing for the players. */
   rules?: TravelRules;
+  /** How long the hexes take, for the players; the GM's are in the rules. */
+  times?: TravelTimes;
+  /** The routes the players suggest. */
+  suggestions?: TravelSuggestion[];
+}
+
+/** How the party travels: over land, or over water from one shore to another. */
+export type TravelWay = 'FOOT' | 'BOAT';
+
+/** Where a player suggests that the party goes: the hexes after the one it is in, in order. */
+export interface TravelSuggestion {
+  participantId: string;
+  hexes: number[];
+  way: TravelWay;
+}
+
+/** The terrains that slow the party, by the server's names, and what grows that may. */
+export type SlowTerrain = 'HILLS' | 'MOUNTAINS' | 'PEAKS';
+export type SlowVegetation =
+  'FARMLAND' | 'FOREST' | 'CONIFERS' | 'JUNGLE' | 'MARSH' | 'DESERT' | 'TUNDRA' | 'ICE';
+
+/** How long the hexes of a travel map take. */
+export interface TravelTimes {
+  /** A plain hex on foot, and any by boat, in minutes. */
+  hexMinutes: number;
+  waterMinutes: number;
+  /** How far it is across a hex, in kilometers. */
+  hexKm: number;
+  /** In percent of a plain hex; a hex takes the one times the other. */
+  terrain: Partial<Record<SlowTerrain, number>>;
+  vegetation: Partial<Record<SlowVegetation, number>>;
 }
 
 /** The party on a travel map: one marker for all. */
@@ -68,6 +99,7 @@ export interface TravelSite {
 export interface TravelRules {
   /** How many hexes around the party are explored as it comes to a hex. */
   exploredAround: number;
+  times: TravelTimes;
 }
 
 /** What changed on a travel map: what is missing stayed as it was. */
@@ -82,6 +114,9 @@ export interface TravelChange {
   /** The ids of the sites that are gone. */
   sitesGone?: string[];
   rules?: TravelRules;
+  times?: TravelTimes;
+  /** All the routes the players suggest now. */
+  suggestions?: TravelSuggestion[];
 }
 
 /** New values for some hexes of a travel map, by their numbers; a layer left out stays as it is. */

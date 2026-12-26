@@ -1,5 +1,6 @@
 import { booleanAttribute, Component, computed, inject, input } from '@angular/core';
 import { MarkdownPipe } from '../core/markdown.pipe';
+import { BoardJourney } from '../pages/board/board-journey';
 import { BoardTravel } from '../pages/board/board-travel';
 import { Icon } from '../ui/icon';
 import { HexFacts } from './hex-facts';
@@ -8,7 +9,7 @@ import { siteKind, siteName } from './site-kinds';
 /**
  * What there is to say of a hex of a travel map: its site, its land and height, the site's text, and for the GM
  * whether the players know it and the buttons to put the party or a site there. Shown in the card beside the hex and,
- * with the GM's own notes, in the Travel section.
+ * with the GM's own notes, in the Travel section; what is put inside it stands above the buttons.
  */
 @Component({
   selector: 'app-hex-details',
@@ -45,6 +46,7 @@ import { siteKind, siteName } from './site-kinds';
         <div class="md" [innerHTML]="hex.site!.gmText | markdown"></div>
       </div>
     }
+    <ng-content />
     @if (travel.mayChange() || hex.site) {
       <div class="buttons">
         @if (travel.mayChange() && !hex.partyIsHere) {
@@ -59,6 +61,16 @@ import { siteKind, siteName } from './site-kinds';
         }
         @if (hex.site; as site) {
           <button type="button" class="small" (click)="travel.open(site.id)">Open site</button>
+          @if (travel.mayChange() && site.localMapId; as mapId) {
+            <button
+              type="button"
+              class="small"
+              title="Show the site's map to the players and move everybody there"
+              (click)="journey.takeEveryone(mapId)"
+            >
+              Take everyone there
+            </button>
+          }
         } @else {
           <button
             type="button"
@@ -117,6 +129,7 @@ export class HexDetails {
   /** Whether the GM's own notes on the site are shown too. */
   readonly notes = input(false, { transform: booleanAttribute });
   protected readonly travel = inject(BoardTravel);
+  protected readonly journey = inject(BoardJourney);
   protected readonly kindOf = siteKind;
   protected readonly nameOf = siteName;
   protected readonly party = computed(() => this.travel.travel()?.party.name || 'The party');

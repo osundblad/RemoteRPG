@@ -521,6 +521,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         [gridShape]="gridShape()"
         [pingOnHold]="pingOnHold()"
         [travel]="travelShape() !== null"
+        [journeyMap]="journeyMap()"
+        (backToJourney)="backToJourney.emit()"
         (fitView)="fitView.emit()"
         (recalculateFog)="recalculateFog.emit()"
       />
@@ -634,6 +636,10 @@ export class BoardToolbar {
   readonly travelShape = input<HexShape | null>(null);
   /** Whether the players see the map shown. */
   readonly shownToPlayers = input(true);
+  /** GM: the name of the travel map the map shown is a place on, with the party on its way; null for none. */
+  readonly journeyMap = input<string | null>(null);
+  /** GM: everyone is to go back to it. */
+  readonly backToJourney = output<void>();
   /** GM: what the land of a travel map is painted with. */
   readonly landBrush = model<Brush>(FIRST_BRUSH);
   /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */

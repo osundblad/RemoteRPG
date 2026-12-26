@@ -105,6 +105,14 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               <button type="button" class="small" (click)="mapRequested.emit(mapId)">
                 Go to map
               </button>
+              <button
+                type="button"
+                class="small"
+                title="Show the site's map to the players and move everybody there"
+                (click)="everyoneRequested.emit(mapId)"
+              >
+                Take everyone there
+              </button>
             }
             <button
               type="button"
@@ -169,6 +177,9 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
       justify-content: center;
       padding-inline: 0;
     }
+    .buttons {
+      flex-wrap: wrap;
+    }
     .check,
     .buttons,
     .kind {
@@ -213,6 +224,8 @@ export class SiteWindow {
 
   readonly changed = output<SiteEdit>();
   readonly mapRequested = output<string>();
+  /** Everyone is to go to the site's own map. */
+  readonly everyoneRequested = output<string>();
   readonly moveRequested = output<void>();
   readonly deleteRequested = output<void>();
   readonly closed = output<void>();

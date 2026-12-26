@@ -177,6 +177,39 @@ export function outlineHex(g: Graphics, corners: readonly HexPoint[], scale: num
   });
 }
 
+/** How far apart the dots of a way are, in board pixels, and how large at least on the screen. */
+const DOT_GAP = 13;
+const DOT_RADIUS = 3.5;
+const DOT_ON_SCREEN = 2;
+
+/**
+ * A way over a travel map, dotted from hex to hex, readable on any land; the {@code nth} of several is put a little
+ * to the side, so that ways through the same hexes all show.
+ */
+export function drawWay(
+  g: Graphics,
+  points: readonly HexPoint[],
+  color: string,
+  scale: number,
+  nth = 0,
+): void {
+  const aside = (nth % 2 ? 1 : -1) * Math.ceil(nth / 2) * 7;
+  const radius = Math.max(DOT_RADIUS, DOT_ON_SCREEN / scale);
+  const gap = Math.max(DOT_GAP, radius * 3);
+  points.slice(1).forEach((to, i) => {
+    const from = points[i];
+    const dots = Math.max(1, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / gap));
+    for (let dot = 1; dot <= dots; dot++) {
+      const along = dot / dots;
+      const x = from.x + (to.x - from.x) * along + aside;
+      const y = from.y + (to.y - from.y) * along + aside;
+      g.circle(x, y, radius)
+        .fill(color)
+        .stroke({ color: 0x000000, width: radius / 2.5 });
+    }
+  });
+}
+
 /** One of the shared icons, drawn {@code size} board pixels large around its middle. */
 function iconGraphics(name: IconName, size: number, color: number): Graphics {
   const def: IconDef = ICONS[name];

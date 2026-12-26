@@ -1,9 +1,9 @@
-import { BitmapText, Container, Sprite } from 'pixi.js';
+import { BitmapText, Container, Graphics, Sprite } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard } from '../../../testing/pixi-board';
 import { travelMap, travelSite } from '../../../testing/travel-map';
 import type { TravelMap } from '../../core/models';
-import { TravelLayer } from './travel-layer';
+import { drawWay, TravelLayer } from './travel-layer';
 
 const center = (hex: number) => ({ x: hex * 100, y: 50 });
 
@@ -79,5 +79,27 @@ describe('TravelLayer', () => {
     layer.sync({ travel: null, partyImageUrl: null }, null);
     expect(layer.layer.visible).toBe(false);
     expect([...sites.children, ...party.children]).toHaveLength(0);
+  });
+});
+
+describe('drawWay', () => {
+  it('dots the way from hex to hex, a second one beside the first', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 65, y: 0 },
+    ];
+    const first = new Graphics();
+    drawWay(first, points, '#ffffff', 1);
+    const second = new Graphics();
+    drawWay(second, points, '#ff0000', 1, 1);
+    expect(first.bounds.maxX).toBeGreaterThan(65);
+    expect(first.bounds.minX).toBeGreaterThan(5); // none on the party itself
+    expect(second.bounds.minY - first.bounds.minY).toBeCloseTo(7);
+  });
+
+  it('draws nothing of a way of one hex', () => {
+    const g = new Graphics();
+    drawWay(g, [{ x: 0, y: 0 }], '#ffffff', 1);
+    expect(g.context.instructions).toEqual([]);
   });
 });

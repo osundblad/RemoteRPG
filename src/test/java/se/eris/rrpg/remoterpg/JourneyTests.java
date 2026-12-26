@@ -1,0 +1,452 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.GameTime;
+import se.eris.rrpg.remoterpg.domain.GridShape;
+import se.eris.rrpg.remoterpg.domain.Rest;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TravelRules;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
+import se.eris.rrpg.remoterpg.domain.TravelTimes;
+import se.eris.rrpg.remoterpg.domain.TravelWay;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.DismissSuggestionCommand;
+import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.JourneyDto;
+import se.eris.rrpg.remoterpg.dto.NewTravelMap;
+import se.eris.rrpg.remoterpg.dto.PlacePartyCommand;
+import se.eris.rrpg.remoterpg.dto.ResourcesRequest;
+import se.eris.rrpg.remoterpg.dto.RestRequest;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.RollCommand;
+import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.dto.TimeMove;
+import se.eris.rrpg.remoterpg.dto.TravelChange;
+import se.eris.rrpg.remoterpg.dto.TravelCommand;
+import se.eris.rrpg.remoterpg.dto.TravelDto;
+import se.eris.rrpg.remoterpg.dto.TravelHexes;
+import se.eris.rrpg.remoterpg.dto.TravelSuggestionDto;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.CampaignResources;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.Journeys;
+import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.Rests;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TimeKeeper;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TravelMaps;
+import se.eris.rrpg.remoterpg.web.JourneyController;
+import se.eris.rrpg.remoterpg.ws.PlayerFilter;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
+
+/**
+ * The party's journeys over a travel map, hex by hex, with the time they take, halting and taking them back; the routes
+ * the players suggest; and who the party is.
+ */
+@ApplicationTest
+class JourneyTests {
+
+    /** One row after another of eight hexes side by side: a hex's number and the one after it are neighbors. */
+    private static final int COLUMNS = 8;
+    private static final long HOUR = GameTime.HOUR;
+    private static final long MORNING = 8 * HOUR;
+    private static final int LAKE = 13;
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    BoardSnapshots snapshots;
+    @Autowired
+    MapService maps;
+    @Autowired
+    TravelMaps travelMaps;
+    @Autowired
+    Journeys journeys;
+    @Autowired
+    JourneyController controller;
+    @Autowired
+    TimeKeeper time;
+    @Autowired
+    TokenCommands tokens;
+    @Autowired
+    Rests rests;
+    @Autowired
+    CampaignResources resources;
+    @Autowired
+    DiceRolls dice;
+    @Autowired
+    PlayerFilter filter;
+
+    ParticipantPrincipal gm;
+    ParticipantPrincipal player;
+    UUID sessionId;
+    UUID boardId;
+    UUID travelId;
+
+    @BeforeEach
+    void setUp() {
+        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Journeys", "Alice");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        player = campaign.player();
+        boardId = campaign.mapId();
+        travelId = maps.addMap(gm, sessionId, new AddMapCommand("The March",
+                new NewTravelMap(COLUMNS, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN))).mapId();
+        travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, null));
+        reveal(true);
+        place(8);
+    }
+
+    @Nested
+    class OnTheWay {
+
+        @Test
+        void goesHexByHex_andTheTimePassesOnceItIsThere() {
+            keepTime(true);
+
+            JourneyDto first = start(9, 10, 11);
+            assertThat(first).isEqualTo(new JourneyDto(first.id(), 1, 3, 120, false, null));
+            assertThat(land(player).party().hex()).isEqualTo(9);
+            assertThat(land(player).terrain()[10]).as("not there yet").isZero();
+            assertThat(now()).isEqualTo(MORNING);
+
+            controller.on(sessionId, travelId, first.id(), gm);
+            JourneyDto last = controller.on(sessionId, travelId, first.id(), gm);
+
+            assertThat(last).isEqualTo(new JourneyDto(first.id(), 3, 3, 360, true, MORNING + 6 * HOUR));
+            assertThat(now()).isEqualTo(MORNING + 6 * HOUR);
+            assertThat(land(gm).party().hex()).isEqualTo(11);
+            assertThat(log(player)).extracting(RollDto::note)
+                    .containsExactly("Time: Day 1 · 08:00 → Day 1 · 14:00 (The party traveled 3 hexes)");
+            refused(() -> controller.on(sessionId, travelId, first.id(), gm), HttpStatus.NOT_FOUND, "is over");
+        }
+
+        @Test
+        void haltsWhereItIs_withTheTimeSoFar() {
+            keepTime(true);
+            JourneyDto journey = start(9, 10, 11);
+            controller.on(sessionId, travelId, journey.id(), gm);
+
+            JourneyDto halted = controller.halt(sessionId, travelId, journey.id(), gm);
+
+            assertThat(halted.over()).isTrue();
+            assertThat(halted.hexes()).isEqualTo(2);
+            assertThat(now()).isEqualTo(MORNING + 4 * HOUR);
+            assertThat(land(player).terrain()[11]).as("never told of").isZero();
+            refused(() -> controller.halt(sessionId, travelId, journey.id(), gm), HttpStatus.NOT_FOUND, "is over");
+        }
+
+        @Test
+        void withoutInGameTime_theLogTellsHowLongItTook() {
+            JourneyDto journey = start(9);
+
+            assertThat(journey.over()).isTrue();
+            assertThat(journey.to()).isNull();
+            assertThat(log(player)).extracting(RollDto::note).containsExactly("The party traveled 1 hex, 2 h");
+        }
+
+        @Test
+        void aTimeThePlayersDoNotSee_isNotToldInTheLog() {
+            keepTime(false);
+            start(9);
+
+            assertThat(log(player)).isEmpty();
+            assertThat(log(gm)).hasSize(1);
+        }
+
+        @Test
+        void oneThatWasLeft_isOverAsTheNextBegins() {
+            keepTime(true);
+            JourneyDto left = start(9, 10, 11);
+
+            start(10);
+
+            assertThat(now()).as("2 h of the one left, 2 h of the next").isEqualTo(MORNING + 4 * HOUR);
+            assertThat(log(gm)).hasSize(2);
+            refused(() -> controller.on(sessionId, travelId, left.id(), gm), HttpStatus.NOT_FOUND, "is over");
+        }
+
+        @Test
+        void isOverWhenThePartyWasPutElsewhere_whichStays() {
+            JourneyDto journey = start(9, 10, 11);
+            place(30);
+
+            JourneyDto over = controller.on(sessionId, travelId, journey.id(), gm);
+
+            assertThat(over.over()).isTrue();
+            assertThat(over.hexes()).isEqualTo(1);
+            assertThat(land(gm).party().hex()).isEqualTo(30);
+            refused(() -> controller.undo(sessionId, travelId, journey.id(), gm), HttpStatus.CONFLICT, "moved on");
+        }
+
+        @Test
+        void isOverWhenTheMapIsHidden_whereNoneBegins() {
+            JourneyDto journey = start(9, 10);
+            reveal(false);
+
+            assertThat(controller.on(sessionId, travelId, journey.id(), gm).hexes()).isEqualTo(1);
+            refused(() -> start(10), HttpStatus.CONFLICT, "Show the map");
+        }
+
+        @Test
+        void takesAsLongAsTheMapSays() {
+            travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, new TravelTimes(50, null, null,
+                    Map.of(), Map.of())));
+            assertThat(start(9).minutes()).isEqualTo(50);
+        }
+
+        @Test
+        void byBoat_fromShoreToShore() {
+            lake();
+            place(LAKE - 1);
+
+            JourneyDto over = controller.start(sessionId, travelId,
+                    new TravelCommand(List.of(LAKE, LAKE + 1), TravelWay.BOAT), gm);
+            assertThat(controller.on(sessionId, travelId, over.id(), gm).minutes()).isEqualTo(120);
+            assertThat(land(gm).party().hex()).isEqualTo(LAKE + 1);
+
+            place(LAKE - 1);
+            refused(() -> controller.start(sessionId, travelId,
+                    new TravelCommand(List.of(LAKE, LAKE + 1, LAKE + 2), TravelWay.BOAT), gm), HttpStatus.BAD_REQUEST,
+                    "by boat");
+        }
+
+        @Test
+        void aRouteThatCannotBeGoneIsRefused_andSoIsAPlayer() {
+            lake();
+            place(LAKE - 1);
+            refused(() -> start(LAKE), HttpStatus.BAD_REQUEST, "on foot");
+            refused(() -> start(30), HttpStatus.BAD_REQUEST, "from hex to hex");
+            refused(() -> start(), HttpStatus.BAD_REQUEST, "Which hexes");
+            refused(() -> start(LAKE - 2, LAKE - 1), HttpStatus.BAD_REQUEST, "from hex to hex");
+            refused(() -> controller.start(sessionId, travelId, new TravelCommand(List.of(1), null), gm),
+                    HttpStatus.BAD_REQUEST, "how is missing");
+            refused(() -> controller.start(sessionId, boardId, new TravelCommand(List.of(1), TravelWay.FOOT), gm),
+                    HttpStatus.BAD_REQUEST, "only be done on a travel map");
+            refused(() -> controller.start(sessionId, travelId, new TravelCommand(List.of(LAKE - 2), TravelWay.FOOT),
+                    player), HttpStatus.FORBIDDEN, "Only the game master");
+            JourneyDto journey = start(LAKE - 2, LAKE - 3);
+            refused(() -> controller.on(sessionId, travelId, journey.id(), player), HttpStatus.FORBIDDEN,
+                    "Only the game master");
+            refused(() -> controller.halt(sessionId, travelId, journey.id(), player), HttpStatus.FORBIDDEN,
+                    "Only the game master");
+            refused(() -> controller.undo(sessionId, travelId, journey.id(), player), HttpStatus.FORBIDDEN,
+                    "Only the game master");
+            refused(() -> controller.undo(sessionId, travelId, journey.id(), gm), HttpStatus.NOT_FOUND, "Too late");
+        }
+
+        @Test
+        void fromNowhere_thereIsNoRoute() {
+            travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(null, List.of()));
+            refused(() -> start(9), HttpStatus.BAD_REQUEST, "not on the map yet");
+        }
+    }
+
+    @Nested
+    class TakenBack {
+
+        @Test
+        void thePartyTheHexesAndTheTimeGoBack_andTheLineIsStruckThrough() {
+            keepTime(true);
+            place(10); // explored already: it stays so
+            place(8);
+            JourneyDto journey = start(9, 10, 11);
+            controller.on(sessionId, travelId, journey.id(), gm);
+            controller.on(sessionId, travelId, journey.id(), gm);
+            time.move(gm, sessionId, new TimeMove(HOUR, null));
+
+            controller.undo(sessionId, travelId, journey.id(), gm);
+
+            assertThat(land(gm).party().hex()).isEqualTo(8);
+            assertThat(land(player).terrain()[9]).isZero();
+            assertThat(land(player).terrain()[10]).isNotZero();
+            assertThat(land(player).terrain()[11]).isZero();
+            assertThat(now()).as("the hour since stays").isEqualTo(MORNING + HOUR);
+            assertThat(log(gm)).singleElement().satisfies(line -> assertThat(line.undone()).isTrue());
+            refused(() -> controller.undo(sessionId, travelId, journey.id(), gm), HttpStatus.NOT_FOUND, "Too late");
+        }
+
+        @Test
+        void notWithTheCampaignForgotten() {
+            JourneyDto journey = start(9);
+            journeys.forget(sessionId);
+            refused(() -> controller.undo(sessionId, travelId, journey.id(), gm), HttpStatus.NOT_FOUND, "Too late");
+        }
+    }
+
+    @Nested
+    class Suggested {
+
+        @Test
+        void everybodySeesIt_untilThePartyMoves() {
+            BoardEvent event = suggest(9, 10);
+
+            TravelSuggestionDto route = new TravelSuggestionDto(player.participantId(), List.of(9, 10), TravelWay.FOOT);
+            assertThat(event.travelChange().suggestions()).containsExactly(route);
+            assertThat(heard(event).suggestions()).containsExactly(route);
+            assertThat(land(gm).suggestions()).containsExactly(route);
+            assertThat(land(player).suggestions()).containsExactly(route);
+
+            assertThat(heard(suggest(16)).suggestions()).as("one each").hasSize(1);
+            assertThat(heard(travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(9, null)))
+                    .suggestions()).isEmpty();
+            assertThat(land(player).suggestions()).isEmpty();
+        }
+
+        @Test
+        void isTakenAway_byThePlayerOrTheGm_butNotByAnother() {
+            ParticipantPrincipal bo = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.PLAYER);
+            suggest(9);
+            refused(() -> dismiss(bo, player.participantId()), HttpStatus.FORBIDDEN, "your own");
+            assertThat(dismiss(player, null).travelChange().suggestions()).isEmpty();
+            suggest(9);
+            assertThat(dismiss(gm, player.participantId()).travelChange().suggestions()).isEmpty();
+        }
+
+        /** Refusing it would tell the player what they have not explored. */
+        @Test
+        void overWaterTheyHaveNotSeen_itIsNotRefused() {
+            lake();
+            place(LAKE - 1);
+            assertThat(suggest(LAKE, LAKE + 1).travelChange().suggestions()).hasSize(1);
+        }
+
+        @Test
+        void whatIsNoRouteIsRefused_andSoIsTheGm() {
+            refused(() -> suggest(30), HttpStatus.BAD_REQUEST, "from hex to hex");
+            refused(() -> travelMaps.suggest(gm, sessionId, travelId, new TravelCommand(List.of(9), TravelWay.FOOT)),
+                    HttpStatus.BAD_REQUEST, "Only players");
+            reveal(false);
+            refused(() -> suggest(9), HttpStatus.NOT_FOUND, "Map not found");
+            refused(() -> dismiss(player, null), HttpStatus.NOT_FOUND, "Map not found");
+        }
+    }
+
+    @Nested
+    class HowLongItTakes {
+
+        @Test
+        void thePlayersAreTold_forTheRoutesTheySuggest_butNotOfTheRules() {
+            TravelTimes slow = new TravelTimes(240, 30, 6, Map.of(TravelTerrain.HILLS, 200), null);
+
+            BoardEvent event = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, slow));
+
+            assertThat(event.travelChange().rules()).isEqualTo(new TravelRules(2, slow));
+            assertThat(heard(event)).isEqualTo(TravelChange.builder().times(slow).build());
+            assertThat(land(player).times()).isEqualTo(slow);
+            assertThat(land(player).rules()).isNull();
+            assertThat(land(gm).rules().times()).isEqualTo(slow);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"0, 60, 10, 100", "10081, 60, 10, 100", "60, 0, 10, 100", "60, 60, 0, 100", "60, 60, 10, 9",
+                "60, 60, 10, 1001"})
+        void outOfBoundsItIsRefused(int hex, int water, int km, int hills) {
+            refused(() -> travelMaps.setRules(gm, sessionId, travelId, new TravelRules(1, new TravelTimes(hex, water,
+                    km, Map.of(TravelTerrain.HILLS, hills), null))), HttpStatus.BAD_REQUEST, "from");
+        }
+    }
+
+    @Nested
+    class TheParty {
+
+        @BeforeEach
+        void aRestHeals() {
+            resources.update(gm, sessionId, new ResourcesRequest(List.of(), List.of(new Rest("Rest", true))));
+        }
+
+        @Test
+        void isThePcsThePlayersControl_whereverTheyStand() {
+            token(TokenType.PC, "Tove", player.participantId());
+            token(TokenType.PC, "Nobody's", null);
+            token(TokenType.NPC, "Wolf", null);
+
+            RollDto roll = dice.roll(gm, sessionId, new RollCommand("d20", false, travelId, true, null, null, null));
+            assertThat(roll.pcs()).extracting(RollDto.PcRoll::name).containsExactly("Tove");
+            assertThat(rests.rest(gm, sessionId, new RestRequest("Rest", travelId)).rest().names())
+                    .containsExactly("Tove");
+        }
+
+        @Test
+        void isNobody_whileNoPlayerHasAPc() {
+            refused(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, travelId, true, null, null, null)),
+                    HttpStatus.BAD_REQUEST, "No player has a PC");
+            refused(() -> rests.rest(gm, sessionId, new RestRequest("Rest", travelId)), HttpStatus.BAD_REQUEST,
+                    "No player has a PC");
+        }
+
+        private void token(TokenType type, String label, UUID owner) {
+            tokens.addToken(gm, sessionId, boardId, Dtos.addToken(type, label, "", 70, 70, "#ffffff", owner, null));
+        }
+    }
+
+    /** A lake in one hex, with land on both sides. */
+    private void lake() {
+        travelMaps.paint(gm, sessionId, travelId, new TravelHexes(List.of(LAKE),
+                new byte[]{TravelTerrain.LAKE.code()}, null, null, null));
+    }
+
+    private void keepTime(boolean playersSee) {
+        time.update(gm, sessionId, new GameTime(true, null, playersSee, 10, null, Map.of(), Map.of()));
+    }
+
+    private long now() {
+        return board(snapshots, gm, sessionId).settings().time().now();
+    }
+
+    private JourneyDto start(Integer... hexes) {
+        return controller.start(sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT), gm);
+    }
+
+    private BoardEvent suggest(Integer... hexes) {
+        return travelMaps.suggest(player, sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT));
+    }
+
+    private BoardEvent dismiss(ParticipantPrincipal actor, UUID participantId) {
+        return travelMaps.dismiss(actor, sessionId, travelId, new DismissSuggestionCommand(participantId));
+    }
+
+    private void place(int hex) {
+        travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(hex, null));
+    }
+
+    private void reveal(boolean revealed) {
+        maps.setRevealed(gm, sessionId, travelId, new RevealMapCommand(revealed));
+    }
+
+    private List<RollDto> log(ParticipantPrincipal viewer) {
+        return dice.visibleTo(viewer, sessionId, false);
+    }
+
+    /** What the players are told by the event. */
+    private TravelChange heard(BoardEvent event) {
+        BoardEvent players = filter.forPlayers(event);
+        assertThat(players).isNotNull();
+        return players.travelChange();
+    }
+
+    private TravelDto land(ParticipantPrincipal viewer) {
+        return board(snapshots, viewer, sessionId).maps().stream().filter(map -> map.id().equals(travelId)).findFirst()
+                .orElseThrow().travel();
+    }
+}

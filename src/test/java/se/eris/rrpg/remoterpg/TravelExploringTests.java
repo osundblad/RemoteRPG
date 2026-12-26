@@ -190,7 +190,7 @@ class TravelExploringTests {
         @ParameterizedTest
         @CsvSource({"0, 1", "1, 7", "2, 19"})
         void exploresAsFarAsTheGmSaid(int around, int explored) {
-            BoardEvent rules = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around));
+            BoardEvent rules = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around, null));
 
             assertThat(rules.travelChange().rules().exploredAround()).isEqualTo(around);
             assertThat(land(gm).rules().exploredAround()).isEqualTo(around);
@@ -272,16 +272,16 @@ class TravelExploringTests {
         @ParameterizedTest
         @ValueSource(ints = {-1, 6})
         void exploresNoFurtherThanFiveHexes(int around) {
-            refused(() -> travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around)),
+            refused(() -> travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around, null)),
                     HttpStatus.BAD_REQUEST, "At most 5");
         }
 
         @Test
-        void whatIsChosenForTheMap_thePlayersAreNotTold() {
+        void howFarIsExplored_thePlayersAreNotTold() {
             show();
-            assertThat(filter.forPlayers(travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2)))).isNull();
+            assertThat(filter.forPlayers(travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, null)))).isNull();
             assertThat(land(player).rules()).isNull();
-            refused(() -> travelMaps.setRules(player, sessionId, travelId, new TravelRules(2)),
+            refused(() -> travelMaps.setRules(player, sessionId, travelId, new TravelRules(2, null)),
                     HttpStatus.FORBIDDEN, "Only the game master");
         }
     }
@@ -449,7 +449,7 @@ class TravelExploringTests {
         }
 
         private void prepare() {
-            travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2));
+            travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, null));
             place(MIDDLE);
             look("The company", images.store(gm, sessionId, new MockMultipartFile("file", "wagon.png", "image/png",
                     TestImages.pngBytes("wagon")), ImageType.TOKEN));

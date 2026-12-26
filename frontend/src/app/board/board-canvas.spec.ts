@@ -28,6 +28,7 @@ function fakePixi() {
     setEraseColors: vi.fn(),
     setLandBrush: vi.fn(),
     setPickedHex: vi.fn(),
+    setWays: vi.fn(),
     setPlacementAreas: vi.fn(),
     setStairsInHand: vi.fn(),
     setRotateHeld: vi.fn(),

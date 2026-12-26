@@ -70,7 +70,9 @@ import { TableCommands } from '../core/commands/table-commands';
 import { TokenCommands } from '../core/commands/token-commands';
 import { TravelCommands } from '../core/commands/travel-commands';
 import { HexCard } from '../travel/hex-card';
+import { JourneyBar } from '../travel/journey-bar';
 import { SiteWindows } from '../travel/site-windows';
+import { BoardJourney } from './board/board-journey';
 import { BoardTravel } from './board/board-travel';
 import { WallCommands } from '../core/commands/wall-commands';
 import {
@@ -163,6 +165,7 @@ interface SheetSource {
     BoardToolbar,
     BoardCanvas,
     HexCard,
+    JourneyBar,
     SiteWindows,
     StairsPopover,
     SidePanel,
@@ -192,6 +195,7 @@ interface SheetSource {
     GridLineUp,
     BoardStairs,
     BoardTravel,
+    BoardJourney,
     BoardMapFiles,
     BoardActions,
     BoardPreview,
@@ -286,6 +290,8 @@ interface SheetSource {
         [hasWalls]="!!store.activeMap()?.walls?.length"
         (recalculateFog)="wallCommands.recalculateFog()"
         [travelShape]="travelShape()"
+        [journeyMap]="journey.journeyMap()?.name ?? null"
+        (backToJourney)="journey.backToJourney()"
         [shownToPlayers]="store.activeMap()?.revealed ?? true"
         [(landBrush)]="landBrush"
         [(tool)]="tools.tool"
@@ -355,6 +361,7 @@ interface SheetSource {
         (hexesExplored)="travel.explore($event.mapId, $event.hexes, $event.explored)"
         (sitePlaced)="travel.placeSite($event)"
         [pickedHex]="travel.pickedHex()"
+        [ways]="journey.ways()"
         (hexPicked)="travel.pickedHex.set($event)"
         (hexOpened)="travel.openHex($event)"
         [selectedWalls]="tools.selectedWallIdsShown()"
@@ -447,13 +454,14 @@ interface SheetSource {
           (store.isGm() && discord.stoppedNotice()) ||
           (store.isGm() && store.newPlayers().length) ||
           turnNotice() ||
+          journey.underWay() ||
           siteNotices.onBoard().length
         ) {
           <!--
             At the top of the part of the board in sight, what must be dealt with: a safety card first, what went
-            wrong, Discord posts that stopped, who joined, a player's turn, and last what the admins
-            tell everybody, so that End turn does not move when that comes. The notices of what was just done come below
-            it (see ui/notices).
+            wrong, Discord posts that stopped, who joined, a player's turn or the party's journey, and last what
+            the admins tell everybody, so that End turn and Halt do not move when that comes. The notices of what
+            was just done come below it (see ui/notices).
           -->
           <div class="board-top" #boardTop>
             <app-safety-card-notices />
@@ -497,6 +505,9 @@ interface SheetSource {
                 [paused]="pausedMoves.paused()"
                 (endTurn)="combatCommands.next(notice.entryId)"
               />
+            }
+            @if (journey.underWay()) {
+              <app-journey-bar />
             }
             <app-board-site-notices />
           </div>
@@ -663,10 +674,7 @@ interface SheetSource {
       (deleted)="undo.deletedOffMap($event.undoId, $event.label + ' deleted', $event.again)"
     />
 
-    <app-board-sheet-windows
-      [tokens]="store.activeMap()?.tokens ?? []"
-      [campaign]="store.board()"
-    />
+    <app-board-sheet-windows [tokens]="sheetTokens()" [campaign]="store.board()" />
 
     @if (pastSessionsOpen() && store.me(); as me) {
       <app-past-sessions-dialog
@@ -865,6 +873,11 @@ export class BoardPage implements BoardView {
   protected readonly stairs = inject(BoardStairs);
   /** The travel map shown: the hex picked, the party and the sites. */
   protected readonly travel = inject(BoardTravel);
+  protected readonly journey = inject(BoardJourney);
+  /** The PCs and NPCs whose sheets open in windows: those on the map shown, on a travel map the party. */
+  protected readonly sheetTokens = computed(() =>
+    this.store.activeMap()?.travel ? this.journey.party() : (this.store.activeMap()?.tokens ?? []),
+  );
   /** The tool the board has: the one in hand, or what a panel has it wait for clicks for. */
   protected readonly toolInHand = computed(() =>
     this.lineUp.picking()

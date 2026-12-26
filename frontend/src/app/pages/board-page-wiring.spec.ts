@@ -19,6 +19,7 @@ import { provideApi } from '../../testing/api';
 import { discordSettings } from '../../testing/discord';
 
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
+import { JourneyCommands } from '../core/commands/journey-commands';
 import { BoardStore } from '../core/board.store';
 import { ConfirmService } from '../ui/confirm';
 import { CreatureSaving } from '../board/creature-saving';
@@ -32,11 +33,12 @@ import {
   Stairs,
   TravelHexes,
 } from '../core/models';
-import { PLAIN_LAND, travelMap } from '../../testing/travel-map';
+import { PLAIN_LAND, travelMap, travelSite } from '../../testing/travel-map';
 import { Brush, FIRST_BRUSH } from '../travel/brush';
 import { hexesOf, Land } from '../travel/land';
 import { HILLS } from '../travel/land-kinds';
 import { setTabParticipant } from '../core/tab-login';
+import { BoardJourney } from './board/board-journey';
 import { BoardTravel } from './board/board-travel';
 import { BoardPage } from './board-page';
 import { NoticeService } from '../ui/notices';
@@ -70,6 +72,7 @@ class FakeCanvas {
   readonly hexesExplored = output<{ mapId: string; hexes: number[]; explored: boolean }>();
   readonly sitePlaced = output<number>();
   readonly pickedHex = input<number | null>();
+  readonly ways = input<readonly { hexes: readonly number[]; color: string }[]>([]);
   readonly hexPicked = output<number | null>();
   readonly hexOpened = output<number>();
   readonly selectedWalls = input<unknown>();
@@ -400,6 +403,47 @@ describe('BoardPage wiring', () => {
     canvas.landPickedUp.emit({ ...FIRST_BRUSH, reach: 2 });
     fixture.detectChanges();
     expect(canvas.landBrush()).toEqual({ ...FIRST_BRUSH, reach: 2 });
+  });
+
+  it('draws the way to the hex picked, and the ways the players suggest', async () => {
+    const { fixture, root, canvas, event, child } = await setup();
+    event({
+      type: 'SETTINGS_CHANGED',
+      settings: { ...snapshot.settings, tools: ['TRAVEL'] },
+    } as unknown as BoardEvent);
+    const travel = {
+      ...travelMap(),
+      party: { hex: 0, name: 'The party', imageId: null },
+      sites: [travelSite({ hex: 9, localMapId: 'm1' })],
+    };
+    const map = {
+      ...snapshot.maps[0],
+      ...{ id: 'm2', name: 'North', kind: 'TRAVEL', gridShape: 'HEX_FLAT', revealed: true },
+    } as unknown as MapInfo;
+    event({ type: 'MAP_ADDED', mapId: 'm2', map, travel } as unknown as BoardEvent);
+    fixture.detectChanges();
+    // On a map a site leads to, the GM can go back to the party.
+    expect(child(BoardToolbar).journeyMap()).toBe('North');
+    child(BoardToolbar).backToJourney.emit();
+    fixture.detectChanges();
+    expect(TestBed.inject(BoardStore).activeMapId()).toBe('m2');
+    expect(child(BoardToolbar).journeyMap()).toBeNull();
+
+    canvas.hexPicked.emit(2);
+    fixture.detectChanges();
+    expect(canvas.ways()).toHaveLength(1);
+    expect([canvas.ways()[0].hexes[0], canvas.ways()[0].hexes.at(-1)]).toEqual([0, 2]);
+    expect(root.querySelector('app-hex-card')).not.toBeNull();
+
+    // While the party is under way, Halt is at the top of the board.
+    expect(root.querySelector('app-journey-bar')).toBeNull();
+    vi.spyOn(TestBed.inject(JourneyCommands), 'start').mockReturnValue(
+      new Promise(() => undefined),
+    );
+    const journey = fixture.debugElement.injector.get(BoardJourney);
+    void journey.go(journey.route()!);
+    fixture.detectChanges();
+    expect(root.querySelector('app-journey-bar')!.textContent).toContain('Traveling: 0 of ');
   });
 
   it('places the party and a site on a travel map, and marks hexes as explored', async () => {

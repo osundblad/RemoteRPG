@@ -3,7 +3,7 @@ import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter, isHexes } from '../../core/hexes';
-import { TravelParty, TravelSite } from '../../core/models';
+import { TravelParty, TravelRules, TravelSite, TravelTimes } from '../../core/models';
 import type { Point } from '../../core/point';
 import { ToolSwitch } from '../../core/tool-switch';
 import { uploadFailure } from '../../core/upload-failure';
@@ -121,7 +121,22 @@ export class BoardTravel {
   }
 
   setExploredAround(exploredAround: number): void {
-    this.withMap((mapId) => this.commands.setRules(mapId, { exploredAround }));
+    this.setRules({ exploredAround });
+  }
+
+  /** GM: how long the hexes take, those left out as they are. */
+  setTimes(change: Partial<TravelTimes>): void {
+    const times = this.travel()?.rules?.times;
+    if (times) {
+      this.setRules({ times: { ...times, ...change } });
+    }
+  }
+
+  private setRules(change: Partial<TravelRules>): void {
+    const rules = this.travel()?.rules;
+    if (rules) {
+      this.withMap((mapId) => this.commands.setRules(mapId, { ...rules, ...change }));
+    }
   }
 
   setPartyLook(look: Partial<Pick<TravelParty, 'name' | 'imageId'>>): void {

@@ -1,3 +1,4 @@
+import type { SlowTerrain, SlowVegetation } from '../core/models';
 import { HexLand, USUAL_HEIGHT } from './land';
 
 /** The terrains, by the byte they are sent as; 0 is a hex the players have not explored. */
@@ -29,6 +30,8 @@ export interface LandKind {
 
 /** A terrain, and how high its hexes are, in meters, unless the GM says otherwise. */
 export interface Terrain extends LandKind {
+  /** The server's name of one that slows the party. */
+  readonly key?: SlowTerrain;
   readonly usualHeight: number;
 }
 
@@ -36,22 +39,27 @@ export const TERRAINS: readonly Terrain[] = [
   { code: SEA, name: 'Sea', usualHeight: 0 },
   { code: LAKE, name: 'Lake', usualHeight: 100 },
   { code: PLAIN, name: 'Plain', usualHeight: 100 },
-  { code: HILLS, name: 'Hills', usualHeight: 400 },
-  { code: MOUNTAINS, name: 'Mountains', usualHeight: 1500 },
-  { code: PEAKS, name: 'Peaks', usualHeight: 3000 },
+  { code: HILLS, name: 'Hills', key: 'HILLS', usualHeight: 400 },
+  { code: MOUNTAINS, name: 'Mountains', key: 'MOUNTAINS', usualHeight: 1500 },
+  { code: PEAKS, name: 'Peaks', key: 'PEAKS', usualHeight: 3000 },
 ];
 
-export const VEGETATIONS: readonly LandKind[] = [
+/** What grows, and the server's name of what may slow the party. */
+export interface Vegetation extends LandKind {
+  readonly key?: SlowVegetation;
+}
+
+export const VEGETATIONS: readonly Vegetation[] = [
   { code: NO_VEGETATION, name: 'None' },
   { code: GRASSLAND, name: 'Grassland' },
-  { code: FARMLAND, name: 'Farmland' },
-  { code: FOREST, name: 'Broadleaf forest' },
-  { code: CONIFERS, name: 'Conifer forest' },
-  { code: JUNGLE, name: 'Jungle' },
-  { code: MARSH, name: 'Marsh' },
-  { code: DESERT, name: 'Desert' },
-  { code: TUNDRA, name: 'Tundra' },
-  { code: ICE, name: 'Ice' },
+  { code: FARMLAND, name: 'Farmland', key: 'FARMLAND' },
+  { code: FOREST, name: 'Broadleaf forest', key: 'FOREST' },
+  { code: CONIFERS, name: 'Conifer forest', key: 'CONIFERS' },
+  { code: JUNGLE, name: 'Jungle', key: 'JUNGLE' },
+  { code: MARSH, name: 'Marsh', key: 'MARSH' },
+  { code: DESERT, name: 'Desert', key: 'DESERT' },
+  { code: TUNDRA, name: 'Tundra', key: 'TUNDRA' },
+  { code: ICE, name: 'Ice', key: 'ICE' },
 ];
 
 /** How far above and below the sea a hex may be, in meters. */

@@ -50,6 +50,7 @@ import { SectionStrip, StripSection } from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
 import { TokenList } from './token-list';
 import { PartyPanel } from '../../travel/party-panel';
+import { TravelTimesPanel } from '../../travel/travel-times-panel';
 import { SiteList } from '../../travel/site-list';
 import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
 
@@ -68,6 +69,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
     MapPanel,
     MapFilesPanel,
     PartyPanel,
+    TravelTimesPanel,
     SiteList,
     ObjectPanel,
     AddTokenPanel,
@@ -124,6 +126,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                     }
                   } @else {
                     <app-party-panel />
+                    <app-travel-times-panel />
                   }
                   @if (map(); as m) {
                     <app-map-files-panel [map]="m" />
@@ -267,6 +270,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
 
     <ng-template #dice let-compact="compact" let-folded="folded">
       <app-dice-panel
+        [travelMap]="!!map()?.travel"
         [compact]="!!compact"
         [folded]="!!folded"
         [rolls]="rolls()"

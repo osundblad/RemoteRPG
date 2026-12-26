@@ -425,6 +425,23 @@ describe('BoardToolbar', () => {
       }
     });
 
+    it('takes everybody back to the journey from a map on the way', () => {
+      const { fixture } = create(true, false);
+      const root = fixture.nativeElement as HTMLElement;
+      const button = () =>
+        [...root.querySelectorAll('button')].find(
+          (b) => b.textContent!.trim() === 'Back to the journey',
+        );
+      expect(button()).toBeUndefined();
+      fixture.componentRef.setInput('journeyMap', 'The March');
+      fixture.detectChanges();
+      let back = 0;
+      fixture.componentInstance.backToJourney.subscribe(() => back++);
+      expect(button()!.title).toContain('The March');
+      button()!.click();
+      expect(back).toBe(1);
+    });
+
     it('on a hex map has no Square template, and says hexes in the templates, the ruler and Move', () => {
       const { fixture } = create(true, false);
       const root = fixture.nativeElement as HTMLElement;

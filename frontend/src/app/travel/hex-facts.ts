@@ -31,7 +31,7 @@ export function hexFacts(travel: TravelMap, hex: number): HexFacts {
 }
 
 /** The land in words: a plain by what grows there alone. */
-function landText({ terrain, vegetation }: HexLand): string {
+export function landText({ terrain, vegetation }: HexLand): string {
   const ground = TERRAINS.find((t) => t.code === terrain)?.name ?? '';
   const growing = VEGETATIONS.find((v) => v.code === vegetation)?.name ?? '';
   return vegetation === NO_VEGETATION

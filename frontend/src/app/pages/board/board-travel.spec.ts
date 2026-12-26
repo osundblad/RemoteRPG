@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../../testing/board-store';
-import { travelMap, travelSite } from '../../../testing/travel-map';
+import { TRAVEL_TIMES, travelMap, travelSite } from '../../../testing/travel-map';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
 import type { MapState, TravelMap } from '../../core/models';
@@ -211,5 +211,19 @@ describe('BoardTravel', () => {
     images.uploadImage.mockRejectedValueOnce(new Error('too large'));
     await travel.setPartyPicture(new File([], 'few.png'));
     expect(store.showError).toHaveBeenCalledOnce();
+  });
+
+  it('changes how far is explored and how long hexes take, one without the other', () => {
+    const { travel, commands } = setup();
+    travel.setExploredAround(3);
+    expect(commands.setRules).toHaveBeenLastCalledWith('m1', {
+      exploredAround: 3,
+      times: TRAVEL_TIMES,
+    });
+    travel.setTimes({ hexKm: 5 });
+    expect(commands.setRules).toHaveBeenLastCalledWith('m1', {
+      exploredAround: 1,
+      times: { ...TRAVEL_TIMES, hexKm: 5 },
+    });
   });
 });

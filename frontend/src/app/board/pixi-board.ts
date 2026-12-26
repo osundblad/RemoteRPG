@@ -10,12 +10,13 @@ import {
 import { fetchPicture } from '../core/picture-fetch';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 import type { AreaTemplate, Measure, WallCap, WallThickness } from '../core/models';
+import type { ShownWay } from '../pages/board/board-journey';
 import type { Brush } from '../travel/brush';
 import { LandLayer } from './pixi/land-layer';
 import { hexCenter, hexCorners } from '../core/hexes';
 import { LandTool } from './pixi/land-tool';
 import { HexTool } from './pixi/hex-tool';
-import { outlineHex, TravelLayer } from './pixi/travel-layer';
+import { drawWay, outlineHex, TravelLayer } from './pixi/travel-layer';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { PlacementAreas } from './placement-areas';
@@ -136,6 +137,7 @@ export class PixiBoard {
   /** The hex of a travel map picked, outlined. */
   private readonly pickedOutline = new Graphics();
   private pickedHex: number | null = null;
+  private ways: readonly ShownWay[] = [];
   private readonly floors: FloorLayer;
   private readonly floorEditor: FloorEditor;
   private readonly floorTool: FloorTool;
@@ -418,9 +420,25 @@ export class PixiBoard {
     this.requestRender();
   }
 
+  /** The ways drawn on a travel map, dotted from hex to hex, each in its color. */
+  setWays(ways: readonly ShownWay[]): void {
+    this.ways = ways;
+    this.drawPickedHex();
+    this.requestRender();
+  }
+
+  /** The hex picked, and the ways, which lie over the land and under the party. */
   private drawPickedHex(): void {
     const g = this.pickedOutline.clear();
     const grid = this.land.land?.grid;
+    if (grid) {
+      this.ways
+        .filter(({ hexes }) => hexes.every((hex) => hex < grid.size))
+        .forEach(({ hexes, color }, i) => {
+          const middles = hexes.map((hex) => hexCenter(grid.shape, grid.hex(hex)));
+          drawWay(g, middles, color, this.view.scale, i);
+        });
+    }
     if (grid && this.pickedHex !== null && this.pickedHex < grid.size) {
       outlineHex(g, hexCorners(grid.shape, grid.hex(this.pickedHex)), this.view.scale);
     }

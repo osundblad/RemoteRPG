@@ -79,13 +79,15 @@ public class MapService {
     private final TimeKeeper time;
     /** What is kept of the fight on a map, forgotten with it. */
     private final CombatTracker combats;
+    private final TravelSuggestions suggestions;
     /** What is on the travel maps. */
     private final TravelMaps travelMaps;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
                       LightChanges lights, LightService light, PlayState state, UndoStash undo,
                       StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches,
-                      TimeKeeper time, CombatTracker combats, TravelMaps travelMaps) {
+                      TimeKeeper time, CombatTracker combats, TravelMaps travelMaps, TravelSuggestions suggestions) {
+        this.suggestions = suggestions;
         this.travelMaps = travelMaps;
         this.combats = combats;
         this.time = time;
@@ -598,6 +600,7 @@ public class MapService {
             light.forget(List.of(mapId));
             approaches.forgetMaps(List.of(mapId));
             combats.forgetMaps(List.of(mapId));
+            suggestions.forgetMaps(List.of(mapId));
         });
         return BoardEvent.mapRemoved(mapId, revealed);
     }

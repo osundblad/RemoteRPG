@@ -354,6 +354,10 @@ class StompRoutesTests {
                     error("That can only be done on a travel map")),
             new Command(MAP + "/travel/site/remove", "{\"siteId\":\"{new}\"}",
                     error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/suggest", "{\"hexes\":[1],\"way\":\"FOOT\"}",
+                    error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/dismiss", "{\"participantId\":null}",
+                    error("That can only be done on a travel map")),
             new Command(MAP + "/measure", "{\"fromX\":35,\"fromY\":35,\"toX\":175,\"toY\":35}",
                     event("MEASURED")),
             new Command(MAP + "/template", "{\"shape\":\"CONE\",\"originX\":35,\"originY\":35,\"towardX\":175,"
@@ -484,7 +488,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(131);
+        assertThat(COMMANDS).hasSize(133);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }
