@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -21,20 +22,28 @@ import se.eris.rrpg.remoterpg.store.TestPlayState;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,7 +63,8 @@ class FogThreadsTests {
     private final ExecutorService requests = named("requests");
     private final ExecutorService heavy = named("heavy");
     private final CampaignOrder turns = new CampaignOrder();
-    private final FogThreads threads = new FogThreads(runs, background, requests, heavy, turns);
+    private final FogThreads threads = new FogThreads(runs, background, requests, heavy, turns,
+            FogThreads.MOST_ORDINARY, UnaryOperator.identity());
 
     private static ExecutorService named(String name) {
         return Executors.newFixedThreadPool(2, work -> new Thread(work, name));
@@ -91,7 +101,7 @@ class FogThreadsTests {
                 return new FogThreads.Result<>("within " + limit.toMillis(), limit.equals(most));
             };
             String result = onRequest ? threads.onRequest(MINE, false, most, slow)
-                    : threads.inBackground(MINE, false, most, slow);
+                    : threads.inBackground(MINE, false, most, slow, () -> null);
             assertThat(result).isEqualTo("within 2000");
             assertThat(tried).containsExactly((onRequest ? "requests" : "background") + " 300", "heavy 2000");
         }
@@ -131,6 +141,169 @@ class FogThreadsTests {
 
         end.countDown();
         for (Future<Boolean> one : mine) {
+            assertThat(one.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    /** Else each who loads the board of a heavy map at the same time would have it worked out again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void whoAsksForTheSameAtOnceGetsWhatTheFirstWorkedOut(boolean inBackground) throws Exception {
+        AtomicReference<String> kept = new AtomicReference<>();
+        AtomicInteger times = new AtomicInteger();
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch end = new CountDownLatch(1);
+        Function<Duration, FogThreads.Result<String>> work = _ -> {
+            started.countDown();
+            waitFor(end);
+            kept.set("made " + times.incrementAndGet());
+            return new FogThreads.Result<>(kept.get(), true);
+        };
+        Set<Thread> asking = ConcurrentHashMap.newKeySet();
+        List<Future<String>> asked = IntStream.range(0, 5).mapToObj(_ -> runs.submit(() -> {
+            asking.add(Thread.currentThread());
+            return inBackground ? threads.inBackground(MINE, true, Duration.ofSeconds(1), work, kept::get)
+                    : threads.onRequest(MINE, true, Duration.ofSeconds(1), work, kept::get);
+        })).toList();
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+        // All of them wait: the first for what is worked out, the others behind it.
+        await().until(() -> asking.size() == 5
+                && asking.stream().allMatch(one -> one.getState() == Thread.State.WAITING));
+
+        end.countDown();
+
+        for (Future<String> one : asked) {
+            assertThat(one.get(10, TimeUnit.SECONDS)).isEqualTo("made 1");
+        }
+        assertThat(times).hasValue(1);
+    }
+
+    /**
+     * Six campaigns of one user, and then one of somebody else: with the threads taken by the first two of the six, the
+     * other one's gets the first that is free, also as a request in its campaign's turn or as a run.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"request", "in turn", "run"})
+    void theCampaignsOfOneUserShareWhatOneUserHasOfTheThreads(String kind) throws Exception {
+        UUID user = UUID.randomUUID();
+        FogThreads shared = new FogThreads(runs, background, requests, heavy, turns, FogThreads.MOST_ORDINARY,
+                campaign -> campaign.equals(THEIRS) ? THEIRS : user);
+        List<String> done = Collections.synchronizedList(new ArrayList<>());
+        Semaphore go = new Semaphore(0);
+        CountDownLatch bothTaken = new CountDownLatch(FogThreads.AT_ONCE);
+        List<Future<?>> all = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            UUID campaign = UUID.randomUUID();
+            all.add(runs.submit(() -> shared.onRequest(campaign, true, () -> {
+                bothTaken.countDown();
+                go.acquireUninterruptibly();
+                done.add("mine");
+                return true;
+            })));
+        }
+        assertThat(bothTaken.await(10, TimeUnit.SECONDS)).isTrue();
+        SharedPlaces<?> free = places(shared, "heavy");
+        await().until(() -> free.waiting() == 4);
+        Supplier<Boolean> theirs = () -> done.add("theirs");
+        all.add(runs.submit(() -> {
+            switch (kind) {
+                case "request" -> shared.onRequest(THEIRS, true, theirs);
+                case "in turn" -> shared.onRequestInTurn(THEIRS, true, Duration.ofSeconds(1),
+                        _ -> new FogThreads.Result<>(theirs.get(), true));
+                default -> shared.inTurn(THEIRS, isHeavy -> isHeavy && theirs.get());
+            }
+        }));
+        await().until(() -> free.waiting() == 5);
+
+        go.release();
+        await().until(() -> done.size() >= 2);
+
+        assertThat(done).startsWith("mine", "theirs");
+        go.release(5);
+        for (Future<?> one : all) {
+            one.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private static SharedPlaces<?> places(FogThreads of, String kind) {
+        Object places = Objects.requireNonNull(ReflectionTestUtils.getField(of, kind));
+        return Objects.requireNonNull((SharedPlaces<?>) ReflectionTestUtils.getField(places, "free"));
+    }
+
+    /** So that the campaign's commands, which wait for such a one, are not behind the time its players' loads had. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void whatWaitsWithTheTurnIsCountedOnItsOwn(boolean isRun) throws Exception {
+        SharedPlaces<?> free = places(threads, isRun ? "background" : "requests");
+        CountDownLatch end = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
+        List<Future<?>> all = new ArrayList<>();
+        turns.lock(MINE);
+        try {
+            if (isRun) {
+                // It has had a place, given it back as the turn did not come, and waits for the turn.
+                AtomicReference<Thread> run = new AtomicReference<>();
+                all.add(runs.submit(() -> {
+                    run.set(Thread.currentThread());
+                    threads.inTurn(MINE, _ -> waitFor(end));
+                }));
+                // With a place it waits for the turn for a moment only (TIMED_WAITING); this wait has no limit.
+                await().until(() -> run.get() != null && run.get().getState() == Thread.State.WAITING);
+                assertThat(free.accounts()).isZero();
+            }
+            Supplier<Boolean> load = () -> {
+                started.countDown();
+                return waitFor(end);
+            };
+            all.add(runs.submit(() -> isRun ? threads.inBackground(MINE, false, load)
+                    : threads.onRequest(MINE, false, load)));
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(free.accounts()).isEqualTo(1);
+        } finally {
+            turns.unlock(MINE);
+        }
+        if (!isRun) {
+            all.add(runs.submit(() -> threads.onRequestInTurn(MINE, false, Duration.ofSeconds(1),
+                    _ -> new FogThreads.Result<>(waitFor(end), true))));
+        }
+        await().until(() -> free.accounts() == 2);
+        end.countDown();
+        for (Future<?> one : all) {
+            one.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Whose time it is: the owner's, for all their campaigns, and the campaign's own when nobody owns it. */
+    @Test
+    void theTimeOfACampaignIsItsOwners() throws Exception {
+        TestPlayState play = new TestPlayState();
+        UUID owner = UUID.randomUUID();
+        List<UUID> campaigns = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            GameSession session = new GameSession("Campaign " + i, "JOIN" + i);
+            session.setOwnerUserId(i < 2 ? owner : null);
+            play.campaign(session.getId(), session);
+            campaigns.add(session.getId());
+        }
+        FogThreads real = new FogThreads(runs, background, runs, heavy, play.order(), play.state());
+        SharedPlaces<?> free = places(real, "requests");
+        CountDownLatch end = new CountDownLatch(1);
+        CountDownLatch ownersStarted = new CountDownLatch(2);
+        List<Future<Boolean>> all = new ArrayList<>();
+        for (UUID campaign : campaigns.subList(0, 2)) {
+            all.add(runs.submit(() -> real.onRequest(campaign, false, () -> {
+                ownersStarted.countDown();
+                return waitFor(end);
+            })));
+        }
+        assertThat(ownersStarted.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(free.accounts()).as("two campaigns of one owner").isEqualTo(1);
+
+        all.add(runs.submit(() -> real.onRequest(campaigns.getLast(), false, () -> waitFor(end))));
+        await().until(() -> free.accounts() == 2);
+
+        end.countDown();
+        for (Future<Boolean> one : all) {
             assertThat(one.get(10, TimeUnit.SECONDS)).isTrue();
         }
     }
@@ -327,7 +500,7 @@ class FogThreadsTests {
             Future<String> request = runs.submit(() -> {
                 turns.lock(MINE);
                 try {
-                    return threads.onRequestInTurn(true, Duration.ofSeconds(1),
+                    return threads.onRequestInTurn(MINE, true, Duration.ofSeconds(1),
                             _ -> new FogThreads.Result<>("seen", true));
                 } finally {
                     turns.unlock(MINE);
@@ -440,7 +613,7 @@ class FogThreadsTests {
         GameMap first = map(busy, 0);
         GameMap second = map(busy, 1);
         GameMap theirs = map(other, 0);
-        FogThreads threads = new FogThreads(runs, background, requests, heavy, play.order());
+        FogThreads threads = new FogThreads(runs, background, requests, heavy, play.order(), play.state());
         play.campaign(busy.getId(), busy, first, second, pc(first), pc(second));
         play.campaign(other.getId(), other, theirs, pc(theirs));
         BoardCaches caches = new BoardCaches(new TokenCache(play.state()), new WallCache(play.state()),

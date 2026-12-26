@@ -87,7 +87,7 @@ export interface PartialLabel {
  * The labels of the selected pictures: those every one of them carries, and those only some carry (with how many),
  * each A to Z.
  */
-export function labelsOf(images: readonly LibraryImage[]): {
+export function labelsOf(images: readonly Pick<LibraryImage, 'labels'>[]): {
   common: { id: string; name: string }[];
   partial: PartialLabel[];
 } {

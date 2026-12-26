@@ -109,6 +109,23 @@ public interface LibraryImageRepository extends JpaRepository<LibraryImage, UUID
             nativeQuery = true)
     byte @Nullable [] findPieceOf(@Param("id") UUID id, @Param("start") int start, @Param("length") int length);
 
+    /** The pictures in the library (not in the trash) with this SHA-256, the first added first. */
+    @Query("select i.id from LibraryImage i where i.sha256 = :sha256 and i.trashedAt is null"
+            + " order by i.createdAt, i.id")
+    List<UUID> idsWith(@Param("sha256") byte[] sha256);
+
+    /** A picture's id and its size in bytes. */
+    interface IdAndSize {
+        UUID getId();
+
+        long getSize();
+    }
+
+    /** Every picture in the library (not in the trash) with its size, its bytes not read, the first added first. */
+    @Query(value = "select id, octet_length(data) as size from library_image where trashed_at is null"
+            + " order by created_at, id", nativeQuery = true)
+    List<IdAndSize> allSizes();
+
     /** How many of the images with these ids are in the library (not in the trash). */
     @Query("select count(i) from LibraryImage i where i.id in :ids and i.trashedAt is null")
     long countLive(@Param("ids") Collection<UUID> ids);

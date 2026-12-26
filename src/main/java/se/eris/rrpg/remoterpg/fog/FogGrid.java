@@ -85,7 +85,14 @@ public final class FogGrid {
      * time may hold some a little further behind, each time adding at most half of what its cells lost.
      */
     public FogGrid movedTo(int newOriginX, int newOriginY, int width, int height) {
-        FogGrid moved = empty(newOriginX, newOriginY, width, height);
+        return movedTo(empty(newOriginX, newOriginY, width, height));
+    }
+
+    /** As {@link #movedTo(int, int, int, int)}, to the board of another grid. */
+    public FogGrid movedTo(FogGrid board) {
+        FogGrid moved = board.emptied();
+        int newOriginX = moved.originX;
+        int newOriginY = moved.originY;
         if (moved.cell < cell) {
             for (int i = bits.nextSetBit(0); i >= 0 && i < cols * rows; i = bits.nextSetBit(i + 1)) {
                 double x = originX + (i % cols + 0.5) * cell;
@@ -196,6 +203,9 @@ public final class FogGrid {
      */
     public record Patch(int left, int top, int cell, int cols, int rows, BitSet bits) {
 
+        /** No cells at all. */
+        public static final Patch NONE = new Patch(0, 0, BASE_CELL, 0, 0, new BitSet());
+
         /** The bits as a Base64 encoded little-endian array. */
         public String toBase64() {
             return Base64.getEncoder().encodeToString(bits.toByteArray());
@@ -238,26 +248,57 @@ public final class FogGrid {
 
     /** The set cells in the smallest box that holds them, which so tells of no other cell; null when none is set. */
     public @Nullable Patch patch() {
-        int minCol = cols;
-        int maxCol = -1;
-        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
-            minCol = Math.min(minCol, i % cols);
-            maxCol = Math.max(maxCol, i % cols);
-        }
-        if (maxCol < 0) {
+        if (bits.isEmpty()) {
             return null;
         }
         int minRow = bits.nextSetBit(0) / cols;
         int maxRow = (bits.length() - 1) / cols;
-        int width = maxCol - minCol + 1;
-        BitSet inBox = new BitSet();
-        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
-            inBox.set((i / cols - minRow) * width + i % cols - minCol);
+        int minCol = cols;
+        int maxCol = -1;
+        for (int row = minRow; row <= maxRow; row++) {
+            int first = bits.nextSetBit(row * cols);
+            if (first >= 0 && first < (row + 1) * cols) {
+                minCol = Math.min(minCol, first - row * cols);
+                maxCol = Math.max(maxCol, bits.previousSetBit((row + 1) * cols - 1) - row * cols);
+            }
         }
-        return new Patch(originX + minCol * cell, originY + minRow * cell, cell, width, maxRow - minRow + 1, inBox);
+        int width = maxCol - minCol + 1;
+        int height = maxRow - minRow + 1;
+        long[] from = bits.toLongArray();
+        long[] inBox = new long[Math.ceilDiv(width * height, Long.SIZE)];
+        for (int row = 0; row < height; row++) {
+            for (int col = 0; col < width; col += Long.SIZE) {
+                addBits(inBox, row * width + col, bitsAt(from, (minRow + row) * cols + minCol + col,
+                        Math.min(Long.SIZE, width - col)));
+            }
+        }
+        return new Patch(originX + minCol * cell, originY + minRow * cell, cell, width, height, BitSet.valueOf(inBox));
     }
 
-    private boolean sameCells(FogGrid other) {
+    /** Sets the cells of the patch, which is of a grid with the same cells (see {@link #sameCells}). */
+    public void add(Patch patch) {
+        if (patch.bits.isEmpty()) {
+            return;
+        }
+        int minCol = Math.floorDiv(patch.left - originX, cell);
+        int minRow = Math.floorDiv(patch.top - originY, cell);
+        if (patch.cell != cell || patch.left != originX + minCol * cell || patch.top != originY + minRow * cell
+                || minCol < 0 || minRow < 0 || minCol + patch.cols > cols || minRow + patch.rows > rows) {
+            throw new IllegalArgumentException("The cells of another board");
+        }
+        long[] from = patch.bits.toLongArray();
+        long[] added = new long[Math.ceilDiv((minRow + patch.rows) * cols, Long.SIZE)];
+        for (int row = 0; row < patch.rows; row++) {
+            for (int col = 0; col < patch.cols; col += Long.SIZE) {
+                addBits(added, (minRow + row) * cols + minCol + col, bitsAt(from, row * patch.cols + col,
+                        Math.min(Long.SIZE, patch.cols - col)));
+            }
+        }
+        bits.or(BitSet.valueOf(added));
+    }
+
+    /** Whether the other grid is of the same board, cell by cell. */
+    public boolean sameCells(FogGrid other) {
         return originX == other.originX && originY == other.originY && cell == other.cell && cols == other.cols
                 && rows == other.rows;
     }
@@ -287,9 +328,8 @@ public final class FogGrid {
 
     /**
      * Sets every cell whose center lies inside both the polygon and the circle around the origin. Inside the polygon
-     * means what {@link Polygon#contains} says, worked out a row at a time: where the row's center line crosses the
-     * polygon's edges, sorted, and a cell is inside when an odd number of crossings lie beyond its center. That is the
-     * same test, but for a whole row at once instead of every edge for every cell.
+     * means what {@link Polygon#contains} says, worked out a row at a time (see {@link Insides}): the same test, but
+     * for a whole row at once instead of every edge for every cell.
      * <p>
      * On a grid of base cells the cell the eye stands in is set too, for a token sees the square it stands on even when
      * it is pressed against a wall (its center is then never further behind the wall than a point of a base cell is
@@ -312,22 +352,59 @@ public final class FogGrid {
         int maxCol = Math.min(cols - 1, (int) Math.floor((ox + radius - originX) / cell));
         int minRow = Math.max(0, (int) Math.floor((oy - radius - originY) / cell));
         int maxRow = Math.min(rows - 1, (int) Math.floor((oy + radius - originY) / cell));
-        RowCrossings crossings = new RowCrossings(polygon, minRow, maxRow);
+        if (minCol > maxCol || minRow > maxRow) {
+            return;
+        }
+        Insides insides = new Insides(polygon, minCol, maxCol, minRow, maxRow);
+        long[] lit = new long[Math.ceilDiv((maxRow + 1) * cols, Long.SIZE)];
         for (int row = minRow; row <= maxRow; row++) {
-            double cy = originY + (row + 0.5) * cell;
-            int passed = crossings.from(row); // the crossings at or before the cell's center are before it
-            int end = crossings.to(row);
-            for (int col = minCol; col <= maxCol; col++) {
-                double cx = originX + (col + 0.5) * cell;
-                while (passed < end && crossings.xs[passed] <= cx) {
-                    passed++;
-                }
-                double dx = cx - ox;
-                double dy = cy - oy;
-                if (((end - passed) & 1) == 1 && dx * dx + dy * dy <= radius * radius) {
-                    set(col, row);
-                }
+            double dy = originY + (row + 0.5) * cell - oy;
+            // Of the row, the circle has the cells from one to another. About where is worked out, and then asked of
+            // each cell there, for they are to be the very same as when each cell of the row is asked.
+            double half = Math.sqrt(Math.max(0, radius * radius - dy * dy));
+            int first = (int) Math.max(minCol, Math.floor((ox - half - originX) / cell) - 1);
+            int last = (int) Math.min(maxCol, Math.ceil((ox + half - originX) / cell) + 1);
+            while (first <= last && !inCircle(first, ox, dy, radius)) {
+                first++;
             }
+            while (first <= last && !inCircle(last, ox, dy, radius)) {
+                last--;
+            }
+            if (first <= last) {
+                insides.addTo(lit, row, first, last);
+            }
+        }
+        bits.or(BitSet.valueOf(lit));
+    }
+
+    /** Whether the center of the column's cell, {@code dy} above or below the origin, is in the circle around it. */
+    private boolean inCircle(int col, double ox, double dy, double radius) {
+        double dx = middleX(col) - ox;
+        return dx * dx + dy * dy <= radius * radius;
+    }
+
+    private double middleX(int col) {
+        return originX + (col + 0.5) * cell;
+    }
+
+    /** {@code count} bits of the words, 64 at most, from the bit {@code at} on. */
+    private static long bitsAt(long[] words, int at, int count) {
+        int word = at / Long.SIZE;
+        int shift = at % Long.SIZE;
+        long found = word < words.length ? words[word] >>> shift : 0;
+        if (shift + count > Long.SIZE && word + 1 < words.length) {
+            found |= words[word + 1] << Long.SIZE - shift;
+        }
+        return count == Long.SIZE ? found : found & (1L << count) - 1;
+    }
+
+    /** Sets the bits of the words from {@code at} on that are set in {@code more}, which has none past the words. */
+    private static void addBits(long[] words, int at, long more) {
+        int word = at / Long.SIZE;
+        int shift = at % Long.SIZE;
+        words[word] |= more << shift;
+        if (shift > 0 && more >>> Long.SIZE - shift != 0) {
+            words[word + 1] |= more >>> Long.SIZE - shift;
         }
     }
 
@@ -489,26 +566,103 @@ public final class FogGrid {
         int to(int row) {
             return starts[row - minRow + 1];
         }
+    }
+
+    /**
+     * The first row, from {@code minRow}, whose center line the edge may cross: a row before those it reaches, as
+     * {@link Polygon#crosses} says for each which it does cross. Every row for an edge with a corner that is no
+     * number.
+     */
+    private int firstRow(double[] polygon, int i, int j, int minRow) {
+        double top = Math.min(polygon[2 * i + 1], polygon[2 * j + 1]);
+        return Double.isNaN(top) ? minRow : (int) Math.max(minRow, Math.floor(rowOf(top)) - 1);
+    }
+
+    /** The last row, to {@code maxRow}, whose center line the edge may cross: a row after those it reaches. */
+    private int lastRow(double[] polygon, int i, int j, int maxRow) {
+        double bottom = Math.max(polygon[2 * i + 1], polygon[2 * j + 1]);
+        return Double.isNaN(bottom) ? maxRow : (int) Math.min(maxRow, Math.ceil(rowOf(bottom)) + 1);
+    }
+
+    /** The row whose center line is at {@code y}, as a number between the rows for a line between theirs. */
+    private double rowOf(double y) {
+        return (y - originY) / cell - 0.5;
+    }
+
+    /**
+     * Which cells of a box have their center inside a polygon, as {@link Polygon#contains} says: those with an odd
+     * number of the places where their row's center line crosses the polygon's edges beyond their center. An outline
+     * crosses a line an even number of times, so then an odd number lie at the center or before it too. Each crossing
+     * flips the first cell of its row whose center is not before it, and a cell is inside when an odd number of flips
+     * are at it or before it: 64 cells are worked out at once, and the crossings of a row, thousands among very many
+     * walls, need not be sorted.
+     */
+    private final class Insides {
+
+        private final int minCol;
+        private final int minRow;
+        /** How many cells a row of the box has. */
+        private final int width;
+        /** How many words a row takes: a bit for each cell, and one for the crossings that all of them are before. */
+        private final int words;
+        /** Row after row, the cells that were flipped an odd number of times. */
+        private final long[] flips;
+
+        Insides(double[] polygon, int minCol, int maxCol, int minRow, int maxRow) {
+            this.minCol = minCol;
+            this.minRow = minRow;
+            width = maxCol - minCol + 1;
+            words = width / Long.SIZE + 1;
+            flips = new long[(maxRow - minRow + 1) * words];
+            int corners = polygon.length / 2;
+            for (int i = 0, j = corners - 1; i < corners; j = i++) {
+                int last = lastRow(polygon, i, j, maxRow);
+                for (int row = firstRow(polygon, i, j, minRow); row <= last; row++) {
+                    double y = originY + (row + 0.5) * cell;
+                    if (Polygon.crosses(polygon, i, j, y)) {
+                        int flipped = cellsBefore(Polygon.crossingX(polygon, i, j, y));
+                        flips[(row - minRow) * words + flipped / Long.SIZE] ^= 1L << flipped;
+                    }
+                }
+            }
+        }
 
         /**
-         * The first row, from {@code minRow}, whose center line the edge may cross: a row before those it reaches, as
-         * {@link Polygon#crosses} says for each which it does cross. Every row for an edge with a corner that is no
-         * number.
+         * How many of a row's cells have their center before the crossing at {@code x}. About how many is worked out,
+         * and then asked of the cells there. All of them for a crossing that is no number, which no center is past.
          */
-        private int firstRow(double[] polygon, int i, int j, int minRow) {
-            double top = Math.min(polygon[2 * i + 1], polygon[2 * j + 1]);
-            return Double.isNaN(top) ? minRow : (int) Math.max(minRow, Math.floor(rowOf(top)) - 1);
+        private int cellsBefore(double x) {
+            int before = (int) Math.clamp(Math.ceil((x - originX) / cell - 0.5) - minCol, 0.0, width);
+            while (before > 0 && middleX(minCol + before - 1) >= x) {
+                before--;
+            }
+            while (before < width && !(middleX(minCol + before) >= x)) {
+                before++;
+            }
+            return before;
         }
 
-        /** The last row, to {@code maxRow}, whose center line the edge may cross: a row after those it reaches. */
-        private int lastRow(double[] polygon, int i, int j, int maxRow) {
-            double bottom = Math.max(polygon[2 * i + 1], polygon[2 * j + 1]);
-            return Double.isNaN(bottom) ? maxRow : (int) Math.min(maxRow, Math.ceil(rowOf(bottom)) + 1);
-        }
-
-        /** The row whose center line is at {@code y}, as a number between the rows for a line between theirs. */
-        private double rowOf(double y) {
-            return (y - originY) / cell - 0.5;
+        /** Sets the row's cells from {@code first} to {@code last} that are inside, in the words of a whole grid. */
+        void addTo(long[] grid, int row, int first, int last) {
+            long odd = 0; // all bits set when an odd number of flips are before the word
+            for (int word = 0; word <= (last - minCol) / Long.SIZE; word++) {
+                long inside = flips[(row - minRow) * words + word];
+                for (int shift = 1; shift < Long.SIZE; shift *= 2) {
+                    inside ^= inside << shift;
+                }
+                inside ^= odd;
+                odd = inside >> Long.SIZE - 1;
+                int start = minCol + word * Long.SIZE;
+                if (start < first) {
+                    inside &= first - start < Long.SIZE ? -1L << first - start : 0;
+                }
+                if (last - start < Long.SIZE - 1) {
+                    inside &= (1L << last - start + 1) - 1;
+                }
+                if (inside != 0) {
+                    addBits(grid, row * cols + start, inside);
+                }
+            }
         }
     }
 

@@ -130,7 +130,7 @@ with expressions(tree) as (
         from expressions, regexp_matches(tree, ':funcid (\d+)', 'g') as called
         where not exists (select 1 from pg_proc where pg_proc.oid = called[1]::oid and proname in ('nextval', 'now',
             'gen_random_uuid', 'lower', 'upper', 'length', 'varchar', 'text', 'int4', 'int8', 'float8', 'numeric',
-            'timestamp', 'timestamptz'))
+            'timestamp', 'timestamptz', 'sha256'))
 )
 select string_agg(distinct what, ', ') from found;
 SQL

@@ -53,6 +53,7 @@ describe('LibraryPicker', () => {
       contentType: 'image/webp',
       width: 4,
       height: 4,
+      labels: [],
     };
     TestBed.configureTestingModule({
       providers: [

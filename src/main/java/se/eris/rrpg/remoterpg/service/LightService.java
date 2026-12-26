@@ -29,6 +29,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.lang.ref.SoftReference;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -86,7 +87,7 @@ public class LightService {
             .thenComparingDouble(GlowDto::intensity);
 
     /** Where the lights of a map shine, kept with each state of its campaign. */
-    private record ShoneView(UUID mapId) {
+    record ShoneView(UUID mapId) {
     }
 
     /**
@@ -150,31 +151,38 @@ public class LightService {
         return glows(map, shone(map), known, false);
     }
 
-    /** As {@link #glows(GameMap, Shone, FogContext)}, on a thread that calculates; without waiting for one for none. */
+    /**
+     * As {@link #glows(GameMap, Shone, FogContext)}, on a thread that calculates; without waiting for one for none. It
+     * takes a moment for any map, as what takes long is worked out already, unless the fog is of another board: then
+     * each light is moved to that, as for a heavy map.
+     */
     private List<GlowDto> glows(GameMap map, Shone shone, FogContext known, boolean inBackground) {
         if (shone.lit().isEmpty()) {
             return List.of();
         }
         Supplier<List<GlowDto>> work = () -> glows(map, shone, known);
-        return inBackground ? threads.inBackground(map.getSessionId(), shone.heavy(), work)
-                : threads.onRequest(map.getSessionId(), shone.heavy(), work);
+        boolean heavy = !sameBoard(board(map), known);
+        return inBackground ? threads.inBackground(map.getSessionId(), heavy, work)
+                : threads.onRequest(map.getSessionId(), heavy, work);
     }
 
     /**
-     * The lights that are lit on a map, the polygon each shines on, and whether each stands open: with nothing between
-     * it and the middle of its own cell. That is asked only of those that walls do not stop, and said of no other. All
-     * in the same order. {@code heavy} is whether they take long to work out.
+     * The lights that are lit on a map, the cells of its board each shines on, and whether each stands open: with
+     * nothing between it and the middle of its own cell. That is asked only of those that walls do not stop, and said
+     * of no other. All in the same order. The cells are kept, not the outlines they are from: among very many walls
+     * those have thousands of corners each, and take far longer to draw than the cells to go through.
      */
-    record Shone(List<Shining> lit, List<double[]> polygons, List<Boolean> open, boolean heavy) {
+    record Shone(List<Shining> lit, List<FogGrid.Patch> cells, List<Boolean> open) {
 
-        private static final Shone NONE = new Shone(List.of(), List.of(), List.of(), false);
+        private static final Shone NONE = new Shone(List.of(), List.of(), List.of());
     }
 
     /**
      * Where the map's lights shine; none where nothing is drawn. It is worked out once for each state of the campaign
      * and kept with it (see {@code CampaignRows.view}), so everybody who enters or loads the board while nothing that
-     * the light depends on changes gets what was worked out already. Within a transaction that changed the map or
-     * what is on it, it is worked out from the changes, and not kept.
+     * the light depends on changes gets what was worked out already, and those who ask at the same time what the first
+     * of them worked out. Within a transaction that changed the map or what is on it, it is worked out from the changes,
+     * and not kept.
      */
     Shone shone(GameMap map) {
         return shone(map, false);
@@ -186,12 +194,37 @@ public class LightService {
             return Shone.NONE;
         }
         CampaignRows rows = state.current(map.getSessionId(), SHINE);
-        return rows == null ? shine(map, inBackground)
-                : rows.view(new ShoneView(map.getId()), () -> shine(map, inBackground));
+        if (rows == null) {
+            return shine(map, inBackground, new KeptShone());
+        }
+        KeptShone kept = rows.view(new ShoneView(map.getId()), KeptShone::new);
+        Shone made = kept.get();
+        return made != null ? made : shine(map, inBackground, kept);
     }
 
-    /** Where the lights of the dark map shine, worked out from what is on it as the transaction under way sees it. */
-    private Shone shine(GameMap map, boolean inBackground) {
+    /**
+     * What was worked out for a map as a state of its campaign has it, once it was, for as long as the memory is not
+     * needed for something else: the cells of a thousand lamps that reach far take some ten megabytes.
+     */
+    private static final class KeptShone {
+
+        private volatile SoftReference<Shone> made = new SoftReference<>(null);
+
+        @Nullable Shone get() {
+            return made.get();
+        }
+
+        void keep(Shone shone) {
+            made = new SoftReference<>(shone);
+        }
+    }
+
+    /**
+     * Where the lights of the dark map shine, worked out from what is on it as the transaction under way sees it, or
+     * what {@code kept} has by the time it is this one's turn. It is given what is worked out before the next one's
+     * turn, who finds it there.
+     */
+    private Shone shine(GameMap map, boolean inBackground, KeptShone kept) {
         UUID sessionId = map.getSessionId();
         List<MapObjectDto> objects = caches.objects().onMap(sessionId, map.getId());
         List<Shining> lit = lit(objects, caches.tokens().onMap(sessionId, map.getId()));
@@ -211,12 +244,22 @@ public class LightService {
                         middle[1], memo);
             }).toList();
             // A light that stays where it is shines where it did, whatever else moved: kept with the walls.
-            List<double[]> polygons = FogCalculator.shine(walls, objects, lamps, most, memo);
+            List<FogGrid.Patch> cells = FogCalculator.lit(walls, objects, lamps, board, most, memo);
             boolean whole = System.nanoTime() - began <= most.toNanos();
-            return new FogThreads.Result<>(new Shone(lit, polygons, open, most.equals(MOST_SHINING)), whole);
+            Shone shone = new Shone(lit, cells, open);
+            // What is not whole is all there will be once it had the longest time there is.
+            if (whole || most.equals(MOST_SHINING)) {
+                kept.keep(shone);
+            }
+            return new FogThreads.Result<>(shone, whole);
         };
-        return inBackground ? threads.inBackground(sessionId, heavy, MOST_SHINING, work)
-                : threads.onRequest(sessionId, heavy, MOST_SHINING, work);
+        return inBackground ? threads.inBackground(sessionId, heavy, MOST_SHINING, work, kept::get)
+                : threads.onRequest(sessionId, heavy, MOST_SHINING, work, kept::get);
+    }
+
+    /** Whether the fog is of the map's board as it was read: the board may have been given another size since. */
+    private static boolean sameBoard(FogGrid board, FogContext known) {
+        return !known.enabled() || known.explored().sameCells(board);
     }
 
     /** The map's fog cells, none of them set. */
@@ -230,12 +273,16 @@ public class LightService {
      */
     private static List<GlowDto> glows(GameMap map, Shone shone, FogContext known) {
         FogGrid board = board(map);
+        boolean sameBoard = sameBoard(board, known);
         List<GlowDto> glows = new ArrayList<>();
         for (int i = 0; i < shone.lit().size(); i++) {
             Shining shining = shone.lit().get(i);
             Lamp lamp = shining.lamp();
-            FogGrid cells = known.enabled() ? known.explored().emptied() : board.emptied();
-            cells.addLit(shone.polygons().get(i), lamp.x(), lamp.y(), lamp.radius());
+            FogGrid cells = board.emptied();
+            cells.add(shone.cells().get(i));
+            if (!sameBoard) { // nothing lit may grow
+                cells = cells.movedTo(known.explored());
+            }
             if (known.enabled()) {
                 // An NPC is known only while the PCs see it, so its light must not show where it walks meanwhile.
                 cells.and(shining.bearer() == Bearer.NPC ? known.visible() : known.explored());
