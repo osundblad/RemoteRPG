@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 import { NoticeService } from '../ui/notices';
 
-import { LibraryImage, LibraryLabel, SamplePicture } from '../core/models';
+import { LibraryImage, LibraryLabel, LibraryUploaded, SamplePicture } from '../core/models';
 import {
   LIBRARY_VIEW_KEY,
   LibraryBrowser,
@@ -106,7 +106,15 @@ function setup(
     libraryImageUrl: (id: string, size?: number) => `/lib/${id}?size=${size}`,
     libraryDownloadUrl: (ids: readonly string[], sampleKeys: readonly string[]) =>
       `/zip?${[...ids, ...sampleKeys].join(',')}`,
-    uploadLibraryImage: vi.fn(() => of(image('n', 'New'))),
+    uploadLibraryImage: vi.fn((_file: File, _labels: readonly string[], _name?: string | null) =>
+      of<LibraryUploaded>({
+        added: true,
+        image: image('n', 'New'),
+        sample: null,
+        labelsPut: [],
+      }),
+    ),
+    libraryParts: vi.fn(() => of([])),
     renameLibraryImage: vi.fn((id: string, name: string) => of(image(id, name))),
     changeLibraryLabels: vi.fn(
       (
@@ -990,10 +998,152 @@ describe('LibraryBrowser', () => {
       const files = [new File(['x'], 'a.png'), new File(['y'], 'b.png')];
       Object.defineProperty(input, 'files', { value: files, configurable: true });
       input.dispatchEvent(new Event('change'));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(api.uploadLibraryImage).toHaveBeenCalledTimes(2);
+      });
+      expect(api.uploadLibraryImage).toHaveBeenCalledWith(files[0], ['l1'], null);
+    });
+
+    /** Chooses files for the upload button. */
+    const choose = (el: HTMLElement, ...files: File[]) => {
+      const input = el.querySelector('input[name="libraryUpload"]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      input.dispatchEvent(new Event('change'));
+    };
+    /** The label file of a ZIP file unpacked before, chosen beside its picture a.png. */
+    const labelsOfA = (...labels: string[]) =>
+      new File(
+        [
+          JSON.stringify({
+            format: 'remoterpg-library-1',
+            pictures: [{ file: 'a.png', name: 'Ape', labels }],
+          }),
+        ],
+        'library-labels.json',
+      );
+
+    it('asks which of the labels pictures came with to put on them, before it uploads any', async () => {
+      const { el, api, settle, button } = setup({ canEdit: true });
+      await settle();
+      choose(el, new File(['x'], 'a.png'), labelsOfA('lion', 'cave'));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(el.querySelector('app-upload-labels-dialog')).not.toBeNull();
+      });
+      expect(api.uploadLibraryImage).not.toHaveBeenCalled();
+
+      button('Upload 1 picture').click();
+      await vi.waitFor(async () => {
+        await settle();
+        expect(api.uploadLibraryImage).toHaveBeenCalledTimes(1);
+      });
+
+      expect(api.createLabel).toHaveBeenCalledWith('cave');
+      expect(api.uploadLibraryImage.mock.calls[0].slice(1)).toEqual([['l1', 'l3'], 'Ape']);
+      expect(el.querySelector('app-upload-labels-dialog')).toBeNull();
+    });
+
+    it('uploads nothing when that is canceled', async () => {
+      const { el, api, settle, button } = setup({ canEdit: true });
+      await settle();
+      choose(el, new File(['x'], 'a.png'), labelsOfA('lion'));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(el.querySelector('app-upload-labels-dialog')).not.toBeNull();
+      });
+
+      button('Cancel').click();
       await settle();
 
-      expect(api.uploadLibraryImage).toHaveBeenCalledTimes(2);
-      expect(api.uploadLibraryImage).toHaveBeenCalledWith(files[0], ['l1']);
+      expect(el.querySelector('app-upload-labels-dialog')).toBeNull();
+      expect(api.uploadLibraryImage).not.toHaveBeenCalled();
+    });
+
+    it('says what an upload did, and undoes it', async () => {
+      const { el, api, settle } = setup({ canEdit: true });
+      await settle();
+      api.uploadLibraryImage.mockReturnValueOnce(
+        of({ added: false, image: image('a', 'Stone lion'), sample: null, labelsPut: ['l1'] }),
+      );
+      choose(el, new File(['x'], 'a.png'), new File(['y'], 'b.png'));
+      const notices = TestBed.inject(NoticeService);
+      await vi.waitFor(async () => {
+        await settle();
+        expect(notices.notices().at(-1)?.text).toBe(
+          'Uploaded 1 picture. 1 was already in the library; its labels were added.',
+        );
+      });
+
+      notices.notices().at(-1)!.action!.run();
+      await settle();
+
+      expect(api.trashLibraryImages).toHaveBeenCalledWith(['n']);
+      expect(api.changeLibraryLabels).toHaveBeenCalledWith(['a'], [], [], ['l1']);
+    });
+
+    it('shows the pictures that failed, and tries them again', async () => {
+      const { el, api, settle, button } = setup({ canEdit: true });
+      await settle();
+      api.uploadLibraryImage.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'Too large' } })),
+      );
+      choose(el, new File(['x'], 'a.png'), new File(['y'], 'b.png'));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(el.querySelector('app-upload-progress')?.textContent).toContain('a.png: Too large');
+      });
+
+      button('Try again').click();
+      await vi.waitFor(async () => {
+        await settle();
+        expect(el.querySelector('app-upload-progress')).toBeNull();
+      });
+      expect(api.uploadLibraryImage).toHaveBeenCalledTimes(3);
+    });
+
+    it('says so when the files hold no pictures', async () => {
+      const { el, api, settle } = setup({ canEdit: true });
+      await settle();
+      choose(el, new File(['no zip'], 'broken.zip'));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(el.querySelector('.problem')?.textContent).toContain(
+          'broken.zip could not be read as a ZIP file.',
+        );
+      });
+      expect(api.uploadLibraryImage).not.toHaveBeenCalled();
+    });
+
+    it('says how far an upload came when the page is left during it', async () => {
+      const { el, api, fixture, settle } = setup({ canEdit: true });
+      await settle();
+      const sending = new Subject<LibraryUploaded>();
+      api.uploadLibraryImage.mockReturnValueOnce(sending);
+      choose(el, new File(['x'], 'a.png'), new File(['y'], 'b.png'));
+      await vi.waitFor(() => expect(api.uploadLibraryImage).toHaveBeenCalled());
+
+      fixture.destroy();
+      sending.next({ added: true, image: image('n', 'New'), sample: null, labelsPut: [] });
+      sending.complete();
+
+      await vi.waitFor(() =>
+        expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
+          'The upload stopped as you left the library: 1 of 2 pictures were uploaded.',
+        ),
+      );
+      expect(api.uploadLibraryImage).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers the whole library to an editor who may download several pictures', async () => {
+      const without = setup({ canEdit: true });
+      await without.settle();
+      expect(without.el.querySelector('app-library-export')).toBeNull();
+      TestBed.resetTestingModule();
+
+      const { el, settle } = setup({ canEdit: true, canDownloadSeveral: true });
+      await settle();
+      expect(el.querySelector('app-library-export')).not.toBeNull();
     });
 
     it('uploads from a button, which the keyboard reaches, opening the file chooser', async () => {

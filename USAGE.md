@@ -3186,8 +3186,9 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   It lists their labels: those on all of them, and dashed those on some, with how many ("goblin 2 of 5").
   **Download** saves one picture whole, not the small preview; **Download 5 pictures** saves several as one ZIP file
   (with an approved account; at most 50 at a time, one such download at a time; one that would take longer than 20
-  minutes is stopped, so choose fewer pictures on a slow connection). The download icon on a picture (when you point at it) saves just that
-  one.
+  minutes is stopped, so choose fewer pictures on a slow connection). The ZIP file also holds
+  `library-labels.json`, which tells the pictures' names and labels, so that a library they are uploaded to gets them
+  too. The download icon on a picture (when you point at it) saves just that one, without its labels.
 - **Showing the pictures:** the three icons above the pictures show them, the samples too, as **Large icons**,
   **Small icons** (more at once, with only their names) or a **List** (one line each: a small picture, then its name,
   labels, size, type and the day it was added). The library remembers the choice in this browser.
@@ -3203,7 +3204,22 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
     labels chosen in the filter. The **+** after the filter's **Find a label** creates a label and adds it to the
     filter, so the next uploads get it. Once uploaded, the new pictures are selected, with the panel's **Find a label**
-    ready to type in, so they can be labeled at once.
+    ready to type in, so they can be labeled at once (more than 60 are not selected).
+  - **Upload pictures** takes ZIP files as well, several at once. When pictures come with labels, as those downloaded
+    from an image library do, you are first asked **Put these labels on the pictures?**: untick those you do not want
+    (**None** takes them all away), and **Upload 300 pictures**; **Cancel** uploads nothing. A label the library lacks
+    is created with the first picture that has it. If your browser unpacked the ZIP file (Safari does), choose all the
+    files in its folder, `library-labels.json` too.
+  - A picture the library already has, a sample too, is not added again: it keeps its name and only gets the labels it
+    lacks. The notice after an upload says how many were added and how many were there, with **Undo**, which moves the
+    new pictures to the trash and takes the labels off the others again.
+  - While pictures are uploaded you see how many are done, with **Stop**; keep the page open. Pictures that fail are
+    listed with the reason, and **Try again** uploads only those. When the server cannot be reached or you were signed
+    out, the upload stops, and **Continue** goes on where it was.
+  - **Download the whole library...** (with an approved account) saves every picture with its name and labels, and the
+    samples that have labels, as ZIP files of at most 50 pictures, one after the other: a copy to keep, or to upload to
+    another RemoteRPG by choosing all the ZIP files at once. Let the browser download several files if it asks. When
+    one fails, **Try again** goes on from it. Pictures in the trash are not in it.
   - **Only pictures with no label** shows the pictures still to be labeled (choosing a label turns it off).
   - The panel changes the selected pictures. Rename one picture in its name field. Take a label off all of them with
     its **×**; a label on only some has a **+** that puts it on the others and a **×** that takes it off those. To add

@@ -41,7 +41,8 @@ class LibraryControllerTests {
         UUID id = UUID.randomUUID();
         when(users.currentUserId(any())).thenReturn(Optional.of(UUID.randomUUID()));
         LibraryService.Download.Entry entry = new LibraryService.Download.Entry(id, null, "map.png", 100_000);
-        when(library.download(any(), any(), anyBoolean())).thenReturn(new LibraryService.Download(List.of(entry)));
+        when(library.download(any(), any(), anyBoolean())).thenReturn(new LibraryService.Download(List.of(entry),
+                new byte[10]));
         when(library.downloadData(entry, false)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Image not found"));
         MockHttpServletResponse response = new MockHttpServletResponse();

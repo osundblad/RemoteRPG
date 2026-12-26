@@ -43,6 +43,11 @@ public class LibraryImage extends NewEntity {
     @Column(nullable = false)
     private byte[] data;
 
+    /** The SHA-256 of {@link #data}, by which an upload the library has already is found. */
+    @Column(nullable = false)
+    @Setter(AccessLevel.NONE)
+    private byte[] sha256;
+
     /** In pixels; null when the picture could not be measured (WebP, uploaded before the server read its size). */
     private @Nullable Integer width;
     private @Nullable Integer height;
@@ -67,6 +72,7 @@ public class LibraryImage extends NewEntity {
         this.name = name;
         this.contentType = contentType;
         this.data = data;
+        this.sha256 = ImageData.sha256(data);
         this.width = width;
         this.height = height;
         this.uploadedBy = uploadedBy;

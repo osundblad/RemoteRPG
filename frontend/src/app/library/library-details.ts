@@ -171,6 +171,7 @@ const STRIP_LIMIT = 12;
             <a class="button" [href]="zipUrl()" download>
               <app-icon name="export" [size]="16" /> Download {{ countText() }}
             </a>
+            <span class="hint">A ZIP file, with their labels.</span>
           } @else {
             <button type="button" disabled [title]="'At most ' + maxDownload + ' at a time'">
               <app-icon name="export" [size]="16" /> Download {{ countText() }}

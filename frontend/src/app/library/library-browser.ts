@@ -37,10 +37,18 @@ import {
   selectPicture,
 } from './library-selection';
 import { valueOf } from '../ui/dom-events';
+import { LibraryExport } from './library-export';
 import { LibraryPictures, LibraryView } from './library-pictures';
+import { LibraryUploader, UploadResult, uploadedText } from './library-uploader';
+import { OfferedLabels, offeredLabels } from './offered-labels';
 import { SamplePictures } from './sample-pictures';
 import { sampleAsShown, ShownPicture, splitSamples } from './shown-picture';
 import { listed } from '../core/words';
+import { anyModalOpen } from '../ui/modal';
+import { UnsavedDrafts } from '../ui/unsaved-drafts';
+import { readUploadFiles, UPLOAD_ACCEPT, UploadFiles } from './upload-files';
+import { UploadLabelsDialog } from './upload-labels-dialog';
+import { UploadProgress } from './upload-progress';
 
 /**
  * What to say when a search of the library finds nothing: what was searched for, by name ({@code name}, trimmed) and by
@@ -142,6 +150,16 @@ function typingIn(target: EventTarget | null): boolean {
   );
 }
 
+/** Pictures to upload, how many of them came with labels, and those labels. */
+interface Offer {
+  readonly files: UploadFiles;
+  readonly labeled: number;
+  readonly labels: OfferedLabels;
+}
+
+/** The most pictures just uploaded that are selected together: a page of them, as more are not shown. */
+const SELECTED_AFTER_UPLOAD = 60;
+
 /** The pictures about to be deleted, once the confirmation is answered: into the trash, or for good. */
 interface Deleting {
   readonly forGood: boolean;
@@ -159,7 +177,8 @@ interface Deleting {
  * With {@code canEdit} (an admin) pictures can be uploaded (with the chosen labels, and selected after), labels created
  * (with the pickers' +), renamed and deleted, the selected pictures renamed (one), labeled and deleted together, into the
  * trash, which is shown instead of the library to restore them or delete them for good; and only pictures with no label
- * can be shown, to label them. Above the library's own pictures are the sample pictures that come with the app (all,
+ * can be shown, to label them. ZIP files are uploaded too, and pictures that came with labels from another library get
+ * those of them that are ticked first ({@link UploadLabelsDialog}). Above the library's own pictures are the sample pictures that come with the app (all,
  * those for one use, or none: {@code samples}), in a group that folds away: searched, selected, labeled and downloaded
  * as the library's own, but never renamed or deleted.
  */
@@ -172,10 +191,14 @@ interface Deleting {
     LabelManager,
     LabelPicker,
     LibraryDetails,
+    LibraryExport,
     LibraryPictures,
     SamplePictures,
     SegmentedControl,
+    UploadLabelsDialog,
+    UploadProgress,
   ],
+  providers: [LibraryUploader, UnsavedDrafts],
   host: { '(document:keydown)': 'key($event)', '(click)': 'clickedBeside($event)' },
   template: `
     <div class="filters">
@@ -228,7 +251,8 @@ interface Deleting {
             type="button"
             class="upload"
             appFileButton
-            accept="image/png,image/jpeg,image/gif,image/webp"
+            [accept]="uploadAccept"
+            [disabled]="reading() || !!uploads.run()?.uploading"
             [multiple]="true"
             fileInputName="libraryUpload"
             (picked)="upload($event)"
@@ -241,7 +265,11 @@ interface Deleting {
             } @else {
               Choose labels above, or create one with +, to give them to new pictures.
             }
+            ZIP files work too, with the labels of a library download.
           </span>
+          @if (canDownloadSeveral()) {
+            <app-library-export />
+          }
         }
         <button
           type="button"
@@ -266,6 +294,18 @@ interface Deleting {
       </div>
     }
 
+    @if (reading()) {
+      <p class="hint" role="status">Reading pictures...</p>
+    }
+    @if (uploads.run(); as run) {
+      <app-upload-progress
+        [run]="run"
+        [stopping]="stopping()"
+        (stop)="stopUpload()"
+        (goOn)="goOnUploading()"
+        (closed)="uploads.forget()"
+      />
+    }
     @if (error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
     }
@@ -397,6 +437,16 @@ interface Deleting {
       (confirmed)="deleteConfirmed()"
       (canceled)="deleting.set(null)"
     />
+    @if (offering(); as offer) {
+      <app-upload-labels-dialog
+        [pictures]="offer.files.pictures.length"
+        [labeled]="offer.labeled"
+        [labels]="offer.labels"
+        [filterLabels]="chosenNames()"
+        (confirmed)="startUpload(offer.files, $event)"
+        (canceled)="offering.set(null)"
+      />
+    }
   `,
   styles: `
     :host {
@@ -595,6 +645,17 @@ export class LibraryBrowser {
   protected readonly error = signal<string | null>(null);
   /** The pictures about to be deleted, while the confirmation is open. */
   protected readonly deleting = signal<Deleting | null>(null);
+  /** The upload under way, or what is left of one. */
+  protected readonly uploads = inject(LibraryUploader);
+  protected readonly uploadAccept = UPLOAD_ACCEPT;
+  /** Whether the files just chosen are being looked at. */
+  protected readonly reading = signal(false);
+  /** Whether the upload under way was asked to stop. */
+  protected readonly stopping = signal(false);
+  /** The pictures to upload and the labels they came with, while it is asked which of those to put on them. */
+  protected readonly offering = signal<Offer | null>(null);
+  protected readonly chosenNames = computed(() => this.chosenLabels().map((l) => l.name));
+  private destroyed = false;
   /** Changing the library here: an admin browsing, not picking. */
   protected readonly editing = computed(() => this.canEdit() && !this.pick());
   /** The pictures selected, and the one clicked last. */
@@ -683,7 +744,12 @@ export class LibraryBrowser {
       this.trash();
       untracked(() => void this.search());
     });
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    const untrack = inject(UnsavedDrafts).track(computed(() => !!this.uploads.run()?.uploading));
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      untrack();
+      clearTimeout(this.timer);
+    });
   }
 
   protected setView(view: LibraryView): void {
@@ -769,7 +835,7 @@ export class LibraryBrowser {
    * Ctrl/Cmd+A selects all those shown, and for an admin Delete (or Backspace) asks to delete those selected.
    */
   protected key(event: KeyboardEvent): void {
-    if (this.pick() || this.deleting() || event.defaultPrevented || typingIn(event.target)) {
+    if (this.pick() || anyModalOpen() || event.defaultPrevented || typingIn(event.target)) {
       return;
     }
     if (event.key === 'Escape' && this.selection().ids.size) {
@@ -953,27 +1019,88 @@ export class LibraryBrowser {
   }
 
   /**
-   * Uploads the files one after the other, with the chosen labels, stopping at the first that fails; then the
-   * pictures uploaded that are shown are selected, with the focus in the panel's label search, to label them at once.
+   * Uploads the pictures chosen, those in ZIP files too, with the labels chosen in the filter. When some came with
+   * labels, as those of a library download do, it is asked first which of those to put on them.
    */
   protected async upload(files: File[]): Promise<void> {
-    const labels = [...this.chosen()];
-    const uploaded: string[] = [];
-    for (const file of files) {
-      if (
-        !(await this.change(`upload ${file.name}`, async () =>
-          uploaded.push(
-            (await firstValueFrom(this.libraryApi.uploadLibraryImage(file, labels))).id,
-          ),
-        ))
-      ) {
-        break;
-      }
+    this.uploads.forget();
+    this.error.set(null);
+    this.reading.set(true);
+    const [read] = await Promise.all([readUploadFiles(files), this.loadLabels()]);
+    this.reading.set(false);
+    if (this.destroyed) {
+      return;
+    }
+    if (read.problems.length || !read.pictures.length) {
+      this.error.set(read.problems.join(' ') || 'There are no pictures in those files.');
+    }
+    if (!read.pictures.length) {
+      return;
+    }
+    const labels = offeredLabels(read.pictures, this.allLabels());
+    if (labels.offered.length || labels.noRoom.length || labels.tooLong.length) {
+      const labeled = read.pictures.filter((p) => p.labels.length).length;
+      this.offering.set({ files: read, labeled, labels });
+    } else {
+      await this.startUpload(read, new Set());
+    }
+  }
+
+  /** Uploads the pictures, those that came with labels with the ones among them that are ticked. */
+  protected async startUpload(files: UploadFiles, ticked: ReadonlySet<string>): Promise<void> {
+    this.offering.set(null);
+    this.stopping.set(false);
+    const done = await this.uploads.start(files.pictures, {
+      forAll: [...this.chosen()],
+      ticked,
+      existing: this.allLabels(),
+    });
+    await this.uploaded(done, files.others);
+  }
+
+  /** Tries the pictures that failed again, and goes on with those left. */
+  protected async goOnUploading(): Promise<void> {
+    this.stopping.set(false);
+    await this.uploaded(await this.uploads.goOn());
+  }
+
+  protected stopUpload(): void {
+    this.stopping.set(true);
+    this.uploads.stop();
+  }
+
+  /**
+   * After an upload: says what it did, with Undo, and selects the new pictures that are shown, with the focus in the
+   * panel's label search, to label them at once. More than a page of them are not selected: only some would be shown.
+   */
+  private async uploaded(done: UploadResult, others = 0): Promise<void> {
+    if (this.destroyed) {
+      const left = this.uploads.run();
+      this.notices.info(
+        left
+          ? `The upload stopped as you left the library: ${left.uploaded} of ${left.total} pictures were uploaded.`
+          : uploadedText(done),
+      );
+      return;
     }
     this.selection.set(NOTHING_SELECTED);
-    await Promise.all([this.loadLabels(), this.search()]);
+    await this.reload();
+    const text = [
+      uploadedText(done),
+      others
+        ? `${others} ${others === 1 ? 'file that is no picture was' : 'files that are no pictures were'} left out.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (done.added.length || done.known.some((k) => k.labels.length)) {
+      this.notices.info(text, { label: 'Undo', run: () => void this.undoUpload(done) });
+    } else if (text) {
+      this.notices.info(text);
+    }
     const shown = new Set(this.images().map((i) => i.id));
-    const selected = uploaded.filter((id) => shown.has(id));
+    const selected =
+      done.added.length > SELECTED_AFTER_UPLOAD ? [] : done.added.filter((id) => shown.has(id));
     if (selected.length) {
       this.selection.set({ ids: new Set(selected), anchor: selected[0] });
       afterNextRender(
@@ -987,6 +1114,18 @@ export class LibraryBrowser {
         { injector: this.injector },
       );
     }
+  }
+
+  private async undoUpload(done: UploadResult): Promise<void> {
+    if (await this.change('undo the upload', () => this.uploads.undo(done))) {
+      this.dropShown(done.added);
+    }
+    await this.reload();
+  }
+
+  /** The labels, the samples with theirs, and the pictures searched for, as they are on the server now. */
+  private async reload(): Promise<void> {
+    await Promise.all([this.loadLabels(), this.loadSamples(), this.search()]);
   }
 
   /** Puts the server's answer for images, and samples, in place of those shown. */

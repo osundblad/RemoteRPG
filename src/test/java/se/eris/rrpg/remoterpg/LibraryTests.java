@@ -19,6 +19,8 @@ import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
 import se.eris.rrpg.remoterpg.dto.LibraryLabeledDto;
 import se.eris.rrpg.remoterpg.dto.LibraryPage;
+import se.eris.rrpg.remoterpg.dto.LibraryPartDto;
+import se.eris.rrpg.remoterpg.dto.LibraryUploadedDto;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
@@ -28,8 +30,12 @@ import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.LibraryPartPlan;
 import se.eris.rrpg.remoterpg.service.LibraryService;
+import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -38,8 +44,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import java.util.zip.ZipEntry;
@@ -71,14 +80,21 @@ class LibraryTests {
     LibraryImageRepository libraryImages;
     @Autowired
     LibraryLabelRepository libraryLabels;
+    @Autowired
+    SamplePictures samplePictures;
 
     /** A unique word, so each test finds only what it uploaded among everything else in the shared database. */
     private final String tag = "t" + UUID.randomUUID().toString().substring(0, 8);
 
+    /** A picture unlike every other: one the library has already would not be added. */
     private static MockMultipartFile png(String filename, int width, int height) {
         try {
+            BufferedImage picture = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+            for (int x = 0; x < width; x++) {
+                picture.setRGB(x, 0, ThreadLocalRandom.current().nextInt(0x1000000));
+            }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", out);
+            ImageIO.write(picture, "png", out);
             return new MockMultipartFile("file", filename, "image/png", out.toByteArray());
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -86,7 +102,7 @@ class LibraryTests {
     }
 
     private LibraryImageDto upload(String name, UUID... labels) {
-        return library.upload(png(name + ".png", 4, 3), null, List.of(labels), null);
+        return library.upload(png(name + ".png", 4, 3), null, List.of(labels), null).image();
     }
 
     private LibraryLabelDto label(String name) {
@@ -100,15 +116,23 @@ class LibraryTests {
         return out.toByteArray();
     }
 
+    /** The pictures in the archive, which begins with the file of their names and labels. */
     private static List<String> entries(byte[] zip) throws IOException {
-        List<String> names = new ArrayList<>();
+        List<String> names = new ArrayList<>(files(zip).keySet());
+        assertThat(names.removeFirst()).isEqualTo("library-labels.json");
+        return names;
+    }
+
+    /** The files in the archive, in its order. */
+    private static Map<String, byte[]> files(byte[] zip) throws IOException {
+        Map<String, byte[]> files = new LinkedHashMap<>();
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
             for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
-                assertThat(in.readAllBytes()).isNotEmpty();
-                names.add(entry.getName());
+                files.put(entry.getName(), in.readAllBytes());
+                assertThat(files.get(entry.getName())).isNotEmpty();
             }
         }
-        return names;
+        return files;
     }
 
     private static HttpStatus status(Throwable e) {
@@ -120,8 +144,8 @@ class LibraryTests {
 
         @Test
         void namesThePictureAfterItsFile_unlessNamed_andMeasuresIt() {
-            LibraryImageDto lion = library.upload(png(tag + " lion.png", 40, 30), null, List.of(), null);
-            LibraryImageDto named = library.upload(png("x.png", 4, 3), "  Stone lion  ", List.of(), null);
+            LibraryImageDto lion = library.upload(png(tag + " lion.png", 40, 30), null, List.of(), null).image();
+            LibraryImageDto named = library.upload(png("x.png", 4, 3), "  Stone lion  ", List.of(), null).image();
 
             assertThat(lion.name()).isEqualTo(tag + " lion");
             assertThat(lion.contentType()).isEqualTo("image/png");
@@ -144,7 +168,7 @@ class LibraryTests {
         @Test
         void keepsOnlyTheFirstPictureOfAJpeg() {
             LibraryImageDto photo = library.upload(new MockMultipartFile("file", tag + ".jpg", "image/jpeg",
-                    TestImages.jpegWithASecond()), null, List.of(), null);
+                    TestImages.jpegWithASecond()), null, List.of(), null).image();
 
             assertThat(libraryImages.findById(photo.id()).orElseThrow().getData()).isEqualTo(TestImages.jpeg());
         }
@@ -177,6 +201,148 @@ class LibraryTests {
             assertThat(library.search(tag, List.of(), 0).images()).isEmpty();
             assertThat(library.search(tag, List.of(), false, true, 0).images()).singleElement()
                     .satisfies(i -> assertThat(i.trashedAt()).isNotNull());
+        }
+    }
+
+    /** A picture the library has is not added again; what comes with it are labels. */
+    @Nested
+    class UploadingOneItHas {
+
+        @Test
+        void putsTheLabelsItLacksOnTheOneThere_whichKeepsItsName() {
+            LibraryLabelDto lion = label("lion");
+            LibraryLabelDto statue = label("statue");
+            MockMultipartFile file = png("a.png", 4, 3);
+            LibraryUploadedDto first = library.upload(file, tag + " lion", List.of(lion.id()), null);
+
+            LibraryUploadedDto again = library.upload(file, tag + " other", List.of(lion.id(), statue.id()), null);
+
+            assertThat(first.added()).isTrue();
+            assertThat(first.labelsPut()).containsExactly(lion.id());
+            assertThat(again.added()).isFalse();
+            assertThat(again.sample()).isNull();
+            assertThat(again.labelsPut()).as("those it lacked").containsExactly(statue.id());
+            assertThat(again.image()).satisfies(i -> {
+                assertThat(i.id()).isEqualTo(first.image().id());
+                assertThat(i.name()).isEqualTo(tag + " lion");
+                assertThat(i.labels()).extracting(LibraryImageDto.Label::id)
+                        .containsExactlyInAnyOrder(lion.id(), statue.id());
+            });
+            assertThat(library.search(tag, List.of(), 0).images()).hasSize(1);
+        }
+
+        @Test
+        void addsItAgain_whenTheOneThereIsInTheTrash() {
+            MockMultipartFile file = png("a.png", 4, 3);
+            LibraryUploadedDto first = library.upload(file, tag, List.of(), null);
+            library.trash(List.of(first.image().id()));
+
+            assertThat(library.upload(file, tag, List.of(), null).added()).isTrue();
+        }
+
+        @Test
+        void refusesAnUnknownLabel_andPutsNoneOn() {
+            LibraryLabelDto lion = label("lion");
+            MockMultipartFile file = png("a.png", 4, 3);
+            LibraryImageDto there = library.upload(file, tag, List.of(), null).image();
+
+            refused(() -> library.upload(file, tag, List.of(lion.id(), UUID.randomUUID()), null),
+                    HttpStatus.NOT_FOUND, "Label not found");
+
+            assertThat(library.search(tag, List.of(), 0).images()).singleElement().satisfies(i -> {
+                assertThat(i.id()).isEqualTo(there.id());
+                assertThat(i.labels()).isEmpty();
+            });
+        }
+
+        @Test
+        void knowsEverySample_byItsFile_andLabelsIt() {
+            LibraryLabelDto label = label("sample");
+
+            for (SamplePictureDto sample : library.samples()) {
+                MockMultipartFile file = new MockMultipartFile("file", "x.webp", "image/webp",
+                        samplePictures.data(sample.key()));
+                LibraryUploadedDto done = library.upload(file, tag, List.of(label.id()), null);
+
+                assertThat(done.added()).as(sample.key()).isFalse();
+                assertThat(done.image()).isNull();
+                assertThat(done.sample().key()).isEqualTo(sample.key());
+                assertThat(done.sample().labels()).extracting(LibraryImageDto.Label::id).contains(label.id());
+                assertThat(done.labelsPut()).containsExactly(label.id());
+                assertThat(library.upload(file, tag, List.of(label.id()), null).labelsPut()).isEmpty();
+            }
+            assertThat(library.search(tag, List.of(), 0).images()).isEmpty();
+        }
+    }
+
+    /** What the archives say of the pictures in them, and the whole library as archives. */
+    @Nested
+    class TakingItElsewhere {
+
+        @Test
+        void anArchiveTellsThePicturesNamesAndLabels() throws IOException {
+            LibraryLabelDto b = label("b \"\u00e5\"");
+            LibraryLabelDto a = label("a");
+            LibraryImageDto guard = library.upload(png("x.png", 4, 3), tag + " king's guard",
+                    List.of(b.id(), a.id()), null).image();
+            LibraryImageDto plain = upload(tag + " plain");
+            library.changeLabels(List.of(), List.of("ghoul"), List.of(a.id()), List.of());
+
+            byte[] zip = downloaded(List.of(guard.id(), plain.id()), List.of("ghoul"), false);
+
+            assertThat((long) zip.length).isEqualTo(library.download(List.of(guard.id(), plain.id()),
+                    List.of("ghoul"), false).size());
+            JsonNode said = new ObjectMapper().readTree(files(zip).get("library-labels.json"));
+            assertThat(said.get("format").asString()).isEqualTo("remoterpg-library-1");
+            assertThat(said.get("pictures").size()).isEqualTo(3);
+            assertThat(said.get("pictures").get(0)).isEqualTo(new ObjectMapper().valueToTree(Map.of(
+                    "file", tag + " king_s guard.png", "name", tag + " king's guard",
+                    "labels", List.of(a.name(), b.name()))));
+            assertThat(said.get("pictures").get(1).get("labels").size()).isZero();
+            assertThat(said.get("pictures").get(2).get("name").asString()).isEqualTo("Ghoul");
+            assertThat(said.get("pictures").get(2).get("labels").toString()).contains(a.name());
+        }
+
+        @Test
+        void theWholeLibraryIsArchives_eachWithinTheLimits_withEveryPictureOnce() {
+            List<UUID> mine = new ArrayList<>();
+            for (int i = 0; i <= LibraryService.MAX_DOWNLOAD; i++) {
+                mine.add(upload(tag + " " + i).id());
+            }
+            UUID trashed = upload(tag + " trashed").id();
+            library.trash(List.of(trashed));
+            LibraryLabelDto label = label("sample");
+            library.changeLabels(List.of(), List.of("cow"), List.of(label.id()), List.of());
+
+            List<LibraryPartDto> parts = library.parts();
+
+            assertThat(parts).hasSizeGreaterThan(1).allSatisfy(p -> {
+                assertThat(p.ids().size() + p.samples().size()).isBetween(1, LibraryService.MAX_DOWNLOAD);
+                assertThat(p.size()).isPositive();
+            });
+            List<UUID> all = parts.stream().flatMap(p -> p.ids().stream()).toList();
+            assertThat(all).doesNotHaveDuplicates().containsSubsequence(mine).doesNotContain(trashed);
+            assertThat(parts.stream().flatMap(p -> p.samples().stream()).toList()).doesNotHaveDuplicates()
+                    .contains("cow");
+        }
+
+        /** Not saved: only their sizes count, which the plan reads without the pictures. */
+        @Test
+        void anArchiveOfTheWholeLibraryIsNotTooLarge_unlessOnePictureIs() {
+            long half = LibraryPartPlan.MAX_BYTES / 2;
+            LibraryPartPlan plan = new LibraryPartPlan();
+            List<UUID> ids = IntStream.range(0, 4).mapToObj(i -> UUID.randomUUID()).toList();
+            plan.addPicture(ids.get(0), half);
+            plan.addPicture(ids.get(1), half);
+            plan.addPicture(ids.get(2), LibraryPartPlan.MAX_BYTES + 1);
+            plan.addPicture(ids.get(3), 1);
+            plan.addSample("cow", 2);
+
+            assertThat(plan.parts()).containsExactly(
+                    new LibraryPartDto(ids.subList(0, 2), List.of(), 2 * half),
+                    new LibraryPartDto(ids.subList(2, 3), List.of(), LibraryPartPlan.MAX_BYTES + 1),
+                    new LibraryPartDto(ids.subList(3, 4), List.of("cow"), 3));
+            assertThat(new LibraryPartPlan().parts()).isEmpty();
         }
     }
 
@@ -226,7 +392,7 @@ class LibraryTests {
         void areDownloadedAsOneArchive_withNamesMadeUnique() throws IOException {
             LibraryImageDto first = upload(tag + " goblin");
             LibraryImageDto second = upload(tag + " Goblin");
-            LibraryImageDto odd = library.upload(png("x.png", 2, 2), "a/b: c", List.of(), null);
+            LibraryImageDto odd = library.upload(png("x.png", 2, 2), "a/b: c", List.of(), null).image();
 
             assertThat(entries(downloaded(List.of(first.id(), second.id(), odd.id()), false))).containsExactly(
                     tag + " goblin.png", tag + " Goblin (2).png", "a_b_ c.png");

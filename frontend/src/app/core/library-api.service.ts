@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -7,12 +7,16 @@ import {
   LibraryLabel,
   LibraryLabeled,
   LibraryPage,
+  LibraryPart,
+  LibraryUploaded,
   SamplePicture,
 } from './models';
 import { sizeQuery } from './api-urls';
 
 /** The most pictures one download of several takes, as one ZIP archive (the server's limit). */
 export const MAX_DOWNLOAD = 50;
+/** The most labels the library has (the server's limit). */
+export const MAX_LABELS = 500;
 /** The most pictures one change of several takes (the server's limit). */
 export const MAX_BATCH = 500;
 
@@ -86,14 +90,38 @@ export class LibraryApiService {
     return this.http.get<LibraryLabel[]>('/api/library/labels');
   }
 
-  /** Adds a picture to the library, named after its file, with the given labels. Admins only. */
-  uploadLibraryImage(file: File, labelIds: readonly string[]): Observable<LibraryImage> {
+  /** The ZIP archives the whole library is downloaded as, one after the other. Admins only. */
+  libraryParts(): Observable<LibraryPart[]> {
+    return this.http.get<LibraryPart[]>('/api/library/parts');
+  }
+
+  /** One of those archives, as it comes. */
+  libraryPart(part: LibraryPart): Observable<HttpEvent<Blob>> {
+    return this.http.get(this.libraryDownloadUrl(part.ids, part.samples), {
+      responseType: 'blob',
+      observe: 'events',
+      reportProgress: true,
+    });
+  }
+
+  /**
+   * Adds a picture to the library, named {@code name} or after its file, with the given labels; one the library has
+   * already only gets the labels. Admins only.
+   */
+  uploadLibraryImage(
+    file: File,
+    labelIds: readonly string[],
+    name?: string | null,
+  ): Observable<LibraryUploaded> {
     const body = new FormData();
     body.append('file', file);
+    if (name) {
+      body.append('name', name);
+    }
     for (const id of labelIds) {
       body.append('label', id);
     }
-    return this.http.post<LibraryImage>('/api/library/images', body);
+    return this.http.post<LibraryUploaded>('/api/library/images', body);
   }
 
   renameLibraryImage(imageId: string, name: string): Observable<LibraryImage> {

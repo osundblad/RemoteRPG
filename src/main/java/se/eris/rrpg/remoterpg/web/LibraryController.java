@@ -36,6 +36,8 @@ import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelsRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryLabeledDto;
 import se.eris.rrpg.remoterpg.dto.LibraryPage;
+import se.eris.rrpg.remoterpg.dto.LibraryPartDto;
+import se.eris.rrpg.remoterpg.dto.LibraryUploadedDto;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.security.UserAccess;
@@ -160,6 +162,17 @@ public class LibraryController {
         });
     }
 
+    /**
+     * The archives the whole library is downloaded as, for {@link #download} one after the other: only for those who
+     * may change the library and may download several pictures at once.
+     */
+    @GetMapping("/parts")
+    public List<LibraryPartDto> parts(Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        authorization.requireHost(principal);
+        return library.parts();
+    }
+
     private static <T> List<T> orNone(@Nullable List<T> given) {
         return given == null ? List.of() : given;
     }
@@ -185,8 +198,9 @@ public class LibraryController {
         return library.labels();
     }
 
+    /** Adds a picture, or puts the labels on the one the library has already (see {@link LibraryService#upload}). */
     @PostMapping(value = "/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public LibraryImageDto upload(@RequestParam("file") MultipartFile file,
+    public LibraryUploadedDto upload(@RequestParam("file") MultipartFile file,
                                   @RequestParam(required = false) String name,
                                   @RequestParam(value = "label", required = false) List<UUID> labels,
                                   Principal principal, HttpServletRequest request) {

@@ -162,6 +162,7 @@ class RoutesHttpTests {
             "GET /api/library/images/{imageId}",
             "GET /api/library/images/download",
             "GET /api/library/labels",
+            "GET /api/library/parts",
             "GET /api/library/samples",
             "GET /api/library/samples/{key}",
             "PATCH /api/library/images/{imageId}",
@@ -392,7 +393,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(191).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(192).containsAll(OPEN);
     }
 
     /**
@@ -675,7 +676,8 @@ class RoutesHttpTests {
                     .file(new MockMultipartFile("file", "trashed.png", "image/png", png()))
                     .cookie(gm.cookies()).with(xsrfToken())).andReturn();
             assertThat(uploaded.getResponse().getStatus()).isEqualTo(200);
-            String id = json.readTree(uploaded.getResponse().getContentAsString()).get("id").asString();
+            String id = json.readTree(uploaded.getResponse().getContentAsString()).get("image").get("id")
+                    .asString();
             String picture = "/api/library/images/" + id;
             String download = "/api/library/images/download?id=" + id;
             assertThat(status(MockMvcRequestBuilders.get(download).cookie(player.cookies()))).isEqualTo(200);
@@ -711,6 +713,7 @@ class RoutesHttpTests {
                     Map.entry("restore", json(MockMvcRequestBuilders.post("/api/library/images/restore"), ids)),
                     Map.entry("delete for good",
                             json(MockMvcRequestBuilders.post("/api/library/images/delete"), ids)),
+                    Map.entry("download the whole library", MockMvcRequestBuilders.get("/api/library/parts")),
                     Map.entry("see the trash",
                             MockMvcRequestBuilders.get("/api/library/images").param("trash", "true")),
                     Map.entry("create a label",
@@ -720,7 +723,7 @@ class RoutesHttpTests {
                     Map.entry("delete the unused labels",
                             MockMvcRequestBuilders.delete("/api/library/labels/unused")),
                     Map.entry("delete a label", MockMvcRequestBuilders.delete(label)));
-            assertThat(changes).hasSize(15);
+            assertThat(changes).hasSize(16);
             return changes.entrySet().stream().map(change -> DynamicTest.dynamicTest(change.getKey(), () ->
                     assertRefused(change.getValue().cookie(player.cookies()),
                             "Only an admin may change the image library")));

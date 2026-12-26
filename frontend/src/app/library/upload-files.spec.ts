@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from 'vitest';
+import { zip } from '../objects/zip-writer';
+import { readUploadFiles } from './upload-files';
+
+const labelFile = (pictures: object[]) =>
+  JSON.stringify({ format: 'remoterpg-library-1', pictures });
+const zipFile = (name: string, files: Record<string, string>) =>
+  new File(
+    [
+      zip(
+        Object.entries(files).map(([path, text]) => ({
+          path,
+          data: new TextEncoder().encode(text),
+        })),
+      ).buffer as ArrayBuffer,
+    ],
+    name,
+  );
+
+describe('readUploadFiles', () => {
+  it('takes pictures chosen as they are', async () => {
+    const lion = new File(['x'], 'lion.png', { type: 'image/png' });
+
+    const read = await readUploadFiles([lion]);
+
+    expect(read).toMatchObject({ others: 0, problems: [] });
+    expect(read.pictures).toHaveLength(1);
+    expect(read.pictures[0]).toMatchObject({ title: 'lion.png', name: null, labels: [] });
+    expect(await read.pictures[0].open()).toBe(lion);
+  });
+
+  it('takes the pictures of ZIP files, with the names and labels they came with', async () => {
+    const read = await readUploadFiles([
+      zipFile('one.zip', {
+        'library-labels.json': labelFile([
+          { file: 'king_s guard.png', name: "King's guard", labels: ['human'] },
+        ]),
+        'king_s guard.png': 'guard',
+        'cow.webp': 'cow',
+        'readme.txt': 'hello',
+      }),
+      zipFile('two.zip', { 'king_s guard.png': 'another' }),
+    ]);
+
+    expect(read.pictures.map((p) => [p.title, p.name, p.labels])).toEqual([
+      ["King's guard", "King's guard", ['human']],
+      ['cow.webp', null, []],
+      ['king_s guard.png', null, []],
+    ]);
+    expect(read.others).toBe(1);
+    // Read when their turn comes, from the right ZIP file whatever the order.
+    const texts = [];
+    for (const picture of [read.pictures[2], read.pictures[0], read.pictures[1]]) {
+      const file = await picture.open();
+      texts.push([file.name, file.type, await file.text()]);
+    }
+    expect(texts).toEqual([
+      ['king_s guard.png', 'image/png', 'another'],
+      ['king_s guard.png', 'image/png', 'guard'],
+      ['cow.webp', 'image/webp', 'cow'],
+    ]);
+  });
+
+  it('finds the labels in the folder a ZIP file made again has, and passes over what systems add', async () => {
+    const read = await readUploadFiles([
+      zipFile('again.zip', {
+        'library/library-labels.json': labelFile([{ file: 'a.png', name: 'A', labels: ['x'] }]),
+        'library/a.png': 'a',
+        '__MACOSX/library/._a.png': 'junk',
+        'library/.DS_Store': 'junk',
+        'other/a.png': 'b',
+      }),
+    ]);
+
+    expect(read.pictures.map((p) => [p.title, p.labels])).toEqual([
+      ['A', ['x']],
+      ['a.png', []],
+    ]);
+    expect(read.others).toBe(0);
+  });
+
+  it('reads the label file chosen beside the pictures of an unpacked ZIP file', async () => {
+    const read = await readUploadFiles([
+      new File(['x'], 'a.png'),
+      new File(
+        [labelFile([{ file: 'a.png', name: 'Ape', labels: ['animal'] }])],
+        'library-labels.json',
+      ),
+    ]);
+
+    expect(read.pictures).toHaveLength(1);
+    expect(read.pictures[0]).toMatchObject({ name: 'Ape', labels: ['animal'] });
+  });
+
+  it('says which files it could not read, and takes the others', async () => {
+    const read = await readUploadFiles([
+      new File(['no zip'], 'broken.zip'),
+      new File(['{}'], 'notes.json'),
+      new File(['x'], 'a.png'),
+    ]);
+
+    expect(read.pictures.map((p) => p.title)).toEqual(['a.png']);
+    expect(read.problems).toEqual([
+      'notes.json is no list of library labels.',
+      'broken.zip could not be read as a ZIP file.',
+    ]);
+  });
+
+  it('refuses a ZIP file that is too large, or holds too many files, unread', async () => {
+    const large = new File(['x'], 'large.zip');
+    Object.defineProperty(large, 'size', { value: 600 * 1024 * 1024 });
+    const reading = vi.spyOn(large, 'arrayBuffer');
+    const many = zipFile(
+      'many.zip',
+      Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`${i}.png`, 'x'])),
+    );
+
+    const read = await readUploadFiles([large, many]);
+
+    expect(reading).not.toHaveBeenCalled();
+    expect(read.pictures).toEqual([]);
+    expect(read.problems[0]).toMatch(/^large\.zip is larger than 510/);
+    expect(read.problems[1]).toBe('many.zip holds more than 2000 files.');
+  });
+});

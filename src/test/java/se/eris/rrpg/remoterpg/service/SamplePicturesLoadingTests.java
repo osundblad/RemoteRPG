@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 
@@ -32,6 +33,15 @@ class SamplePicturesLoadingTests {
     void twoOfOneNameAreAnError() {
         assertThatThrownBy(() -> new SamplePictures(null, "classpath*:sample-pictures-twice/*/*.webp"))
                 .hasMessage("Two sample pictures called same");
+    }
+
+    @Test
+    void knowsASampleByWhatAnUploadOfItsFileIsStoredAs() {
+        SamplePictures samples = new SamplePictures(null, "classpath*:sample-pictures-odd/*/*.webp");
+
+        assertThat(samples.keyOf(ImageData.sha256(PictureOnly.of(samples.data("small-wizard")))))
+                .contains("small-wizard");
+        assertThat(samples.keyOf(ImageData.sha256(new byte[1]))).isEmpty();
     }
 
     @ParameterizedTest

@@ -30,6 +30,28 @@ describe('LibraryApiService', () => {
     const body = http.expectOne('/api/library/images').request.body as FormData;
     expect(body.get('file')).toBe(file);
     expect(body.getAll('label')).toEqual(['l1', 'l2']);
+    expect(body.has('name')).toBe(false);
+  });
+
+  it('uploads a picture to the library under the name it had in another', () => {
+    const { api, http } = setup();
+
+    api.uploadLibraryImage(new File(['png'], 'king_s guard.png'), [], "King's guard").subscribe();
+
+    const body = http.expectOne('/api/library/images').request.body as FormData;
+    expect(body.get('name')).toBe("King's guard");
+  });
+
+  it('plans the download of the whole library, and downloads one of its files', () => {
+    const { api, http } = setup();
+
+    api.libraryParts().subscribe();
+    api.libraryPart({ ids: ['a', 'b'], samples: ['cow'], size: 10 }).subscribe();
+
+    expect(http.expectOne('/api/library/parts').request.method).toBe('GET');
+    const file = http.expectOne(api.libraryDownloadUrl(['a', 'b'], ['cow'])).request;
+    expect(file.responseType).toBe('blob');
+    expect(file.reportProgress).toBe(true);
   });
 
   it('lists the sample pictures, serves one, and copies one into a campaign', () => {
