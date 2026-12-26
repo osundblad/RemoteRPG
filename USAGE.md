@@ -3221,7 +3221,8 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     from an image library do, you are first asked **Put these labels on the pictures?**: untick those you do not want
     (**None** takes them all away), and **Upload 300 pictures**; **Cancel** uploads nothing. A label the library lacks
     is created with the first picture that has it. If your browser unpacked the ZIP file (Safari does), choose all the
-    files in its folder, `library-labels.json` too.
+    files in its folder, `library-labels.json` too. Before more than 50 pictures, or 200 MB of them, are uploaded from
+    ZIP files without labels, you are asked too. The pictures in one ZIP file may be 510 MB together once unpacked.
   - A picture the library already has, a sample too, is not added again: it keeps its name and only gets the labels it
     lacks. The notice after an upload says how many were added and how many were there, with **Undo**, which moves the
     new pictures to the trash and takes the labels off the others again.

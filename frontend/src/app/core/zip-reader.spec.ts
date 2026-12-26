@@ -29,6 +29,7 @@ describe('zipEntries', () => {
     const directory = view.getUint32(lying.length - 6, true);
     view.setUint32(directory + 24, 1, true);
     const [bomb] = zipEntries(lying);
+    expect(bomb.size).toBe(1);
 
     await expect(bomb.read({ left: 999_999 })).rejects.toBeInstanceOf(ZipTooLarge);
     expect((await bomb.read({ left: 1_000_000 })).length).toBe(1_000_000);
