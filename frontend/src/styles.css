@@ -616,3 +616,8 @@ table.data-table th {
     scroll-behavior: auto !important;
   }
 }
+
+/* A page gone back to stays where it was left while the pictures above the window come in (core/page-scroll.ts) */
+.scroll-stays {
+  overflow-anchor: none;
+}
