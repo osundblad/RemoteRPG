@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import se.eris.rrpg.remoterpg.service.TelegramMessages.Sent;
@@ -18,9 +19,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -245,6 +251,62 @@ class OutageNoticesTests {
         assertThat(sent.subList(before, sent.size())).containsExactly("anna: away");
     }
 
+    /** All worked for half an hour, and then for a minute now and then: the outage before was taken to be over. */
+    @Test
+    void aLongOutageThatComesAndGoesAfterAQuietHalfHourIsToldAnewOnce() {
+        aBadEvening();
+        pass(minutes(31), false);
+        int before = sent.size();
+        for (int i = 0; i < 40; i++) {
+            pass(minutes(14), true);
+            pass(Duration.ofSeconds(65), false);
+        }
+        assertThat(sent.subList(before, sent.size())).containsExactly("anna: away");
+    }
+
+    @Test
+    void hiccupsAMinuteOrTwoApartAfterAQuietHalfHourSendNothing() {
+        aBadEvening();
+        pass(minutes(31), false);
+        int before = sent.size();
+        for (int i = 0; i < 8; i++) {
+            pass(LOOK, true);
+            pass(minutes(20), false);
+            pass(LOOK, true);
+            pass(minutes(2), false);
+        }
+        assertThat(sent).hasSize(before);
+    }
+
+    @Test
+    void aHiccupAfterItWasToldAnewThatSomeAreNotSavedDoesNotSayThatTheDatabaseIsAway() {
+        aBadEvening();
+        pass(minutes(31), false);
+        int before = sent.size();
+        when(campaigns.longest()).thenReturn(now);
+        pass(minutes(60), false);
+        assertThat(sent.subList(before, sent.size())).containsExactly("anna: some unsaved");
+
+        pass(LOOK, true);
+        pass(minutes(5), false);
+        assertThat(sent).hasSize(before + 1);
+
+        pass(minutes(2), true);
+        assertThat(sent).hasSize(before + 2).last().isEqualTo("anna: away");
+    }
+
+    /** The look that would have ended the hiccup finds the database away. */
+    @Test
+    void anOutageRightAfterAHiccupNobodyWasToldOfIsToldOnce() {
+        pass(LOOK, true);
+        pass(minutes(1), false);
+        pass(minutes(180), true);
+        assertThat(sent).containsExactly("anna: away");
+
+        pass(minutes(2), false);
+        assertThat(sent).hasSize(2).last().isEqualTo(back("3 hours"));
+    }
+
     /** Six outages, each told and over, and a seventh that is told: from now on it is over after 32 minutes. */
     private void aBadEvening() {
         for (int i = 0; i < 6; i++) {
@@ -332,6 +394,50 @@ class OutageNoticesTests {
         pass(minutes(2), true);
 
         assertThat(sent).containsExactly("anna: away");
+    }
+
+    /** A user changed just before has the database asked, which may never answer. */
+    @Test
+    @Timeout(30)
+    void whenReadingTheAdminsHangsThoseReadBeforeAreTold_andNoOtherReadIsBegun() throws InterruptedException {
+        pass(minutes(2), false);
+        clearInvocations(users);
+        CountDownLatch answers = new CountDownLatch(1);
+        when(users.chatsForOutages()).thenAnswer(_ -> {
+            answers.await();
+            return Map.of(UUID.randomUUID(), "read long ago");
+        });
+        this.answers.put("anna", Sent.NOT_NOW);
+        try {
+            pass(minutes(4), true);
+            assertThat(sent).hasSize(3).containsOnly("anna: away");
+            verify(users, atMost(2)).chatsForOutages(); // one of them by when() above
+        } finally {
+            answers.countDown();
+        }
+    }
+
+    /** Who became an admin since is told once the database answers, though the read begun before never does. */
+    @Test
+    @Timeout(30)
+    void aReadOfTheAdminsThatHangsForGoodIsGivenUp() throws InterruptedException {
+        CountDownLatch never = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        doAnswer(_ -> {
+            try {
+                never.await();
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return Map.of();
+        }).doAnswer(_ -> Map.copyOf(admins)).when(users).chatsForOutages();
+
+        pass(minutes(14), true);
+        assertThat(sent).isEmpty();
+
+        pass(minutes(20), true);
+        assertThat(sent).containsExactly("anna: away");
+        assertThat(interrupted.await(10, TimeUnit.SECONDS)).as("the thread is let go of").isTrue();
     }
 
     @Test

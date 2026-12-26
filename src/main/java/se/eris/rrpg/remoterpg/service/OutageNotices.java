@@ -18,6 +18,10 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Tells the admins and superadmins with Telegram who want it that the server cannot use its database, and those told
@@ -50,10 +54,15 @@ public class OutageNotices {
     static final Duration LATELY = Duration.ofHours(3);
     /**
      * How long an outage that was told lasts, when all had worked for {@link #WAIT} meanwhile, before it is told anew:
-     * whoever looked then takes it to be over. At most once in {@link #ANEW_GAP}.
+     * whoever looked then takes it to be over. At most once in {@link #ANEW_GAP}. When all had worked for as long as
+     * this, it may come and go meanwhile.
      */
     static final Duration ANEW_AFTER = Duration.ofMinutes(15);
     static final Duration ANEW_GAP = Duration.ofHours(1);
+    /** How long is waited to be told whom to tell, which asks the database now and then, and that may hang. */
+    static final Duration READ_WAIT = Duration.ofSeconds(2);
+    /** After how long one that hangs is given up and another begun: it may hang for good. */
+    static final Duration READ_GIVEN_UP = Duration.ofMinutes(15);
     /** How long it is tried to tell that the database works again. */
     static final Duration TELL_BACK_FOR = Duration.ofHours(1);
 
@@ -102,11 +111,16 @@ public class OutageNotices {
     /** A time without the database. */
     private static final class Outage {
         private Instant since;
-        /** How long it has been away in all, as it may come and go, and when it was last seen so; null while there. */
+        /**
+         * How long it has been away in all, as it may come and go, since all last worked for {@link #WAIT}; and when it
+         * was last seen so, null while there.
+         */
         private Duration away = Duration.ZERO;
         private @Nullable Instant awayAt;
         /** Since when it is an outage again, all having worked for {@link #WAIT} after it was told; else null. */
         private @Nullable Instant anewSince;
+        /** Whether all had worked for {@link #ANEW_AFTER} then, so that a shorter time that works changes nothing. */
+        private boolean anewAfterLong;
         /** Since when all works again; null while it does not. */
         private @Nullable Instant worksSince;
         /** What is told of it; null until it has lasted long enough. */
@@ -122,6 +136,26 @@ public class OutageNotices {
                 away = away.plus(Duration.between(awayAt, now));
             }
             awayAt = isAway ? now : null;
+        }
+
+        /** It is away again after it was told, and all had worked for so long: it may have to be told anew. */
+        private void again(Instant now, Duration worked) {
+            boolean forLong = worked.compareTo(ANEW_AFTER) >= 0;
+            if (forLong || !anewAfterLong) {
+                anewSince = now;
+                anewAfterLong = forLong;
+                away = Duration.ZERO;
+            }
+        }
+
+        /** It is told anew: as an outage that began when it came back. */
+        private void toldAnew() {
+            if (anewSince != null) {
+                since = anewSince;
+            }
+            anewSince = null;
+            anewAfterLong = false;
+            away = Duration.ZERO;
         }
     }
 
@@ -144,6 +178,9 @@ public class OutageNotices {
     /** Whom to tell, as last read, and when it is read next. */
     private Map<UUID, String> chats = Map.of();
     private Instant readNext = Instant.MIN;
+    /** Reads whom to tell, on a thread of its own, and since when; there is one at a time. */
+    private @Nullable FutureTask<Map<UUID, String>> reading;
+    private Instant readingSince = Instant.MIN;
 
     @Autowired
     public OutageNotices(DatabaseWatch database, UnsavedCampaigns campaigns, Users users, TelegramMessages telegram,
@@ -177,13 +214,16 @@ public class OutageNotices {
     }
 
     private void away(Instant now, @Nullable Instant unsavedSince) {
-        if (outage == null) {
+        Duration worked = outage == null || outage.worksSince == null ? Duration.ZERO
+                : Duration.between(outage.worksSince, now);
+        boolean workedAWhile = worked.compareTo(WAIT) >= 0;
+        if (outage == null || workedAWhile && outage.message == null) { // one nobody was told of is over by then
             outage = new Outage(unsavedSince != null && unsavedSince.isBefore(now) ? unsavedSince : now);
         }
         boolean isAway = database.isAway();
         outage.look(now, isAway);
-        if (outage.worksSince != null && !now.isBefore(outage.worksSince.plus(WAIT))) {
-            outage.anewSince = now;
+        if (workedAWhile && outage.message != null) {
+            outage.again(now, worked);
         }
         outage.worksSince = null;
         boolean awayForLong = outage.away.compareTo(WAIT) >= 0;
@@ -195,10 +235,9 @@ public class OutageNotices {
         } else if (isAway && awayForLong && outage.message.text.equals(UNSAVED)) {
             outage.message = outage.message.followedBy(AWAY, now);
         } else if (outage.anewSince != null && !now.isBefore(outage.anewSince.plus(ANEW_AFTER))
-                && !now.isBefore(outage.message.since.plus(ANEW_GAP))) {
+                && !now.isBefore(outage.message.since.plus(ANEW_GAP)) && (unsavedSince != null || awayForLong)) {
             outage.message = outage.message.followedBy(isAway ? AWAY : UNSAVED, now);
-            outage.since = outage.anewSince;
-            outage.anewSince = null;
+            outage.toldAnew();
         }
         if (outage.message != null) {
             tell(outage.message, now, null);
@@ -267,10 +306,21 @@ public class OutageNotices {
 
     /** Whom to tell: who is an admin, has Telegram and wants it now, or as it was last read when that cannot be. */
     private Map<UUID, String> chats() {
-        try {
-            chats = users.chatsForOutages();
-        } catch (RuntimeException e) {
-            log.debug("Who is told of outages could not be read: as it was read before", e);
+        Instant now = clock.instant();
+        if (reading != null && !reading.isDone() && !now.isBefore(readingSince.plus(READ_GIVEN_UP))) {
+            reading.cancel(true);
+        }
+        if (reading == null || reading.isDone()) { // what one that hung has read in the end is old by now
+            readingSince = now;
+            reading = new FutureTask<>(users::chatsForOutages);
+            Thread.ofVirtual().name("outage-chats").start(reading);
+            try {
+                chats = reading.get(READ_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (ExecutionException | TimeoutException e) {
+                log.debug("Who is told of outages could not be read: as it was read before", e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
         return chats;
     }
