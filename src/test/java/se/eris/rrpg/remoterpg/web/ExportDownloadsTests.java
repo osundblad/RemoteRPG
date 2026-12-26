@@ -293,7 +293,8 @@ class ExportDownloadsTests {
                         }
                     }))
                     .isInstanceOf(ClientAbortException.class)
-                    .hasMessageContaining("Campaign not found");
+                    .hasMessageContaining("Campaign not found")
+                    .hasNoCause(); // which would be answered, into the archive
 
             assertThat(asked).as("once written, then after its first megabyte").hasValue(2);
             assertThat(response.getContentAsByteArray()).hasSize(ExportDownloads.LET_IN_EVERY);

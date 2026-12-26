@@ -35,6 +35,8 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryPartPlan;
 import se.eris.rrpg.remoterpg.service.LibraryService;
+import se.eris.rrpg.remoterpg.service.LibraryTurns;
+import se.eris.rrpg.remoterpg.service.LibraryTurnsProbe;
 import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import tools.jackson.databind.JsonNode;
@@ -45,6 +47,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -66,6 +69,7 @@ import java.util.zip.ZipInputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
@@ -666,6 +670,8 @@ class LibraryTests {
         @Autowired
         PlatformTransactionManager transactions;
         @Autowired
+        LibraryTurns turns;
+        @Autowired
         JdbcTemplate jdbc;
 
         /** What {@code second} answers when it starts before {@code first} is saved. */
@@ -701,9 +707,52 @@ class LibraryTests {
 
         /** Whether somebody waits for their turn. */
         private boolean waits() {
-            return Boolean.TRUE.equals(jdbc.queryForObject(
-                    "select exists (select 1 from pg_locks where locktype = 'advisory' and not granted)",
-                    Boolean.class));
+            return LibraryTurnsProbe.waiting(turns) > 0;
+        }
+
+        /** More than the pool has connections (20), so that one kept by each who waits would leave none. */
+        @Test
+        void manyWhoWait_leaveTheOthersTheirConnections() throws Exception {
+            LibraryLabelDto lion = label("lion");
+            UUID image = upload(tag).id();
+            int many = 25;
+            try (ExecutorService all = Executors.newVirtualThreadPerTaskExecutor()) {
+                List<Future<LibraryImageDto>> waiting = new ArrayList<>();
+                new TransactionTemplate(transactions).executeWithoutResult(t -> {
+                    LibraryTurnsProbe.take(turns);
+                    for (int i = 0; i < many; i++) {
+                        waiting.add(all.submit(() -> library.addLabel(image, lion.id())));
+                    }
+                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+                    while (LibraryTurnsProbe.waiting(turns) < many && System.nanoTime() < end) {
+                        Thread.onSpinWait();
+                    }
+                    assertThat(LibraryTurnsProbe.waiting(turns)).isEqualTo(many);
+                    assertThat(all.submit(() -> library.search(tag, List.of(), 0).images()))
+                            .succeedsWithin(Duration.ofSeconds(2)).asInstanceOf(LIST).hasSize(1);
+                });
+                for (Future<LibraryImageDto> one : waiting) {
+                    assertThat(one.get(20, TimeUnit.SECONDS).labels()).hasSize(1);
+                }
+            }
+        }
+
+        @Test
+        void theTrashIsNotEmptied_whileTheLibraryIsChanged() throws Exception {
+            UUID old = upload(tag).id();
+            library.trash(List.of(old));
+            new TransactionTemplate(transactions).executeWithoutResult(t -> jdbc.update(
+                    "update library_image set trashed_at = trashed_at - interval '8 days' where id = ?", old));
+
+            try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+                new TransactionTemplate(transactions).executeWithoutResult(t -> {
+                    LibraryTurnsProbe.take(turns);
+                    assertThat(other.submit(library::emptyTrash)).succeedsWithin(Duration.ofSeconds(5)).isEqualTo(0);
+                });
+            }
+
+            assertThat(library.emptyTrash()).isPositive();
+            assertThat(libraryImages.findById(old)).isEmpty();
         }
 
         @Test
@@ -767,10 +816,9 @@ class LibraryTests {
             changes.put("restore", () -> library.restore(List.of(trashed)));
             changes.put("trash", () -> library.trash(List.of(trashed)));
             changes.put("delete for good", () -> library.deleteForGood(List.of(trashed)));
-            changes.put("empty the trash", library::emptyTrash);
 
             for (Map.Entry<String, Callable<Object>> change : changes.entrySet()) {
-                assertThatCode(() -> whileUnderWay(libraryImages::takeTurn, change.getValue()))
+                assertThatCode(() -> whileUnderWay(() -> LibraryTurnsProbe.take(turns), change.getValue()))
                         .as(change.getKey()).doesNotThrowAnyException();
             }
         }
@@ -785,6 +833,12 @@ class LibraryTests {
 
             assertThatThrownBy(() -> library.createLabel(tag + " stone"))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
+            LibraryLabelDto kraken = library.createLabel("k" + tag);
+            // The Kelvin sign, whose small letter is k
+            refused(() -> library.createLabel("\u212A" + tag), HttpStatus.CONFLICT, "There is already a label called");
+            refused(() -> library.renameLabel(label("cave").id(), "\u212A" + tag), HttpStatus.CONFLICT,
+                    "There is already a label called");
+            assertThat(library.renameLabel(kraken.id(), "K" + tag).name()).as("its own name").isEqualTo("K" + tag);
             assertThatThrownBy(() -> library.createLabel("   "))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
         }

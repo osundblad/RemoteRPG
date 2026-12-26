@@ -157,7 +157,7 @@ public class LibraryController {
                     response.setContentLengthLong(-1);
                     throw e;
                 }
-                log.info("A download of library pictures stopped part-way: {}", e.getMessage());
+                log.info("A download of library pictures stopped part-way: {}", e.toString());
                 // Not with its cause: a refusal would be answered as one, into the archive
                 throw new ClientAbortException("The download stopped part-way");
             }

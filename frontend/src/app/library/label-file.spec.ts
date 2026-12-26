@@ -51,6 +51,13 @@ describe('readLabelFile', () => {
     expect(said.get('a.png')).toEqual({ name: null, labels: [] });
   });
 
+  it('leaves out the blanks at the ends of a label, as the server does', () => {
+    const blank = String.fromCodePoint(0x2800);
+    const said = readLabelFile(file([{ file: 'a.png', labels: [`${blank} cave ${blank}`] }]))!;
+
+    expect(said.get('a.png')!.labels).toEqual(['cave']);
+  });
+
   it('reads only the start of what is far too long, and only so many labels', () => {
     const many = Array.from({ length: 200_000 }, (_, i) => `label ${i}`);
     const said = readLabelFile(

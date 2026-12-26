@@ -13,9 +13,13 @@ import java.util.UUID;
 
 public interface LibraryLabelRepository extends JpaRepository<LibraryLabel, UUID> {
 
-    boolean existsByNameIgnoreCase(String name);
+    /** Whether a label has this name, ignoring case as the index that keeps the names apart does. */
+    @Query("select count(l) > 0 from LibraryLabel l where lower(l.name) = lower(:name)")
+    boolean isTaken(@Param("name") String name);
 
-    boolean existsByNameIgnoreCaseAndIdNot(String name, UUID id);
+    /** Whether a label other than the one with this id has this name, as {@link #isTaken}. */
+    @Query("select count(l) > 0 from LibraryLabel l where lower(l.name) = lower(:name) and l.id <> :id")
+    boolean isTakenByAnother(@Param("name") String name, @Param("id") UUID id);
 
     /** Every label with how many images in the library (not in the trash, nor the samples) carry it, by name. */
     @Query("select new se.eris.rrpg.remoterpg.dto.LibraryLabelDto(l.id, l.name,"
