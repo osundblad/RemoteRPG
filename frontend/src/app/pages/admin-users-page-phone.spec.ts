@@ -476,6 +476,20 @@ describe('AdminUsersPage on a narrow window', () => {
     expect(root.textContent).toContain('Moonglum');
   });
 
+  it('ends a rename in the table as the window narrows, so that the list is loaded again when shown', async () => {
+    const { press, widen, comeBack, adminUsers, root } = await render();
+    await widen(true);
+    await press('Rename Elric');
+    expect(root.querySelector('app-inline-edit.editing')).not.toBeNull();
+
+    await widen(false);
+    await comeBack(AWAY_MS);
+    expect(adminUsers).toHaveBeenCalledTimes(2);
+
+    await widen(true);
+    expect(root.querySelector('app-inline-edit.editing')).toBeNull();
+  });
+
   it('folds the notices and the backups, and keeps them as the window changes', async () => {
     const { root, widen } = await render('SUPERADMIN');
     const folds = () => [...root.querySelectorAll('details')];
