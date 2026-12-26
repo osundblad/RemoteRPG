@@ -38,6 +38,8 @@ import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
+import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
@@ -249,6 +251,7 @@ class StoreRoundTripTests {
             state.save(Kinds.NOTE, note);
             state.save(Kinds.HANDOUT, letter);
             state.save(Kinds.FOG_STATE, fog);
+            state.save(Kinds.TRAVEL_MAP, TravelMap.blank(map.getId(), 6, 5, TravelTerrain.PLAIN));
         });
         assertReadBackAsKept(id);
         assertThat(loader.load(id).get(Kinds.CHARACTER_SHEET, bare.getCharacterId()).row())
@@ -266,10 +269,13 @@ class StoreRoundTripTests {
             state.delete(Kinds.WALL, id, other.getId());
             FogState seen = state.find(Kinds.FOG_STATE, id, map.getId()).orElseThrow();
             seen.setExplored(new byte[]{7, 7, 7});
+            state.find(Kinds.TRAVEL_MAP, id, map.getId()).orElseThrow().getTerrain()[3] = TravelTerrain.HILLS.code();
             state.delete(Kinds.PARTICIPANT, id, player.getId()); // the token's owner: cleared
             state.delete(Kinds.HIT_LOCATION, id, leg.getId()); // the sheet's HP there: gone
         });
         assertReadBackAsKept(id);
+        assertThat(state.find(Kinds.TRAVEL_MAP, id, map.getId()).orElseThrow().getTerrain()[3])
+                .isEqualTo(TravelTerrain.HILLS.code());
         Token now = state.find(Kinds.TOKEN, id, hero.getId()).orElseThrow();
         assertThat(now.getOwnerParticipantId()).isNull();
         assertThat(state.find(Kinds.HANDOUT, id, letter.getId()).orElseThrow().getPlayers())
@@ -284,6 +290,7 @@ class StoreRoundTripTests {
         assertThat(state.committed(id).count(Kinds.TOKEN)).isZero();
         assertThat(state.committed(id).count(Kinds.MAP_FLOOR)).isZero();
         assertThat(state.committed(id).count(Kinds.FOG_STATE)).isZero();
+        assertThat(state.committed(id).count(Kinds.TRAVEL_MAP)).isZero();
 
         inTransaction(() -> state.delete(Kinds.GAME_SESSION, id, id));
         assertThat(loader.load(id)).isNull();

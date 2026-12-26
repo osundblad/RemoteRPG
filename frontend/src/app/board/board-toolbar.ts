@@ -49,7 +49,7 @@ import { valueOf } from '../ui/dom-events';
 import { PlayTools } from './play-tools';
 import { isTouchScreen } from './touch-screen';
 import { ToolRow } from './tool-row';
-import { isHexes } from '../core/hexes';
+import { HexShape, isHexes } from '../core/hexes';
 import {
   drawButtonsFor,
   onHexes,
@@ -67,9 +67,11 @@ import {
 } from './tool-buttons';
 import { FLYOUT_PANEL_STYLES } from './panels/flyout-panel-styles';
 import { BoardTool, campaignTools } from '../core/board-tools';
+import { Brush, FIRST_BRUSH } from '../travel/brush';
+import { PaintPanel } from '../travel/paint-panel';
 
 export type ToolSection =
-  'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Handouts' | 'Clocks' | 'Sheet';
+  'Play' | 'Paint' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Handouts' | 'Clocks' | 'Sheet';
 
 /**
  * The sections whose tools their shortcut or their icon takes up, the one used last (see
@@ -101,6 +103,7 @@ function rememberSectionTools(tools: SectionTools): void {
 }
 const SECTION_NAMES: readonly ToolSection[] = [
   'Play',
+  'Paint',
   'Draw',
   'Walls',
   'Floors',
@@ -121,6 +124,8 @@ export interface SectionViewer {
   notes: number;
   handouts: number;
   clocks: number;
+  /** The map shown is a travel map, which has a land to paint and no walls, floors, drawings or notes. */
+  travel?: boolean;
 }
 
 /**
@@ -133,16 +138,20 @@ export function sectionsFor(viewer: SectionViewer): ToolSection[] {
   const has = (tool: BoardTool) => viewer.tools.includes(tool);
   const shown = (tool: BoardTool, content: number) => (viewer.isGm ? has(tool) : content > 0);
   const sections: ToolSection[] = ['Play'];
-  if (viewer.canDraw && has('DRAW')) {
+  const place = !viewer.travel;
+  if (viewer.isGm && viewer.travel && has('TRAVEL')) {
+    sections.push('Paint');
+  }
+  if (place && viewer.canDraw && has('DRAW')) {
     sections.push('Draw');
   }
-  if (viewer.isGm && has('WALLS')) {
+  if (place && viewer.isGm && has('WALLS')) {
     sections.push('Walls');
   }
-  if (viewer.isGm && has('FLOORS')) {
+  if (place && viewer.isGm && has('FLOORS')) {
     sections.push('Floors');
   }
-  if (shown('NOTES', viewer.notes)) {
+  if (place && shown('NOTES', viewer.notes)) {
     sections.push('Notes');
   }
   if (shown('HANDOUTS', viewer.handouts)) {
@@ -160,6 +169,7 @@ export function sectionsFor(viewer: SectionViewer): ToolSection[] {
 /** The left strip's sections, with the icons that stand for them. */
 export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Play: { id: 'Play', label: 'Play', icon: 'pointer' },
+  Paint: { id: 'Paint', label: 'Paint', icon: 'hex-flat' },
   Draw: { id: 'Draw', label: 'Draw', icon: 'draw' },
   Walls: { id: 'Walls', label: 'Walls', icon: 'walls' },
   Floors: { id: 'Floors', label: 'Floors', icon: 'floor-tiles' },
@@ -191,6 +201,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     NgTemplateOutlet,
     HandoutList,
     NoteList,
+    PaintPanel,
     PinButton,
     PlayTools,
     SectionStrip,
@@ -286,6 +297,20 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   deletion. Ctrl+Shift+Z redoes it.
                 }
               </p>
+            }
+
+            @if (section === 'Paint') {
+              @if (travelShape(); as shape) {
+                <div class="group">
+                  <app-paint-panel
+                    [(brush)]="landBrush"
+                    [inHand]="tool() === 'land'"
+                    (inHandChange)="tool.set('land')"
+                    [shape]="shape"
+                    [unseen]="!shownToPlayers()"
+                  />
+                </div>
+              }
             }
 
             @if (section === 'Draw') {
@@ -476,6 +501,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         [tokenSnap]="tokenSnap()"
         [gridShape]="gridShape()"
         [pingOnHold]="pingOnHold()"
+        [travel]="travelShape() !== null"
         (fitView)="fitView.emit()"
         (recalculateFog)="recalculateFog.emit()"
       />
@@ -585,6 +611,12 @@ export class BoardToolbar {
   /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
   readonly recalculateFog = output<void>();
+  /** The shape of the hexes of the travel map shown; null for another map. */
+  readonly travelShape = input<HexShape | null>(null);
+  /** Whether the players see the map shown. */
+  readonly shownToPlayers = input(true);
+  /** GM: what the land of a travel map is painted with. */
+  readonly landBrush = model<Brush>(FIRST_BRUSH);
   /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */
   readonly sheetToken = input<Token | null>(null);
   /** The name of the PC/NPC whose sheet the Sheet section shows, and its type, as its heading. */
@@ -747,6 +779,7 @@ export class BoardToolbar {
         notes: this.notes().filter((n) => n.revealed).length,
         handouts: this.handouts().length,
         clocks: this.board()?.clocks?.length ?? 0,
+        travel: this.travelShape() !== null,
       }),
     fallback: 'Play',
     pinnable: 'Play',
@@ -796,6 +829,9 @@ export class BoardToolbar {
    */
   protected pickSection(id: string): void {
     this.dock.pick(id);
+    if (id === 'Paint' && this.dock.shown() === 'Paint') {
+      this.tool.set('land');
+    }
     const section = TOOL_TAB_SECTIONS.find((s) => s === id);
     if (section && this.dock.shown() === section) {
       this.takeSectionTool(section);
@@ -813,6 +849,12 @@ export class BoardToolbar {
   showClock(id: string | null): void {
     this.clockFocus.set(id);
     this.dock.show('Clocks');
+  }
+
+  /** Shows the Paint section of a travel map, its brush in hand. */
+  showPaint(): void {
+    this.dock.show('Paint');
+    this.tool.set('land');
   }
 
   /** Shows the Floors section, with the tool used last there (the shortcut for floors asks for it). */

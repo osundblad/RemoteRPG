@@ -11,13 +11,20 @@ import java.util.Set;
 /**
  * A section of the board a campaign may go without ("Tools on the board"): each campaign has its own set, which its
  * GMs change; a new campaign starts with its creator's defaults ({@link UserSettings#newCampaignTools()}). Play, Map,
- * PCs/NPCs and Dice are always there, so they are none of these.
+ * PCs/NPCs and Dice are always there, so they are none of these. {@link #TRAVEL} is no section of its own, but lets the
+ * GMs make travel maps and paint them.
  */
 public enum BoardTool {
-    DRAW, WALLS, FLOORS, NOTES, HANDOUTS, CLOCKS, SHEET, OBJECTS;
+    DRAW, WALLS, FLOORS, NOTES, HANDOUTS, CLOCKS, SHEET, OBJECTS,
+    /** Travel maps, in beta: only the campaigns that turned them on have them ({@link #WHEN_UNSAID}). */
+    TRAVEL;
 
-    /** Every tool: what a campaign made before campaigns could go without them has. */
-    public static final Set<BoardTool> ALL = Collections.unmodifiableSet(EnumSet.allOf(BoardTool.class));
+    /**
+     * What a campaign has whose tools are not said, one made before campaigns could go without them: every tool of that
+     * time. One added since is not among them, so that it turns up in no campaign by itself.
+     */
+    public static final Set<BoardTool> WHEN_UNSAID =
+            Collections.unmodifiableSet(EnumSet.complementOf(EnumSet.of(TRAVEL)));
 
     /** What a new campaign starts with while its creator has chosen no defaults of their own: Draw. */
     public static final Set<BoardTool> FIRST_DEFAULTS = Collections.unmodifiableSet(EnumSet.of(DRAW));

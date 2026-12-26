@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
+import se.eris.rrpg.remoterpg.domain.MapKind;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
@@ -22,6 +23,7 @@ import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
@@ -97,12 +99,16 @@ class MapArchive {
     private final BackgroundDesignService designs;
     /** The tags that join stairs, at most two objects of a map each. */
     private final StairsTags tags;
+    /** What is on the travel maps. */
+    private final TravelMaps travelMaps;
 
     MapArchive(GameMapRepository maps, TokenRepository tokens, WallRepository walls, StrokeRepository strokes,
                NoteRepository notes, MapObjectRepository objects, MapFloorRepository floors,
                StoredImageRepository images, ImageDataRepository imageData,
                FogStateRepository fogStates, TokenCache tokenCache,
-               ImageService imageService, BackgroundDesignService designs, StairsTags tags) {
+               ImageService imageService, BackgroundDesignService designs, StairsTags tags,
+               TravelMaps travelMaps) {
+        this.travelMaps = travelMaps;
         this.tags = tags;
         this.imageService = imageService;
         this.designs = designs;
@@ -222,7 +228,9 @@ class MapArchive {
                 map.getGridShape(),
                 map.isWallsStopTokens(),
                 map.isWallsRouteTokens(),
-                map.isExploreAlongWay());
+                map.isExploreAlongWay(),
+                map.getKind(),
+                travelMaps.dto(map, true));
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -365,6 +373,9 @@ class MapArchive {
         map.setNpcArea(MapService.placementArea(entry.npcArea()));
         map.setObjectArea(MapService.placementArea(entry.objectArea()));
         map.setCreatedAt(createdAt(entry.createdAt()));
+        if (entry.kind() == MapKind.TRAVEL) {
+            return importTravelMap(map, entry);
+        }
         UUID mapId = maps.save(map).getId();
 
         Map<UUID, UUID> tokenIds = importTokens(sessionId, mapId, ArchiveFile.listOf(entry.tokens()), imageIds,
@@ -392,6 +403,26 @@ class MapArchive {
         }
         designs.importDesign(mapId, entry.backgroundDesign(), imageIds);
         return mapId;
+    }
+
+    /**
+     * Adds a travel map with its land: the new id. What only other maps have is left out, whatever the file says, and
+     * so is a picture.
+     */
+    private UUID importTravelMap(GameMap map, MapEntry entry) {
+        map.setMapImageId(null);
+        map.setOriginX(0);
+        map.setOriginY(0);
+        map.setFogEnabled(false);
+        map.setAutoRecalculateFog(false);
+        map.setTurnsEnabled(false);
+        map.setStatesEnabled(false);
+        map.setDark(false);
+        map.setHatching(false);
+        TravelMap land = TravelMaps.imported(map, entry.travel());
+        maps.save(map);
+        travelMaps.add(land);
+        return map.getId();
     }
 
     /**

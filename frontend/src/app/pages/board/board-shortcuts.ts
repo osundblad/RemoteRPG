@@ -47,6 +47,9 @@ const UNSHIFTED_PUNCTUATION: Readonly<Record<string, string>> = {
   Backquote: '`',
 };
 
+/** The shortcuts that do something on a travel map, besides the one for drawing, which takes up its brush. */
+const TRAVEL_ACTIONS: readonly ActionId[] = ['move', 'ruler', 'fit', 'gmView', 'playerView'];
+
 /** What the shortcuts work on: the board page's canvas, its tools panel and the tool in hand. */
 export interface ShortcutTarget {
   readonly canvas: () => Pick<
@@ -67,7 +70,8 @@ export interface ShortcutTarget {
     | 'measureStarts'
     | 'keepMeasureOnToolChange'
   >;
-  readonly toolbar: () => Pick<BoardToolbar, 'arrowKey' | 'showFloors' | 'showSection'> | undefined;
+  readonly toolbar: () =>
+    Pick<BoardToolbar, 'arrowKey' | 'showFloors' | 'showSection' | 'showPaint'> | undefined;
   /** The tool in hand; the shortcuts pick tools, and the end-line key holds an eraser. */
   readonly tool: WritableSignal<Tool>;
   /** Whether the viewer may draw. */
@@ -450,6 +454,9 @@ export class BoardShortcuts {
 
   /** Pastes what was copied for the tool in hand (see {@link copySelected}), at the pointer. Whether it did. */
   private pasteCopied(): boolean {
+    if (this.store.activeMap()?.travel) {
+      return false;
+    }
     const tool = this.board.tool();
     if (tool === 'wall-select') {
       return this.pasteWalls();
@@ -527,6 +534,17 @@ export class BoardShortcuts {
    */
   private dispatch(action: ActionId, shift: boolean, held = false): boolean {
     const tool = this.board.tool;
+    if (this.store.activeMap()?.travel) {
+      if (action === 'draw' && this.store.seesAsGm()) {
+        if (!this.tools.tellOff('TRAVEL')) {
+          this.board.toolbar()?.showPaint();
+        }
+        return true;
+      }
+      if (!TRAVEL_ACTIONS.includes(action)) {
+        return false;
+      }
+    }
     switch (action) {
       case 'move':
         tool.set('select');

@@ -17,6 +17,7 @@ import { BoardActions } from './board-actions';
 import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardShortcuts } from './board-shortcuts';
 import { BoardUndo } from './board-undo';
+import { travelMap } from '../../../testing/travel-map';
 import { BoardTool } from '../../core/board-tools';
 import { NoticeService } from '../../ui/notices';
 
@@ -88,7 +89,12 @@ describe('BoardShortcuts', () => {
       select: vi.fn(),
       remove: vi.fn(),
     };
-    const toolbar = { arrowKey: vi.fn(() => false), showFloors: vi.fn(), showSection: vi.fn() };
+    const toolbar = {
+      arrowKey: vi.fn(() => false),
+      showFloors: vi.fn(),
+      showSection: vi.fn(),
+      showPaint: vi.fn(),
+    };
     const actions = { centerToken: vi.fn(), centerObject: vi.fn() };
     const lineUp = { state: signal<LineUpState | null>(null), cancel: vi.fn() };
     const stairs = { close: vi.fn(() => false), escape: vi.fn(() => false) };
@@ -230,6 +236,39 @@ describe('BoardShortcuts', () => {
       expect(press.defaultPrevented).toBe(opened === 1);
     },
   );
+
+  describe('on a travel map', () => {
+    const map = { travel: travelMap() } as Partial<MapState>;
+    const on = { map, tools: ['TRAVEL', 'WALLS', 'FLOORS', 'DRAW'] as BoardTool[] };
+    const press = (shortcuts: BoardShortcuts, letter: string) => {
+      const event = key('keydown', { key: letter });
+      shortcuts.onKeydown(event);
+      return event.defaultPrevented;
+    };
+
+    it('takes up the brush with D and the ruler with its key, and leaves walls, floors and pasting alone', () => {
+      const { shortcuts, toolbar, tool, commands } = setup(on);
+      expect(press(shortcuts, 'd')).toBe(true);
+      expect(toolbar.showPaint).toHaveBeenCalled();
+      expect(press(shortcuts, 'w')).toBe(false);
+      expect(press(shortcuts, 'i')).toBe(false);
+      expect(toolbar.showSection).not.toHaveBeenCalled();
+      expect(toolbar.showFloors).not.toHaveBeenCalled();
+      expect(press(shortcuts, 't')).toBe(true);
+      expect(tool()).toBe('ruler');
+      shortcuts.onKeydown(key('keydown', { key: 'v', ctrlKey: true }));
+      expect(commands.pasteObjects).not.toHaveBeenCalled();
+    });
+
+    it('says with D that travel maps are off, where they are', () => {
+      const { shortcuts, toolbar } = setup({ map, tools: [] });
+      press(shortcuts, 'd');
+      expect(toolbar.showPaint).not.toHaveBeenCalled();
+      expect(TestBed.inject(NoticeService).notices()[0].text).toContain(
+        'Travel maps (beta) is off',
+      );
+    });
+  });
 
   describe('floors', () => {
     const press = (shortcuts: BoardShortcuts, init: KeyboardEventInit) => {

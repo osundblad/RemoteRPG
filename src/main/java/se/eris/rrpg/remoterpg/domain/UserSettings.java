@@ -21,7 +21,7 @@ public record UserSettings(@Nullable Set<BoardTool> newCampaignTools, @Nullable 
     public static final UserSettings NONE = new UserSettings(null, null);
 
     public UserSettings {
-        newCampaignTools = newCampaignTools == null ? null : BoardTool.setOf(newCampaignTools, BoardTool.ALL);
+        newCampaignTools = newCampaignTools == null ? null : BoardTool.setOf(newCampaignTools, BoardTool.WHEN_UNSAID);
     }
 
     /** These settings with other tools for new campaigns. */

@@ -1475,7 +1475,7 @@ the light itself is always drawn as it is. The GM's player view sees what is lit
 ### Tools on the board (GM)
 
 Each campaign has its own set of tools on the board: **Draw**, **Walls**, **Floors**, **Notes**, **Handouts**,
-**Clocks**, **Sheet** and **Objects**, each a section among the icons. Play, Map, PCs/NPCs and Dice are always there.
+**Clocks**, **Sheet** and **Objects**, each a section among the icons, and **Travel maps (beta)**. Play, Map, PCs/NPCs and Dice are always there.
 A tool that is off keeps what was made with it (walls still block sight, objects stay on the map): only its section,
 and what it adds to the board's panels, is hidden, until a GM turns it on again.
 
@@ -1504,7 +1504,7 @@ made already as they are. A signed-in user's are saved with their account, so th
 every device; a guest's are saved in the browser. A guest who signs in to an account that has none of its own brings
 the browser's along, once. Each campaign keeps its own set after it is made: changing your own changes no campaign,
 and a co-GM ticking **Also in my new campaigns** changes only their own. Campaigns made before tools on the board
-have every tool.
+have every tool but Travel maps, which are being tried out and are in no campaign until a GM turns them on.
 
 ### What players may do
 

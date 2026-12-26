@@ -43,6 +43,12 @@ class BoardToolContentTests {
     }
 
     @Test
+    void aTravelMapNeedsTravelMaps() {
+        assertThat(ArchiveService.contentTools(archive("{\"maps\": [{\"travel\": {}}]}")))
+                .containsExactly(BoardTool.TRAVEL);
+    }
+
+    @Test
     void notesAndClocksNeedTheirTools() {
         assertThat(ArchiveService.contentTools(archive("{\"maps\": [{\"notes\": [{}]}], \"clocks\": [{}]}")))
                 .containsExactly(BoardTool.NOTES, BoardTool.CLOCKS);

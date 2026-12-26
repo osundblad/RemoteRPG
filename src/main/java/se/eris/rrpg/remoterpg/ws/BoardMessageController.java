@@ -118,6 +118,7 @@ import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.dto.TravelHexes;
 import se.eris.rrpg.remoterpg.dto.UndoIdCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
@@ -144,6 +145,7 @@ import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.StairsCommands;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TravelMaps;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
@@ -201,6 +203,8 @@ public class BoardMessageController {
     private final SafetyCards safetyCards;
     /** Puts right a drag whose move was refused. */
     private final AbandonedDrags abandoned;
+    /** The land on the travel maps. */
+    private final TravelMaps travelMaps;
 
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
@@ -212,7 +216,8 @@ public class BoardMessageController {
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
                                   CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls,
                                   HandoutCommands handoutCommands, TableSignals signals, SafetyCards safetyCards,
-                                  ClockCommands clockCommands, AbandonedDrags abandoned) {
+                                  ClockCommands clockCommands, AbandonedDrags abandoned, TravelMaps travelMaps) {
+        this.travelMaps = travelMaps;
         this.abandoned = abandoned;
         this.clockCommands = clockCommands;
         this.combats = combats;
@@ -710,6 +715,12 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/maps/add")
     public void addMap(@DestinationVariable UUID sessionId, @Payload AddMapCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, maps.addMap(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/paint")
+    public void paintTravelMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload TravelHexes painted, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.paint(actor, sessionId, mapId, painted));
     }
 
     @MessageMapping("/session/{sessionId}/maps/reorder")

@@ -23,7 +23,19 @@ import { BoardStore } from '../core/board.store';
 import { ConfirmService } from '../ui/confirm';
 import { CreatureSaving } from '../board/creature-saving';
 import { SettingsService } from '../core/settings.service';
-import { BoardEvent, BoardSnapshot, Handout, SessionInfo, Stairs } from '../core/models';
+import {
+  BoardEvent,
+  BoardSnapshot,
+  Handout,
+  MapInfo,
+  SessionInfo,
+  Stairs,
+  TravelHexes,
+} from '../core/models';
+import { PLAIN_LAND, travelMap } from '../../testing/travel-map';
+import { Brush, FIRST_BRUSH } from '../travel/brush';
+import { hexesOf, Land } from '../travel/land';
+import { HILLS } from '../travel/land-kinds';
 import { setTabParticipant } from '../core/tab-login';
 import { BoardPage } from './board-page';
 import { NoticeService } from '../ui/notices';
@@ -51,6 +63,9 @@ class FakeCanvas {
   readonly wallColor = input<unknown>();
   readonly wallThickness = input<unknown>();
   readonly wallCap = input<unknown>();
+  readonly landBrush = input<unknown>();
+  readonly landPainted = output<{ mapId: string; hexes: TravelHexes }>();
+  readonly landPickedUp = output<Brush>();
   readonly selectedWalls = input<unknown>();
   readonly selectedStrokes = input<unknown>();
   readonly pingOnHold = input<unknown>();
@@ -338,6 +353,47 @@ describe('BoardPage wiring', () => {
     button('Select Pip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 
     expect(canvas.centerOn).toHaveBeenCalledWith(70, 140);
+  });
+
+  it('makes a travel map, shows it with the brush in hand, and paints on it, with Ctrl+Z', async () => {
+    const { fixture, root, canvas, socket, event, child } = await setup();
+    event({
+      type: 'SETTINGS_CHANGED',
+      settings: { ...snapshot.settings, tools: ['TRAVEL', 'WALLS'] },
+    } as unknown as BoardEvent);
+    fixture.detectChanges();
+    expect(child(MapTabs).mayTravel()).toBe(true);
+    const travel = { columns: 8, rows: 6, shape: 'HEX_FLAT', terrain: 'PLAIN' } as const;
+    child(MapTabs).travelAdded.emit({ name: 'North', travel });
+    expect(socket.bodies.at(-1)).toEqual(['maps/add', { name: 'North', travel }]);
+
+    const map = {
+      ...snapshot.maps[0],
+      id: 'm2',
+      name: 'North',
+      kind: 'TRAVEL',
+      gridShape: 'HEX_FLAT',
+      revealed: false,
+    } as unknown as MapInfo;
+    event({ type: 'MAP_ADDED', mapId: 'm2', map, travel: travelMap() });
+    fixture.detectChanges();
+    expect(root.querySelector('app-paint-panel')).not.toBeNull();
+    expect(root.querySelector('app-map-background-panel')).toBeNull();
+    expect(child(BoardToolbar).tool()).toBe('land');
+
+    const hexes = hexesOf(new Map([[3, { ...PLAIN_LAND, terrain: HILLS }]]), ['terrain']);
+    canvas.landPainted.emit({ mapId: 'm2', hexes });
+    expect(socket.bodies.at(-1)).toEqual(['map/m2/travel/paint', hexes]);
+    const land = () => Land.of(TestBed.inject(BoardStore).activeMap()!.travel!).at(3);
+    expect(land().terrain).toBe(HILLS);
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+    );
+    expect(land()).toEqual(PLAIN_LAND);
+
+    canvas.landPickedUp.emit({ ...FIRST_BRUSH, reach: 2 });
+    fixture.detectChanges();
+    expect(canvas.landBrush()).toEqual({ ...FIRST_BRUSH, reach: 2 });
   });
 
   describe('stairs', () => {

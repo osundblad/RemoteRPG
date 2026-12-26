@@ -90,8 +90,9 @@ export class AddToMap {
    * is nothing to copy; null while no map is loaded, without copying anything.
    */
   addBringing(texts: readonly MadeText[], projectId?: string, record?: RecordAdding): Adding {
-    if (!this.store.activeMap()) {
-      return null;
+    const map = this.store.activeMap();
+    if (!map || map.travel) {
+      return this.add(texts); // nothing to copy tables for
     }
     const names = texts.flatMap(({ kind, text }) => {
       const read = kind === 'OBJECT' ? null : sheetFromYaml(text);
@@ -133,6 +134,11 @@ export class AddToMap {
       placed: [],
       problems: [],
     };
+    if (map.travel) {
+      const details = ['Travel maps hold no PCs, NPCs or objects: show another map first.'];
+      added.problems = texts.map((_, index) => ({ index, added: false, details }));
+      return added;
+    }
     texts.forEach(({ kind, text, fallbackName }, index) => {
       const left =
         kind === 'OBJECT'

@@ -18,6 +18,9 @@ import {
   withTokenElevation,
   withTokenPosition,
 } from './board-state';
+import { travelMap } from '../../testing/travel-map';
+import { HILLS, NO_VEGETATION } from '../travel/land-kinds';
+import { hexesOf, Land, USUAL_HEIGHT } from '../travel/land';
 import {
   BoardEvent,
   CharacterSheet,
@@ -1174,5 +1177,36 @@ describe('mapIsBlank', () => {
     ['floors', { floors: [{}] }],
   ])('does not hold for a map with %s', (_, change) => {
     expect(mapIsBlank({ ...blank, ...change } as unknown as MapState)).toBe(false);
+  });
+});
+
+describe('travel maps', () => {
+  const board = { maps: [{ ...emptyMap, travel: travelMap() }] } as unknown as BoardState;
+  const travelHexes = hexesOf(
+    new Map([[2, { terrain: HILLS, vegetation: NO_VEGETATION, altitude: USUAL_HEIGHT, lines: 0 }]]),
+    ['terrain'],
+  );
+  const painted = { type: 'TRAVEL_PAINTED', mapId: 'm1', travelHexes } as unknown as BoardEvent;
+
+  it('takes the hexes painted', () => {
+    const next = applyEvent(board, painted);
+    expect(Land.of(next.maps[0].travel!).at(2).terrain).toBe(HILLS);
+  });
+
+  it('leaves another map as it is', () => {
+    const other = { maps: [emptyMap] } as unknown as BoardState;
+    expect(applyEvent(other, painted).maps[0].travel).toBeUndefined();
+  });
+
+  it('comes with its land when added', () => {
+    const travel = travelMap();
+    const added = { type: 'MAP_ADDED', mapId: 'm2', map: { ...emptyMap, id: 'm2' }, travel };
+    const next = applyEvent(board, added as unknown as BoardEvent);
+    expect(next.maps.find((m) => m.id === 'm2')?.travel).toEqual(travel);
+  });
+
+  it('is never blank, so that no imported map takes its place', () => {
+    expect(mapIsBlank(emptyMap)).toBe(true);
+    expect(mapIsBlank(board.maps[0])).toBe(false);
   });
 });

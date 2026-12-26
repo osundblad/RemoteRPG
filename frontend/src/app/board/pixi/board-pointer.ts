@@ -14,6 +14,7 @@ import { doorAt, strokeAt, wallAt } from './hit-tests';
 import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
+import { LandTool } from './land-tool';
 import { MeasureLayer } from './measure-layer';
 import { Ruler } from './ruler';
 import type { PlatePart } from './plate';
@@ -61,6 +62,7 @@ export type Mode =
   | 'strokeDrag'
   | 'measure'
   | 'template'
+  | 'land'
   | 'pinch';
 
 /** The pieces of the board the pointer works: its layers and tools, and what draws the pictures over the tokens. */
@@ -85,6 +87,8 @@ export interface PointerParts {
   /** The viewer's placing of area templates, and the templates shown. */
   templates: TemplateTool;
   templateLayer: TemplateLayer;
+  /** The GM's paintbrush for a travel map. */
+  land: LandTool;
   /** The signs of stairs, which light up while a token is dragged and under the pointer. */
   stairs: StairsLayer;
   /** The pictures over the tokens follow their objects (see PixiBoard). */
@@ -206,6 +210,10 @@ export class BoardPointer {
       this.parts.strokeDrag.cancel();
       this.mode = 'none';
     }
+    if (this.mode === 'land') {
+      this.parts.land.end();
+      this.mode = 'none';
+    }
     // The ruler key let go of while still measuring: the measure ends where it got to; a template likewise.
     if (this.mode === 'measure') {
       this.parts.ruler.end();
@@ -286,6 +294,7 @@ export class BoardPointer {
     this.lockedPress = null;
     this.groupPressId = null;
     this.boxSelect.cancel();
+    this.parts.land.cancel();
     this.parts.wallDrag.cancel();
     this.parts.strokeDrag.cancel();
   }
@@ -314,6 +323,9 @@ export class BoardPointer {
         this.mode = 'none';
       } else if (this.mode === 'strokeDrag') {
         this.parts.strokeDrag.cancel();
+        this.mode = 'none';
+      } else if (this.mode === 'land') {
+        this.parts.land.cancel();
         this.mode = 'none';
       } else if (this.mode === 'measure') {
         this.parts.ruler.clear();
@@ -480,6 +492,10 @@ export class BoardPointer {
       });
     } else if (e.button === 0 && isFloorTool(tool) && isGm) {
       this.pressFloor(tool, e);
+    } else if (e.button === 0 && tool === 'land' && isGm) {
+      if (this.parts.land.press(this.view.toBoard(e.global))) {
+        this.mode = 'land';
+      }
     } else if (e.button === 0 && tool === 'note' && isGm) {
       const p = this.view.toBoard(e.global);
       this.callbacks.placeNote(
@@ -597,6 +613,10 @@ export class BoardPointer {
     this.parts.stairs.hover(
       this.mode === 'none' && tool === 'select' && !onPlate ? { x: onBoard.x, y: onBoard.y } : null,
     );
+    if (tool === 'land' && (this.mode === 'none' || this.mode === 'land')) {
+      this.parts.land.follow(onBoard);
+      return;
+    }
     // With the ruler in hand, a dot shows where a measure pressed here would start; none on a plate.
     if (this.mode === 'none' && tool === 'ruler') {
       if (onPlate) {
@@ -705,7 +725,9 @@ export class BoardPointer {
     if (lockedClick && this.objects.has(lockedClick.id)) {
       this.callbacks.selectObject(lockedClick.id);
     }
-    if (this.mode === 'draw') {
+    if (this.mode === 'land') {
+      this.parts.land.end();
+    } else if (this.mode === 'draw') {
       this.strokes.finish();
     } else if (this.mode === 'erase') {
       this.eraser.finish();
@@ -746,6 +768,7 @@ export class BoardPointer {
     this.onPlate = null;
     this.eraser.leave();
     this.parts.stairs.hover(null);
+    this.parts.land.leave();
     this.parts.ruler.stopAim();
     this.parts.templates.stopAim();
   };
@@ -805,7 +828,7 @@ export class BoardPointer {
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
       (isWallTool(tool) && isGm) ||
       (isFloorTool(tool) && tool !== 'floor-edit' && isGm) ||
-      ((tool === 'note' || tool === 'line-up' || tool === 'stairs') && isGm)
+      ((tool === 'note' || tool === 'line-up' || tool === 'stairs' || tool === 'land') && isGm)
     ) {
       cursor = 'crosshair';
     } else if ((tool === 'wall-select' && isGm) || (tool === 'line-select' && canDraw)) {

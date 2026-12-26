@@ -28,6 +28,8 @@ export type Tool =
   | 'floor-fill'
   | 'floor-edit'
   | 'note'
+  // Painting the land of a travel map, with the brush the Paint section has.
+  | 'land'
   // Lining the grid up with the map's picture: a click tells where the middle of one of its squares or hexes is.
   | 'line-up'
   // Joining two places with stairs: a click on their foot, then one on their top.

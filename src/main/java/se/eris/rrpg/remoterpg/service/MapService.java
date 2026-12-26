@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -78,11 +79,14 @@ public class MapService {
     private final TimeKeeper time;
     /** What is kept of the fight on a map, forgotten with it. */
     private final CombatTracker combats;
+    /** What is on the travel maps. */
+    private final TravelMaps travelMaps;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
                       LightChanges lights, LightService light, PlayState state, UndoStash undo,
                       StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches,
-                      TimeKeeper time, CombatTracker combats) {
+                      TimeKeeper time, CombatTracker combats, TravelMaps travelMaps) {
+        this.travelMaps = travelMaps;
         this.combats = combats;
         this.time = time;
         this.approaches = approaches;
@@ -105,8 +109,14 @@ public class MapService {
         String name = cmd == null || cmd.name() == null || cmd.name().isBlank()
                 ? "Map " + (all.size() + 1)
                 : validName(cmd.name());
-        GameMap map = maps.save(new GameMap(sessionId, name, sortOrder, false));
-        return BoardEvent.mapAdded(MapDto.from(map));
+        GameMap map = new GameMap(sessionId, name, sortOrder, false);
+        if (cmd == null || cmd.travel() == null) {
+            return BoardEvent.mapAdded(MapDto.from(maps.save(map)));
+        }
+        TravelMap land = TravelMaps.blank(map, cmd.travel());
+        maps.save(map);
+        travelMaps.add(land);
+        return BoardEvent.travelMapAdded(MapDto.from(map), travelMaps.dto(map, true));
     }
 
     /**
@@ -145,7 +155,7 @@ public class MapService {
     }
 
     public BoardEvent renameMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RenameMapCommand cmd) {
-        GameMap map = access.gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmAnyMap(actor, sessionId, mapId);
         map.setName(validName(cmd.name()));
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
@@ -155,7 +165,7 @@ public class MapService {
      * the map to be shown passes then (see {@link TimeKeeper}); the map's own event comes first.
      */
     public List<BoardEvent> setRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealMapCommand cmd) {
-        GameMap map = access.gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmAnyMap(actor, sessionId, mapId);
         boolean wasRevealed = map.isRevealed();
         map.setRevealed(cmd.revealed());
         List<BoardEvent> events = new ArrayList<>();
@@ -574,7 +584,7 @@ public class MapService {
 
     /** Deletes a map with everything on it. A campaign always keeps at least one map. */
     public BoardEvent removeMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        GameMap map = access.gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmAnyMap(actor, sessionId, mapId);
         List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
         if (all.size() <= 1) {
             throw Errors.badRequest("A campaign needs at least one map");

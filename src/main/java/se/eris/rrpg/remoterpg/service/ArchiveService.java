@@ -477,7 +477,7 @@ public class ArchiveService {
                 archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
                 distances(archive), null, resources(archive), rests(archive), archive.safetyCard(),
                 // Not in the file: a campaign made from it starts with the players free to move.
-                null, BoardTool.setOf(BoardTool.named(archive.tools()), BoardTool.ALL))
+                null, BoardTool.setOf(BoardTool.named(archive.tools()), BoardTool.WHEN_UNSAID))
                 .withToolsOn(contentTools(archive)));
         session.setTime(archive.time() == null ? GameTime.DEFAULT
                 : TimeKeeper.checked(archive.time().withoutWaiting()));
@@ -543,7 +543,7 @@ public class ArchiveService {
 
     /**
      * The tools the campaign file's content needs, which a campaign made from it has whatever the file says: Walls for
-     * walls, Floors, Notes and Objects for those on its maps, Handouts, Clocks, and Sheet for sheets.
+     * walls, Floors, Notes and Objects for those on its maps, Travel maps, Handouts, Clocks, and Sheet for sheets.
      */
     static Set<BoardTool> contentTools(CampaignArchive archive) {
         EnumSet<BoardTool> tools = EnumSet.noneOf(BoardTool.class);
@@ -555,6 +555,9 @@ public class ArchiveService {
             addIf(tools, BoardTool.FLOORS, map.floors());
             addIf(tools, BoardTool.NOTES, map.notes());
             addIf(tools, BoardTool.OBJECTS, map.objects());
+            if (map.travel() != null) {
+                tools.add(BoardTool.TRAVEL);
+            }
         }
         addIf(tools, BoardTool.HANDOUTS, archive.handouts());
         addIf(tools, BoardTool.CLOCKS, archive.clocks());

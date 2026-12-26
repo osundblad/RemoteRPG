@@ -205,6 +205,20 @@ describe('BoardToolbar', () => {
       ).toEqual(['Play', 'Walls', 'Sheet']);
     });
 
+    it('has Paint for the GM of a travel map, and nothing of what such a map cannot hold', () => {
+      const travel = { ...viewer, travel: true, canDraw: true, notes: 1, tools: ALL_TOOLS };
+      expect(sectionsFor({ ...travel, isGm: true })).toEqual([
+        'Play',
+        'Paint',
+        'Handouts',
+        'Clocks',
+        'Sheet',
+      ]);
+      expect(sectionsFor({ ...travel, isGm: false })).toEqual(['Play', 'Sheet']);
+      // Turned off, the map stays to look at.
+      expect(sectionsFor({ ...travel, isGm: true, tools: ['WALLS'] })).toEqual(['Play']);
+    });
+
     it('gives a player Notes, Handouts and Clocks once they hold something for them, tool on or off', () => {
       const player = { ...viewer, isGm: false };
       expect(sectionsFor({ ...player, tools: ALL_TOOLS })).toEqual(['Play', 'Draw', 'Sheet']);

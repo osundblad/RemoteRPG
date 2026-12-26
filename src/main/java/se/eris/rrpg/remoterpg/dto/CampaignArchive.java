@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.GridShape;
+import se.eris.rrpg.remoterpg.domain.MapKind;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
@@ -268,7 +269,8 @@ public record CampaignArchive(
      * from archives made before the option, whose maps let them through. {@code wallsRouteTokens} is whether those
      * tokens go round the walls; missing from archives made before that option, whose maps have it on.
      * {@code exploreAlongWay} is whether what a PC sees on its way is explored too; missing from archives made before
-     * that option, whose maps have it on.
+     * that option, whose maps have it on. {@code kind} is what the map is for; missing from archives made before travel
+     * maps. {@code travel} is what is on a travel map, null for another.
      */
     public record MapEntry(
             UUID id,
@@ -320,7 +322,9 @@ public record CampaignArchive(
             GridShape gridShape,
             Boolean wallsStopTokens,
             Boolean wallsRouteTokens,
-            Boolean exploreAlongWay) {
+            Boolean exploreAlongWay,
+            MapKind kind,
+            TravelDto travel) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public @NonNull MapEntry fresh(List<TokenEntry> tokens) {
@@ -330,7 +334,9 @@ public record CampaignArchive(
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
                     ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
                     backgroundDesign, scale, tokenSnap, highestAbove, deepestBelow, gridShape, wallsStopTokens,
-                    wallsRouteTokens, exploreAlongWay);
+                    wallsRouteTokens, exploreAlongWay, kind,
+                    travel == null ? null : new TravelDto(travel.columns(), travel.rows(), travel.terrain(),
+                            travel.vegetation(), travel.altitude(), travel.lines(), null));
         }
     }
 

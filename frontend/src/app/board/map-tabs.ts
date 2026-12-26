@@ -1,6 +1,7 @@
 import { RRPG_MAP_ACCEPT, VTT_MAP_ACCEPT } from './map-file-kind';
 import { Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
-import { MapInfo, VttImportOptions } from '../core/models';
+import { MapInfo, NewTravelMap, VttImportOptions } from '../core/models';
+import { NewTravelMapDialog } from '../travel/new-travel-map-dialog';
 import { FileButton } from '../ui/file-button';
 import { Icon } from '../ui/icon';
 import { Menu, MenuItem } from '../ui/menu';
@@ -14,7 +15,7 @@ import { VttImportDialog } from './vtt-import-dialog';
  */
 @Component({
   selector: 'app-map-tabs',
-  imports: [FileButton, Icon, Menu, MenuItem, ReorderRow, VttImportDialog],
+  imports: [FileButton, Icon, Menu, MenuItem, NewTravelMapDialog, ReorderRow, VttImportDialog],
   template: `
     <div class="bar">
       <div class="strip" role="tablist" aria-label="Maps">
@@ -67,6 +68,9 @@ import { VttImportDialog } from './vtt-import-dialog';
               >
                 {{ map.name }}
               </button>
+              @if (map.kind === 'TRAVEL') {
+                <app-icon class="travel" name="hex-flat" [size]="14" title="Travel map" />
+              }
             }
             @if (isGm()) {
               <!-- After the name, away from where a click switches maps: a slip here shows players a secret map. -->
@@ -103,6 +107,15 @@ import { VttImportDialog } from './vtt-import-dialog';
       @if (isGm()) {
         <app-menu class="add-map" label="Add map" icon="plus" title="Add map" [iconOnly]="true">
           <button appMenuItem (click)="added.emit()">Blank map</button>
+          @if (mayTravel()) {
+            <button
+              appMenuItem
+              title="A land of hexes that the whole party travels over as one"
+              (click)="asksTravel.set(true)"
+            >
+              Travel map...
+            </button>
+          }
           <button
             appMenuItem
             appFileButton
@@ -132,6 +145,12 @@ import { VttImportDialog } from './vtt-import-dialog';
         </app-menu>
       }
     </div>
+    @if (asksTravel()) {
+      <app-new-travel-map-dialog
+        (confirmed)="confirmTravel($event)"
+        (canceled)="asksTravel.set(false)"
+      />
+    }
     @if (vttFile(); as file) {
       <app-vtt-import-dialog
         [fileName]="file.name"
@@ -236,6 +255,10 @@ import { VttImportDialog } from './vtt-import-dialog';
     .reveal.off {
       color: var(--warning);
     }
+    .travel {
+      flex: none;
+      color: var(--muted);
+    }
     .rename {
       padding: var(--space-2xs) var(--space-xs);
       width: 9rem;
@@ -257,6 +280,10 @@ export class MapTabs {
   readonly revealedChange = output<{ id: string; revealed: boolean }>();
   /** GM only: Blank map in the + menu, for a new empty map. */
   readonly added = output<void>();
+  /** Whether the campaign has travel maps among its tools, so that the GM may make one. */
+  readonly mayTravel = input(false);
+  /** GM only: a travel map to make, as asked for in its dialog. */
+  readonly travelAdded = output<{ name: string; travel: NewTravelMap }>();
   /** GM only: a map file exported from RemoteRPG, chosen in the + menu, to become a new map. */
   readonly importMap = output<File>();
   /** GM only: a Universal VTT file and how to take it, asked about after the + menu, to become a new map. */
@@ -267,6 +294,8 @@ export class MapTabs {
   readonly reordered = output<string[]>();
 
   protected readonly editing = signal<string | null>(null);
+  /** Whether the dialog for a new travel map is open. */
+  protected readonly asksTravel = signal(false);
   protected readonly importingTitle = 'A map is being imported: wait for it first';
   /** The Universal VTT file being asked about, before it is imported. */
   protected readonly vttFile = signal<File | null>(null);
@@ -291,6 +320,11 @@ export class MapTabs {
 
   protected onVttFile(files: File[]): void {
     if (files[0]) this.vttFile.set(files[0]);
+  }
+
+  protected confirmTravel(wanted: { name: string; travel: NewTravelMap }): void {
+    this.asksTravel.set(false);
+    this.travelAdded.emit(wanted);
   }
 
   protected confirmVtt(file: File, options: VttImportOptions): void {

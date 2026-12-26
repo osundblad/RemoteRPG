@@ -47,7 +47,9 @@ import java.util.UUID;
  * got, which never says who played it. {@code lightsOut} are the lights tokens carried that burnt out as the in-game
  * time moved on, on any of the campaign's maps. {@code waypoints} are those of a player's drag of a token under way.
  * {@code stairs} says that a token which moved took stairs. {@code takenTags} are the tags that stairs added to a map
- * lost because two others there have them; only the GMs get those.
+ * lost because two others there have them; only the GMs get those. {@code travel} is what is on a travel map just made,
+ * and {@code travelHexes} what was painted on one, {@code playersTravelHexes} what the players know of that: null when
+ * nothing they know changed.
  */
 @Builder(toBuilder = true)
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -72,6 +74,9 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          @JsonInclude(JsonInclude.Include.NON_NULL) List<String> takenTags,
                          @JsonInclude(JsonInclude.Include.NON_NULL) Instant unsavedSince,
                          @JsonInclude(JsonInclude.Include.NON_NULL) OwnerOffer offer,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) TravelDto travel,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) TravelHexes travelHexes,
+                         @JsonIgnore TravelHexes playersTravelHexes,
                          @JsonIgnore boolean playersKnew, @JsonIgnore boolean gmOnly,
                          @JsonIgnore List<Private> privately) {
 
@@ -371,6 +376,16 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static @NonNull BoardEvent mapAdded(MapDto map) {
         return of(EventType.MAP_ADDED, map.id()).map(map).build();
+    }
+
+    /** A new travel map, hidden from the players as every new map. */
+    public static @NonNull BoardEvent travelMapAdded(MapDto map, TravelDto travel) {
+        return of(EventType.MAP_ADDED, map.id()).map(map).travel(travel).build();
+    }
+
+    /** Hexes painted on a travel map; {@code players} is what the players know of it, null when that is nothing. */
+    public static @NonNull BoardEvent travelPainted(UUID mapId, TravelHexes hexes, @Nullable TravelHexes players) {
+        return of(EventType.TRAVEL_PAINTED, mapId).travelHexes(hexes).playersTravelHexes(players).build();
     }
 
     public static @NonNull BoardEvent mapUpdated(MapDto map) {

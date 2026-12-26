@@ -160,4 +160,27 @@ public final class Rows {
             return "FogStateRow[mapId=" + mapId + ", updatedAt=" + updatedAt + "]";
         }
     }
+
+    /** What is on a travel map; equal by the contents of its layers. */
+    public record TravelMapRow(UUID mapId, int columns, int rows, byte[] terrain, byte[] vegetation, byte[] altitude,
+                               byte[] lines, byte[] explored) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof TravelMapRow that && mapId.equals(that.mapId) && columns == that.columns
+                    && rows == that.rows && Arrays.equals(terrain, that.terrain)
+                    && Arrays.equals(vegetation, that.vegetation) && Arrays.equals(altitude, that.altitude)
+                    && Arrays.equals(lines, that.lines) && Arrays.equals(explored, that.explored);
+        }
+
+        @Override
+        public int hashCode() {
+            return mapId.hashCode();
+        }
+
+        @Override
+        public @NonNull String toString() {
+            return "TravelMapRow[mapId=" + mapId + ", " + columns + " x " + rows + "]";
+        }
+    }
 }

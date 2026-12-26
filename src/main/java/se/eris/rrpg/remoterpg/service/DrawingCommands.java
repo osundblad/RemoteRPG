@@ -321,7 +321,7 @@ public class DrawingCommands {
      */
     @Transactional(readOnly = true)
     public BoardEvent measure(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MeasureCommand cmd) {
-        access.mapFor(actor, sessionId, mapId);
+        access.anyMapFor(actor, sessionId, mapId);
         boolean shown = !actor.isGm() || cmd.isShown();
         if (cmd.cleared()) {
             return BoardEvent.measured(mapId, new MeasureDto(actor.participantId(), null, null, null, null, true,
@@ -396,7 +396,7 @@ public class DrawingCommands {
      */
     @Transactional(readOnly = true)
     public BoardEvent ping(ParticipantPrincipal actor, UUID sessionId, UUID mapId, PingCommand cmd) {
-        access.mapFor(actor, sessionId, mapId);
+        access.anyMapFor(actor, sessionId, mapId);
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         return BoardEvent.ping(mapId, new PingDto(actor.participantId(), round(cmd.x()), round(cmd.y()),

@@ -6,6 +6,10 @@ import { floor } from '../../../testing/pixi-board';
 import { AddedThing, Floor, MapState, Token } from '../../core/models';
 import { NOTICE_ACTION_MS } from '../../core/notice-time';
 import { NoticeService } from '../../ui/notices';
+import { PLAIN_LAND, travelMap } from '../../../testing/travel-map';
+import { TravelCommands } from '../../core/commands/travel-commands';
+import { hexesOf, Land } from '../../travel/land';
+import { HILLS } from '../../travel/land-kinds';
 import { BoardUndo } from './board-undo';
 
 describe('BoardUndo', () => {
@@ -52,6 +56,23 @@ describe('BoardUndo', () => {
     });
     return { undo: TestBed.inject(BoardUndo), store, map };
   }
+
+  it('undoes and redoes a stroke painted on a travel map', () => {
+    const { undo, map } = setup();
+    const travel = travelMap();
+    map.update((m) => ({ ...m, travel }));
+    const paint = vi.spyOn(TestBed.inject(TravelCommands), 'paint');
+    paint.mockImplementation((_, hexes) =>
+      map.update((m) => ({ ...m, travel: Land.painted(m.travel!, hexes) })),
+    );
+    undo.paintLand('m1', hexesOf(new Map([[4, { ...PLAIN_LAND, terrain: HILLS }]]), ['terrain']));
+    expect(Land.of(map().travel!).at(4).terrain).toBe(HILLS);
+
+    undo.undoLast();
+    expect(map().travel).toEqual(travel);
+    undo.redoLast();
+    expect(Land.of(map().travel!).at(4).terrain).toBe(HILLS);
+  });
 
   /** The Undo notice shown, if any. */
   const offer = () =>

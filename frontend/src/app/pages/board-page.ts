@@ -62,12 +62,22 @@ import { BoardStore } from '../core/board.store';
 import { HandoutReads } from '../core/handout-reads';
 import { DISCORD_SETUP_QUERY, DiscordChannel } from '../core/discord-channel.service';
 import { CampaignCommands } from '../core/commands/campaign-commands';
+import { isHexes } from '../core/hexes';
+import { Brush, FIRST_BRUSH } from '../travel/brush';
 import { MapCommands } from '../core/commands/map-commands';
 import { NoteCommands } from '../core/commands/note-commands';
 import { TableCommands } from '../core/commands/table-commands';
 import { TokenCommands } from '../core/commands/token-commands';
+import { TravelCommands } from '../core/commands/travel-commands';
 import { WallCommands } from '../core/commands/wall-commands';
-import { ImportableToken, MapInfo, NO_SIGNALS, Participant, Token } from '../core/models';
+import {
+  ImportableToken,
+  MapInfo,
+  NewTravelMap,
+  NO_SIGNALS,
+  Participant,
+  Token,
+} from '../core/models';
 import { AuthService } from '../core/auth.service';
 import { ConfirmService } from '../ui/confirm';
 import { SettingsService } from '../core/settings.service';
@@ -242,6 +252,8 @@ interface SheetSource {
         (selected)="store.selectMap($event)"
         (revealedChange)="mapCommands.setMapRevealed($event.id, $event.revealed)"
         (added)="mapCommands.addMap()"
+        [mayTravel]="toolSwitch.has('TRAVEL')"
+        (travelAdded)="addTravelMap($event.name, $event.travel)"
         [importing]="mapFiles.importing()"
         (importMap)="mapFiles.importMap($event)"
         (importVtt)="mapFiles.importVttAsNewMap($event.file, $event.options)"
@@ -267,6 +279,9 @@ interface SheetSource {
         [autoRecalculateFog]="store.activeMap()?.autoRecalculateFog ?? false"
         [hasWalls]="!!store.activeMap()?.walls?.length"
         (recalculateFog)="wallCommands.recalculateFog()"
+        [travelShape]="travelShape()"
+        [shownToPlayers]="store.activeMap()?.revealed ?? true"
+        [(landBrush)]="landBrush"
         [(tool)]="tools.tool"
         [(penColor)]="tools.penColor"
         [(penWidth)]="tools.penWidth"
@@ -328,6 +343,9 @@ interface SheetSource {
         [wallColor]="tools.wallColor()"
         [wallThickness]="tools.wallThickness()"
         [wallCap]="tools.wallCap()"
+        [landBrush]="landBrush()"
+        (landPainted)="undo.paintLand($event.mapId, $event.hexes)"
+        (landPickedUp)="landBrush.set($event)"
         [selectedWalls]="tools.selectedWallIdsShown()"
         [selectedStrokes]="tools.selectedStrokeIdsShown()"
         (strokeSelected)="tools.selectStroke($event.id, $event.add)"
@@ -850,6 +868,16 @@ export class BoardPage implements BoardView {
   );
   protected readonly tools = new BoardTools();
   protected readonly menus = new BoardMenus();
+  private readonly travelCommands = inject(TravelCommands);
+  /** GM: what the land of a travel map is painted with. */
+  protected readonly landBrush = signal<Brush>(FIRST_BRUSH);
+  /** The shape of the hexes of the travel map shown; null for another map. */
+  protected readonly travelShape = computed(() => {
+    const map = this.store.activeMap();
+    return map?.travel && isHexes(map.gridShape) ? map.gridShape : null;
+  });
+  /** A travel map was asked for here, and is to be painted once it is shown. */
+  private paintsNext = false;
   /** Pings and the GM's view, as the others send them. */
   protected readonly following = new BoardFollowing(this.canvas);
   /** Notices to a player when someone else changed what their PCs have. */
@@ -909,7 +937,8 @@ export class BoardPage implements BoardView {
       !this.gettingStartedClosed() &&
       !this.gettingStartedDismissed() &&
       !this.gettingStartedMemory.allSetWhenOpened() &&
-      !!this.store.activeMap(),
+      !!this.store.activeMap() &&
+      !this.store.activeMap()?.travel, // its steps are for a map with PCs on it
   );
   /** Whether the campaign has a note on any map, or a handout: the card's Notes and handouts is done. */
   protected readonly campaignHasNotesOrHandouts = computed(() => {
@@ -959,6 +988,12 @@ export class BoardPage implements BoardView {
     this.gettingStartedDismissed.set(true);
   }
 
+  /** GM: makes a travel map, which is then shown with the brush in hand. */
+  protected addTravelMap(name: string, travel: NewTravelMap): void {
+    this.paintsNext = true;
+    this.travelCommands.addTravelMap(name, travel);
+  }
+
   /** The title of the note under the pointer, shown as the board's tooltip; none once another map is shown. */
   protected readonly noteTooltip = linkedSignal<string | null, string | null>({
     source: this.store.activeMapId,
@@ -989,6 +1024,15 @@ export class BoardPage implements BoardView {
   });
 
   constructor() {
+    effect(() => {
+      const travel = this.travelShape();
+      untracked(() => {
+        if (travel && this.paintsNext) {
+          this.paintsNext = false;
+          this.toolbar()?.showPaint();
+        }
+      });
+    });
     // The getting-started card's memory follows the campaign shown, and notes the player view however it is opened,
     // also while the card is not shown (it is hidden in the player view).
     effect(() => {
@@ -1162,6 +1206,13 @@ export class BoardPage implements BoardView {
 
   /** GM: opens the new PC form with the player who just joined picked under Controlled by. */
   protected newPcFor(participantId: string): void {
+    if (this.store.activeMap()?.travel) {
+      // No PC stands on a travel map: it is made on the first other one.
+      const place = this.store.board()?.maps.find((m) => !m.travel);
+      if (place) {
+        this.store.selectMap(place.id);
+      }
+    }
     this.sidePanel()?.newPc(participantId);
     this.store.forgetNewPlayer(participantId);
   }

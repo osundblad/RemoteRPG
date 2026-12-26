@@ -111,7 +111,7 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         rests = rests == null || rests.isEmpty() ? Rest.DEFAULT : List.copyOf(rests);
         safetyCard = safetyCard == null || safetyCard;
         playersFrozen = Boolean.TRUE.equals(playersFrozen);
-        tools = BoardTool.setOf(tools, BoardTool.ALL);
+        tools = BoardTool.setOf(tools, BoardTool.WHEN_UNSAID);
     }
 
     /** How the campaign's fights go on: its initiative rules, or the defaults while it does not use initiative. */

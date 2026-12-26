@@ -68,7 +68,7 @@ describe('ToolsMenu', () => {
   it('is only for the GM, not in Player view, and only while a tool of its side is off', () => {
     expect(setup([], false).plus()).toBeNull();
     TestBed.resetTestingModule();
-    const gm = setup(['DRAW', 'WALLS', 'FLOORS', 'NOTES', 'HANDOUTS', 'CLOCKS', 'SHEET']);
+    const gm = setup(['DRAW', 'WALLS', 'FLOORS', 'NOTES', 'HANDOUTS', 'CLOCKS', 'SHEET', 'TRAVEL']);
     expect(gm.plus()).toBeNull(); // every tool of the left side is on
     expect(mount('right').plus()?.getAttribute('aria-label')).toBe('Turn on a tool'); // Objects is off
   });
@@ -78,7 +78,14 @@ describe('ToolsMenu', () => {
     open();
     expect(plus()!.getAttribute('aria-expanded')).toBe('true');
     expect(root.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Turn on a tool');
-    expect(offered()).toEqual(['Walls', 'Floors', 'Notes', 'Handouts', 'Clocks']);
+    expect(offered()).toEqual([
+      'Walls',
+      'Floors',
+      'Notes',
+      'Handouts',
+      'Clocks',
+      'Travel maps (beta)',
+    ]);
     expect(root.textContent).toContain('Clocks that fill as time runs out');
     expect(root.textContent).toContain('Turn tools off on the Campaign page.');
   });
@@ -111,6 +118,7 @@ describe('ToolsMenu', () => {
       'NOTES',
       'HANDOUTS',
       'CLOCKS',
+      'TRAVEL',
     ]);
     open();
     click(offer('Sheet'));

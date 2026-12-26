@@ -114,30 +114,32 @@ const HEX_LINE_OF_FIRE_ENDS =
         </button>
       }
     </div>
-    <div class="tools templates">
-      @for (button of templateButtons(); track button.tool) {
-        <button
-          type="button"
-          [attr.aria-label]="button.label"
-          [class.active]="tool() === button.tool"
-          [attr.aria-pressed]="tool() === button.tool"
-          (click)="tool.set(button.tool)"
-          [title]="button.title"
-        >
-          <app-icon [name]="button.icon" />
-        </button>
-      }
-    </div>
-    <div class="field move-distances">
-      <span>Move distances</span>
-      <app-segmented-control
-        label="Move distances"
-        fitWords
-        [options]="moveDistanceChoices"
-        [value]="settings.moveDistances()"
-        (picked)="settings.setMoveDistances($event)"
-      />
-    </div>
+    @if (!travel()) {
+      <div class="tools templates">
+        @for (button of templateButtons(); track button.tool) {
+          <button
+            type="button"
+            [attr.aria-label]="button.label"
+            [class.active]="tool() === button.tool"
+            [attr.aria-pressed]="tool() === button.tool"
+            (click)="tool.set(button.tool)"
+            [title]="button.title"
+          >
+            <app-icon [name]="button.icon" />
+          </button>
+        }
+      </div>
+      <div class="field move-distances">
+        <span>Move distances</span>
+        <app-segmented-control
+          label="Move distances"
+          fitWords
+          [options]="moveDistanceChoices"
+          [value]="settings.moveDistances()"
+          (picked)="settings.setMoveDistances($event)"
+        />
+      </div>
+    }
   `,
   styles: `
     /* The rows lie in the section's column as if they were its own. */
@@ -184,6 +186,8 @@ export class PlayTools {
   readonly gridShape = input<GridShape>('SQUARES');
   /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
+  /** Whether a travel map is shown, which has no areas to place and no tokens whose moves are measured. */
+  readonly travel = input(false);
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
   protected readonly settings = inject(SettingsService);

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MapInfo } from '../core/models';
 import { dataTransfer, dragEvent } from '../../testing/drag-events';
 import { MapTabs } from './map-tabs';
@@ -67,6 +67,26 @@ describe('MapTabs', () => {
     const root = fixture.nativeElement as HTMLElement;
     return { fixture, root };
   }
+
+  it('asks what travel map to make, and marks the tab of one', () => {
+    const { fixture, root } = create(true, [maps[0], { ...maps[1], kind: 'TRAVEL' }]);
+    root.querySelector<HTMLButtonElement>('app-menu.add-map button')!.click();
+    fixture.detectChanges();
+    expect(menuItem(root, 'Travel map...')).toBeUndefined(); // while the campaign has not turned them on
+    fixture.componentRef.setInput('mayTravel', true);
+    fixture.detectChanges();
+    expect(root.querySelectorAll('app-icon.travel')).toHaveLength(1);
+    const added = vi.fn();
+    fixture.componentInstance.travelAdded.subscribe(added);
+    menuItem(root, 'Travel map...').click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('app-new-travel-map-dialog button.primary')!.click();
+    fixture.detectChanges();
+    expect(added).toHaveBeenCalledWith(
+      expect.objectContaining({ travel: expect.objectContaining({ columns: 30, rows: 20 }) }),
+    );
+    expect(root.querySelector('app-new-travel-map-dialog')).toBeNull();
+  });
 
   const tabs = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('button.name')];
   const menuItem = (root: HTMLElement, text: string) =>

@@ -96,5 +96,7 @@ public enum EventType {
     /** GM: the campaign has not been saved for a while, as the database is away (say), or it is again. */
     SAVING_CHANGED,
     /** Rolls or fights of the campaign's logs were deleted or put back: everybody's client asks for them again. */
-    LOGS_CHANGED
+    LOGS_CHANGED,
+    /** The GM painted hexes of a travel map (players: those they have explored). */
+    TRAVEL_PAINTED
 }

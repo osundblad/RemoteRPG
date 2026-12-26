@@ -114,7 +114,7 @@ public class ObjectImportService {
     public List<BoardEvent> importObjects(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String archiveName,
                                           InputStream in, double x, double y, boolean fromCorner) {
         Authorization.requireGm(actor, sessionId);
-        if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).isEmpty()) {
+        if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).filter(map -> !map.isTravel()).isEmpty()) {
             throw Errors.notFound("Map not found");
         }
         BoardValidation.requireCoordinate(x);

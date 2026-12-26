@@ -30,7 +30,9 @@ import {
   WallSegment,
   WallCap,
   WallThickness,
+  TravelHexes,
 } from '../core/models';
+import { Brush } from '../travel/brush';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import type { SketchOptions } from './sketch-options';
 import {
@@ -370,6 +372,13 @@ export class BoardCanvas implements OnDestroy {
   /** How the board is shown, as it was drawn last; null before it is. */
   readonly shownView = this.viewNow.asReadonly();
 
+  /** GM: what the land of a travel map is painted with. */
+  readonly landBrush = input<Brush | null>(null);
+  /** GM: hexes of a travel map were painted, in one stroke. */
+  readonly landPainted = output<{ mapId: string; hexes: TravelHexes }>();
+  /** GM: what a hex has was taken up, to paint with. */
+  readonly landPickedUp = output<Brush>();
+
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private pixi: PixiBoard | null = null;
   private readonly ready = signal(false);
@@ -445,7 +454,8 @@ export class BoardCanvas implements OnDestroy {
         originY: map.originY,
         worldWidth: map.worldWidth,
         worldHeight: map.worldHeight,
-        showGrid: map.showGrid,
+        // The hexes of a travel map have edges of their own.
+        showGrid: map.showGrid && !map.travel,
         hatching: map.hatching ?? false,
         hatchingColor: map.hatchingColor ?? null,
         gridColor: map.gridColor,
@@ -460,6 +470,7 @@ export class BoardCanvas implements OnDestroy {
         notes: map.notes,
         objects: map.objects,
         floors: map.floors ?? NO_FLOORS,
+        travel: map.travel ?? null,
         // Before the first Update FoW the map has no fog yet: the GM sees all of it dimmed, as unexplored.
         fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? this.unexplored() : null),
         dark: map.dark ?? false,
@@ -560,6 +571,13 @@ export class BoardCanvas implements OnDestroy {
       const tool = this.tool();
       if (this.ready() && this.pixi) {
         this.pixi.setTool(tool);
+      }
+    });
+
+    effect(() => {
+      const brush = this.landBrush();
+      if (this.ready() && this.pixi) {
+        this.pixi.setLandBrush(brush);
       }
     });
 
@@ -796,6 +814,8 @@ export class BoardCanvas implements OnDestroy {
           this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
         eraseStroke: (id) => this.strokeErased.emit(id),
         eraseAlong: (path, radius) => this.strokePartsErased.emit({ path, radius }),
+        paintLand: (mapId, hexes) => this.landPainted.emit({ mapId, hexes }),
+        pickUpLand: (brush) => this.landPickedUp.emit(brush),
         selectToken: (id) => this.tokenSelected.emit(id),
         selectObject: (id) => this.objectSelected.emit(id),
         selectWall: (id, add) => this.wallSelected.emit({ id, add }),

@@ -1,4 +1,4 @@
-import { AddedThing, Floor, WallCap, WallThickness } from '../core/models';
+import { AddedThing, Floor, TravelHexes, WallCap, WallThickness } from '../core/models';
 import type { Point } from '../core/point';
 import type { WallPlace } from '../core/commands/wall-commands';
 import type { StrokePlace } from '../core/commands/drawing-commands';
@@ -122,6 +122,8 @@ export type UndoStep =
   | { kind: 'stroke-move'; mapId: string; ids: string[]; dx: number; dy: number }
   /** Drawings put elsewhere (turned), with where each was before. */
   | { kind: 'stroke-place'; mapId: string; strokes: StrokePlace[] }
+  /** Hexes of a travel map painted (one stroke of the brush), with what they were before. */
+  | { kind: 'land'; mapId: string; before: TravelHexes }
   /** Walls moved together this far. */
   | { kind: 'wall-move'; mapId: string; ids: string[]; dx: number; dy: number };
 

@@ -38,20 +38,49 @@ public class BoardAccess {
     }
 
     /**
-     * The map a participant works on. Players cannot even tell that a map they have not been shown exists.
+     * The map a participant works on, which has tokens, walls and the rest: travel maps are refused, so that a command
+     * made for the others cannot reach them. Players cannot even tell that a map they have not been shown exists.
      */
     GameMap mapFor(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID mapId) {
+        GameMap map = anyMapFor(actor, sessionId, mapId);
+        if (map.isTravel()) {
+            throw Errors.badRequest("That cannot be done on a travel map");
+        }
+        return map;
+    }
+
+    /** As {@link #mapFor}, for the GM. */
+    GameMap gmMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Authorization.requireGm(actor, sessionId);
+        return mapFor(actor, sessionId, mapId);
+    }
+
+    /** The map of either kind that the GM works on, for what every map has: its name, its tab, its file. */
+    GameMap gmAnyMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Authorization.requireGm(actor, sessionId);
+        return anyMapFor(actor, sessionId, mapId);
+    }
+
+    /** The travel map the GM works on; any other map is refused. */
+    GameMap gmTravelMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        GameMap map = gmAnyMap(actor, sessionId, mapId);
+        if (!map.isTravel()) {
+            throw Errors.badRequest("That can only be done on a travel map");
+        }
+        return map;
+    }
+
+    /**
+     * The map of either kind that a participant points or measures on, as {@link #mapFor}: only for what leaves the map
+     * as it is.
+     */
+    GameMap anyMapFor(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID mapId) {
         Authorization.requireMember(actor, sessionId);
         GameMap map = mapId == null ? null : maps.findByIdAndSessionId(mapId, sessionId).orElse(null);
         if (map == null || (!actor.isGm() && !map.isRevealed())) {
             throw Errors.notFound("Map not found");
         }
         return map;
-    }
-
-    GameMap gmMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        Authorization.requireGm(actor, sessionId);
-        return mapFor(actor, sessionId, mapId);
     }
 
     /** Why a player is refused anything on the maps while the GM has frozen the players. */

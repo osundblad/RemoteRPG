@@ -14,9 +14,12 @@ import {
   Stroke,
   Token,
   TokenSnap,
+  TravelHexes,
+  TravelMap,
   Wall,
   WallKind,
 } from '../../core/models';
+import type { Brush } from '../../travel/brush';
 import { Segment, Span } from '../geometry';
 import type { MoveChoices } from '../../core/commands/token-commands';
 import type { PlacementKind } from '../placement-areas';
@@ -64,6 +67,12 @@ export interface BoardCallbacks {
   ): void;
 
   addStroke(points: number[]): void;
+
+  /** GM: hexes of a travel map painted with the brush, as one stroke. */
+  paintLand(mapId: string, hexes: TravelHexes): void;
+
+  /** GM: what a hex of a travel map has was taken up, to paint with. */
+  pickUpLand(brush: Brush): void;
 
   eraseStroke(id: string): void;
 
@@ -289,6 +298,8 @@ export interface RenderState {
   objects: readonly MapObject[];
   /** GM gets every floor; players those they have explored some of. Bottom first. */
   floors: readonly Floor[];
+  /** The land of a travel map, which has none of the rest; null on another map. */
+  travel: TravelMap | null;
   /** Null when fog of war is off. */
   fog: Fog | null;
   /** Whether the map is dark: then its {@link glows} are what lights it. */

@@ -138,13 +138,16 @@ public class PlayerFilter {
             case STROKES_CLEARED -> onRevealedMap(event, (_, _) -> event.playersKnew() ? event : null);
             // The players' own drawings gone, which they always see, and a ping: nothing hidden in them
             case PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);
+            // Of a travel map only the hexes they have explored: worked out as it was painted
+            case TRAVEL_PAINTED -> onRevealedMap(event, (_, mapId) -> event.playersTravelHexes() == null ? null
+                    : BoardEvent.travelPainted(mapId, event.playersTravelHexes(), event.playersTravelHexes()));
             case MEASURED -> onRevealedMap(event, (_, _) -> event.measure().shown() ? event : null);
             case TEMPLATE_PLACED -> onRevealedMap(event, (_, _) -> event.template().shown() ? event : null);
         };
     }
 
     private static BoardEvent withMapForPlayers(BoardEvent event) {
-        return event.toBuilder().map(event.map().forPlayers()).build();
+        return event.toBuilder().map(event.map().forPlayers()).travel(null).build();
     }
 
     /** What the players get of an event on a map: nothing on a map they do not know, else what {@code shown} gives. */

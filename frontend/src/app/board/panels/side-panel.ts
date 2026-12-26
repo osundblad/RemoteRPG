@@ -108,14 +108,18 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                 @case ('Map') {
                   <!-- The picture first, as a new map needs it first; then fog and light, which a GM changes
                        during play; then what is set once a map, each folded under how it stands. -->
-                  <app-map-background-panel [map]="map()" />
-                  @if (map(); as m) {
-                    <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
+                  @if (!map()?.travel) {
+                    <app-map-background-panel [map]="map()" />
+                    @if (map(); as m) {
+                      <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
+                    }
+                    <app-map-panel [map]="map()" />
+                    @if (map(); as m) {
+                      <app-map-turns-panel [map]="m" />
+                      <app-placement-areas-panel [map]="m" />
+                    }
                   }
-                  <app-map-panel [map]="map()" />
                   @if (map(); as m) {
-                    <app-map-turns-panel [map]="m" />
-                    <app-placement-areas-panel [map]="m" />
                     <app-map-files-panel [map]="m" />
                   }
                 }
@@ -386,6 +390,7 @@ export class SidePanel {
         this.isGm(),
         hasTool(this.board()?.settings, 'OBJECTS'),
         this.objectsListed().length,
+        !!this.map()?.travel,
       ),
     fallback: 'Tokens',
     pinnable: 'Dice',
@@ -647,7 +652,11 @@ export function sideSectionsFor(
   isGm: boolean,
   hasObjects: boolean,
   objectsOnMap: number,
+  travel = false,
 ): SideSection[] {
+  if (travel) {
+    return isGm ? ['Map', 'Dice'] : ['Dice']; // no PCs, NPCs or objects stand on a travel map
+  }
   const objects = isGm ? hasObjects : objectsOnMap > 0;
   return [
     ...(isGm ? (['Map'] as const) : []),

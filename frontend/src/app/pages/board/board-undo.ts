@@ -18,7 +18,9 @@ import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
-import { Floor, MapState } from '../../core/models';
+import { TravelCommands } from '../../core/commands/travel-commands';
+import { Floor, MapState, TravelHexes } from '../../core/models';
+import { unpainted } from '../../travel/land';
 import { NoteCommands } from '../../core/commands/note-commands';
 import { NoticeService } from '../../ui/notices';
 
@@ -43,6 +45,7 @@ export class BoardUndo {
   private readonly tableCommands = inject(TableCommands);
   private readonly tokenCommands = inject(TokenCommands);
   private readonly wallCommands = inject(WallCommands);
+  private readonly travelCommands = inject(TravelCommands);
   private readonly notices = inject(NoticeService);
 
   private readonly history = new UndoHistory();
@@ -332,6 +335,14 @@ export class BoardUndo {
         this.tokenCommands.setTokenElevation(step.tokenId, step.before, step.mapId);
         return { back: { ...step, before: token.elevation ?? 0 } };
       }
+      case 'land': {
+        if (!map?.travel) {
+          return null;
+        }
+        const now = unpainted(map.travel, step.before);
+        this.travelCommands.paint(step.mapId, step.before);
+        return { back: { kind: 'land', mapId: step.mapId, before: now } };
+      }
       case 'join':
         return map && map.id === this.store.activeMap()?.id ? this.bring(map, step) : null;
       case 'floor-edit': {
@@ -343,6 +354,15 @@ export class BoardUndo {
         this.floorCommands.updateFloor({ ...step.floor, stackOrder: now.stackOrder });
         return { back: { kind: 'floor-edit', mapId: step.mapId, floor: now } };
       }
+    }
+  }
+
+  /** Paints hexes of a travel map: one step, undone by painting what they were before. */
+  paintLand(mapId: string, hexes: TravelHexes): void {
+    const travel = this.store.board()?.maps.find((m) => m.id === mapId)?.travel;
+    if (travel) {
+      this.history.push({ kind: 'land', mapId, before: unpainted(travel, hexes) });
+      this.travelCommands.paint(mapId, hexes);
     }
   }
 

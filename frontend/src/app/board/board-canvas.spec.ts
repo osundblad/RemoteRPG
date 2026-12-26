@@ -26,6 +26,7 @@ function fakePixi() {
     setFadedNameOpacity: vi.fn(),
     setCovered: vi.fn(),
     setEraseColors: vi.fn(),
+    setLandBrush: vi.fn(),
     setPlacementAreas: vi.fn(),
     setStairsInHand: vi.fn(),
     setRotateHeld: vi.fn(),

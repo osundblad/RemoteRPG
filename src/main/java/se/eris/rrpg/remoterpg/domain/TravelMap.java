@@ -1,0 +1,97 @@
+package se.eris.rrpg.remoterpg.domain;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import org.jspecify.annotations.NonNull;
+
+import java.util.Arrays;
+import java.util.UUID;
+
+/**
+ * What is on a map of the kind {@link MapKind#TRAVEL}: a land of hexes (see {@link TravelGrid} for how they are
+ * numbered), each explored by the party or not.
+ */
+@Getter
+@AllArgsConstructor
+public class TravelMap {
+
+    /** The altitude of a hex the GM gave none: the usual one of its terrain, also when that changes. */
+    public static final short USUAL_ALTITUDE = Short.MIN_VALUE;
+    /** How far above and below the sea a hex may be, in meters. */
+    public static final int MAX_ALTITUDE = 12_000;
+    /** The bits of {@link #lines} for rivers, one for each of {@link TravelGrid#DIRECTIONS}: along that side. */
+    public static final int RIVERS = 0b111;
+    /** The bits for roads, likewise: from the hex's middle to that neighbor's. */
+    public static final int ROADS = 0b111000;
+
+    private final UUID mapId;
+
+    private final int columns;
+
+    private final int rows;
+
+    /** The terrain of each hex, as {@link TravelTerrain#code()}. */
+    private final byte[] terrain;
+
+    /** The vegetation of each hex, as {@link TravelVegetation#code()}. */
+    private final byte[] vegetation;
+
+    /** The altitude of each hex in meters, two bytes, the high one first; or {@link #USUAL_ALTITUDE}. */
+    private final byte[] altitude;
+
+    /** The rivers and roads of each hex (see {@link #RIVERS} and {@link #ROADS}). */
+    private final byte[] lines;
+
+    /** A bit for each hex, the lowest of a byte first: whether the players have explored it. */
+    private final byte[] explored;
+
+    /** A land of one terrain with nothing on it, all unexplored. */
+    public static @NonNull TravelMap blank(UUID mapId, int columns, int rows, TravelTerrain terrain) {
+        int size = columns * rows;
+        byte[] land = new byte[size];
+        Arrays.fill(land, terrain.code());
+        byte[] altitude = new byte[2 * size];
+        for (int i = 0; i < size; i++) {
+            putAltitude(altitude, i, USUAL_ALTITUDE);
+        }
+        return new TravelMap(mapId, columns, rows, land, new byte[size], altitude, new byte[size],
+                new byte[(size + 7) / 8]);
+    }
+
+    public @NonNull TravelGrid grid(GridShape shape) {
+        return new TravelGrid(shape, columns, rows);
+    }
+
+    public boolean isExplored(int hex) {
+        return (explored[hex >> 3] >> (hex & 7) & 1) != 0;
+    }
+
+    /** The altitude at a place of an array of them, as {@link #altitude} holds them. */
+    public static short altitudeAt(byte[] altitudes, int place) {
+        return (short) (altitudes[2 * place] << 8 | altitudes[2 * place + 1] & 0xff);
+    }
+
+    /** Puts an altitude at a place of an array of them. */
+    public static void putAltitude(byte[] altitudes, int place, short altitude) {
+        altitudes[2 * place] = (byte) (altitude >> 8);
+        altitudes[2 * place + 1] = (byte) altitude;
+    }
+
+    /**
+     * The rivers and roads of the hex that the players see: all of an explored one, and of another those it shares with
+     * an explored neighbor.
+     */
+    public byte linesSeen(TravelGrid grid, int hex) {
+        if (isExplored(hex) || lines[hex] == 0) {
+            return lines[hex];
+        }
+        int seen = 0;
+        for (int direction = 0; direction < TravelGrid.DIRECTIONS.size(); direction++) {
+            int next = grid.next(hex, direction);
+            if (next >= 0 && isExplored(next)) {
+                seen |= 0b1001 << direction;
+            }
+        }
+        return (byte) (lines[hex] & seen);
+    }
+}

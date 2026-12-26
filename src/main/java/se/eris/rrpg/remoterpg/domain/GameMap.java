@@ -132,6 +132,9 @@ public class GameMap {
     /** GM option: whether the map's grid is squares or hexes. */
     private GridShape gridShape = GridShape.SQUARES;
 
+    /** What the map is for; never changed once it is made. */
+    private MapKind kind = MapKind.BOARD;
+
     /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
     private boolean turnsEnabled;
 
@@ -174,6 +177,19 @@ public class GameMap {
         this.revealed = revealed;
         this.createdAt = Instant.now();
         this.wallsStopTokens = true;
+    }
+
+    /** Whether the whole party travels over it as one, hex by hex: a map without tokens, walls and fog of war. */
+    public boolean isTravel() {
+        return kind == MapKind.TRAVEL;
+    }
+
+    /** Makes a new map a travel map, as large as its hexes. */
+    public void becomeTravelMap(TravelGrid grid) {
+        kind = MapKind.TRAVEL;
+        gridShape = grid.shape();
+        worldWidth = grid.width();
+        worldHeight = grid.height();
     }
 
     /** How bright a {@code #rrggbb} color looks, from 0 (black) to 1 (white). */

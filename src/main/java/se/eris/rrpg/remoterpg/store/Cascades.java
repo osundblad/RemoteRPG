@@ -39,6 +39,7 @@ final class Cascades {
             new Rule("stroke", "map_id", "game_map", Action.CASCADE),
             new Rule("note", "map_id", "game_map", Action.CASCADE),
             new Rule("fog_state", "map_id", "game_map", Action.CASCADE),
+            new Rule("travel_map", "map_id", "game_map", Action.CASCADE),
             new Rule("token", "owner_participant_id", "participant", Action.SET_NULL),
             new Rule("handout_player", "participant_id", "participant", Action.CASCADE),
             new Rule("token_state", "state_id", "campaign_state", Action.CASCADE),
