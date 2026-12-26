@@ -43,12 +43,19 @@ class SignInMethodsTests {
         return Account.google(UUID.randomUUID().toString(), email, true, "Google name");
     }
 
+    /** The superadmin's Google account, the same in each test: a user has only so many ways to sign in. */
+    private static final Account CHIEF = google("chief@example.com");
+
     private static Account discord(String email, boolean verified) {
         return new Account(SignInProvider.DISCORD, UUID.randomUUID().toString(), email, verified, "Discord name");
     }
 
     private static Account telegram(String name) {
         return new Account(SignInProvider.TELEGRAM, UUID.randomUUID().toString(), null, false, name);
+    }
+
+    private void remove(Account account) {
+        identities.delete(identities.findByProviderAndSubject(account.provider(), account.subject()).orElseThrow());
     }
 
     private AppUser userOf(Account account) {
@@ -127,11 +134,12 @@ class SignInMethodsTests {
      */
     @Test
     void aSuperadminWhoLastSignedInWithAnotherAddressCannotBeBlockedNorDeleted() {
-        Account viaGoogle = google("chief@example.com");
+        Account viaGoogle = CHIEF;
         users.signedIn(viaGoogle, null);
         AppUser chief = userOf(viaGoogle);
         String elsewhere = unique("chief-elsewhere");
-        users.signedIn(discord(elsewhere, true), chief.getId());
+        Account another = discord(elsewhere, true);
+        users.signedIn(another, chief.getId());
         try {
             assertThat(repository.findById(chief.getId()).orElseThrow().getEmail()).isEqualTo(elsewhere);
             Users.Actor admin = new Users.Actor(ServerRole.ADMIN, UUID.randomUUID());
@@ -148,6 +156,7 @@ class SignInMethodsTests {
             assertThat(repository.findById(chief.getId()).orElseThrow().getStatus()).isEqualTo(UserStatus.APPROVED);
         } finally {
             users.signedIn(viaGoogle, null); // their address as before, for the other tests
+            remove(another);
         }
     }
 
@@ -157,7 +166,7 @@ class SignInMethodsTests {
      */
     @Test
     void aSuperadminStoredAsBlockedIsLetBackInBySigningInAnyWay() {
-        Account viaGoogle = google("chief@example.com");
+        Account viaGoogle = CHIEF;
         users.signedIn(viaGoogle, null);
         AppUser chief = userOf(viaGoogle);
         Account elsewhere = discord(unique("chief-other"), true);
@@ -171,6 +180,7 @@ class SignInMethodsTests {
             assertThat(repository.findById(chief.getId()).orElseThrow().getStatus()).isEqualTo(UserStatus.APPROVED);
         } finally {
             users.signedIn(viaGoogle, null); // their address and status as before, for the other tests
+            remove(elsewhere);
         }
     }
 

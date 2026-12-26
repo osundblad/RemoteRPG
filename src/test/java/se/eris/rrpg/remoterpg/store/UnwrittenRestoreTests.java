@@ -298,6 +298,49 @@ class UnwrittenRestoreTests {
         assertThat(restore.isRunning()).isTrue();
     }
 
+    /** As when a save was under way at the stop: the database has it, or has it not. */
+    @Test
+    void ofACampaignThatIsThereTwiceTheOneThatFitsIsPutBack_andTheOtherGoes(CapturedOutput log) throws IOException {
+        OfCampaign without = olderOf(one);
+        for (boolean committed : List.of(true, false)) {
+            Path file = file("134", without, one);
+            when(delayed.putBack(without)).thenReturn(committed ? OTHER_STATE : DONE);
+            when(delayed.putBack(one)).thenReturn(committed ? DONE : OTHER_STATE);
+
+            restore.start();
+
+            assertThat(file).doesNotExist();
+        }
+        assertThat(log).doesNotContain("are not put back");
+    }
+
+    @Test
+    void theOtherGoesTooWhenSomeIsRefused_alsoShouldTheServerBeStoppedThen() throws IOException {
+        OfCampaign other = olderOf(one);
+        Path file = file("134", one, other, two);
+        List<Change> refused = List.of(one.changes().getLast());
+        when(delayed.putBack(one)).thenReturn(new PutBack(PutBack.Outcome.DONE, refused));
+        when(delayed.putBack(two)).thenThrow(new DataAccessResourceFailureException("gone"));
+
+        assertThatIllegalStateException().isThrownBy(restore::start);
+
+        verify(delayed, never()).putBack(other);
+        assertThat(in(file)).hasSize(2).last().isEqualTo(two);
+        assertThat(in(file).getFirst().changes()).isEqualTo(refused);
+    }
+
+    @Test
+    void bothStayWhenNeitherFits_whichIsSaidOnce(CapturedOutput log) throws IOException {
+        Path file = file("134", one, olderOf(one));
+        List<OfCampaign> was = in(file);
+        when(delayed.putBack(any())).thenReturn(OTHER_STATE);
+
+        restore.start();
+
+        assertThat(in(file)).isEqualTo(was);
+        assertThat(log.getOut().split("are not put back", -1)).hasSize(2);
+    }
+
     /** Played on from the older state, the campaign could never get its changes back. */
     @Test
     void theServerDoesNotStartWhenTheDatabaseGoesAwayMeanwhile() throws IOException {

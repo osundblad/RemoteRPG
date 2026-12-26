@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 import { AdminUser, AuthStatus, ServerRole } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
+import { NoticeService } from '../ui/notices';
 import { AdminUsersPage, AWAY_MS } from './admin-users-page';
 
 const user = (id: string, extra: Partial<AdminUser> = {}): AdminUser => ({
@@ -488,6 +489,96 @@ describe('AdminUsersPage on a narrow window', () => {
 
     await widen(true);
     expect(root.querySelector('app-inline-edit.editing')).toBeNull();
+  });
+
+  describe('a rename still being saved', () => {
+    /** The page, with a new name for Elric sent to the server, which has not answered yet. */
+    async function saving(where: 'table' | 'dialog') {
+      server = [...server, user('Grim')];
+      const answer = new Subject<AdminUser>();
+      const page = await render('ADMIN', { updateUser: () => answer });
+      const { root, press, unfold, widen, settle } = page;
+      if (where === 'table') {
+        await widen(true);
+      } else {
+        await unfold('Elric');
+        await unfold('Grim');
+      }
+      await press('Rename Elric');
+      const form = where === 'table' ? 'app-inline-edit.editing' : 'app-admin-rename-dialog';
+      root.querySelector<HTMLButtonElement>(`${form} [type="submit"]`)!.click();
+      await settle();
+      const cancel = async () => {
+        [...root.querySelectorAll<HTMLButtonElement>(`${form} button`)]
+          .find((b) => b.textContent?.trim() === 'Cancel')!
+          .click();
+        await settle();
+      };
+      const refuse = async () => {
+        answer.error(refused(409, 'That name is taken'));
+        await settle();
+      };
+      const accept = async () => {
+        answer.next(change('Elric', { displayName: 'Moonglum' }));
+        answer.complete();
+        await settle();
+      };
+      const told = () =>
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => `${n.kind}: ${n.text}`);
+      return { ...page, form, cancel, refuse, accept, told };
+    }
+
+    it('is told of when it is refused once the window has narrowed', async () => {
+      const { widen, refuse, told } = await saving('table');
+      await widen(false);
+
+      await refuse();
+
+      expect(told()).toEqual(['error: Elric was not renamed. That name is taken']);
+    });
+
+    it.each(['table', 'dialog'] as const)(
+      "says nothing by the next user's name when it is refused (%s)",
+      async (where) => {
+        const { root, form, cancel, press, refuse, told } = await saving(where);
+        await cancel();
+        await press('Rename Grim');
+
+        await refuse();
+
+        expect(root.querySelector(form)?.querySelector('[role="alert"]')).toBeNull();
+        expect(told()).toEqual(['error: Elric was not renamed. That name is taken']);
+      },
+    );
+
+    it.each(['table', 'dialog'] as const)(
+      "leaves the next user's name being typed when it is saved (%s)",
+      async (where) => {
+        const { root, form, cancel, press, accept, settle } = await saving(where);
+        await cancel();
+        await press('Rename Grim');
+        const field = () => root.querySelector<HTMLInputElement>(`${form} input`);
+        field()!.value = 'Grimmer';
+        field()!.dispatchEvent(new Event('input'));
+        await settle();
+
+        await accept();
+
+        expect(root.textContent).toContain('Moonglum');
+        expect(field()?.value).toBe('Grimmer');
+      },
+    );
+
+    it('says why by the name when it is still the one open, and tells no notice', async () => {
+      const { root, form, refuse, told } = await saving('dialog');
+
+      await refuse();
+
+      expect(root.querySelector(form)!.textContent).toContain('That name is taken');
+      expect(told()).toEqual([]);
+    });
   });
 
   it('folds the notices and the backups, and keeps them as the window changes', async () => {

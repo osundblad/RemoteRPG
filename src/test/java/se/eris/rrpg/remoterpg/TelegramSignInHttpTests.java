@@ -205,6 +205,23 @@ class TelegramSignInHttpTests {
         assertThat(status().get("displayName").asString()).isEqualTo(owner);
     }
 
+    /** 409 with the reason, not 403, which the page turns into "This account is blocked". */
+    @Test
+    void oneMoreThanAnAccountMayHaveIsRefusedWithTheReason() throws Exception {
+        signIn(uniqueId(), "Full");
+        UUID user = UUID.fromString(status().get("userId").asString());
+        for (int n = 0; n < 4; n++) {
+            users.signedIn(new Users.Account(SignInProvider.TELEGRAM, String.valueOf(uniqueId()), null, false, "Full"),
+                    user);
+        }
+
+        assertThat(postJson("/api/auth/link", Map.of()).statusCode()).isEqualTo(200);
+        assertThat(post(start(), signedByTelegram("123456:test-secret", Instant.now(), uniqueId(), "Sixth")))
+                .isEqualTo(409);
+
+        assertThat(status().get("userId").asString()).isEqualTo(user.toString());
+    }
+
     /** The admin page knows the viewer's own row by it, which their email or name cannot tell for sure. */
     @Test
     void theStatusNamesTheSignedInUserById() throws Exception {

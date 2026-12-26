@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { elevationDescription, elevationOf } from '../elevation';
 import { CHOICE_HINT, DifficultyRings, ringPoint } from '../difficulty-ring';
+import { ClickOnce } from '../../ui/click-once';
 import { FileButton } from '../../ui/file-button';
 import {
   Component,
@@ -113,6 +114,7 @@ const NPC_FILTER_TEXTS: Readonly<
 @Component({
   selector: 'app-token-list',
   imports: [
+    ClickOnce,
     CombatStart,
     CombatTracker,
     FileButton,
@@ -340,6 +342,7 @@ const NPC_FILTER_TEXTS: Readonly<
                         <button
                           type="button"
                           class="stat-value"
+                          appClickOnce
                           [attr.aria-label]="'Roll ' + shown.name + ' for ' + t.label"
                           [title]="
                             'Roll ' +

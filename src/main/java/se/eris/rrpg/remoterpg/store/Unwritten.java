@@ -40,7 +40,8 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
             .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES).build();
 
     /**
-     * What was not written of a campaign.
+     * What was not written of a campaign. One is there twice when a save of it was under way as the file was made: once
+     * going on from the save before it, and once from that save itself. The database can only have one of them.
      *
      * @param saved      the id of the last save the database has for sure; null when it is not known, or when these are
      *                   what the database refused, so that they are never put back by themselves
@@ -62,6 +63,11 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
             return changes.size() + statements.size();
         }
 
+        /** Whether there is a save it may be put back on; not so for what the database refused. */
+        boolean goesOnFromASave() {
+            return saved != null || !maybe.isEmpty();
+        }
+
         /**
          * The id of the save that puts all of this back but for changes the database refuses: should these not get into
          * a file of their own, the next start can tell that this one still has something.
@@ -76,8 +82,8 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
      *
      * @param save       its id
      * @param statements how many of the first statements that waited it sent
-     * @param newer      those of the {@code changes} of which it wrote something newer, as it was a commit that was
-     *                   still under way when the file was saved: if the database has it, they are not put back
+     * @param newer      those of the {@code changes} of which it wrote something newer: if the database has it, they
+     *                   are not put back. Only in files from before a campaign could be there twice.
      */
     record Attempt(UUID save, int statements, Set<Key> newer) {
 
@@ -190,7 +196,7 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
 
     private static Attempt attempt(JsonNode json) {
         Set<Key> newer = new LinkedHashSet<>();
-        // Only in the file of a stop in the middle of a commit, and in none from before this was kept
+        // Only in some files of the versions before
         json.path("newer").forEach(key -> newer.add(new Key(kind(key), uuid(key.required("id")))));
         return new Attempt(uuid(json.required("save")), json.required("statements").intValue(), newer);
     }

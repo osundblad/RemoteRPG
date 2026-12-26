@@ -111,6 +111,7 @@ describe('HitPointFigure', () => {
           changedSheet,
           loadSheet: vi.fn(async () => loaded),
           setCurrentHp,
+          rollsRefused: signal(0),
           ...store,
         }),
       ],
@@ -419,6 +420,41 @@ describe('HitPointFigure', () => {
       expect(root.querySelector('.rolled .landed')).not.toBeNull();
       expect(root.querySelector('.roll .lit')).not.toBeNull();
       expect(root.querySelector('.change span')?.textContent).toBe('Tail');
+    });
+
+    it('waits no longer for a roll the server did not make, which a notice has said', async () => {
+      const rollsRefused = signal(3);
+      const { root, settle } = await create(withRoll(), sheet(4), {
+        rolls: signal([]),
+        rollsRefused,
+        rollLabeled: vi.fn(),
+        isGm: signal(false),
+        activeMap: signal({ tokens: [{ id: 't1', type: 'PC' }] }),
+      });
+      const roll = root.querySelector('.roll') as HTMLButtonElement;
+      roll.click();
+      await settle();
+      expect(roll.disabled).toBe(true);
+
+      rollsRefused.set(4);
+      await settle();
+
+      expect(roll.disabled).toBe(false);
+      expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('Roll');
+      expect(root.querySelector('.problem')).toBeNull();
+    });
+
+    it('takes Enter still held from rolling for nothing typed in the damage field', async () => {
+      const { root, settle } = await create();
+      const field = root.querySelector('.change input') as HTMLInputElement;
+      const enter = async (repeat: boolean) => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat }));
+        await settle();
+        return root.querySelector('.problem')?.textContent?.trim() ?? null;
+      };
+
+      expect(await enter(true)).toBeNull();
+      expect(await enter(false)).toBe('Type damage such as 3, or +3 to heal.');
     });
 
     it('rolls in the Dice log for all to see for a PC', async () => {

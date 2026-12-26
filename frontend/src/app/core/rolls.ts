@@ -21,6 +21,50 @@ export function mergeRolls(
     .slice(-MAX_ROLLS);
 }
 
+/** A roll made this soon after the same one, in milliseconds, goes on under its heading. */
+const CONTINUES_MS = 5000;
+/** At most this many rolls stand under one heading, so that the name above them stays in view in a small log. */
+const MOST_UNDER_ONE = 5;
+
+/**
+ * The ids of the rolls that go on under the heading of the one before them in the log: quick clicks on a die, the same
+ * dice by the same person for the same thing, with nothing in between. Not hidden ones, each shown to the players on its
+ * own; nor those with several results, whose lines would run together with the next's.
+ */
+export function continuedRolls(rolls: readonly Roll[]): ReadonlySet<string> {
+  const continued = new Set<string>();
+  let under = 1;
+  rolls.forEach((roll, i) => {
+    const before = rolls[i - 1];
+    if (before && under < MOST_UNDER_ONE && continues(roll, before)) {
+      continued.add(roll.id);
+      under++;
+    } else {
+      under = 1;
+    }
+  });
+  return continued;
+}
+
+function continues(roll: Roll, before: Roll): boolean {
+  return (
+    standsAlone(roll) &&
+    standsAlone(before) &&
+    roll.participantId === before.participantId &&
+    roll.name === before.name &&
+    !!roll.admin === !!before.admin &&
+    (roll.tokenId ?? null) === (before.tokenId ?? null) &&
+    (roll.label ?? null) === (before.label ?? null) &&
+    roll.notation === before.notation &&
+    new Date(roll.at).getTime() - new Date(before.at).getTime() <= CONTINUES_MS
+  );
+}
+
+/** Whether it is a roll of one result that everybody sees. */
+function standsAlone(roll: Roll): boolean {
+  return !roll.note && !roll.hidden && !roll.pcs?.length && roll.results.length === 1;
+}
+
 /**
  * The card a result is, for a card drawn for initiative: a single part with its name and no dice or numbers; null for
  * a roll of the dice.

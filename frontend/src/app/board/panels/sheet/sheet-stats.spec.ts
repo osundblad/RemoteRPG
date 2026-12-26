@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
+import { clicksWhileHeld } from '../../../../testing/held-enter';
 import { StatsLook } from '../../../core/models';
 import { SheetStats, StatRow } from './sheet-stats';
 
@@ -131,6 +132,9 @@ describe('SheetStats', () => {
     roll.click();
 
     expect(events).toEqual([['rolled', 's1']]);
+    expect(clicksWhileHeld(roll)).toBe(false);
+    // Its − and + may be held.
+    expect(clicksWhileHeld(root.querySelector('app-stepper button:not(.roll)')!)).toBe(true);
     expect(create([stat('s1', 'STR', 13, 2)]).root.querySelector('button.roll')).toBeNull();
     expect(
       create([stat('s1', 'STR', 13, 2)], true, null, true).root.querySelector('button.roll'),

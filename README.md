@@ -240,7 +240,9 @@ goes on from. When it does not (a backup was restored, somebody has played on), 
 database's tables (a deployment with a migration came in between), or for what the database refuses, the file stays; the
 log says so then and once a day after, and it is deleted after 60 days. Lines of the dice and fight logs that the
 database refuses are not kept: the app's log says how many. Of two files with the same campaign the later is put back,
-and the older never while the later could still be, or cannot be read.
+and the older never while the later could still be, or cannot be read. One file has a campaign twice when a save of it
+was still under way as the app stopped: once for each way that save can have ended. The database fits only one of them,
+which is put back, and the other is dropped.
 To look at the files that are left: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after
 `down`, start the app first), outside the checkout, as they hold what only the GMs may see, and invitation codes; delete
 the copy afterwards. Putting one back by hand may bring back what somebody has deleted since.
@@ -319,7 +321,8 @@ the two columns until the newer version runs, for the older one needs them until
 
 A version from before V134 neither puts back such files nor gives its saves an id. Before you go back past it, copy out
 the files you need and delete them all, as below: else the newer version could later put one back onto what was played
-meanwhile.
+meanwhile. A version from V134 on, but from before a file could have a campaign twice, puts back the one that fits and
+keeps the other in the file: its log says once a day that it is not put back, which needs nothing done.
 
 A version from before the volume `app-data` neither reminds of the files of what could not be written nor deletes them
 after 60 days: before you go back past it, copy out those you need and delete them all, with

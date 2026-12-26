@@ -58,8 +58,7 @@ class SecurityConfig {
     static final String SIGN_IN_REFUSED_URL = "/#/?denied";
     /**
      * Where a Google or Discord sign-in that is not what was asked for sends the browser, which stays signed in as it
-     * was: the home page, which says why by the code after {@code refused=} ({@link SignIns#TAKEN} or
-     * {@link SignIns#DIFFERENT}, or {@link SignIns#OFTEN}).
+     * was: the home page, which says why by the code after {@code refused=} ({@link SignIns#changesNothing}).
      */
     static final String SIGN_IN_NOT_AS_ASKED_URL = "/#/?refused=";
 
@@ -222,10 +221,9 @@ class SecurityConfig {
      * too, with its reason ({@link #SIGN_IN_NOT_AS_ASKED_URL}).
      */
     static final AuthenticationFailureHandler SIGN_IN_REFUSED = (request, response, refusal) -> {
-        String code = refusal instanceof OAuth2AuthenticationException refused ? refused.getError().getErrorCode() : "";
         new DefaultRedirectStrategy().sendRedirect(request, response,
-                List.of(SignIns.TAKEN, SignIns.DIFFERENT, SignIns.OFTEN).contains(code)
-                        ? SIGN_IN_NOT_AS_ASKED_URL + code
+                refusal instanceof OAuth2AuthenticationException refused && SignIns.changesNothing(refused)
+                        ? SIGN_IN_NOT_AS_ASKED_URL + refused.getError().getErrorCode()
                         : SIGN_IN_REFUSED_URL);
     };
 

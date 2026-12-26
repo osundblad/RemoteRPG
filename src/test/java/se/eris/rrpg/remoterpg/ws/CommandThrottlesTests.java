@@ -2,12 +2,14 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.service.RollRefusedException;
 
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
@@ -75,6 +77,18 @@ class CommandThrottlesTests {
     private void rollRefused(UUID participantId) {
         refused(() -> throttles.roll(participantId), HttpStatus.TOO_MANY_REQUESTS,
                 "Too many rolls at once, so this one was not made. Wait a second.");
+    }
+
+    /** The board stays as it was after a roll too many, but not after a change of a clock or a resource. */
+    @Test
+    void onlyARollTooManyIsRefusedAsOne() {
+        rollAllAtOnce(alice);
+        for (int i = 0; i < CommandThrottles.LOGGED_BURST; i++) {
+            throttles.logged(alice);
+        }
+
+        assertThatThrownBy(() -> throttles.roll(alice)).isInstanceOf(RollRefusedException.class);
+        assertThatThrownBy(() -> throttles.logged(alice)).isNotInstanceOf(RollRefusedException.class);
     }
 
     @Test

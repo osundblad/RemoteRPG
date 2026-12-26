@@ -31,6 +31,7 @@ import { ConfirmService } from '../ui/confirm';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
 import { mediaMatches } from '../ui/media-matches';
+import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
 import { SignInWaysDialog } from '../ui/sign-in-ways-dialog';
 import { AdminBackups } from './admin-backups';
@@ -247,7 +248,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
           [busy]="busy()"
           [error]="renameError()"
           (save)="renameInDialog(user, $event)"
-          (canceled)="renamed.set(null)"
+          (canceled)="startRenameInDialog(null)"
         />
       }
 
@@ -503,8 +504,7 @@ export class AdminUsersPage implements OnInit {
         await this.block(user);
         break;
       case 'rename':
-        this.renameError.set(null);
-        this.renamed.set(user);
+        this.startRenameInDialog(user);
         break;
       case 'ways':
         await this.openWays(user);
@@ -574,19 +574,48 @@ export class AdminUsersPage implements OnInit {
 
   /** The user being renamed, or null. */
   protected readonly renaming = signal<string | null>(null);
-  /** Why the last rename failed, shown under the name being typed. */
+  /** Why the rename that is open failed, shown under the name being typed. */
   protected readonly renameError = signal<string | null>(null);
+  /** Counts the renames opened and closed, so that the server's answer to one is not taken for another's. */
+  private renames = 0;
+  private readonly notices = inject(NoticeService);
 
   /** Opens a user's name for changing, or closes it (null), without the last refusal. */
   protected startRename(userId: string | null): void {
+    this.renames++;
     this.renaming.set(userId);
+    this.renameError.set(null);
+  }
+
+  /** Opens the dialog that renames the user, or closes it (null), without the last refusal. */
+  protected startRenameInDialog(user: AdminUser | null): void {
+    this.renames++;
+    this.renamed.set(user);
     this.renameError.set(null);
   }
 
   /** Admins rename anyone; their name in the campaigns they are in changes too. */
   protected async rename(user: AdminUser, name: string): Promise<void> {
-    if (await this.update(user, { displayName: name }, this.renameError)) {
-      this.renaming.set(null);
+    await this.saveName(user, name, () => this.startRename(null));
+  }
+
+  /**
+   * Saves a user's new name, and closes the rename it was typed in, or says in it why the name was refused. When that
+   * one is closed by then (canceled, or gone with the table as the window narrowed), another that is open is left as it
+   * is, and a refusal is told in a notice.
+   */
+  private async saveName(user: AdminUser, name: string, close: () => void): Promise<void> {
+    const rename = this.renames;
+    this.renameError.set(null);
+    const saved = await this.update(user, { displayName: name }, (message) => {
+      if (rename === this.renames) {
+        this.renameError.set(message);
+      } else {
+        this.notices.error(`${this.label(user)} was not renamed. ${message}`);
+      }
+    });
+    if (rename === this.renames && (saved || !this.users().some((u) => u.id === user.id))) {
+      close();
     }
   }
 
@@ -612,10 +641,7 @@ export class AdminUsersPage implements OnInit {
 
   /** Saves the name typed in the dialog, which stays open, saying why, when it is refused. */
   protected async renameInDialog(user: AdminUser, name: string): Promise<void> {
-    const saved = await this.update(user, { displayName: name }, this.renameError);
-    if (saved || !this.users().some((u) => u.id === user.id)) {
-      this.renamed.set(null);
-    }
+    await this.saveName(user, name, () => this.startRenameInDialog(null));
   }
 
   /**
@@ -765,8 +791,8 @@ export class AdminUsersPage implements OnInit {
   }
 
   /**
-   * Changes the user as asked; says whether it worked, and why not in {@code failed} (the page's error line). That the
-   * user is gone is said in the page's error line whatever was asked, as their row goes.
+   * Changes the user as asked; says whether it worked, and tells {@code refused} why not (by default as
+   * {@link sayProblem}). That the user is gone is said in the page's error line whatever was asked, as their row goes.
    */
   protected async update(
     user: AdminUser,
@@ -776,13 +802,12 @@ export class AdminUsersPage implements OnInit {
       displayName?: string;
       shownStatus?: UserStatus;
     },
-    failed: WritableSignal<string | null> = this.error,
+    refused: (message: string) => void = (message) => this.sayProblem(user, message),
   ): Promise<boolean> {
     this.setWorking(user, true);
     this.changes++;
     this.error.set(null);
     this.setProblem(user, null);
-    failed.set(null);
     try {
       const updated = await firstValueFrom(this.adminApi.updateUser(user.id, change));
       this.changes++;
@@ -792,10 +817,10 @@ export class AdminUsersPage implements OnInit {
       const status = e instanceof HttpErrorResponse ? e.status : 0;
       const message = errorText(e, `Could not change ${this.label(user)}.`);
       this.changes++;
-      if (this.narrow() && status !== GONE && failed === this.error) {
-        this.setProblem(user, message);
+      if (status === GONE) {
+        this.error.set(message);
       } else {
-        (status === GONE ? this.error : failed).set(message);
+        refused(message);
       }
       const stale = change.displayName === undefined ? STALE_ANSWERS : STALE_ANSWERS_TO_NAMES;
       if (stale.includes(status)) {
@@ -804,6 +829,15 @@ export class AdminUsersPage implements OnInit {
       return false;
     } finally {
       this.setWorking(user, false);
+    }
+  }
+
+  /** Says why a change of the user failed: by the user on a narrow window, else in the page's error line. */
+  private sayProblem(user: AdminUser, message: string): void {
+    if (this.narrow()) {
+      this.setProblem(user, message);
+    } else {
+      this.error.set(message);
     }
   }
 

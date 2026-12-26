@@ -130,6 +130,7 @@ import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.SafetyCards;
+import se.eris.rrpg.remoterpg.service.RollRefusedException;
 import se.eris.rrpg.remoterpg.service.SheetRolls;
 import se.eris.rrpg.remoterpg.service.TableSignals;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
@@ -1220,7 +1221,7 @@ public class BoardMessageController {
     @MessageExceptionHandler(ResponseStatusException.class)
     @SendToUser(destinations = "/queue/errors", broadcast = false)
     public @NonNull ErrorMessage onRejected(ResponseStatusException e) {
-        return new ErrorMessage(e.getStatusCode().value(), e.getReason());
+        return new ErrorMessage(e.getStatusCode().value(), e.getReason(), e instanceof RollRefusedException);
     }
 
     /** A command that cannot be read or is not valid: the client's mistake, logged only when debugging. */
