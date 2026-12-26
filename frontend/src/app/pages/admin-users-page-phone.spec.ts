@@ -793,6 +793,89 @@ describe('AdminUsersPage on a narrow window', () => {
     });
   });
 
+  describe.each(['deleting an account', 'removing a way to sign in'])(
+    'the late answer to %s, once its dialog is closed',
+    (what) => {
+      const deletes = what === 'deleting an account';
+      const form = deletes ? 'app-delete-account-dialog' : 'app-sign-in-ways-dialog';
+      const open = (id: string) => (deletes ? `Delete ${id}` : `Change how ${id} signs in`);
+
+      /** The page after asking it for Elric and canceling, with the same dialog open for Grim. */
+      async function late() {
+        const methods: AdminUser['methods'] = ['GOOGLE', 'TELEGRAM'];
+        server = [user('Elric', { methods }), user('Grim', { methods }), user('Me')];
+        const answer = new Subject<void>();
+        const way = (id: string, provider: string) => ({
+          id,
+          provider,
+          name: id,
+          email: null,
+          emailVerified: false,
+          addedAt: '2026-12-20T08:00:00Z',
+          removal: 'ALLOWED',
+        });
+        const page = await render('ADMIN', {
+          deleteUser: () => answer,
+          removeUserSignInWay: () => answer,
+          userSignInWays: () => of([way('one', 'GOOGLE'), way('two', 'TELEGRAM')]),
+        });
+        const { root, press, unfold, settle } = page;
+        const dialog = () => root.querySelector<HTMLElement>(form);
+        const click = async (label: RegExp) => {
+          [...dialog()!.querySelectorAll('button')]
+            .find((b) => label.test((b.getAttribute('aria-label') ?? b.textContent)!.trim()))!
+            .click();
+          await settle();
+        };
+        await unfold('Elric');
+        await unfold('Grim');
+        await press(open('Elric'));
+        if (deletes) {
+          const field = dialog()!.querySelector<HTMLInputElement>('input[name="confirmName"]')!;
+          field.value = 'Elric';
+          field.dispatchEvent(new Event('input'));
+          await settle();
+          await click(/^Delete account$/);
+        } else {
+          await click(/^Remove Google, /);
+          await click(/^Remove Google$/);
+        }
+        await click(deletes ? /^Cancel$/ : /^Close$/);
+        expect(dialog()).toBeNull();
+        await press(open('Grim'));
+        const told = () =>
+          TestBed.inject(NoticeService)
+            .notices()
+            .map((n) => n.text);
+        return { ...page, answer, dialog, told };
+      }
+
+      it('is told in a notice when it is refused, not in the dialog of another user', async () => {
+        const { answer, dialog, settle, told } = await late();
+
+        answer.error(refused(409, 'Not now'));
+        await settle();
+
+        expect(dialog()!.textContent).toContain('Grim');
+        expect(dialog()!.textContent).not.toContain('Not now');
+        expect(told()).toEqual([
+          deletes ? 'Deleting Elric: Not now' : 'Changing how Elric signs in: Not now',
+        ]);
+      });
+
+      it('leaves the dialog of another user open when it was done', async () => {
+        const { answer, dialog, settle, told } = await late();
+
+        answer.next();
+        answer.complete();
+        await settle();
+
+        expect(dialog()!.textContent).toContain('Grim');
+        expect(told()).toEqual([]);
+      });
+    },
+  );
+
   it('folds the notices and the backups, and keeps them as the window changes', async () => {
     const { root, widen } = await render('SUPERADMIN');
     const folds = () => [...root.querySelectorAll('details')];

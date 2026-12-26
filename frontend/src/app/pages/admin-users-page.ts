@@ -725,7 +725,9 @@ export class AdminUsersPage implements OnInit {
         user,
         `${signInWayName(way)} removed from ${this.label(user)}'s account. Devices signed in with it are signed out.`,
       );
-      this.waysDialog()?.removed();
+      if (this.signInWays()?.user.id === user.id) {
+        this.waysDialog()?.removed();
+      }
       await this.reload();
     } catch (e) {
       const from = `${SIGN_IN_LABELS[way.provider]} was removed from ${this.label(user)}'s account`;
@@ -735,7 +737,11 @@ export class AdminUsersPage implements OnInit {
           ? uncertain(e, from)
           : `Could not remove ${SIGN_IN_LABELS[way.provider]} from ${this.label(user)}'s account. Try again.`,
       );
-      this.signInWays.update((open) => open && { ...open, error });
+      if (this.signInWays()?.user.id === user.id) {
+        this.signInWays.update((open) => open && { ...open, error });
+      } else {
+        this.notices.error(`Changing how ${this.label(user)} signs in: ${error}`);
+      }
     } finally {
       this.dialogBusy.set(false);
     }
@@ -778,22 +784,31 @@ export class AdminUsersPage implements OnInit {
       await firstValueFrom(this.adminApi.deleteUser(user.id));
       this.changes++;
       this.users.update((users) => users.filter((u) => u.id !== user.id));
-      this.deletion.set(null);
+      this.closeDeletion(user);
     } catch (e) {
       let error = errorText(e, `Could not delete ${this.label(user)}.`);
       if (leavesOpen(e)) {
         this.changes++;
         const loaded = await this.reload();
         if (loaded && !this.users().some((u) => u.id === user.id)) {
-          this.deletion.set(null);
+          this.closeDeletion(user);
           return;
         }
         error = errorText(e, uncertain(e, `${this.label(user)} was deleted`));
       }
-      this.deletion.update((open) => open && { ...open, error });
+      if (this.deletion()?.user.id === user.id) {
+        this.deletion.update((open) => open && { ...open, error });
+      } else {
+        this.notices.error(`Deleting ${this.label(user)}: ${error}`);
+      }
     } finally {
       this.dialogBusy.set(false);
     }
+  }
+
+  /** Closes the dialog that deletes the user; one opened for another user meanwhile stays. */
+  private closeDeletion(user: AdminUser): void {
+    this.deletion.update((open) => (open?.user.id === user.id ? null : open));
   }
 
   /**
