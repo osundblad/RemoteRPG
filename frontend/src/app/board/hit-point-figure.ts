@@ -707,8 +707,10 @@ export class HitPointFigure {
     });
     // One the server did not make never does; a notice has said why.
     effect(() => {
-      this.store.rollsRefused();
-      untracked(() => this.waitingFor.set(null));
+      const id = this.waitingFor();
+      if (id && this.store.refusedRolls().includes(id)) {
+        untracked(() => this.waitingFor.set(null));
+      }
     });
     effect(() => {
       const changed = this.store.changedSheet();

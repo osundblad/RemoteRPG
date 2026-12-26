@@ -153,8 +153,11 @@ export class BoardStore {
    * can make each one stand out, also one that came up as the roll before; not those the board loads with the log.
    */
   readonly liveRolls = signal<readonly string[]>([]);
-  /** How many of this tab's rolls the server did not make, for what waits for a roll to come back. */
-  readonly rollsRefused = signal(0);
+  /**
+   * The ids of this tab's rolls the server did not make, newest last (at most {@link LIVE_ROLLS_KEPT}), for what waits
+   * for a roll to come back; not those sent without an id.
+   */
+  readonly refusedRolls = signal<readonly string[]>([]);
   /** The latest sheet change the viewer may see (the GM any, a player those of the PCs they control). */
   readonly changedSheet = signal<CharacterSheet | null>(null);
   /** Every sheet the viewer may see, once {@link ensureSheets} loaded them; kept up to date by sheet changes. */
@@ -1144,7 +1147,10 @@ export class BoardStore {
   private onServerError(error: ServerError): void {
     this.showError(error.message);
     if (error.rollRefused) {
-      this.rollsRefused.update((n) => n + 1);
+      const id = error.rollId;
+      if (id) {
+        this.refusedRolls.update((ids) => [...ids, id].slice(-LIVE_ROLLS_KEPT));
+      }
     } else {
       this.requestSync(); // our optimistic state may be wrong, e.g., a rejected move
     }

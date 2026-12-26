@@ -107,8 +107,8 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   /** The server rejected a command, e.g. a move the viewer may not make. */
   const error = (message: string) => handlers.onError({ status: 400, message });
   /** The server did not make a roll. */
-  const rollRefused = (message: string) =>
-    handlers.onError({ status: 429, message, rollRefused: true });
+  const rollRefused = (message: string, rollId: string | null = null) =>
+    handlers.onError({ status: 429, message, rollRefused: true, rollId });
   /** The server refused the board itself, e.g. as the viewer's campaign login was logged out. */
   const refused = (message: string) => handlers.onRefused(message);
   /** The server says what a command sent with a request id added. */
@@ -1031,17 +1031,20 @@ describe('BoardStore', () => {
       await connected();
       const loads = api.board.mock.calls.length;
 
-      rollRefused('Too many rolls at once, so this one was not made. Wait a second.');
+      rollRefused('Too many rolls at once, so this one was not made. Wait a second.', 'r1');
       await vi.advanceTimersByTimeAsync(1000);
       expect(told()).toEqual([
         'error: Too many rolls at once, so this one was not made. Wait a second.',
       ]);
-      expect(store.rollsRefused()).toBe(1);
+      expect(store.refusedRolls()).toEqual(['r1']);
       expect(api.board.mock.calls.length).toBe(loads);
+
+      rollRefused('Nothing to roll'); // sent without an id: nothing waits for it
+      expect(store.refusedRolls()).toEqual(['r1']);
 
       error('Too many changes, wait a moment');
       await vi.advanceTimersByTimeAsync(1000);
-      expect(store.rollsRefused()).toBe(1);
+      expect(store.refusedRolls()).toEqual(['r1']);
       expect(api.board.mock.calls.length).toBe(loads + 1);
     });
 

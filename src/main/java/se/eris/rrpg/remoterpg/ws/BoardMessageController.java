@@ -1174,12 +1174,17 @@ public class BoardMessageController {
 
     /**
      * Anyone rolls dice; everybody sees the result, or for a hidden roll only the game master and the roller. Rolls
-     * that come too fast are refused (see {@link CommandThrottles#roll}).
+     * that come too fast are refused (see {@link CommandThrottles#roll}). A refusal names the roll by the id its client
+     * gave it.
      */
     @MessageMapping("/session/{sessionId}/roll")
     public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, ParticipantPrincipal actor) {
-        throttles.roll(actor.participantId());
-        publisher.publishRoll(sessionId, BoardEvent.rolled(dice.roll(actor, sessionId, cmd)));
+        try {
+            throttles.roll(actor.participantId());
+            publisher.publishRoll(sessionId, BoardEvent.rolled(dice.roll(actor, sessionId, cmd)));
+        } catch (RollRefusedException e) {
+            throw e.of(cmd.id());
+        }
         back(sessionId, actor);
     }
 
@@ -1221,7 +1226,10 @@ public class BoardMessageController {
     @MessageExceptionHandler(ResponseStatusException.class)
     @SendToUser(destinations = "/queue/errors", broadcast = false)
     public @NonNull ErrorMessage onRejected(ResponseStatusException e) {
-        return new ErrorMessage(e.getStatusCode().value(), e.getReason(), e instanceof RollRefusedException);
+        if (e instanceof RollRefusedException refused) {
+            return new ErrorMessage(e.getStatusCode().value(), e.getReason(), true, refused.rollId());
+        }
+        return new ErrorMessage(e.getStatusCode().value(), e.getReason());
     }
 
     /** A command that cannot be read or is not valid: the client's mistake, logged only when debugging. */

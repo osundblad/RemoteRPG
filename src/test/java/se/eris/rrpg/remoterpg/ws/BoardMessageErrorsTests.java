@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.store.DatabaseAway;
 
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,9 +34,18 @@ class BoardMessageErrorsTests {
     @Test
     void aRollThatWasNotMadeSaysSo() {
         assertThat(controller.onRejected(new RollRefusedException(HttpStatus.TOO_MANY_REQUESTS, "Too many rolls")))
-                .isEqualTo(new ErrorMessage(429, "Too many rolls", true));
+                .isEqualTo(new ErrorMessage(429, "Too many rolls", true, null));
         assertThat(controller.onRejected(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many changes"))
                 .rollRefused()).isFalse();
+    }
+
+    /** A tab may have several rolls under way: what waits for one is not to stop for another's refusal. */
+    @Test
+    void aRollThatWasNotMadeIsNamedByTheIdItsTabGaveIt() {
+        UUID rollId = UUID.randomUUID();
+
+        assertThat(controller.onRejected(new RollRefusedException(HttpStatus.BAD_REQUEST, "No dice").of(rollId)))
+                .isEqualTo(new ErrorMessage(400, "No dice", true, rollId));
     }
 
     @Test
