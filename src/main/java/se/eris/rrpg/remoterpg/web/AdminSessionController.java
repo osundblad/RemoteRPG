@@ -187,8 +187,8 @@ public class AdminSessionController {
     }
 
     /**
-     * Switches this browser to the campaign as a game master, for its owner or a superadmin (see AccessControl.md).
-     * The owner comes in as their own participant, made one of its GMs when they are not (see
+     * Switches this browser to the campaign as a game master, for its owner while they are approved or a superadmin
+     * (see AccessControl.md). The owner comes in as their own participant, made one of its GMs when they are not (see
      * {@link SessionService#ownersGameMaster(GameSession)}). A superadmin comes in as the campaign's game master (its
      * owner's participant, or the first GM), changing nothing about them: they do not rename the owner or take over a
      * guest game master, as joining with their key would; without a GM only one who owns it comes in, as its owner. In
