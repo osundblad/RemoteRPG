@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -14,9 +15,9 @@ import java.lang.annotation.Target;
  * A test of the whole application in the Spring context most test classes share, and so with the one database it
  * makes (see {@link TestcontainersConfiguration}): on a server of its own (a random port, for the tests that send
  * requests as a browser or a WebSocket does), with {@link FogChangeRecorder}, {@link BrokerMessageRecorder},
- * {@link CountedSql}, {@link FakeDiscord} (Discord's API, which the campaigns' Discord channels post to) and MockMvc (its
- * dispatcher servlet as the server's, see {@link MockMvcAsServed}), so that the
- * tests that use them need no context of their own. Spring starts a context, and a database, for every other
+ * {@link CountedSql}, {@link FakeDiscord} (Discord's API, which the campaigns' Discord channels post to),
+ * {@link RequestsUnderWay} and MockMvc (its dispatcher servlet as the server's, see {@link MockMvcAsServed}), so that
+ * the tests that use them need no context of their own. Spring starts a context, and a database, for every other
  * configuration (other properties, beans or web environment), so a test class keeps to this one unless what it tests
  * cannot be had otherwise.
  * <p>
@@ -25,7 +26,9 @@ import java.lang.annotation.Target;
  * kept in the session, for the server's browsers too.
  * <p>
  * The test classes share the application's memory too: the campaigns each one makes stay, and what runs in the
- * background (fog recalculations, light updates) may still be running when the next class starts.
+ * background (fog recalculations, light updates) may still be running when the next class starts. Their browsers have
+ * one address, and without a sign-in count as one caller, who may download one archive at a time: a test that
+ * downloads one over HTTP waits for its end on the server ({@link RequestsUnderWay#awaitEnded}).
  * <p>
  * The settings only these tests need are its properties rather than in the tests' {@code config/application.yaml},
  * which the development server ({@code ./mvnw spring-boot:test-run}) reads too (see {@code TestSettingsTests}):
@@ -46,7 +49,7 @@ import java.lang.annotation.Target;
         "rrpg.images.player-campaign-limit=25MB",
         "rrpg.library.max-upload=1MB"})
 @Import({TestcontainersConfiguration.class, FogChangeRecorder.class, BrokerMessageRecorder.class, CountedSql.class,
-        MockMvcAsServed.class, FakeDiscord.class})
+        MockMvcAsServed.class, FakeDiscord.class, RequestsUnderWay.class})
 @AutoConfigureMockMvc
 public @interface ApplicationTest {
 }

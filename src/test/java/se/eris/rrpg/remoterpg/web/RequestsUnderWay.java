@@ -15,9 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
 /**
- * Tells how far the server has come with the requests under way, for tests that hold some of a request's body back:
- * rather than giving the server some time to let the request in, which takes that long however quick the server is, and
- * is not enough when it is slow. Import it into the test's application.
+ * Tells how far the server has come with the requests under way, for tests that hold some of a request's body back, or
+ * that go on once a request has ended on the server too: rather than giving the server some time to get there, which
+ * takes that long however quick the server is, and is not enough when it is slow. Import it into the test's application.
  */
 public class RequestsUnderWay implements WebServerFactoryCustomizer<ConfigurableTomcatWebServerFactory> {
 
@@ -57,11 +57,26 @@ public class RequestsUnderWay implements WebServerFactoryCustomizer<Configurable
         if (bytes < 1) {
             throw new IllegalArgumentException("A wait for no bytes read is met before the request is let in");
         }
-        int query = path.indexOf('?');
-        String plain = query < 0 ? path : path.substring(0, query);
+        String plain = withoutQuery(path);
         await().alias("the server to read what was sent of " + plain).until(() -> underWay.stream()
                 .filter(entry -> entry.path().equals(plain) && entry.request().getBytesRead() >= bytes)
                 .count() >= requests);
+    }
+
+    /**
+     * Waits until the server is done with every request for the path (its query aside). A browser has the whole of an
+     * answer that gives its size before that: a download still counts as its caller's one under way for a moment more,
+     * and the next one from the same address, another test's too, would be refused (429).
+     */
+    public void awaitEnded(String path) {
+        String plain = withoutQuery(path);
+        await().alias("the server to be done with " + plain)
+                .until(() -> underWay.stream().noneMatch(entry -> entry.path().equals(plain)));
+    }
+
+    private static String withoutQuery(String path) {
+        int query = path.indexOf('?');
+        return query < 0 ? path : path.substring(0, query);
     }
 
     /** Waits until so many requests wait for one of their caller's others to end (see {@link RequestsInFlight}). */

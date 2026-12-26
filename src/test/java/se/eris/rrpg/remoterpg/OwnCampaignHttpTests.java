@@ -2,7 +2,9 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
 import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
@@ -27,6 +29,8 @@ class OwnCampaignHttpTests {
 
     @LocalServerPort
     int port;
+    @Autowired
+    RequestsUnderWay underWay;
 
     HttpTestClient gm;
     HttpTestClient player;
@@ -51,6 +55,13 @@ class OwnCampaignHttpTests {
 
     private static String campaignOf(JsonNode place) {
         return "/api/me/logins/" + place.get("participantId").asString() + "/campaign";
+    }
+
+    /** Downloads the archive, until the server is done with it too: only then may the next test download one. */
+    private HttpResponse<byte[]> download(HttpTestClient on, String path) throws Exception {
+        HttpResponse<byte[]> archive = on.send(on.request(path).build(), HttpResponse.BodyHandlers.ofByteArray());
+        underWay.awaitEnded(path);
+        return archive;
     }
 
     private static String namesOf(HttpTestClient on) throws Exception {
@@ -126,8 +137,7 @@ class OwnCampaignHttpTests {
 
     @Test
     void aGmDownloadsItFromThere() throws Exception {
-        HttpResponse<byte[]> archive = gm.send(gm.request(campaignOf(first) + "/export").build(),
-                HttpResponse.BodyHandlers.ofByteArray());
+        HttpResponse<byte[]> archive = download(gm, campaignOf(first) + "/export");
 
         assertThat(archive.statusCode()).isEqualTo(200);
         assertThat(archive.headers().firstValue("Content-Disposition").orElseThrow()).contains("Kryptan");
@@ -174,8 +184,7 @@ class OwnCampaignHttpTests {
         assertThat(lone.get("/api/me/schedules").statusCode()).isEqualTo(200);
         assertThat(HttpTestClient.json(lone.get("/api/me/trash"))).singleElement()
                 .satisfies(row -> assertThat(row.get("name").asString()).isEqualTo("Only one"));
-        HttpResponse<byte[]> archive = lone.send(lone.request(campaignOf(only) + "/trash-export").build(),
-                HttpResponse.BodyHandlers.ofByteArray());
+        HttpResponse<byte[]> archive = download(lone, campaignOf(only) + "/trash-export");
         assertThat(archive.statusCode()).isEqualTo(200);
         assertThat(archive.body()).startsWith('P', 'K');
 

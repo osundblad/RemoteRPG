@@ -2,7 +2,9 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -21,6 +23,8 @@ class ArchiveHttpTests {
 
     @LocalServerPort
     int port;
+    @Autowired
+    RequestsUnderWay underWay;
 
     private final ObjectMapper json = new ObjectMapper();
     private HttpTestClient browser;
@@ -36,9 +40,10 @@ class ArchiveHttpTests {
                 "{\"sessionName\":\"Lost Mine\",\"displayName\":\"Morgan\"}");
         String sessionId = json.readTree(created.body()).get("sessionId").asString();
 
-        HttpResponse<byte[]> exported = browser.send(
-                browser.request("/api/admin/sessions/" + sessionId + "/export").build(),
+        String export = "/api/admin/sessions/" + sessionId + "/export";
+        HttpResponse<byte[]> exported = browser.send(browser.request(export).build(),
                 HttpResponse.BodyHandlers.ofByteArray());
+        underWay.awaitEnded(export);
 
         assertThat(exported.statusCode()).isEqualTo(200);
         assertThat(exported.headers().firstValue("Content-Type")).hasValue("application/zip");
