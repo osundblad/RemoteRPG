@@ -340,7 +340,23 @@ class SignInNoticesTests {
         assertThat(mailed).containsExactly("ada@example.com", "b@example.com", "c@example.com");
     }
 
-    /** However many changes to later ones came before it the same day, there is a place for it. */
+    /** Both ways with an address are removed and told of in one message: each is called what it is. */
+    @Test
+    void theLastWayWithAnAddressIsNamedAsTheOneGone() {
+        UserIdentity others = addedLater("b@example.com", 1);
+        UserIdentity second = addedLater("ada@example.com", 60);
+        notices.changed(SignInWayChanged.added(chat, List.of(others), about()));
+
+        notices.changed(SignInWayChanged.removed(google, List.of(others, second), false, false, about()));
+        notices.changed(SignInWayChanged.removed(second, List.of(others), false, false, about()));
+        clock.turn(SignInNotices.GAP);
+        notices.tellWaiting();
+
+        assertThat(mailedTo("ada@example.com")).startsWith("Google can no longer sign in")
+                .contains("Since then: The Discord account with this email address can no longer sign in");
+    }
+
+    /** After two changes to later ones the same day there is a place for it all the same. */
     @Test
     void theOneOfTheOldestWayIsToldOfEachOfAFewChanges() {
         List<UserIdentity> later = IntStream.rangeClosed(1, 6)

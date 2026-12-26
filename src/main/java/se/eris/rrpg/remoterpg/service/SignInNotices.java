@@ -204,17 +204,18 @@ public class SignInNotices {
      */
     private @Nullable String text(Contact contact, List<SignInWayChanged> changes) {
         List<SignInWayChanged> theirs = theirs(contact, changes);
-        boolean gone = false;
+        // As the way removed last has it: the contact may be of an older one with the same address
+        Contact gone = null;
         for (SignInWayChanged change : changes) {
             if (isOwn(contact, change)) {
-                gone = change.kind() != SignInWayChanged.Kind.ADDED;
+                gone = change.kind() == SignInWayChanged.Kind.ADDED ? null : change.own().getFirst();
             }
         }
         if (theirs.isEmpty()) {
-            return gone ? ownText(contact) : null;
+            return gone != null ? ownText(gone) : null;
         }
         String text = theirs.size() == 1 ? text(theirs.getFirst()) : text(theirs);
-        return gone ? text + "\n\nSince then: " + ownText(contact) : text;
+        return gone != null ? text + "\n\nSince then: " + ownText(gone) : text;
     }
 
     private String text(SignInWayChanged change) {

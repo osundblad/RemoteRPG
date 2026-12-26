@@ -60,9 +60,9 @@ final class MailLimit {
         }
 
         /**
-         * Whether one more about a user is too many: one place is left for the news of a way that was added, and a few
-         * for the address of the oldest way, so that many to later ones, which somebody else may have added, do not
-         * keep it from there.
+         * Whether one more about a user is too many: one place is left for the news of a way that was added, and in the
+         * first half a few for the address of the oldest way, so that many to later ones, which somebody else may have
+         * added, do not keep it from there. In the second half only the order they are sent in puts it first.
          */
         boolean isFull(MailMessages.About about, List<MailMessages.About> before) {
             return before.size() >= (about.added() ? mostAboutOne : mostAboutOne - 1)
