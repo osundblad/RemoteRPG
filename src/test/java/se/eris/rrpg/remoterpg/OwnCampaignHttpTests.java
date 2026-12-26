@@ -18,9 +18,9 @@ import java.util.stream.StreamSupport;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Downloading, deleting, restoring, archiving and leaving a campaign from its row on the home page, over HTTP as a
- * browser does: the page is in no campaign, so the row names the caller's place, whichever campaign the browser entered
- * last.
+ * Renaming, downloading, deleting, restoring, archiving and leaving a campaign from its row on the home page, over HTTP
+ * as a browser does: the page is in no campaign, so the row names the caller's place, whichever campaign the browser
+ * entered last.
  */
 @ApplicationTest
 class OwnCampaignHttpTests {
@@ -87,6 +87,41 @@ class OwnCampaignHttpTests {
         assertThat(player.send("DELETE", campaignOf(first), null).statusCode()).isEqualTo(404);
         assertThat(stranger.send("DELETE", campaignOf(first), null).statusCode()).isEqualTo(404);
         assertThat(namesOf(gm)).isEqualTo("Entered last, Kryptan");
+    }
+
+    @Test
+    void aGmRenamesItForEverybody_andAPlayerMayNot() throws Exception {
+        String longest = "x".repeat(100);
+        assertThat(player.send("PUT", campaignOf(joined) + "/name", "{\"name\":\"Pat's\"}").statusCode())
+                .isEqualTo(403);
+        assertThat(player.send("PUT", campaignOf(first) + "/name", "{\"name\":\"Pat's\"}").statusCode())
+                .as("somebody else's place").isEqualTo(404);
+        for (String refused : new String[]{"\" \"", "null", "\"" + longest + "x\""}) {
+            assertThat(gm.send("PUT", campaignOf(first) + "/name", "{\"name\":" + refused + "}").statusCode())
+                    .as(refused).isEqualTo(400);
+        }
+        assertThat(namesOf(player)).isEqualTo("Kryptan");
+
+        HttpResponse<String> renamed = gm.send("PUT", campaignOf(first) + "/name", "{\"name\":\" Dark Woods \"}");
+
+        assertThat(renamed.statusCode()).isEqualTo(200);
+        assertThat(HttpTestClient.json(renamed).get("name").asString()).isEqualTo("Dark Woods");
+        assertThat(namesOf(gm)).isEqualTo("Entered last, Dark Woods");
+        assertThat(namesOf(player)).isEqualTo("Dark Woods");
+        assertThat(gm.send("PUT", campaignOf(first) + "/name", "{\"name\":\"" + longest + "\"}").statusCode())
+                .isEqualTo(200);
+    }
+
+    /** Entering as a player narrows only what they do on the board, as it does for deleting and downloading. */
+    @Test
+    void aGmWhoEnteredAsAPlayerStillRenamesItFromThere() throws Exception {
+        assertThat(gm.post("/api/me/logins/" + first.get("participantId").asString() + "?asPlayer=true", "")
+                .statusCode()).isEqualTo(200);
+
+        assertThat(gm.send("PUT", campaignOf(first) + "/name", "{\"name\":\"Dark Woods\"}").statusCode())
+                .isEqualTo(200);
+
+        assertThat(namesOf(player)).isEqualTo("Dark Woods");
     }
 
     @Test

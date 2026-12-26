@@ -50,6 +50,19 @@ describe('AdminApiService', () => {
     expect(http.expectOne('/api/admin/users/u1').request.method).toBe('DELETE');
   });
 
+  it('renames a campaign, asks who it can be given to, and gives it to one of them', () => {
+    const { api, http } = setup();
+
+    api.renameCampaign('s1', 'Dark Woods').subscribe();
+    const renamed = http.expectOne('/api/admin/sessions/s1/name').request;
+    expect([renamed.method, renamed.body]).toEqual(['PUT', { name: 'Dark Woods' }]);
+    api.newOwnerChoices('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/new-owners').request.method).toBe('GET');
+    api.setCampaignOwner('s1', 'u1').subscribe();
+    const given = http.expectOne('/api/admin/sessions/s1/owner').request;
+    expect([given.method, given.body]).toEqual(['PUT', { userId: 'u1' }]);
+  });
+
   it('asks what deleting a campaign takes with it, and deletes it', () => {
     const { api, http } = setup();
 

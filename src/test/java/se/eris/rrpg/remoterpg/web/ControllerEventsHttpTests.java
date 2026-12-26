@@ -197,6 +197,10 @@ class ControllerEventsHttpTests {
                 new Case("rename the campaign", c -> json(MockMvcRequestBuilders.put(c.path("/name")),
                         Map.of("name", "Renamed " + c.tag())), EventType.SESSION_RENAMED,
                         (event, c, _) -> assertThat(event.sessionName()).isEqualTo("Renamed " + c.tag())),
+                new Case("rename from the home page", c -> json(MockMvcRequestBuilders.put("/api/me/logins/"
+                        + c.gm().participantId() + "/campaign/name"), Map.of("name", "At home " + c.tag())),
+                        EventType.SESSION_RENAMED,
+                        (event, c, _) -> assertThat(event.sessionName()).isEqualTo("At home " + c.tag())),
                 new Case("add a member", c -> {
                     signIn("Member " + c.tag(), false);
                     return json(MockMvcRequestBuilders.post(c.path("/members")), Map.of("email", email(c.tag())));
