@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -410,10 +411,11 @@ class SignInWaysTests {
         private final UserIdentity chat = new UserIdentity(chief.getId(), SignInProvider.TELEGRAM, "t");
         private final AppUserRepository stored = mock(AppUserRepository.class);
         private final UserIdentityRepository storedWays = mock(UserIdentityRepository.class);
-        private final SignInWays theirs = new SignInWays(new Users(stored, storedWays,
-                mock(GameSessionRepository.class), new RrpgAuthProperties(true, List.of("root@example.com")),
-                mock(ApplicationEventPublisher.class), UserDirectory.asking(stored, storedWays)), stored, storedWays,
-                mock(ApplicationEventPublisher.class));
+        private final ApplicationEventPublisher published = mock(ApplicationEventPublisher.class);
+        private final Users access = new Users(stored, storedWays, mock(GameSessionRepository.class),
+                new RrpgAuthProperties(true, List.of("root@example.com")), published,
+                UserDirectory.asking(stored, storedWays));
+        private final SignInWays theirs = new SignInWays(access, stored, storedWays, published);
 
         ASuperadmins() {
             byEmail.setEmail("root@example.com");
@@ -437,6 +439,35 @@ class SignInWaysTests {
         void areToldThatTheMessagesAboutNewAccountsEndWithTheirOnlyTelegram() {
             assertThat(theirs.own(chief.getId(), justNow(google), _ -> false))
                     .extracting(SignInWayDto::endsSignUpMessages).containsExactly(false, true);
+        }
+
+        /** Named a superadmin since their last sign-in, they are not stored as approved yet. */
+        @Test
+        void areApprovedForTheEmailsAboutThem_whateverIsStored() {
+            assertThat(chief.getStatus()).isNotEqualTo(UserStatus.APPROVED);
+
+            theirs.removeOwn(chief.getId(), justNow(google), chat.getId());
+
+            assertThat(told().about().approved()).isTrue();
+        }
+
+        @Test
+        void areApprovedForTheEmailAboutTheWayThatMakesThemOne() {
+            AppUser ada = new AppUser("ada@example.com", "Ada", "Ada");
+            UserIdentity first = new UserIdentity(ada.getId(), SignInProvider.TELEGRAM, "a");
+            when(stored.findById(ada.getId())).thenReturn(Optional.of(ada));
+            when(stored.findLockedById(ada.getId())).thenReturn(Optional.of(ada));
+            when(storedWays.findByUserIdIn(any())).thenReturn(List.of(first));
+
+            access.record(google, ada.getId());
+
+            assertThat(told().about()).isEqualTo(new MailMessages.About(ada.getId(), true, ada.getCreatedAt(), true, false));
+        }
+
+        private SignInWayChanged told() {
+            ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+            verify(published).publishEvent(event.capture());
+            return (SignInWayChanged) event.getValue();
         }
 
         @Test
@@ -588,7 +619,8 @@ class SignInWaysTests {
             ways.removeOwn(user, justNow(first), idOf(second));
 
             assertThat(changes()).hasSize(2).extracting(SignInWayChanged::about)
-                    .containsOnly(new MailMessages.About(user, true, stored.getCreatedAt()));
+                    .containsExactly(new MailMessages.About(user, true, stored.getCreatedAt(), true, false),
+                            new MailMessages.About(user, true, stored.getCreatedAt(), false, false));
         }
 
         @Test

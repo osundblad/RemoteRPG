@@ -231,8 +231,9 @@ public class Users {
         }
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
                 .flatMap(this::stillTheirsOnceLocked)
-                .orElseGet(() -> added(new UserIdentity(userFor(account.provider(), email, verified, account.name(),
-                        signedInUserId, isSuperadmin(account)).getId(), account.provider(), account.subject())));
+                .orElseGet(() -> added(account, new UserIdentity(userFor(account.provider(), email, verified,
+                        account.name(), signedInUserId, isSuperadmin(account)).getId(), account.provider(),
+                        account.subject())));
         identity.setEmail(email);
         identity.setEmailVerified(verified);
         identity.setName(account.name());
@@ -262,7 +263,7 @@ public class Users {
     }
 
     /** The new way to sign in, of which the user is told when they had one before (see {@link SignInNotices}). */
-    private UserIdentity added(UserIdentity way) {
+    private UserIdentity added(Account with, UserIdentity way) {
         List<UserIdentity> before = identities.findByUserIdIn(List.of(way.getUserId())).stream()
                 .sorted(OLDEST_FIRST).toList();
         if (!before.isEmpty()) {
@@ -273,10 +274,20 @@ public class Users {
             }
             added.miss(way.getUserId());
             added.miss(account);
+            AppUser user = users.findById(way.getUserId()).orElseThrow();
             events.publishEvent(SignInWayChanged.added(way, before,
-                    users.findById(way.getUserId()).orElseThrow()));
+                    about(user, isSuperadmin(with) || isSuperadmin(user, before), true)));
         }
         return way;
+    }
+
+    /**
+     * The user, for an email about them, to whichever address; a superadmin's status says approved only once they have
+     * signed in as one.
+     */
+    static MailMessages.About about(AppUser user, boolean superadmin, boolean added) {
+        return new MailMessages.About(user.getId(), superadmin || user.getStatus() == UserStatus.APPROVED,
+                user.getCreatedAt(), added, false);
     }
 
     /**

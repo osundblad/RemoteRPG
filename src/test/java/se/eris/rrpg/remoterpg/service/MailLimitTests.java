@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -38,7 +39,7 @@ class MailLimitTests {
 
     /** The user of the name. */
     private static About user(String name, boolean approved, Instant since) {
-        return new About(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), approved, since);
+        return new About(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), approved, since, true, true);
     }
 
     /** One about the user of the name, who is not approved but here for long, to their address. */
@@ -82,27 +83,101 @@ class MailLimitTests {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void theSecondHalfIsForAFewAboutEachUserHereForLong(boolean approved) {
-        MailLimit limit = limit(80);
+        MailLimit limit = limit(160);
         About eve = user("eve", approved, LONG_AGO);
         int sent = 0;
         for (int n = 0; n < 100; n++) {
-            sent += take(limit, "new" + n + "@example.com", eve) ? 1 : 0;
             sent += take(limit, "made" + n + "@example.com",
-                    user("made" + n, approved, START.minus(Duration.ofDays(1)))) ? 1 : 0;
+                    user("made" + n, approved, START.minus(MailLimit.HERE_FOR_LONG))) ? 1 : 0;
+            sent += take(limit, "new" + n + "@example.com", eve) ? 1 : 0;
         }
-        assertThat(sent).isEqualTo(20);
+        assertThat(sent).as("the first half, and three about the one here for long").isEqualTo(43);
 
-        About ada = user("ada", approved, LONG_AGO);
-        for (int n = 0; n < MailLimit.MOST_ABOUT_ONE; n++) {
-            assertThat(take(limit, "ada" + n + "@example.com", ada)).isTrue();
+        for (int user = 0; user < 6; user++) {
+            sent += sentAbout(limit, user("bob" + user, approved, LONG_AGO));
         }
-        assertThat(take(limit, "ada@example.com", ada)).as("one too many").isFalse();
-        for (int n = 0; n < 20 - MailLimit.MOST_ABOUT_ONE; n++) {
-            assertThat(take(limit, "bob" + n + "@example.com", user("bob" + n, approved, LONG_AGO))).isTrue();
+        assertThat(sent).as("three about each").isEqualTo(61);
+        for (int user = 0; user < 30; user++) {
+            sent += sentAbout(limit, user("dan" + user, approved, LONG_AGO));
         }
-        assertThat(take(limit, "cecilia@example.com", user("cecilia", approved, LONG_AGO))).as("all used").isFalse();
+        assertThat(sent).as("until the share is used up").isEqualTo(80);
+        assertThat(take(limit, "ada@example.com", user("ada", approved, LONG_AGO))).as("all used").isFalse();
         at(Duration.ofDays(1));
-        assertThat(take(limit, "ada@example.com", ada)).isTrue();
+        assertThat(take(limit, "ada@example.com", user("ada", approved, LONG_AGO))).isTrue();
+    }
+
+    /** How many of ten emails about the user, each to an address of its own, may be sent. */
+    private static int sentAbout(MailLimit limit, About about) {
+        int sent = 0;
+        for (int n = 0; n < 10; n++) {
+            sent += take(limit, about.userId() + "." + n + "@example.com", about) ? 1 : 0;
+        }
+        return sent;
+    }
+
+    /** So one user cannot use up what there is for all, not even the first half. */
+    @Test
+    void oneUserHasTheirMostInTheFirstHalfToo() {
+        MailLimit limit = limit(200);
+        About eve = user("eve", true, LONG_AGO);
+
+        assertThat(sentAbout(limit, eve) + sentAbout(limit, eve)).isEqualTo(10);
+        assertThat(sentAbout(limit, user("new", true, START))).isEqualTo(10);
+    }
+
+    /** So whoever removes ways first does not keep the user from being told of the one they add. */
+    @ParameterizedTest
+    @CsvSource({"200, 9", "0, 2"})
+    void onePlaceIsLeftForTheNewsOfAWayThatWasAdded(int free, int others) {
+        MailLimit limit = limit(free == 0 ? 80 : free);
+        if (free == 0) {
+            assertThat(sentAbout(limit, user("eve", false, START)) + sentAbout(limit, user("bob", false, START)))
+                    .as("the first half").isEqualTo(20);
+        }
+        About added = user("ada", false, LONG_AGO);
+
+        assertThat(sentAbout(limit, new About(added.userId(), false, LONG_AGO, false, true))).isEqualTo(others);
+        assertThat(sentAbout(limit, added)).isEqualTo(1);
+    }
+
+    /** Whoever added ways of their own cannot use up the places with emails to these. */
+    @Test
+    void someOfAUsersPlacesAreForTheAddressOfTheirOldestWay() {
+        MailLimit limit = limit(200);
+        About oldest = user("ada", true, LONG_AGO);
+        About later = new About(oldest.userId(), true, LONG_AGO, true, false);
+
+        assertThat(sentAbout(limit, later)).isEqualTo(6);
+        assertThat(sentAbout(limit, oldest)).isEqualTo(4);
+    }
+
+    /** Not at the one of their oldest way only, which may be the one somebody else reads. */
+    @Test
+    void aUserIsToldAtTwoAddresses_andOfAWayAddedAfterThat_untilTheShareIsUsedUp() {
+        MailLimit limit = limit(80);
+        int sent = sentAbout(limit, user("eve", false, START)) + sentAbout(limit, user("new", false, START));
+        for (int user = 0; user < 5; user++) {
+            sent += sentAbout(limit, user("bob" + user, false, LONG_AGO));
+        }
+        assertThat(sent).as("of the forty").isEqualTo(35);
+        About added = user("ada", false, LONG_AGO);
+        About removed = new About(added.userId(), false, LONG_AGO, false, true);
+
+        assertThat(take(limit, "first@example.com", removed)).isTrue();
+        assertThat(take(limit, "second@example.com", removed)).isTrue();
+        assertThat(take(limit, "third@example.com", removed)).isFalse();
+        assertThat(take(limit, "first@example.com", added)).isTrue();
+    }
+
+    /** So a user told of changes of their own is told of somebody else's too. */
+    @Test
+    void theEmailsOfTheFirstHalfDoNotCountInTheSecond() {
+        MailLimit limit = limit(80);
+        assertThat(sentAbout(limit, user("ada", false, LONG_AGO))).isEqualTo(10);
+        assertThat(sentAbout(limit, user("eve", false, START))).isEqualTo(10);
+
+        assertThat(sentAbout(limit, user("eve", false, START))).as("half is used").isZero();
+        assertThat(take(limit, "ada")).isTrue();
     }
 
     /** Anybody can sign up, so those who did not get approved cannot use up what there is about those who did. */
@@ -132,6 +207,20 @@ class MailLimitTests {
 
         assertThat(take(limit, "ada")).isTrue();
         assertThat(take(limit, "ada")).isFalse();
+    }
+
+    /** It may count at the mail server, which had it before. */
+    @Test
+    void oneThatReachedTheServerIsNotGivenBack() {
+        MailLimit limit = limit(2);
+        MailLimit.Email email = new MailLimit.Email("ada@example.com", user("ada", false, LONG_AGO));
+        limit.take(email);
+        limit.reached(email);
+        limit.take(email);
+
+        limit.giveBack(email);
+
+        assertThat(take(limit, "bob")).isFalse();
     }
 
     /** So one the mail server refuses again and again neither uses up the day's nor keeps itself from being tried. */

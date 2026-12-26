@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -47,6 +48,8 @@ class MailMessagesTests {
     private volatile boolean dripping;
     private volatile boolean silentAtTheEnd;
     private volatile boolean hangingUp;
+    /** Whether it takes no connection after the first. */
+    private volatile boolean goneAfterTheFirst;
     private final AtomicInteger connections = new AtomicInteger();
     /** Counted down each time a client has closed its connection to the dripping server. */
     private final CountDownLatch hungUp = new CountDownLatch(2);
@@ -57,8 +60,7 @@ class MailMessagesTests {
         Thread.ofVirtual().start(() -> {
             while (!server.isClosed()) {
                 try (Socket socket = server.accept()) {
-                    connections.incrementAndGet();
-                    if (hangingUp) {
+                    if (connections.incrementAndGet() > 1 && goneAfterTheFirst || hangingUp) {
                         continue;
                     }
                     if (dripping) {
@@ -116,7 +118,7 @@ class MailMessagesTests {
 
     /** Somebody approved, here for long. */
     private static MailMessages.About about() {
-        return new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH);
+        return new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true, true);
     }
 
     private MailMessages messages(boolean encrypted) {
@@ -124,9 +126,12 @@ class MailMessagesTests {
     }
 
     private MailMessages messages(boolean encrypted, int mostADay) {
+        return messages(encrypted, new MailLimit(mostADay, Clock.systemUTC()));
+    }
+
+    private MailMessages messages(boolean encrypted, MailLimit limit) {
         return new MailMessages("localhost", server.getLocalPort(), "", "", FROM, encrypted,
-                List.of(Duration.ofMillis(1)), Duration.ofSeconds(2),
-                new MailLimit(mostADay, Clock.systemUTC()));
+                List.of(Duration.ofMillis(1)), Duration.ofSeconds(2), limit);
     }
 
     @Test
@@ -196,6 +201,57 @@ class MailMessagesTests {
                 .containsExactly("RCPT TO:<ada@example.com>", "RCPT TO:<bob@example.com>");
     }
 
+    /** So the last place goes to the first of them, not to the one whose thread happens to be the fastest. */
+    @Test
+    void emailsHaveTheirPlacesInTheOrderTheyAreSent() throws Exception {
+        CountDownLatch mayStart = new CountDownLatch(1);
+        MailMessages messages = messages(false, 1);
+
+        CompletableFuture<Void> first = messages.send("ada@example.com", "A change", "Text", about(), () -> {
+            try {
+                return mayStart.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        messages.send("bob@example.com", "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
+        mayStart.countDown();
+        first.get(20, TimeUnit.SECONDS);
+
+        assertThat(lines.stream().filter(line -> line.startsWith("RCPT")))
+                .containsExactly("RCPT TO:<ada@example.com>");
+    }
+
+    @Test
+    void oneThatCannotBeWrittenLeavesItsPlace() throws Exception {
+        MailLimit limit = new MailLimit(1, Clock.systemUTC());
+
+        messages(false, limit).send("not an address", "A change", "Text", about(), () -> true)
+                .get(20, TimeUnit.SECONDS);
+
+        assertThat(limit.take(new MailLimit.Email("ada@example.com", about()))).isTrue();
+    }
+
+    @Test
+    void oneNoLongerWantedLeavesItsPlace() throws Exception {
+        MailLimit limit = new MailLimit(1, Clock.systemUTC());
+
+        messages(false, limit).send("ada@example.com", "A change", "Text", about(), () -> false)
+                .get(20, TimeUnit.SECONDS);
+
+        assertThat(limit.take(new MailLimit.Email("bob@example.com", about()))).isTrue();
+    }
+
+    @Test
+    void oneThatWasSentKeepsItsPlace() throws Exception {
+        MailLimit limit = new MailLimit(1, Clock.systemUTC());
+
+        messages(false, limit).send("ada@example.com", "A change", "Text", about(), () -> true)
+                .get(20, TimeUnit.SECONDS);
+
+        assertThat(limit.take(new MailLimit.Email("bob@example.com", about()))).isFalse();
+    }
+
     /** One the server refused may have counted there; one that never got to it has not, and leaves room for another. */
     @ParameterizedTest
     @CsvSource({"true, 2", "false, 4"})
@@ -209,6 +265,20 @@ class MailMessagesTests {
         }
 
         assertThat(connections).as("two attempts for each that there is room for").hasValue(attempts);
+    }
+
+    /** The first attempt may have counted there, so one that cannot connect after it frees no place. */
+    @Test
+    void aRefusedOneStillCountsWhenTheServerIsGoneAtTheNextAttempt() throws Exception {
+        refusing = true;
+        goneAfterTheFirst = true;
+        MailMessages messages = messages(false, 1);
+
+        for (String to : List.of("ada@example.com", "bob@example.com")) {
+            messages.send(to, "A change", "Text", about(), () -> true).get(20, TimeUnit.SECONDS);
+        }
+
+        assertThat(connections).as("two attempts for the first, no room for the second").hasValue(2);
     }
 
     /** The mail library fails alike when the connection cannot be made and when the goodbye after a refusal fails. */

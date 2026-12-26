@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -151,13 +152,19 @@ public class SignInNotices {
         }
     }
 
-    /** Sends each of the places concerned one message, of the changes to be told there. */
+    /**
+     * Sends each of the places concerned one message, of the changes to be told there: that of the oldest way first,
+     * also when it is the one removed, as there may not be room for an email to each ({@link MailLimit}), and somebody
+     * else may have added the later ones.
+     */
     private void tell(Batch batch) {
         List<Contact> contacts = new ArrayList<>();
         BooleanSupplier wanted = () -> !batch.user().deleted;
         batch.changes().stream().flatMap(change -> Stream.concat(change.told().stream(), change.own().stream()))
+                .sorted(Comparator.comparing(Contact::since))
                 .filter(contact -> contacts.stream().noneMatch(contact::same))
                 .forEach(contacts::add);
+        boolean mailed = false;
         for (Contact contact : contacts) {
             String told = text(contact, batch.changes());
             if (told == null) {
@@ -167,9 +174,27 @@ public class SignInNotices {
             if (contact.telegram()) {
                 telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text, batch.changes().getLast().about(), wanted);
+                mail.send(contact.address(), SUBJECT, text, about(contact, batch.changes(), !mailed), wanted);
+                mailed = true;
             }
         }
+    }
+
+    /** Whom the email to the contact is about; it tells of a way that was added when any change told there does. */
+    private static MailMessages.About about(Contact contact, List<SignInWayChanged> changes, boolean toOldest) {
+        MailMessages.About user = changes.getLast().about();
+        return new MailMessages.About(user.userId(), user.approved(), user.since(),
+                theirs(contact, changes).stream().anyMatch(change -> change.about().added()), toOldest);
+    }
+
+    /** The changes told at the contact as the user's: not those of the way that is read there itself. */
+    private static List<SignInWayChanged> theirs(Contact contact, List<SignInWayChanged> changes) {
+        return changes.stream().filter(change -> !isOwn(contact, change)
+                && change.told().stream().anyMatch(contact::same)).toList();
+    }
+
+    private static boolean isOwn(Contact contact, SignInWayChanged change) {
+        return change.own().stream().anyMatch(contact::same);
     }
 
     /**
@@ -178,20 +203,19 @@ public class SignInNotices {
      * added is not told so itself.
      */
     private @Nullable String text(Contact contact, List<SignInWayChanged> changes) {
-        List<SignInWayChanged> theirs = new ArrayList<>();
-        boolean gone = false;
+        List<SignInWayChanged> theirs = theirs(contact, changes);
+        // As the way removed last has it: the contact may be of an older one with the same address
+        Contact gone = null;
         for (SignInWayChanged change : changes) {
-            if (change.own().stream().anyMatch(contact::same)) {
-                gone = change.kind() != SignInWayChanged.Kind.ADDED;
-            } else if (change.told().stream().anyMatch(contact::same)) {
-                theirs.add(change);
+            if (isOwn(contact, change)) {
+                gone = change.kind() == SignInWayChanged.Kind.ADDED ? null : change.own().getFirst();
             }
         }
         if (theirs.isEmpty()) {
-            return gone ? ownText(contact) : null;
+            return gone != null ? ownText(gone) : null;
         }
         String text = theirs.size() == 1 ? text(theirs.getFirst()) : text(theirs);
-        return gone ? text + "\n\nSince then: " + ownText(contact) : text;
+        return gone != null ? text + "\n\nSince then: " + ownText(gone) : text;
     }
 
     private String text(SignInWayChanged change) {

@@ -1,11 +1,10 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
-import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
-import se.eris.rrpg.remoterpg.domain.UserStatus;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -35,9 +34,9 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
 
     /**
      * Where somebody who signs in is written to: a Telegram chat, or an email address ({@code provider} is of the way
-     * it was first found with).
+     * it was first found with, and {@code since} when the oldest one read there was added).
      */
-    public record Contact(boolean telegram, String address, SignInProvider provider) {
+    public record Contact(boolean telegram, String address, SignInProvider provider, Instant since) {
 
         /** Whether both lead to the same place. */
         boolean same(Contact other) {
@@ -46,11 +45,12 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
 
         private static Stream<Contact> of(UserIdentity way) {
             if (way.getProvider() == SignInProvider.TELEGRAM) {
-                return Stream.of(new Contact(true, way.getSubject(), way.getProvider()));
+                return Stream.of(new Contact(true, way.getSubject(), way.getProvider(), way.getCreatedAt()));
             }
             // One not verified may be anybody's
             return way.isEmailVerified() && way.getEmail() != null
-                    ? Stream.of(new Contact(false, way.getEmail(), way.getProvider())) : Stream.empty();
+                    ? Stream.of(new Contact(false, way.getEmail(), way.getProvider(), way.getCreatedAt()))
+                    : Stream.empty();
         }
     }
 
@@ -58,25 +58,23 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
     static final int MOST_CONTACTS = 5;
 
     /** One was added; {@code before} are those the user had, the oldest first. */
-    static @NonNull SignInWayChanged added(UserIdentity way, List<UserIdentity> before, AppUser user) {
+    static @NonNull SignInWayChanged added(UserIdentity way, List<UserIdentity> before,
+                                           MailMessages.About about) {
         List<Contact> told = contacts(before);
         return new SignInWayChanged(way.getUserId(), Kind.ADDED, way.getProvider(), hasSame(way, before),
-                providers(Stream.concat(before.stream(), Stream.of(way))), false, about(user), told,
+                providers(Stream.concat(before.stream(), Stream.of(way))), false, about, told,
                 own(way, told));
     }
 
     /** One was removed; {@code left} are the others, the oldest first. */
     static @NonNull SignInWayChanged removed(UserIdentity way, List<UserIdentity> left, boolean byAdmin,
-                                             boolean addedByItsEmail, AppUser user) {
-        List<Contact> told = contacts(left);
+                                             boolean addedByItsEmail, MailMessages.About about) {
+        // Where the one removed is read too, that is as old as it was
+        List<Contact> told = contacts(left).stream().map(contact -> Contact.of(way).filter(contact::same)
+                .filter(gone -> gone.since().isBefore(contact.since())).findFirst().orElse(contact)).toList();
         return new SignInWayChanged(way.getUserId(), byAdmin ? Kind.REMOVED_BY_ADMIN : Kind.REMOVED,
-                way.getProvider(), hasSame(way, left), providers(left.stream()), addedByItsEmail, about(user),
+                way.getProvider(), hasSame(way, left), providers(left.stream()), addedByItsEmail, about,
                 told, own(way, told));
-    }
-
-    /** Approved as stored: a superadmin is as they sign in. */
-    private static MailMessages.About about(AppUser user) {
-        return new MailMessages.About(user.getId(), user.getStatus() == UserStatus.APPROVED, user.getCreatedAt());
     }
 
     private static List<Contact> own(UserIdentity way, List<Contact> told) {
