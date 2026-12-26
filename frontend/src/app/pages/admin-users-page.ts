@@ -732,7 +732,7 @@ export class AdminUsersPage implements OnInit {
       const error = errorText(
         e,
         leavesOpen(e)
-          ? `${uncertain(e, from)} Try again.`
+          ? uncertain(e, from)
           : `Could not remove ${SIGN_IN_LABELS[way.provider]} from ${this.label(user)}'s account. Try again.`,
       );
       this.signInWays.update((open) => open && { ...open, error });
@@ -788,7 +788,7 @@ export class AdminUsersPage implements OnInit {
           this.deletion.set(null);
           return;
         }
-        error = errorText(e, this.doubt(e, `${this.label(user)} was deleted`, loaded));
+        error = errorText(e, uncertain(e, `${this.label(user)} was deleted`));
       }
       this.deletion.update((open) => open && { ...open, error });
     } finally {
@@ -856,7 +856,7 @@ export class AdminUsersPage implements OnInit {
         } else if (loaded && now && unanswered(e) && shows(now, change)) {
           return true;
         } else {
-          refused(errorText(e, this.doubt(e, `${this.label(user)} was changed`, loaded)), true);
+          refused(errorText(e, uncertain(e, `${this.label(user)} was changed`)), true);
         }
         return false;
       }
@@ -873,12 +873,6 @@ export class AdminUsersPage implements OnInit {
     } finally {
       this.setWorking(user, false);
     }
-  }
-
-  /** What is said when it is not certain whether something was done, by whether the users were loaded since. */
-  private doubt(e: unknown, done: string, loaded: boolean): string {
-    const next = loaded ? 'The list shows them as they are now.' : 'Check once it answers again.';
-    return `${uncertain(e, done)} ${next}`;
   }
 
   /** Says why a change of the user failed: by the user on a narrow window, else in the page's error line. */
@@ -947,22 +941,34 @@ function leavesOpen(e: unknown): boolean {
   return unanswered(e) || (apiError(e)?.status ?? 0) >= 500;
 }
 
-/** Says that nobody knows whether something was done ("Elric was changed"), and why. */
+/**
+ * Says that nobody knows whether something was done ("Elric was changed"), and why. The users loaded since may not show
+ * it yet: the server may still be at work on it.
+ */
 function uncertain(e: unknown, done: string): string {
   const why = unanswered(e) ? 'gave no answer' : 'failed';
-  return `The server ${why}, so it is not certain whether ${done}.`;
+  return `The server ${why}, so it is not certain whether ${done}. Load the page again in a moment to be sure.`;
 }
 
-/** Whether the user is as a change asked for; the status it was asked from does not matter. */
+/**
+ * Whether the user is as a change asked for; the status it was asked from does not matter. A block never counts: a user
+ * deleting their own account is blocked for a moment too, and let back in when that fails.
+ */
 function shows(
   user: AdminUser,
   change: { status?: UserStatus; admin?: boolean; displayName?: string },
 ): boolean {
   return (
+    change.status !== 'BLOCKED' &&
     (change.status === undefined || user.status === change.status) &&
     (change.admin === undefined || user.admin === change.admin) &&
-    (change.displayName === undefined || user.displayName === change.displayName.trim())
+    (change.displayName === undefined || user.displayName === tidied(change.displayName))
   );
+}
+
+/** The name as the server keeps it, as far as spaces and composed letters go. */
+function tidied(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 
 /** The answer that there is no such user any more. */

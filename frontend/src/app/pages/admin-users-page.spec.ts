@@ -659,7 +659,10 @@ describe('AdminUsersPage', () => {
         "The server gave no answer, so it is not certain whether Google was removed from Two's account.",
       ],
     ])('are asked for again when the answer is lost (removed: %s)', async (removes, said) => {
-      const lost = () => throwError(() => new HttpErrorResponse({ status: 0 }));
+      const lost = () =>
+        throwError(
+          () => new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') }),
+        );
       const { root, press } = await open(lost, removes);
       await press('Change how Two signs in');
       await press('Remove Google, two@example.com');

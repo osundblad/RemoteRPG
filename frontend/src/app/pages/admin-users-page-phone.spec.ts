@@ -582,19 +582,20 @@ describe('AdminUsersPage on a narrow window', () => {
   });
 
   describe('a change whose answer is lost', () => {
-    /** No answer came: the connection broke, before or after the server saved the change. */
-    const lost = () => new HttpErrorResponse({ status: 0 });
+    /** No answer came, as the browser tells it: the connection broke, before or after the server saved the change. */
+    const lost = () =>
+      new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') });
     /** The server failed, and gave no reason. */
     const failed = () => new HttpErrorResponse({ status: 502 });
     const UNSURE =
-      'The server gave no answer, so it is not certain whether Elric was changed. The list shows them as they are now.';
+      'The server gave no answer, so it is not certain whether Elric was changed. Load the page again in a moment to be sure.';
 
     /** The page, whose server saves a change or not, and then fails to answer. */
     async function failing(saves: boolean, error: () => HttpErrorResponse, wide = false) {
       const page = await render('ADMIN', {
         updateUser: (id: string, { shownStatus: _, ...changed }: Record<string, unknown>) => {
           if (saves) {
-            change(id, changed);
+            change(id, changed['displayName'] ? { displayName: 'Moon Glum' } : changed);
           }
           return throwError(error);
         },
@@ -616,6 +617,17 @@ describe('AdminUsersPage on a narrow window', () => {
       expect(shown()).toEqual(['New: Approved', 'Old']);
       expect(button('Undo approving New')).not.toBeNull();
       expect(alerts()).toEqual([]);
+    });
+
+    it('is not taken for a block that worked, as one deleting their own account is blocked for a moment', async () => {
+      const { root, press, unfold, line, alerts } = await failing(true, lost);
+      await unfold('Elric');
+
+      await press('Block Elric');
+
+      expect(line('Elric').textContent).toContain('Blocked');
+      expect(alerts()).toEqual([UNSURE]);
+      expect(root.querySelector('p.sr-only')?.textContent).not.toContain('Elric blocked');
     });
 
     it.each([false, true])(
@@ -643,16 +655,14 @@ describe('AdminUsersPage on a narrow window', () => {
       expect(alerts()).toEqual([UNSURE.replace('gave no answer', 'failed')]);
     });
 
-    it('does not say that the list is up to date when it could not be loaded either', async () => {
+    it('is said to be uncertain when the users could not be loaded either', async () => {
       const { root, press, unfold, alerts, adminUsers } = await failing(false, lost);
       await unfold('Elric');
       adminUsers.mockReturnValue(throwError(lost));
 
       await press('Block Elric');
 
-      expect(alerts()).toEqual([
-        'The server gave no answer, so it is not certain whether Elric was changed. Check once it answers again.',
-      ]);
+      expect(alerts()).toEqual([UNSURE]);
       expect(root.textContent).toContain('Not updated since');
     });
 
@@ -686,7 +696,7 @@ describe('AdminUsersPage on a narrow window', () => {
         await page.press('Rename Elric');
         const dialog = () => page.root.querySelector('app-admin-rename-dialog');
         const field = dialog()!.querySelector<HTMLInputElement>('input[name="newName"]')!;
-        field.value = 'Moonglum';
+        field.value = 'Moon  Glum'; // the server keeps one space
         field.dispatchEvent(new Event('input'));
         await page.settle();
         const save = async () => {
@@ -702,7 +712,7 @@ describe('AdminUsersPage on a narrow window', () => {
         await save();
 
         expect(dialog()).toBeNull();
-        expect(root.textContent).toContain('Moonglum');
+        expect(root.textContent).toContain('Moon Glum');
       });
 
       it('leaves the dialog open, saying that it is uncertain, when it does not show', async () => {
@@ -770,7 +780,7 @@ describe('AdminUsersPage on a narrow window', () => {
         const { dialog } = await deleting(false);
 
         expect(dialog()!.textContent).toContain(
-          'The server gave no answer, so it is not certain whether Elric was deleted. The list shows them as they are now.',
+          'The server gave no answer, so it is not certain whether Elric was deleted. Load the page again in a moment to be sure.',
         );
       });
 
