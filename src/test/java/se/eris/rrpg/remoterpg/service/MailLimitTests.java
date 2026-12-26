@@ -1,0 +1,175 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import se.eris.rrpg.remoterpg.service.MailMessages.About;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** How many emails are sent within a day, to one address, and about whom. */
+@ExtendWith(OutputCaptureExtension.class)
+class MailLimitTests {
+
+    private static final Instant START = Instant.parse("2026-12-25T12:00:00Z");
+    private static final Instant LONG_AGO = START.minus(Duration.ofDays(30));
+
+    private final Clock clock = mock(Clock.class);
+
+    private MailLimit limit(int most) {
+        at(Duration.ZERO);
+        return new MailLimit(most, clock);
+    }
+
+    private void at(Duration sinceStart) {
+        when(clock.instant()).thenReturn(START.plus(sinceStart));
+    }
+
+    /** The user of the name. */
+    private static About user(String name, boolean approved, Instant since) {
+        return new About(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), approved, since);
+    }
+
+    /** One about the user of the name, who is not approved but here for long, to their address. */
+    private static boolean take(MailLimit limit, String name) {
+        return take(limit, name + "@example.com", user(name, false, LONG_AGO));
+    }
+
+    private static boolean take(MailLimit limit, String address, About about) {
+        return limit.take(new MailLimit.Email(address, about));
+    }
+
+    @Test
+    void soManyAreAboutThoseNotApproved_untilTheOldestIsADayOld() {
+        MailLimit limit = limit(4);
+        assertThat(take(limit, "ada")).isTrue();
+        at(Duration.ofHours(1));
+        assertThat(take(limit, "bob")).isTrue();
+        assertThat(take(limit, "cecilia")).isFalse();
+
+        at(Duration.ofDays(1).minusSeconds(1));
+        assertThat(take(limit, "cecilia")).isFalse();
+        at(Duration.ofDays(1));
+        assertThat(take(limit, "cecilia")).isTrue();
+        assertThat(take(limit, "dan")).as("the second one's hour").isFalse();
+    }
+
+    /** So one address, signed up with over and over, does not use up what there is for the others. */
+    @Test
+    void oneAddressGetsItsShareOnly() {
+        MailLimit limit = limit(100);
+        for (int n = 0; n < MailLimit.MOST_TO_ONE; n++) {
+            assertThat(take(limit, "eve@example.com", user("eve" + n, false, START))).isTrue();
+        }
+
+        assertThat(take(limit, "eve@example.com", user("eve", false, LONG_AGO))).isFalse();
+        assertThat(take(limit, "EVE@example.com", user("eve", false, LONG_AGO))).as("the same mailbox").isFalse();
+        assertThat(take(limit, "ada")).isTrue();
+    }
+
+    /** So neither many about a few users nor users made for it keep it from the others. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theSecondHalfIsForAFewAboutEachUserHereForLong(boolean approved) {
+        MailLimit limit = limit(80);
+        About eve = user("eve", approved, LONG_AGO);
+        int sent = 0;
+        for (int n = 0; n < 100; n++) {
+            sent += take(limit, "new" + n + "@example.com", eve) ? 1 : 0;
+            sent += take(limit, "made" + n + "@example.com",
+                    user("made" + n, approved, START.minus(Duration.ofDays(1)))) ? 1 : 0;
+        }
+        assertThat(sent).isEqualTo(20);
+
+        About ada = user("ada", approved, LONG_AGO);
+        for (int n = 0; n < MailLimit.MOST_ABOUT_ONE; n++) {
+            assertThat(take(limit, "ada" + n + "@example.com", ada)).isTrue();
+        }
+        assertThat(take(limit, "ada@example.com", ada)).as("one too many").isFalse();
+        for (int n = 0; n < 20 - MailLimit.MOST_ABOUT_ONE; n++) {
+            assertThat(take(limit, "bob" + n + "@example.com", user("bob" + n, approved, LONG_AGO))).isTrue();
+        }
+        assertThat(take(limit, "cecilia@example.com", user("cecilia", approved, LONG_AGO))).as("all used").isFalse();
+        at(Duration.ofDays(1));
+        assertThat(take(limit, "ada@example.com", ada)).isTrue();
+    }
+
+    /** Anybody can sign up, so those who did not get approved cannot use up what there is about those who did. */
+    @Test
+    void approvedUsersHaveHalfOfThemToThemselves() {
+        MailLimit limit = limit(41);
+        for (int n = 0; n < 100; n++) {
+            take(limit, "eve" + n);
+        }
+
+        assertThat(take(limit, "bob")).isFalse();
+        for (int n = 0; n < 21; n++) {
+            assertThat(take(limit, "ada" + n + "@example.com", user("ada" + n, true, LONG_AGO))).isTrue();
+        }
+        assertThat(take(limit, "cecilia@example.com", user("cecilia", true, LONG_AGO))).isFalse();
+    }
+
+    @Test
+    void oneGivenBackDoesNotCount_andOnlyThatOne() {
+        MailLimit limit = limit(4);
+        MailLimit.Email first = new MailLimit.Email("ada@example.com", user("ada", false, LONG_AGO));
+        limit.take(first);
+        take(limit, "ada");
+
+        limit.giveBack(first);
+        limit.giveBack(first);
+
+        assertThat(take(limit, "ada")).isTrue();
+        assertThat(take(limit, "ada")).isFalse();
+    }
+
+    /** So one the mail server refuses again and again neither uses up the day's nor keeps itself from being tried. */
+    @Test
+    void oneTriedAgainCountsOnce_forADayFromItsLastAttempt() {
+        MailLimit limit = limit(4);
+        MailLimit.Email refused = new MailLimit.Email("ada@example.com", user("ada", false, START));
+        for (int hours = 0; hours < 20; hours++) {
+            at(Duration.ofHours(hours));
+            assertThat(limit.take(refused)).isTrue();
+        }
+        assertThat(take(limit, "bob")).isTrue();
+        assertThat(limit.take(refused)).as("also when all are used").isTrue();
+
+        at(Duration.ofHours(42));
+        assertThat(take(limit, "cecilia")).isFalse();
+        at(Duration.ofHours(43));
+        assertThat(take(limit, "cecilia")).isTrue();
+    }
+
+    /** Those that wait ask again and again. */
+    @Test
+    void eachLimitReachedIsLoggedOnceADay(CapturedOutput output) {
+        MailLimit limit = limit(0);
+        take(limit, "ada");
+        at(Duration.ofHours(23));
+        take(limit, "ada");
+        assertThat(output.getOut().split("No more emails about users not approved", -1)).hasSize(2);
+
+        at(Duration.ofDays(1));
+        take(limit, "ada");
+        assertThat(output.getOut().split("No more emails about users not approved", -1)).hasSize(3);
+        assertThat(output.getOut()).doesNotContain("ada@example.com");
+    }
+
+    @Test
+    void noneIsSentWithALimitOfNone() {
+        assertThat(take(limit(0), "ada")).isFalse();
+        assertThat(take(limit(0), "ada@example.com", user("ada", true, LONG_AGO))).isFalse();
+    }
+}

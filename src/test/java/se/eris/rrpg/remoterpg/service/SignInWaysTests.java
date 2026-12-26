@@ -545,7 +545,9 @@ class SignInWaysTests {
         }
     }
 
-    /** The user is told of a change once it is made, and of none that is refused; what is told: {@link SignInNotices}. */
+    /**
+     * The user is told of a change once it is made, and of none that is refused; what is told: {@link SignInNotices}.
+     */
     @Nested
     @RecordApplicationEvents
     class Changes {
@@ -567,8 +569,26 @@ class SignInWaysTests {
 
             assertThat(changes()).singleElement().returns(user, SignInWayChanged::userId)
                     .returns(SignInWayChanged.Kind.ADDED, SignInWayChanged::kind)
+                    .returns(false, change -> change.about().approved())
                     .satisfies(change -> assertThat(change.told()).extracting(SignInWayChanged.Contact::address)
                             .containsExactly(email));
+        }
+
+        /** How many emails are sent goes by the user they are about ({@link MailLimit}). */
+        @Test
+        void aChangeSaysWhomItIsAbout() {
+            Account first = telegram();
+            Account second = telegram();
+            UUID user = userWith(first);
+            AppUser stored = repository.findById(user).orElseThrow();
+            stored.setStatus(UserStatus.APPROVED);
+            repository.save(stored);
+
+            users.signedIn(second, user);
+            ways.removeOwn(user, justNow(first), idOf(second));
+
+            assertThat(changes()).hasSize(2).extracting(SignInWayChanged::about)
+                    .containsOnly(new MailMessages.About(user, true, stored.getCreatedAt()));
         }
 
         @Test
