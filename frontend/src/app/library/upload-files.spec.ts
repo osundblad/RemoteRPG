@@ -17,6 +17,31 @@ const zipFile = (name: string, files: Record<string, string>) =>
     name,
   );
 
+/** The ZIP file with the sizes its directory gives its files changed, as in one made to mislead. */
+async function saying(file: File, sizes: readonly number[]): Promise<File> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  let entry = view.getUint32(bytes.length - 6, true);
+  for (const size of sizes) {
+    view.setUint32(entry + 24, size, true);
+    entry +=
+      46 +
+      view.getUint16(entry + 28, true) +
+      view.getUint16(entry + 30, true) +
+      view.getUint16(entry + 32, true);
+  }
+  return new File([bytes], file.name);
+}
+
+/** Node's garbage collector, run at once: the tests run in Node, whose own types they leave out. */
+function collectGarbage(): void {
+  const { process } = globalThis as unknown as {
+    process: { getBuiltinModule(name: string): Record<string, (text: string) => () => void> };
+  };
+  process.getBuiltinModule('node:v8')['setFlagsFromString']('--expose-gc');
+  process.getBuiltinModule('node:vm')['runInNewContext']('gc')();
+}
+
 describe('readUploadFiles', () => {
   it('takes pictures chosen as they are', async () => {
     const lion = new File(['x'], 'lion.png', { type: 'image/png' });
@@ -149,6 +174,63 @@ describe('readUploadFiles', () => {
     expect(opened.map((o) => (o.status === 'fulfilled' ? o.value.size : o.reason.message))).toEqual(
       [most, 'Library images may be up to 20 MB.', most, 'Library images may be up to 20 MB.'],
     );
+  });
+
+  it('refuses a ZIP file whose pictures are too large together, and says how much the others hold', async () => {
+    const mb = 1024 * 1024;
+    const pictures = Object.fromEntries(Array.from({ length: 26 }, (_, i) => [`${i}.png`, 'x']));
+    const bomb = await saying(zipFile('bomb.zip', pictures), Array(26).fill(20 * mb));
+    const fits = await saying(zipFile('fits.zip', pictures), Array(25).fill(20 * mb));
+    // One the library does not take is never unpacked, and counts for nothing.
+    const large = await saying(zipFile('large.zip', { 'a.png': 'x', 'b.png': 'y' }), [600 * mb]);
+
+    const read = await readUploadFiles([bomb, fits, large, new File(['x'], 'loose.png')]);
+
+    expect(read.problems).toEqual(['The pictures in bomb.zip are larger than 510 MB together.']);
+    expect(read.pictures).toHaveLength(26 + 2 + 1);
+    expect(read.zipped).toEqual({ pictures: 28, bytes: 500 * mb + 2 });
+    await expect(read.pictures[26].open()).rejects.toThrow('Library images may be up to 20 MB.');
+    expect(await (await read.pictures[27].open()).text()).toBe('y');
+  });
+
+  it('unpacks no picture past the size its ZIP file gives', async () => {
+    const lying = await saying(zipFile('lying.zip', { 'a.png': 'large', 'b.png': 'b' }), [4]);
+
+    const read = await readUploadFiles([lying]);
+
+    await expect(read.pictures[0].open()).rejects.toThrow();
+    expect(await (await read.pictures[1].open()).text()).toBe('b');
+  });
+
+  it('keeps one ZIP file in memory at a time while its pictures wait', async () => {
+    const buffers: WeakRef<ArrayBuffer>[] = [];
+    const tracked = (name: string) => {
+      const file = zipFile(name, { 'a.png': name, 'library-labels.json': labelFile([]) });
+      const read = file.arrayBuffer.bind(file);
+      file.arrayBuffer = async () => {
+        const bytes = await read();
+        buffers.push(new WeakRef(bytes));
+        return bytes;
+      };
+      return file;
+    };
+    const alive = async () => {
+      // What was read in this turn is kept until it ends.
+      await new Promise((done) => setTimeout(done));
+      collectGarbage();
+      return buffers.filter((b) => b.deref()).length;
+    };
+
+    const read = await readUploadFiles(['1.zip', '2.zip', '3.zip', '4.zip'].map(tracked));
+    expect(buffers).toHaveLength(4);
+    expect(await alive()).toBe(0);
+
+    for (const picture of read.pictures) {
+      await picture.open();
+    }
+    expect(buffers).toHaveLength(8);
+    expect(await alive()).toBeLessThanOrEqual(1);
+    expect(read.pictures).toHaveLength(4);
   });
 
   it('refuses a ZIP file that is too large, or holds too many files, unread', async () => {

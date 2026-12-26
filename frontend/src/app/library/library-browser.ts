@@ -44,6 +44,8 @@ import { OfferedLabels, offeredLabels } from './offered-labels';
 import { SamplePictures } from './sample-pictures';
 import { sampleAsShown, ShownPicture, splitSamples } from './shown-picture';
 import { listed } from '../core/words';
+import { ConfirmService } from '../ui/confirm';
+import { fileSize } from '../ui/file-size';
 import { anyModalOpen } from '../ui/modal';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { readUploadFiles, UPLOAD_ACCEPT, UploadFiles } from './upload-files';
@@ -156,6 +158,9 @@ interface Offer {
   readonly labeled: number;
   readonly labels: OfferedLabels;
 }
+
+/** From how much in ZIP files it is asked before the upload: more than one file of a whole library's download holds. */
+const ASKED_FROM = { pictures: 50, bytes: 200 * 1024 * 1024 };
 
 /** The most pictures just uploaded that are selected together: a page of them, as more are not shown. */
 const SELECTED_AFTER_UPLOAD = 60;
@@ -647,6 +652,7 @@ export class LibraryBrowser {
   protected readonly deleting = signal<Deleting | null>(null);
   /** The upload under way, or what is left of one. */
   protected readonly uploads = inject(LibraryUploader);
+  private readonly confirm = inject(ConfirmService);
   protected readonly uploadAccept = UPLOAD_ACCEPT;
   /** Whether the files just chosen are being looked at. */
   protected readonly reading = signal(false);
@@ -1020,7 +1026,8 @@ export class LibraryBrowser {
 
   /**
    * Uploads the pictures chosen, those in ZIP files too, with the labels chosen in the filter. When some came with
-   * labels, as those of a library download do, it is asked first which of those to put on them.
+   * labels, as those of a library download do, it is asked first which of those to put on them. Without labels it is
+   * asked too when ZIP files hold much, which their own size need not show.
    */
   protected async upload(files: File[]): Promise<void> {
     this.uploads.forget();
@@ -1041,9 +1048,22 @@ export class LibraryBrowser {
     if (labels.offered.length || labels.noRoom.length || labels.tooLong.length) {
       const labeled = read.pictures.filter((p) => p.labels.length).length;
       this.offering.set({ files: read, labeled, labels });
-    } else {
+    } else if (await this.wantsAll(read)) {
       await this.startUpload(read, new Set());
     }
+  }
+
+  /** Whether to upload what the ZIP files hold: asked only when it is much. */
+  private async wantsAll({ pictures, zipped }: UploadFiles): Promise<boolean> {
+    if (zipped.pictures <= ASKED_FROM.pictures && zipped.bytes <= ASKED_FROM.bytes) {
+      return true;
+    }
+    const upload = `Upload ${picturesText(pictures.length)}`;
+    return this.confirm.ask({
+      heading: `${upload}?`,
+      message: `The ZIP files you chose hold ${picturesText(zipped.pictures)}, ${fileSize(zipped.bytes)} unpacked.`,
+      confirmLabel: upload,
+    });
   }
 
   /** Uploads the pictures, those that came with labels with the ones among them that are ticked. */

@@ -16,6 +16,8 @@ const MOST_FROM_A_BYTE = 1032;
 export interface ZipEntry {
   /** Its path in the archive; a folder's ends in a slash. */
   readonly name: string;
+  /** How many bytes the archive says it unpacks to, which need not be true. */
+  readonly size: number;
   /**
    * Its bytes. Unpacking stops with {@link ZipTooLarge} once there is no {@code room} for more, counted as they come:
    * the sizes an archive gives need not be true. Files may share one room, as a broken one takes of it too.
@@ -50,6 +52,7 @@ export function zipEntries(bytes: Uint8Array): ZipEntry[] {
     const name = utf8.decode(bytes.subarray(entry + 46, entry + 46 + nameLength));
     entries.push({
       name,
+      size: view.getUint32(entry + 24, true),
       read: async (room = { left: Infinity }) => {
         if (method !== 0 && method !== 8) {
           throw new Error(`${name}: an unknown compression`);
