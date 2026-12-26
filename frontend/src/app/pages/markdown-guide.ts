@@ -3,6 +3,7 @@ import { marked } from 'marked';
 import { MARKDOWN_SANITIZE } from '../core/markdown.pipe';
 import { iconSvg, isIconName } from '../ui/icon-svg';
 import { IconName } from '../ui/icons';
+import pictureSizes from './help-picture-sizes.json';
 
 /**
  * The id a heading gets, as GitHub makes them, so the guide's own links (`#random-tables-gm`) find their sections:
@@ -87,6 +88,8 @@ const TAG = /\s*\((GM|admin)\)\s*$/;
  * factor of 2), so they show at the app's own size, sharp.
  */
 const PICTURE = /^(help|guide)\/[a-z0-9-]+\.(png|jpe?g|webp)$/;
+/** The pictures' widths and heights in their own pixels, noted by frontend/scripts/help-picture-sizes.mjs. */
+const SIZES = new Map(Object.entries(pictureSizes));
 /**
  * The words of a picture's title that say how it shows: "mock" for one still to come (`![what it shows](help/name.png
  * "mock")`), a box saying what it will show; "small" for one beside the text it belongs to, floating to the right;
@@ -168,6 +171,12 @@ export function helpGuide(markdown: string, resolveLink?: LinkResolver): HelpGui
       img.setAttribute('srcset', `${src} 2x`);
       img.removeAttribute('src');
       img.setAttribute('loading', 'lazy');
+      // Takes its room before it is loaded, so that what is under it stays put: a reload finds its place by the scroll.
+      const size = SIZES.get(src);
+      if (size) {
+        img.setAttribute('width', String(Math.round(size[0] / 2)));
+        img.setAttribute('height', String(Math.round(size[1] / 2)));
+      }
     }
   });
   doc.content.querySelectorAll('li').forEach(besideText);

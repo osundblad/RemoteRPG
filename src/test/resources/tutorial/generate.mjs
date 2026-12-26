@@ -29,6 +29,7 @@ import {
   practicePictures,
 } from './practice.mjs';
 import { campaignJsonIn, pictureIn, renamedFileOf } from './files.mjs';
+import { writeSizes } from '../../../../frontend/scripts/help-picture-sizes.mjs';
 
 const { chromium, request } = createRequire(`${process.cwd()}/package.json`)('playwright');
 
@@ -594,6 +595,7 @@ ${campaignDir}. Ctrl-C leaves the folder as it was.`);
 
 if (command === 'pictures') {
   await pictures();
+  writeSizes();
 } else if (command === 'serve') {
   await serve();
 } else if (command === 'tidy') {
