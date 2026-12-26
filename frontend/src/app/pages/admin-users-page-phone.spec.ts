@@ -76,6 +76,7 @@ async function render(role: ServerRole = 'ADMIN', api: Record<string, unknown> =
           of({
             displayName: id,
             ownedCampaigns: [],
+            sharedCampaigns: [],
             trashedCampaigns: [],
             otherCampaigns: [],
             tableProjects: [],

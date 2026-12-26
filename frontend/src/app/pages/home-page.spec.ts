@@ -1295,6 +1295,7 @@ describe('HomePage hosting gate', () => {
     const preview = {
       displayName: 'Olle',
       ownedCampaigns: ['Mine'],
+      sharedCampaigns: [],
       trashedCampaigns: [],
       otherCampaigns: [],
       tableProjects: [],
@@ -1392,6 +1393,32 @@ describe('HomePage hosting gate', () => {
       );
     });
 
+    it('asks what becomes of a campaign somebody joined meanwhile, when the server refuses', async () => {
+      const river = { name: 'The River', players: 1, gameMasters: [], offeredTo: null };
+      const accountDeletion = vi
+        .fn()
+        .mockReturnValueOnce(of(preview))
+        .mockReturnValue(of({ ...preview, sharedCampaigns: [river] }));
+      const deleteAccount = vi.fn(() =>
+        throwError(
+          () => new HttpErrorResponse({ status: 409, error: { message: 'Others are in it' } }),
+        ),
+      );
+      const el = await openDialog({ accountDeletion, deleteAccount });
+
+      confirm(el);
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(deleteAccount).toHaveBeenCalledExactlyOnceWith(null);
+      expect(el.querySelector('app-delete-account-dialog .shared')?.textContent).toContain(
+        'The River: 1 player',
+      );
+      expect(el.querySelector('app-delete-account-dialog [role="alert"]')?.textContent).toContain(
+        'Others are in it',
+      );
+    });
+
     it('says why it failed, and stays', async () => {
       const leaveFor = vi.fn();
       const deleteAccount = vi.fn(() =>
@@ -1443,6 +1470,22 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('input[name="gmName"]')).toBeNull();
     expect(el.querySelector('input[name="playerName"]')).toBeNull();
     expect(el.textContent).toContain('You join as Olle.');
+  });
+
+  it.each([
+    [2, 'All campaigns (2 without an owner)'],
+    [0, 'All campaigns'],
+  ])('tells an admin how many campaigns have no owner: %s', async (count, link) => {
+    const el = await render(
+      { loginRequired: true, canHost: true, email: 'a@example.com', role: 'ADMIN' },
+      [],
+      undefined,
+      undefined,
+      { ownerlessCampaigns: () => of({ count }) },
+    );
+    await TestBed.inject(ApplicationRef).whenStable();
+    TestBed.inject(ApplicationRef).tick();
+    expect(el.querySelector('a[href="#/admin"]')?.textContent).toBe(link);
   });
 
   it('links an admin to the users', async () => {

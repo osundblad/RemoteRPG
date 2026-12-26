@@ -87,6 +87,7 @@ class RoutesHttpTests {
             "GET /api/admin/sessions/{sessionId}/deletion",
             "DELETE /api/admin/sessions/{sessionId}/for-good",
             "GET /api/admin/sessions/trash",
+            "GET /api/admin/sessions/ownerless",
             "POST /api/admin/sessions/{sessionId}/restore",
             "GET /api/admin/sessions/{sessionId}/export",
             "GET /api/admin/sessions/{sessionId}/images",
@@ -398,7 +399,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(197).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(198).containsAll(OPEN);
     }
 
     /**
@@ -743,7 +744,8 @@ class RoutesHttpTests {
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     class AGameMasterOfAnotherCampaign {
 
-        private static final String OPEN = "Only the campaign's owner or a superadmin can switch to it or download it";
+        private static final String OPEN = "Only the campaign's owner or a superadmin can switch to it";
+        private static final String DOWNLOAD = "Only the campaign's owner or a superadmin can download it";
         private static final String MANAGE = "Only an admin may manage other campaigns";
 
         @TestFactory
@@ -757,7 +759,7 @@ class RoutesHttpTests {
                     new Refused("delete", MockMvcRequestBuilders::delete,
                             "Only the campaign's owner or an admin can delete it"),
                     new Refused("enter", path -> MockMvcRequestBuilders.post(path + "/enter"), OPEN),
-                    new Refused("export", path -> MockMvcRequestBuilders.get(path + "/export"), OPEN),
+                    new Refused("export", path -> MockMvcRequestBuilders.get(path + "/export"), DOWNLOAD),
                     new Refused("give", path -> json(MockMvcRequestBuilders.put(path + "/owner"),
                             "{\"userId\":\"" + UUID.randomUUID() + "\"}"), "Only an admin can do that"),
                     new Refused("who to give it to", path -> MockMvcRequestBuilders.get(path + "/new-owners"),

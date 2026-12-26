@@ -50,6 +50,11 @@ export interface SessionInfo {
    * elsewhere).
    */
   offered?: boolean;
+  /**
+   * Whether nobody owns the campaign, as its owner left it, in the home page's list (missing elsewhere): an admin of
+   * the server can make somebody in it its owner.
+   */
+  ownerless?: boolean;
 }
 
 /** The campaign as its owner offers it to another GM, who has not answered yet: only the two of them get it. */
@@ -159,12 +164,29 @@ export interface AppVersion {
  */
 export interface AccountDeletionPreview {
   displayName: string;
+  /** Those they own that nobody else is in: they go with the account. */
   ownedCampaigns: string[];
+  /** Those they own that others are in too, of which must be chosen whether they go. */
+  sharedCampaigns: SharedCampaign[];
   /** Those they own that are in the trash already, which can no longer be restored then. */
   trashedCampaigns: string[];
   otherCampaigns: string[];
   tableProjects: string[];
 }
+
+/** A campaign of somebody whose account is to be deleted, that others are in. */
+export interface SharedCampaign {
+  name: string;
+  /** How many players it has, without them. */
+  players: number;
+  /** The names of its other game masters: with none, nobody can run it once it is left. */
+  gameMasters: string[];
+  /** The game master it is offered to, who has not answered yet. */
+  offeredTo: string | null;
+}
+
+/** What becomes of those campaigns, all alike: they stay with the group, without an owner, or go for everybody. */
+export type SharedCampaigns = 'LEAVE' | 'DELETE';
 
 /** A way to sign in (see AccessControl.md). */
 export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';

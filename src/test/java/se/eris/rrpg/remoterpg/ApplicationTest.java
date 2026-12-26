@@ -32,8 +32,7 @@ import java.lang.annotation.Target;
  * <ul>
  *     <li>the superadmins of SignInMethodsTests, AdminUsersTests, DisplayNameTests and ControllerEventsHttpTests, so
  *     that those share this
- *     context; the first one never signs in, as the first superadmin's sign-in is given every campaign without an
- *     owner, and the shared database holds those of every test class;</li>
+ *     context;</li>
  *     <li>what players may fill a campaign with, small enough for ImageLibraryTests to reach;</li>
  *     <li>the largest library image, small enough for LibraryTests to reach without a large picture.</li>
  * </ul>

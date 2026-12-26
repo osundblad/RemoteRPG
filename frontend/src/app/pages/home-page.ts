@@ -28,6 +28,7 @@ import {
   trashedCampaignUrl,
 } from '../core/auth-api.service';
 import { apiError, changeErrorText, errorText } from '../core/api-error';
+import { AdminApiService } from '../core/admin-api.service';
 import { versionLine } from '../core/app-version';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
@@ -38,6 +39,7 @@ import {
   MOST_SIGN_IN_WAYS,
   Schedule,
   SessionInfo,
+  SharedCampaigns,
   SIGN_IN_LABELS,
   SignInProvider,
   SignInWay,
@@ -472,7 +474,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             @if (isAdmin()) {
               <p class="hint admin">
                 <a routerLink="/admin/users">Manage users</a> ·
-                <a routerLink="/admin">All campaigns</a>
+                <a routerLink="/admin">{{ allCampaigns() }}</a>
               </p>
             }
           </div>
@@ -516,7 +518,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         [preview]="deletion.preview"
         [busy]="busy()"
         [error]="deletion.error"
-        (confirmed)="deleteAccount()"
+        (confirmed)="deleteAccount($event)"
         (canceled)="accountDeletion.set(null)"
       />
     }
@@ -960,6 +962,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
 })
 export class HomePage implements OnInit {
   private readonly authApi = inject(AuthApiService);
+  private readonly adminApi = inject(AdminApiService);
   private readonly store = inject(BoardStore);
   private readonly router = inject(Router);
   private readonly preloadBoardPage = inject(PRELOAD_BOARD_PAGE);
@@ -1356,6 +1359,11 @@ export class HomePage implements OnInit {
     preview: AccountDeletionPreview | null;
     error: string | null;
   } | null>(null);
+  /** How many campaigns of the server have no owner, which its admins look after; 0 for anybody else. */
+  private readonly ownerless = signal(0);
+  protected readonly allCampaigns = computed(() =>
+    this.ownerless() ? `All campaigns (${this.ownerless()} without an owner)` : 'All campaigns',
+  );
   /** Whether this tab's account was deleted just before the page loaded again: said once. */
   protected readonly accountDeleted = signal(false);
 
@@ -1374,20 +1382,26 @@ export class HomePage implements OnInit {
 
   /**
    * Deletes the account, then loads the page afresh as signing out does (the server has signed this browser out of
-   * it and its campaigns), which then says the account is gone.
+   * it and its campaigns), which then says the account is gone. `shared` is what becomes of the campaigns others are
+   * in. When somebody joined one meanwhile, so that it was not asked, the dialog asks it now.
    */
-  protected async deleteAccount(): Promise<void> {
+  protected async deleteAccount(shared: SharedCampaigns | null): Promise<void> {
     const open = this.accountDeletion();
     this.busy.set(true);
     try {
-      await firstValueFrom(this.authApi.deleteAccount());
+      await firstValueFrom(this.authApi.deleteAccount(shared));
       setTabParticipant(null);
       write(ACCOUNT_DELETED_KEY, '1', 'session');
       this.leaveFor('/');
     } catch (e) {
+      const before = open?.preview ?? null;
+      const preview =
+        apiError(e)?.status === 409
+          ? await firstValueFrom(this.authApi.accountDeletion()).catch(() => before)
+          : before;
       this.accountDeletion.set(
         open && {
-          ...open,
+          preview,
           error: changeErrorText(
             e,
             'Could not delete the account. Try again.',
@@ -1480,6 +1494,15 @@ export class HomePage implements OnInit {
     }
   }
 
+  /** Counts the campaigns without an owner, for an admin's link to them; without an answer it says no number. */
+  private async countOwnerless(): Promise<void> {
+    try {
+      this.ownerless.set((await firstValueFrom(this.adminApi.ownerlessCampaigns())).count);
+    } catch {
+      this.ownerless.set(0);
+    }
+  }
+
   async ngOnInit(): Promise<void> {
     if (readString(ACCOUNT_DELETED_KEY, 'session')) {
       remove(ACCOUNT_DELETED_KEY, 'session');
@@ -1517,6 +1540,9 @@ export class HomePage implements OnInit {
       this.tellFull();
     }
     void this.loadWaysToTell();
+    if (this.isAdmin()) {
+      void this.countOwnerless();
+    }
 
     const code = this.code();
     if (code) {

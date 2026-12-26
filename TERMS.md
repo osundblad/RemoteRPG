@@ -79,9 +79,12 @@ RemoteRPG is open source. Anyone may run a server of their own; these terms are 
 ## 6. Ending
 
 - **You** can stop using the service at any time. **Delete account...** on the home page deletes your account and
-  what belongs to it at once: the campaigns you own, your place in other campaigns (your characters there stay, with
+  what belongs to it at once: your place in other campaigns (your characters there stay, with
   their game masters, and so do your rolls in their logs, under the name you played as, until they are a year old),
-  and your table projects. You can also ask for it at the contact address below. A campaign's
+  your table projects, and the campaigns you own that nobody else is in. If others are in a campaign you own, you choose:
+  it is deleted for everybody, or it is left to the group. One left to them stays with all that is in it, what you made
+  and uploaded too (your maps, pictures and texts), and has no owner until an admin of the server gives it to somebody or
+  deletes it; the admins can then see and download it. You can also ask for all this at the contact address below. A campaign's
   owner can delete the campaign at any time. It then waits in the trash for 30 days, where the owner can restore it or
   delete it for good at once, and where the admins see it too; after that it is deleted for good. Anybody else can leave
   a campaign from the home page.

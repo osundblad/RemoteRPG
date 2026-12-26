@@ -41,8 +41,8 @@ import static org.mockito.Mockito.when;
  * anything else.
  * <p>
  * A context and database of its own, not the shared one: every admin in the database with Telegram is told, so the
- * other test classes' users would be too; and a superadmin's first sign-in is given every campaign without an owner.
- * No interval between messages, so each sign-up is told at once; {@link Throttled} has one.
+ * other test classes' users would be too. No interval between messages, so each sign-up is told at once; {@link
+ * Throttled} has one.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
@@ -224,7 +224,8 @@ class SignUpNoticesTests {
 
         @Test
         void hasNoLink() {
-            SignUpNotices notices = new SignUpNotices(identities, repository, users, telegram, " ", Duration.ZERO,
+            SignUpNotices notices = new SignUpNotices(new AdminChats(identities, repository, users), telegram, " ",
+                    Duration.ZERO,
                     Clock.systemUTC());
 
             assertThat(notices.text(List.of(signUp("Newbie"))))
@@ -260,7 +261,8 @@ class SignUpNoticesTests {
 
         @BeforeEach
         void tenMinutes() {
-            notices = new SignUpNotices(identities, repository, users, telegram, "https://rpg.example.com",
+            notices = new SignUpNotices(new AdminChats(identities, repository, users), telegram,
+                    "https://rpg.example.com",
                     Duration.ofMinutes(10), clock);
         }
 

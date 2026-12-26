@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -54,6 +55,8 @@ import static org.mockito.Mockito.mock;
 /** Neither a campaign whose turn is taken nor a map that takes long holds up the fog and the light of the others. */
 @Timeout(60)
 class FogThreadsTests {
+
+    private static final RrpgAuthProperties NO_SIGN_IN = new RrpgAuthProperties(false, List.of());
 
     private static final UUID MINE = UUID.randomUUID();
     private static final UUID THEIRS = UUID.randomUUID();
@@ -285,7 +288,7 @@ class FogThreadsTests {
             play.campaign(session.getId(), session);
             campaigns.add(session.getId());
         }
-        FogThreads real = new FogThreads(runs, background, runs, heavy, play.order(), play.state());
+        FogThreads real = new FogThreads(runs, background, runs, heavy, play.order(), play.state(), NO_SIGN_IN);
         SharedPlaces<?> free = places(real, "requests");
         CountDownLatch end = new CountDownLatch(1);
         CountDownLatch ownersStarted = new CountDownLatch(2);
@@ -306,6 +309,66 @@ class FogThreadsTests {
         for (Future<Boolean> one : all) {
             assertThat(one.get(10, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    /** Where people sign in, the campaigns whose owners left count together, as if they were one user's. */
+    @Test
+    void theCampaignsWithoutAnOwnerShareWhereThePeopleSignIn() throws Exception {
+        TestPlayState play = new TestPlayState();
+        List<UUID> campaigns = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            GameSession session = new GameSession("Campaign " + i, "JOIN" + i);
+            play.campaign(session.getId(), session);
+            campaigns.add(session.getId());
+        }
+        FogThreads real = new FogThreads(runs, background, runs, heavy, play.order(), play.state(),
+                new RrpgAuthProperties(true, List.of()));
+        CountDownLatch end = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(2);
+        List<Future<Boolean>> all = campaigns.stream().map(campaign -> runs.submit(() ->
+                real.onRequest(campaign, false, () -> {
+                    started.countDown();
+                    return waitFor(end);
+                }))).toList();
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(places(real, "requests").accounts()).isEqualTo(1);
+
+        end.countDown();
+        for (Future<Boolean> one : all) {
+            assertThat(one.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    /**
+     * Who pays is told before the wait behind the campaign's other work: one deleted meanwhile is still its owner's.
+     */
+    @Test
+    void whoPaysIsToldBeforeTheWait() throws Exception {
+        UUID owner = UUID.randomUUID();
+        AtomicReference<UUID> payer = new AtomicReference<>(owner);
+        CountDownLatch asked = new CountDownLatch(2);
+        FogThreads shared = new FogThreads(runs, background, runs, heavy, turns, FogThreads.MOST_ORDINARY, _ -> {
+            UUID pays = payer.get();
+            asked.countDown();
+            return pays;
+        });
+        CountDownLatch end = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
+        Future<Boolean> first = runs.submit(() -> shared.onRequest(MINE, false, () -> {
+            started.countDown();
+            return waitFor(end);
+        }));
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+        Future<Integer> behind = runs.submit(() ->
+                shared.onRequest(MINE, false, () -> places(shared, "requests").accounts()));
+
+        assertThat(asked.await(10, TimeUnit.SECONDS)).as("asked while the first is still at work").isTrue();
+        payer.set(MINE);
+        end.countDown();
+
+        assertThat(first.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(behind.get(10, TimeUnit.SECONDS)).isEqualTo(1);
     }
 
     @Test
@@ -613,7 +676,7 @@ class FogThreadsTests {
         GameMap first = map(busy, 0);
         GameMap second = map(busy, 1);
         GameMap theirs = map(other, 0);
-        FogThreads threads = new FogThreads(runs, background, requests, heavy, play.order(), play.state());
+        FogThreads threads = new FogThreads(runs, background, requests, heavy, play.order(), play.state(), NO_SIGN_IN);
         play.campaign(busy.getId(), busy, first, second, pc(first), pc(second));
         play.campaign(other.getId(), other, theirs, pc(theirs));
         BoardCaches caches = new BoardCaches(new TokenCache(play.state()), new WallCache(play.state()),

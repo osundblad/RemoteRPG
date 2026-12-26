@@ -19,7 +19,8 @@ The right people in your game, each with the right say.
    join again with the old invite link until you press **New code**, which stops it; those already in the game stay.
 
 Only the owner has **Make GM**, **Rejoin link** for the others, and **Offer campaign...**, which gives the campaign to
-another Game Master once they accept.
+another Game Master once they accept. A campaign whose owner deleted their account may have no owner: its Game Masters
+still send guests their **Rejoin link**, and an admin of the server can make one of you its owner.
 
 ## Try it
 

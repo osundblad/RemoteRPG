@@ -107,7 +107,7 @@ All five phases below are built.
 | Role          | Who                                                                                                   | Can                                                                                                     |
 |---------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins and delete their accounts; switch to and download any campaign; choose where the database backups go and back up now (Users page) |
-| admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users (approving or unblocking from a list that is out of date is refused); put up the notices on the home page (everybody reads them, signed in or not); see every campaign; rename campaigns; transfer a campaign's ownership; delete campaigns |
+| admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users (approving or unblocking from a list that is out of date is refused); put up the notices on the home page (everybody reads them, signed in or not); see every campaign; rename campaigns; transfer a campaign's ownership; delete campaigns; download those without an owner |
 | approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects; see which version the server runs (home page's account menu and the feedback page; no secret, as the app's files and source are public) |
 | pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |
 | blocked user  | Blocked by an admin                                                                                   | Nothing: every sign-in and campaign login of theirs ends at once, on every browser, for good            |
@@ -127,11 +127,25 @@ All five phases below are built.
   database stops in the middle, until an admin deletes the rest or lets them in (with the ways to sign in, and the admin
   role, they had, which only a block by an admin takes away).
 - **What goes** (`AccountDeletion`): every browser's sign-in to it (the HTTP sessions of its ways to sign in), the
-  campaigns it owns with everybody in them cut off (for good, not to the trash, and those in the trash too), its place
+  campaigns it owns with everybody in them cut off (for good, not to the trash, and those in the trash too), but for
+  those left to the group (below), its place
   in the other campaigns (removed as a GM removes a player: its tokens become the GMs'), its table projects, and last
   the user with its ways to sign in; no campaign login of a user who is gone works. Each campaign is changed in its own
   turn and transaction, so a deletion that fails half way leaves each campaign whole, and deleting again finishes it.
   The dialog says first what goes, and asks for the display name to be typed.
+- **Campaigns others are in:** whoever deletes the account, the user or an admin, chooses one of two for all of them:
+  they are deleted, or left to the group. Nothing is chosen beforehand. The server refuses the deletion (409) when others
+  are in one and no choice came with it: before the user is blocked, and again in each campaign's turn, as somebody may
+  have joined since the dialog was opened. One in the trash goes whatever was chosen. One left to the group loses its
+  owner and the owner's place in one transaction, with the day it happened, and an offer of it ends.
+- **A campaign without an owner** (`GameSession.leaveWithoutOwner`) is played as before, and what is its owner's to do
+  is the admins': none of its GMs, nor a superadmin on a visit in a GM's place, deletes or downloads it, offers it, or
+  makes or removes GMs. Its GMs get the rejoin key of a guest who is a player, so that nobody is locked out, but not of a
+  guest who is a GM. Any admin may download it, to look at it before giving it to somebody or deleting it; to switch to
+  it they take it over first (a superadmin need not). Its last GM may leave, which calls off its planned sessions, as
+  does an owner who leaves it with no other GM. The admins with Telegram get one message for each deletion that leaves
+  any, with the campaigns' names, unless an admin made it; how many there are is told to admins only. Such campaigns
+  share one place in the queues for the server's calculating threads, as if one user owned them all (`FogThreads`).
 - **Afterwards** signing in with the same Google, Discord or Telegram account makes a new user, pending approval. The
   database backups keep the deleted data until they run out, and so does a file of what could not be written when the
   server stopped (`UnwrittenFiles`), for 60 days.
@@ -156,8 +170,8 @@ All five phases below are built.
   (`JoinThrottle`); a signed-in user meets only their own limit, so nobody can stop their joins by filling the
   server's.
 - **Rejoin keys:** everyone may get their own (but not a superadmin's switch to somebody's place: that key is the
-  person's own); only the owner, signed in as themselves (in a campaign nobody owns, any GM), may get a guest's,
-  player or game master, to send them a rejoin link: a co-GM may not, as the key lets whoever holds it in as the guest
+  person's own); only the owner, signed in as themselves, may get a guest's,
+  player or game master (in a campaign without an owner any GM may get a player's; without the sign-in gate any GM, both), to send them a rejoin link: a co-GM may not, as the key lets whoever holds it in as the guest
   until the guest signs in. Nobody gets the key of someone with an account (they come back by signing in), and such a
   key only ever lets that account back in: a co-GM cannot become the owner, or anyone else, with it. Once a guest's
   place is an account's (the guest joined again while signed in), the logins of it made before, on other browsers, and
@@ -169,7 +183,7 @@ All five phases below are built.
   (`/api/me/logins/{participantId}/campaign`): the row names the caller's place, as the home page is in no campaign, so
   it must be one the browser is logged in to or the signed-in user's (404 for any other). Any of its GMs may rename it,
   as on the board, but not a superadmin on a visit in a GM's place. Only the owner, signed in as themselves, may delete
-  or download it, or in a campaign nobody owns any of its GMs. All of that also after entering as a player, as that only
+  or download it, or without the sign-in gate any of its GMs. All of that also after entering as a player, as that only
   narrows what they do on the board.
   The All campaigns page asks the same of an owner who is no admin: the login to their place is not enough. It answers
   a campaign there is none of as it answers an existing one (403) to somebody who may not switch to, download or delete
@@ -205,7 +219,7 @@ All five phases below are built.
 - **Offering a campaign to another GM** (its owner, signed in as themselves): it changes owner only when that GM accepts,
   since an owner answers for what is in it and it counts as theirs. One offer waits at a time, to a user who is a GM of
   the campaign; the owner takes it back until it is answered. A superadmin who switched to the owner's place can do
-  neither: an admin changes the owner instead (below). Five offers may be made at once, then one each half minute. Only
+  neither: an admin changes the owner instead (below). Five offers may be made at once, then one each half minute, counted for the user who offers across all their campaigns. Only
   that user answers, in a browser signed in as them and
   through their own place in the campaign (a superadmin who switched to it can't), and only an approved user (or
   superadmin) can accept; anybody can say no. Accepting checks all of it again in the campaign's turn. An offer ends
@@ -228,8 +242,8 @@ All five phases below are built.
   themselves, from the home page (at most 20 an hour from one campaign of places made within the hour, 429 after that
   to one who has just joined too, so that joining and leaving in a row does not go on without end, while a member of
   longer always leaves: `LeaveThrottle`); it takes effect at once (sessions, connections, and their tokens go
-  back to the GMs). A user's place is given up only by a browser signed in as them. A campaign always has its owner as a
-  GM; the owner can leave only once another GM has accepted the campaign, and the only GM of a campaign nobody owns can't.
+  back to the GMs). A user's place is given up only by a browser signed in as them. An owner is always a GM
+  of the campaign; the owner can leave only once another GM has accepted the campaign, and without the sign-in gate, where nobody owns a campaign, its only GM can't.
 
 ## Resources
 
@@ -343,8 +357,9 @@ All five phases below are built.
 
 ## Existing campaigns
 
-Campaigns from before accounts are given to the first superadmin (the first email in `RRPG_SUPERADMINS`) as owner.
-Their participants stay guests, with their rejoin keys; a player can link themselves to an account by joining again
+Campaigns from before accounts have no owner, and nobody gets them by signing in: an admin gives each to somebody on the
+All campaigns page (see [Deleting an account](#deleting-an-account)). Until 2026-12 the first superadmin got them all
+when they signed in. Their participants stay guests, with their rejoin keys; a player can link themselves to an account by joining again
 while signed in.
 
 ## Implementation phases
@@ -353,15 +368,15 @@ while signed in.
    Superadmins come from `RRPG_SUPERADMINS`; the hosts of the older `RRPG_GM_ALLOWLIST` were moved there. Everyone
    can sign in; status is checked per request. Until the admin page of phase 3, only superadmins can host.
 2. **Membership** (done): participants linked to users (guests have none), campaigns to their owner. Signing in lists
-   the user's campaigns, on any device. Existing campaigns go to the first superadmin when they sign in.
+   the user's campaigns, on any device. Existing campaigns went to the first superadmin when they signed in (no more).
 3. **Admin** (done): a **Users** page (`#/admin/users`, linked from the home page for admins) to approve, block and
    unblock users, and for superadmins to make admins (whoever opens it without being signed in as an admin is asked to
    sign in, or told that only admins can open it); the **All campaigns** page shows each campaign's owner and lets
    an admin rename it and give it to another approved user. Admins use both pages without being in any campaign.
 4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
    codes; the owner makes and removes GMs and offers the campaign to another GM; entering as a player gives player rights.
-   A login's role is read from the database on every request. In a campaign nobody owns (made without Google
-   sign-in), every GM does what the owner does, but offers it to nobody.
+   A login's role is read from the database on every request. Without the sign-in gate nobody
+   owns a campaign, and every GM does what the owner does, but offers it to nobody.
 5. **Immediate effect** (done): blocked users and removed GMs are cut off at once, as removed players are: their
    campaign logins stop working on the next request, and their open connections are closed. A block ends every
    sign-in, campaign login and connection the user made before it, on every browser (also one signed in as somebody

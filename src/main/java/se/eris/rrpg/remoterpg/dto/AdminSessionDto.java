@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -8,17 +10,23 @@ import java.util.UUID;
  *
  * @param ownerEmail the user who owns the campaign (see AccessControl.md), by their email or their name marked as no
  *                   email ({@code AppUser.label}), or null when nobody does
- * @param canOpen whether the caller may switch to the campaign and download it: its owner, or a superadmin
+ * @param gameMaster the name of its first game master, or null when it has none
+ * @param ownerLeftAt when its owner deleted their account and left it to those in it; null while it has one, or never
+ *   had
+ * @param canOpen whether the caller may switch to the campaign: its owner, or a superadmin
+ * @param canDownload whether they may download it: those, and any admin one that nobody owns
  */
 public record AdminSessionDto(
         UUID id,
         String name,
         String joinCode,
-        String gameMaster,
+        @Nullable String gameMaster,
         long participantCount,
         long mapCount,
         long imageCount,
         Instant createdAt,
-        String ownerEmail,
-        boolean canOpen) {
+        @Nullable String ownerEmail,
+        @Nullable Instant ownerLeftAt,
+        boolean canOpen,
+        boolean canDownload) {
 }

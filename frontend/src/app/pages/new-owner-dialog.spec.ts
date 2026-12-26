@@ -20,7 +20,7 @@ const users = [
   user('Ann\u0430', { email: null, methods: ['TELEGRAM'] }), // ends in a Cyrillic a: looks like Anna
 ];
 
-const owned: NewOwnerChoices = { owner: 'Olle', ownerStays: true, gameMasters: 2, users };
+const owned: NewOwnerChoices = { owner: 'Olle', ownerStays: true, you: null, users };
 
 describe('NewOwnerDialog', () => {
   function create(choices: NewOwnerChoices | null = owned) {
@@ -139,17 +139,48 @@ describe('NewOwnerDialog', () => {
     expect(changes()[1]).toBe('Olle is no longer its owner.');
   });
 
-  it('says that the other GMs of a campaign nobody owned lose the rights they shared', () => {
-    const nobodys = { owner: null, ownerStays: false, gameMasters: 1, users };
-    const { fixture, choose, changes } = create(nobodys);
-    choose('Anna');
-    expect(changes()[1]).toContain('From then on only Anna can.');
-    choose('Hedda'); // its only GM: nobody loses anything
-    expect(changes()).toEqual(['Hedda becomes the owner.']);
+  it('says that nobody owns it now, and lists the admin asking as You', () => {
+    const { root, choose, changes } = create({
+      owner: null,
+      ownerStays: false,
+      you: 'Anna',
+      users: [user('Anna', { id: 'Anna' }), user('Hedda', { place: 'GM' })],
+    });
+    expect([...root.querySelectorAll('.who strong')].map((e) => e.textContent)).toEqual([
+      'You',
+      'Hedda',
+    ]);
+    choose('Hedda');
+    expect(changes()[1]).toBe(
+      'Nobody owns it now. From then on Hedda can delete, download and manage it.',
+    );
+  });
 
-    fixture.componentRef.setInput('choices', { ...nobodys, gameMasters: 2 });
-    fixture.detectChanges();
-    expect(changes()[1]).toContain('From then on only Hedda can.');
+  it.each([
+    [null, 'You become the owner, and join the campaign as a Game Master.'],
+    [
+      'PLAYER',
+      'You become the owner and a Game Master. If you are on the board now, it reconnects.',
+    ],
+    ['GM', 'You become the owner.'],
+  ] as const)('speaks to the admin who takes it over, %s in it', (place, becomes) => {
+    const { root, choose, changes } = create({
+      owner: null,
+      ownerStays: false,
+      you: 'me',
+      users: [user('Ada', { id: 'me', place })],
+    });
+    choose('You');
+    expect(changes()).toEqual([
+      becomes,
+      'Nobody owns it now. From then on you can delete, download and manage it.',
+    ]);
+    expect(root.querySelector('button.primary')?.textContent?.trim()).toBe('Take it over');
+  });
+
+  it('names the admin asking as anybody else while somebody owns it', () => {
+    const { root } = create({ ...owned, you: users[2].id });
+    expect(root.querySelector('.users')?.textContent).not.toContain('You');
   });
 
   it('waits for the users and for the change, and says what went wrong', () => {

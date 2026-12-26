@@ -74,7 +74,7 @@ class ArchiveStillMayTests {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             }
             return null;
-        }).when(authorization).requireCanOpen(eq(principal), any(), any(), any(), eq(id));
+        }).when(authorization).requireCanDownload(eq(principal), any(), any(), any(), eq(id));
         doAnswer(call -> write(call.getArgument(1), handedOver)).when(archives).export(eq(id), any());
         AdminSessionController controller = new AdminSessionController(sessions, mock(CampaignMembers.class),
                 mock(ImageService.class), mock(CampaignPictures.class), archives, mock(VttCampaigns.class),

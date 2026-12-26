@@ -34,6 +34,7 @@ import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.ImagesDeleted;
 import se.eris.rrpg.remoterpg.dto.ImagesMerged;
 import se.eris.rrpg.remoterpg.dto.NewOwnerChoices;
+import se.eris.rrpg.remoterpg.dto.OwnerlessCampaigns;
 import se.eris.rrpg.remoterpg.dto.PicturesSummary;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -123,10 +124,18 @@ public class AdminSessionController {
         Optional<UUID> user = users.currentUserId(request);
         Predicate<UUID> managed = authorization.managedBy(principal);
         // Whether each may be opened is told from its owner as listed: no campaign is read into memory for it.
-        return sessions.listAll((sessionId, owner) -> authorization.canOpen(principal, login, user, owner, sessionId))
+        return sessions.listAll((id, owner) -> authorization.canOpen(principal, login, user, owner, id),
+                        (id, owner) -> authorization.canDownload(principal, login, user, owner, id))
                 .stream()
                 .filter(session -> managed.test(session.id()))
                 .toList();
+    }
+
+    /** Admin: how many campaigns have no owner, for the link to this page on the home page. */
+    @GetMapping("/ownerless")
+    public OwnerlessCampaigns ownerless(Principal principal) {
+        authorization.requireServerAdmin(principal);
+        return new OwnerlessCampaigns(sessions.countOwnerless());
     }
 
     /** Deletes a campaign, which puts it in the trash (see {@link CampaignTrash}). */
@@ -137,7 +146,7 @@ public class AdminSessionController {
         Optional<UUID> user = users.currentUserId(request);
         UUID owner = ownerOnceAllowed(sessionId, known -> authorization.requireMayDelete(principal, ownsOrRuns, user,
                 known));
-        boolean byAdmin = authorization.deletesAsAdmin(principal, ownsOrRuns, user, owner);
+        boolean byAdmin = authorization.deletesAsAdmin(principal, user, owner);
         // Everybody in it is cut off at once; their apps say the campaign was deleted
         deletion.delete(sessionId, byAdmin)
                 .forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED));
@@ -214,9 +223,10 @@ public class AdminSessionController {
      * Admin: who the campaign can be given to ({@link #setOwner}): the approved users but its owner, those in it first.
      */
     @GetMapping("/{sessionId}/new-owners")
-    public NewOwnerChoices newOwners(@PathVariable UUID sessionId, Principal principal) {
+    public NewOwnerChoices newOwners(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
         authorization.requireServerAdmin(principal);
-        return sessions.newOwnerChoices(sessionId, userService.approvedUsers());
+        return sessions.newOwnerChoices(sessionId, userService.approvedUsers(),
+                users.currentUserId(request).orElse(null));
     }
 
     /** Admin: renames the campaign for everybody in it, and returns the name as stored. */
@@ -254,11 +264,11 @@ public class AdminSessionController {
     @GetMapping("/{sessionId}/export")
     public void export(@PathVariable UUID sessionId, Principal principal, Optional<ParticipantPrincipal> login,
                        HttpServletRequest request, HttpServletResponse response) throws IOException {
-        requireCanOpen(principal, login, request, sessionId);
+        requireCanDownload(principal, login, request, sessionId);
         exports.send(request, response, ArchiveService.fileName(archives.exportName(sessionId)),
                 out -> archives.export(sessionId, out),
-                // Still one the caller may open: a campaign handed to another owner since is not sent on
-                () -> requireCanOpen(principal, login, request, sessionId));
+                // Still one the caller may download: a campaign handed to another owner since is not sent on
+                () -> requireCanDownload(principal, login, request, sessionId));
     }
 
     /**
@@ -378,6 +388,13 @@ public class AdminSessionController {
                                 UUID sessionId) {
         Optional<UUID> user = users.currentUserId(request);
         ownerOnceAllowed(sessionId, known -> authorization.requireCanOpen(principal, login, user, known, sessionId));
+    }
+
+    private void requireCanDownload(Principal principal, Optional<ParticipantPrincipal> login,
+                                    HttpServletRequest request, UUID sessionId) {
+        Optional<UUID> user = users.currentUserId(request);
+        ownerOnceAllowed(sessionId,
+                known -> authorization.requireCanDownload(principal, login, user, known, sessionId));
     }
 
     /**

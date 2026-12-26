@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,11 +10,13 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AccountDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
+import se.eris.rrpg.remoterpg.dto.SharedCampaigns;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.SignInSessions;
@@ -108,12 +111,13 @@ public class AdminUserController {
     /**
      * Deletes the user's account and what belongs to it (see {@link AccountDeletion}): never a superadmin's or the
      * caller's own, and an admin's only by a superadmin. Everybody in the campaigns deleted with it, and the user
-     * wherever they are, is cut off at once.
+     * wherever they are, is cut off at once. {@code shared} as for {@link AccountController#delete}.
      */
     @DeleteMapping("/{userId}")
-    public void delete(@PathVariable UUID userId, Authentication authentication, HttpServletRequest request) {
-        deletion.delete(actor(authentication, request), userId, false, publisher::publish, publisher::publishSheet,
-                sockets::closeUser, sockets::close);
+    public void delete(@PathVariable UUID userId, @RequestParam(required = false) @Nullable SharedCampaigns shared,
+                       Authentication authentication, HttpServletRequest request) {
+        deletion.delete(actor(authentication, request), userId, false, shared, publisher::publish,
+                publisher::publishSheet, sockets::closeUser, sockets::close);
     }
 
     /** The caller's role, from what the request was authenticated with this time, and their own user id. */
