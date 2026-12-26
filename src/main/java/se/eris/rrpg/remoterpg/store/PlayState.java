@@ -212,13 +212,17 @@ public class PlayState {
     }
 
     /**
-     * The user whose campaign it is, as last committed; null when it is nobody's, or not in memory. It asks nothing of
-     * the database, and reads nothing else of the campaign.
+     * The user whose campaign it is, as last committed, or {@code nobody} when it is nobody's; null when it is not in
+     * memory. It asks nothing of the database, and reads nothing else of the campaign.
      */
-    public @Nullable UUID ownerIfInMemory(UUID campaignId) {
+    public @Nullable UUID ownerIfInMemory(UUID campaignId, UUID nobody) {
         CampaignRows rows = store.ifLoaded(campaignId);
         Stored session = rows == null ? null : rows.get(Kinds.GAME_SESSION, campaignId);
-        return session == null ? null : ((Rows.GameSessionRow) session.row()).ownerUserId();
+        if (session == null) {
+            return null;
+        }
+        UUID owner = ((Rows.GameSessionRow) session.row()).ownerUserId();
+        return owner == null ? nobody : owner;
     }
 
     /**

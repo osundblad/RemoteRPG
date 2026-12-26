@@ -79,10 +79,15 @@ public class CampaignMembers {
     /** For changes to several campaigns, one transaction each, in its turn (see {@link #renameMember}). */
     private final PlayState state;
     private final CalendarFeedRepository calendarFeeds;
+    private final Authorization authorization;
+    private final SessionSchedule schedule;
 
     public CampaignMembers(GameSessionRepository sessions, ParticipantRepository participants, TokenRepository tokens,
                            PresenceTracker presence, AppUserRepository users, Users userService,
-                           TokenCache tokenCache, PlayState state, CalendarFeedRepository calendarFeeds) {
+                           TokenCache tokenCache, PlayState state, CalendarFeedRepository calendarFeeds,
+                           Authorization authorization, SessionSchedule schedule) {
+        this.authorization = authorization;
+        this.schedule = schedule;
         this.sessions = sessions;
         this.participants = participants;
         this.tokens = tokens;
@@ -320,7 +325,8 @@ public class CampaignMembers {
 
     /**
      * The campaigns with the names of their game masters, read in one go: the owner's participant when they are a GM
-     * of it, else the first GM to join. The only GM of a campaign (one nobody owns) may not leave it.
+     * of it, else the first GM to join. The only GM of a campaign may not leave it where the GMs own it
+     * ({@link Authorization#gmsOwn}): nobody could run or delete it then.
      */
     private List<SessionInfo> withGameMasters(List<SessionInfo> infos, Map<UUID, GameSession> campaigns) {
         if (infos.isEmpty()) {
@@ -336,16 +342,20 @@ public class CampaignMembers {
                 .forEach(gm -> names.putIfAbsent(gm.getSessionId(), gm.getDisplayName()));
         return infos.stream().map(info -> info.withGmName(names.get(info.sessionId())))
                 .map(info -> info.withMay(info.mayRename(), info.mayDelete(), info.mayLeave()
-                        && !Set.of(info.participantId()).equals(gmsOf.get(info.sessionId())), info.mayArchive()))
+                        && !(authorization.gmsOwn(campaigns.get(info.sessionId()).getOwnerUserId())
+                        && Set.of(info.participantId()).equals(gmsOf.get(info.sessionId()))), info.mayArchive()))
                 .toList();
     }
 
     /** The campaign's row on the home page, with what the member may do with it from there. */
-    private static @NonNull SessionInfo withMay(SessionInfo info, GameSession campaign, Participant participant,
-                                                Memberships.Member member) {
-        return info.withMay(member.mayRename(), member.mayDelete(campaign.getOwnerUserId()),
+    private @NonNull SessionInfo withMay(SessionInfo info, GameSession campaign, Participant participant,
+                                         Memberships.Member member) {
+        UUID owner = campaign.getOwnerUserId();
+        boolean gmsOwn = authorization.gmsOwn(owner);
+        return info.withMay(member.mayRename(), member.mayDelete(owner, gmsOwn),
                 Memberships.mayLeave(campaign, participant, member), member.own())
-                .withOffered(member.isOffered(campaign));
+                .withOffered(member.isOffered(campaign))
+                .withOwnerless(owner == null && !gmsOwn);
     }
 
     /**
@@ -414,12 +424,13 @@ public class CampaignMembers {
      * A new secret that lets a participant come back as themselves, with the session's join code so a full rejoin link
      * can be built. Only a hash of each key is kept, so the key is made anew: the participant's earlier key, and any
      * link with it, stops working (they stay in the game where they are logged in). Anyone may ask for their own; the
-     * owner (in a campaign nobody owns, any game master) may ask for a guest's (someone without an account), to send it
-     * to them. A co-GM may not: the key lets whoever holds it in as the guest until the guest signs in. Someone with an
-     * account comes back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner. A
-     * superadmin's switch to a place ({@link ParticipantPrincipal#visiting}) does not get its key, which is that
-     * person's own: making it anew would end their rejoin link. {@code signedInUserId} is the user signed in on the
-     * browser (null for nobody), who must be the owner (see {@link Authorization#requireOwner}).
+     * owner may ask for a guest's (someone without an account), to send it to them; in a campaign nobody owns any game
+     * master may, for a guest who is a player, as nobody else could let them back in. A co-GM of an owned one may not:
+     * the key lets whoever holds it in as the guest until the guest signs in. Someone with an account comes back by
+     * signing in, so nobody else gets their key: it would let a co-GM come back as the owner. A superadmin's switch to
+     * a place ({@link ParticipantPrincipal#visiting}) does not get its key, which is that person's own: making it anew
+     * would end their rejoin link. {@code signedInUserId} is the user signed in on the browser (null for nobody), who
+     * must be the owner (see {@link Authorization#requireOwner}).
      */
     public @NonNull RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
                                                   UUID sessionId, UUID participantId) {
@@ -431,7 +442,9 @@ public class CampaignMembers {
             if (participant.getUserId() != null) {
                 throw Errors.forbidden("They have an account, and come back by signing in");
             }
-            requireOwner(actor, signedInUserId, session);
+            if (session.getOwnerUserId() != null || participant.getRole() != Role.PLAYER) {
+                requireOwner(actor, signedInUserId, session);
+            }
         } else if (actor.visiting()) {
             throw Errors.forbidden("The rejoin key is theirs: only they get it");
         }
@@ -474,8 +487,8 @@ public class CampaignMembers {
 
     /**
      * Takes the member out of the campaign as they asked, from its row on the home page: anyone but its owner, and the
-     * only GM of a campaign nobody owns (see {@link Memberships#mayLeave}). Their place goes as
-     * {@link #removeParticipant} takes it, so coming back is joining anew. In a transaction of its own in the
+     * only GM of a campaign its GMs own ({@link Authorization#gmsOwn}; see {@link Memberships#mayLeave}). Their place
+     * goes as {@link #removeParticipant} takes it, so coming back is joining anew. In a transaction of its own in the
      * campaign's turn, in which {@code publish} gets the events, the last telling the GMs that they left.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -491,8 +504,9 @@ public class CampaignMembers {
                     Memberships.member(participant, member.userId(), member.visiting()))) {
                 throw Errors.forbidden("Sign in to leave the campaign");
             }
-            if (participant.getRole() == Role.GM && participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
-                    .filter(other -> other.getRole() == Role.GM).count() == 1) {
+            if (authorization.gmsOwn(session.getOwnerUserId()) && participant.getRole() == Role.GM
+                    && participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                            .filter(other -> other.getRole() == Role.GM).count() == 1) {
                 throw Errors.badRequest("The campaign has no other GM: delete it instead");
             }
             List<BoardEvent> events = new ArrayList<>(remove(session, participant));
@@ -520,8 +534,9 @@ public class CampaignMembers {
     }
 
     /**
-     * Removes the member: their tokens become the GMs', and their calendar addresses go. Returns the events to
-     * broadcast, the removal last.
+     * Removes the member: their tokens become the GMs', and their calendar addresses go. When no game master is left,
+     * the sessions planned are called off, so that no reminder calls the players to a board nobody runs. Returns the
+     * events to broadcast, the removal last.
      */
     private List<BoardEvent> remove(GameSession session, Participant member) {
         UUID sessionId = session.getId();
@@ -534,6 +549,10 @@ public class CampaignMembers {
         ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
         events.addAll(endOfferTo(member, session));
         participants.delete(member);
+        if (member.getRole() == Role.GM && participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                .noneMatch(other -> other.getRole() == Role.GM)) {
+            schedule.callOff(sessionId);
+        }
         calendarFeeds.deleteByParticipantIds(List.of(participantId));
         // Their presence is forgotten once they are gone for good: when the removal fails, they are still there.
         state.afterCommit(() -> presence.remove(sessionId, participantId));
@@ -726,6 +745,18 @@ public class CampaignMembers {
     }
 
     /**
+     * The owner leaves their campaign without one, as their account is deleted: an offer of it that waits ends, and
+     * they go as {@link #removeMember} takes a member out. In the campaign's turn; returns the events to broadcast.
+     */
+    @NonNull List<BoardEvent> leaveWithoutOwner(GameSession session, Instant at) {
+        List<BoardEvent> events = new ArrayList<>(endOffer(session));
+        Optional<Participant> owner = ownerOf(session);
+        session.leaveWithoutOwner(at);
+        owner.ifPresent(member -> events.addAll(remove(session, member)));
+        return events;
+    }
+
+    /**
      * GM: adds a user who has signed in (and is not blocked) as a player, by their email (see AccessControl.md); the
      * campaign is then in their list. Returns the event to broadcast.
      */
@@ -760,12 +791,12 @@ public class CampaignMembers {
 
     /**
      * Requires the campaign's owner, acting as a GM and signed in as themselves ({@code signedInUserId}, see
-     * AccessControl.md). In a campaign nobody owns (made without signing in), every GM may do what the owner does.
+     * AccessControl.md). Without the sign-in gate, every GM of a campaign nobody owns may do what the owner does.
      */
     private void requireOwner(ParticipantPrincipal actor, @Nullable UUID signedInUserId, GameSession session) {
         UUID actorUserId = session.getOwnerUserId() == null ? null
                 : participants.findById(actor.participantId()).map(Participant::getUserId).orElse(null);
-        Authorization.requireOwner(actor, session.getId(), session.getOwnerUserId(), actorUserId, signedInUserId);
+        authorization.requireOwner(actor, session.getId(), session.getOwnerUserId(), actorUserId, signedInUserId);
     }
 
     /** The participant of the campaign; 404 when it has none of that id. */

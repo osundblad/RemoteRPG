@@ -5,15 +5,20 @@ export interface AdminSession {
   id: string;
   name: string;
   joinCode: string;
-  gameMaster: string;
+  /** The name of its first GM; null when it has none. */
+  gameMaster: string | null;
   participantCount: number;
   mapCount: number;
   imageCount: number;
   createdAt: string;
   /** The email of the user who owns it, or their name marked as no email (see AccessControl.md); null for nobody. */
   ownerEmail: string | null;
-  /** Whether the viewer may switch to the campaign and download it: its owner, or a superadmin. */
+  /** When its owner deleted their account and left it (ISO time); null while it has one, or never had. */
+  ownerLeftAt: string | null;
+  /** Whether the viewer may switch to the campaign: its owner, or a superadmin. */
   canOpen: boolean;
+  /** Whether they may download it: those, and any admin one that nobody owns. */
+  canDownload: boolean;
 }
 
 /** Who an admin can give a campaign to, and what they are told it changes. */
@@ -22,9 +27,9 @@ export interface NewOwnerChoices {
   owner: string | null;
   /** Whether the owner now stays in it as one of its GMs. */
   ownerStays: boolean;
-  /** How many GMs it has. */
-  gameMasters: number;
-  /** The users it can be given to, those in it first. */
+  /** The admin asking, when they are among the users; else null. */
+  you: string | null;
+  /** The users it can be given to: of a campaign nobody owns the admin asking first, then those in it. */
   users: NewOwnerChoice[];
 }
 

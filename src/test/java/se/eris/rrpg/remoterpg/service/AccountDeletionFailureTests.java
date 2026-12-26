@@ -1,7 +1,9 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
+import se.eris.rrpg.remoterpg.dto.SharedCampaigns;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
@@ -27,13 +29,14 @@ class AccountDeletionFailureTests {
     private final SignInSessions signIns = mock(SignInSessions.class);
     private final AccountDeletion deletion = new AccountDeletion(users, mock(GameSessionRepository.class),
             mock(ParticipantRepository.class), mock(SessionService.class), mock(CampaignMembers.class),
-            mock(GeneratorService.class), mock(CharacterSheets.class), signIns, mock(PlayState.class));
+            mock(GeneratorService.class), mock(CharacterSheets.class), signIns, mock(PlayState.class),
+            mock(ApplicationEventPublisher.class));
     private final UUID user = UUID.randomUUID();
     private final Users.Actor actor = new Users.Actor(Users.ServerRole.USER, user);
     private final Users.DeletionStarted started = new Users.DeletionStarted(true, UserStatus.APPROVED, 1, List.of());
 
     private void delete() {
-        deletion.delete(actor, user, true, _ -> {
+        deletion.delete(actor, user, true, SharedCampaigns.DELETE, _ -> {
         }, _ -> {
         }, _ -> {
         }, _ -> {

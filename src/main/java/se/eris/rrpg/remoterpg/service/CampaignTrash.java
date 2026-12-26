@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.io.IOException;
@@ -52,10 +53,12 @@ public class CampaignTrash {
     private final SessionService sessions;
     private final ArchiveService archives;
     private final PlayState state;
+    private final Authorization authorization;
 
     public CampaignTrash(GameSessionRepository campaigns, ParticipantRepository participants, AppUserRepository users,
                          Memberships memberships, SessionService sessions, ArchiveService archives,
-                         PlayState state) {
+                         PlayState state, Authorization authorization) {
+        this.authorization = authorization;
         this.archives = archives;
         this.campaigns = campaigns;
         this.participants = participants;
@@ -77,7 +80,7 @@ public class CampaignTrash {
         Map<UUID, List<Participant>> inThem = participants.findCommittedIn(found.keySet());
         return places.stream()
                 .filter(place -> found.containsKey(place.sessionId())
-                        && place.mayDelete(found.get(place.sessionId()).getOwnerUserId()))
+                        && mayDelete(place, found.get(place.sessionId())))
                 .map(place -> {
                     GameSession campaign = found.get(place.sessionId());
                     return new TrashedCampaign(place.participantId(), campaign.getName(), campaign.getTrashedAt(),
@@ -186,10 +189,14 @@ public class CampaignTrash {
         return Errors.notFound("That campaign is not in the trash");
     }
 
+    private boolean mayDelete(Memberships.Member member, GameSession campaign) {
+        return member.mayDelete(campaign.getOwnerUserId(), authorization.gmsOwn(campaign.getOwnerUserId()));
+    }
+
     private void requireMay(Memberships.Member member, GameSession campaign) {
         boolean stillGm = participants.findBySessionIdOrderByCreatedAt(campaign.getId()).stream()
                 .anyMatch(now -> now.getId().equals(member.participantId()) && now.getRole() == Role.GM);
-        if (!stillGm || !member.mayDelete(campaign.getOwnerUserId())) {
+        if (!stillGm || !mayDelete(member, campaign)) {
             throw Errors.forbidden("Only the campaign's owner can restore it or delete it for good");
         }
         if (campaign.isTrashedByAdmin()) {

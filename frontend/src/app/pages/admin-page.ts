@@ -140,16 +140,29 @@ import { AdminTrash } from './admin-trash';
                       <span class="current-label">Current</span>
                     }
                   </td>
-                  <td>{{ session.gameMaster }}</td>
+                  <td>{{ session.gameMaster ?? 'None' }}</td>
                   <td>
-                    {{ session.ownerEmail ?? 'Nobody' }}
+                    @if (session.ownerEmail) {
+                      {{ session.ownerEmail }}
+                    } @else {
+                      <span class="no-owner">
+                        <strong>No owner</strong>
+                        @if (session.ownerLeftAt; as left) {
+                          &ngsp;<span class="since">since {{ left | date: 'yyyy-MM-dd' }}</span>
+                        }
+                      </span>
+                    }
                     <button
                       type="button"
                       class="link change-owner"
-                      [attr.aria-label]="'Change the owner of ' + session.name"
+                      [attr.aria-label]="
+                        session.ownerEmail
+                          ? 'Change the owner of ' + session.name
+                          : 'Give ' + session.name + ' to somebody'
+                      "
                       (click)="askForOwner(session)"
                     >
-                      Change...
+                      {{ session.ownerEmail ? 'Change...' : 'Give to...' }}
                     </button>
                   </td>
                   <td>
@@ -183,6 +196,8 @@ import { AdminTrash } from './admin-trash';
                         >
                           <app-icon name="swap" [size]="16" /><span class="label">Switch</span>
                         </button>
+                      }
+                      @if (session.canDownload) {
                         <a
                           class="export"
                           [href]="exportUrl(session.id)"
@@ -313,6 +328,16 @@ import { AdminTrash } from './admin-trash';
       /* The field of a name being changed is as wide as its cell. */
       td:first-child app-inline-edit.editing {
         width: 100%;
+      }
+      /* Since when below, so that the row's buttons stay in view */
+      .no-owner {
+        display: inline-block;
+        vertical-align: middle;
+      }
+      .since {
+        display: block;
+        color: var(--muted);
+        font-size: var(--text-sm);
       }
       .change-owner {
         margin-left: var(--space-xs);

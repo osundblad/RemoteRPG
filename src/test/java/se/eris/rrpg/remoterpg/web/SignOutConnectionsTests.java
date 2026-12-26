@@ -77,7 +77,7 @@ class SignOutConnectionsTests {
                 new Users.Account(SignInProvider.DISCORD, "1", null, false, "Someone"), user, Users.ServerRole.USER)));
 
         new AccountController(access, mock(AccountDeletion.class), logins, mock(BoardEventPublisher.class), sockets)
-                .delete(browser);
+                .delete(null, browser);
 
         everyConnectionIsClosedAndTheSessionEnded();
     }

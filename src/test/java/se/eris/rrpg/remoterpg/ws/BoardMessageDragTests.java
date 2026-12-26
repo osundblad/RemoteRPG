@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.ActNowCommand;
@@ -10,6 +11,7 @@ import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -31,6 +33,7 @@ import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
 import java.util.List;
@@ -236,5 +239,21 @@ class BoardMessageDragTests {
                 HttpStatus.FORBIDDEN, "Only the game master");
 
         assertThat(drags.tracked()).isZero();
+    }
+
+    /** By who is signed in, not by the place: the same for all their campaigns, and for a visitor in their place. */
+    @Test
+    void offersOfACampaignAreCountedForTheUserSignedIn() {
+        UUID signedIn = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        UsernamePasswordAuthenticationToken login =
+                UsernamePasswordAuthenticationToken.authenticated(gm, null, List.of());
+
+        controller.offerOwnership(sessionId, other, gm, login);
+        verify(throttles, never()).offered(any());
+
+        login.setDetails(new LoginDetails(new UserAccess.KeptWith(signedIn, 0), null, 0, signedIn, null));
+        controller.offerOwnership(sessionId, other, gm, login);
+        verify(throttles).offered(signedIn);
     }
 }

@@ -23,7 +23,6 @@ import se.eris.rrpg.remoterpg.dto.SignInWayDto;
 import se.eris.rrpg.remoterpg.dto.SignInWayDto.Removal;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
-import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.service.SignInWays.SignedInWith;
 import se.eris.rrpg.remoterpg.service.Users.Account;
@@ -417,8 +416,8 @@ class SignInWaysTests {
         private final AppUserRepository stored = mock(AppUserRepository.class);
         private final UserIdentityRepository storedWays = mock(UserIdentityRepository.class);
         private final ApplicationEventPublisher published = mock(ApplicationEventPublisher.class);
-        private final Users access = new Users(stored, storedWays, mock(GameSessionRepository.class),
-                new RrpgAuthProperties(true, List.of("root@example.com")), published,
+        private final Users access = new Users(stored, storedWays, new RrpgAuthProperties(true,
+                List.of("root@example.com")), published,
                 UserDirectory.asking(stored, storedWays));
         private final SignInWays theirs = new SignInWays(access, stored, storedWays, published);
 

@@ -94,19 +94,11 @@ public class GameSessionRepository extends PlayRepository<GameSession> {
         return count == null ? 0 : count;
     }
 
-    /**
-     * Makes the user the owner of every campaign without one, once the transaction under way commits (it may make the
-     * user): each in a transaction of its own, as a change changes one campaign. Gives how many there were.
-     */
-    public int assignOwnerless(UUID userId) {
-        List<UUID> ownerless = jdbc.queryForList("select id from game_session where owner_user_id is null",
-                UUID.class);
-        if (!ownerless.isEmpty()) {
-            state.afterCommit(() -> ownerless.forEach(id -> state.inNewTransaction(() -> findAlsoInTrash(id)
-                    .filter(campaign -> campaign.getOwnerUserId() == null)
-                    .ifPresent(campaign -> campaign.setOwnerUserId(userId)))));
-        }
-        return ownerless.size();
+    /** How many campaigns nobody owns, but those in the trash, as committed: an owner is written at once. */
+    public long countOwnerless() {
+        Long count = jdbc.queryForObject(
+                "select count(*) from game_session where owner_user_id is null and trashed_at is null", Long.class);
+        return count == null ? 0 : count;
     }
 
     /**

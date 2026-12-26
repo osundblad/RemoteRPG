@@ -16,7 +16,7 @@ import {
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
-import { errorText, leavesOpen, unanswered, uncertain } from '../core/api-error';
+import { apiError, errorText, leavesOpen, unanswered, uncertain } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
 import {
   AccountDeletionPreview,
@@ -26,6 +26,7 @@ import {
   SignInWay,
   signInWayName,
   UserStatus,
+  SharedCampaigns,
 } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
@@ -271,7 +272,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
           [preview]="open.preview"
           [busy]="busy()"
           [error]="open.error"
-          (confirmed)="deleteUser(open.user)"
+          (confirmed)="deleteUser(open.user, $event)"
           (canceled)="deletion.set(null)"
         />
       }
@@ -777,11 +778,11 @@ export class AdminUsersPage implements OnInit {
   }
 
   /** Deletes the user's account; they leave the list, also when the answer is lost and the list shows them gone. */
-  protected async deleteUser(user: AdminUser): Promise<void> {
+  protected async deleteUser(user: AdminUser, shared: SharedCampaigns | null): Promise<void> {
     this.dialogBusy.set(true);
     this.changes++;
     try {
-      await firstValueFrom(this.adminApi.deleteUser(user.id));
+      await firstValueFrom(this.adminApi.deleteUser(user.id, shared));
       this.changes++;
       this.users.update((users) => users.filter((u) => u.id !== user.id));
       this.closeDeletion(user);
@@ -798,11 +799,25 @@ export class AdminUsersPage implements OnInit {
       }
       if (this.deletion()?.user.id === user.id) {
         this.deletion.update((open) => open && { ...open, error });
+        if (apiError(e)?.status === 409) {
+          await this.askAgain(user);
+        }
       } else {
         this.notices.error(`Deleting ${this.label(user)}: ${error}`);
       }
     } finally {
       this.dialogBusy.set(false);
+    }
+  }
+
+  /**
+   * Asks once more what the deletion takes with it: somebody joined a campaign of the user's meanwhile, so that the
+   * dialog did not ask what becomes of it. What was refused stays said, also when there is no answer.
+   */
+  private async askAgain(user: AdminUser): Promise<void> {
+    const preview = await firstValueFrom(this.adminApi.userDeletion(user.id)).catch(() => null);
+    if (preview) {
+      this.deletion.update((open) => (open?.user.id === user.id ? { ...open, preview } : open));
     }
   }
 

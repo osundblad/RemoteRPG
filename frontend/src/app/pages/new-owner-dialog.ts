@@ -68,7 +68,7 @@ export function signsIn(user: NewOwnerChoice, locale: string): string {
                   (change)="chosenId.set(user.id)"
                 />
                 <span class="who">
-                  <strong>{{ user.displayName }}</strong>
+                  <strong>{{ isYou(user) ? 'You' : user.displayName }}</strong>
                   <span class="muted">{{ signsInAs(user) }}</span>
                 </span>
                 @if (user.place) {
@@ -90,9 +90,7 @@ export function signsIn(user: NewOwnerChoice, locale: string): string {
         @if (chosen(); as user) {
           <p class="identity">{{ identity(user) }}</p>
           <p>{{ becomes(user) }}</p>
-          @if (before(user); as text) {
-            <p>{{ text }}</p>
-          }
+          <p>{{ before(user) }}</p>
         }
       </div>
       @if (error(); as message) {
@@ -101,7 +99,7 @@ export function signsIn(user: NewOwnerChoice, locale: string): string {
       <app-modal-actions>
         <button type="button" [disabled]="busy()" (click)="cancel()">Cancel</button>
         <button type="button" class="primary" [disabled]="busy() || !chosen()" (click)="confirm()">
-          {{ chosen() ? 'Give to ' + chosen()!.displayName : 'Give it away' }}
+          {{ giveLabel() }}
         </button>
       </app-modal-actions>
     </app-modal>
@@ -189,6 +187,14 @@ export class NewOwnerDialog {
     () => this.shown().find((user) => user.id === this.chosenId()) ?? null,
   );
 
+  protected readonly giveLabel = computed(() => {
+    const user = this.chosen();
+    if (!user) {
+      return 'Give it away';
+    }
+    return this.isYou(user) ? 'Take it over' : `Give to ${user.displayName}`;
+  });
+
   constructor() {
     // Before the dialog's own focus, which then leaves it in the field.
     afterNextRender(() => this.search().nativeElement.focus());
@@ -208,6 +214,12 @@ export class NewOwnerDialog {
     }
   }
 
+  /** Whether the user is the admin asking, listed first of a campaign nobody owns: choosing them takes it over. */
+  protected isYou(user: NewOwnerChoice): boolean {
+    const choices = this.choices();
+    return !choices?.owner && choices?.you === user.id;
+  }
+
   /** The line under the user's name in the list. */
   protected signsInAs(user: NewOwnerChoice): string {
     return user.email ?? `Signs in ${signsIn(user, this.locale)}`;
@@ -220,6 +232,9 @@ export class NewOwnerDialog {
 
   /** What the user becomes. */
   protected becomes(user: NewOwnerChoice): string {
+    if (this.isYou(user)) {
+      return this.youBecome(user);
+    }
     switch (user.place) {
       case 'GM':
         return `${user.displayName} becomes the owner.`;
@@ -230,17 +245,27 @@ export class NewOwnerDialog {
     }
   }
 
-  /** What whoever had the owner's rights loses; null when nobody else had them. */
-  protected before(user: NewOwnerChoice): string | null {
-    const { owner, ownerStays, gameMasters } = this.choices()!;
+  /** The same of the admin asking. */
+  private youBecome(user: NewOwnerChoice): string {
+    switch (user.place) {
+      case 'GM':
+        return 'You become the owner.';
+      case 'PLAYER':
+        return 'You become the owner and a Game Master. If you are on the board now, it reconnects.';
+      default:
+        return 'You become the owner, and join the campaign as a Game Master.';
+    }
+  }
+
+  /** What whoever had the owner's rights loses, or who has them when nobody had. */
+  protected before(user: NewOwnerChoice): string {
+    const { owner, ownerStays } = this.choices()!;
     if (owner) {
       return ownerStays
         ? `${owner} stays as a Game Master, but can no longer delete or download the campaign, or hand it over.`
         : `${owner} is no longer its owner.`;
     }
-    const others = gameMasters - (user.place === 'GM' ? 1 : 0);
-    return others > 0
-      ? `Nobody owns it now, so every Game Master can delete, download and manage it. From then on only ${user.displayName} can.`
-      : null;
+    const who = this.isYou(user) ? 'you' : user.displayName;
+    return `Nobody owns it now. From then on ${who} can delete, download and manage it.`;
   }
 }

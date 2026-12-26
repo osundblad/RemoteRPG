@@ -30,7 +30,9 @@ const campaign: AdminSession = {
   imageCount: 7,
   createdAt: '2026-10-04T18:00:00Z',
   ownerEmail: null,
+  ownerLeftAt: null,
   canOpen: true,
+  canDownload: true,
 };
 
 const currentCampaign: AdminSession = {
@@ -157,7 +159,7 @@ async function render(
 const choices: NewOwnerChoices = {
   owner: 'Olle',
   ownerStays: true,
-  gameMasters: 1,
+  you: null,
   users: [
     {
       id: 'u-alice',
@@ -331,9 +333,21 @@ describe('AdminPage', () => {
       expect(dialog(page.root)).toBeNull();
     });
 
-    it('says Nobody for a campaign without an owner', async () => {
-      const { root } = await render([campaign]);
-      expect(changeOwner(root).closest('td')?.textContent).toContain('Nobody');
+    it('says that a campaign has no owner, and since when', async () => {
+      const cells = async (more: Partial<AdminSession>) => {
+        const { root } = await render([{ ...campaign, ownerEmail: null, ...more }]);
+        const give = root.querySelector('[aria-label="Give The Lost Mine to somebody"]')!;
+        expect(give.textContent?.trim()).toBe('Give to...');
+        return [...give.closest('tr')!.cells].map((c) =>
+          c.textContent!.replace(/\s+/g, ' ').trim(),
+        );
+      };
+      expect(await cells({})).toContain('No owner Give to...');
+
+      TestBed.resetTestingModule();
+      const left = await cells({ gameMaster: null, ownerLeftAt: '2026-12-26T12:00:00Z' });
+      expect(left).toContain('No owner since 2026-12-26 Give to...');
+      expect(left).toContain('None');
     });
   });
 
@@ -440,7 +454,7 @@ describe('AdminPage', () => {
   });
 
   it('offers switching and downloading only for campaigns the viewer may open', async () => {
-    const { root } = await render([{ ...campaign, canOpen: false }]);
+    const { root } = await render([{ ...campaign, canOpen: false, canDownload: false }]);
 
     expect(root.querySelector('[aria-label="Switch to The Lost Mine"]')).toBeNull();
     expect(root.querySelector('[aria-label="Export The Lost Mine"]')).toBeNull();
