@@ -14,24 +14,8 @@ fi
 setting() {
   sed -n "s/^$1=//p" "$ENV_FILE" | tr -d "\"'"
 }
-# Never production: without a project name of its own this would restore into the project "remoterpg".
-PROJECT="$(setting COMPOSE_PROJECT_NAME)"
-if [ -z "$PROJECT" ] || [ "$PROJECT" = remoterpg ]; then
-  echo "$ENV_FILE must set COMPOSE_PROJECT_NAME to a name of its own (e.g. remoterpg-stage), not remoterpg" >&2; exit 1
-fi
-# What is fetched has the campaigns' real Discord channels.
-if [ "$(setting RRPG_DISCORD_ENABLED)" != false ]; then
-  echo "$ENV_FILE must set RRPG_DISCORD_ENABLED=false, or stage posts to the campaigns' real Discord channels" >&2
-  exit 1
-fi
-# And a copy of its users, admins among them, whom a bot or a mail server would write to.
-# In any of the ways Compose reads a line, for the commands typed by hand too.
-for NAME in TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST; do
-  if grep -Eq "^[[:space:]]*(export[[:space:]]+)?${NAME}[[:space:]]*[=:][[:space:]]*[\"']?[^[:space:]\"']" \
-      "$ENV_FILE"; then
-    echo "$ENV_FILE must not set $NAME, or stage writes to production's users" >&2; exit 1
-  fi
-done
+# Never production, and never a stage that could write to the real people whose data is fetched
+PROJECT="$(./check-stage-env.sh "$ENV_FILE")"
 # What Compose finds in the environment wins over the env file: it works on what was checked (see deploy-stage.sh)
 export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_TOKEN= RRPG_MAIL_HOST=
 compose() {

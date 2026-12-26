@@ -49,6 +49,8 @@ class DeployScriptTests {
               if [ "$(cat "$FAKE_DIR/old-$1")" = FAIL ]; then echo "said by $1" >&2; exit 1; fi
               cat "$FAKE_DIR/old-$1"
             }
+            # How Compose reads stage's env file is asked of the real one, which needs no server for it
+            case "$*" in *" -f - config") PATH="${PATH#*:}" exec docker "$@" ;; esac
             asked="$*"
             printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
             echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-} ${TELEGRAM_BOT_TOKEN-}${RRPG_MAIL_HOST-}" \\
@@ -117,7 +119,7 @@ class DeployScriptTests {
         work = Files.createDirectories(dir.resolve("work"));
         Files.createDirectories(work.resolve("backup"));
         for (String file : List.of("deploy.sh", "deploy-production.sh", "deploy-stage.sh", "connected.sh",
-                "check-caddyfile.sh", "recreate-changed.sh", "Caddyfile", "backup/backup.sh")) {
+                "check-stage-env.sh", "check-caddyfile.sh", "recreate-changed.sh", "Caddyfile", "backup/backup.sh")) {
             Files.copy(Path.of(file), work.resolve(file), StandardCopyOption.COPY_ATTRIBUTES);
         }
     }
@@ -707,7 +709,9 @@ class DeployScriptTests {
     /** Stage has the campaigns of production, with the Discord channels of real players. */
     @ParameterizedTest
     @ValueSource(strings = {"", "RRPG_DISCORD_ENABLED=\n", "RRPG_DISCORD_ENABLED=true\n", "RRPG_DISCORD_ENABLD=false\n",
-            "#RRPG_DISCORD_ENABLED=false\n", "RRPG_DISCORD_ENABLED=false\nRRPG_DISCORD_ENABLED=true\n"})
+            "#RRPG_DISCORD_ENABLED=false\n", "RRPG_DISCORD_ENABLED=false\nRRPG_DISCORD_ENABLED=true\n",
+            "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n",
+            "RRPG_DISCORD_ENABLED=false\nA='x' RRPG_DISCORD_ENABLED=true\n"})
     void stageIsNeitherDeployedNorFilledWhileItWouldPostToDiscord(String setting) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n" + setting);
@@ -726,7 +730,10 @@ class DeployScriptTests {
     @ParameterizedTest
     @ValueSource(strings = {"TELEGRAM_BOT_TOKEN=1:a", "RRPG_MAIL_HOST='smtp.example.com'",
             "export TELEGRAM_BOT_TOKEN=1:a", " RRPG_MAIL_HOST = smtp.example.com",
-            "\tRRPG_MAIL_HOST: \"smtp.example.com\""})
+            "\tRRPG_MAIL_HOST: \"smtp.example.com\"", "TELEGRAM_BOT_TOKEN=\" 1:a\"", "RRPG_MAIL_HOST=' smtp.example.com'",
+            "TELEGRAM_BOT_TOKEN=\"\" TELEGRAM_BOT_TOKEN=1:a", "A=\"x\" TELEGRAM_BOT_TOKEN=1:a",
+            "A=\"x\ny\" RRPG_MAIL_HOST=smtp.example.com", "\u0085TELEGRAM_BOT_TOKEN=1:a",
+            "B=1:a\nTELEGRAM_BOT_TOKEN=${B}"})
     void stageIsNeitherDeployedNorFilledWhileItWouldWriteToUsers(String setting) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
@@ -743,13 +750,45 @@ class DeployScriptTests {
         assertThat(docker()).isEmpty();
     }
 
-    /** Compose takes what the shell has exported before the env file, and more ways to write a line than the check. */
+    /** What Compose says of the line may hold a secret. */
+    @ParameterizedTest
+    @ValueSource(strings = {"./deploy-stage.sh", "./stage-refresh.sh"})
+    void stageIsLeftAloneWhenComposeCannotReadTheEnvFile_withoutShowingTheLine(String script) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\nPOSTGRES_PASSWORD=\"hunter2\n");
+
+        Run run = run(script);
+
+        assertThat(run.exit()).isEqualTo(1);
+        assertThat(run.err()).contains("Compose cannot read .env.stage").doesNotContain("hunter2");
+        assertThat(docker()).isEmpty();
+    }
+
+    /** Without a name of its own, stage would be production's project where both run from one checkout. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "COMPOSE_PROJECT_NAME=", "COMPOSE_PROJECT_NAME=remoterpg",
+            "COMPOSE_PROJECT_NAME=remoterpg-stage\nexport COMPOSE_PROJECT_NAME='remoterpg'"})
+    void stageIsNeverTheProjectOfProduction(String setting) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "RRPG_DISCORD_ENABLED=false\n" + setting + "\n");
+
+        for (String script : List.of("./deploy-stage.sh", "./stage-refresh.sh")) {
+            Run run = run(script);
+
+            assertThat(run.exit()).as(script).isEqualTo(1);
+            assertThat(run.err()).as(script).contains("must set COMPOSE_PROJECT_NAME to a name of its own");
+        }
+        assertThat(docker()).isEmpty();
+    }
+
+    /** Compose takes what the shell has exported before the env file. */
     @ParameterizedTest
     @ValueSource(strings = {"./deploy-stage.sh", "./stage-refresh.sh"})
     void stageRunsWithWhatWasChecked(String script) throws Exception {
         Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
-                + "RRPG_DISCORD_ENABLED=false\nexport RRPG_DISCORD_ENABLED=true\n"
+                + "export RRPG_DISCORD_ENABLED='false'\n"
                 + "TELEGRAM_BOT_TOKEN=\nRRPG_MAIL_HOST=\"\"\n#RRPG_MAIL_HOST=smtp.example.com\n");
         run("git", "init", "-q", "-b", "main");
         git("add", ".");

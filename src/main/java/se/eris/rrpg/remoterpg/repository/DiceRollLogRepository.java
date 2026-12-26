@@ -7,6 +7,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.store.LogStatement;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectReader;
@@ -75,8 +76,7 @@ public class DiceRollLogRepository {
         if (roll.preview()) {
             return;
         }
-        state.laterRoll(sessionId, "insert into dice_roll (id, session_id, at, participant_id, hidden, roll)"
-                + " values (?, ?, ?, ?, ?, cast(? as jsonb)) on conflict (id) do nothing",
+        state.laterRoll(sessionId, LogStatement.ROLL.sql(),
                 key(sessionId, roll.id()), sessionId, time(roll.at()), roll.participantId(), roll.hidden(),
                 json.writeValueAsString(roll));
     }
@@ -86,8 +86,7 @@ public class DiceRollLogRepository {
      * its id is the client's, who may have chosen another roll's key, or the id of one the campaign had long ago.
      */
     public void update(UUID sessionId, RollDto roll) {
-        state.laterRoll(sessionId, "update dice_roll set hidden = ?, roll = cast(? as jsonb)"
-                + " where id in (?, ?) and session_id = ? and at = ? and participant_id is not distinct from ?",
+        state.laterRoll(sessionId, LogStatement.ROLL_SHOWN.sql(),
                 roll.hidden(), json.writeValueAsString(roll), key(sessionId, roll.id()), roll.id(), sessionId,
                 time(roll.at()), roll.participantId());
     }

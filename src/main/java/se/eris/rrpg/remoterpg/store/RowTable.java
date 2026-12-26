@@ -30,6 +30,7 @@ import java.util.stream.Stream;
 public final class RowTable<R extends Record> {
 
     private final String name;
+    private final Class<R> type;
     private final List<String> columns;
     private final List<String> keys;
     /** The column of a child table that holds its parent's key (a token state's {@code token_id}); null for others. */
@@ -41,6 +42,7 @@ public final class RowTable<R extends Record> {
 
     private RowTable(String name, Class<R> type, List<String> keys, @Nullable String parentColumn) {
         this.name = name;
+        this.type = type;
         RecordComponent[] components = type.getRecordComponents();
         this.columns = Arrays.stream(components).map(c -> snakeCase(c.getName())).toList();
         this.types = Arrays.stream(components).map(RecordComponent::getType).toArray(Class<?>[]::new);
@@ -70,6 +72,11 @@ public final class RowTable<R extends Record> {
 
     public String name() {
         return name;
+    }
+
+    /** The record of a row. */
+    public Class<R> type() {
+        return type;
     }
 
     public List<String> columns() {

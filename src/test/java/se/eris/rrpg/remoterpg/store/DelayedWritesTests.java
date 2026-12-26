@@ -832,6 +832,8 @@ class DelayedWritesTests {
             answered.countDown();
             hangs.join();
         }
+        assertThat(transactions.commits).as("the file does not name that save: it could not be put back").isZero();
+        assertThat(delayed.hasUnwritten(campaign)).isTrue();
     }
 
     @Test

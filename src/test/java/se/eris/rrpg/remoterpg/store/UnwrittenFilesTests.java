@@ -158,4 +158,32 @@ class UnwrittenFilesTests {
         assertThat(output).doesNotContain("not written").doesNotContain("could not be written")
                 .doesNotContain("cannot be written");
     }
+
+    @Test
+    void thoseToPutBackAreTheFinishedOnes_theOldestFirst() throws IOException {
+        Path third = file("rrpg-unwritten-100.json", Duration.ZERO);
+        Path first = file("rrpg-unwritten-9.json", Duration.ZERO);
+        Path second = file("rrpg-unwritten-10.json", Duration.ZERO);
+        file("rrpg-unwritten-11.json.part", Duration.ZERO);
+        file("rrpg-unwritten-12.json.left", Duration.ZERO);
+        file("rrpg-unwritten-x.json", Duration.ZERO);
+        Files.createSymbolicLink(dir.resolve("rrpg-unwritten-13.json"), first);
+
+        assertThat(files(dir).waiting()).containsExactly(first, second, third);
+        assertThat(files(dir.resolve("none")).waiting()).isEmpty();
+    }
+
+    @Test
+    void whatIsLeftOfAFileTakesItsPlace_andIsAsOldAsItWas() throws IOException {
+        Path file = file("rrpg-unwritten-1.json", Duration.ofDays(59));
+        Files.writeString(dir.resolve("rrpg-unwritten-1.json.left"), "from a start that was killed");
+
+        files(dir).replace(file, "the rest");
+
+        assertThat(file).hasContent("the rest");
+        assertThat(Files.getLastModifiedTime(file).toInstant()).isEqualTo(NOW.minus(Duration.ofDays(59)));
+        try (var files = Files.list(dir)) {
+            assertThat(files).containsExactly(file);
+        }
+    }
 }

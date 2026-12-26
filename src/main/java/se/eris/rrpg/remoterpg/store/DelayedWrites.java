@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.core.json.JsonWriteFeature;
-import tools.jackson.databind.json.JsonMapper;
+import se.eris.rrpg.remoterpg.store.Unwritten.Attempt;
+import se.eris.rrpg.remoterpg.store.Unwritten.OfCampaign;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -81,7 +81,9 @@ import java.util.stream.Stream;
  * together until it can.
  *
  * <p>When the server stops, everything is written after the last request. What cannot be written then is saved as JSON
- * in {@link StoreProperties#unwrittenDir()} rather than lost.
+ * in {@link StoreProperties#unwrittenDir()} rather than lost, and put back at the next start
+ * ({@link UnwrittenRestore}). To tell then whether the database still has the campaign as it was, each save has an id,
+ * written with it.
  */
 @Slf4j
 @Component
@@ -89,11 +91,8 @@ public class DelayedWrites implements SmartLifecycle {
 
     /** How often a campaign that idles is looked for. */
     private static final long FORGET_EVERY_MS = 30_000;
-    /**
-     * What is saved as the server stops is looked at in a terminal: in ASCII, a name or a text cannot hold a character
-     * the terminal acts on, or one that turns the direction of what follows.
-     */
-    private static final JsonMapper JSON = JsonMapper.builder().enable(JsonWriteFeature.ESCAPE_NON_ASCII).build();
+    /** So many of the saves nobody knows the end of are remembered of a campaign, the latest. */
+    private static final int MAYBE_AT_MOST = 20;
     /** How long the stop tries to write what waits. */
     static final long STOP_TRIES_MS = 15_000;
     /** How long asking a database that does not answer may take: the pool's wait, and that for its answer. */
@@ -252,6 +251,30 @@ public class DelayedWrites implements SmartLifecycle {
         /** Until when a reader of the logs does not try to send their statements. */
         private long logsRetryAt;
         private boolean deleted;
+        /**
+         * Whether what was not written is in a file, as the server stops: no save may commit any more that the file
+         * does not name, or it could not be put back.
+         */
+        private boolean inFile;
+        /** The save under way, once it may commit; null when there is none. */
+        private @Nullable Attempt attempt;
+        /** The saves since the last that did commit of which nobody knows whether they did: the answer never came. */
+        private final Deque<Attempt> maybe = new ArrayDeque<>();
+
+        /** The save under way ended with an answer, or without: then nobody knows whether the database has it. */
+        private @Nullable UUID attemptEnded(boolean committed) {
+            Attempt ended = attempt;
+            attempt = null;
+            if (committed) {
+                maybe.clear();
+            } else if (ended != null) {
+                maybe.addLast(ended);
+                if (maybe.size() > MAYBE_AT_MOST) {
+                    maybe.removeFirst();
+                }
+            }
+            return ended == null ? null : ended.save();
+        }
 
         /** Whether statements of its logs wait, those being sent now included. */
         private boolean hasLogs() {
@@ -353,6 +376,10 @@ public class DelayedWrites implements SmartLifecycle {
     private final LongSupplier clock;
     private final DatabaseWatch database;
     private final ConcurrentMap<UUID, Waiting> waiting = new ConcurrentHashMap<>();
+    /** The id of each campaign's latest save, as the database has it for all this server knows. */
+    private final ConcurrentMap<UUID, UUID> saves = new ConcurrentHashMap<>();
+    /** The version of the database's tables; null before the start. */
+    private volatile @Nullable String schema;
     /** So that readers of many campaigns' logs, who may hold a connection each, never ask for as many more. */
     private final Semaphore readers = new Semaphore(4);
     /** About how many bytes of the logs' statements there are, of all campaigns. */
@@ -559,6 +586,7 @@ public class DelayedWrites implements SmartLifecycle {
      * its changes ({@link #startCommit}), which ends with this: so nothing of it is written after its rows went.
      */
     void deleted(UUID campaignId) {
+        saves.remove(campaignId);
         Waiting w = waiting.remove(campaignId);
         if (w == null) {
             return;
@@ -656,6 +684,27 @@ public class DelayedWrites implements SmartLifecycle {
         sayTaken(campaignId, left);
         synchronized (w) {
             w.left = left;
+        }
+        lastOfSave(campaignId, w, batch.statements().size() - left.statements.size());
+    }
+
+    /** The save under way has written all it can, {@code sent} statements of the logs among it, and may commit. */
+    private void lastOfSave(UUID campaignId, Waiting w, int sent) {
+        UUID save = UUID.randomUUID();
+        synchronized (w) {
+            if (w.inFile) {
+                throw new IllegalStateException("The changes of campaign " + campaignId + " are in a file by now");
+            }
+            w.attempt = new Attempt(save, sent);
+        }
+        writer.saved(campaignId, save);
+    }
+
+    /** The save under way has committed. Called holding {@code w}. */
+    private void saveCommitted(UUID campaignId, Waiting w) {
+        UUID save = w.attemptEnded(true);
+        if (save != null && !w.deleted) {
+            saves.put(campaignId, save);
         }
     }
 
@@ -806,6 +855,7 @@ public class DelayedWrites implements SmartLifecycle {
         synchronized (w) {
             Left left = w.left;
             w.left = new Left();
+            saveCommitted(campaignId, w);
             ended(campaignId, w, left);
         }
         w.writing.unlock();
@@ -851,6 +901,7 @@ public class DelayedWrites implements SmartLifecycle {
         }
         synchronized (w) {
             w.left = new Left();
+            w.attemptEnded(false);
             w.waitAgain(w.now.changes(), w.now.statements());
         }
         w.writing.unlock();
@@ -975,7 +1026,11 @@ public class DelayedWrites implements SmartLifecycle {
             transaction().executeWithoutResult(_ -> {
                 limitWaits();
                 sendWhatCanBe(campaignId, statements, left, () -> w.commits.get() > 0);
+                lastOfSave(campaignId, w, statements.size() - left.statements.size());
             });
+            synchronized (w) {
+                saveCommitted(campaignId, w);
+            }
             unsent = left.statements;
             sent = left.isFine();
         } catch (RuntimeException e) {
@@ -984,6 +1039,7 @@ public class DelayedWrites implements SmartLifecycle {
                     e.toString());
         }
         synchronized (w) {
+            w.attemptEnded(false); // nothing, when it committed
             w.waitAgain(Map.of(), unsent);
             countLogs(w);
             w.logsRetryAt = sent ? 0 : clock.getAsLong() + LOGS_RETRY_MS;
@@ -1120,12 +1176,14 @@ public class DelayedWrites implements SmartLifecycle {
                     writeTogether(campaignId, batch, left);
                 }
                 sayTaken(campaignId, left);
+                lastOfSave(campaignId, w, batch.statements().size() - left.statements.size());
             });
         } catch (RuntimeException e) {
             notWritten(campaignId, w, batch, e);
             return false;
         }
         synchronized (w) {
+            saveCommitted(campaignId, w);
             ended(campaignId, w, left);
             if (!left.refused.isEmpty() && left.why == null) {
                 w.failed(Why.REFUSED, clock.getAsLong()); // tried again, in vain
@@ -1173,6 +1231,7 @@ public class DelayedWrites implements SmartLifecycle {
         Why why = Why.of(e);
         synchronized (w) {
             Why before = w.why;
+            w.attemptEnded(false);
             w.waitAgain(batch.changes(), batch.statements());
             if (w.deleted) {
                 return;
@@ -1398,6 +1457,8 @@ public class DelayedWrites implements SmartLifecycle {
         stopped = false;
         long tick = Math.clamp(properties.flushDelay().toMillis() / 5, 100, 1_000);
         executor = thread;
+        saves.putAll(writer.saves());
+        schema = writer.schemaVersion();
         database.whenBack(this::databaseIsBack);
         executor.scheduleWithFixedDelay(this::tickOrLog, tick, tick, TimeUnit.MILLISECONDS);
         running = true;
@@ -1422,48 +1483,100 @@ public class DelayedWrites implements SmartLifecycle {
     }
 
     /**
-     * Saves what could not be written as JSON, to be put back by hand, and says where; what somebody is still writing
-     * too, as nobody knows whether it will be.
+     * Saves what could not be written as JSON, to be put back at the next start, and says where; what somebody is still
+     * writing too, as nobody knows whether it will be.
      */
     private void saveUnwritten() {
-        List<Map<String, Object>> things = new ArrayList<>();
+        List<OfCampaign> campaigns = new ArrayList<>();
         waiting.forEach((campaignId, w) -> {
             synchronized (w) {
+                w.inFile = true;
                 Map<Key, Change> changes = new LinkedHashMap<>(w.now.changes());
                 w.changes.forEach((key, change) -> changes.merge(key, change, Change::then));
                 List<LaterWrite> statements = new ArrayList<>(w.now.statements());
                 statements.addAll(w.statements);
-                changes.values().forEach(change -> things.add(json(campaignId, change)));
-                statements.forEach(statement -> things.add(json(campaignId, statement)));
+                if (changes.isEmpty() && statements.isEmpty()) {
+                    return;
+                }
+                List<Attempt> maybe = new ArrayList<>(w.maybe);
+                if (w.attempt != null) {
+                    maybe.add(w.attempt);
+                }
+                campaigns.add(new OfCampaign(campaignId, saves.get(campaignId), maybe, UUID.randomUUID(),
+                        List.copyOf(changes.values()), statements));
             }
         });
+        Unwritten unwritten = new Unwritten(schema, campaigns);
         Path file = UnwrittenFiles.in(properties.unwrittenDir(), Instant.now());
         try {
-            UnwrittenFiles.save(file, JSON.writeValueAsString(things));
-            log.error("{} changes of the play state could not be written when the server stopped: saved in {}",
-                    things.size(), file);
+            UnwrittenFiles.save(file, unwritten.toJson());
+            log.error("{} changes of the play state could not be written when the server stopped: saved in {}, to be "
+                    + "put back at the next start", unwritten.size(), file);
         } catch (IOException | RuntimeException e) {
             log.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
-                    things.size(), file, e);
+                    unwritten.size(), file, e);
         }
     }
 
-    private static Map<String, Object> json(UUID campaignId, Change change) {
-        Map<String, Object> thing = new LinkedHashMap<>();
-        thing.put("campaign", campaignId);
-        thing.put("table", change.kind().table().name());
-        thing.put("id", change.id());
-        thing.put("row", change.now() == null ? null : change.now().row());
-        thing.put("children", change.now() == null ? null : change.now().children());
-        return thing;
+    /** What became of what was to be put back of a campaign, and those of its changes the database refuses. */
+    record PutBack(Outcome outcome, List<Change> refused) {
+
+        enum Outcome {
+            /** It is put back. */
+            DONE,
+            /** It was before, and only its file is left. */
+            BEFORE,
+            /** The database has another state of the campaign than the one it goes on from, or no such campaign. */
+            OTHER_STATE
+        }
     }
 
-    private static Map<String, Object> json(UUID campaignId, LaterWrite statement) {
-        Map<String, Object> thing = new LinkedHashMap<>();
-        thing.put("campaign", campaignId);
-        thing.put("statement", statement.sql());
-        thing.put("values", statement.args().stream().map(a -> a == null ? null : a.toString()).toList());
-        return thing;
+    /**
+     * Writes what could not be written of a campaign when the server stopped, in one transaction, when the database has
+     * the campaign as it was then. Before the start, while nobody plays: nothing of the campaign is in memory. Fails
+     * when the database cannot be reached, or somebody holds one of the rows.
+     */
+    PutBack putBack(OfCampaign of) {
+        return transaction().execute(_ -> {
+            limitWaits();
+            UUID has = writer.saveOf(of.campaign());
+            if (of.next().equals(has)) {
+                return new PutBack(PutBack.Outcome.BEFORE, List.of());
+            }
+            Integer sent = has == null ? null : has.equals(of.saved()) ? Integer.valueOf(0)
+                    : of.maybe().stream().filter(attempt -> attempt.save().equals(has)).map(Attempt::statements)
+                            .findFirst().orElse(null);
+            if (sent == null) {
+                return new PutBack(PutBack.Outcome.OTHER_STATE, List.of());
+            }
+            List<LaterWrite> statements = of.statements().subList(Math.min(sent, of.statements().size()),
+                    of.statements().size());
+            while (!statements.isEmpty()) {
+                statements = sendAgain(of.campaign(), statements);
+            }
+            Map<Key, Change> changes = new LinkedHashMap<>();
+            of.changes().forEach(change -> changes.put(Key.of(change), change));
+            Left left = new Left();
+            writeButTheRefused(of.campaign(), inWriteOrder(changes), Set.of(), left, () -> false);
+            sayTaken(of.campaign(), left);
+            if (left.over) {
+                throw new CannotAcquireLockException("Somebody holds a row of campaign " + of.campaign());
+            }
+            writer.saved(of.campaign(), of.next());
+            return new PutBack(PutBack.Outcome.DONE, List.copyOf(left.changes.values()));
+        });
+    }
+
+    /** Sends as many of the statements as there is time for at once; those that are left. */
+    private List<LaterWrite> sendAgain(UUID campaignId, List<LaterWrite> statements) {
+        Left left = new Left();
+        sendWhatCanBe(campaignId, statements, left, () -> false);
+        if (left.over) {
+            throw new CannotAcquireLockException("Somebody holds a row of the logs of campaign " + campaignId);
+        } else if (left.why != null) {
+            throw new IllegalStateException("The logs of campaign " + campaignId + " cannot be written");
+        }
+        return left.statements;
     }
 
     @Override
