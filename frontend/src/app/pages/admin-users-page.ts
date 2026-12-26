@@ -235,6 +235,9 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                         </button>
                       </div>
                     }
+                    @if (problems().get(user.id); as message) {
+                      <p class="problem" role="alert">{{ message }}</p>
+                    }
                   </td>
                 </tr>
               }
@@ -325,6 +328,13 @@ const STATUS_LABELS: Record<UserStatus, string> = {
       .problem {
         white-space: pre-line;
       }
+      /* As wide as the buttons above it, so that a long text makes the row higher and not the table wider. */
+      td > .problem {
+        width: 0;
+        min-width: 100%;
+        margin: var(--space-xs) 0 0;
+        text-align: right;
+      }
       .try-again,
       .stale button {
         min-height: 44px;
@@ -386,7 +396,10 @@ export class AdminUsersPage implements OnInit {
   });
   /** Whom the viewer has approved or blocked since the page opened. */
   protected readonly decided = signal<ReadonlySet<string>>(new Set());
-  /** Why the last change of a user failed, by their id, on a narrow window: said by the user it is about. */
+  /**
+   * Why the last change of a user failed, by their id: said by the user it is about, as a line above the table would
+   * move every row under the pointer.
+   */
   protected readonly problems = signal<ReadonlyMap<string, string>>(new Map());
   /** What was just done, for a screen reader. */
   protected readonly said = signal('');
@@ -452,8 +465,11 @@ export class AdminUsersPage implements OnInit {
     }
   }
 
+  /** Shows the users as loaded, those shown already in the places they have: a row must not move under the pointer. */
   private show(users: AdminUser[]): void {
-    this.users.set(users);
+    const places = new Map(this.users().map((user, place) => [user.id, place]));
+    const place = (user: AdminUser) => places.get(user.id) ?? places.size;
+    this.users.set([...users].sort((a, b) => place(a) - place(b)));
     this.loadedAt.set(new Date());
     this.stale.set(false);
   }
@@ -850,7 +866,7 @@ export class AdminUsersPage implements OnInit {
 
   /**
    * Changes the user as asked; says whether it worked, and tells {@code refused} why not (by default as
-   * {@link sayProblem}). That the user is gone is said in the page's error line whatever was asked, as their row goes.
+   * {@link setProblem}). That the user is gone is said in the page's error line whatever was asked, as their row goes.
    * When the failure leaves open whether the change was saved, the users are loaded again: a lost answer to a change
    * they show counts as worked, and else {@code refused} is told that it is uncertain.
    */
@@ -863,7 +879,7 @@ export class AdminUsersPage implements OnInit {
       shownStatus?: UserStatus;
     },
     refused: (message: string, unsure: boolean) => void = (message) =>
-      this.sayProblem(user, message),
+      this.setProblem(user, message),
   ): Promise<boolean> {
     this.setWorking(user, true);
     this.changes++;
@@ -905,15 +921,6 @@ export class AdminUsersPage implements OnInit {
     }
   }
 
-  /** Says why a change of the user failed: by the user on a narrow window, else in the page's error line. */
-  private sayProblem(user: AdminUser, message: string): void {
-    if (this.narrow()) {
-      this.setProblem(user, message);
-    } else {
-      this.error.set(message);
-    }
-  }
-
   private setWorking(user: AdminUser, on: boolean): void {
     this.working.update((ids) => {
       const next = new Set(ids);
@@ -926,6 +933,7 @@ export class AdminUsersPage implements OnInit {
     });
   }
 
+  /** Says why a change of the user failed, by the user; null takes it away. */
   private setProblem(user: AdminUser, message: string | null): void {
     this.problems.update((problems) => {
       const next = new Map(problems);
