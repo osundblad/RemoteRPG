@@ -278,11 +278,11 @@ describe('YourGames', () => {
     expect(root.querySelector('.empty')?.textContent?.trim()).toBe('No campaigns here now.');
   });
 
-  it('says how to join one when there are none', () => {
+  it('says that there are none here when the last one has gone', () => {
     const { root, rows } = create([]);
     expect(rows()).toEqual([]);
     expect(root.querySelector('.empty')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'You are not in any campaigns yet. Enter the invitation code your Game Master sent you above.',
+      'No campaigns here now.',
     );
   });
 
@@ -298,7 +298,7 @@ describe('YourGames', () => {
     const failed = root.querySelector('.failed')!;
     expect(failed.getAttribute('role')).toBe('alert');
     expect(failed.textContent).toContain('Your campaigns could not be loaded.');
-    expect(root.textContent).not.toContain('You are not in any campaigns yet');
+    expect(root.textContent).not.toContain('No campaigns here now.');
     (failed.querySelector('button') as HTMLButtonElement).click();
     expect(retried).toHaveBeenCalledOnce();
   });
