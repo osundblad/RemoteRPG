@@ -54,7 +54,8 @@ public class SignInNotices {
     private static final Duration KEPT = Duration.ofDays(2);
     /**
      * How long a way was there for the news that it is gone to have places of its own among the day's emails
-     * ({@link MailLimit}): so nobody uses those up with ways added and removed for it.
+     * ({@link MailLimit}): so nobody uses those up with ways added and removed for it, as a user has only so many at a
+     * time ({@link Users#MOST_WAYS}).
      */
     private static final Duration THERE_FOR_SOME_TIME = Duration.ofDays(1);
     private static final DateTimeFormatter TIME =

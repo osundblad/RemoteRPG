@@ -1,5 +1,7 @@
 import script from '../../../public/telegram-login.js' with { loader: 'text' };
 import { describe, expect, it, vi } from 'vitest';
+import { SIGNING_IN_KEY } from '../pages/home-page';
+import { MOST_SIGN_IN_WAYS } from './models';
 import { TELEGRAM_NONCE_KEY } from './telegram-sign-in';
 
 /** What Telegram puts in the fragment: the signed fields as base64 of their UTF-8 JSON. */
@@ -12,8 +14,14 @@ function telegramResult(fields: Record<string, unknown>): string {
  * Runs public/telegram-login.js, the page Telegram sends the user back to, with the browser it uses replaced by fakes:
  * the URL fragment, the tab's storage and the server.
  */
-async function run(hash: string, storedNonce: string | null, status = 200, reason = '') {
-  const storage = new Map<string, string>();
+async function run(
+  hash: string,
+  storedNonce: string | null,
+  status = 200,
+  reason = '',
+  asked = '',
+) {
+  const storage = new Map<string, string>([[SIGNING_IN_KEY, asked]]);
   if (storedNonce !== null) {
     storage.set(TELEGRAM_NONCE_KEY, storedNonce);
   }
@@ -25,7 +33,7 @@ async function run(hash: string, storedNonce: string | null, status = 200, reaso
   const document = {
     cookie: 'XSRF-TOKEN=token',
     getElementById: () => message,
-    createElement: () => ({}),
+    createElement: () => ({}) as { href?: string; textContent?: string },
   };
   const location = { hash, pathname: '/telegram-login.html', replace: vi.fn() };
   const history = { replaceState: vi.fn() };
@@ -51,6 +59,8 @@ async function run(hash: string, storedNonce: string | null, status = 200, reaso
     message: message.textContent,
     replacedWith: location.replace.mock.calls.map(([url]) => url),
     storedNonce: storage.get(TELEGRAM_NONCE_KEY) ?? null,
+    link: message.appendChild.mock.calls[0]?.[0],
+    asked: storage.get(SIGNING_IN_KEY) ?? null,
   };
 }
 
@@ -95,6 +105,22 @@ describe('telegram-login.js', () => {
 
     expect(page.message).toContain(why);
     expect(page.replacedWith).toEqual([]);
+  });
+
+  it('says that the account is full, and leads to the list where one can be removed', async () => {
+    const page = await run(`#tgAuthResult=${telegramResult(fields)}`, 'tab-nonce', 409, 'full');
+
+    expect(page.message).toContain(`all the ways to sign in it can have (${MOST_SIGN_IN_WAYS}).`);
+    expect(page.link).toEqual({ href: '/#/ways', textContent: 'Ways to sign in' });
+    expect(page.replacedWith).toEqual([]);
+  });
+
+  it('leaves nothing by which the home page would say that Telegram was added when it was refused', async () => {
+    const at = `#tgAuthResult=${telegramResult(fields)}`;
+
+    expect((await run(at, 'tab-nonce', 409, 'full', 'add:TELEGRAM')).asked).toBeNull();
+    expect((await run(at, 'tab-nonce', 409, 'different', 'again')).asked).toBe('again');
+    expect((await run(at, 'tab-nonce', 200, '', 'add:TELEGRAM')).asked).toBe('add:TELEGRAM');
   });
 
   it("goes home and forgets the nonce when the sign-in was canceled on Telegram's page", async () => {

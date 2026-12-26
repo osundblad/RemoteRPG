@@ -135,6 +135,69 @@ describe('SignInWaysDialog', () => {
     });
   });
 
+  describe('with as many as there may be', () => {
+    const ways = (count: number, provider: SignInProvider = 'GOOGLE') =>
+      Array.from({ length: count }, (_, n) => signInWay(provider, { id: `way-${n}` }));
+    const most = (el: HTMLElement) => el.querySelector('.most')?.textContent ?? null;
+    const offered: SignInProvider[] = ['GOOGLE', 'DISCORD'];
+
+    it('says nothing of a most below it', () => {
+      const { el, button } = render(ways(4), { offered });
+
+      expect(most(el)).toBeNull();
+      expect(button('Add Discord')).toBeDefined();
+    });
+
+    it.each([5, 7])('offers no other with %i, and says how to add one', (count) => {
+      const { el, button } = render(ways(count), { offered });
+
+      expect(button('Add Discord')).toBeUndefined();
+      expect(most(el)).toBe(
+        'An account can have at most 5 ways to sign in. ' +
+          "To add another, first remove one you no longer use or don't recognize.",
+      );
+    });
+
+    it('promises no other where a removal would bring none to add', () => {
+      const { el } = render(ways(5), { offered: ['GOOGLE'] });
+
+      expect(most(el)).toBe('An account can have at most 5 ways to sign in.');
+    });
+
+    it('tells an admin why the user can add no other', () => {
+      const { el } = render(ways(5), { user: 'Ulla' });
+
+      expect(most(el)).toContain('Ulla can add another once fewer than 5 are left.');
+    });
+
+    it.each([
+      [5, 'later adds it back'],
+      [6, 'later does not work while there are 5 or more'],
+    ])('says whether one of %i comes back by its email', (count, said) => {
+      const [first, ...others] = ways(count);
+      const { press, question } = render([
+        { ...first, email: 'a@example.com', sameEmailAs: 'GOOGLE' },
+        ...others,
+      ]);
+
+      press('Remove Google, a@example.com');
+
+      expect(question()).toContain(said);
+    });
+  });
+
+  it('has the place where what was done is read out before anything is', () => {
+    const { fixture, el } = render([google, telegram]);
+    const status = el.querySelector('[role="status"]')!;
+    expect(status.textContent?.trim()).toBe('');
+
+    fixture.componentRef.setInput('message', 'Discord removed.');
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="status"]')).toBe(status);
+    expect(status.textContent).toContain('Discord removed.');
+  });
+
   it('tells an email the provider has not verified from one it has', () => {
     const typed = { name: 'Mallory', email: 'olle@example.com', emailVerified: false };
     const { el, button } = render([

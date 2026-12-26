@@ -163,6 +163,9 @@ export const SIGN_IN_LABELS: Readonly<Record<SignInProvider, string>> = {
   TELEGRAM: 'Telegram',
 };
 
+/** How many ways to sign in an account may have at a time; the server refuses more (Users.MOST_WAYS). */
+export const MOST_SIGN_IN_WAYS = 5;
+
 /** One of the ways a user signs in, and what removing it would do. */
 export interface SignInWay {
   id: string;
@@ -214,6 +217,14 @@ export function signInWayNamed(way: SignInWay): string | null {
 export function signInWayWho(way: SignInWay): string | null {
   const verified = way.emailVerified ? way.email : null;
   return verified ?? signInWayNamed(way) ?? (way.email && `${way.email}, not verified`);
+}
+
+/** The providers of those offered that the user has none of yet: one of each can be added, while there is room. */
+export function missingProviders(
+  offered: readonly SignInProvider[],
+  ways: readonly SignInWay[],
+): SignInProvider[] {
+  return offered.filter((provider) => !ways.some((way) => way.provider === provider));
 }
 
 /** A way to sign in by name, told from another of the same provider: "Google (olle@example.com)". */
