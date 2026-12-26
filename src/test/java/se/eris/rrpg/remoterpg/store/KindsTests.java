@@ -182,9 +182,10 @@ class KindsTests {
     }
 
     @Test
-    void ofAMapOnlyTheTurnTheFightAndWhetherThePlayersSeeItWait_andTheLastNotForLong() {
+    void ofAMapOnlyTheTurnsTheFightAndWhetherThePlayersSeeItWait_andTheLastNotForLong() {
         GameMap map = new GameMap(campaign, "Map", 0, true);
         Stored before = Kinds.GAME_MAP.toStored().apply(map);
+        map.setTurnsEnabled(true); // as the first fight on it does
         map.setTurn(7);
         map.setCombat(new Combat());
         Stored played = Kinds.GAME_MAP.toStored().apply(map);

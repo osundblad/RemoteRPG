@@ -155,8 +155,8 @@ The play state (campaigns, members, maps, settings, sheets, tokens, walls, objec
 the database once per campaign and changed in memory by the repositories in `repository/` (`PlayRepository`), within the
 transaction's `UnitOfWork`, which holds the campaign's turn and may change one campaign only (several: one transaction
 each, `PlayState.inNewTransaction`). What play changes waits `rrpg.store.flush-delay` (30 s; 0 in the tests) and is
-written all of a campaign at once; of a campaign's row and a map's, only what play itself changes (the time, the turn
-and the fight). Whether the players see a map, and whether they are paused, wait for nobody but are written right after
+written all of a campaign at once; of a campaign's row and a map's, only what play itself changes (the time, the turn,
+the fight, and whether the map counts turns, as a fight has it do). Whether the players see a map, and whether they are paused, wait for nobody but are written right after
 the commit (`Kind.soon`), so that the GM can change them while the database is away. A commit with a change that is
 written at once (`Kind.atOnce`: anything else of a campaign or a map, members, the Campaign page's lists) writes all its
 changes in its own transaction, with what waited of the campaign; what of the rest the database refuses waits, and never
