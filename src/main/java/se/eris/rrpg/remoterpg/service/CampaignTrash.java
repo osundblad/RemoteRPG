@@ -54,10 +54,12 @@ public class CampaignTrash {
     private final ArchiveService archives;
     private final PlayState state;
     private final Authorization authorization;
+    private final Users accounts;
 
     public CampaignTrash(GameSessionRepository campaigns, ParticipantRepository participants, AppUserRepository users,
                          Memberships memberships, SessionService sessions, ArchiveService archives,
-                         PlayState state, Authorization authorization) {
+                         PlayState state, Authorization authorization, Users accounts) {
+        this.accounts = accounts;
         this.authorization = authorization;
         this.archives = archives;
         this.campaigns = campaigns;
@@ -140,7 +142,7 @@ public class CampaignTrash {
         campaign.setTrashedByAdmin(false);
     }
 
-    /** The name of the member's campaign in the trash, once they may download it: whoever may delete it for good. */
+    /** The name of the member's campaign in the trash, once they may download it: its owner, approved or not. */
     @Transactional(readOnly = true)
     public @NonNull String requireMayDownload(Memberships.Member member) {
         GameSession campaign = campaigns.findInTrash(member.sessionId()).orElseThrow(CampaignTrash::notThere);
@@ -161,6 +163,7 @@ public class CampaignTrash {
     public void deleteForGood(Memberships.Member member) {
         inTrash(member.sessionId(), campaign -> {
             requireMay(member, campaign);
+            accounts.requireApprovedOwner(campaign.getOwnerUserId(), "delete the campaign for good");
             sessions.deleteCampaign(campaign.getId());
         });
     }

@@ -149,7 +149,7 @@ class RefusedChangesTests {
 
         campaign.join(members, "Bob");
         maps.addMap(campaign.gm(), sessionId, new AddMapCommand("Cellar"));
-        String code = sessions.newJoinCode(campaign.gm(), sessionId);
+        String code = sessions.newJoinCode(campaign.gm(), null, sessionId);
         maps.setRevealed(campaign.gm(), sessionId, campaign.mapId(), new RevealMapCommand(false));
         assertThat(count("participant")).isEqualTo(3);
         members.leave(new Memberships.Member(campaign.player().participantId(), sessionId, Role.PLAYER, null, "Alice"),

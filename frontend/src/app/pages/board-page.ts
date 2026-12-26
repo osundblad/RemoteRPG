@@ -194,6 +194,7 @@ interface SheetSource {
       [displayName]="store.me()?.displayName ?? ''"
       [isGm]="store.isGm()"
       [serverAdmin]="auth.isAdmin()"
+      [approved]="auth.canHost()"
       [participants]="store.board()?.participants ?? []"
       [selfId]="store.me()?.participantId ?? null"
       [signals]="store.board()?.signals ?? noSignals"

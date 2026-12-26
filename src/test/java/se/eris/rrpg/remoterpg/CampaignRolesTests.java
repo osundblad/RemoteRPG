@@ -166,11 +166,11 @@ class CampaignRolesTests {
         UUID daveUser = user("dave");
         for (int i = 0; i < CampaignMembers.MAX_UNKNOWN_EMAILS; i++) {
             String email = "nobody" + i + "-" + tag + "@example.com";
-            assertThatThrownBy(() -> members.addMember(owner, campaign.sessionId(), email))
+            assertThatThrownBy(() -> members.addMember(owner, null, campaign.sessionId(), email))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
         }
 
-        assertThatThrownBy(() -> members.addMember(owner, campaign.sessionId(), "dave-" + tag + "@example.com"))
+        assertThatThrownBy(() -> members.addMember(owner, null, campaign.sessionId(), "dave-" + tag + "@example.com"))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
         assertThat(members.campaignsOf(daveUser)).isEmpty();
     }
@@ -179,17 +179,17 @@ class CampaignRolesTests {
     void aGmAddsASignedInUserByEmail() {
         UUID carolUser = user("carol");
 
-        BoardEvent added = members.addMember(owner, campaign.sessionId(), " Carol-" + tag + "@EXAMPLE.com ");
+        BoardEvent added = members.addMember(owner, null, campaign.sessionId(), " Carol-" + tag + "@EXAMPLE.com ");
 
         assertThat(added.participant().displayName()).isEqualTo("carol " + tag); // their display name
         assertThat(added.participant().account()).isTrue();
         assertThat(members.campaignsOf(carolUser)).extracting(SessionInfo::sessionId)
                 .containsExactly(campaign.sessionId());
-        assertThatThrownBy(() -> members.addMember(owner, campaign.sessionId(), "carol-" + tag + "@example.com"))
+        assertThatThrownBy(() -> members.addMember(owner, null, campaign.sessionId(), "carol-" + tag + "@example.com"))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> members.addMember(owner, campaign.sessionId(), "nobody-" + tag + "@example.com"))
+        assertThatThrownBy(() -> members.addMember(owner, null, campaign.sessionId(), "nobody-" + tag + "@example.com"))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
-        assertThatThrownBy(() -> members.addMember(alice, campaign.sessionId(), "owner-" + tag + "@example.com"))
+        assertThatThrownBy(() -> members.addMember(alice, null, campaign.sessionId(), "owner-" + tag + "@example.com"))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
@@ -199,7 +199,7 @@ class CampaignRolesTests {
         dave.setStatus(UserStatus.BLOCKED);
         users.save(dave);
 
-        assertThatThrownBy(() -> members.addMember(owner, campaign.sessionId(), dave.getEmail()))
+        assertThatThrownBy(() -> members.addMember(owner, null, campaign.sessionId(), dave.getEmail()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
@@ -207,25 +207,25 @@ class CampaignRolesTests {
     @Test
     void addingABlockedMemberAgainSaysOnlyThatTheyAreInTheCampaign() {
         AppUser carol = users.findById(user("carol")).orElseThrow();
-        members.addMember(owner, campaign.sessionId(), carol.getEmail());
+        members.addMember(owner, null, campaign.sessionId(), carol.getEmail());
         carol.setStatus(UserStatus.BLOCKED);
         users.save(carol);
 
-        assertThatThrownBy(() -> members.addMember(owner, campaign.sessionId(), carol.getEmail()))
+        assertThatThrownBy(() -> members.addMember(owner, null, campaign.sessionId(), carol.getEmail()))
                 .hasMessageContaining("is in the campaign already")
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
     void aNewJoinCodeStopsTheOldOne() {
-        String code = sessions.newJoinCode(owner, campaign.sessionId());
+        String code = sessions.newJoinCode(owner, null, campaign.sessionId());
 
         assertThat(code).isNotEqualTo(campaign.joinCode());
         assertThatThrownBy(() -> members.join(new JoinSessionRequest(campaign.joinCode(), "Late", null), null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
         assertThat(members.join(new JoinSessionRequest(code, "Late", null), null).info().sessionId())
                 .isEqualTo(campaign.sessionId());
-        assertThatThrownBy(() -> sessions.newJoinCode(alice, campaign.sessionId()))
+        assertThatThrownBy(() -> sessions.newJoinCode(alice, null, campaign.sessionId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
     }
 

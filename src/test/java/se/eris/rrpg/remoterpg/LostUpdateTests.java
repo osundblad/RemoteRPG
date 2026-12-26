@@ -102,7 +102,8 @@ class LostUpdateTests {
         assertThat(read.await(10, TimeUnit.SECONDS)).isTrue();
 
         AtomicReference<Thread> waiting = new AtomicReference<>();
-        Future<String> newCode = threads.submit(TurnWaits.noting(waiting, () -> sessions.newJoinCode(gm, sessionId)));
+        Future<String> newCode = threads.submit(TurnWaits.noting(waiting,
+                () -> sessions.newJoinCode(gm, null, sessionId)));
         TurnWaits.awaitWaitingForTurn(waiting);
         assertThat(newCode).as("waits for the rename").isNotDone();
         finish.countDown();

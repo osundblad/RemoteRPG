@@ -314,6 +314,20 @@ describe('PeoplePanel', () => {
       return { fixture, root, actions, button };
     }
 
+    it('lets an owner who waits for approval add nobody and offer the campaign to nobody', () => {
+      const { fixture, root, button } = createOwned('o');
+      const email = root.querySelector<HTMLInputElement>('[aria-label="Email of someone to add"]')!;
+      const add = root.querySelector<HTMLButtonElement>('form.add button')!;
+      const offer = button('Offer the campaign to Hedda')!;
+      expect([email.disabled, add.disabled, offer.disabled]).toEqual([false, false, false]);
+
+      fixture.componentRef.setInput('awaitingApproval', true);
+      fixture.detectChanges();
+
+      expect([email.disabled, add.disabled, offer.disabled]).toEqual([true, true, true]);
+      expect(button('Make Alice a GM')!.disabled).toBe(false);
+    });
+
     it('lets the owner make signed-in players GMs, GMs players, and offer the campaign to a GM', () => {
       const { root, actions, button, fixture } = createOwned('o');
 

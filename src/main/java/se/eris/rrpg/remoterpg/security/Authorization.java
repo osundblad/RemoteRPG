@@ -212,14 +212,20 @@ public class Authorization {
      * GM of a campaign nobody owns, see {@link #gmsOwn}), to delete the campaign. {@code ownsOrRuns} tells whether a
      * campaign login is that owner or GM; it is asked only for a caller who is no administrator and has a campaign
      * login. The owner ({@code ownerUserId}, null for nobody) must be signed in on this browser ({@code user}), as on
-     * the home page.
+     * the home page, and approved ({@link #mayHost}).
      */
     public void requireMayDelete(Principal principal, Predicate<ParticipantPrincipal> ownsOrRuns, Optional<UUID> user,
                                  @Nullable UUID ownerUserId) {
-        if (!serverAdmin(principal) && !(Principals.find(principal).map(ownsOrRuns::test).orElse(false)
+        if (serverAdmin(principal)) {
+            return;
+        }
+        if (!(Principals.find(principal).map(ownsOrRuns::test).orElse(false)
                 && (gmsOwn(ownerUserId)
                 || ownerUserId != null && user.map(ownerUserId::equals).orElse(false)))) {
             throw forbidden("Only the campaign's owner or an admin can delete it");
+        }
+        if (!mayHost(principal)) {
+            throw waitsForApproval("delete the campaign");
         }
     }
 
@@ -283,10 +289,14 @@ public class Authorization {
     public void requireCanOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
                                UUID ownerUserId, UUID sessionId) {
         if (!canOpen(principal, login, user, ownerUserId, sessionId)) {
-            throw forbidden(isTheirs(login, user, ownerUserId, sessionId)
-                    ? "Your account waits for an admin's approval: you can switch to it once it is approved"
-                    : "Only the campaign's owner or a superadmin can switch to it");
+            throw isTheirs(login, user, ownerUserId, sessionId) ? waitsForApproval("switch to the campaign")
+                    : forbidden("Only the campaign's owner or a superadmin can switch to it");
         }
+    }
+
+    /** What a campaign's owner whose account waits for approval is told when they may not do {@code what} yet. */
+    public static ResponseStatusException waitsForApproval(String what) {
+        return forbidden("Your account waits for an admin's approval: you can " + what + " once it is approved");
     }
 
     private static boolean has(Principal principal, String role) {

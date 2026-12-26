@@ -103,7 +103,7 @@ class CampaignDeletionTests {
         for (Memberships.Member member : List.of(member(alice, aliceUser), member(guest, null), member(owner, null),
                 member(owner, aliceUser))) {
             refused(() -> deletion.preview(member), HttpStatus.FORBIDDEN, REFUSED);
-            refused(() -> deletion.requireMayDelete(member), HttpStatus.FORBIDDEN, REFUSED);
+            refused(() -> deletion.requireMayDownload(member), HttpStatus.FORBIDDEN, REFUSED);
             refused(() -> deletion.delete(member), HttpStatus.FORBIDDEN, REFUSED);
         }
         assertThat(exists()).isTrue();

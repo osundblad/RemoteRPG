@@ -14,9 +14,9 @@ import java.util.UUID;
  * for its row on the home page; {@code gmName} is the name of its game master there (the owner's participant when
  * they are a GM of it, else the first GM), only filled in the list of the caller's campaigns and null elsewhere.
  * {@code mayRename}: in that list too (false elsewhere), whether the caller may rename the campaign from there: any GM of
- * it; {@code mayDelete}, there too, whether they may delete it and download it, also when they entered it as a player
- * (see AccessControl.md); {@code mayLeave}, whether they may leave it, and {@code mayArchive}, whether they may move it
- * out of the way there: anyone in a place of their own.
+ * it; {@code mayDelete}, there too, whether they may download it, and delete it while their account is approved, also
+ * when they entered it as a player (see AccessControl.md); {@code mayLeave}, whether they may leave it, and
+ * {@code mayArchive}, whether they may move it out of the way there: anyone in a place of their own.
  * {@code archived}: whether they did, which nobody else is told. {@code offered}, in that list too: whether the campaign's
  * owner offers it to the caller, who is signed in as themselves and has not answered yet.
  * {@code ownerless}, in that list too: whether nobody owns the campaign where people sign in, so that an admin of the

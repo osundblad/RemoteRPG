@@ -37,7 +37,10 @@ export interface SessionInfo {
   gmName?: string | null;
   /** Whether the caller may rename the campaign, from the home page's list (missing elsewhere): any GM of it. */
   mayRename?: boolean;
-  /** Whether the caller may delete the campaign, and download it, from the home page's list (missing elsewhere). */
+  /**
+   * Whether the caller may download the campaign from the home page's list (missing elsewhere), and delete it once an
+   * admin has approved their account: its owner.
+   */
   mayDelete?: boolean;
   /** Whether the caller may leave the campaign, from the home page's list (missing elsewhere): not its owner. */
   mayLeave?: boolean;

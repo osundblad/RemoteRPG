@@ -102,14 +102,17 @@ public class CampaignSettingsController {
     /** GM: adds a user who has signed in, by email, as a player; the campaign is then in their list. */
     @PostMapping("/sessions/{sessionId}/members")
     public void addMember(@PathVariable UUID sessionId, @Valid @RequestBody AddMemberRequest body,
-                          ParticipantPrincipal actor) {
-        publisher.publish(sessionId, members.addMember(actor, sessionId, body.email()));
+                          ParticipantPrincipal actor, HttpServletRequest request) {
+        publisher.publish(sessionId, members.addMember(actor, users.currentUserId(request).orElse(null), sessionId,
+                body.email()));
     }
 
     /** GM: a new join code; the old one no longer lets anyone join. */
     @PostMapping("/sessions/{sessionId}/join-code")
-    public @NonNull Map<String, String> newJoinCode(@PathVariable UUID sessionId, ParticipantPrincipal actor) {
-        return Map.of("joinCode", sessions.newJoinCode(actor, sessionId));
+    public @NonNull Map<String, String> newJoinCode(@PathVariable UUID sessionId, ParticipantPrincipal actor,
+                                                    HttpServletRequest request) {
+        return Map.of("joinCode",
+                sessions.newJoinCode(actor, users.currentUserId(request).orElse(null), sessionId));
     }
 
     /** GM: renames the campaign for everybody in it and returns the name as stored. */

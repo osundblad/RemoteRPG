@@ -418,10 +418,15 @@ public class SessionService {
         return BoardValidation.name(name, MAX_NAME_LENGTH, "Campaign name");
     }
 
-    /** GM: a new join code; the old one no longer lets anyone join. Returns the new code. */
-    public String newJoinCode(ParticipantPrincipal actor, UUID sessionId) {
+    /**
+     * GM: a new join code; the old one no longer lets anyone join. Not for the campaign's owner while their account
+     * waits for approval ({@code signedInUserId}: the user signed in on the browser, null for nobody). Returns the new
+     * code.
+     */
+    public String newJoinCode(ParticipantPrincipal actor, @Nullable UUID signedInUserId, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
+        members.requireApprovedIfOwner(actor, signedInUserId, session, "make a new invitation code");
         session.setJoinCode(newJoinCode());
         return session.getJoinCode();
     }

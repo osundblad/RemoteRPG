@@ -212,7 +212,7 @@ public class OwnCampaignController {
 
     private Memberships.Member requireMayDownload(UUID participantId, HttpServletRequest request) {
         Memberships.Member member = member(participantId, request);
-        deletion.requireMayDelete(member);
+        deletion.requireMayDownload(member);
         return member;
     }
 

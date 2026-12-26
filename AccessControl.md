@@ -109,7 +109,7 @@ All five phases below are built.
 | superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins and delete their accounts; switch to and download any campaign; choose where the database backups go and back up now (Users page) |
 | admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users (approving or unblocking from a list that is out of date is refused); put up the notices on the home page (everybody reads them, signed in or not); see every campaign; rename campaigns; transfer a campaign's ownership; delete campaigns; download those without an owner |
 | approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects; see which version the server runs (home page's account menu and the feedback page; no secret, as the app's files and source are public) |
-| pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |
+| pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; run one as a GM its owner made them; run the campaigns they own from before an admin set them back to pending, with [less rights](#an-owner-who-waits-for-approval) |
 | blocked user  | Blocked by an admin                                                                                   | Nothing: every sign-in and campaign login of theirs ends at once, on every browser, for good            |
 
 ### Deleting an account
@@ -159,6 +159,20 @@ All five phases below are built.
 | GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the invitation code |
 | player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed and the campaign has Draw...)        |
 
+### An owner who waits for approval
+
+An admin can set an approved user back to pending. The campaigns they own stay theirs and are played as before, but
+until they are approved again they do not delete one (nor for good, from the trash), add anybody by email, make a new
+invitation code, offer the campaign, or switch to it from the All campaigns page: the server refuses it and says why,
+and the pages show it gray. The invitation code there is still works, and the GM an offer was made to before can still
+accept it. They may download and rename the campaign, restore it from the trash, take back an offer, make and remove
+GMs, get a guest's rejoin key (which lets in nobody new), and delete their account, with their campaigns or leaving
+those to the group. The campaign's other GMs are not held to it: they invite people as before. Checked in
+`Users.requireApprovedOwner` and `Authorization`, from the user as they are when the change is made. Somebody else
+signed in on a browser that holds the owner's campaign login is refused too, and not told why.
+
+### Rules
+
 - **Entering:** a user enters any campaign they belong to, from any device: signing in lists them all. A GM may enter
   **as a player**: the server then grants only player rights for that session. (The Player view, which only changes
   what the GM sees, remains as well.)
@@ -198,11 +212,11 @@ All five phases below are built.
 - **The trash** (`CampaignTrash`): a deleted campaign waits there for 30 days, then it is deleted for good. All of it
   stays as it was, its members' logins and keys too, but nothing reaches it: the repositories of the campaigns and of
   the participants leave it out of all they find, except where they are asked for the trash, so no login of it lets
-  anybody in, nobody joins or rejoins it, and its calendar feeds show it no more. Whoever may delete a campaign restores
-  it, downloads it from there or deletes it for good; one that an admin deleted (and does not own, whichever place in it
-  they had switched to), only an admin restores or deletes for good. Admins see every campaign in the trash. The routes
-  for it are open to a browser without a login that works, as the login of a guest whose only campaign is there does
-  not: they ask for the login to that campaign.
+  anybody in, nobody joins or rejoins it, and its calendar feeds show it no more. Its owner restores it, downloads it
+  from there or, while they are approved, deletes it for good (without the sign-in gate, any GM of one nobody owns); one
+  that an admin deleted (and does not own, whichever place in it they had switched to), only an admin restores or
+  deletes for good. Admins see every campaign in the trash. The routes for it are open to a browser without a login that
+  works, as the login of a guest whose only campaign is there does not: they ask for the login to that campaign.
 - **Switching to a campaign** from the All campaigns page (its owner while they are approved, or a superadmin) logs the
   browser in as a game master on the server; it does not join with a key, so it renames and links nothing. The owner
   always comes in as their own participant (one is made for them if they have none); only a superadmin comes in as the

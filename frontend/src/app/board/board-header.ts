@@ -159,12 +159,19 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
                 <button
                   type="button"
                   class="small"
+                  [disabled]="awaitingApproval()"
                   title="A new invitation code: the old one, and invite links with it, stop working"
                   (click)="confirmingNewCode.set(true)"
                 >
                   New code
                 </button>
               </div>
+              @if (awaitingApproval()) {
+                <p>
+                  You can make a new code, add people by email and offer the campaign once an admin
+                  has approved your account.
+                </p>
+              }
             </section>
             <app-discord-announce />
             <h3>In the game</h3>
@@ -176,6 +183,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
             [signals]="signals()"
             [offer]="viewAsPlayers() ? null : offer()"
             [campaign]="sessionName()"
+            [awaitingApproval]="awaitingApproval()"
           />
         </div>
       }
@@ -879,6 +887,12 @@ export class BoardHeader {
   readonly viewAsPlayersChange = output<boolean>();
   /** GM: the campaign's new name, trimmed and different from the current one. */
   readonly renamed = output<string>();
+  /** Whether the viewer's account has an admin's approval; always where nobody signs in. */
+  readonly approved = input(true);
+  /** Whether the viewer owns the campaign and waits for approval: they invite nobody, nor offer it, until then. */
+  protected readonly awaitingApproval = computed(
+    () => !this.approved() && this.participants().some((p) => p.id === this.selfId() && p.owner),
+  );
   /** GM: asks for a new join code, after confirming it. */
   readonly newJoinCode = output<void>();
   /** Whether the GM pressed New code and has yet to confirm it, as a new code shuts out the old invite links. */

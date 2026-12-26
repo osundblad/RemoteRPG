@@ -303,8 +303,10 @@ class AdminWithoutCampaignTests {
     @Test
     void theOwnersLoginAloneDoesNotDeleteTheirCampaign() {
         UUID id = campaign.sessionId();
+        // The owner and the other user are both approved
         Principal gm = UsernamePasswordAuthenticationToken.authenticated(
-                new ParticipantPrincipal(campaign.participantId(), id, Role.GM), null, List.of());
+                new ParticipantPrincipal(campaign.participantId(), id, Role.GM), null,
+                List.of(new SimpleGrantedAuthority("ROLE_GM_ALLOWED")));
         MockHttpServletRequest others = browserOf(approvedUser("other"));
 
         assertThatThrownBy(() -> admin.deletion(id, gm, others))
@@ -483,7 +485,7 @@ class AdminWithoutCampaignTests {
     void aCampaignGivenToOneOfItsPlayersMakesThemAGameMaster() {
         AppUser player = approvedUser("player");
         ParticipantPrincipal gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
-        members.addMember(gm, campaign.sessionId(), player.getEmail());
+        members.addMember(gm, null, campaign.sessionId(), player.getEmail());
 
         admin.setOwner(campaign.sessionId(), new SetOwnerRequest(player.getId()), signedIn("GM_ALLOWED", "ADMIN"));
 
@@ -502,8 +504,8 @@ class AdminWithoutCampaignTests {
         waiting.setStatus(UserStatus.PENDING);
         users.save(waiting);
         ParticipantPrincipal gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
-        members.addMember(gm, campaign.sessionId(), player.getEmail());
-        members.addMember(gm, campaign.sessionId(), coGm.getEmail());
+        members.addMember(gm, null, campaign.sessionId(), player.getEmail());
+        members.addMember(gm, null, campaign.sessionId(), coGm.getEmail());
         members.setRole(gm, owner.getId(), campaign.sessionId(), participants
                 .findBySessionIdAndUserId(campaign.sessionId(), coGm.getId()).orElseThrow().getId(), Role.GM);
 
@@ -568,7 +570,8 @@ class AdminWithoutCampaignTests {
     void onlyAGameMasterRenamesFromTheHomePage_notOnAVisit() {
         Participant gm = participants.findById(campaign.participantId()).orElseThrow();
         AppUser player = approvedUser("player");
-        members.addMember(new ParticipantPrincipal(gm.getId(), campaign.sessionId(), Role.GM), campaign.sessionId(),
+        members.addMember(new ParticipantPrincipal(gm.getId(), campaign.sessionId(), Role.GM), null,
+                campaign.sessionId(),
                 player.getEmail());
 
         assertThat(members.campaignsOf(owner.getId())).singleElement().extracting(SessionInfo::mayRename)
@@ -585,7 +588,7 @@ class AdminWithoutCampaignTests {
     @Test
     void aGameMasterMadeAPlayerMeanwhileDoesNotRename() {
         AppUser player = approvedUser("player");
-        members.addMember(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM),
+        members.addMember(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM), null,
                 campaign.sessionId(), player.getEmail());
         Participant now = participants.findBySessionIdAndUserId(campaign.sessionId(), player.getId()).orElseThrow();
         Memberships.Member asItWas = new Memberships.Member(now.getId(), campaign.sessionId(), Role.GM,
