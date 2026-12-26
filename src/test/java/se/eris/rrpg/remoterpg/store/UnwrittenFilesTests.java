@@ -3,12 +3,15 @@ package se.eris.rrpg.remoterpg.store;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockedStatic;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -17,6 +20,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -25,7 +29,12 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 /** What could not be written when the server stopped is not forgotten in its folder, nor kept there for good. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -159,8 +168,25 @@ class UnwrittenFilesTests {
                 .doesNotContain("cannot be written");
     }
 
+    /** The latest might be the one that is missing. */
     @Test
-    void thoseToPutBackAreTheFinishedOnes_theOldestFirst() throws IOException {
+    void noneIsPutBackWhenTheyCannotAllBeLookedFor(CapturedOutput output) throws IOException {
+        Path one = file("rrpg-unwritten-9.json", Duration.ZERO);
+        DirectoryStream<Path> breaks = mock();
+        Iterator<Path> found = mock();
+        when(breaks.iterator()).thenReturn(found);
+        when(found.hasNext()).thenReturn(true).thenThrow(new DirectoryIteratorException(new IOException("broken")));
+        when(found.next()).thenReturn(one);
+        try (MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            files.when(() -> Files.newDirectoryStream(any(Path.class), anyString())).thenReturn(breaks);
+
+            assertThat(files(dir).waiting()).isEmpty();
+        }
+        assertThat(output).contains("Could not look for changes to put back in " + dir);
+    }
+
+    @Test
+    void thoseToPutBackAreTheFinishedOnes_theLatestFirst() throws IOException {
         Path third = file("rrpg-unwritten-100.json", Duration.ZERO);
         Path first = file("rrpg-unwritten-9.json", Duration.ZERO);
         Path second = file("rrpg-unwritten-10.json", Duration.ZERO);
@@ -169,7 +195,7 @@ class UnwrittenFilesTests {
         file("rrpg-unwritten-x.json", Duration.ZERO);
         Files.createSymbolicLink(dir.resolve("rrpg-unwritten-13.json"), first);
 
-        assertThat(files(dir).waiting()).containsExactly(first, second, third);
+        assertThat(files(dir).waiting()).containsExactly(third, second, first);
         assertThat(files(dir.resolve("none")).waiting()).isEmpty();
     }
 
@@ -177,6 +203,7 @@ class UnwrittenFilesTests {
     void whatIsLeftOfAFileTakesItsPlace_andIsAsOldAsItWas() throws IOException {
         Path file = file("rrpg-unwritten-1.json", Duration.ofDays(59));
         Files.writeString(dir.resolve("rrpg-unwritten-1.json.left"), "from a start that was killed");
+        Files.writeString(dir.resolve("rrpg-unwritten-1.json.left.part"), "from another");
 
         files(dir).replace(file, "the rest");
 

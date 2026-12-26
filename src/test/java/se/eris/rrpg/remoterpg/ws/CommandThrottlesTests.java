@@ -2,17 +2,18 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
-/** A participant's pings, rolls, measures and templates closer together than their intervals do not go out. */
+/**
+ * A participant's pings, measures and templates closer together than their intervals do not go out; rolls and commands
+ * that add to the logs go through in a burst, then one each interval.
+ */
 class CommandThrottlesTests {
 
     private final AtomicLong now = new AtomicLong(1_000_000);
@@ -31,17 +32,49 @@ class CommandThrottlesTests {
     }
 
     @Test
-    void aRollTooSoonAfterTheLastIsRefused_perParticipant() {
-        throttles.roll(alice);
+    void theFirstRollsGoThroughHoweverFast_thenOneEachInterval_perParticipant() {
+        rollAllAtOnce(alice);
 
-        assertThatThrownBy(() -> throttles.roll(alice))
-                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                    assertThat(e.getStatusCode().value()).isEqualTo(429);
-                    assertThat(e.getReason()).isEqualTo("Rolling too fast, wait a moment");
-                });
+        rollRefused(alice);
         assertThatCode(() -> throttles.roll(bob)).doesNotThrowAnyException();
-        now.addAndGet(CommandThrottles.ROLL_INTERVAL_MS);
+        now.addAndGet(CommandThrottles.ROLL_INTERVAL_MS - 1);
+        rollRefused(alice);
+        now.addAndGet(1);
         assertThatCode(() -> throttles.roll(alice)).doesNotThrowAnyException();
+        rollRefused(alice);
+    }
+
+    @Test
+    void afterAFewSecondsWithoutARollAllTheFastOnesAreThereAgain() {
+        rollAllAtOnce(alice);
+        now.addAndGet(CommandThrottles.ROLL_BURST * CommandThrottles.ROLL_INTERVAL_MS);
+
+        rollAllAtOnce(alice);
+
+        rollRefused(alice);
+    }
+
+    @Test
+    void threeQuickClicksOnADie_everyFewSecondsAllEvening_areNeverRefused() {
+        for (int turn = 0; turn < 100; turn++) {
+            for (int click = 0; click < 3; click++) {
+                assertThatCode(() -> throttles.roll(alice)).doesNotThrowAnyException();
+                now.addAndGet(80);
+            }
+            now.addAndGet(3_000);
+        }
+    }
+
+    /** All the rolls that go through however fast they come, made at the same moment. */
+    private void rollAllAtOnce(UUID participantId) {
+        for (int i = 0; i < CommandThrottles.ROLL_BURST; i++) {
+            assertThatCode(() -> throttles.roll(participantId)).doesNotThrowAnyException();
+        }
+    }
+
+    private void rollRefused(UUID participantId) {
+        refused(() -> throttles.roll(participantId), HttpStatus.TOO_MANY_REQUESTS,
+                "Too many rolls at once, so this one was not made. Wait a second.");
     }
 
     @Test

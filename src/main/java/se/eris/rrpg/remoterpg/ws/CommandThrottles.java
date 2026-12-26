@@ -19,7 +19,12 @@ public class CommandThrottles {
 
     /** A participant pings at most this often. */
     static final long PING_INTERVAL_MS = 400;
-    /** A participant rolls at most this often, so a stuck key cannot flood the dice log. */
+    /** How many times a participant may roll as fast as they like: three quick clicks on the d20 are three rolls. */
+    static final int ROLL_BURST = 10;
+    /**
+     * How long it takes, in milliseconds, before one more roll may be made, so that nobody can flood the dice log: after
+     * a few seconds without a roll all of {@link #ROLL_BURST} are there again.
+     */
     static final long ROLL_INTERVAL_MS = 250;
     /**
      * A participant's live measure goes out at most this often: a little more often than a browser sends it
@@ -32,13 +37,13 @@ public class CommandThrottles {
     static final int LOGGED_BURST = 30;
     /** and how long it takes, in milliseconds, before one more may be given: far more than anybody plays. */
     static final long LOGGED_INTERVAL_MS = 100;
-    /** How long a participant's last ping or roll is remembered. */
+    /** How long a participant's last ping or measure is remembered. */
     static final long FORGET_AFTER_MS = 60_000;
 
     /** When each participant last pinged. */
     private final MinInterval<UUID> pings;
-    /** When each participant last rolled. */
-    private final MinInterval<UUID> rolls;
+    /** The participants' rolls, of every kind together. */
+    private final Pace rolls;
     /** When each participant's live measure last went out. */
     private final MinInterval<UUID> measures;
     /** When each participant's ended or taken away measure last went out. */
@@ -56,7 +61,7 @@ public class CommandThrottles {
 
     CommandThrottles(LongSupplier clock) {
         this.pings = new MinInterval<>(PING_INTERVAL_MS, clock);
-        this.rolls = new MinInterval<>(ROLL_INTERVAL_MS, clock);
+        this.rolls = new Pace(ROLL_BURST, ROLL_INTERVAL_MS, clock);
         this.measures = new MinInterval<>(MEASURE_INTERVAL_MS, clock);
         this.measureEnds = new MinInterval<>(MEASURE_END_INTERVAL_MS, clock);
         this.templates = new MinInterval<>(MEASURE_INTERVAL_MS, clock);
@@ -87,10 +92,14 @@ public class CommandThrottles {
         return ends ? templateEnds.allow(participantId) : templates.allow(participantId);
     }
 
-    /** Refuses the participant's roll with 429 when it comes sooner than {@link #ROLL_INTERVAL_MS} after the last. */
+    /**
+     * Refuses the participant's roll with 429 when they made too many lately: {@link #ROLL_BURST} go through however
+     * fast they come, then one each {@link #ROLL_INTERVAL_MS}. A roll for all PCs counts as one.
+     */
     public void roll(UUID participantId) {
-        if (!rolls.allow(participantId)) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Rolling too fast, wait a moment");
+        if (!rolls.allow(participantId, 1)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many rolls at once, so this one was not made. Wait a second.");
         }
     }
 
@@ -105,13 +114,13 @@ public class CommandThrottles {
     }
 
     /**
-     * Forgets the times of pings and rolls older than a minute, so the maps do not keep an entry for every participant
-     * there has ever been. Only the last few hundred milliseconds matter.
+     * Forgets the times of pings and measures older than a minute, and the rolls and logged commands paid back, so the
+     * maps do not keep an entry for every participant there has ever been. Only the last few seconds matter.
      */
     @Scheduled(fixedRate = FORGET_AFTER_MS)
     public void forget() {
         pings.forgetOlderThan(FORGET_AFTER_MS);
-        rolls.forgetOlderThan(FORGET_AFTER_MS);
+        rolls.forget();
         measures.forgetOlderThan(FORGET_AFTER_MS);
         measureEnds.forgetOlderThan(FORGET_AFTER_MS);
         templates.forgetOlderThan(FORGET_AFTER_MS);
@@ -121,7 +130,7 @@ public class CommandThrottles {
 
     /** How many participants are remembered, for tests. */
     int remembered() {
-        return pings.size() + rolls.size() + measures.size() + measureEnds.size() + templates.size()
+        return pings.size() + rolls.kept() + measures.size() + measureEnds.size() + templates.size()
                 + templateEnds.size() + logged.kept();
     }
 }

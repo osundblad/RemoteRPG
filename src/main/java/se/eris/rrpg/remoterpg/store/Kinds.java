@@ -164,8 +164,9 @@ public final class Kinds {
             },
             row -> {
                 GameMapRow m = (GameMapRow) row;
-                return new GameMapRow(m.id(), m.sessionId(), m.name(), m.mapImageId(), m.worldWidth(), m.worldHeight(),
-                        m.originX(), m.originY(), 0, false, m.sortOrder(), m.rules(), m.createdAt(), null);
+                return List.of(new GameMapRow(m.id(), m.sessionId(), m.name(), m.mapImageId(), m.worldWidth(),
+                        m.worldHeight(), m.originX(), m.originY(), 0, false, m.sortOrder(), null, m.createdAt(), null),
+                        JsonColumn.MAP_RULES.read(m.rules()).withoutTurns());
             },
             row -> ((GameMapRow) row).revealed());
 

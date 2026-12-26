@@ -34,10 +34,11 @@ New here? Pick your path. Each step links to the part of the reference below tha
 
 ### I'm a Game Master
 
-1. **Create a game.** On the front page, open **Game Master tools**, type a campaign name under **Create a new
-   campaign** and press **Create campaign as Game Master**. ([Playing](#playing))
+1. **Create a game.** On the front page, press **Create your first campaign** (later on: open **Game Master tools**),
+   type a campaign name and press **Create campaign as Game Master**. Does it say **Sign in or create an account**
+   instead? Then do that first. ([Playing](#playing))
 
-   ![Game Master tools open on the front page, with a campaign name typed under Create a new campaign](help/gm-tools.jpg)
+   ![Run your own game open on the front page, with a campaign name typed under Create a new campaign](help/gm-tools.jpg)
 
 2. **Put a map on the board.** Under **Background** in the **Map** section (the card's **Open the Map section** takes
    you there), **Upload...** takes a picture, or a DD2VTT or RemoteRPG map file to get its walls and doors too;
@@ -79,10 +80,12 @@ with pictures, follow the [step-by-step guides](#/guide).
 
 ## Playing
 
-1. The GM opens the site, opens **Game Master tools** (**Open tools**, at the bottom of the front page; the front
-   page remembers it open), enters a campaign name under **Create a new campaign** and clicks **Create campaign
-   as Game Master**. Where the server asks GMs to sign in (as public servers do), the GM signs in there first and plays under
-   their display name; otherwise they also type the name they play under. Renaming the campaign later, its picture,
+1. The GM opens the site and presses **Create your first campaign** under **Run your own game**, or, once they have
+   a campaign, **Open tools** under **Game Master tools** (the front page remembers it open), enters a campaign name
+   under **Create a new campaign** and clicks **Create campaign as Game Master**. Where the server asks GMs to sign in
+   (as public servers do), the button says **Sign in or create an account**: the first sign-in creates the account,
+   which an admin then approves, and the GM plays under their display name. Otherwise they also type the name they play
+   under. Renaming the campaign later, its picture,
    its files and the admins' tools are under [Campaign settings](#campaign-settings-gm).
 2. The GM sends the **invite link** (**People** in the top bar, then **Copy invite link**) or the 8-character
    **invitation code** shown there to the players.
@@ -1136,7 +1139,7 @@ screen, while it is selected):
   clicked). New objects start hidden.
 - **Padlock (GM):** lock the object in place, or unlock it (with several selected: all of them, as the one clicked),
   so that nobody, the GM included, moves or turns it on the map by accident: for walls of a house, a floor, heavy
-  furniture. The L key does the same for the selected object, and so does its right-click menu. Dragging a locked
+  furniture. A closed, bright padlock is locked; a gray one with its shackle swung open is not. The L key does the same for the selected object, and so does its right-click menu. Dragging a locked
   object pans the map instead, a click still selects it, and the GM sees a small padlock on its corner while it is
   hovered or selected. Its editor still changes everything, size and rotation too. Unlocked, it can be moved again by
   whoever could before: the GM, and the players if **Players can move and turn it** is on. Ctrl+Z does not move back
@@ -2069,8 +2072,11 @@ The dice are rolled on the server, and the log lists every roll with who rolled 
 up and the total, newest at the bottom. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll
 secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for
 all PCs**: the dice are then rolled once for each PC on the shown map, and the log lists the results one PC per line,
-sorted by name; all PCs together roll at most 2,000 dice and numbers at once. You can roll a few times a second at
-most.
+sorted by name; all PCs together roll at most 2,000 dice and numbers at once.
+
+You can make ten rolls as fast as you like, and then about four a second; after a few seconds without rolling you have
+all ten again. Every kind of roll counts, and **Roll for all PCs** counts as one. To roll several dice in one go, type
+`3d20` for their sum, or `d20 d20 d20` for three separate results.
 
 Each roll shows when it was made, as **19:02**; point at the time for the seconds, and the day when it was not today.
 The log shows the campaign's last 200 rolls, also after the server restarts, and after four hours without a roll a

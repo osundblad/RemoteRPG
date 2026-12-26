@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import sizes from './help-picture-sizes.json';
 import { helpGuide, usageHtml } from './markdown-guide';
 
 /** The HTML as a fragment to look into. */
@@ -52,6 +53,16 @@ describe('helpGuide', () => {
     expect(doc.querySelector('img')?.getAttribute('srcset')).toBe('guide/walls.jpg 2x');
     expect(doc.querySelector('.picture-mock .mock-file')?.textContent).toBe('guide/fog.jpg');
     expect(doc.querySelectorAll('img').length).toBe(1);
+  });
+
+  it('gives a picture its size, half its own pixels, so that it takes its room before it is loaded', () => {
+    const doc = parse(helpGuide('![Tabs](help/map-tabs.jpg "small")\n\n![New](help/new.jpg)').html);
+    const [tabs, unknown] = doc.querySelectorAll('img');
+    const [width, height] = sizes['help/map-tabs.jpg'];
+    expect(tabs.getAttribute('width')).toBe(String(width / 2));
+    expect(tabs.getAttribute('height')).toBe(String(height / 2));
+    expect(unknown.hasAttribute('width')).toBe(false);
+    expect(unknown.hasAttribute('height')).toBe(false);
   });
 
   describe('a step ending in a slim picture', () => {

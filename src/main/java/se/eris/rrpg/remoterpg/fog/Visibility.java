@@ -39,6 +39,8 @@ public final class Visibility {
      * far more than it takes.
      */
     private static final double BESIDE_WALL = 1e-4;
+    /** Far more than rounding makes of how a direction and a wall one pixel long are turned to each other. */
+    private static final double TURN_ROUNDING = 1e-9;
     /** A wall nearer the origin than this many board pixels is tried against all rays. */
     private static final double CLOSE = 1;
 
@@ -120,10 +122,7 @@ public final class Visibility {
         int n = angles.count();
 
         Rays rays = new Rays(ox, oy, angles.values(), n);
-        double[] ends = angles.ends();
-        for (int s = 0; s < segments.size(); s++) {
-            rays.stopAt(segments.get(s), s, ends[2 * s], ends[2 * s + 1]);
-        }
+        rays.stopAt(segments, angles.ends());
         rays.stopIn(near, inside);
         double[] polygon = new double[n * 2];
         int[] hit = rays.hit;
@@ -339,6 +338,11 @@ public final class Visibility {
      */
     private static final class Rays {
 
+        /** How many rays next to each other are asked about together: whether a segment can end any of them nearer. */
+        private static final int BLOCK = 64;
+        /** From this angle on, a bit less than half a turn, a block's rays are too far apart to be asked about together. */
+        private static final double WIDE = 3;
+
         private final double ox;
         private final double oy;
         private final double[] angles;
@@ -347,6 +351,10 @@ public final class Visibility {
         private final double[] dy;
         private final double[] nearest;
         private final int[] hit;
+        /** For each block of rays, how far the one that reaches farthest does. */
+        private final double[] farthest;
+        /** For each block, the cosine of half the angle from its first ray to its last; 0 when {@link #WIDE}. */
+        private final double[] narrow;
 
         /** The first {@code count} of the angles are the rays', sorted. */
         Rays(double ox, double oy, double[] angles, int count) {
@@ -363,14 +371,38 @@ public final class Visibility {
                 dy[i] = Math.sin(angles[i]);
                 nearest[i] = Double.POSITIVE_INFINITY;
             }
+            int blocks = (count + BLOCK - 1) / BLOCK;
+            farthest = new double[blocks];
+            Arrays.fill(farthest, Double.POSITIVE_INFINITY);
+            narrow = new double[blocks];
+            for (int block = 0; block < blocks; block++) {
+                double turn = angles[lastOf(block)] - angles[block * BLOCK];
+                narrow[block] = turn < WIDE ? Math.cos(turn / 2) : 0;
+            }
+        }
+
+        /** The last ray of the block. */
+        private int lastOf(int block) {
+            return Math.min((block + 1) * BLOCK, count) - 1;
         }
 
         /**
-         * Ends the rays that run into the segment there, when nothing nearer has ended them. {@code a1} and
-         * {@code a2} are the angles of its ends from the origin, as the rays' angles were made of them.
+         * Ends each ray at the nearest segment it runs into, the first of those as near. {@code ends} are the angles of
+         * the segments' ends from the origin, two for each, as the rays' angles were made of them. The nearest segments
+         * go first: most of the others then lie behind them, for whole blocks of rays at once.
          */
-        void stopAt(Segment s, int index, double a1, double a2) {
-            towards(s, a1, a2, (from, to) -> stop(s, index, from, to));
+        void stopAt(List<Segment> segments, double[] ends) {
+            long[] order = new long[segments.size()];
+            for (int s = 0; s < order.length; s++) {
+                // The distance in the upper half and the index in the lower: sorted by one, then by the other.
+                order[s] = (long) Float.floatToIntBits((float) segments.get(s).distanceTo(ox, oy)) << Integer.SIZE | s;
+            }
+            Arrays.sort(order);
+            for (long next : order) {
+                int s = (int) next;
+                Segment segment = segments.get(s);
+                towards(segment, ends[2 * s], ends[2 * s + 1], (from, to) -> stop(segment, s, from, to));
+            }
         }
 
         /**
@@ -472,13 +504,44 @@ public final class Visibility {
         }
 
         private void stop(Segment s, int index, int from, int to) {
-            for (int i = from; i < to; i++) {
-                double t = rayHit(ox, oy, dx[i], dy[i], s);
-                if (t < nearest[i]) {
-                    nearest[i] = t;
-                    hit[i] = index;
+            for (int block = from / BLOCK; block * BLOCK < to; block++) {
+                if (isBehind(s, block)) {
+                    continue;
                 }
+                int end = Math.min(to, lastOf(block) + 1);
+                for (int i = Math.max(from, block * BLOCK); i < end; i++) {
+                    double t = rayHit(ox, oy, dx[i], dy[i], s);
+                    if (t < nearest[i] || t == nearest[i] && index < hit[i]) {
+                        nearest[i] = t;
+                        hit[i] = index;
+                    }
+                }
+                double far = 0;
+                for (int i = block * BLOCK; i <= lastOf(block); i++) {
+                    far = Math.max(far, nearest[i]);
+                }
+                farthest[block] = far;
             }
+        }
+
+        /**
+         * Whether the segment lies behind what has ended the rays of the block, for all of them. Along a ray its line is
+         * {@code across / turn} away, where {@code across} is the same for all rays and {@code turn} is linear in the
+         * direction: no direction between the first ray's and the last's has a larger one than the larger of theirs,
+         * but for how far the arc between them bulges.
+         */
+        private boolean isBehind(Segment s, int block) {
+            double sx = s.x2() - s.x1();
+            double sy = s.y2() - s.y1();
+            double across = (s.x1() - ox) * sy - (s.y1() - oy) * sx;
+            int first = block * BLOCK;
+            int last = lastOf(block);
+            double firstTurn = dx[first] * sy - dy[first] * sx;
+            double lastTurn = dx[last] * sy - dy[last] * sx;
+            double turn = Math.max(0, across < 0 ? Math.max(-firstTurn, -lastTurn) : Math.max(firstTurn, lastTurn));
+            // A hair more than it can be, whatever rounding does.
+            double most = turn / narrow[block] + TURN_ROUNDING * (Math.abs(sx) + Math.abs(sy));
+            return farthest[block] * most < Math.abs(across);
         }
 
         /** The first ray at the angle or beyond it. */

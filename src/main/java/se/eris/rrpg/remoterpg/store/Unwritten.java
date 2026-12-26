@@ -2,16 +2,21 @@ package se.eris.rrpg.remoterpg.store;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.store.DelayedWrites.Key;
 import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -56,10 +61,29 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
         int size() {
             return changes.size() + statements.size();
         }
+
+        /**
+         * The id of the save that puts all of this back but for changes the database refuses: should these not get into
+         * a file of their own, the next start can tell that this one still has something.
+         */
+        UUID nextButTheRefused() {
+            return UUID.nameUUIDFromBytes((next + " but the refused").getBytes(StandardCharsets.UTF_8));
+        }
     }
 
-    /** A save: its id, and how many of the first statements that waited it sent. */
-    record Attempt(UUID save, int statements) {
+    /**
+     * A save.
+     *
+     * @param save       its id
+     * @param statements how many of the first statements that waited it sent
+     * @param newer      those of the {@code changes} of which it wrote something newer, as it was a commit that was
+     *                   still under way when the file was saved: if the database has it, they are not put back
+     */
+    record Attempt(UUID save, int statements, Set<Key> newer) {
+
+        Attempt {
+            newer = Collections.unmodifiableSet(new LinkedHashSet<>(newer));
+        }
     }
 
     Unwritten {
@@ -83,10 +107,21 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("campaign", of.campaign());
         json.put("saved", of.saved());
-        json.put("maybe", of.maybe());
+        json.put("maybe", of.maybe().stream().map(Unwritten::json).toList());
         json.put("next", of.next());
         json.put("changes", of.changes().stream().map(Unwritten::json).toList());
         json.put("statements", of.statements().stream().map(Unwritten::json).toList());
+        return json;
+    }
+
+    private static Map<String, Object> json(Attempt attempt) {
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("save", attempt.save());
+        json.put("statements", attempt.statements());
+        if (!attempt.newer().isEmpty()) {
+            json.put("newer", attempt.newer().stream()
+                    .map(key -> Map.of("table", key.kind().table().name(), "id", key.id())).toList());
+        }
         return json;
     }
 
@@ -141,24 +176,43 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
     }
 
     private static OfCampaign campaign(JsonNode json) {
+        UUID campaign = uuid(json.required("campaign"));
         List<Attempt> maybe = new ArrayList<>();
-        json.required("maybe").forEach(attempt -> maybe.add(JSON.treeToValue(attempt, Attempt.class)));
+        json.required("maybe").forEach(attempt -> maybe.add(attempt(attempt)));
         List<Change> changes = new ArrayList<>();
-        json.required("changes").forEach(change -> changes.add(change(change)));
+        json.required("changes").forEach(change -> changes.add(change(campaign, change)));
         List<LaterWrite> statements = new ArrayList<>();
-        json.required("statements").forEach(statement -> statements.add(statement(statement)));
+        json.required("statements").forEach(statement -> statements.add(statement(campaign, statement)));
         JsonNode saved = json.required("saved");
-        return new OfCampaign(uuid(json.required("campaign")), saved.isNull() ? null : uuid(saved), maybe,
+        return new OfCampaign(campaign, saved.isNull() ? null : uuid(saved), maybe,
                 uuid(json.required("next")), changes, statements);
     }
 
-    private static Change change(JsonNode json) {
+    private static Attempt attempt(JsonNode json) {
+        Set<Key> newer = new LinkedHashSet<>();
+        // Only in the file of a stop in the middle of a commit, and in none from before this was kept
+        json.path("newer").forEach(key -> newer.add(new Key(kind(key), uuid(key.required("id")))));
+        return new Attempt(uuid(json.required("save")), json.required("statements").intValue(), newer);
+    }
+
+    private static Kind<?> kind(JsonNode json) {
         String table = json.required("table").asString();
-        Kind<?> kind = Kinds.ALL.stream().filter(k -> k.table().name().equals(table)).findFirst()
+        return Kinds.ALL.stream().filter(k -> k.table().name().equals(table)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("It has a row of an unknown table"));
+    }
+
+    /**
+     * A change of the campaign's own only, as far as its rows say: the fog's names its map, which the file may not
+     * have. The campaign itself is never deleted later, so none says that it was.
+     */
+    private static Change change(UUID campaign, JsonNode json) {
+        Kind<?> kind = kind(json);
         UUID id = uuid(json.required("id"));
         JsonNode row = json.required("row");
         if (row.isNull()) {
+            if (kind == Kinds.GAME_SESSION) {
+                throw new IllegalArgumentException("It deletes a campaign");
+            }
             return new Change(kind, id, null, false);
         }
         JsonNode lists = json.required("children");
@@ -169,7 +223,7 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
         for (int i = 0; i < lists.size(); i++) {
             List<Record> rows = new ArrayList<>();
             for (JsonNode child : lists.get(i)) {
-                rows.add(JSON.treeToValue(child, kind.children().get(i).type()));
+                rows.add(childRow(kind.children().get(i), id, child));
             }
             children.add(rows);
         }
@@ -177,17 +231,32 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
         if (!id.equals(kind.id(now))) {
             throw new IllegalArgumentException("It has a row with the id of another");
         }
+        UUID of = kind.campaign(now);
+        if (of != null && !of.equals(campaign)) {
+            throw new IllegalArgumentException("It has a row of another campaign");
+        }
         return new Change(kind, id, now, json.required("childrenChanged").asBoolean());
     }
 
+    private static <R extends Record> R childRow(RowTable<R> table, UUID parent, JsonNode json) {
+        R row = JSON.treeToValue(json, table.type());
+        if (!parent.equals(table.value(row, table.parentColumn()))) {
+            throw new IllegalArgumentException("It has a child row of another row");
+        }
+        return row;
+    }
+
     /** Only one of the statements the app itself sends: a file runs no SQL of its own. */
-    private static LaterWrite statement(JsonNode json) {
+    private static LaterWrite statement(UUID campaign, JsonNode json) {
         LogStatement statement = LogStatement.of(json.required("statement").asString());
         if (statement == null) {
             throw new IllegalArgumentException("It has an unknown statement");
         }
         List<@Nullable Object> values = new ArrayList<>();
         json.required("values").forEach(value -> values.add(value(value)));
+        if (!statement.isOf(campaign, values)) {
+            throw new IllegalArgumentException("It has a statement of another campaign");
+        }
         return LaterWrite.of(statement.sql(), values.toArray());
     }
 

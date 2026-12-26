@@ -93,7 +93,11 @@ class UnwrittenFiles {
         }
     }
 
-    /** Those with what could not be written, the oldest first; not one that was never finished. */
+    /**
+     * Those with what could not be written, not one that was never finished; the latest first. When a campaign is in
+     * two, the server ran without the changes in the older one, and was played on: the later has what the players saw
+     * last. None when they cannot all be looked for, as the latest might be missing.
+     */
     List<Path> waiting() {
         if (!Files.isDirectory(dir)) {
             return List.of();
@@ -106,10 +110,11 @@ class UnwrittenFiles {
                 }
             }
         } catch (IOException | RuntimeException e) {
-            log.error("Could not look for changes to put back in {}", dir, e);
+            log.error("Could not look for changes to put back in {}: none are", dir, e);
+            return List.of();
         }
         waiting.sort(Comparator.comparing((Path file) -> file.getFileName().toString().length())
-                .thenComparing(file -> file.getFileName().toString()));
+                .thenComparing(file -> file.getFileName().toString()).reversed());
         return waiting;
     }
 
@@ -122,7 +127,9 @@ class UnwrittenFiles {
     void replace(Path file, String text) throws IOException {
         FileTime saved = Files.getLastModifiedTime(file);
         Path left = file.resolveSibling(file.getFileName() + LEFT);
+        // Either may be there from a start that was killed
         Files.deleteIfExists(left);
+        Files.deleteIfExists(left.resolveSibling(left.getFileName() + PART));
         save(left, text);
         Files.setLastModifiedTime(left, saved);
         Files.move(left, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

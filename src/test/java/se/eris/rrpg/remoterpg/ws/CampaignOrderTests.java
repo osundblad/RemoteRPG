@@ -127,6 +127,24 @@ class CampaignOrderTests {
     }
 
     @Test
+    void aTurnIsTakenWithinTheTimeGiven_orNotAtAll() throws Exception {
+        CampaignOrder order = new CampaignOrder();
+        UUID campaign = UUID.randomUUID();
+        order.lock(campaign);
+        CompletableFuture<Boolean> soon = CompletableFuture.supplyAsync(() -> order.tryLock(campaign, Duration.ofMillis(20)));
+        assertThat(soon.get(10, TimeUnit.SECONDS)).isFalse();
+
+        CompletableFuture<Boolean> later = CompletableFuture.supplyAsync(() -> {
+            boolean taken = order.tryLock(campaign, Duration.ofSeconds(10));
+            order.unlock(campaign);
+            return taken;
+        });
+        order.unlock(campaign);
+        assertThat(later.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(order.remembered()).isZero();
+    }
+
+    @Test
     void aCommandIsHandledInItsCampaignsTurn() throws Exception {
         CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order);
         MessageHandler app = mock(SimpAnnotationMethodMessageHandler.class);

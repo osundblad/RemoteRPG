@@ -149,7 +149,7 @@ public class DelayedWrites implements SmartLifecycle {
     static final long LOGS_RETRY_MS = 5_000;
 
     /** A thing of a campaign: what waits once per thing. */
-    private record Key(Kind<?> kind, UUID id) {
+    record Key(Kind<?> kind, UUID id) {
 
         static Key of(Change change) {
             return new Key(change.kind(), change.id());
@@ -268,7 +268,8 @@ public class DelayedWrites implements SmartLifecycle {
             if (committed) {
                 maybe.clear();
             } else if (ended != null) {
-                maybe.addLast(ended);
+                // Whoever made that commit was told that it failed, and the campaign is played on from before it
+                maybe.addLast(new Attempt(ended.save(), ended.statements(), Set.of()));
                 if (maybe.size() > MAYBE_AT_MOST) {
                     maybe.removeFirst();
                 }
@@ -685,17 +686,28 @@ public class DelayedWrites implements SmartLifecycle {
         synchronized (w) {
             w.left = left;
         }
-        lastOfSave(campaignId, w, batch.statements().size() - left.statements.size());
+        Set<Key> newer = new LinkedHashSet<>();
+        Stream.of(atOnce, later).flatMap(List::stream).map(Key::of).filter(key -> !left.changes.containsKey(key))
+                .forEach(newer::add);
+        lastOfSave(campaignId, w, batch.statements().size() - left.statements.size(), newer);
     }
 
-    /** The save under way has written all it can, {@code sent} statements of the logs among it, and may commit. */
+    /** {@link #lastOfSave(UUID, Waiting, int, Set)} of a save that wrote only what had waited. */
     private void lastOfSave(UUID campaignId, Waiting w, int sent) {
+        lastOfSave(campaignId, w, sent, Set.of());
+    }
+
+    /**
+     * The save under way has written all it can, and may commit: {@code sent} statements of the logs that waited are
+     * among it, and of the things {@code newer} it wrote something that did not wait.
+     */
+    private void lastOfSave(UUID campaignId, Waiting w, int sent, Set<Key> newer) {
         UUID save = UUID.randomUUID();
         synchronized (w) {
             if (w.inFile) {
                 throw new IllegalStateException("The changes of campaign " + campaignId + " are in a file by now");
             }
-            w.attempt = new Attempt(save, sent);
+            w.attempt = new Attempt(save, sent, newer);
         }
         writer.saved(campaignId, save);
     }
@@ -1390,13 +1402,16 @@ public class DelayedWrites implements SmartLifecycle {
      * many campaigns wait: while the database cannot be reached each takes as long as the wait for a connection, so the
      * others are not tried until it is asked again, beginning with the one after. All campaigns' changes are written
      * before anybody's logs, beginning with the campaigns that take the least. It ends sooner when all that is left has
-     * been refused by itself.
+     * been refused by itself, but not while a commit is under way: what that has to leave out waits here only once it
+     * has ended.
      */
     boolean writeAll(long triesMillis) {
         long until = clock.getAsLong() + triesMillis;
         List<UUID> campaigns = new ArrayList<>();
         boolean logs = false;
         while (true) {
+            // Asked before what waits is looked for: then what a commit that has ended by now left out is found
+            boolean underWay = waiting.values().stream().anyMatch(w -> w.writing.isLocked());
             Set<UUID> known = new HashSet<>(campaigns);
             turns((_, w) -> !w.isEmpty()).stream().map(Turn::campaignId).filter(id -> !known.contains(id))
                     .forEach(campaigns::add);
@@ -1404,7 +1419,7 @@ public class DelayedWrites implements SmartLifecycle {
                 database.ping(); // else what is tried is refused until it is asked next, which may be too late
             }
             boolean all = true;
-            boolean mayHelp = false;
+            boolean mayHelp = underWay;
             boolean more = false;
             for (int i = 0; i < campaigns.size() && clock.getAsLong() < until; i++) {
                 Waiting w = waiting.get(campaigns.get(i));
@@ -1424,7 +1439,7 @@ public class DelayedWrites implements SmartLifecycle {
                     break;
                 }
             }
-            if (unwritten() == 0) {
+            if (unwritten() == 0 && (!underWay || clock.getAsLong() >= until)) {
                 return true;
             }
             if (all && !logs) {
@@ -1500,7 +1515,11 @@ public class DelayedWrites implements SmartLifecycle {
                 }
                 List<Attempt> maybe = new ArrayList<>(w.maybe);
                 if (w.attempt != null) {
-                    maybe.add(w.attempt);
+                    // If it commits after all, what it wrote is newer than what waited before it
+                    Set<Key> newer = new LinkedHashSet<>(w.attempt.newer());
+                    newer.retainAll(w.now.changes().keySet());
+                    newer.removeAll(w.changes.keySet());
+                    maybe.add(new Attempt(w.attempt.save(), w.attempt.statements(), newer));
                 }
                 campaigns.add(new OfCampaign(campaignId, saves.get(campaignId), maybe, UUID.randomUUID(),
                         List.copyOf(changes.values()), statements));
@@ -1526,6 +1545,8 @@ public class DelayedWrites implements SmartLifecycle {
             DONE,
             /** It was before, and only its file is left. */
             BEFORE,
+            /** It was before, but for some of it that the database refused, and which the file still has. */
+            BEFORE_BUT_THE_REFUSED,
             /** The database has another state of the campaign than the one it goes on from, or no such campaign. */
             OTHER_STATE
         }
@@ -1542,27 +1563,29 @@ public class DelayedWrites implements SmartLifecycle {
             UUID has = writer.saveOf(of.campaign());
             if (of.next().equals(has)) {
                 return new PutBack(PutBack.Outcome.BEFORE, List.of());
+            } else if (of.nextButTheRefused().equals(has)) {
+                return new PutBack(PutBack.Outcome.BEFORE_BUT_THE_REFUSED, List.of());
             }
-            Integer sent = has == null ? null : has.equals(of.saved()) ? Integer.valueOf(0)
-                    : of.maybe().stream().filter(attempt -> attempt.save().equals(has)).map(Attempt::statements)
-                            .findFirst().orElse(null);
-            if (sent == null) {
+            Attempt last = has == null ? null : has.equals(of.saved()) ? new Attempt(has, 0, Set.of())
+                    : of.maybe().stream().filter(attempt -> attempt.save().equals(has)).findFirst().orElse(null);
+            if (last == null) {
                 return new PutBack(PutBack.Outcome.OTHER_STATE, List.of());
             }
-            List<LaterWrite> statements = of.statements().subList(Math.min(sent, of.statements().size()),
+            List<LaterWrite> statements = of.statements().subList(Math.min(last.statements(), of.statements().size()),
                     of.statements().size());
             while (!statements.isEmpty()) {
                 statements = sendAgain(of.campaign(), statements);
             }
             Map<Key, Change> changes = new LinkedHashMap<>();
             of.changes().forEach(change -> changes.put(Key.of(change), change));
+            changes.keySet().removeAll(last.newer());
             Left left = new Left();
             writeButTheRefused(of.campaign(), inWriteOrder(changes), Set.of(), left, () -> false);
             sayTaken(of.campaign(), left);
             if (left.over) {
                 throw new CannotAcquireLockException("Somebody holds a row of campaign " + of.campaign());
             }
-            writer.saved(of.campaign(), of.next());
+            writer.saved(of.campaign(), left.changes.isEmpty() ? of.next() : of.nextButTheRefused());
             return new PutBack(PutBack.Outcome.DONE, List.copyOf(left.changes.values()));
         });
     }

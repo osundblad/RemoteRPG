@@ -3,7 +3,6 @@ package se.eris.rrpg.remoterpg.store;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -13,15 +12,22 @@ import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.MapRules;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
 import se.eris.rrpg.remoterpg.domain.RollRange;
+import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
+import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.store.Rows.GameMapRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationTableRow;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.RecordComponent;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -182,9 +188,10 @@ class KindsTests {
     }
 
     @Test
-    void ofAMapOnlyTheTurnTheFightAndWhetherThePlayersSeeItWait_andTheLastNotForLong() {
+    void ofAMapOnlyTheTurnsTheFightAndWhetherThePlayersSeeItWait_andTheLastNotForLong() {
         GameMap map = new GameMap(campaign, "Map", 0, true);
         Stored before = Kinds.GAME_MAP.toStored().apply(map);
+        map.setTurnsEnabled(true); // as the first fight on it does
         map.setTurn(7);
         map.setCombat(new Combat());
         Stored played = Kinds.GAME_MAP.toStored().apply(map);
@@ -204,6 +211,43 @@ class KindsTests {
             setting.accept(changed);
             assertThat(Kinds.GAME_MAP.atOnce(played, Kinds.GAME_MAP.toStored().apply(changed))).isTrue();
         }
+    }
+
+    /** Also of an option that is added later. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void ofAMapsOptionsOnlyWhetherTurnsAreCountedWaits() throws ReflectiveOperationException {
+        GameMap map = new GameMap(campaign, "Map", 0, true);
+        Stored before = Kinds.GAME_MAP.toStored().apply(map);
+        RecordComponent[] options = MapRules.class.getRecordComponents();
+        Constructor<MapRules> rules = MapRules.class.getDeclaredConstructor(Arrays.stream(options)
+                .map(RecordComponent::getType).toArray(Class<?>[]::new));
+        List<String> waits = new ArrayList<>();
+        for (int changed = 0; changed < options.length; changed++) {
+            Object[] values = new Object[options.length];
+            for (int i = 0; i < options.length; i++) {
+                Object is = options[i].getAccessor().invoke(MapRules.of(map));
+                values[i] = i == changed ? another(options[i].getType(), is) : is;
+            }
+            Stored now = Stored.of(((RowTable<Rows.GameMapRow>) Kinds.GAME_MAP.table()).with(
+                    (Rows.GameMapRow) before.row(), "rules", JsonColumn.MAP_RULES.write(rules.newInstance(values))));
+            assertThat(now).as(options[changed].getName()).isNotEqualTo(before);
+            if (!Kinds.GAME_MAP.atOnce(before, now)) {
+                waits.add(options[changed].getName());
+            }
+        }
+
+        assertThat(waits).containsExactly("turnsEnabled");
+    }
+
+    /** Another value of an option than it has. */
+    private static Object another(Class<?> type, Object value) {
+        if (type.isEnum()) {
+            return Arrays.stream(type.getEnumConstants()).filter(one -> one != value).findFirst().orElseThrow();
+        }
+        return Map.of(Boolean.class, Boolean.FALSE.equals(value), Double.class, 0.123, Integer.class, 17,
+                String.class, "#010203", PlacementArea.class, new PlacementArea(1, 2, 3, 4),
+                SquareScale.class, new SquareScale(3.0, "ft")).get(type);
     }
 
     @Test

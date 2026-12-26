@@ -21,8 +21,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,7 +58,11 @@ class UnwrittenRestoreTests {
     }
 
     private Path file(String schema, OfCampaign... campaigns) throws IOException {
-        Path file = UnwrittenFiles.in(dir, Instant.ofEpochMilli(5));
+        return file(5, schema, campaigns);
+    }
+
+    private Path file(long at, String schema, OfCampaign... campaigns) throws IOException {
+        Path file = UnwrittenFiles.in(dir, Instant.ofEpochMilli(at));
         UnwrittenFiles.save(file, new Unwritten(schema, List.of(campaigns)).toJson());
         return file;
     }
@@ -120,6 +127,136 @@ class UnwrittenRestoreTests {
         assertThat(older).hasContent(was);
         assertThat(unknown).hasContent("[]");
         assertThat(log).contains("they are for version 133").contains("It is from another version of the app");
+    }
+
+    /** When the server is killed before the end, the next start only sees that the first was put back. */
+    @Test
+    void whatIsRefusedOfACampaignIsInTheFileBeforeTheNextIsTried() throws IOException {
+        Path file = file("134", one, two);
+        List<Change> refused = List.of(one.changes().getLast());
+        when(delayed.putBack(one)).thenReturn(new PutBack(PutBack.Outcome.DONE, refused));
+        when(delayed.putBack(two)).thenThrow(new DataAccessResourceFailureException("gone"));
+
+        assertThatIllegalStateException().isThrownBy(restore::start);
+
+        List<OfCampaign> left = in(file);
+        assertThat(left).hasSize(2).last().isEqualTo(two);
+        assertThat(left.getFirst().changes()).isEqualTo(refused);
+        OfCampaign kept = left.getFirst();
+        when(delayed.putBack(kept)).thenReturn(OTHER_STATE);
+        doReturn(DONE).when(delayed).putBack(two);
+
+        restore.start();
+
+        assertThat(in(file)).containsExactly(kept);
+    }
+
+    @Test
+    void oneThatFailsStaysInTheFile_andTheOthersArePutBack(CapturedOutput log) throws IOException {
+        Path file = file("134", one, two);
+        when(delayed.putBack(one)).thenThrow(new IllegalStateException("a fault of ours"));
+        when(delayed.putBack(two)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed).putBack(two);
+        assertThat(in(file)).containsExactly(one);
+        assertThat(restore.isRunning()).isTrue();
+        assertThat(log).contains("The changes of campaign " + one.campaign());
+    }
+
+    @Test
+    void withoutRoomForWhatIsLeftTheOthersArePutBackAllTheSame(CapturedOutput log) throws IOException {
+        Path file = file("134", one, two);
+        when(delayed.putBack(one)).thenReturn(new PutBack(PutBack.Outcome.DONE, one.changes()));
+        when(delayed.putBack(two)).thenReturn(DONE);
+        UnwrittenFiles full = spy(new UnwrittenFiles(dir, Clock.systemUTC()));
+        doThrow(new IOException("No space left on device")).when(full).replace(any(), any());
+
+        new UnwrittenRestore(full, writer, delayed).start();
+
+        verify(delayed).putBack(two);
+        assertThat(in(file)).containsExactly(one, two);
+        assertThat(log).contains("What is left of " + file + " could not be saved");
+    }
+
+    /** Without room the refused ones were not saved by themselves: the file is all that has them. */
+    @Test
+    void aFileThatStillHasWhatWasRefusedStaysAsItIs(CapturedOutput log) throws IOException {
+        Path file = file("134", one, two);
+        when(delayed.putBack(one)).thenReturn(new PutBack(PutBack.Outcome.BEFORE_BUT_THE_REFUSED, List.of()));
+        when(delayed.putBack(two)).thenReturn(new PutBack(PutBack.Outcome.BEFORE, List.of()));
+
+        restore.start();
+
+        assertThat(in(file)).containsExactly(one);
+        assertThat(log).contains("were put back before, but for some that the database refused");
+    }
+
+    private static OfCampaign olderOf(OfCampaign later) {
+        return new OfCampaign(later.campaign(), later.saved(), List.of(), UUID.randomUUID(),
+                List.of(later.changes().getFirst()), List.of());
+    }
+
+    /** Else the later, which has what the players saw last, could never be put back. */
+    @Test
+    void whatALaterFileKeepsOfACampaignIsNotPutBackFromAnOlder(CapturedOutput log) throws IOException {
+        OfCampaign older = olderOf(one);
+        Path first = file(5, "134", older, two);
+        Path later = file(6, "134", one);
+        when(delayed.putBack(one)).thenThrow(new IllegalStateException("a fault of ours"));
+        when(delayed.putBack(two)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed, never()).putBack(older);
+        assertThat(in(first)).containsExactly(older);
+        assertThat(in(later)).containsExactly(one);
+        assertThat(log).contains("The changes of campaign " + one.campaign() + " in " + first
+                + " are not put back: a later file has newer ones");
+    }
+
+    @Test
+    void neitherWhenTheLaterIsForOtherTables_butOtherCampaignsAre() throws IOException {
+        OfCampaign older = olderOf(one);
+        Path first = file(5, "134", older, two);
+        file(6, "133", one);
+        when(delayed.putBack(two)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed, never()).putBack(older);
+        assertThat(in(first)).containsExactly(older);
+    }
+
+    /** Nobody can tell which campaigns it has. */
+    @Test
+    void nothingOlderIsPutBackWhileALaterFileCannotBeRead(CapturedOutput log) throws IOException {
+        Path first = file(5, "134", one);
+        Path later = Files.writeString(UnwrittenFiles.in(dir, Instant.ofEpochMilli(6)), "{");
+        Path latest = file(7, "134", two);
+        when(delayed.putBack(two)).thenReturn(DONE);
+
+        restore.start();
+
+        verify(delayed, never()).putBack(one);
+        assertThat(in(first)).containsExactly(one);
+        assertThat(later).exists();
+        assertThat(latest).doesNotExist();
+        assertThat(log).contains("The changes in " + first + " are not put back: a later file may have newer ones");
+    }
+
+    @Test
+    void norWhenALaterFileFailsAsAWhole() throws IOException {
+        Path first = file(5, "134", one);
+        file(6, "134", two);
+        when(writer.schemaVersion()).thenThrow(new IllegalStateException("a fault of ours")).thenReturn("134");
+
+        restore.start();
+
+        verify(delayed, never()).putBack(any());
+        assertThat(in(first)).containsExactly(one);
+        assertThat(restore.isRunning()).isTrue();
     }
 
     /** Played on from the older state, the campaign could never get its changes back. */
