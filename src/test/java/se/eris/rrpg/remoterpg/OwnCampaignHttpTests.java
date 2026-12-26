@@ -112,6 +112,18 @@ class OwnCampaignHttpTests {
                 .isEqualTo(200);
     }
 
+    /** Entering as a player narrows only what they do on the board, as it does for deleting and downloading. */
+    @Test
+    void aGmWhoEnteredAsAPlayerStillRenamesItFromThere() throws Exception {
+        assertThat(gm.post("/api/me/logins/" + first.get("participantId").asString() + "?asPlayer=true", "")
+                .statusCode()).isEqualTo(200);
+
+        assertThat(gm.send("PUT", campaignOf(first) + "/name", "{\"name\":\"Dark Woods\"}").statusCode())
+                .isEqualTo(200);
+
+        assertThat(namesOf(player)).isEqualTo("Dark Woods");
+    }
+
     @Test
     void aGmDownloadsItFromThere() throws Exception {
         HttpResponse<byte[]> archive = gm.send(gm.request(campaignOf(first) + "/export").build(),

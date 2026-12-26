@@ -10,7 +10,7 @@ export interface AdminSession {
   mapCount: number;
   imageCount: number;
   createdAt: string;
-  /** The email (or name, without one) of the user who owns it (see AccessControl.md), or null when nobody does. */
+  /** The email of the user who owns it, or their name marked as no email (see AccessControl.md); null for nobody. */
   ownerEmail: string | null;
   /** Whether the viewer may switch to the campaign and download it: its owner, or a superadmin. */
   canOpen: boolean;

@@ -237,7 +237,7 @@ describe('AdminPage', () => {
       expect(root.querySelector('tbody')?.textContent).toContain('alice@example.com');
       expect(root.querySelector('tbody')?.textContent).toContain('55');
       expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
-        'Alice now owns The Lost Mine.',
+        'Alice now owns The Lost Mine. Alice signs in as alice@example.com.',
       );
     });
 
@@ -260,6 +260,23 @@ describe('AdminPage', () => {
       );
       expect(page.root.querySelector('tbody')?.textContent).toContain('olle@example.com');
       expect(give(page.root).disabled).toBe(false);
+    });
+
+    it('stays open while the campaign is given away, as closing it would not stop that', async () => {
+      const page = await render([owned]);
+      const saved = new Subject<void>();
+      page.setCampaignOwner.mockReturnValueOnce(saved);
+      await open(page);
+      await chooseAlice(page);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      page.fixture.detectChanges();
+      expect(dialog(page.root)).not.toBeNull();
+
+      saved.next();
+      saved.complete();
+      await page.fixture.whenStable();
+      page.fixture.detectChanges();
+      expect(dialog(page.root)).toBeNull();
     });
 
     it('says when the users could not be loaded, and leaves an answer that comes after it was closed', async () => {

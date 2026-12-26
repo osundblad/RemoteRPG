@@ -131,8 +131,11 @@ public class AppUser extends NewEntity {
         return copy;
     }
 
-    /** How the user is shown where an email is wanted: their email, or their display name when they have none. */
+    /**
+     * How the user is shown where an email is wanted: their email, or their display name when they have none. That it is
+     * no email is said, as anybody may choose a name that looks like one.
+     */
     public String label() {
-        return getEmail() != null ? getEmail() : getDisplayName();
+        return getEmail() != null ? getEmail() : getDisplayName() + " (no email)";
     }
 }

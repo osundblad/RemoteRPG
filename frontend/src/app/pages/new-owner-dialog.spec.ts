@@ -51,8 +51,9 @@ describe('NewOwnerDialog', () => {
     };
     const give = () => root.querySelector<HTMLButtonElement>('button.primary')!;
     const changes = () =>
-      [...root.querySelectorAll('.changes p')].map((p) => p.textContent?.trim());
-    return { fixture, root, search, rows, type, choose, give, changes, given };
+      [...root.querySelectorAll('.changes p:not(.identity)')].map((p) => p.textContent?.trim());
+    const identity = () => root.querySelector('.changes .identity')?.textContent;
+    return { fixture, root, search, rows, type, choose, give, changes, identity, given };
   }
 
   it('lists the users with their place in the campaign, tells look-alikes apart, and chooses nobody', () => {
@@ -81,6 +82,25 @@ describe('NewOwnerDialog', () => {
     type('nobody');
     expect(rows()).toEqual([]);
     expect(root.querySelector('.empty')?.textContent).toContain('been approved can own a campaign');
+  });
+
+  it('tells who is chosen by how they sign in, and finds no name that passes for the email typed', () => {
+    const posing = user('anna@example.com', {
+      email: null,
+      methods: ['TELEGRAM'],
+      place: 'PLAYER',
+    });
+    const { rows, type, choose, identity } = create({ ...owned, users: [posing, ...users] });
+    expect(identity()).toBeUndefined();
+    choose('anna@example.com');
+    expect(identity()).toMatch(
+      /^anna@example\.com signs in with Telegram, first on 2026-10-04 \d\d:\d\d\.$/,
+    );
+    choose('Anna');
+    expect(identity()).toBe('Anna signs in as anna@example.com.');
+
+    type('Anna@example.com');
+    expect(rows().map((r) => r[0])).toEqual(['Anna']);
   });
 
   it('gives the campaign to the one chosen, whom the button names, but to nobody out of sight', () => {
@@ -136,6 +156,11 @@ describe('NewOwnerDialog', () => {
 
   it('waits for the users and for the change, and says what went wrong', () => {
     const { fixture, root, choose, give, given } = create(null);
+    let canceled = 0;
+    fixture.componentInstance.canceled.subscribe(() => canceled++);
+    const cancel = () => root.querySelector<HTMLButtonElement>('app-modal-actions button')!;
+    const escape = () =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(root.querySelector('[role=status]')?.textContent).toContain('Loading the users');
     fixture.componentRef.setInput('error', 'Could not load the users.');
     fixture.detectChanges();
@@ -151,5 +176,15 @@ describe('NewOwnerDialog', () => {
     expect(give().disabled).toBe(true);
     give().click();
     expect(given).toEqual([]);
+
+    // Closing it would not stop the change
+    expect(cancel().disabled).toBe(true);
+    escape();
+    expect(canceled).toBe(0);
+    fixture.componentRef.setInput('busy', false);
+    fixture.detectChanges();
+    escape();
+    cancel().click();
+    expect(canceled).toBe(2);
   });
 });

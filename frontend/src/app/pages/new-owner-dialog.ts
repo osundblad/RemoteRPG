@@ -17,6 +17,19 @@ import { Modal, ModalActions } from '../ui/modal';
 
 let nextId = 0;
 
+/** How the user signs in, which tells them from one who took a name that looks the same or like another's email. */
+function signsIn(user: NewOwnerChoice, locale: string): string {
+  const methods = user.methods.map((method) => SIGN_IN_LABELS[method]).join(', ');
+  return user.email
+    ? `as ${user.email}`
+    : `with ${methods}, first on ${formatDate(user.createdAt, 'yyyy-MM-dd HH:mm', locale)}`;
+}
+
+/** Who the user is, by what they cannot choose, for where the campaign is given to them and once it was. */
+export function whoTheyAre(user: NewOwnerChoice, locale: string): string {
+  return `${user.displayName} signs in ${signsIn(user, locale)}.`;
+}
+
 /**
  * An admin gives a campaign to another owner: a list of the approved users, those in the campaign first, narrowed by
  * typing a part of a name or an email, and what the change does for the one chosen, whom the button that confirms it
@@ -30,7 +43,7 @@ let nextId = 0;
       [heading]="'New owner of ' + campaign()"
       width="34rem"
       [closeOnBackdrop]="false"
-      (canceled)="canceled.emit()"
+      (canceled)="cancel()"
     >
       <label class="field">
         <span>Find an approved user</span>
@@ -77,6 +90,7 @@ let nextId = 0;
       }
       <div class="changes" aria-live="polite">
         @if (chosen(); as user) {
+          <p class="identity">{{ whoTheyAre(user) }}</p>
           <p>{{ becomes(user) }}</p>
           @if (before(user); as text) {
             <p>{{ text }}</p>
@@ -87,7 +101,7 @@ let nextId = 0;
         <p class="problem" role="alert">{{ message }}</p>
       }
       <app-modal-actions>
-        <button type="button" (click)="canceled.emit()">Cancel</button>
+        <button type="button" [disabled]="busy()" (click)="cancel()">Cancel</button>
         <button type="button" class="primary" [disabled]="busy() || !chosen()" (click)="confirm()">
           {{ chosen() ? 'Give to ' + chosen()!.displayName : 'Give it away' }}
         </button>
@@ -163,12 +177,13 @@ export class NewOwnerDialog {
   private readonly locale = inject(LOCALE_ID);
   private readonly search = viewChild.required<ElementRef<HTMLInputElement>>('search');
 
-  /** The users whose name or email holds what is typed. */
+  /** The users whose name or email holds what is typed: only the email once it has an @, as a name may look like one. */
   protected readonly shown = computed(() => {
     const part = this.typed().trim().toLowerCase();
     return (this.choices()?.users ?? []).filter(
       (user) =>
-        user.displayName.toLowerCase().includes(part) || user.email?.toLowerCase().includes(part),
+        user.email?.toLowerCase().includes(part) ||
+        (!part.includes('@') && user.displayName.toLowerCase().includes(part)),
     );
   });
   /** The user chosen, while they show: nobody out of sight is given a campaign. */
@@ -188,13 +203,20 @@ export class NewOwnerDialog {
     }
   }
 
-  /** Tells the user from one whose name looks the same: their email or, without one, what they cannot choose. */
+  /** Closes the dialog, but not while the campaign is being given away, which closing it would not stop. */
+  protected cancel(): void {
+    if (!this.busy()) {
+      this.canceled.emit();
+    }
+  }
+
+  /** The line under the user's name in the list. */
   protected signsInAs(user: NewOwnerChoice): string {
-    const methods = user.methods.map((method) => SIGN_IN_LABELS[method]).join(', ');
-    return (
-      user.email ??
-      `Signs in with ${methods}, first on ${formatDate(user.createdAt, 'yyyy-MM-dd HH:mm', this.locale)}`
-    );
+    return user.email ?? `Signs in ${signsIn(user, this.locale)}`;
+  }
+
+  protected whoTheyAre(user: NewOwnerChoice): string {
+    return whoTheyAre(user, this.locale);
   }
 
   /** What the user becomes. */

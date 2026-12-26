@@ -162,11 +162,12 @@ All five phases below are built.
   getting a key makes a new one, and the earlier one stops working. **Forget me on this computer...**, for a guest on
   the board, logs the browser out of the campaign (also when it is in the trash, as it may be restored) and forgets its
   key; **Back to home** does neither.
-- **Renaming, deleting, downloading, archiving and leaving from the home page** (`/api/me/logins/{participantId}/campaign`): the
-  row names the caller's place, as the home page is in no campaign, so it must be one the browser is logged in to or the
-  signed-in user's (404 for any other). Any of its GMs renames it, as on the board, but not a
-  superadmin on a visit in a GM's place. Only the owner, signed in as themselves, may delete or download it, or in a
-  campaign nobody owns any of its GMs; also after entering as a player, as that only narrows what they do on the board.
+- **Renaming, deleting, downloading, archiving and leaving from the home page**
+  (`/api/me/logins/{participantId}/campaign`): the row names the caller's place, as the home page is in no campaign, so
+  it must be one the browser is logged in to or the signed-in user's (404 for any other). Any of its GMs may rename it,
+  as on the board, but not a superadmin on a visit in a GM's place. Only the owner, signed in as themselves, may delete
+  or download it, or in a campaign nobody owns any of its GMs. All of that also after entering as a player, as that only
+  narrows what they do on the board.
   The All campaigns page asks the same of an owner who is no admin: the login to their place is not enough. It answers
   a campaign there is none of as it answers an existing one (403) to somebody who may not switch to, download or delete
   it, so that nobody tells which ids are campaigns.
@@ -201,7 +202,8 @@ All five phases below are built.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
   masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name. The admin picks
   them from the approved users (and superadmins), whom the dialog shows with their email or, without one, how and when
-  they first signed in, and their place in the campaign; an owner who is in it stays as a game master.
+  they first signed in (again where the admin confirms, as anybody may choose a name like another's), and their place in
+  the campaign; an owner who is in it stays as a game master.
 - **Renaming any campaign** (an admin, on the All campaigns page), without entering it: everybody in it sees the new
   name at once, as when a GM renames it.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may

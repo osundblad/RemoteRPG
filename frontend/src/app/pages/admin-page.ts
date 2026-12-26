@@ -8,6 +8,7 @@ import {
   computed,
   ElementRef,
   inject,
+  LOCALE_ID,
   Injector,
   OnInit,
   signal,
@@ -31,7 +32,7 @@ import { InlineEdit } from '../ui/inline-edit';
 import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
 import { BOXED_TABLE_STYLES } from './page-styles';
-import { NewOwnerDialog } from './new-owner-dialog';
+import { NewOwnerDialog, whoTheyAre } from './new-owner-dialog';
 import { ImportedCampaign } from './imported-campaign';
 import { AdminTrash } from './admin-trash';
 
@@ -333,6 +334,7 @@ export class AdminPage implements OnInit {
   private readonly adminApi = inject(AdminApiService);
   private readonly store = inject(BoardStore);
   private readonly notices = inject(NoticeService);
+  private readonly locale = inject(LOCALE_ID);
   private readonly injector = inject(Injector);
   protected readonly importer = inject(CampaignImport);
   protected readonly router = inject(Router);
@@ -439,7 +441,9 @@ export class AdminPage implements OnInit {
       this.savingOwner.set(false);
     }
     this.newOwner.set(null);
-    this.notices.success(`${user.displayName} now owns ${session.name}.`);
+    this.notices.success(
+      `${user.displayName} now owns ${session.name}. ${whoTheyAre(user, this.locale)}`,
+    );
     await this.reload();
   }
 
