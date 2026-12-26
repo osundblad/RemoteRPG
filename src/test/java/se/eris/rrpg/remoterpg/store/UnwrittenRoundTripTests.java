@@ -425,6 +425,45 @@ class UnwrittenRoundTripTests {
         assertThat(files()).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theLinesOfTheLogsAreSentOnce(boolean commits) {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        OffsetDateTime at = OffsetDateTime.parse("2026-12-25T20:15:30.123456Z");
+        server.later(id, LaterWrite.of(LogStatement.FIGHT.sql(), fight, id, map.getId(), at));
+        server.later(id, LaterWrite.of(LogStatement.FIGHT_LINE.sql(), fight, at, 1, "One", false));
+        hero.setX(12);
+
+        outlastTheStop(server, commits);
+        startAgain();
+
+        assertThat(jdbc.queryForList("select text from fight_log_line where fight_id = ?", String.class, fight))
+                .containsExactly("One");
+        assertThat(files()).isEmpty();
+    }
+
+    /** Neither of the two of the campaign stays behind then. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aFileThatWasPutBackButNotDeletedGoesAtTheNextStart(boolean commits) throws IOException {
+        DelayedWrites server = server(transactions, 20_000);
+        server.start(mock(ScheduledExecutorService.class));
+        orc.setX(7);
+        server.changed(id, List.of(now(orc)));
+        hero.setX(12);
+        outlastTheStop(server, commits);
+        Path file = files().getFirst();
+        String json = Files.readString(file);
+        startAgain();
+        Files.writeString(file, json);
+
+        startAgain();
+
+        assertThat(heroInTheDatabase()).isEqualTo(commits ? 12 : 1);
+        assertThat(files()).isEmpty();
+    }
+
     private void outlastTheStop(DelayedWrites server, boolean commits) {
         Holder holder = new Holder();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
