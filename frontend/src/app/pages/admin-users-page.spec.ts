@@ -622,13 +622,16 @@ describe('AdminUsersPage', () => {
     const google = signInWay('GOOGLE', { email: 'two@example.com' });
     const telegram = signInWay('TELEGRAM', { name: 'Two' });
 
-    async function open(removeUserSignInWay: (user: string, id: string) => Observable<void>) {
+    async function open(
+      removeUserSignInWay: (user: string, id: string) => Observable<void>,
+      removes = true,
+    ) {
       let left: SignInWay[] = [google, telegram];
       const { root, settle } = await renderWays([both, users[1]], {
         userSignInWays: () => of(left),
         removeUserSignInWay: (userId: string, id: string) => {
           const answer = removeUserSignInWay(userId, id);
-          left = left.filter((way) => way.id !== id);
+          left = removes ? left.filter((way) => way.id !== id) : left;
           return answer;
         },
       });
@@ -647,6 +650,24 @@ describe('AdminUsersPage', () => {
       expect(
         [...root.querySelectorAll('.change-ways')].map((b) => b.getAttribute('aria-label')),
       ).toEqual(['Change how Two signs in']);
+    });
+
+    it.each([
+      [true, "Google (two@example.com) removed from Two's account."],
+      [
+        false,
+        "The server gave no answer, so it is not certain whether Google was removed from Two's account.",
+      ],
+    ])('are asked for again when the answer is lost (removed: %s)', async (removes, said) => {
+      const lost = () => throwError(() => new HttpErrorResponse({ status: 0 }));
+      const { root, press } = await open(lost, removes);
+      await press('Change how Two signs in');
+      await press('Remove Google, two@example.com');
+      await press('Remove Google');
+
+      const dialog = root.querySelector('app-sign-in-ways-dialog')!;
+      expect(dialog.textContent).toContain(said);
+      expect(dialog.querySelector('[role="alert"]') === null).toBe(removes);
     });
 
     it('are removed once the admin has said so, and the page says it', async () => {

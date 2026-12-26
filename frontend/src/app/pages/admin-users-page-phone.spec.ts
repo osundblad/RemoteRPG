@@ -581,6 +581,208 @@ describe('AdminUsersPage on a narrow window', () => {
     });
   });
 
+  describe('a change whose answer is lost', () => {
+    /** No answer came: the connection broke, before or after the server saved the change. */
+    const lost = () => new HttpErrorResponse({ status: 0 });
+    /** The server failed, and gave no reason. */
+    const failed = () => new HttpErrorResponse({ status: 502 });
+    const UNSURE =
+      'The server gave no answer, so it is not certain whether Elric was changed. The list shows them as they are now.';
+
+    /** The page, whose server saves a change or not, and then fails to answer. */
+    async function failing(saves: boolean, error: () => HttpErrorResponse, wide = false) {
+      const page = await render('ADMIN', {
+        updateUser: (id: string, { shownStatus: _, ...changed }: Record<string, unknown>) => {
+          if (saves) {
+            change(id, changed);
+          }
+          return throwError(error);
+        },
+      });
+      if (wide) {
+        await page.widen(true);
+      }
+      const alerts = () =>
+        [...page.root.querySelectorAll('[role="alert"]')].map((a) => a.textContent?.trim());
+      return { ...page, alerts };
+    }
+
+    it('counts as done when the users loaded again show that it was saved', async () => {
+      const { press, shown, button, alerts, adminUsers } = await failing(true, lost);
+
+      await press('Approve New');
+
+      expect(adminUsers).toHaveBeenCalledTimes(2);
+      expect(shown()).toEqual(['New: Approved', 'Old']);
+      expect(button('Undo approving New')).not.toBeNull();
+      expect(alerts()).toEqual([]);
+    });
+
+    it.each([false, true])(
+      'is said to be uncertain when they do not show it (wide window: %s)',
+      async (wide) => {
+        const { press, unfold, alerts, adminUsers } = await failing(false, lost, wide);
+        if (!wide) {
+          await unfold('Elric');
+        }
+
+        await press('Block Elric');
+
+        expect(adminUsers).toHaveBeenCalledTimes(2);
+        expect(alerts()).toEqual([UNSURE]);
+      },
+    );
+
+    it('is said to be uncertain when the server failed, as only a part may be done', async () => {
+      const { press, unfold, line, alerts } = await failing(true, failed);
+      await unfold('Elric');
+
+      await press('Block Elric');
+
+      expect(line('Elric').textContent).toContain('Blocked');
+      expect(alerts()).toEqual([UNSURE.replace('gave no answer', 'failed')]);
+    });
+
+    it('does not say that the list is up to date when it could not be loaded either', async () => {
+      const { root, press, unfold, alerts, adminUsers } = await failing(false, lost);
+      await unfold('Elric');
+      adminUsers.mockReturnValue(throwError(lost));
+
+      await press('Block Elric');
+
+      expect(alerts()).toEqual([
+        'The server gave no answer, so it is not certain whether Elric was changed. Check once it answers again.',
+      ]);
+      expect(root.textContent).toContain('Not updated since');
+    });
+
+    it("keeps the server's own words, and loads the users again", async () => {
+      const { press, unfold, alerts, adminUsers } = await failing(false, () =>
+        refused(503, 'This was probably not done.'),
+      );
+      await unfold('Elric');
+
+      await press('Block Elric');
+
+      expect(alerts()).toEqual(['This was probably not done.']);
+      expect(adminUsers).toHaveBeenCalledTimes(2);
+    });
+
+    it('says so when the user is no longer there', async () => {
+      const { press, unfold, line, alerts, adminUsers } = await failing(false, lost);
+      await unfold('Elric');
+      adminUsers.mockImplementation(() => of(server.filter((u) => u.id !== 'Elric')));
+
+      await press('Block Elric');
+
+      expect(line('Elric')).toBeNull();
+      expect(alerts()).toEqual(['Elric is no longer among the users.']);
+    });
+
+    describe('of a new name', () => {
+      async function renaming(saves: boolean) {
+        const page = await failing(saves, lost);
+        await page.unfold('Elric');
+        await page.press('Rename Elric');
+        const dialog = () => page.root.querySelector('app-admin-rename-dialog');
+        const field = dialog()!.querySelector<HTMLInputElement>('input[name="newName"]')!;
+        field.value = 'Moonglum';
+        field.dispatchEvent(new Event('input'));
+        await page.settle();
+        const save = async () => {
+          dialog()!.querySelector<HTMLButtonElement>('[type="submit"]')!.click();
+          await page.settle();
+        };
+        return { ...page, dialog, save };
+      }
+
+      it('closes the dialog when it was saved', async () => {
+        const { root, dialog, save } = await renaming(true);
+
+        await save();
+
+        expect(dialog()).toBeNull();
+        expect(root.textContent).toContain('Moonglum');
+      });
+
+      it('leaves the dialog open, saying that it is uncertain, when it does not show', async () => {
+        const { dialog, save } = await renaming(false);
+
+        await save();
+
+        expect(dialog()!.textContent).toContain(UNSURE);
+      });
+
+      it('is not told as refused in the notice of a rename that is closed', async () => {
+        const answer = new Subject<AdminUser>();
+        const { press, widen, root, settle } = await render('ADMIN', { updateUser: () => answer });
+        await widen(true);
+        await press('Rename Elric');
+        const editing = root.querySelector('app-inline-edit.editing')!;
+        const field = editing.querySelector('input')!;
+        field.value = 'Moonglum';
+        field.dispatchEvent(new Event('input'));
+        await settle();
+        editing.querySelector<HTMLButtonElement>('[type="submit"]')!.click();
+        await settle();
+        await widen(false);
+
+        answer.error(lost());
+        await settle();
+
+        const notices = TestBed.inject(NoticeService).notices();
+        expect(notices.map((n) => n.text)).toEqual([`Renaming Elric: ${UNSURE}`]);
+      });
+    });
+
+    describe('of deleting an account', () => {
+      async function deleting(deletes: boolean, error = lost) {
+        const page = await render('ADMIN', {
+          deleteUser: (id: string) => {
+            if (deletes) {
+              server = server.filter((u) => u.id !== id);
+            }
+            return throwError(error);
+          },
+        });
+        await page.unfold('Elric');
+        await page.press('Delete Elric');
+        const dialog = () => page.root.querySelector('app-delete-account-dialog');
+        const field = dialog()!.querySelector<HTMLInputElement>('input[name="confirmName"]')!;
+        field.value = 'Elric';
+        field.dispatchEvent(new Event('input'));
+        await page.settle();
+        [...dialog()!.querySelectorAll('button')]
+          .find((b) => b.textContent?.trim() === 'Delete account')!
+          .click();
+        await page.settle();
+        return { ...page, dialog };
+      }
+
+      it('closes the dialog when the user is gone', async () => {
+        const { dialog, line } = await deleting(true);
+
+        expect(dialog()).toBeNull();
+        expect(line('Elric')).toBeNull();
+      });
+
+      it('says that it is uncertain when they are still there', async () => {
+        const { dialog } = await deleting(false);
+
+        expect(dialog()!.textContent).toContain(
+          'The server gave no answer, so it is not certain whether Elric was deleted. The list shows them as they are now.',
+        );
+      });
+
+      it('says why, and loads nothing, when it was refused', async () => {
+        const { dialog, adminUsers } = await deleting(false, () => refused(403, 'Not yours'));
+
+        expect(dialog()!.textContent).toContain('Not yours');
+        expect(adminUsers).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
   it('folds the notices and the backups, and keeps them as the window changes', async () => {
     const { root, widen } = await render('SUPERADMIN');
     const folds = () => [...root.querySelectorAll('details')];
