@@ -24,6 +24,7 @@ import {
   MAX_CAMPAIGN_NAME,
   NewOwnerChoice,
   NewOwnerChoices,
+  quoted,
 } from '../core/models';
 import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
@@ -32,7 +33,7 @@ import { InlineEdit } from '../ui/inline-edit';
 import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
 import { BOXED_TABLE_STYLES } from './page-styles';
-import { NewOwnerDialog, whoTheyAre } from './new-owner-dialog';
+import { NewOwnerDialog, signsIn } from './new-owner-dialog';
 import { ImportedCampaign } from './imported-campaign';
 import { AdminTrash } from './admin-trash';
 
@@ -442,7 +443,7 @@ export class AdminPage implements OnInit {
     }
     this.newOwner.set(null);
     this.notices.success(
-      `${user.displayName} now owns ${session.name}. ${whoTheyAre(user, this.locale)}`,
+      `${quoted(user.displayName)}, who signs in ${signsIn(user, this.locale)}, now owns ${quoted(session.name)}.`,
     );
     await this.reload();
   }

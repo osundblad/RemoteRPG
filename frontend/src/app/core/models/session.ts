@@ -197,12 +197,17 @@ export interface SignInWay {
 const QUOTES =
   /[\p{Quotation_Mark}\u02B9-\u02BF\u02DD\u02EE\u02F4-\u02F6\u05F3\u05F4\u1CD3\u2032-\u2037\u2057\u275B-\u2760\u3003`\u00B4\u{1F676}-\u{1F678}]+/gu;
 
+/** A name somebody chose, in quotation marks, of which it holds none itself: so it passes for nothing beside it. */
+export function quoted(name: string): string {
+  return `"${name.replace(QUOTES, "'")}"`;
+}
+
 /**
  * The name its provider gave, always said to be a name and in quotation marks, of which it holds none itself: anybody
  * may call themselves what looks like an email.
  */
 export function signInWayNamed(way: SignInWay): string | null {
-  return way.name && `named "${way.name.replace(QUOTES, "'")}"`;
+  return way.name && `named ${quoted(way.name)}`;
 }
 
 /** Whose a way to sign in is: the email its provider verified, else the name, else the email, said to be not verified. */

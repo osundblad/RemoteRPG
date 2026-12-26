@@ -17,17 +17,15 @@ import { Modal, ModalActions } from '../ui/modal';
 
 let nextId = 0;
 
-/** How the user signs in, which tells them from one who took a name that looks the same or like another's email. */
-function signsIn(user: NewOwnerChoice, locale: string): string {
+/**
+ * How the user signs in, after "signs in": what they cannot choose, which tells them from one who took a name that
+ * looks the same or like another's email. Never put right after their name, which could be made to read as this does.
+ */
+export function signsIn(user: NewOwnerChoice, locale: string): string {
   const methods = user.methods.map((method) => SIGN_IN_LABELS[method]).join(', ');
   return user.email
     ? `as ${user.email}`
     : `with ${methods}, first on ${formatDate(user.createdAt, 'yyyy-MM-dd HH:mm', locale)}`;
-}
-
-/** Who the user is, by what they cannot choose, for where the campaign is given to them and once it was. */
-export function whoTheyAre(user: NewOwnerChoice, locale: string): string {
-  return `${user.displayName} signs in ${signsIn(user, locale)}.`;
 }
 
 /**
@@ -90,7 +88,7 @@ export function whoTheyAre(user: NewOwnerChoice, locale: string): string {
       }
       <div class="changes" aria-live="polite">
         @if (chosen(); as user) {
-          <p class="identity">{{ whoTheyAre(user) }}</p>
+          <p class="identity">{{ identity(user) }}</p>
           <p>{{ becomes(user) }}</p>
           @if (before(user); as text) {
             <p>{{ text }}</p>
@@ -215,8 +213,9 @@ export class NewOwnerDialog {
     return user.email ?? `Signs in ${signsIn(user, this.locale)}`;
   }
 
-  protected whoTheyAre(user: NewOwnerChoice): string {
-    return whoTheyAre(user, this.locale);
+  /** The same where the campaign is given to them, without their name. */
+  protected identity(user: NewOwnerChoice): string {
+    return `Signs in ${signsIn(user, this.locale)}.`;
   }
 
   /** What the user becomes. */

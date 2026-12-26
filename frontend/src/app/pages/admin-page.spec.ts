@@ -237,7 +237,7 @@ describe('AdminPage', () => {
       expect(root.querySelector('tbody')?.textContent).toContain('alice@example.com');
       expect(root.querySelector('tbody')?.textContent).toContain('55');
       expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
-        'Alice now owns The Lost Mine. Alice signs in as alice@example.com.',
+        '"Alice", who signs in as alice@example.com, now owns "The Lost Mine".',
       );
     });
 
@@ -260,6 +260,18 @@ describe('AdminPage', () => {
       );
       expect(page.root.querySelector('tbody')?.textContent).toContain('olle@example.com');
       expect(give(page.root).disabled).toBe(false);
+    });
+
+    it('sets the names apart from how the new owner signs in, whatever they chose to be called', async () => {
+      const page = await render([owned]);
+      const name = 'Anna", who signs in as anna@example.com, "';
+      const users = [{ ...choices.users[0], displayName: name }];
+      page.newOwnerChoices.mockReturnValueOnce(of({ ...choices, users }));
+      await open(page);
+      await chooseAlice(page);
+      expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
+        `"Anna', who signs in as anna@example.com, '", who signs in as alice@example.com, now owns "The Lost Mine".`,
+      );
     });
 
     it('stays open while the campaign is given away, as closing it would not stop that', async () => {

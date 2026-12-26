@@ -93,11 +93,9 @@ describe('NewOwnerDialog', () => {
     const { rows, type, choose, identity } = create({ ...owned, users: [posing, ...users] });
     expect(identity()).toBeUndefined();
     choose('anna@example.com');
-    expect(identity()).toMatch(
-      /^anna@example\.com signs in with Telegram, first on 2026-10-04 \d\d:\d\d\.$/,
-    );
+    expect(identity()).toMatch(/^Signs in with Telegram, first on 2026-10-04 \d\d:\d\d\.$/);
     choose('Anna');
-    expect(identity()).toBe('Anna signs in as anna@example.com.');
+    expect(identity()).toBe('Signs in as anna@example.com.');
 
     type('Anna@example.com');
     expect(rows().map((r) => r[0])).toEqual(['Anna']);
