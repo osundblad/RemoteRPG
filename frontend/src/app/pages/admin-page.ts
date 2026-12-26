@@ -15,10 +15,15 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiError } from '../core/api-error';
 import { AdminApiService } from '../core/admin-api.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession, CampaignDeletionPreview } from '../core/models';
+import {
+  AdminSession,
+  CampaignDeletionPreview,
+  MAX_CAMPAIGN_NAME,
+  NewOwnerChoice,
+  NewOwnerChoices,
+} from '../core/models';
 import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
 import { DeleteCampaignDialog } from '../ui/delete-campaign-dialog';
@@ -26,12 +31,14 @@ import { InlineEdit } from '../ui/inline-edit';
 import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
 import { BOXED_TABLE_STYLES } from './page-styles';
+import { NewOwnerDialog } from './new-owner-dialog';
 import { ImportedCampaign } from './imported-campaign';
 import { AdminTrash } from './admin-trash';
 
 /**
- * The admins' overview, export, import and deletion of every campaign stored by this installation (a GM has their own
- * on the home page and the Campaign page); a campaign's pictures open on a page of their own, the Pictures page (`pictures/campaign-pictures-page.ts`).
+ * The admins' overview of every campaign stored by this installation, to rename, give to another owner, export, import
+ * and delete (a GM has their own on the home page and the Campaign page); a campaign's pictures open on a page of their
+ * own, the Pictures page (`pictures/campaign-pictures-page.ts`).
  */
 @Component({
   selector: 'app-admin-page',
@@ -45,6 +52,7 @@ import { AdminTrash } from './admin-trash';
     DeleteCampaignDialog,
     Icon,
     InlineEdit,
+    NewOwnerDialog,
     RouterLink,
   ],
   host: { '(window:resize)': 'onResize()' },
@@ -110,35 +118,37 @@ import { AdminTrash } from './admin-trash';
               @for (session of sessions(); track session.id) {
                 <tr [class.current]="session.id === currentSessionId()">
                   <td>
-                    <strong [title]="'Campaign id: ' + session.id">{{ session.name }}</strong>
+                    <app-inline-edit
+                      buttonText="Rename"
+                      required
+                      [maxLength]="maxName"
+                      [label]="'New name for ' + session.name"
+                      [triggerLabel]="'Rename ' + session.name"
+                      [value]="session.name"
+                      [busy]="savingName()"
+                      [error]="nameError()"
+                      [editing]="nameEditing() === session.id"
+                      (editingChange)="editName($event ? session.id : null)"
+                      (save)="saveName(session, $event)"
+                      ><strong [title]="'Campaign id: ' + session.id">{{
+                        session.name
+                      }}</strong></app-inline-edit
+                    >
                     @if (session.id === currentSessionId()) {
                       <span class="current-label">Current</span>
                     }
                   </td>
                   <td>{{ session.gameMaster }}</td>
                   <td>
-                    <!-- Changed seldom, so no button: double-click (or F2) the owner, as a map tab is renamed. A field
-                         of text, since one for emails refuses those with letters outside A to Z before the @. -->
-                    <app-inline-edit
-                      trigger="double-click"
-                      required
-                      placeholder="Email of an approved user"
-                      [label]="'New owner of ' + session.name"
-                      [triggerLabel]="
-                        'Owner of ' +
-                        session.name +
-                        ': ' +
-                        (session.ownerEmail ?? 'nobody') +
-                        '. Double-click or press F2 to change.'
-                      "
-                      [value]="session.ownerEmail ?? ''"
-                      [busy]="savingOwner()"
-                      [error]="ownerError()"
-                      [editing]="ownerEditing() === session.id"
-                      (editingChange)="editOwner($event ? session.id : null)"
-                      (save)="saveOwner(session, $event)"
-                      >{{ session.ownerEmail ?? 'Nobody' }}</app-inline-edit
+                    {{ session.ownerEmail ?? 'Nobody' }}
+                    <button
+                      type="button"
+                      class="link change-owner"
+                      [attr.aria-label]="'Change the owner of ' + session.name"
+                      (click)="askForOwner(session)"
                     >
+                      Change...
+                    </button>
                   </td>
                   <td>
                     <code>{{ session.joinCode }}</code>
@@ -200,6 +210,17 @@ import { AdminTrash } from './admin-trash';
         </div>
       }
     </main>
+
+    @if (newOwner(); as asked) {
+      <app-new-owner-dialog
+        [campaign]="asked.session.name"
+        [choices]="asked.choices"
+        [busy]="savingOwner()"
+        [error]="asked.error"
+        (confirmed)="giveTo($event)"
+        (canceled)="newOwner.set(null)"
+      />
+    }
 
     @if (deletion(); as asked) {
       <app-delete-campaign-dialog
@@ -282,9 +303,17 @@ import { AdminTrash } from './admin-trash';
       tbody tr.current {
         background: var(--tint-hover);
       }
-      td:first-child {
+      /* A long name wraps rather than push the buttons out of sight (named as the shared rule it overrides). */
+      .table-wrap td:first-child {
         white-space: normal;
         min-width: 14rem;
+      }
+      /* The field of a name being changed is as wide as its cell. */
+      td:first-child app-inline-edit.editing {
+        width: 100%;
+      }
+      .change-owner {
+        margin-left: var(--space-xs);
       }
       .current-label {
         display: inline-block;
@@ -318,10 +347,18 @@ export class AdminPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly deleting = signal(false);
   protected readonly error = signal<string | null>(null);
-  /** The campaign whose owner is being changed, or null. */
-  protected readonly ownerEditing = signal<string | null>(null);
-  /** Why the owner could not be changed, shown under the email being typed. */
-  protected readonly ownerError = signal<string | null>(null);
+  /** The campaign being renamed, or null. */
+  protected readonly nameEditing = signal<string | null>(null);
+  /** Why it could not be renamed, shown under the name being typed. */
+  protected readonly nameError = signal<string | null>(null);
+  protected readonly savingName = signal(false);
+  protected readonly maxName = MAX_CAMPAIGN_NAME;
+  /** The campaign to get another owner, in its dialog, with who it can be given to; null while none is. */
+  protected readonly newOwner = signal<{
+    session: AdminSession;
+    choices: NewOwnerChoices | null;
+    error: string | null;
+  } | null>(null);
   /** Whether the row buttons show just their icons, as the table would not fit with their words. */
   protected readonly compactActions = signal(false);
   private readonly tableWrap = viewChild<ElementRef<HTMLElement>>('tableWrap');
@@ -339,45 +376,80 @@ export class AdminPage implements OnInit {
     }
   }
 
-  /** Gives the campaign to the approved user with the email. */
-  protected async saveOwner(session: AdminSession, email: string): Promise<void> {
-    // As the server compares and keeps emails: only A to Z in lower case
-    const owner = email.trim().replace(/[A-Z]/g, (letter) => letter.toLowerCase());
-    if (!owner) {
+  /** Renames the campaign for everybody in it. */
+  protected async saveName(session: AdminSession, typed: string): Promise<void> {
+    const name = typed.trim();
+    if (name === session.name) {
+      this.editName(null);
+      return;
+    }
+    this.savingName.set(true);
+    this.nameError.set(null);
+    try {
+      const saved = await firstValueFrom(this.adminApi.renameCampaign(session.id, name));
+      this.sessions.update((all) =>
+        all.map((s) => (s.id === session.id ? { ...s, name: saved.name } : s)),
+      );
+      if (session.id === this.currentSessionId()) {
+        this.store.campaignRenamed(saved.name);
+      }
+      this.nameEditing.set(null);
+    } catch (e) {
+      this.nameError.set(errorText(e, `Could not rename ${session.name}.`));
+    } finally {
+      this.savingName.set(false);
+    }
+  }
+
+  /** Opens the name of a campaign for changing, or closes it (null), without the last refusal. */
+  protected editName(sessionId: string | null): void {
+    this.nameEditing.set(sessionId);
+    this.nameError.set(null);
+  }
+
+  /** Asks who the campaign is to be given to. */
+  protected async askForOwner(session: AdminSession): Promise<void> {
+    this.newOwner.set({ session, choices: null, error: null });
+    // An answer that comes once the dialog was closed, or opened for another campaign, is not for it
+    const answered = (choices: NewOwnerChoices | null, error: string | null) =>
+      this.newOwner.update((asked) =>
+        asked?.session === session ? { session, choices, error } : asked,
+      );
+    try {
+      answered(await firstValueFrom(this.adminApi.newOwnerChoices(session.id)), null);
+    } catch (e) {
+      answered(null, errorText(e, 'Could not load the users.'));
+    }
+  }
+
+  /** Gives the campaign to the user chosen. More than its owner may change (who runs it, how many are in it). */
+  protected async giveTo(user: NewOwnerChoice): Promise<void> {
+    const session = this.newOwner()?.session;
+    if (!session || this.savingOwner()) {
       return;
     }
     this.savingOwner.set(true);
-    this.ownerError.set(null);
     try {
-      await firstValueFrom(this.adminApi.setCampaignOwner(session.id, owner));
-      this.sessions.update((all) =>
-        all.map((s) => (s.id === session.id ? { ...s, ownerEmail: owner } : s)),
-      );
-      this.ownerEditing.set(null);
+      await firstValueFrom(this.adminApi.setCampaignOwner(session.id, user.id));
     } catch (e) {
-      this.ownerError.set(
-        apiError(e)?.status === 404
-          ? `${owner} is not an approved user.`
-          : `Could not change the owner of ${session.name}.`,
-      );
+      const error = errorText(e, `Could not change the owner of ${session.name}.`);
+      this.newOwner.update((asked) => asked && { ...asked, error });
+      return;
     } finally {
       this.savingOwner.set(false);
     }
+    this.newOwner.set(null);
+    this.notices.success(`${user.displayName} now owns ${session.name}.`);
+    await this.reload();
   }
 
   constructor() {
     // The rows (and what they show) decide how wide the table wants to be.
     afterRenderEffect(() => {
       this.sessions();
-      this.ownerEditing();
+      this.nameEditing();
       this.fitActions();
     });
-  }
-
-  /** Opens the owner of a campaign for changing, or closes it (null), without the last refusal. */
-  protected editOwner(sessionId: string | null): void {
-    this.ownerEditing.set(sessionId);
-    this.ownerError.set(null);
   }
 
   protected onResize(): void {

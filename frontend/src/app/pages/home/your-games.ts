@@ -59,11 +59,11 @@ export interface EnterGame {
 /**
  * The games this browser is in, and the signed-in user's from other devices, for entering one in this tab: each with
  * the campaign's picture (or a die where it has none), its name, its game master and its planned sessions (which its
- * GM plans here too, and a player says they can't make), and a link to the latest recap until the next session ends. A GM may also
- * enter as a player, with only a player's rights. The row's menu archives the campaign for oneself, and has what the
- * user may do with the whole of it: leave it, or download and delete it (its owner). The archived ones, and the deleted
- * ones that wait in the trash, are folded away below. The page leaves the list out for somebody without any campaign,
- * and says how to get a first one instead.
+ * GM plans here too, and a player says they can't make), and a link to the latest recap until the next session ends. A
+ * GM may also enter as a player, with only a player's rights. The row's menu archives the campaign for oneself, and has
+ * what the user may do with the whole of it: rename it (a GM), leave it, or download and delete it (its owner). The
+ * archived ones, and the deleted ones that wait in the trash, are folded away below. The page leaves the list out for
+ * somebody without any campaign, and says how to get a first one instead.
  */
 @Component({
   selector: 'app-your-games',
@@ -190,7 +190,7 @@ export interface EnterGame {
         </div>
         <span class="actions">
           <span class="main">
-            @if (login.mayArchive || login.mayDelete) {
+            @if (login.mayArchive || login.mayDelete || login.mayRename) {
               <app-menu
                 class="more"
                 [label]="'More for ' + login.sessionName"
@@ -198,6 +198,11 @@ export interface EnterGame {
                 [title]="moreTitle(login)"
                 [iconOnly]="true"
               >
+                @if (login.mayRename) {
+                  <button appMenuItem (click)="rename.emit(login)">
+                    <app-icon name="edit" [size]="16" /> Rename campaign...
+                  </button>
+                }
                 @if (login.mayDelete) {
                   <button
                     appMenuItem
@@ -397,6 +402,8 @@ export class YourGames {
   readonly schedules = input<ReadonlyMap<string, Schedule>>(new Map());
   readonly enter = output<EnterGame>();
   readonly scheduleChanged = output<GameScheduleChange>();
+  /** Rename campaign... was chosen on a row: the page asks for the new name. */
+  readonly rename = output<SessionInfo>();
   /** Delete campaign... was chosen on a row: the page asks to confirm it. */
   readonly delete = output<SessionInfo>();
   /** Leave campaign... was chosen on a row: the page asks to confirm it. */
@@ -429,11 +436,15 @@ export class YourGames {
 
   /** What the "..." button holds for this row. */
   protected moreTitle(login: SessionInfo): string {
-    return login.mayDelete
-      ? 'More: download, archive or delete the campaign'
-      : login.mayLeave
-        ? 'More: archive or leave the campaign'
-        : 'More: archive the campaign';
+    const may = [
+      login.mayRename && 'rename',
+      login.mayDelete && 'download',
+      login.mayArchive && 'archive',
+      login.mayLeave && 'leave',
+      login.mayDelete && 'delete',
+    ].filter((word) => !!word);
+    const last = may.pop();
+    return `More: ${may.length ? may.join(', ') + ' or ' : ''}${last} the campaign`;
   }
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   /** The recap being read, from a game's link to its latest one; null when none is open. */

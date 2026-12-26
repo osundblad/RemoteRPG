@@ -242,9 +242,9 @@ describe('AdminUsersPage', () => {
     await press('player@example.com', 'Make admin player@example.com');
 
     expect(ask.mock.lastCall![0].message).toBe(
-      'Signs in as player@example.com (Google). Admins can approve, rename, block and delete users, see, delete ' +
-        "and hand over every campaign (to themselves too), change every campaign's pictures and the image library, " +
-        'and put up notices.',
+      'Signs in as player@example.com (Google). Admins can approve, rename, block and delete users, see, ' +
+        "rename, delete and hand over every campaign (to themselves too), change every campaign's pictures and the " +
+        'image library, and put up notices.',
     );
   });
 

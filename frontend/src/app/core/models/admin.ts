@@ -1,4 +1,4 @@
-import { SignInProvider } from './session';
+import { Role, SignInProvider } from './session';
 
 /** A campaign summary available to game masters on the administration page. */
 export interface AdminSession {
@@ -10,10 +10,35 @@ export interface AdminSession {
   mapCount: number;
   imageCount: number;
   createdAt: string;
-  /** The email of the user who owns the campaign (see AccessControl.md), or null when nobody does. */
+  /** The email (or name, without one) of the user who owns it (see AccessControl.md), or null when nobody does. */
   ownerEmail: string | null;
   /** Whether the viewer may switch to the campaign and download it: its owner, or a superadmin. */
   canOpen: boolean;
+}
+
+/** Who an admin can give a campaign to, and what they are told it changes. */
+export interface NewOwnerChoices {
+  /** The name of its owner now, or null when nobody owns it. */
+  owner: string | null;
+  /** Whether the owner now stays in it as one of its GMs. */
+  ownerStays: boolean;
+  /** How many GMs it has. */
+  gameMasters: number;
+  /** The users it can be given to, those in it first. */
+  users: NewOwnerChoice[];
+}
+
+/** An approved user a campaign can be given to. */
+export interface NewOwnerChoice {
+  id: string;
+  displayName: string;
+  /** Null for someone without one, e.g. who signs in only with Telegram. */
+  email: string | null;
+  methods: SignInProvider[];
+  /** When they first signed in (ISO time). */
+  createdAt: string;
+  /** Their role in the campaign, or null when they are not in it. */
+  place: Role | null;
 }
 
 /** A deleted campaign in the trash, on the admins' page. */

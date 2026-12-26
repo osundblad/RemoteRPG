@@ -3,12 +3,18 @@ import { provideBoardStore } from '../../testing/board-store';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
 import { BoardStore } from '../core/board.store';
-import { AdminSession, AuthStatus, CampaignDeletionPreview, SessionInfo } from '../core/models';
+import {
+  AdminSession,
+  AuthStatus,
+  CampaignDeletionPreview,
+  NewOwnerChoices,
+  SessionInfo,
+} from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { chooseFile } from '../../testing/dom-helpers';
 import { NoticeService } from '../ui/notices';
@@ -79,6 +85,9 @@ async function render(
       },
     ]);
   const setCampaignOwner = vi.fn((): Observable<void> => of(void 0));
+  const newOwnerChoices = vi.fn((): Observable<NewOwnerChoices> => of(choices));
+  const renameCampaign = vi.fn((_: string, name: string) => of({ name }));
+  const campaignRenamed = vi.fn();
   const adminSessions = vi.fn(() => of(campaigns));
   const adminEnter = vi.fn((sessionId: string) => of({ ...importedInfo, sessionId }));
   const navigate = vi.fn(async () => true);
@@ -103,12 +112,14 @@ async function render(
         restoreSession,
         trashedSessions,
         setCampaignOwner,
+        newOwnerChoices,
+        renameCampaign,
         adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
         exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
         importSession,
         joinSession,
       }),
-      ...provideBoardStore({ me, enter, goHome }),
+      ...provideBoardStore({ me, enter, goHome, campaignRenamed }),
       { provide: RejoinKeysService, useValue: { remember, forgetSession } },
       provideRouter([]),
     ],
@@ -126,6 +137,9 @@ async function render(
     goHome,
     sessionDeletion,
     setCampaignOwner,
+    newOwnerChoices,
+    renameCampaign,
+    campaignRenamed,
     adminSessions,
     adminEnter,
     importSession,
@@ -137,9 +151,21 @@ async function render(
   };
 }
 
-/** The owner of The Lost Mine, as shown in its row: double-click it (or press F2) to change it. */
-const ownerOf = (root: HTMLElement) =>
-  root.querySelector('[aria-label^="Owner of The Lost Mine:"]') as HTMLElement;
+const choices: NewOwnerChoices = {
+  owner: 'Olle',
+  ownerStays: true,
+  gameMasters: 1,
+  users: [
+    {
+      id: 'u-alice',
+      displayName: 'Alice',
+      email: 'alice@example.com',
+      methods: ['GOOGLE'],
+      createdAt: '2026-10-04T18:00:00Z',
+      place: null,
+    },
+  ],
+};
 
 describe('AdminPage', () => {
   it('lists session details', async () => {
@@ -168,116 +194,150 @@ describe('AdminPage', () => {
     expect(root.querySelector('a.export')).not.toBeNull();
   });
 
-  it('shows the owners, and lets a signed-in admin give a campaign to another', async () => {
-    const { root, fixture, setCampaignOwner } = await render(
-      [{ ...campaign, ownerEmail: 'olle@example.com' }],
-      { loginRequired: true, canHost: true, email: 'olle@example.com', role: 'SUPERADMIN' },
-    );
-    expect(root.querySelector('thead')?.textContent).toContain('Owner');
-    expect(root.querySelector('tbody')?.textContent).toContain('olle@example.com');
-    expect(
-      [...root.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Users'),
-    ).toBe(true);
+  describe('giving a campaign to another owner', () => {
+    const changeOwner = (root: HTMLElement) =>
+      root.querySelector<HTMLButtonElement>('[aria-label="Change the owner of The Lost Mine"]')!;
+    const dialog = (root: HTMLElement) => root.querySelector('[role="dialog"]');
+    const give = (root: HTMLElement) =>
+      dialog(root)!.querySelector<HTMLButtonElement>('button.primary')!;
+    const owned = { ...campaign, ownerEmail: 'olle@example.com' };
 
-    const owner = ownerOf(root);
-    expect(owner.title).toBe('Double-click to change');
-    expect(root.querySelector('tbody')?.textContent).not.toContain('Change');
-    owner.dispatchEvent(new MouseEvent('dblclick'));
-    fixture.detectChanges();
-    const input = root.querySelector(
-      'input[aria-label="New owner of The Lost Mine"]',
-    ) as HTMLInputElement;
-    input.value = ' Alice@Example.com ';
-    (input.closest('form') as HTMLFormElement).requestSubmit();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    async function open(page: Awaited<ReturnType<typeof render>>) {
+      changeOwner(page.root).click();
+      await page.fixture.whenStable();
+      page.fixture.detectChanges();
+    }
 
-    expect(setCampaignOwner).toHaveBeenCalledWith('session-2', 'alice@example.com');
-    expect(root.querySelector('tbody')?.textContent).toContain('alice@example.com');
-  });
+    async function chooseAlice(page: Awaited<ReturnType<typeof render>>) {
+      dialog(page.root)!.querySelector<HTMLInputElement>('input[type="radio"]')!.click();
+      page.fixture.detectChanges();
+      give(page.root).click();
+      await page.fixture.whenStable();
+      page.fixture.detectChanges();
+    }
 
-  it('sends a letter outside A to Z in the new owner as it was typed, as the server keeps it', async () => {
-    const { root, fixture, setCampaignOwner } = await render([campaign], {
-      loginRequired: true,
-      canHost: true,
-      email: 'olle@example.com',
-      role: 'SUPERADMIN',
-    });
-    ownerOf(root).dispatchEvent(new MouseEvent('dblclick'));
-    fixture.detectChanges();
-    const input = root.querySelector(
-      'input[aria-label="New owner of The Lost Mine"]',
-    ) as HTMLInputElement;
-    input.value = '\u00c5sa@Example.com';
-    (input.closest('form') as HTMLFormElement).requestSubmit();
-    await fixture.whenStable();
+    it('shows the owners, asks who is next, and reads the campaigns again once it is given', async () => {
+      const page = await render([owned]);
+      const { root, setCampaignOwner, newOwnerChoices, adminSessions } = page;
+      expect(root.querySelector('thead')?.textContent).toContain('Owner');
+      expect(root.querySelector('tbody')?.textContent).toContain('olle@example.com');
 
-    expect(setCampaignOwner).toHaveBeenCalledWith('session-2', '\u00c5sa@example.com');
-  });
-
-  it('puts the cursor in the email when changing the owner, and Escape leaves it as it was', async () => {
-    const { root, fixture, setCampaignOwner } = await render(
-      [{ ...campaign, ownerEmail: 'olle@example.com' }],
-      { loginRequired: true, canHost: true, email: 'olle@example.com', role: 'SUPERADMIN' },
-    );
-    document.body.appendChild(root);
-    try {
-      ownerOf(root).dispatchEvent(new MouseEvent('dblclick'));
-      fixture.detectChanges();
-      await fixture.whenStable();
-      const input = root.querySelector(
-        'input[aria-label="New owner of The Lost Mine"]',
-      ) as HTMLInputElement;
-      expect(document.activeElement).toBe(input);
-
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(root.querySelector('input[aria-label="New owner of The Lost Mine"]')).toBeNull();
+      await open(page);
+      expect(newOwnerChoices).toHaveBeenCalledWith('session-2');
+      expect(dialog(root)?.querySelector('h2')?.textContent).toBe('New owner of The Lost Mine');
       expect(setCampaignOwner).not.toHaveBeenCalled();
-      expect(document.activeElement).toBe(ownerOf(root));
-    } finally {
-      root.remove();
-    }
+
+      adminSessions.mockReturnValue(
+        of([{ ...owned, ownerEmail: 'alice@example.com', participantCount: 55 }]),
+      );
+      await chooseAlice(page);
+
+      expect(setCampaignOwner).toHaveBeenCalledWith('session-2', 'u-alice');
+      expect(dialog(root)).toBeNull();
+      expect(root.querySelector('tbody')?.textContent).toContain('alice@example.com');
+      expect(root.querySelector('tbody')?.textContent).toContain('55');
+      expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
+        'Alice now owns The Lost Mine.',
+      );
+    });
+
+    it('keeps the dialog open and says why the campaign was not given away', async () => {
+      const page = await render([owned]);
+      page.setCampaignOwner.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 404,
+              error: { message: 'That user is not approved any more' },
+            }),
+        ),
+      );
+      await open(page);
+      await chooseAlice(page);
+
+      expect(dialog(page.root)?.querySelector('[role="alert"]')?.textContent).toBe(
+        'That user is not approved any more',
+      );
+      expect(page.root.querySelector('tbody')?.textContent).toContain('olle@example.com');
+      expect(give(page.root).disabled).toBe(false);
+    });
+
+    it('says when the users could not be loaded, and leaves an answer that comes after it was closed', async () => {
+      const page = await render([owned]);
+      page.newOwnerChoices.mockReturnValueOnce(throwError(() => new Error('down')));
+      await open(page);
+      expect(dialog(page.root)?.querySelector('[role="alert"]')?.textContent).toBe(
+        'Could not load the users.',
+      );
+
+      const answer = new Subject<NewOwnerChoices>();
+      page.newOwnerChoices.mockReturnValueOnce(answer);
+      const cancel = () =>
+        [...dialog(page.root)!.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'Cancel',
+        )!;
+      cancel().click();
+      page.fixture.detectChanges();
+      changeOwner(page.root).click();
+      page.fixture.detectChanges();
+      cancel().click();
+      answer.next(choices);
+      answer.complete();
+      await page.fixture.whenStable();
+      page.fixture.detectChanges();
+      expect(dialog(page.root)).toBeNull();
+    });
+
+    it('says Nobody for a campaign without an owner', async () => {
+      const { root } = await render([campaign]);
+      expect(changeOwner(root).closest('td')?.textContent).toContain('Nobody');
+    });
   });
 
-  it('says under the email why the owner was not changed, and puts the focus back on the owner once it is', async () => {
-    const { root, fixture, setCampaignOwner } = await render(
-      [{ ...campaign, ownerEmail: 'olle@example.com' }],
-      { loginRequired: true, canHost: true, email: 'olle@example.com', role: 'SUPERADMIN' },
-    );
-    setCampaignOwner.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })));
-    document.body.appendChild(root);
-    try {
-      ownerOf(root).dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
-      fixture.detectChanges();
-      await fixture.whenStable();
-      const input = () =>
-        root.querySelector<HTMLInputElement>('input[aria-label="New owner of The Lost Mine"]');
-      input()!.value = 'nobody@example.com';
-      input()!.form!.requestSubmit();
-      await fixture.whenStable();
-      fixture.detectChanges();
+  describe('renaming a campaign', () => {
+    const renameLink = (root: HTMLElement, name: string) =>
+      root.querySelector<HTMLButtonElement>(`[aria-label="Rename ${name}"]`)!;
 
-      expect(input()!.closest('td')?.querySelector('[role="alert"]')?.textContent).toBe(
-        'nobody@example.com is not an approved user.',
-      );
-      expect(root.querySelector('main > .problem')).toBeNull();
-
-      input()!.value = 'alice@example.com';
-      input()!.form!.requestSubmit();
-      await fixture.whenStable();
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(input()).toBeNull();
-      expect(root.querySelector('[role="alert"]')).toBeNull();
-      expect(ownerOf(root).textContent).toBe('alice@example.com');
-      expect(document.activeElement).toBe(ownerOf(root));
-    } finally {
-      root.remove();
+    async function rename(page: Awaited<ReturnType<typeof render>>, from: string, to: string) {
+      renameLink(page.root, from)?.click();
+      page.fixture.detectChanges();
+      const input = page.root.querySelector<HTMLInputElement>(
+        `input[aria-label="New name for ${from}"]`,
+      )!;
+      expect(input.maxLength).toBe(100);
+      input.value = to;
+      input.form!.requestSubmit();
+      await page.fixture.whenStable();
+      page.fixture.detectChanges();
+      return input;
     }
+
+    it('shows the name as the server stored it, in this tab too when it is in the campaign', async () => {
+      const page = await render([campaign, currentCampaign]);
+      await rename(page, 'The Lost Mine', '  Dark Woods ');
+
+      expect(page.renameCampaign).toHaveBeenCalledWith('session-2', 'Dark Woods');
+      expect(renameLink(page.root, 'Dark Woods')).not.toBeNull();
+      expect(page.root.querySelector('tbody input')).toBeNull();
+      expect(page.campaignRenamed).not.toHaveBeenCalled();
+
+      await rename(page, 'Current campaign', 'Mine');
+      expect(page.campaignRenamed).toHaveBeenCalledWith('Mine');
+    });
+
+    it('asks the server nothing for the same name, and says under the field why one was refused', async () => {
+      const page = await render();
+      await rename(page, 'The Lost Mine', 'The Lost Mine ');
+      expect(page.renameCampaign).not.toHaveBeenCalled();
+      expect(page.root.querySelector('tbody input')).toBeNull();
+
+      page.renameCampaign.mockReturnValueOnce(throwError(() => new Error('down')));
+      const input = await rename(page, 'The Lost Mine', 'Dark Woods');
+      expect(input.isConnected).toBe(true);
+      expect(input.closest('td')?.querySelector('[role="alert"]')?.textContent).toBe(
+        'Could not rename The Lost Mine.',
+      );
+    });
   });
 
   it('links back to the board from a campaign, and home for an admin in none', async () => {
@@ -290,18 +350,6 @@ describe('AdminPage', () => {
     fixture.detectChanges();
     expect(back()?.getAttribute('aria-label')).toBe('Back to the home page');
     expect(back()?.getAttribute('href')).toBe('/');
-  });
-
-  it('opens the owner for changing with F2 too, for the keyboard', async () => {
-    const { root, fixture } = await render([{ ...campaign, ownerEmail: 'olle@example.com' }], {
-      loginRequired: true,
-      canHost: true,
-      email: 'olle@example.com',
-      role: 'SUPERADMIN',
-    });
-    ownerOf(root).dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
-    fixture.detectChanges();
-    expect(root.querySelector('input[aria-label="New owner of The Lost Mine"]')).not.toBeNull();
   });
 
   it('shows the row buttons as icons only while the table would not fit with their words', async () => {

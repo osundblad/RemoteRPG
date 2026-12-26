@@ -1,0 +1,155 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { NewOwnerChoice, NewOwnerChoices } from '../core/models';
+import { NewOwnerDialog } from './new-owner-dialog';
+
+const user = (displayName: string, more: Partial<NewOwnerChoice> = {}): NewOwnerChoice => ({
+  id: displayName,
+  displayName,
+  email: `${displayName.toLowerCase()}@example.com`,
+  methods: ['GOOGLE'],
+  createdAt: '2026-10-04T12:00:00Z',
+  place: null,
+  ...more,
+});
+
+const users = [
+  user('Hedda', { place: 'GM' }),
+  user('Pat', { place: 'PLAYER' }),
+  user('Anna'),
+  user('Ann\u0430', { email: null, methods: ['TELEGRAM'] }), // ends in a Cyrillic a: looks like Anna
+];
+
+const owned: NewOwnerChoices = { owner: 'Olle', ownerStays: true, gameMasters: 2, users };
+
+describe('NewOwnerDialog', () => {
+  function create(choices: NewOwnerChoices | null = owned) {
+    const fixture = TestBed.createComponent(NewOwnerDialog);
+    fixture.componentRef.setInput('campaign', 'Kryptan');
+    fixture.componentRef.setInput('choices', choices);
+    const given: string[] = [];
+    fixture.componentInstance.confirmed.subscribe((u) => given.push(u.id));
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
+    const rows = () =>
+      [...root.querySelectorAll('.user')].map((r) =>
+        [...r.querySelectorAll('strong, .muted, .place')].map((e) => e.textContent?.trim()),
+      );
+    const type = (text: string) => {
+      search.value = text;
+      search.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const choose = (name: string) => {
+      const row = [...root.querySelectorAll('.user')].find(
+        (r) => r.querySelector('strong')?.textContent === name,
+      )!;
+      row.querySelector<HTMLInputElement>('input[type=radio]')!.click();
+      fixture.detectChanges();
+    };
+    const give = () => root.querySelector<HTMLButtonElement>('button.primary')!;
+    const changes = () =>
+      [...root.querySelectorAll('.changes p')].map((p) => p.textContent?.trim());
+    return { fixture, root, search, rows, type, choose, give, changes, given };
+  }
+
+  it('lists the users with their place in the campaign, tells look-alikes apart, and chooses nobody', () => {
+    const { root, search, rows, give, changes } = create();
+    expect(root.querySelector('[role=dialog] h2')?.textContent).toBe('New owner of Kryptan');
+    expect(document.activeElement).toBe(search);
+    expect(rows()).toEqual([
+      ['Hedda', 'hedda@example.com', 'Game Master'],
+      ['Pat', 'pat@example.com', 'Player'],
+      ['Anna', 'anna@example.com'],
+      [
+        'Ann\u0430',
+        expect.stringMatching(/^Signs in with Telegram, first on 2026-10-04 \d\d:\d\d$/),
+      ],
+    ]);
+    expect(give().disabled).toBe(true);
+    expect(changes()).toEqual([]);
+  });
+
+  it('finds a user by a part of the name or the email, whatever the case', () => {
+    const { root, rows, type } = create();
+    type(' HED ');
+    expect(rows().map((r) => r[0])).toEqual(['Hedda']);
+    type('pat@');
+    expect(rows().map((r) => r[0])).toEqual(['Pat']);
+    type('nobody');
+    expect(rows()).toEqual([]);
+    expect(root.querySelector('.empty')?.textContent).toContain('been approved can own a campaign');
+  });
+
+  it('gives the campaign to the one chosen, whom the button names, but to nobody out of sight', () => {
+    const { type, choose, give, given } = create();
+    choose('Anna');
+    expect(give().textContent?.trim()).toBe('Give to Anna');
+    type('pat');
+    expect(give().disabled).toBe(true);
+    give().click();
+    expect(given).toEqual([]);
+
+    type('');
+    give().click();
+    expect(given).toEqual(['Anna']);
+  });
+
+  it('says what the one chosen becomes, and that the owner stays without the rights of one', () => {
+    const { choose, changes } = create();
+    const stays =
+      'Olle stays as a Game Master, but can no longer delete or download the campaign, or hand it over.';
+    choose('Hedda');
+    expect(changes()).toEqual(['Hedda becomes the owner.', stays]);
+    choose('Pat');
+    expect(changes()).toEqual([
+      'Pat becomes the owner and a Game Master. If they are on the board now, it reconnects.',
+      stays,
+    ]);
+    choose('Anna');
+    expect(changes()).toEqual([
+      'Anna becomes the owner, and joins the campaign as a Game Master.',
+      stays,
+    ]);
+  });
+
+  it('says nothing of an owner who is not in the campaign staying in it', () => {
+    const { choose, changes } = create({ ...owned, ownerStays: false });
+    choose('Anna');
+    expect(changes()[1]).toBe('Olle is no longer its owner.');
+  });
+
+  it('says that the other GMs of a campaign nobody owned lose the rights they shared', () => {
+    const nobodys = { owner: null, ownerStays: false, gameMasters: 1, users };
+    const { fixture, choose, changes } = create(nobodys);
+    choose('Anna');
+    expect(changes()[1]).toContain('From then on only Anna can.');
+    choose('Hedda'); // its only GM: nobody loses anything
+    expect(changes()).toEqual(['Hedda becomes the owner.']);
+
+    fixture.componentRef.setInput('choices', { ...nobodys, gameMasters: 2 });
+    fixture.detectChanges();
+    expect(changes()[1]).toContain('From then on only Hedda can.');
+  });
+
+  it('waits for the users and for the change, and says what went wrong', () => {
+    const { fixture, root, choose, give, given } = create(null);
+    expect(root.querySelector('[role=status]')?.textContent).toContain('Loading the users');
+    fixture.componentRef.setInput('error', 'Could not load the users.');
+    fixture.detectChanges();
+    expect(root.querySelector('[role=status]')).toBeNull();
+    expect(root.querySelector('[role=alert]')?.textContent).toBe('Could not load the users.');
+
+    fixture.componentRef.setInput('error', null);
+    fixture.componentRef.setInput('choices', owned);
+    fixture.detectChanges();
+    choose('Anna');
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    expect(give().disabled).toBe(true);
+    give().click();
+    expect(given).toEqual([]);
+  });
+});

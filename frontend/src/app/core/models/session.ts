@@ -35,6 +35,8 @@ export interface SessionInfo {
   imageId?: string | null;
   /** The name of the campaign's game master, in the list of the user's campaigns (null or missing elsewhere). */
   gmName?: string | null;
+  /** Whether the caller may rename the campaign, from the home page's list (missing elsewhere): any GM of it. */
+  mayRename?: boolean;
   /** Whether the caller may delete the campaign, and download it, from the home page's list (missing elsewhere). */
   mayDelete?: boolean;
   /** Whether the caller may leave the campaign, from the home page's list (missing elsewhere): not its owner. */
@@ -44,6 +46,9 @@ export interface SessionInfo {
   /** Whether the caller moved the campaign out of the way on their home page, which nobody else is told. */
   archived?: boolean;
 }
+
+/** The longest campaign name the server accepts. */
+export const MAX_CAMPAIGN_NAME = 100;
 
 /** A deleted campaign in the trash, for whoever may delete it: until it goes for good, it can be restored. */
 export interface TrashedCampaign {

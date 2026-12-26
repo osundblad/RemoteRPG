@@ -1,0 +1,225 @@
+import { formatDate } from '@angular/common';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  LOCALE_ID,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { NewOwnerChoice, NewOwnerChoices, SIGN_IN_LABELS } from '../core/models';
+import { valueOf } from '../ui/dom-events';
+import { Modal, ModalActions } from '../ui/modal';
+
+let nextId = 0;
+
+/**
+ * An admin gives a campaign to another owner: a list of the approved users, those in the campaign first, narrowed by
+ * typing a part of a name or an email, and what the change does for the one chosen, whom the button that confirms it
+ * names. The page does the giving, and closes the dialog or says why it could not.
+ */
+@Component({
+  selector: 'app-new-owner-dialog',
+  imports: [Modal, ModalActions],
+  template: `
+    <app-modal
+      [heading]="'New owner of ' + campaign()"
+      width="34rem"
+      [closeOnBackdrop]="false"
+      (canceled)="canceled.emit()"
+    >
+      <label class="field">
+        <span>Find an approved user</span>
+        <input
+          #search
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Name or email"
+          [value]="typed()"
+          (input)="typed.set(valueOf($event))"
+        />
+      </label>
+      @if (choices()) {
+        @if (shown().length) {
+          <div class="users" role="radiogroup" aria-label="Approved users">
+            @for (user of shown(); track user.id) {
+              <label class="user">
+                <input
+                  type="radio"
+                  [name]="group"
+                  [value]="user.id"
+                  [checked]="user.id === chosenId()"
+                  (change)="chosenId.set(user.id)"
+                />
+                <span class="who">
+                  <strong>{{ user.displayName }}</strong>
+                  <span class="muted">{{ signsInAs(user) }}</span>
+                </span>
+                @if (user.place) {
+                  <span class="place">{{ user.place === 'GM' ? 'Game Master' : 'Player' }}</span>
+                }
+              </label>
+            }
+          </div>
+        } @else {
+          <p class="empty">
+            No such user. Only somebody who has signed in on this server and been approved can own a
+            campaign.
+          </p>
+        }
+      } @else if (!error()) {
+        <p class="empty" role="status">Loading the users...</p>
+      }
+      <div class="changes" aria-live="polite">
+        @if (chosen(); as user) {
+          <p>{{ becomes(user) }}</p>
+          @if (before(user); as text) {
+            <p>{{ text }}</p>
+          }
+        }
+      </div>
+      @if (error(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+      <app-modal-actions>
+        <button type="button" (click)="canceled.emit()">Cancel</button>
+        <button type="button" class="primary" [disabled]="busy() || !chosen()" (click)="confirm()">
+          {{ chosen() ? 'Give to ' + chosen()!.displayName : 'Give it away' }}
+        </button>
+      </app-modal-actions>
+    </app-modal>
+  `,
+  styles: `
+    .users {
+      display: flex;
+      flex-direction: column;
+      max-height: 16rem;
+      margin-top: var(--space-sm);
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .user {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-md);
+      cursor: pointer;
+    }
+    .user + .user {
+      border-top: 1px solid var(--border);
+    }
+    .user:hover,
+    .user:has(input:checked) {
+      background: var(--tint-hover);
+    }
+    .who {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .muted,
+    .place,
+    .empty {
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .place {
+      flex: none;
+    }
+    .changes p,
+    .problem,
+    .empty {
+      margin: var(--space-md) 0 0;
+      overflow-wrap: anywhere;
+    }
+  `,
+})
+export class NewOwnerDialog {
+  /** The campaign's name. */
+  readonly campaign = input.required<string>();
+  /** Who it can be given to; null while they load. */
+  readonly choices = input.required<NewOwnerChoices | null>();
+  /** While the campaign is being given away. */
+  readonly busy = input(false);
+  /** Why the users could not be loaded, or the campaign not given away. */
+  readonly error = input<string | null>(null);
+
+  /** The user to own the campaign. */
+  readonly confirmed = output<NewOwnerChoice>();
+  readonly canceled = output<void>();
+
+  protected readonly valueOf = valueOf;
+  protected readonly group = `new-owner-${nextId++}`;
+  protected readonly typed = signal('');
+  protected readonly chosenId = signal<string | null>(null);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly search = viewChild.required<ElementRef<HTMLInputElement>>('search');
+
+  /** The users whose name or email holds what is typed. */
+  protected readonly shown = computed(() => {
+    const part = this.typed().trim().toLowerCase();
+    return (this.choices()?.users ?? []).filter(
+      (user) =>
+        user.displayName.toLowerCase().includes(part) || user.email?.toLowerCase().includes(part),
+    );
+  });
+  /** The user chosen, while they show: nobody out of sight is given a campaign. */
+  protected readonly chosen = computed(
+    () => this.shown().find((user) => user.id === this.chosenId()) ?? null,
+  );
+
+  constructor() {
+    // Before the dialog's own focus, which then leaves it in the field.
+    afterNextRender(() => this.search().nativeElement.focus());
+  }
+
+  protected confirm(): void {
+    const user = this.chosen();
+    if (user && !this.busy()) {
+      this.confirmed.emit(user);
+    }
+  }
+
+  /** Tells the user from one whose name looks the same: their email or, without one, what they cannot choose. */
+  protected signsInAs(user: NewOwnerChoice): string {
+    const methods = user.methods.map((method) => SIGN_IN_LABELS[method]).join(', ');
+    return (
+      user.email ??
+      `Signs in with ${methods}, first on ${formatDate(user.createdAt, 'yyyy-MM-dd HH:mm', this.locale)}`
+    );
+  }
+
+  /** What the user becomes. */
+  protected becomes(user: NewOwnerChoice): string {
+    switch (user.place) {
+      case 'GM':
+        return `${user.displayName} becomes the owner.`;
+      case 'PLAYER':
+        return `${user.displayName} becomes the owner and a Game Master. If they are on the board now, it reconnects.`;
+      default:
+        return `${user.displayName} becomes the owner, and joins the campaign as a Game Master.`;
+    }
+  }
+
+  /** What whoever had the owner's rights loses; null when nobody else had them. */
+  protected before(user: NewOwnerChoice): string | null {
+    const { owner, ownerStays, gameMasters } = this.choices()!;
+    if (owner) {
+      return ownerStays
+        ? `${owner} stays as a Game Master, but can no longer delete or download the campaign, or hand it over.`
+        : `${owner} is no longer its owner.`;
+    }
+    const others = gameMasters - (user.place === 'GM' ? 1 : 0);
+    return others > 0
+      ? `Nobody owns it now, so every Game Master can delete, download and manage it. From then on only ${user.displayName} can.`
+      : null;
+  }
+}

@@ -100,7 +100,7 @@ class SheetLayoutsUnitTests {
 
     private static SessionInfo campaign(UUID sessionId, String name, Role role) {
         return new SessionInfo(sessionId, name, null, UUID.randomUUID(), "Morgan", role, null, false, false, null, null,
-                false, false, false, false);
+                false, false, false, false, false);
     }
 
     /** The other campaigns are read as committed, all at once, rather than one by one into memory. */

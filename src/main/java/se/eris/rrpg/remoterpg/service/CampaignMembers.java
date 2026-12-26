@@ -334,7 +334,7 @@ public class CampaignMembers {
                         !campaigns.get(gm.getSessionId()).isOwnedBy(gm)))
                 .forEach(gm -> names.putIfAbsent(gm.getSessionId(), gm.getDisplayName()));
         return infos.stream().map(info -> info.withGmName(names.get(info.sessionId())))
-                .map(info -> info.withMay(info.mayDelete(), info.mayLeave()
+                .map(info -> info.withMay(info.mayRename(), info.mayDelete(), info.mayLeave()
                         && !Set.of(info.participantId()).equals(gmsOf.get(info.sessionId())), info.mayArchive()))
                 .toList();
     }
@@ -342,7 +342,7 @@ public class CampaignMembers {
     /** The campaign's row on the home page, with what the member may do with it from there. */
     private static @NonNull SessionInfo withMay(SessionInfo info, GameSession campaign, Participant participant,
                                                 Memberships.Member member) {
-        return info.withMay(member.mayDelete(campaign.getOwnerUserId()),
+        return info.withMay(member.mayRename(), member.mayDelete(campaign.getOwnerUserId()),
                 Memberships.mayLeave(campaign, participant, member), member.own());
     }
 
