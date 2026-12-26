@@ -242,6 +242,20 @@ class OwnerOfferTests {
         assertThat(ownerNow()).isEqualTo(ownerUser);
     }
 
+    /** The refusal is the same whether an offer waits or not, or it would tell of it. */
+    @Test
+    void whoIsNotThereAsThemselvesDoesNotLearnFromTheRefusalWhetherItIsOffered() {
+        ParticipantPrincipal visit = new ParticipantPrincipal(alice.participantId(), alice.sessionId(), Role.GM,
+                false, true);
+
+        for (Memberships.Member other : List.of(member(alice, null), member(alice, bobUser),
+                memberships.of(List.of(visit), ownerUser, alice.participantId()))) {
+            refused(() -> members.acceptOffer(other, published::add), HttpStatus.FORBIDDEN, "signed in as themselves");
+            refused(() -> members.declineOffer(other, published::add), HttpStatus.FORBIDDEN,
+                    "signed in as themselves");
+        }
+    }
+
     @Test
     void itIsOfferedByItsOwner_toAnotherGmWithAnAccount() {
         ParticipantPrincipal player = principal(members.join(

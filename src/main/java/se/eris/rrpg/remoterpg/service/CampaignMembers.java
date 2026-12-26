@@ -650,14 +650,17 @@ public class CampaignMembers {
         }, events -> events.forEach(publish));
     }
 
-    /** Refuses whom the campaign is not offered to, or no longer (409), and whoever is not signed in as them (403). */
-    private void requireOffered(Memberships.Member member, GameSession session) {
-        if (member.isOffered(session)) {
-            return;
+    /**
+     * Refuses whoever is not in the place as themselves (403, whether or not the campaign is offered there, which is
+     * not theirs to know), and whom it is not offered to, or no longer (409).
+     */
+    private static void requireOffered(Memberships.Member member, GameSession session) {
+        if (member.visiting() || member.userId() == null) {
+            throw Errors.forbidden("Only the one it is offered to can answer, signed in as themselves");
         }
-        throw session.isOfferedTo(member(session.getId(), member.participantId()))
-                ? Errors.forbidden("Only the one it is offered to can answer, signed in as themselves")
-                : Errors.conflict("The campaign is no longer offered to you");
+        if (!member.isOffered(session)) {
+            throw Errors.conflict("The campaign is no longer offered to you");
+        }
     }
 
     /**
@@ -739,13 +742,16 @@ public class CampaignMembers {
         AppUser user = withEmail.stream()
                 .filter(u -> u.getStatus() != UserStatus.BLOCKED)
                 .findFirst()
+                .filter(u -> participants.findBySessionIdAndUserId(sessionId, u.getId()).isEmpty())
                 .orElseThrow(() -> {
+                    // A blocked member gets the same answer as any other: that they are blocked is not said
+                    if (withEmail.stream().anyMatch(u ->
+                            participants.findBySessionIdAndUserId(sessionId, u.getId()).isPresent())) {
+                        return Errors.badRequest(normalized + " is in the campaign already");
+                    }
                     unknownEmails.miss(sessionId);
                     return Errors.notFound("Nobody with that email has signed in here");
                 });
-        if (participants.findBySessionIdAndUserId(sessionId, user.getId()).isPresent()) {
-            throw Errors.badRequest(normalized + " is in the campaign already");
-        }
         requireRoomFor(sessionId);
         Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
         member.setUserId(user.getId());

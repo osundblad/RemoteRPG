@@ -122,11 +122,13 @@ public class CommandThrottles {
     }
 
     /**
-     * Refuses with 429 an offer of the campaign when the owner made too many lately: each one is written at once, and
-     * shows on the page of whom it is made to. Taking one back needs an offer, so it is held to the same pace.
+     * Refuses with 429 an offer of a campaign when the user made too many lately, of all their campaigns together: each
+     * one is written at once, and shows on the page of whom it is made to. Counted by who is signed in rather than by
+     * the place, so that nobody else in the owner's place uses up theirs. Taking one back needs an offer, so it is held
+     * to the same pace.
      */
-    public void offered(UUID participantId) {
-        if (!offers.allow(participantId, 1)) {
+    public void offered(UUID userId) {
+        if (!offers.allow(userId, 1)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many offers at once. Wait half a minute.");
         }

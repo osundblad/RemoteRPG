@@ -203,6 +203,19 @@ class CampaignRolesTests {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
+    /** Adding a member again gets the same answer when they are blocked: a GM does not learn it that way. */
+    @Test
+    void addingABlockedMemberAgainSaysOnlyThatTheyAreInTheCampaign() {
+        AppUser carol = users.findById(user("carol")).orElseThrow();
+        members.addMember(owner, campaign.sessionId(), carol.getEmail());
+        carol.setStatus(UserStatus.BLOCKED);
+        users.save(carol);
+
+        assertThatThrownBy(() -> members.addMember(owner, campaign.sessionId(), carol.getEmail()))
+                .hasMessageContaining("is in the campaign already")
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
     @Test
     void aNewJoinCodeStopsTheOldOne() {
         String code = sessions.newJoinCode(owner, campaign.sessionId());

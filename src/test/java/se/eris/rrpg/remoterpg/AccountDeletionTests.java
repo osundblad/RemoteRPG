@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AccountDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -60,6 +61,7 @@ import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Deleting an account (see AccessControl.md): what goes with it, and who may delete whose. A user who owns a campaign,
@@ -363,7 +365,7 @@ class AccountDeletionTests {
             assertThat(signIn()).isEqualTo(ServerRole.BLOCKED);
         }
 
-        /** Another's campaign stays theirs: it would be deleted with the account. */
+        /** Another's campaign stays theirs: it would be deleted with the account. An offer of it ends with the account. */
         @Test
         void noCampaignIsHandedToAUserWhoseAccountIsBeingDeleted() {
             AppUser other = user("Other", false);
@@ -376,14 +378,21 @@ class AccountDeletionTests {
             List<HttpStatus> refused = new ArrayList<>();
 
             delete(id -> {
-                refused.add(status(catchThrowable(() -> members.offerOwnership(owner, other.getId(),
-                        theirs.sessionId(), coGm.participantId()))));
+                members.offerOwnership(owner, other.getId(), theirs.sessionId(), coGm.participantId());
                 refused.add(status(catchThrowable(() -> sessions.setOwner(theirs.sessionId(), id))));
             }, cutOff::add);
 
-            assertThat(refused).containsExactly(HttpStatus.CONFLICT, HttpStatus.CONFLICT);
-            assertThat(campaigns.findById(theirs.sessionId())).isPresent()
-                    .hasValueSatisfying(campaign -> assertThat(campaign.getOwnerUserId()).isEqualTo(other.getId()));
+            assertThat(refused).containsExactly(HttpStatus.CONFLICT);
+            assertThat(users.findById(leaving.getId())).isEmpty();
+            assertThat(campaigns.findById(theirs.sessionId())).isPresent().hasValueSatisfying(campaign -> {
+                assertThat(campaign.getOwnerUserId()).isEqualTo(other.getId());
+                assertThat(campaign.getOfferedToUserId()).isNull();
+            });
+            assertThat(published).filteredOn(e -> e.event().type() == EventType.OWNER_OFFER).singleElement()
+                    .satisfies(e -> assertThat(e.event().privately())
+                            .extracting(BoardEvent.Private::participantId, to -> to.event().offer())
+                            .as("the owner is told that the offer ended")
+                            .contains(tuple(theirs.participantId(), null)));
         }
 
         @Test
