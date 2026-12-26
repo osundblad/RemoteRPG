@@ -1,5 +1,5 @@
 import { FileButton } from '../ui/file-button';
-import { errorText } from '../core/api-error';
+import { changeErrorText, errorText } from '../core/api-error';
 import { DatePipe } from '@angular/common';
 import {
   afterNextRender,
@@ -398,7 +398,9 @@ export class AdminPage implements OnInit {
       }
       this.nameEditing.set(null);
     } catch (e) {
-      this.nameError.set(errorText(e, `Could not rename ${session.name}.`));
+      this.nameError.set(
+        changeErrorText(e, `Could not rename ${session.name}.`, `${session.name} was renamed`),
+      );
     } finally {
       this.savingName.set(false);
     }
@@ -435,7 +437,11 @@ export class AdminPage implements OnInit {
     try {
       await firstValueFrom(this.adminApi.setCampaignOwner(session.id, user.id));
     } catch (e) {
-      const error = errorText(e, `Could not change the owner of ${session.name}.`);
+      const error = changeErrorText(
+        e,
+        `Could not change the owner of ${session.name}.`,
+        `${session.name} has a new owner`,
+      );
       this.newOwner.update((asked) => asked && { ...asked, error });
       return;
     } finally {
@@ -544,7 +550,9 @@ export class AdminPage implements OnInit {
     try {
       await firstValueFrom(this.adminApi.restoreSession(session.id));
     } catch (e) {
-      this.notices.error(errorText(e, `Could not restore ${session.name}.`));
+      this.notices.error(
+        changeErrorText(e, `Could not restore ${session.name}.`, `${session.name} was restored`),
+      );
       return;
     }
     this.notices.success(`Restored ${session.name}.`);
@@ -576,7 +584,15 @@ export class AdminPage implements OnInit {
       await firstValueFrom(this.adminApi.deleteAdminSession(session.id));
     } catch (e) {
       this.deletion.update(
-        (asked) => asked && { ...asked, error: errorText(e, 'Could not delete the campaign.') },
+        (asked) =>
+          asked && {
+            ...asked,
+            error: changeErrorText(
+              e,
+              'Could not delete the campaign.',
+              `${session.name} was moved to the trash`,
+            ),
+          },
       );
       return;
     } finally {

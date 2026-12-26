@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
-import { apiError, errorText } from './api-error';
+import { apiError, changeErrorText, errorText } from './api-error';
 
 describe('apiError', () => {
   it("gives the status and the server's reason for refusing a call", () => {
@@ -76,5 +76,28 @@ describe('errorText', () => {
       'Could not save.',
     );
     expect(errorText(new Error('offline'), 'Could not save.')).toBe('Could not save.');
+  });
+});
+
+describe('changeErrorText', () => {
+  const text = (error: unknown) => changeErrorText(error, 'Could not delete it.', 'it was deleted');
+
+  it.each([
+    [
+      'gave no answer',
+      new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') }),
+    ],
+    ['failed', new HttpErrorResponse({ status: 502 })],
+  ])('says that a change is not certain when the server %s', (why, error) => {
+    expect(text(error)).toBe(
+      `The server ${why}, so it is not certain whether it was deleted. Load the page again in a moment to be sure.`,
+    );
+  });
+
+  it("gives the server's reason, or the fallback for a change that was refused or never sent", () => {
+    const down = new HttpErrorResponse({ status: 503, error: { message: 'Probably not done.' } });
+    expect(text(down)).toBe('Probably not done.');
+    expect(text(new HttpErrorResponse({ status: 409 }))).toBe('Could not delete it.');
+    expect(text(new Error('no file'))).toBe('Could not delete it.');
   });
 });

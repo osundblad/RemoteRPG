@@ -27,7 +27,7 @@ import {
   telegramLoginUrl,
   trashedCampaignUrl,
 } from '../core/auth-api.service';
-import { apiError, errorText } from '../core/api-error';
+import { apiError, changeErrorText, errorText } from '../core/api-error';
 import { versionLine } from '../core/app-version';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
@@ -1265,7 +1265,8 @@ export class HomePage implements OnInit {
     } catch (e) {
       this.signInWays.update((open) => open && { ...open, message: null });
       const failed = `Could not remove ${SIGN_IN_LABELS[way.provider]}. Try again.`;
-      await this.loadSignInWays(errorText(e, failed));
+      const removed = `${SIGN_IN_LABELS[way.provider]} was removed`;
+      await this.loadSignInWays(changeErrorText(e, failed, removed));
     }
     this.busy.set(false);
   }
@@ -1385,7 +1386,14 @@ export class HomePage implements OnInit {
       this.leaveFor('/');
     } catch (e) {
       this.accountDeletion.set(
-        open && { ...open, error: errorText(e, 'Could not delete the account. Try again.') },
+        open && {
+          ...open,
+          error: changeErrorText(
+            e,
+            'Could not delete the account. Try again.',
+            'your account was deleted',
+          ),
+        },
       );
       this.busy.set(false);
     }
@@ -1628,7 +1636,14 @@ export class HomePage implements OnInit {
     } catch (e) {
       this.campaignDeletion.update(
         (now) =>
-          now && { ...now, error: errorText(e, 'Could not delete the campaign. Try again.') },
+          now && {
+            ...now,
+            error: changeErrorText(
+              e,
+              'Could not delete the campaign. Try again.',
+              `${sessionName} was moved to the trash`,
+            ),
+          },
       );
       return;
     } finally {
@@ -1662,7 +1677,13 @@ export class HomePage implements OnInit {
     try {
       await firstValueFrom(this.authApi.restoreCampaign(campaign.participantId));
     } catch (e) {
-      this.notices.error(errorText(e, `Could not restore ${campaign.name}. Try again.`));
+      this.notices.error(
+        changeErrorText(
+          e,
+          `Could not restore ${campaign.name}. Try again.`,
+          `${campaign.name} was restored`,
+        ),
+      );
       return;
     }
     this.notices.success(`Restored ${campaign.name}.`);
@@ -1686,7 +1707,11 @@ export class HomePage implements OnInit {
     try {
       await firstValueFrom(this.authApi.deleteCampaignForGood(campaign.participantId));
     } catch (e) {
-      const error = errorText(e, 'Could not delete the campaign. Try again.');
+      const error = changeErrorText(
+        e,
+        'Could not delete the campaign. Try again.',
+        `${campaign.name} was deleted`,
+      );
       this.deletingForGood.set({ campaign, error });
       return;
     } finally {
@@ -1704,7 +1729,11 @@ export class HomePage implements OnInit {
       await firstValueFrom(this.authApi.archiveCampaign(login.participantId, archived));
     } catch (e) {
       this.notices.error(
-        errorText(e, `Could not ${archived ? 'archive' : 'move'} ${login.sessionName}. Try again.`),
+        changeErrorText(
+          e,
+          `Could not ${archived ? 'archive' : 'move'} ${login.sessionName}. Try again.`,
+          `${login.sessionName} was ${archived ? 'archived' : 'moved back'}`,
+        ),
       );
       return;
     }
@@ -1739,7 +1768,11 @@ export class HomePage implements OnInit {
       );
       this.renaming.set(null);
     } catch (e) {
-      const error = errorText(e, 'Could not rename the campaign. Try again.');
+      const error = changeErrorText(
+        e,
+        'Could not rename the campaign. Try again.',
+        `${login.sessionName} was renamed`,
+      );
       this.renaming.update((open) => open && { ...open, error });
     } finally {
       this.busy.set(false);
@@ -1758,7 +1791,11 @@ export class HomePage implements OnInit {
     try {
       await firstValueFrom(this.authApi.acceptCampaign(login.participantId));
     } catch (e) {
-      const error = errorText(e, 'Could not accept the campaign. Try again.');
+      const error = changeErrorText(
+        e,
+        'Could not accept the campaign. Try again.',
+        `${login.sessionName} is yours now`,
+      );
       this.accepting.update((open) => open && { ...open, error });
       return;
     } finally {
@@ -1778,7 +1815,9 @@ export class HomePage implements OnInit {
     try {
       await firstValueFrom(this.authApi.declineCampaign(login.participantId));
     } catch (e) {
-      this.notices.error(errorText(e, 'Could not send your answer. Try again.'));
+      this.notices.error(
+        changeErrorText(e, 'Could not send your answer. Try again.', 'your answer arrived'),
+      );
       return;
     } finally {
       this.busy.set(false);
@@ -1802,7 +1841,14 @@ export class HomePage implements OnInit {
     try {
       await firstValueFrom(this.authApi.leaveCampaign(login.participantId));
     } catch (e) {
-      this.leaving.set({ login, error: errorText(e, 'Could not leave the campaign. Try again.') });
+      this.leaving.set({
+        login,
+        error: changeErrorText(
+          e,
+          'Could not leave the campaign. Try again.',
+          `you left ${login.sessionName}`,
+        ),
+      });
       return;
     } finally {
       this.busy.set(false);

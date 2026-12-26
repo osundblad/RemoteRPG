@@ -51,6 +51,9 @@ const importedInfo: SessionInfo = {
   rejoinKey: 'new-key',
 };
 
+/** No answer came, as the browser tells it. */
+const lost = new HttpErrorResponse({ status: 0, error: new TypeError('Failed to fetch') });
+
 async function render(
   campaigns: AdminSession[] = [campaign],
   authStatus: AuthStatus | Error = {
@@ -241,6 +244,17 @@ describe('AdminPage', () => {
       );
     });
 
+    it('says that it is not certain whether it was given away when no answer came', async () => {
+      const page = await render([owned]);
+      page.setCampaignOwner.mockReturnValueOnce(throwError(() => lost));
+      await open(page);
+      await chooseAlice(page);
+
+      expect(dialog(page.root)?.querySelector('[role="alert"]')?.textContent).toContain(
+        'not certain whether The Lost Mine has a new owner',
+      );
+    });
+
     it('keeps the dialog open and says why the campaign was not given away', async () => {
       const page = await render([owned]);
       page.setCampaignOwner.mockReturnValueOnce(
@@ -365,6 +379,15 @@ describe('AdminPage', () => {
       expect(input.isConnected).toBe(true);
       expect(input.closest('td')?.querySelector('[role="alert"]')?.textContent).toBe(
         'Could not rename The Lost Mine.',
+      );
+    });
+
+    it('says that it is not certain when no answer came', async () => {
+      const page = await render();
+      page.renameCampaign.mockReturnValueOnce(throwError(() => lost));
+      const input = await rename(page, 'The Lost Mine', 'Dark Woods');
+      expect(input.closest('td')?.querySelector('[role="alert"]')?.textContent).toContain(
+        'not certain whether The Lost Mine was renamed',
       );
     });
   });
@@ -654,6 +677,33 @@ describe('AdminPage', () => {
 
     expect(root.querySelector('[role="dialog"] .problem')?.textContent).toContain(
       'Could not ask the server.',
+    );
+  });
+
+  it('says that it is not certain when no answer came to a deletion, or to its Undo', async () => {
+    const { fixture, root, deleteAdminSession, restoreSession } = await render();
+    deleteAdminSession.mockReturnValueOnce(throwError(() => lost));
+    restoreSession.mockReturnValueOnce(throwError(() => lost));
+    const press = async (label: string) => {
+      [...root.querySelectorAll('button')]
+        .find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)!
+        .click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    await press('Delete The Lost Mine');
+    await press('Delete campaign');
+    expect(root.querySelector('[role="dialog"] .problem')?.textContent).toContain(
+      'not certain whether The Lost Mine was moved to the trash',
+    );
+
+    await press('Delete campaign');
+    const notices = TestBed.inject(NoticeService);
+    notices.act(notices.notices()[0].id);
+    await fixture.whenStable();
+    expect(notices.notices().at(-1)?.text).toContain(
+      'not certain whether The Lost Mine was restored',
     );
   });
 

@@ -35,3 +35,34 @@ export function apiError(error: unknown): ApiError | null {
 export function errorText(error: unknown, fallback: string): string {
   return apiError(error)?.message ?? fallback;
 }
+
+/** Whether a change got no answer, as the connection broke: the server may have saved all of it. */
+export function unanswered(e: unknown): boolean {
+  return apiError(e)?.unreachable ?? false;
+}
+
+/** Whether a failed change may be saved all the same: it got no answer, or the server failed on the way. */
+export function leavesOpen(e: unknown): boolean {
+  return unanswered(e) || (apiError(e)?.status ?? 0) >= 500;
+}
+
+/**
+ * Says that nobody knows whether something was done ("Elric was changed"), why, and what to do next. What is loaded since may not show it
+ * yet: the server may still be at work on it.
+ */
+export function uncertain(
+  e: unknown,
+  done: string,
+  next = 'Load the page again in a moment to be sure.',
+): string {
+  const why = unanswered(e) ? 'gave no answer' : 'failed';
+  return `The server ${why}, so it is not certain whether ${done}. ${next}`;
+}
+
+/**
+ * Why a change failed: the server's reason or {@code fallback}; or that it is not certain whether it was done
+ * ("Stormbringer was moved to the trash"), when the failure leaves that open.
+ */
+export function changeErrorText(e: unknown, fallback: string, done: string): string {
+  return errorText(e, leavesOpen(e) ? uncertain(e, done) : fallback);
+}

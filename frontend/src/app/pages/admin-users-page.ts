@@ -16,7 +16,7 @@ import {
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
-import { apiError, errorText } from '../core/api-error';
+import { errorText, leavesOpen, unanswered, uncertain } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
 import {
   AccountDeletionPreview,
@@ -944,25 +944,6 @@ export class AdminUsersPage implements OnInit {
     }
     return false;
   }
-}
-
-/** Whether a change got no answer, as the connection broke: the server may have saved all of it. */
-function unanswered(e: unknown): boolean {
-  return apiError(e)?.unreachable ?? false;
-}
-
-/** Whether a failed change may be saved all the same: it got no answer, or the server failed on the way. */
-function leavesOpen(e: unknown): boolean {
-  return unanswered(e) || (apiError(e)?.status ?? 0) >= 500;
-}
-
-/**
- * Says that nobody knows whether something was done ("Elric was changed"), and why. The users loaded since may not show
- * it yet: the server may still be at work on it.
- */
-function uncertain(e: unknown, done: string): string {
-  const why = unanswered(e) ? 'gave no answer' : 'failed';
-  return `The server ${why}, so it is not certain whether ${done}. Load the page again in a moment to be sure.`;
 }
 
 /**

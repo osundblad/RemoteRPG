@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
-import { errorText } from '../core/api-error';
+import { changeErrorText, errorText } from '../core/api-error';
 import { AdminTrashedCampaign } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { VIEWER_CLOCK } from '../core/session-times';
@@ -155,7 +155,9 @@ export class AdminTrash implements OnInit {
     try {
       await firstValueFrom(this.adminApi.restoreSession(campaign.id));
     } catch (e) {
-      this.error.set(errorText(e, `Could not restore ${campaign.name}.`));
+      this.error.set(
+        changeErrorText(e, `Could not restore ${campaign.name}.`, `${campaign.name} was restored`),
+      );
       return;
     } finally {
       this.busy.set(false);
@@ -174,7 +176,10 @@ export class AdminTrash implements OnInit {
     try {
       await firstValueFrom(this.adminApi.deleteSessionForGood(campaign.id));
     } catch (e) {
-      this.asked.set({ campaign, error: errorText(e, 'Could not delete the campaign.') });
+      this.asked.set({
+        campaign,
+        error: changeErrorText(e, 'Could not delete the campaign.', `${campaign.name} was deleted`),
+      });
       return;
     } finally {
       this.busy.set(false);
