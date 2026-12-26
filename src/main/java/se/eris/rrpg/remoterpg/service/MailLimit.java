@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,27 +38,35 @@ final class MailLimit {
     /** The parts of a share, used up one after the other. */
     enum Part {
         /** The first half: about anybody, also those who signed up today. */
-        OPEN(10),
+        OPEN(10, 6),
         /**
          * The second half. Never one only: a change is told at each of the user's addresses, mostly one or two, and
          * somebody else may read the first of them.
          */
-        KEPT(3);
+        KEPT(3, 2);
 
         /** The most about one user; in the second half those of the first do not count. */
         final int mostAboutOne;
+        /** How many of these may go to others of their addresses than the one of the oldest way. */
+        private final int mostToLater;
 
-        Part(int mostAboutOne) {
+        Part(int mostAboutOne, int mostToLater) {
             this.mostAboutOne = mostAboutOne;
+            this.mostToLater = mostToLater;
         }
 
         static Part of(long used, int share) {
             return used < share - share / 2 ? OPEN : KEPT;
         }
 
-        /** Whether one more about a user is too many: one place is left for the news of a way that was added. */
-        boolean isFull(long aboutThem, boolean added) {
-            return aboutThem >= (added ? mostAboutOne : mostAboutOne - 1);
+        /**
+         * Whether one more about a user is too many: one place is left for the news of a way that was added, and a few
+         * for the address of the oldest way, so that many to later ones, which somebody else may have added, do not
+         * keep it from there.
+         */
+        boolean isFull(MailMessages.About about, List<MailMessages.About> before) {
+            return before.size() >= (about.added() ? mostAboutOne : mostAboutOne - 1)
+                    || !about.toOldest() && before.stream().filter(one -> !one.toOldest()).count() >= mostToLater;
         }
     }
 
@@ -122,7 +131,7 @@ final class MailLimit {
                     + "a quarter of RRPG_MAIL_MOST_A_DAY was sent within a day", now);
             return false;
         }
-        if (part.isFull(countAbout(about, part), about.added())) {
+        if (part.isFull(about, countedAbout(about, part))) {
             warn("No more emails about one of the " + whose + " are sent for now: they had their most within a day",
                     now);
             return false;
@@ -131,8 +140,10 @@ final class MailLimit {
         return true;
     }
 
-    private long countAbout(MailMessages.About about, Part part) {
-        return counted.stream().filter(one -> one.part == part && one.about.userId().equals(about.userId())).count();
+    /** Those of the part that are about the same user. */
+    private List<MailMessages.About> countedAbout(MailMessages.About about, Part part) {
+        return counted.stream().filter(one -> one.part == part).map(one -> one.about)
+                .filter(one -> one.userId().equals(about.userId())).toList();
     }
 
     /** The mail server got it, whatever it answered: from now on it counts. */

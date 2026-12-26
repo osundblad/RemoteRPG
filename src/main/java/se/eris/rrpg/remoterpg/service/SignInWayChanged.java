@@ -34,7 +34,7 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
 
     /**
      * Where somebody who signs in is written to: a Telegram chat, or an email address ({@code provider} is of the way
-     * it was first found with, and {@code since} when that was added).
+     * it was first found with, and {@code since} when the oldest one read there was added).
      */
     public record Contact(boolean telegram, String address, SignInProvider provider, Instant since) {
 
@@ -69,7 +69,9 @@ public record SignInWayChanged(UUID userId, Kind kind, SignInProvider provider, 
     /** One was removed; {@code left} are the others, the oldest first. */
     static @NonNull SignInWayChanged removed(UserIdentity way, List<UserIdentity> left, boolean byAdmin,
                                              boolean addedByItsEmail, MailMessages.About about) {
-        List<Contact> told = contacts(left);
+        // Where the one removed is read too, that is as old as it was
+        List<Contact> told = contacts(left).stream().map(contact -> Contact.of(way).filter(contact::same)
+                .filter(gone -> gone.since().isBefore(contact.since())).findFirst().orElse(contact)).toList();
         return new SignInWayChanged(way.getUserId(), byAdmin ? Kind.REMOVED_BY_ADMIN : Kind.REMOVED,
                 way.getProvider(), hasSame(way, left), providers(left.stream()), addedByItsEmail, about,
                 told, own(way, told));

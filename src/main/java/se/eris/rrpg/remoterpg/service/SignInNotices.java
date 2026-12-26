@@ -164,6 +164,7 @@ public class SignInNotices {
                 .sorted(Comparator.comparing(Contact::since))
                 .filter(contact -> contacts.stream().noneMatch(contact::same))
                 .forEach(contacts::add);
+        boolean mailed = false;
         for (Contact contact : contacts) {
             String told = text(contact, batch.changes());
             if (told == null) {
@@ -173,16 +174,17 @@ public class SignInNotices {
             if (contact.telegram()) {
                 telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text, about(contact, batch.changes()), wanted);
+                mail.send(contact.address(), SUBJECT, text, about(contact, batch.changes(), !mailed), wanted);
+                mailed = true;
             }
         }
     }
 
     /** Whom the email to the contact is about; it tells of a way that was added when any change told there does. */
-    private static MailMessages.About about(Contact contact, List<SignInWayChanged> changes) {
+    private static MailMessages.About about(Contact contact, List<SignInWayChanged> changes, boolean toOldest) {
         MailMessages.About user = changes.getLast().about();
         return new MailMessages.About(user.userId(), user.approved(), user.since(),
-                theirs(contact, changes).stream().anyMatch(change -> change.about().added()));
+                theirs(contact, changes).stream().anyMatch(change -> change.about().added()), toOldest);
     }
 
     /** The changes told at the contact as the user's: not those of the way that is read there itself. */

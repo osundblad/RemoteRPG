@@ -118,7 +118,7 @@ class MailMessagesTests {
 
     /** Somebody approved, here for long. */
     private static MailMessages.About about() {
-        return new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true);
+        return new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true, true);
     }
 
     private MailMessages messages(boolean encrypted) {

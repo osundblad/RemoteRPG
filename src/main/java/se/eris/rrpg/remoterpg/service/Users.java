@@ -281,10 +281,13 @@ public class Users {
         return way;
     }
 
-    /** The user, for an email about them; a superadmin's status says approved only once they have signed in as one. */
+    /**
+     * The user, for an email about them, to whichever address; a superadmin's status says approved only once they have
+     * signed in as one.
+     */
     static MailMessages.About about(AppUser user, boolean superadmin, boolean added) {
         return new MailMessages.About(user.getId(), superadmin || user.getStatus() == UserStatus.APPROVED,
-                user.getCreatedAt(), added);
+                user.getCreatedAt(), added, false);
     }
 
     /**

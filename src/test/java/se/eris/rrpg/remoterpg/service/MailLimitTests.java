@@ -39,7 +39,7 @@ class MailLimitTests {
 
     /** The user of the name. */
     private static About user(String name, boolean approved, Instant since) {
-        return new About(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), approved, since, true);
+        return new About(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), approved, since, true, true);
     }
 
     /** One about the user of the name, who is not approved but here for long, to their address. */
@@ -136,8 +136,19 @@ class MailLimitTests {
         }
         About added = user("ada", false, LONG_AGO);
 
-        assertThat(sentAbout(limit, new About(added.userId(), false, LONG_AGO, false))).isEqualTo(others);
+        assertThat(sentAbout(limit, new About(added.userId(), false, LONG_AGO, false, true))).isEqualTo(others);
         assertThat(sentAbout(limit, added)).isEqualTo(1);
+    }
+
+    /** Whoever added ways of their own cannot use up the places with emails to these. */
+    @Test
+    void someOfAUsersPlacesAreForTheAddressOfTheirOldestWay() {
+        MailLimit limit = limit(200);
+        About oldest = user("ada", true, LONG_AGO);
+        About later = new About(oldest.userId(), true, LONG_AGO, true, false);
+
+        assertThat(sentAbout(limit, later)).isEqualTo(6);
+        assertThat(sentAbout(limit, oldest)).isEqualTo(4);
     }
 
     /** Not at the one of their oldest way only, which may be the one somebody else reads. */
@@ -150,7 +161,7 @@ class MailLimitTests {
         }
         assertThat(sent).as("of the forty").isEqualTo(35);
         About added = user("ada", false, LONG_AGO);
-        About removed = new About(added.userId(), false, LONG_AGO, false);
+        About removed = new About(added.userId(), false, LONG_AGO, false, true);
 
         assertThat(take(limit, "first@example.com", removed)).isTrue();
         assertThat(take(limit, "second@example.com", removed)).isTrue();

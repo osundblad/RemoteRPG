@@ -48,7 +48,11 @@ class SignInNoticesTests {
     private final UserIdentity discord = way(SignInProvider.DISCORD, "d", "eve@example.com", true);
 
     private MailMessages.About about() {
-        return new MailMessages.About(user, true, Instant.EPOCH, false);
+        return about(false, false);
+    }
+
+    private MailMessages.About about(boolean added, boolean toOldest) {
+        return new MailMessages.About(user, true, Instant.EPOCH, added, toOldest);
     }
 
     /** A clock that stands still until it is turned. */
@@ -254,13 +258,13 @@ class SignInNoticesTests {
     void anEmailSaysWhomItIsAbout() {
         notices.changed(SignInWayChanged.added(discord, List.of(google), about()));
 
-        verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(about()), any());
+        verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(about(false, true)), any());
     }
 
     /** The news of a way that was added has a place kept for it, whatever else the message tells. */
     @Test
     void anEmailThatTellsOfAWayAddedToo_saysSo() {
-        MailMessages.About added = new MailMessages.About(user, true, Instant.EPOCH, true);
+        MailMessages.About added = about(true, false);
         notices.changed(SignInWayChanged.removed(discord, List.of(google), false, false, about()));
         notices.changed(SignInWayChanged.added(discord, List.of(google), added));
         notices.changed(SignInWayChanged.removed(discord, List.of(google), false, false, about()));
@@ -268,13 +272,13 @@ class SignInNoticesTests {
         clock.turn(SignInNotices.GAP);
         notices.tellWaiting();
 
-        verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(added), any());
+        verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(about(true, true)), any());
     }
 
     /** Where the one removed is read nothing is told of the one added, so that email does not take its place. */
     @Test
     void onlyTheEmailThatTellsOfAWayAdded_saysSo() {
-        MailMessages.About added = new MailMessages.About(user, true, Instant.EPOCH, true);
+        MailMessages.About added = about(true, false);
         notices.changed(SignInWayChanged.added(chat, List.of(google), added));
         clearInvocations(mail);
         notices.changed(SignInWayChanged.removed(discord, List.of(google, chat), false, false, about()));
@@ -284,7 +288,7 @@ class SignInNoticesTests {
         clock.turn(SignInNotices.GAP);
         notices.tellWaiting();
 
-        verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(added), any());
+        verify(mail).send(eq("ada@example.com"), anyString(), anyString(), eq(about(true, true)), any());
         verify(mail).send(eq("eve@example.com"), anyString(), anyString(), eq(about()), any());
     }
 
@@ -311,8 +315,8 @@ class SignInNoticesTests {
     @Test
     void theOneOfTheOldestWayIsToldFirst_alsoWhenThatIsTheOneRemoved() {
         MailLimit limit = new MailLimit(80, clock);
-        MailMessages.About made = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true);
-        MailMessages.About too = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true);
+        MailMessages.About made = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true, true);
+        MailMessages.About too = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true, true);
         for (int n = 0; n < 20; n++) {
             assertThat(limit.take(new MailLimit.Email(n + "@example.com", n % 2 == 0 ? made : too))).isTrue();
         }
@@ -323,6 +327,35 @@ class SignInNoticesTests {
         notices.changed(SignInWayChanged.removed(google, later, false, false, about()));
 
         assertThat(mailed).containsExactly("ada@example.com", "b@example.com");
+    }
+
+    /** Another of the user's ways has the same address, and was added after those of somebody else. */
+    @Test
+    void theOneOfTheOldestWayIsToldFirst_alsoWhenALaterWayHasItToo() {
+        List<String> mailed = mailedWithin(new MailLimit(200, clock));
+
+        notices.changed(SignInWayChanged.removed(google, List.of(addedLater("b@example.com", 1),
+                addedLater("c@example.com", 2), addedLater("ada@example.com", 60)), false, false, about()));
+
+        assertThat(mailed).containsExactly("ada@example.com", "b@example.com", "c@example.com");
+    }
+
+    /** However many changes to later ones came before it the same day, there is a place for it. */
+    @Test
+    void theOneOfTheOldestWayIsToldOfEachOfAFewChanges() {
+        List<UserIdentity> later = IntStream.rangeClosed(1, 6)
+                .mapToObj(n -> addedLater("later" + n + "@example.com", n)).toList();
+        List<UserIdentity> all = Stream.concat(Stream.of(google), later.stream()).toList();
+        List<String> mailed = mailedWithin(new MailLimit(200, clock));
+
+        notices.changed(SignInWayChanged.removed(later.getLast(), all.subList(0, 6), false, false, about()));
+        clock.turn(SignInNotices.GAP);
+        notices.changed(SignInWayChanged.removed(later.get(4), all.subList(0, 5), false, false, about()));
+        clock.turn(SignInNotices.GAP);
+        notices.changed(SignInWayChanged.removed(google, later.subList(0, 4), false, false, about()));
+
+        assertThat(mailed.stream().filter("ada@example.com"::equals)).hasSize(3);
+        assertThat(mailed).hasSize(9);
     }
 
     /** Nor when another change came before it, on a day with room for many. */
@@ -340,7 +373,7 @@ class SignInNoticesTests {
         clock.turn(SignInNotices.GAP);
         notices.tellWaiting();
 
-        assertThat(mailed).containsExactly("ada@example.com", "later1@example.com", "later2@example.com");
+        assertThat(mailed).as("the sixth to a later one").containsExactly("ada@example.com", "later1@example.com");
     }
 
     /** One the mail server or Telegram has not taken yet is tried again for a day, but not for somebody gone. */

@@ -47,9 +47,10 @@ public class MailMessages {
 
     /**
      * The user an email is about, which decides how many are sent within a day ({@link MailLimit}): whether an admin
-     * has approved them, when they signed up, and whether it tells of a way to sign in that was added to them.
+     * has approved them, when they signed up, whether it tells of a way to sign in that was added to them, and whether it
+     * goes to the address of the oldest way concerned, which somebody else is the least likely to have added.
      */
-    public record About(UUID userId, boolean approved, Instant since, boolean added) {
+    public record About(UUID userId, boolean approved, Instant since, boolean added, boolean toOldest) {
     }
 
     /** How long connecting to the mail server, and each of its answers, may take. */
