@@ -102,7 +102,7 @@ public class AccountDeletion {
             if (besides.isEmpty()) {
                 alone.add(campaign.getName());
             } else {
-                shared.add(shared(campaign, besides));
+                shared.add(shared(campaign, besides, own));
             }
         }
         return new AccountDeletionPreview(user.getDisplayName(), alone, shared,
@@ -116,11 +116,14 @@ public class AccountDeletion {
         return inIt.stream().filter(member -> !userId.equals(member.getUserId())).toList();
     }
 
-    private static AccountDeletionPreview.@NonNull Shared shared(GameSession campaign, List<Participant> besides) {
+    /** A campaign that others are in; whom it is offered to is told to its owner alone ({@code own}). */
+    private static AccountDeletionPreview.@NonNull Shared shared(GameSession campaign, List<Participant> besides,
+                                                                 boolean own) {
         List<Participant> gms = besides.stream().filter(member -> member.getRole() == Role.GM).toList();
         return new AccountDeletionPreview.Shared(campaign.getName(), besides.size() - gms.size(),
                 gms.stream().map(Participant::getDisplayName).toList(),
-                gms.stream().filter(campaign::isOfferedTo).map(Participant::getDisplayName).findFirst().orElse(null));
+                gms.stream().filter(gm -> own && campaign.isOfferedTo(gm)).map(Participant::getDisplayName)
+                        .findFirst().orElse(null));
     }
 
     /**
@@ -149,7 +152,7 @@ public class AccountDeletion {
             throw notChosen();
         }
         Users.DeletionStarted started = users.startDeletion(actor, userId, own);
-        List<String> left = new ArrayList<>();
+        List<UUID> left = new ArrayList<>();
         try {
             cutOffUser.accept(userId);
             signIns.endAll(started.ways());
@@ -166,7 +169,7 @@ public class AccountDeletion {
         } finally {
             // Also when a later step failed: those left have no owner all the same. An admin who chose so knows.
             if (own && !left.isEmpty()) {
-                events.publishEvent(new CampaignsLeft(List.copyOf(left)));
+                events.publishEvent(new CampaignsLeft(left.size()));
             }
         }
     }
@@ -194,7 +197,7 @@ public class AccountDeletion {
      * is in it now, in its turn: one nobody else is in goes, and so does one in the trash.
      */
     private @NonNull Gone endOwnership(GameSession campaign, UUID userId, @Nullable SharedCampaigns shared,
-                                       List<String> left) {
+                                       List<UUID> left) {
         List<Participant> inIt = participants.findBySessionIdOrderByCreatedAt(campaign.getId());
         if (campaign.getTrashedAt() != null || besides(userId, inIt).isEmpty() || shared == SharedCampaigns.DELETE) {
             return new Gone(sessions.deleteCampaign(campaign.getId()), List.of());
@@ -205,15 +208,15 @@ public class AccountDeletion {
         List<UUID> theirs = inIt.stream().filter(member -> userId.equals(member.getUserId()))
                 .map(Participant::getId).toList();
         List<BoardEvent> told = members.leaveWithoutOwner(campaign, Instant.now());
-        state.afterCommit(() -> left.add(campaign.getName()));
+        state.afterCommit(() -> left.add(campaign.getId()));
         return new Gone(theirs, told);
     }
 
     /**
-     * Deletes the campaigns the user owns, or leaves those that others are in to them ({@code shared}; their names are
+     * Deletes the campaigns the user owns, or leaves those that others are in to them ({@code shared}; their ids are
      * added to {@code left}), and their table projects, and takes them out of the other campaigns.
      */
-    private void deleteWhatIsTheirs(UUID userId, @Nullable SharedCampaigns shared, List<String> left,
+    private void deleteWhatIsTheirs(UUID userId, @Nullable SharedCampaigns shared, List<UUID> left,
                                     Consumer<CampaignEvent> publish, Consumer<CharacterSheets.Change> publishSheet,
                                     Consumer<UUID> cutOff) {
         for (GameSession campaign : campaigns.findByOwnerUserId(userId)) {

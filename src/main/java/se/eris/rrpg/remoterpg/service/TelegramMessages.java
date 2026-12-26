@@ -130,7 +130,9 @@ public class TelegramMessages {
     }
 
     private Sent post(String chatId, String text) {
-        byte[] message = JSON.writeValueAsBytes(Map.of("chat_id", chatId, "text", text));
+        // Without a picture and a text of a page an address in it leads to
+        byte[] message = JSON.writeValueAsBytes(Map.of("chat_id", chatId, "text", text,
+                "link_preview_options", Map.of("is_disabled", true)));
         AtomicBoolean leaving = new AtomicBoolean();
         try {
             HttpStatusCode answer = client.post()

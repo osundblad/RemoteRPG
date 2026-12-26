@@ -253,7 +253,7 @@ export class DeleteAccountDialog {
       ? `Game Master ${listed(campaign.gameMasters)}`
       : 'no other Game Master';
     const offer = campaign.offeredTo
-      ? `. ${campaign.offeredTo} has not answered ${this.own() ? 'your' : 'the'} offer of it yet`
+      ? `. ${campaign.offeredTo} has not answered your offer of it yet`
       : '';
     return `${campaign.name}: ${players}, ${gms}${offer}`;
   }

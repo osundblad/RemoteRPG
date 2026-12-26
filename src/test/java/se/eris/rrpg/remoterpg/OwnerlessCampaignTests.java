@@ -7,6 +7,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -30,6 +32,7 @@ import se.eris.rrpg.remoterpg.service.AccountDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
+import se.eris.rrpg.remoterpg.service.CampaignsLeft;
 import se.eris.rrpg.remoterpg.service.Memberships;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -38,6 +41,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +53,7 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
  * them has no owner until an admin gives it to somebody (see AccessControl.md).
  */
 @SignInRequiredTest
+@RecordApplicationEvents
 class OwnerlessCampaignTests {
 
     @Autowired
@@ -205,6 +210,65 @@ class OwnerlessCampaignTests {
         assertThat(preview.ownedCampaigns()).containsExactly(alone.sessionName());
         assertThat(preview.sharedCampaigns())
                 .containsExactly(new AccountDeletionPreview.Shared("The River", 1, List.of(annas), annas));
+    }
+
+    /** Only the two of them are told of an offer: not an admin who deletes the owner's account. */
+    @Test
+    void thePreviewTellsAnAdminNothingOfAnOffer() {
+        ParticipantPrincipal gm = joinAsGm(anna);
+        members.offerOwnership(owner, olle, river.sessionId(), gm.participantId());
+
+        AccountDeletionPreview preview = accounts.preview(new Users.Actor(Users.ServerRole.ADMIN, user("Admin")), olle,
+                false);
+
+        String annas = users.findById(anna).orElseThrow().getDisplayName();
+        assertThat(preview.sharedCampaigns())
+                .containsExactly(new AccountDeletionPreview.Shared("The River", 0, List.of(annas), null));
+    }
+
+    /** One message for each deletion, of how many it left; an admin who chose so knows. */
+    @Test
+    void theAdminsAreToldHowManyWereLeft_whenAUserLeftThem(ApplicationEvents events) {
+        join(null);
+        SessionInfo second = sessions.create(new CreateSessionRequest("Second", null), olle);
+        members.join(new JoinSessionRequest(second.joinCode(), "Guest", null), null);
+        sessions.create(new CreateSessionRequest("Alone", null), olle);
+        delete(olle, SharedCampaigns.LEAVE);
+        assertThat(events.stream(CampaignsLeft.class)).containsExactly(new CampaignsLeft(2));
+
+        SessionInfo annas = sessions.create(new CreateSessionRequest("Anna's", null), anna);
+        members.join(new JoinSessionRequest(annas.joinCode(), "Guest", null), null);
+        accounts.delete(new Users.Actor(Users.ServerRole.ADMIN, user("Admin")), anna, false, SharedCampaigns.LEAVE,
+                published::add, _ -> {
+                }, _ -> {
+                }, cutOff::add);
+
+        assertThat(campaigns.findAlsoInTrash(annas.sessionId()).orElseThrow().getOwnerUserId()).isNull();
+        assertThat(events.stream(CampaignsLeft.class)).hasSize(1);
+    }
+
+    /** Without a GM there is nobody to switch in as: a superadmin gives it to somebody first, also to themselves. */
+    @Test
+    void aSuperadminIsOfferedTheSwitchOnlyWhileItHasAGm() {
+        ParticipantPrincipal gm = joinAsGm(anna);
+        join(null);
+        delete(olle, SharedCampaigns.LEAVE);
+        assertThat(asListedForASuperadmin().canOpen()).isTrue();
+
+        members.leave(member(gm, anna), _ -> {
+        });
+
+        assertThat(asListedForASuperadmin().canOpen()).isFalse();
+        assertThat(asListedForASuperadmin().canDownload()).isTrue();
+        refused(() -> sessions.gameMasterToEnter(river.sessionId(), true, Optional.empty()), HttpStatus.NOT_FOUND,
+                "give it to somebody first");
+        sessions.setOwner(river.sessionId(), user("Root"));
+        assertThat(asListedForASuperadmin().canOpen()).isTrue();
+    }
+
+    private AdminSessionDto asListedForASuperadmin() {
+        return sessions.listAll((_, _) -> true, (_, _) -> true).stream()
+                .filter(row -> row.id().equals(river.sessionId())).findFirst().orElseThrow();
     }
 
     /** What an owner does is the admins' now; the game goes on, and a guest can still be let back in. */

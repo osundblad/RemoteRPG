@@ -99,9 +99,13 @@ public class SignUpNotices {
         return text.toString();
     }
 
-    /** A sign-up as the message names it: the display name, how they signed in, and their verified email. */
+    /**
+     * A sign-up as the message names it: the display name, how they signed in, and their verified email. The name is
+     * of their choosing, so it is told as {@link TelegramTexts} says; an email that is not an ordinary one is left to
+     * the Users page.
+     */
     private static @NonNull String who(Users.SignedUp signUp) {
-        return signUp.displayName() + " (signed in with " + signUp.provider().label()
-                + (signUp.email() == null ? "" : ", " + signUp.email()) + ")";
+        return TelegramTexts.quoted(signUp.displayName()) + " (signed in with " + signUp.provider().label()
+                + (TelegramTexts.isPlainEmail(signUp.email()) ? ", " + signUp.email() : "") + ")";
     }
 }

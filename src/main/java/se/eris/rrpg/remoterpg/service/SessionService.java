@@ -138,7 +138,7 @@ public class SessionService {
     /**
      * Every campaign in the installation, those without an owner first and then newest first, for the admin page: the
      * caller has checked who may. Each says whether the caller may switch to it ({@code canOpen}) and download it
-     * ({@code canDownload}), as those answer from its owner.
+     * ({@code canDownload}), as those answer from its owner; nobody switches to one that has neither an owner nor a GM.
      */
     @Transactional(readOnly = true)
     public @NonNull List<AdminSessionDto> listAll(OwnerCheck canOpen, OwnerCheck canDownload) {
@@ -169,7 +169,9 @@ public class SessionService {
                     session.getCreatedAt(),
                     session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()),
                     session.getOwnerLeftAt(),
-                    canOpen.may(session.getId(), session.getOwnerUserId()),
+                    // Without an owner or a GM there is nobody to switch in as
+                    (gameMaster != null || session.getOwnerUserId() != null)
+                            && canOpen.may(session.getId(), session.getOwnerUserId()),
                     canDownload.may(session.getId(), session.getOwnerUserId()));
         }).toList();
     }
@@ -309,7 +311,7 @@ public class SessionService {
         Participant gm = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .filter(member -> member.getRole() == Role.GM)
                 .min(Comparator.comparing((Participant member) -> !session.isOwnedBy(member)))
-                .orElseThrow(() -> Errors.notFound("The campaign has no game master"));
+                .orElseThrow(() -> Errors.notFound("The campaign has no game master now: give it to somebody first"));
         return info(session, gm);
     }
 

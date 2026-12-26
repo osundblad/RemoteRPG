@@ -68,7 +68,8 @@ class TelegramMessagesTests {
         assertThat(messages.enabled()).isTrue();
         assertThat(requests).singleElement().satisfies(request -> {
             assertThat(request.path()).isEqualTo("/bot123:secret/sendMessage");
-            assertThat(request.body()).contains("\"chat_id\":\"4711\"").contains("\"text\":\"Someone new: Åsa\"");
+            assertThat(request.body()).contains("\"chat_id\":\"4711\"").contains("\"text\":\"Someone new: Åsa\"")
+                    .contains("\"link_preview_options\":{\"is_disabled\":true}");
         });
     }
 

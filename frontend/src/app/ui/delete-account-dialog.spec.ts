@@ -158,7 +158,6 @@ describe('DeleteAccountDialog', () => {
         'listed first under All campaigns',
       );
       expect(el.querySelector('.shared')?.textContent).not.toContain('your maps');
-      expect(el.querySelector('.shared li')?.textContent).toContain('answered the offer');
     });
   });
 });

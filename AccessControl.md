@@ -142,10 +142,11 @@ All five phases below are built.
   is the admins': none of its GMs, nor a superadmin on a visit in a GM's place, deletes or downloads it, offers it, or
   makes or removes GMs. Its GMs get the rejoin key of a guest who is a player, so that nobody is locked out, but not of a
   guest who is a GM. Any admin may download it, to look at it before giving it to somebody or deleting it; to switch to
-  it they take it over first (a superadmin need not). Its last GM may leave, which calls off its planned sessions, as
-  does an owner who leaves it with no other GM. The admins with Telegram get one message for each deletion that leaves
-  any, with the campaigns' names, unless an admin made it; how many there are is told to admins only. Such campaigns
-  share one place in the queues for the server's calculating threads, as if one user owned them all (`FogThreads`).
+  it they take it over first (a superadmin need not while it has a GM: without one there is nobody to switch in as). Its
+  last GM may leave, which calls off its planned sessions, as does an owner who leaves it with no other GM. The admins
+  with Telegram get one message for each deletion that leaves any, with how many there are, unless an admin made it; the
+  number is told to admins only. Such campaigns share one place in the queues for the server's calculating threads, as
+  if one user owned them all (`FogThreads`).
 - **Afterwards** signing in with the same Google, Discord or Telegram account makes a new user, pending approval. The
   database backups keep the deleted data until they run out, and so does a file of what could not be written when the
   server stopped (`UnwrittenFiles`), for 60 days.
@@ -219,14 +220,15 @@ All five phases below are built.
 - **Offering a campaign to another GM** (its owner, signed in as themselves): it changes owner only when that GM accepts,
   since an owner answers for what is in it and it counts as theirs. One offer waits at a time, to a user who is a GM of
   the campaign; the owner takes it back until it is answered. A superadmin who switched to the owner's place can do
-  neither: an admin changes the owner instead (below). Five offers may be made at once, then one each half minute, counted for the user who offers across all their campaigns. Only
-  that user answers, in a browser signed in as them and
+  neither: an admin changes the owner instead (below). Five offers may be made at once, then one each half minute,
+  counted for the user who offers across all their campaigns. Only that user answers, in a browser signed in as them and
   through their own place in the campaign (a superadmin who switched to it can't), and only an approved user (or
   superadmin) can accept; anybody can say no. Accepting checks all of it again in the campaign's turn. An offer ends
   when it is answered or taken back, when the GM is made a player, is removed, leaves or deletes their account, when an
   admin changes the owner, and when the campaign goes to the trash; it does not come back. Only the two of them are told
-  of it, where they are signed in as themselves and run the campaign as a GM (on the home page also when they entered it
-  as a player). The owner is not told whether the account it is offered to waits for approval or is blocked.
+  of it (so the preview of a deletion tells whom it is offered to only to the owner, not to an admin), where they are
+  signed in as themselves and run the campaign as a GM (on the home page also when they entered it as a player). The
+  owner is not told whether the account it is offered to waits for approval or is blocked.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page, at once: the new owner is not asked)
   makes the new owner one of its game masters: a player of it becomes a GM, and somebody not in it joins it as one,
   under their display name. The admin picks them from the approved users (and superadmins), whom the dialog shows with

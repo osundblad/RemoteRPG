@@ -24,7 +24,8 @@ public record AccountDeletionPreview(String displayName, List<String> ownedCampa
      *
      * @param players     how many players it has, without the user
      * @param gameMasters the names of its other game masters; without any, nobody can run it when it is left
-     * @param offeredTo   the game master it is offered to, who has not answered yet; null for nobody
+     * @param offeredTo   the game master it is offered to, who has not answered yet; null for nobody, and when
+     *                    the preview is not the user's own: only the two of them are told of an offer
      */
     public record Shared(String name, int players, List<String> gameMasters, @Nullable String offeredTo) {
     }
