@@ -238,20 +238,31 @@ leaves alone. The next start puts it back before anybody can play, and deletes t
 campaign as it was when the app stopped: each save has a random id (table `campaign_save`), and the file names the one it
 goes on from. When it does not (a backup was restored, somebody has played on), when the file is for other versions of the
 database's tables (a deployment with a migration came in between), or for what the database refuses, the file stays; the
-log says so then and once a day after, and it is deleted after 60 days. When the database goes away while they are put
-back, the app does not start, and Docker starts it again. To look at the files that are left:
-`docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after `down`, start the app first), outside
-the checkout, as they hold what only the GMs may see, and invitation codes; delete the copy afterwards. Putting one back
-by hand may bring back what somebody has deleted since. A new campaign, map or member, and a change to the settings of
-the campaign or a map (what the players may do), are written at once, with what waited of the campaign; a map shown to
-the players or hidden from them, and the players paused, right after, as soon as the database can be reached. A game in
-play goes on while the database cannot be reached: its changes wait, and are written when it can be again. From the
-first that needs it in vain, the app asks it every five seconds whether it is back, and refuses at once what needs it
-(joining, a new map, an upload) rather than having everybody wait. After two minutes the campaign's game masters are
-told that the game is not saved. A single change the database refuses is not told them: only the log names it, and the
-app's `playState` health is down. Of the logs only about 4 MB a campaign wait, of which rolls leave a quarter to the
-fights, and 32 MB in all (whatever the others have, 250 KB of each campaign up to 64 MB in all, and always 50 KB): what
-comes after that is not kept.
+log says so then and once a day after, and it is deleted after 60 days. Lines of the dice and fight logs that the
+database refuses are not kept: the app's log says how many. Of two files with the same campaign the later is put back.
+To look at the files that are left: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after
+`down`, start the app first), outside the checkout, as they hold what only the GMs may see, and invitation codes; delete
+the copy afterwards. Putting one back by hand may bring back what somebody has deleted since.
+
+When the database goes away while the files are put back, or has no room left on its disk, the app does not start, and
+Docker starts it again and again until it can: make room, and it goes on by itself. Only when that cannot be done, start
+the app without the files, whose changes are then lost to the game: stop it, copy the files out, and delete them, which
+works without a running app:
+`docker compose --env-file .env.prod stop app`,
+`mkdir -m 700 ~/rrpg-unwritten && docker compose --env-file .env.prod run --rm -T --no-deps --entrypoint tar app -c -C
+/var/lib/rrpg . | tar -x -C ~/rrpg-unwritten`, look that they are there, then
+`docker compose --env-file .env.prod run --rm --no-deps --entrypoint sh app -c 'rm -f /var/lib/rrpg/rrpg-unwritten-*'`
+and `docker compose --env-file .env.prod start app`.
+
+A new campaign, map or member, and a change to the settings of the campaign or a map (what the players may do), are
+written at once, with what waited of the campaign; a map shown to the players or hidden from them, and the players
+paused, right after, as soon as the database can be reached. A game in play goes on while the database cannot be
+reached: its changes wait, and are written when it can be again. From the first that needs it in vain, the app asks it
+every five seconds whether it is back, and refuses at once what needs it (joining, a new map, an upload) rather than
+having everybody wait. After two minutes the campaign's game masters are told that the game is not saved. A single
+change the database refuses is not told them: only the log names it, and the app's `playState` health is down. Of the
+logs only about 4 MB a campaign wait, of which rolls leave a quarter to the fights, and 32 MB in all (whatever the
+others have, 250 KB of each campaign up to 64 MB in all, and always 50 KB): what comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
