@@ -406,8 +406,10 @@ describe('AdminUsersPage on a narrow window', () => {
       expect(labels(line('Elric'))).toEqual(['Rename', 'Block', 'Delete']);
       expect(labels(line('Grim'))).toEqual(['Rename', 'Unblock', 'Delete']);
       expect(labels(line('Me'))).toEqual(['Rename']);
-      expect(line('Me').textContent).toContain('This is you.');
-      expect(line('Helper').textContent).toContain('Only a superadmin can change an admin.');
+      expect(line('Me').textContent).toContain('Delete your own account on the home page.');
+      expect(line('Helper').textContent).toContain(
+        'Only a superadmin can block or delete an admin.',
+      );
       expect(line('Root').textContent).toContain("set in the server's configuration");
 
       await unfold('Elric');

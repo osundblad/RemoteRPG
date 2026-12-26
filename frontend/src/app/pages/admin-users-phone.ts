@@ -444,7 +444,9 @@ export class AdminUsersPhone {
     if (!viewer || this.changeable()(user)) {
       return null;
     }
-    return user.id === viewer ? 'This is you.' : 'Only a superadmin can change an admin.';
+    return user.id === viewer
+      ? 'Delete your own account on the home page.'
+      : 'Only a superadmin can block or delete an admin.';
   }
 
   protected unfold(user: AdminUser): void {
