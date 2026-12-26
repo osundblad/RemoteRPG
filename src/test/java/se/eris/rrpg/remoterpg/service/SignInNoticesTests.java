@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
@@ -52,7 +54,7 @@ class SignInNoticesTests {
     }
 
     private MailMessages.About about(boolean added, boolean toOldest) {
-        return new MailMessages.About(user, true, Instant.EPOCH, added, toOldest);
+        return new MailMessages.About(user, true, Instant.EPOCH, added, toOldest, false);
     }
 
     /** A clock that stands still until it is turned. */
@@ -315,8 +317,10 @@ class SignInNoticesTests {
     @Test
     void theOneOfTheOldestWayIsToldFirst_alsoWhenThatIsTheOneRemoved() {
         MailLimit limit = new MailLimit(80, clock);
-        MailMessages.About made = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true, true);
-        MailMessages.About too = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true, true);
+        MailMessages.About made = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true, true,
+                false);
+        MailMessages.About too = new MailMessages.About(UUID.randomUUID(), true, Instant.EPOCH, true, true,
+                false);
         for (int n = 0; n < 20; n++) {
             assertThat(limit.take(new MailLimit.Email(n + "@example.com", n % 2 == 0 ? made : too))).isTrue();
         }
@@ -372,6 +376,84 @@ class SignInNoticesTests {
 
         assertThat(mailed.stream().filter("ada@example.com"::equals)).hasSize(3);
         assertThat(mailed).hasSize(9);
+    }
+
+    /** The way with the address, added so many days before now. */
+    private UserIdentity addedBefore(String address, int days) {
+        UserIdentity way = way(SignInProvider.DISCORD, address, address, true);
+        way.setCreatedAt(clock.instant().minus(Duration.ofDays(days)));
+        return way;
+    }
+
+    /** Adds one with each of the addresses to the ways, all told of in one message. */
+    private void addTogether(List<UserIdentity> ways, String... addresses) {
+        for (String address : addresses) {
+            UserIdentity way = addedBefore(address, 0);
+            notices.changed(SignInWayChanged.added(way, List.copyOf(ways), about(true, false)));
+            ways.add(way);
+        }
+        allAreTold();
+    }
+
+    /** Also those that wait for longer, as several were told that day; what comes next is told on its own. */
+    private void allAreTold() {
+        clock.turn(SignInNotices.LONG_GAP);
+        notices.tellWaiting();
+        clock.turn(SignInNotices.LONG_GAP);
+    }
+
+    private void remove(List<UserIdentity> ways, UserIdentity way) {
+        ways.remove(way);
+        notices.changed(SignInWayChanged.removed(way, List.copyOf(ways), false, false, about()));
+        allAreTold();
+    }
+
+    /** However many ways are added in a day, each in a message of its own. */
+    @Test
+    void theOneOfTheOldestWayIsToldOfEachAdded() {
+        List<UserIdentity> ways = new ArrayList<>(List.of(addedBefore("ada@example.com", 60)));
+        List<String> mailed = mailedWithin(new MailLimit(200, clock));
+
+        for (int n = 1; n <= Users.MOST_ADDED_A_DAY; n++) {
+            addTogether(ways, "x" + n + "@example.com");
+        }
+
+        assertThat(mailed.stream().filter("ada@example.com"::equals)).hasSize(Users.MOST_ADDED_A_DAY);
+    }
+
+    @Test
+    void theOneOfTheOldestWayIsToldThatItIsGone_afterSeveralWereAdded() {
+        UserIdentity oldest = addedBefore("ada@example.com", 60);
+        List<UserIdentity> ways = new ArrayList<>(List.of(oldest, addedBefore("x0@example.com", 8)));
+        List<String> mailed = mailedWithin(new MailLimit(200, clock));
+        addTogether(ways, "x1@example.com");
+        addTogether(ways, "x2@example.com");
+        addTogether(ways, "x3@example.com");
+        mailed.clear();
+
+        remove(ways, oldest);
+
+        assertThat(mailed).startsWith("ada@example.com");
+    }
+
+    /** After as many changes as a day allows to ways added that day, whichever of the user's others it is. */
+    @ParameterizedTest
+    @CsvSource({"1, 60, 30", "3, 60, 30", "5, 60, 30", "1, 30, 60", "3, 30, 60", "5, 30, 60"})
+    void whoeverHasAWayThatIsGoneIsToldSo_afterOtherChangesTheSameDay(int removedBefore, int days, int others) {
+        UserIdentity gone = addedBefore("ada@example.com", days);
+        List<UserIdentity> ways = new ArrayList<>(days > others ? List.of(gone, addedBefore("b@example.com", others))
+                : List.of(addedBefore("b@example.com", others), gone));
+        List<String> mailed = mailedWithin(new MailLimit(200, clock));
+        addTogether(ways, "x1@example.com");
+        addTogether(ways, "x2@example.com", "x3@example.com", "x4@example.com", "x5@example.com");
+        for (int n = 0; n < removedBefore; n++) {
+            remove(ways, ways.getLast());
+        }
+        mailed.clear();
+
+        remove(ways, gone);
+
+        assertThat(mailed).contains("ada@example.com");
     }
 
     /** Nor when another change came before it, on a day with room for many. */

@@ -287,7 +287,7 @@ public class Users {
      */
     static MailMessages.About about(AppUser user, boolean superadmin, boolean added) {
         return new MailMessages.About(user.getId(), superadmin || user.getStatus() == UserStatus.APPROVED,
-                user.getCreatedAt(), added, false);
+                user.getCreatedAt(), added, false, false);
     }
 
     /**

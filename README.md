@@ -461,12 +461,13 @@ is a warning in the app's log.
 
 At most 200 emails are sent within a day, and at most 10 of them to one address; one counts once, however often it is
 tried. Half of the 200 are about users an admin has approved, half about the others. The first half of either has room
-for at most 10 emails about one user; the rest is only for users who signed up more than a week ago, with at most 3 more
-about each, one of them kept for the news of a way to sign in that was added. Those past a limit are tried again for a
-day too and then given up; the log says so when a limit is reached and when an email is given up. Set
-`RRPG_MAIL_MOST_A_DAY` well below what the mail service allows in a day, so that it does not refuse them: one it does
-not take is tried up to six times. A small number is also used up sooner by somebody who wants to. A restart starts the
-count anew.
+for at most 10 emails about one user to the address of the way to sign in they had first, 6 to their other addresses,
+and 5 more that tell whoever had a way for more than a day that it was removed, so that three or four users can use it
+up; the rest is only for users who signed up more than a week ago, with at most 3 more about each, one of them kept for
+the news of a way to sign in that was added. Those past a limit are tried again for a day too and then given up; the log
+says so when a limit is reached and when an email is given up. Set `RRPG_MAIL_MOST_A_DAY` well below what the mail
+service allows in a day, so that it does not refuse them: one it does not take is tried up to six times. A small number
+is also used up sooner by somebody who wants to. A restart starts the count anew.
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 

@@ -52,6 +52,11 @@ public class SignInNotices {
 
     /** How long what is known of a user is kept: past the last attempt to send a message. */
     private static final Duration KEPT = Duration.ofDays(2);
+    /**
+     * How long a way was there for the news that it is gone to have places of its own among the day's emails
+     * ({@link MailLimit}): so nobody uses those up with ways added and removed for it.
+     */
+    private static final Duration THERE_FOR_SOME_TIME = Duration.ofDays(1);
     private static final DateTimeFormatter TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT).withZone(ZoneOffset.UTC);
 
@@ -174,17 +179,33 @@ public class SignInNotices {
             if (contact.telegram()) {
                 telegram.send(contact.address(), text, wanted);
             } else {
-                mail.send(contact.address(), SUBJECT, text, about(contact, batch.changes(), !mailed), wanted);
+                mail.send(contact.address(), SUBJECT, text, about(contact, batch, !mailed), wanted);
                 mailed = true;
             }
         }
     }
 
-    /** Whom the email to the contact is about; it tells of a way that was added when any change told there does. */
-    private static MailMessages.About about(Contact contact, List<SignInWayChanged> changes, boolean toOldest) {
+    /**
+     * Whom the email to the contact is about; it tells of a way that was added when any change told there does. That a
+     * way is gone counts as such only when it was there for a day ({@link #THERE_FOR_SOME_TIME}).
+     */
+    private static MailMessages.About about(Contact contact, Batch batch, boolean toOldest) {
+        List<SignInWayChanged> changes = batch.changes();
         MailMessages.About user = changes.getLast().about();
+        Contact gone = gone(contact, changes);
         return new MailMessages.About(user.userId(), user.approved(), user.since(),
-                theirs(contact, changes).stream().anyMatch(change -> change.about().added()), toOldest);
+                theirs(contact, changes).stream().anyMatch(change -> change.about().added()), toOldest,
+                gone != null && gone.since().isBefore(batch.at().minus(THERE_FOR_SOME_TIME)));
+    }
+
+    /**
+     * The contact as the way read there has it that was removed last, as it may be of an older one with the same
+     * address; null when none was, or one was added again since.
+     */
+    private static @Nullable Contact gone(Contact contact, List<SignInWayChanged> changes) {
+        return changes.stream().filter(change -> isOwn(contact, change)).reduce((_, last) -> last)
+                .filter(change -> change.kind() != SignInWayChanged.Kind.ADDED)
+                .map(change -> change.own().getFirst()).orElse(null);
     }
 
     /** The changes told at the contact as the user's: not those of the way that is read there itself. */
@@ -204,13 +225,7 @@ public class SignInNotices {
      */
     private @Nullable String text(Contact contact, List<SignInWayChanged> changes) {
         List<SignInWayChanged> theirs = theirs(contact, changes);
-        // As the way removed last has it: the contact may be of an older one with the same address
-        Contact gone = null;
-        for (SignInWayChanged change : changes) {
-            if (isOwn(contact, change)) {
-                gone = change.kind() == SignInWayChanged.Kind.ADDED ? null : change.own().getFirst();
-            }
-        }
+        Contact gone = gone(contact, changes);
         if (theirs.isEmpty()) {
             return gone != null ? ownText(gone) : null;
         }

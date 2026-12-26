@@ -33,41 +33,54 @@ final class MailLimit {
     static final int MOST_TO_ONE = 2 * Users.MOST_ADDED_A_DAY;
     /** How long ago a user must have signed up for the emails about them to go into the parts that are kept. */
     static final Duration HERE_FOR_LONG = Duration.ofDays(7);
+    /** The most about one user to the address of their oldest way, in the first half of a share. */
+    static final int MOST_TO_OLDEST = 10;
+    /** The most about one user to their other addresses, in the first half of a share. */
+    static final int MOST_TO_LATER = 6;
+    /** The most about one user, past those, that tell whoever has a way that it is gone, in the first half. */
+    static final int MOST_GONE = 5;
+    /** The most about one user in the second half of a share. */
+    static final int MOST_KEPT = 3;
     private static final Duration DAY = Duration.ofDays(1);
 
-    /** The parts of a share, used up one after the other. */
+    /** The parts of a share, used up one after the other; in the second those of the first do not count. */
     enum Part {
         /** The first half: about anybody, also those who signed up today. */
-        OPEN(10, 6),
+        OPEN,
         /**
-         * The second half. Never one only: a change is told at each of the user's addresses, mostly one or two, and
-         * somebody else may read the first of them.
+         * The second half: a few about each user. Never one only: a change is told at each of the user's addresses,
+         * mostly one or two, and somebody else may read the first of them.
          */
-        KEPT(3, 2);
-
-        /** The most about one user; in the second half those of the first do not count. */
-        final int mostAboutOne;
-        /** How many of these may go to others of their addresses than the one of the oldest way. */
-        private final int mostToLater;
-
-        Part(int mostAboutOne, int mostToLater) {
-            this.mostAboutOne = mostAboutOne;
-            this.mostToLater = mostToLater;
-        }
+        KEPT;
 
         static Part of(long used, int share) {
             return used < share - share / 2 ? OPEN : KEPT;
         }
 
         /**
-         * Whether one more about a user is too many: one place is left for the news of a way that was added, and in the
-         * first half a few for the address of the oldest way, so that many to later ones, which somebody else may have
-         * added, do not keep it from there. In the second half only the order they are sent in puts it first.
+         * The place there is for one more about a user who had these before; null when there is none. Somebody else may
+         * have added the later ways, so many emails to those neither keep one from the address of the oldest way, nor
+         * from that of a way that is gone. In the second half only the order they are sent in puts the oldest first.
          */
-        boolean isFull(MailMessages.About about, List<MailMessages.About> before) {
-            return before.size() >= (about.added() ? mostAboutOne : mostAboutOne - 1)
-                    || !about.toOldest() && before.stream().filter(one -> !one.toOldest()).count() >= mostToLater;
+        @Nullable Place placeFor(MailMessages.About about, List<Place> before) {
+            long toOldest = before.stream().filter(place -> place == Place.TO_OLDEST).count();
+            long toLater = before.stream().filter(place -> place == Place.TO_LATER).count();
+            // One is left for the news of a way that was added
+            int left = about.added() ? 0 : 1;
+            boolean free = switch (this) {
+                case OPEN -> about.toOldest() ? toOldest < MOST_TO_OLDEST - left : toLater < MOST_TO_LATER;
+                case KEPT -> toOldest + toLater < MOST_KEPT - left && (about.toOldest() || toLater < MOST_KEPT - 1);
+            };
+            if (free) {
+                return about.toOldest() ? Place.TO_OLDEST : Place.TO_LATER;
+            }
+            return this == OPEN && about.gone() && before.size() - toOldest - toLater < MOST_GONE ? Place.GONE : null;
         }
+    }
+
+    /** What an email about a user counts as, among those about them. */
+    enum Place {
+        TO_OLDEST, TO_LATER, GONE
     }
 
     /** An email to be sent, which counts once however often it is tried: compared by identity. */
@@ -77,6 +90,7 @@ final class MailLimit {
         /** When it was last tried; null before that. */
         private @Nullable Instant at;
         private Part part = Part.OPEN;
+        private Place place = Place.TO_OLDEST;
         /** Whether an attempt got to the mail server, where it may count. */
         private boolean reached;
 
@@ -131,19 +145,21 @@ final class MailLimit {
                     + "a quarter of RRPG_MAIL_MOST_A_DAY was sent within a day", now);
             return false;
         }
-        if (part.isFull(about, countedAbout(about, part))) {
+        Place place = part.placeFor(about, placesOf(about, part));
+        if (place == null) {
             warn("No more emails about one of the " + whose + " are sent for now: they had their most within a day",
                     now);
             return false;
         }
         email.part = part;
+        email.place = place;
         return true;
     }
 
     /** Those of the part that are about the same user. */
-    private List<MailMessages.About> countedAbout(MailMessages.About about, Part part) {
-        return counted.stream().filter(one -> one.part == part).map(one -> one.about)
-                .filter(one -> one.userId().equals(about.userId())).toList();
+    private List<Place> placesOf(MailMessages.About about, Part part) {
+        return counted.stream().filter(one -> one.part == part && one.about.userId().equals(about.userId()))
+                .map(one -> one.place).toList();
     }
 
     /** The mail server got it, whatever it answered: from now on it counts. */

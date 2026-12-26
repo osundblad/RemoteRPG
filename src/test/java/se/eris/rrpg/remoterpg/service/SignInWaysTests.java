@@ -461,7 +461,8 @@ class SignInWaysTests {
 
             access.record(google, ada.getId());
 
-            assertThat(told().about()).isEqualTo(new MailMessages.About(ada.getId(), true, ada.getCreatedAt(), true, false));
+            assertThat(told().about()).isEqualTo(
+                    new MailMessages.About(ada.getId(), true, ada.getCreatedAt(), true, false, false));
         }
 
         private SignInWayChanged told() {
@@ -619,8 +620,8 @@ class SignInWaysTests {
             ways.removeOwn(user, justNow(first), idOf(second));
 
             assertThat(changes()).hasSize(2).extracting(SignInWayChanged::about)
-                    .containsExactly(new MailMessages.About(user, true, stored.getCreatedAt(), true, false),
-                            new MailMessages.About(user, true, stored.getCreatedAt(), false, false));
+                    .containsExactly(new MailMessages.About(user, true, stored.getCreatedAt(), true, false, false),
+                            new MailMessages.About(user, true, stored.getCreatedAt(), false, false, false));
         }
 
         @Test
