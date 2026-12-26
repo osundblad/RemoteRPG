@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.RollRefusedException;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.MapService;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -124,6 +126,17 @@ class DiceRollTests {
         });
         assertThat(hit.results()).singleElement().satisfies(result -> assertThat(result.success()).isTrue());
         assertThat(miss.results()).singleElement().satisfies(result -> assertThat(result.success()).isFalse());
+    }
+
+    /** What was typed is at fault, and the board is as it was; without PCs on the map, the map may be another. */
+    @Test
+    void diceThatCannotBeRolledAreRefusedAsARoll_butNotAMapWithoutPcs() {
+        for (String typed : List.of("2x6", "d20 \uD83D\uDEE1", "101d6", "1 / (d1 - 1)")) {
+            assertThatThrownBy(() -> dice.roll(alice, sessionId, ordinary(typed, false))).as(typed)
+                    .isInstanceOf(RollRefusedException.class);
+        }
+        assertThatThrownBy(() -> dice.roll(gm, sessionId, forEachPc("d20", false, UUID.randomUUID())))
+                .isNotInstanceOf(RollRefusedException.class);
     }
 
     @Test

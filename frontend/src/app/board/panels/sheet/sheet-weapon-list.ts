@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output, signal, TemplateRef } from '@angular/core';
 import { weaponTypeLabel } from '../../../core/gear';
 import { Gear, StatModifierStyle, WeaponType } from '../../../core/models';
+import { ClickOnce } from '../../../ui/click-once';
 import { Icon } from '../../../ui/icon';
 import { weaponIcon } from '../../../ui/icons';
 import { Stepper } from '../../../ui/stepper';
@@ -23,7 +24,7 @@ export interface WeaponRow<Skill = unknown> {
  */
 @Component({
   selector: 'app-sheet-weapon-list',
-  imports: [Icon, NgTemplateOutlet, Stepper],
+  imports: [ClickOnce, Icon, NgTemplateOutlet, Stepper],
   template: `
     <ul class="plain-list gear-list weapon-list">
       @for (w of rows(); track w.gear.id) {
@@ -49,6 +50,7 @@ export interface WeaponRow<Skill = unknown> {
               <button
                 type="button"
                 class="roll"
+                appClickOnce
                 [title]="
                   'Attack with ' +
                   shown()(g.name) +
@@ -89,6 +91,7 @@ export interface WeaponRow<Skill = unknown> {
             <button
               type="button"
               class="roll effects"
+              appClickOnce
               [title]="'Roll the damage of ' + shown()(g.name) + ': ' + shown()(g.damage)"
               (click)="rolled.emit({ kind: 'DAMAGE', name: g.id! })"
             >

@@ -1,6 +1,7 @@
 import { CHOICE_HINT, RollChoiceAsked } from '../../difficulty-ring';
 import { Component, input, output } from '@angular/core';
 import { StatModifierStyle, StatsLook } from '../../../core/models';
+import { ClickOnce } from '../../../ui/click-once';
 import { Stepper } from '../../../ui/stepper';
 import { ChangedValue, ModifiedValue } from './modified-value';
 import { STATS_GRID_STYLES } from './sheet-styles';
@@ -22,7 +23,7 @@ export interface StatRow extends ChangedValue {
  */
 @Component({
   selector: 'app-sheet-stats',
-  imports: [ModifiedValue, Stepper],
+  imports: [ClickOnce, ModifiedValue, Stepper],
   template: `
     <dl
       class="stats"
@@ -49,6 +50,7 @@ export interface StatRow extends ChangedValue {
                   <button
                     type="button"
                     class="roll abbreviation"
+                    appClickOnce
                     [title]="'Roll ' + row.name + ' (' + row.value + ')' + (chooses() ? hint : '')"
                     (click)="
                       $event.shiftKey

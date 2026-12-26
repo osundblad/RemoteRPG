@@ -5,6 +5,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.service.Pace;
+import se.eris.rrpg.remoterpg.service.RollRefusedException;
 
 import java.util.UUID;
 import java.util.function.LongSupplier;
@@ -98,7 +99,7 @@ public class CommandThrottles {
      */
     public void roll(UUID participantId) {
         if (!rolls.allow(participantId, 1)) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+            throw new RollRefusedException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many rolls at once, so this one was not made. Wait a second.");
         }
     }

@@ -323,6 +323,8 @@ export interface GameTime {
 export interface ServerError {
   status: number;
   message: string;
+  /** A roll was not made, which leaves the board as it was; after any other error it may differ from the server's. */
+  rollRefused?: boolean;
 }
 
 /** A PC, NPC or object added: its id, and where it landed, in board pixels. */

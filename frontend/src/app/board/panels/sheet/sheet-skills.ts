@@ -1,3 +1,4 @@
+import { ClickOnce } from '../../../ui/click-once';
 import { CHOICE_HINT, RollChoiceAsked } from '../../difficulty-ring';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output, TemplateRef } from '@angular/core';
@@ -19,7 +20,7 @@ export interface SkillRow extends ChangedValue {
 /** The sheet's skills: each name, and its value (and experience) shown by {@code skillValue}, given the skill's row. */
 @Component({
   selector: 'app-sheet-skills',
-  imports: [NgTemplateOutlet],
+  imports: [ClickOnce, NgTemplateOutlet],
   template: `
     <ul class="plain-list skills" aria-label="Skills">
       @for (skill of rows(); track skill.name) {
@@ -28,6 +29,7 @@ export interface SkillRow extends ChangedValue {
             <button
               type="button"
               class="roll skill-name"
+              appClickOnce
               [title]="'Roll ' + skill.shown + ' (' + skill.value + ')' + (chooses() ? hint : '')"
               (click)="
                 $event.shiftKey

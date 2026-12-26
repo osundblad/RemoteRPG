@@ -18,7 +18,8 @@ import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
 import { NoticeService } from '../../ui/notices';
-import { cardDrawn, MAX_ROLLS, outcomeOf } from '../../core/rolls';
+import { cardDrawn, continuedRolls, MAX_ROLLS, outcomeOf } from '../../core/rolls';
+import { ClickOnce } from '../../ui/click-once';
 import { logDividers, rolledWhen } from '../../core/log-times';
 import { clockTime, VIEWER_CLOCK } from '../../core/session-times';
 import { AdminMark } from '../admin-mark';
@@ -37,7 +38,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
  */
 @Component({
   selector: 'app-dice-panel',
-  imports: [Icon, DescriptionTip, TableRoller, NgTemplateOutlet, AdminMark],
+  imports: [Icon, DescriptionTip, TableRoller, NgTemplateOutlet, AdminMark, ClickOnce],
   host: {
     '[class.compact]': 'compact()',
     '[class.folded]': 'folded()',
@@ -76,9 +77,11 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
           class="roll"
           [class.mine]="roll.participantId === selfId()"
           [class.fresh]="fresh().has(roll.id)"
+          [class.continued]="continued().has(roll.id)"
           (animationend)="landed($event, roll.id)"
         >
-          <div class="who">
+          <!-- Under the heading of the roll before it, its own is read out all the same. -->
+          <div class="who" [class.sr-only]="continued().has(roll.id)">
             @if (roll.note) {
               <span
                 class="note"
@@ -182,7 +185,10 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
             </ul>
           } @else {
             @for (result of roll.results; track $index) {
-              <div class="result">
+              <div #line class="result">
+                @if (continued().has(roll.id)) {
+                  <app-description-tip compact [anchor]="line" [description]="fullTimeOf(roll)" />
+                }
                 <span class="dice"
                   ><ng-container
                     *ngTemplateOutlet="pieces; context: { $implicit: describe(result) }"
@@ -202,11 +208,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
         <li class="empty">No rolls yet.</li>
       }
     </ol>
-    <form
-      class="roller"
-      (submit)="$event.preventDefault(); rollTyped()"
-      (keydown.enter)="ignoreHeld($event)"
-    >
+    <form class="roller" appClickOnce (submit)="$event.preventDefault(); rollTyped()">
       <input
         #notationField
         class="notation-field"
@@ -235,10 +237,10 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     </form>
     <div
       class="quick"
+      appClickOnce
       role="group"
       aria-label="Quick dice"
       [class.removing]="removing()"
-      (keydown.enter)="ignoreHeld($event)"
     >
       @for (sides of quickDice; track sides) {
         <button type="button" (click)="roll('d' + sides)">d{{ sides }}</button>
@@ -323,6 +325,19 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     }
     .roll.mine {
       background: var(--tint-strong);
+    }
+    /* Joined to the one before it: one block, its heading at the top. */
+    .roll:has(+ .continued) {
+      padding-bottom: 0;
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+    .roll.continued {
+      position: relative;
+      margin-top: calc(-1 * var(--space-xs));
+      padding-top: 0;
+      border-top-left-radius: 0;
+      border-top-right-radius: 0;
     }
     /*
      * A roll just made lights up and fades to its usual background, and its total lands like a thrown die, so a new
@@ -522,6 +537,9 @@ export class DicePanel {
     logDividers(this.rolls(), new Date(), this.clock.zone),
   );
 
+  /** The rolls under the heading of the one before them, as quick clicks on a die are. */
+  protected readonly continued = computed(() => continuedRolls(this.rolls()));
+
   protected readonly quickDice = QUICK_DICE;
   /** The GM's own dice buttons, kept in their browser. */
   protected readonly customDice = computed(() => (this.isGm() ? this.settings.customDice() : []));
@@ -631,13 +649,6 @@ export class DicePanel {
     log.scrollTop = log.scrollHeight;
     log.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
     this.atEnd = true;
-  }
-
-  /** Enter held down rolls once: the browser would submit the form, or click the button, again at each repeat. */
-  protected ignoreHeld(event: Event): void {
-    if ((event as KeyboardEvent).repeat) {
-      event.preventDefault();
-    }
   }
 
   protected rollTyped(): void {

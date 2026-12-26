@@ -21,6 +21,7 @@ import { usedArea } from '../core/hit-figure';
 import { HitRollChoice } from '../core/hit-roll-choice';
 import { locationHit, rollsOf, tableOf } from '../core/hit-tables';
 import { CharacterSheet, HitLocationBox } from '../core/models';
+import { ClickOnce } from '../ui/click-once';
 import { DieFace } from '../ui/die-face';
 import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
@@ -102,7 +103,7 @@ export function parseHpChange(text: string): number | null {
  */
 @Component({
   selector: 'app-hit-point-figure',
-  imports: [Icon, NgTemplateOutlet, DieFace, SegmentedControl],
+  imports: [ClickOnce, Icon, NgTemplateOutlet, DieFace, SegmentedControl],
   host: {
     '(document:keydown.escape)': 'closed.emit()',
     '(contextmenu)': 'suppressContextMenu($event)',
@@ -182,6 +183,7 @@ export function parseHpChange(text: string): number | null {
                 <button
                   type="button"
                   class="roll"
+                  appClickOnce
                   [disabled]="rolling()"
                   [attr.aria-label]="rollLabel()"
                   [title]="rollLabel() + (rollsInLog() ? ', in the Dice log' : ', here only')"
@@ -224,7 +226,7 @@ export function parseHpChange(text: string): number | null {
               inputmode="numeric"
               placeholder="3 damage, +3 heals"
               [attr.aria-label]="'Damage to ' + entry.name + ', or + and healing'"
-              (keydown.enter)="applyTyped(entry, field)"
+              (keydown.enter)="enterTyped($event, entry, field)"
             />
           </label>
         }
@@ -703,6 +705,11 @@ export class HitPointFigure {
         });
       }
     });
+    // One the server did not make never does; a notice has said why.
+    effect(() => {
+      this.store.rollsRefused();
+      untracked(() => this.waitingFor.set(null));
+    });
     effect(() => {
       const changed = this.store.changedSheet();
       if (changed && changed.tokenIds.includes(untracked(this.tokenId))) {
@@ -869,7 +876,14 @@ export class HitPointFigure {
     this.set(entry, entry.max! - (i <= damage ? i - 1 : i));
   }
 
-  protected applyTyped(entry: FigureEntry, field: HTMLInputElement): void {
+  /** Enter still held from rolling, which puts the cursor in the field, is not one typed there. */
+  protected enterTyped(event: Event, entry: FigureEntry, field: HTMLInputElement): void {
+    if (!(event as KeyboardEvent).repeat) {
+      this.applyTyped(entry, field);
+    }
+  }
+
+  private applyTyped(entry: FigureEntry, field: HTMLInputElement): void {
     const change = parseHpChange(field.value);
     if (change === null) {
       this.problem.set('Type damage such as 3, or +3 to heal.');

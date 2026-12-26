@@ -1,3 +1,4 @@
+import { clicksWhileHeld } from '../../../testing/held-enter';
 import { NO_TIME } from '../../core/game-time';
 import { DifficultyRings } from '../difficulty-ring';
 import { signal } from '@angular/core';
@@ -1069,8 +1070,10 @@ describe('TokenList', () => {
     it('lets a player roll the shown value of their own PC', () => {
       const { fixture, root } = setup(tokens(), { selfId: 'alice', campaignStats: stats, sheets });
       type(fixture, 'Svärd');
-      (root.querySelector('button.stat-value') as HTMLButtonElement).click();
+      const value = root.querySelector('button.stat-value') as HTMLButtonElement;
+      value.click();
       expect(providedBoardActions().sheetRoll).toHaveBeenLastCalledWith('pip', 'SKILL', 'Svärd');
+      expect(clicksWhileHeld(value)).toBe(false);
     });
 
     it('opens the ring of difficulties on a right-click (or Shift+click) on a shown value', () => {
