@@ -13,6 +13,7 @@ import java.util.TreeMap;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,6 +32,12 @@ class LimitsInFrontendTests {
     /** The words for what is counted, and a line of them: {@code notesPerMap: ['This map', 'note', 'notes'],}. */
     private static final Pattern COUNTED = Pattern.compile("COUNTED = \\{(.*?)\\n}", Pattern.DOTALL);
     private static final Pattern WORDS = Pattern.compile("(?m)^ {2}(\\w+): \\['([^']+)', '([^']+)', '([^']+)'],$");
+
+    private static final Path REFUSALS = Path.of("frontend", "src", "app", "pages", "limits", "limit-refusals.ts");
+    /** One of its three lists of words, and a line of one: {@code labelLength: "A label's name",}. */
+    private static final Pattern LIST = Pattern.compile("^const (\\w+): [^\n]*\\{\\n(.*?)^};",
+            Pattern.DOTALL | Pattern.MULTILINE);
+    private static final Pattern SAID = Pattern.compile("(?m)^ {2}(\\w+):\\s+(['\"])(.+)\\2,$");
 
     @Test
     void theFrontendHasTheServersLimits() throws IOException {
@@ -56,5 +63,32 @@ class LimitsInFrontendTests {
         assertThat(new TreeMap<>(inFrontend)).isEqualTo(Arrays.stream(Limit.values())
                 .filter(limit -> !limit.words().isEmpty())
                 .collect(Collectors.toMap(Limit::key, Limit::words, (a, _) -> a, TreeMap::new)));
+    }
+
+    /** The Limits page tells what people are told at a limit, in words the server's code has for that. */
+    @Test
+    void theLimitsPageQuotesTheServer() throws IOException {
+        Map<String, Map<String, String>> lists = LIST.matcher(Files.readString(REFUSALS)).results()
+                .collect(Collectors.toMap(list -> list.group(1), list -> SAID.matcher(list.group(2)).results()
+                        .collect(Collectors.toMap((MatchResult line) -> line.group(1), line -> line.group(3)))));
+        String server;
+        try (Stream<Path> files = Files.walk(Path.of("src", "main", "java"))) {
+            StringBuilder all = new StringBuilder();
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                all.append(Files.readString(file));
+            }
+            server = all.toString();
+        }
+
+        assertThat(lists).containsOnlyKeys("TEXTS", "ADVICE", "OTHERS");
+        assertThat(lists.get("TEXTS")).hasSize(15).allSatisfy((key, words) -> assertThat(server)
+                .containsPattern("\\b" + constant(key) + ", \"" + Pattern.quote(words) + "\""));
+        assertThat(lists.get("ADVICE")).hasSize(4).allSatisfy((_, words) -> assertThat(server).contains(words + '"'));
+        assertThat(lists.get("OTHERS")).hasSize(9).allSatisfy((_, words) -> assertThat(server)
+                .contains('"' + words.substring(0, words.indexOf('{'))));
+    }
+
+    private static String constant(String key) {
+        return Arrays.stream(Limit.values()).filter(limit -> limit.key().equals(key)).findFirst().orElseThrow().name();
     }
 }

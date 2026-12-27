@@ -89,6 +89,32 @@ export type LengthLimit = Extract<keyof Limits, `${string}Length`>;
 /** A limit on how large a file is. */
 export type SizeLimit = Extract<keyof Limits, `${string}Bytes`>;
 
+/** Whether the limit is on how many of a thing something has. */
+export function isCountLimit(limit: keyof Limits): limit is CountLimit {
+  return Object.hasOwn(COUNTED, limit);
+}
+
+/** Why {@code more} things find no room beside the {@code present} when there can be {@code most}, or null. */
+export function noRoom(
+  limit: CountLimit,
+  most: number,
+  present: number,
+  more: number,
+): string | null {
+  if (more <= 0 || present + more <= most) {
+    return null;
+  }
+  const [whose, one, several] = COUNTED[limit];
+  const [it, itHas] = whose === 'You' ? ['you', 'you have'] : ['it', 'it has'];
+  const has = `${whose} ${whose === 'You' ? 'have' : 'has'} ${present} ${present === 1 ? one : several}`;
+  if (present === most) {
+    return `${has}, the most ${it} can have`;
+  }
+  return `${has} and can have at most ${most}${
+    present > most ? ` now; those ${itHas} stay` : `, so ${more} more are too many`
+  }`;
+}
+
 const MEGABYTE = 1024 * 1024;
 
 /** The whole megabytes in {@code bytes}, as limits are told. */
@@ -149,19 +175,7 @@ export class LimitsService {
    * where there is more than can be now.
    */
   roomProblem(limit: CountLimit, present: number, more: number): string | null {
-    const most = this.limits()[limit];
-    if (more <= 0 || present + more <= most) {
-      return null;
-    }
-    const [whose, one, several] = COUNTED[limit];
-    const [it, itHas] = whose === 'You' ? ['you', 'you have'] : ['it', 'it has'];
-    const has = `${whose} ${whose === 'You' ? 'have' : 'has'} ${present} ${present === 1 ? one : several}`;
-    if (present === most) {
-      return `${has}, the most ${it} can have`;
-    }
-    return `${has} and can have at most ${most}${
-      present > most ? ` now; those ${itHas} stay` : `, so ${more} more are too many`
-    }`;
+    return noRoom(limit, this.limits()[limit], present, more);
   }
 
   /** Why a file of {@code bytes} is too large, or null. */

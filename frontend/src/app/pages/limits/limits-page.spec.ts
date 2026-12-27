@@ -107,6 +107,21 @@ describe('LimitsPage', () => {
     expect(button('Set to default')).toBeUndefined();
   });
 
+  it('says at a limit being changed what people will be told when they reach it', async () => {
+    const { row, type } = await render();
+    expect(row('tokensPerMap')!.textContent).not.toContain('People will be told');
+
+    await type('tokensPerMap', '200');
+    expect(row('tokensPerMap')!.querySelector('q')!.textContent).toBe(
+      'This map has 200 tokens, the most it can have',
+    );
+    await type('playerPictureBytes', '5');
+    expect(row('playerPictureBytes')!.querySelector('q')!.textContent).toContain('up to 5 MB');
+
+    await type('tokensPerMap', '9999'); // cannot be saved
+    expect(row('tokensPerMap')!.querySelector('q')).toBeNull();
+  });
+
   describe('folding', () => {
     afterEach(() => localStorage.clear());
 

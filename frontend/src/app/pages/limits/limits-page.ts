@@ -27,6 +27,7 @@ import { SaveRun } from '../../ui/save-run';
 import { SearchField } from '../../ui/search-field';
 import { UnsavedDrafts } from '../../ui/unsaved-drafts';
 import { foldedSections, rememberFolded } from '../../board/panels/sheet-section';
+import { refusalOf } from './limit-refusals';
 import { LIMIT_GROUPS, LIMIT_TEXTS, LimitKey, limitFound, unitOf, WITHIN } from './limit-texts';
 
 const MEGABYTE = 1024 * 1024;
@@ -54,6 +55,8 @@ interface Row {
   readonly edited: boolean;
   /** Why the field's value cannot be saved, or null. */
   readonly problem: string | null;
+  /** What people will be told when they reach it, for a new value that can be saved; null otherwise. */
+  readonly refusal: string | null;
   /** The limit that keeps this one from mattering above its own value, said in words; null when none does. */
   readonly within: string | null;
 }
@@ -170,6 +173,11 @@ interface Row {
                     @if (meanwhile().get(row.key); as entered) {
                       <p class="warning">
                         Changed to {{ row.current | number }} meanwhile; you entered {{ entered }}.
+                      </p>
+                    }
+                    @if (row.refusal; as refusal) {
+                      <p class="hint">
+                        People will be told: <q>{{ refusal }}</q>
                       </p>
                     }
                     @if (row.within; as within) {
@@ -622,6 +630,12 @@ export class LimitsPage implements OnInit {
     const value = /^\d{1,12}$/.test(text.trim()) ? Number(text) : null;
     const outer = WITHIN[key];
     const most = outer && all.get(outer);
+    const problem =
+      value === null
+        ? 'Enter a whole number'
+        : value < min || value > max
+          ? `It can be from ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}`
+          : null;
     return {
       key,
       name: LIMIT_TEXTS[key].name,
@@ -634,12 +648,8 @@ export class LimitsPage implements OnInit {
       text,
       value,
       edited: value !== current,
-      problem:
-        value === null
-          ? 'Enter a whole number'
-          : value < min || value > max
-            ? `It can be from ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}`
-            : null,
+      problem,
+      refusal: value !== null && value !== current && !problem ? refusalOf(key, value) : null,
       within:
         outer && most && most.current < limit.current
           ? `"${LIMIT_TEXTS[outer].name}" is ${shownAs(outer, most.current)}${unitOf(outer) && ` ${unitOf(outer)}`}, so this has no effect above that.`
