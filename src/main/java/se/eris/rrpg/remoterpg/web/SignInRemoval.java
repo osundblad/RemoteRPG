@@ -32,11 +32,8 @@ public class SignInRemoval {
     public void removed(UserIdentity way, boolean byAdmin) {
         RemovedSignIn why = new RemovedSignIn(way.getProvider(), byAdmin);
         try {
-            signIns.endAll(List.of(way)).forEach(ended -> {
-                removedSignIns.ended(ended.sessionId(), why);
-                // A guest's place too, which the browser was logged in to: signing out ends those
-                ended.participantIds().forEach(id -> sockets.close(id, ParticipantSockets.ROLE_CHANGED));
-            });
+            // Told why before the boards close: the app asks as they do
+            signIns.endAll(List.of(way), ended -> removedSignIns.ended(ended, why));
         } finally {
             // Also when the sessions could not be ended: the logins made with it count no more
             sockets.closeWay(way.getId());

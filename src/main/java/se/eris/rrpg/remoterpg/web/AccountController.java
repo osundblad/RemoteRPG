@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -62,11 +61,7 @@ public class AccountController {
         Users.Actor me = me(request);
         deletion.delete(me, me.userId(), true, shared, publisher::publish, publisher::publishSheet,
                 sockets::closeUser, sockets::close);
-        logins.toSignOut(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.invalidate();
-        }
+        logins.signOut(request);
         SecurityContextHolder.clearContext();
     }
 

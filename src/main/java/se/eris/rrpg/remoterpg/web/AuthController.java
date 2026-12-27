@@ -36,7 +36,6 @@ import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.AppBuild;
 import se.eris.rrpg.remoterpg.service.Users;
-import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,7 +54,6 @@ public class AuthController {
     private final TelegramLogin telegram;
     private final SignInLinking linking;
     private final SessionLogin logins;
-    private final ParticipantSockets sockets;
     private final SignInClients clients;
     private final Users users;
     private final AppBuild build;
@@ -64,7 +62,7 @@ public class AuthController {
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public AuthController(RrpgAuthProperties auth, UserAccess access, SignIns signIns, TelegramLogin telegram,
-                          SignInLinking linking, SessionLogin logins, ParticipantSockets sockets,
+                          SignInLinking linking, SessionLogin logins,
                           SignInClients clients, Users users, AppBuild build, SignedInRequests signedInRequests,
                           RemovedSignIns removedSignIns) {
         this.signedInRequests = signedInRequests;
@@ -74,7 +72,6 @@ public class AuthController {
         this.telegram = telegram;
         this.linking = linking;
         this.logins = logins;
-        this.sockets = sockets;
         this.clients = clients;
         this.users = users;
         this.build = build;
@@ -173,17 +170,16 @@ public class AuthController {
 
     /**
      * Signs this browser out: the account signed in and every campaign it is logged in to (the HTTP session ends), and
-     * the connections of those campaign logins close. The participants' other devices reconnect by themselves.
+     * the browser's board connections close.
      */
     @PostMapping("/sign-out")
     public void signOut(HttpServletRequest request) {
-        logins.toSignOut(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         HttpSession session = request.getSession(false);
         if (session != null) {
             // Its requests under way hold a copy of the session with the sign-in still in it
             signedInRequests.ended(session.getId());
-            session.invalidate();
         }
+        logins.signOut(request);
         SecurityContextHolder.clearContext();
     }
 

@@ -62,7 +62,7 @@ class AccountDeletionFailureTests {
         RuntimeException first = new DataAccessResourceFailureException("no connection");
         RuntimeException then = new DataAccessResourceFailureException("still none");
         when(users.startDeletion(actor, user, true)).thenReturn(started);
-        when(signIns.endAll(any())).thenThrow(first);
+        doThrow(first).when(signIns).endAll(any());
         doThrow(then).when(users).deletionFailed(user, started);
 
         assertThatThrownBy(this::delete).isSameAs(first);
