@@ -177,27 +177,52 @@ class DisplayNameTests {
                 new UpdateUserRequest(null, null, name, null)).displayName()).isEqualTo(name);
     }
 
+    /** An admin renames users and themselves; a superadmin also admins, but no other superadmin. */
     @Test
-    void anAdminRenamesAnyone_otherAdminsAndSuperadminsIncluded() {
-        AppUser otherAdmin = signIn("Círdan " + tag());
-        otherAdmin.setStatus(UserStatus.APPROVED);
-        otherAdmin.setAdmin(true);
-        repository.save(otherAdmin);
-        Account head = Account.google(UUID.randomUUID().toString(), "head@example.com", true, "Head");
-        users.signedIn(head, null);
-        AppUser superadmin = users.userOf(head).orElseThrow();
-        Actor admin = new Actor(ServerRole.ADMIN, null);
+    void whoRenamesWhomGoesByTheirRoles() {
+        AppUser user = signIn("Bilbo " + tag());
+        AppUser admin = anAdmin("Elrond ");
+        AppUser otherAdmin = anAdmin("Cirdan ");
+        AppUser superadmin = aSuperadmin("head@example.com");
+        AppUser otherSuperadmin = aSuperadmin("root@example.com");
+        Actor asAdmin = new Actor(ServerRole.ADMIN, admin.getId());
+        Actor asSuperadmin = new Actor(ServerRole.SUPERADMIN, superadmin.getId());
 
-        String renamed = "Shipwright " + tag();
-        assertThat(users.update(admin, otherAdmin.getId(), new UpdateUserRequest(null, null, renamed, null)).displayName())
-                .isEqualTo(renamed);
-        String headName = "The Head " + tag();
-        assertThat(users.update(admin, superadmin.getId(), new UpdateUserRequest(null, null, headName, null))
-                .displayName()).isEqualTo(headName);
-        // Their status, though, stays out of an admin's reach.
-        assertThatThrownBy(() -> users.update(admin, superadmin.getId(),
-                new UpdateUserRequest(UserStatus.BLOCKED, null, null, null)))
-                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertRenames(asAdmin, user);
+        assertRenames(asAdmin, admin);
+        refusedToRename(asAdmin, otherAdmin, "Only a superadmin can rename another admin");
+        refusedToRename(asAdmin, superadmin, "Only a superadmin themselves can change their name");
+
+        assertRenames(asSuperadmin, user);
+        assertRenames(asSuperadmin, otherAdmin);
+        assertRenames(asSuperadmin, superadmin);
+        refusedToRename(asSuperadmin, otherSuperadmin, "Only a superadmin themselves can change their name");
+    }
+
+    private AppUser anAdmin(String name) {
+        AppUser admin = signIn(name + tag());
+        admin.setStatus(UserStatus.APPROVED);
+        admin.setAdmin(true);
+        return repository.save(admin);
+    }
+
+    private AppUser aSuperadmin(String email) {
+        Account account = Account.google(UUID.randomUUID().toString(), email, true, "Head");
+        users.signedIn(account, null);
+        return users.userOf(account).orElseThrow();
+    }
+
+    private void assertRenames(Actor actor, AppUser user) {
+        String name = "Renamed " + tag();
+        assertThat(users.update(actor, user.getId(), new UpdateUserRequest(null, null, name, null)).displayName())
+                .isEqualTo(name);
+    }
+
+    private void refusedToRename(Actor actor, AppUser user, String why) {
+        String before = repository.findById(user.getId()).orElseThrow().getDisplayName();
+        refused(() -> users.update(actor, user.getId(), new UpdateUserRequest(null, null, "Fool " + tag(), null)),
+                HttpStatus.FORBIDDEN, why);
+        assertThat(repository.findById(user.getId()).orElseThrow().getDisplayName()).isEqualTo(before);
     }
 
     @Test
