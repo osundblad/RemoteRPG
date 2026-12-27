@@ -3,6 +3,7 @@ import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { CreatureLibrary } from '../core/creature-library';
 import { GeneratorApiService } from '../core/generator-api.service';
+import { LimitsService, megabytes, megabytesUp } from '../core/limits';
 import { CampaignTableProject, Creature, DerivedValue } from '../core/models';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
@@ -141,6 +142,13 @@ export function unrolledCreatures(
         <li class="empty">None</li>
       }
     </ul>
+    @if (tooLarge(); as size) {
+      <p class="hint" role="status">
+        ⚠ These projects' tables are {{ size.now }} MB together and can be at most
+        {{ size.most }} MB: values that roll a table are not worked out, and creatures that roll one
+        can't be rolled.
+      </p>
+    }
     @for (u of unrolled(); track u.project) {
       <p class="hint" role="status">
         ⚠ {{ creaturesText(u.creatures) }} tables of {{ u.project }}, and can't be rolled or added
@@ -215,6 +223,14 @@ export class CampaignTableProjectsEditor {
     });
   }
 
+  private readonly limits = inject(LimitsService).limits;
+  /** The megabytes of the saved projects' tables, and the most there can be, when they are above it. */
+  protected readonly tooLarge = computed(() => {
+    const most = this.limits().campaignTableBytes;
+    const now = this.library.projects().reduce((sum, p) => sum + (p.tableBytes ?? 0), 0);
+    return now > most ? { now: megabytesUp(now), most: megabytes(most) } : null;
+  });
+
   protected readonly maxTablesProjects = MAX_TABLES_PROJECTS;
   /** The table projects as saved and as chosen. */
   protected readonly tables = new CampaignDraft<string[]>(
@@ -287,6 +303,7 @@ export class CampaignTableProjectsEditor {
   /** Takes a project off the list; the creatures are read, if they have not been, to say which roll its tables. */
   protected removeTables(index: number): void {
     this.tablesDraft.update((list) => list.filter((_, i) => i !== index));
+    this.saveRun.error.set(null);
     if (!this.library.loaded()) {
       void this.library.load().catch(() => undefined);
     }

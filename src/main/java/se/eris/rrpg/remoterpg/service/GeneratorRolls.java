@@ -72,17 +72,24 @@ public class GeneratorRolls {
     private final Evaluator evaluator;
     private final ParsedTables parsed;
     private final PlayState state;
+    private final Limits limits;
+    private final TableSizes sizes;
 
     public GeneratorRolls(GeneratorProjectRepository projects, GeneratorTableRepository tables,
                           GeneratorFormRepository forms, JsonMapper json, TableProjectChanges changes,
-                          PlayState state, CampaignOrder order) {
+                          PlayState state, CampaignOrder order, Limits limits) {
+        this.limits = limits;
+        this.sizes = new TableSizes(projectId -> state.aside(() -> tables.bytesIn(projectId)), changes);
         this.state = state;
         this.projects = projects;
         this.tables = tables;
         this.forms = forms;
         this.json = json;
         this.evaluator = new BasicEvaluator();
-        this.parsed = new ParsedTables(projectId -> state.aside(() -> tables.findStoredByProjectId(projectId)),
+        this.parsed = new ParsedTables(projectId -> {
+            sizes.of(List.of(projectId)); // known from now on, so that rolling on what is kept asks for nothing
+            return state.aside(() -> tables.findStoredByProjectId(projectId));
+        },
                 table -> parse(json, table.name(), table.content()), changes,
                 () -> order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT);
     }
@@ -281,6 +288,36 @@ public class GeneratorRolls {
     }
 
     /**
+     * Refuses to roll on the tables of a campaign's projects when they are larger together than the limit in force:
+     * read tables take many times their size in memory. A roll of one project's own form does not ask, as it reads
+     * that project only.
+     *
+     * @throws TablesTooLargeException when they are
+     */
+    void requireRollable(List<UUID> projectIds) {
+        long most = limits.of(Limit.CAMPAIGN_TABLE_BYTES);
+        long bytes = sizes.of(projectIds);
+        if (bytes > most) {
+            throw new TablesTooLargeException(bytes, most);
+        }
+    }
+
+    /**
+     * Refuses to link a campaign to {@code projectIds} in place of {@code linked} when their tables would be larger
+     * together than the limit in force. What makes them no larger than they were passes, so that a campaign above the
+     * limit can still save everything else, and remove one project at a time.
+     */
+    void requireLinkable(List<UUID> projectIds, List<UUID> linked) {
+        long most = limits.of(Limit.CAMPAIGN_TABLE_BYTES);
+        long bytes = sizes.of(projectIds);
+        if (bytes > most && bytes > sizes.of(linked)) {
+            throw Errors.overLimit("The tables of a campaign's projects can be at most "
+                    + GeneratorService.megabytes(most) + " MB together, and these are "
+                    + GeneratorService.megabytes(bytes) + " MB. Remove a project, or use smaller ones");
+        }
+    }
+
+    /**
      * The project's tables to roll on, whoever asks: a campaign was linked to it by a GM who could read it.
      *
      * @throws IllegalArgumentException when the project is gone or a table cannot be read
@@ -305,12 +342,14 @@ public class GeneratorRolls {
      * of the project first in the list.
      *
      * @param asker who the reading counts for (see {@link HeavyWork#keyOf})
+     * @throws TablesTooLargeException  when they are too large together, before each is read
      * @throws IllegalArgumentException when a project is gone or a table cannot be read
      */
     public @NonNull List<Table> tablesOf(List<UUID> projectIds, String asker) {
         Map<String, Table> byName = new LinkedHashMap<>();
         List<List<Table>> read = new ArrayList<>();
         for (UUID projectId : projectIds) {
+            requireRollable(projectIds); // each time, as one may have grown while the others were read
             List<Table> ofProject = tablesOf(projectId, asker);
             read.add(ofProject);
             for (Table table : ofProject) {

@@ -35,7 +35,10 @@ public class TableRefreshes {
 
     private final TaskExecutor executor;
     private final Duration shortestRest;
-    /** The projects gone through or resting now, and whether each changed since it was last begun. */
+    /**
+     * The projects, and campaigns ({@link #again}), gone through or resting now, and whether each changed since it was
+     * last begun.
+     */
     private final Map<UUID, Boolean> changedAgain = new HashMap<>();
     /** Open once the server stops. */
     private final CountDownLatch stopping = new CountDownLatch(1);
@@ -75,6 +78,15 @@ public class TableRefreshes {
         }
     }
 
+    /**
+     * Has the sheets of a campaign sent once more, at once unless it rests, and then with rests of its own: those it
+     * was given may be older than others sent before them (see {@link CharacterSheets#refreshForTables}). Only its own,
+     * however long its projects go on changing: the others that link to them are left alone.
+     */
+    public Consumer<UUID> again(CharacterSheets sheets, Consumer<CharacterSheets.Change> publish) {
+        return campaign -> changed(campaign, id -> sheets.refreshCampaign(id, publish, again(sheets, publish)));
+    }
+
     private void run(UUID projectId, Consumer<UUID> refresh) {
         try {
             do {
@@ -82,7 +94,7 @@ public class TableRefreshes {
                 try {
                     refresh.accept(projectId);
                 } catch (RuntimeException e) {
-                    log.warn("The sheets that roll on the tables project {} were not all worked out again", projectId,
+                    log.warn("The sheets of the tables project or campaign {} were not all worked out again", projectId,
                             e);
                 }
                 Duration rest = rest(Duration.ofNanos(System.nanoTime() - from), shortestRest);

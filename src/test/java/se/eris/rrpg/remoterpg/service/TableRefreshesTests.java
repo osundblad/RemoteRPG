@@ -6,12 +6,19 @@ import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Consumer;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -66,6 +73,28 @@ class TableRefreshesTests {
         refreshes.changed(project, refreshed::add);
 
         await().untilAsserted(() -> assertThat(refreshed).containsExactly(project));
+    }
+
+    /** A campaign sent sheets that may be old is sent them again, itself only, until they are not. */
+    @Test
+    void aCampaignSentOldSheetsIsSentThemOnceMore() {
+        CharacterSheets sheets = mock(CharacterSheets.class);
+        Consumer<CharacterSheets.Change> publish = _ -> {
+        };
+        UUID campaign = UUID.randomUUID();
+        AtomicInteger sent = new AtomicInteger();
+        doAnswer(call -> {
+            if (sent.incrementAndGet() == 1) {
+                call.<Consumer<UUID>>getArgument(2).accept(campaign); // old once more
+            }
+            return null;
+        }).when(sheets).refreshCampaign(eq(campaign), eq(publish), any());
+
+        refreshes.again(sheets, publish).accept(campaign);
+
+        await().until(() -> refreshes.projects() == 0);
+        assertThat(sent).hasValue(2);
+        verify(sheets, never()).refreshForTables(any(), any(), any());
     }
 
     @Test

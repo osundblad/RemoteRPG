@@ -24,9 +24,10 @@ import java.util.function.Supplier;
  * dice, the same always gives the same, so nothing has to be told when a sheet, a rule or a table changes: that asks
  * for something else, and what nobody asks for any more is forgotten.
  * <p>
- * Those not kept are worked out in one of a few places, shared by those the work counts for ({@link SharedPlaces}), so
- * that sheets whose values take long leave processors for everybody else. A group that opens its campaign at once asks
- * for the same sheets: whoever waited for a place finds what the others worked out meanwhile.
+ * Those not kept are worked out in one of a few places, shared by those the work counts for and with the rolls
+ * ({@link Processors}), so that sheets whose values take long leave processors for everybody else. A group that
+ * opens its campaign at once asks for the same sheets: whoever waited for a place finds what the others worked out
+ * meanwhile.
  * <p>
  * What is kept is kept for each of those apart, up to a share, so that nobody's sheets push out everybody else's.
  */
@@ -115,21 +116,21 @@ final class KeptDerivedValues {
     private final long maxChars;
     private final long maxCharsEach;
     private final int maxEach;
-    private final SharedPlaces<String> places;
+    private final Processors places;
     /** By who the work counts for, those who asked longest ago first. */
     private final Map<String, Share> shares = new LinkedHashMap<>(16, 0.75f, true);
     private long chars;
 
-    KeptDerivedValues() {
-        this(MAX_CHARS, MAX_CHARS_EACH, MAX_EACH, HeavyWork.IN_ALL, HeavyWork.IN_ALL / 2);
+    KeptDerivedValues(Processors places) {
+        this(MAX_CHARS, MAX_CHARS_EACH, MAX_EACH, places);
     }
 
-    /** With so many characters in all and for each, so many sheets for each, and so many places in all and for each. */
-    KeptDerivedValues(long maxChars, long maxCharsEach, int maxEach, int inAll, int each) {
+    /** With so many characters in all and for each, and so many sheets for each. */
+    KeptDerivedValues(long maxChars, long maxCharsEach, int maxEach, Processors places) {
         this.maxChars = maxChars;
         this.maxCharsEach = maxCharsEach;
         this.maxEach = maxEach;
-        this.places = new SharedPlaces<>(inAll, each);
+        this.places = places;
     }
 
     /**
@@ -137,7 +138,7 @@ final class KeptDerivedValues {
      * {@code most}.
      *
      * @param asker  who the work counts for (see {@link HeavyWork#keyOf})
-     * @param wait  told when a place is waited for
+     * @param wait   told when a place is waited for
      */
     @Nullable List<CharacterSheetDto.Value> of(Key key, String asker, Duration most, Wait wait,
                                                Supplier<Worked> work) {
@@ -145,11 +146,11 @@ final class KeptDerivedValues {
         if (found != null) {
             return found;
         }
-        SharedPlaces.Place place = places.takeWithin(asker, Duration.ZERO);
+        Processors.Held place = places.forSheet(asker, Duration.ZERO);
         if (place == null) {
             wait.begins();
             try {
-                place = places.takeWithin(asker, most);
+                place = places.forSheet(asker, most);
             } finally {
                 wait.ends();
             }

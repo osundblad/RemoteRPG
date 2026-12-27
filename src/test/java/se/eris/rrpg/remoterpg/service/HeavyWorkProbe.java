@@ -13,8 +13,9 @@ public final class HeavyWorkProbe {
 
     /** One that does four at once and two of each user, by the owner of the projects, whoever else waits so long. */
     public static HeavyWork heavyWork(Duration wait) {
-        return new HeavyWork(2 * OF_EACH, OF_EACH, wait, asking -> String.valueOf(asking.owner()), () -> false,
-                () -> {
+        return new HeavyWork(OF_EACH,
+                new Processors(2 * OF_EACH, new SharedPlaces.Bounds(OF_EACH, 2 * OF_EACH, OF_EACH)), wait,
+                asking -> String.valueOf(asking.owner()), () -> false, () -> {
                 });
     }
 }

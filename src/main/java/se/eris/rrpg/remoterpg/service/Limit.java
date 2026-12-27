@@ -59,6 +59,9 @@ public enum Limit {
     /** The bytes of a table project's tables and forms together: what a roll, a search or a download reads. */
     PROJECT_BYTES("projectBytes", Limit.Size.MEGABYTE, 20 * Limit.Size.MEGABYTE, 50 * Limit.Size.MEGABYTE,
             null, null, null),
+    /** The bytes of the tables of all the projects a campaign links to: what its sheets read to roll on them. */
+    CAMPAIGN_TABLE_BYTES("campaignTableBytes", Limit.Size.MEGABYTE, 20 * Limit.Size.MEGABYTE,
+            50 * Limit.Size.MEGABYTE, null, null, null),
 
     PICTURE_NAME_LENGTH("pictureNameLength", 20, ImageService.MAX_NAME_LENGTH),
     LABEL_LENGTH("labelLength", 20, LibraryService.MAX_LABEL_LENGTH),

@@ -40,6 +40,8 @@ const OTHERS: Readonly<Record<Exclude<LimitKey, CountLimit | keyof typeof TEXTS>
   tableRows: "A table can have at most {n} rows, counting its sub-tables'",
   projectBytes:
     "This project's tables and forms can be at most {n} MB together, and this would make them {more} MB. Delete some, or put some in another project",
+  campaignTableBytes:
+    "The tables of a campaign's projects can be at most {n} MB together, and these are {more} MB. Remove a project, or use smaller ones",
   mapSquares: 'The board can be at most {n} squares wide and high',
   travelMapHexes: 'A travel map can be at most {n} hexes across and down',
   lightsTimesDarkness:

@@ -36,13 +36,15 @@ export interface CreatureRoll {
 
 /**
  * A table project linked to the campaign, as the campaign's GMs may read it whoever owns it: its name (null: it is
- * gone), its tables' names, and its forms' text.
+ * gone), its tables' names, its forms' text, and the bytes its tables take
+ * (left out for a project the campaign does not link).
  */
 export interface CampaignTableProject {
   id: string;
   name: string | null;
   tables: string[];
   forms: { name: string; content: string }[];
+  tableBytes?: number;
 }
 
 /**

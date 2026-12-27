@@ -155,12 +155,12 @@ final class ParsedTables {
             Read read = parse(project.getId());
             synchronized (parsed) {
                 if (read.characters() <= MAX_PARSED_CHARS) {
-                    parsed.put(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models()));
+                    keep(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models(),
+                            read.characters()));
                 } else {
-                    parsed.remove(project.getId());
-                    large.values().removeIf(before -> before.models().refersTo(null));
-                    large.put(project.getId(), new Large(count, project.getUpdatedAt(),
-                            new WeakReference<>(read.models())));
+                    letGo(parsed.remove(project.getId()));
+                    whileUsed(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models(),
+                            read.characters()));
                 }
             }
             mine.complete(read.models());
@@ -208,12 +208,12 @@ final class ParsedTables {
     static final Duration LONGEST_WAIT_WITH_TURN = Duration.ofSeconds(1);
 
     /**
-     * Bounds how many projects are read at once, shared by those who ask, each with at most half the places.
+     * Bounds how many projects are read at once, shared by those who ask, nobody with all the places.
      * Every view of a character sheet whose
      * derived values roll on a project too large to keep reads it, so this bounds the processors and the memory that
      * takes.
      */
-    private final SharedPlaces<String> reading = new SharedPlaces<>(HeavyWork.IN_ALL, HeavyWork.IN_ALL / 2);
+    private final SharedPlaces<String> reading = new SharedPlaces<>(Processors.IN_ALL, Processors.EACH);
 
     /** How many wait for their turn to read a project. */
     int waiting() {
@@ -229,9 +229,9 @@ final class ParsedTables {
 
     /**
      * The tables of a project as read when it had been changed {@code changes} times and was last changed at
-     * {@code updatedAt}.
+     * {@code updatedAt}, from so many characters.
      */
-    private record Parsed(long changes, Instant updatedAt, List<Table> models) {
+    private record Parsed(long changes, Instant updatedAt, List<Table> models, long characters) {
     }
 
     static final int PARSED_PROJECTS = 50;
@@ -240,18 +240,41 @@ final class ParsedTables {
      * so larger ones are kept only as long as somebody rolls on them ({@link #large}).
      */
     static final long MAX_PARSED_CHARS = 2_000_000;
-    private final Map<UUID, Parsed> parsed = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<UUID, Parsed> eldest) {
-            return size() > PARSED_PROJECTS;
+    /** The characters of the tables of all the projects kept read together: five of the largest, or many usual ones. */
+    static final long MAX_PARSED_CHARS_IN_ALL = 10_000_000;
+    /** The projects rolled on lately, the one longest ago first. */
+    private final Map<UUID, Parsed> parsed = new LinkedHashMap<>(16, 0.75f, true);
+    private long parsedChars;
+
+    /** Keeps the project, and lets go of those rolled on longest ago when there are too many, or too much of them. */
+    private void keep(UUID projectId, Parsed made) {
+        parsedChars += made.characters();
+        letGo(parsed.put(projectId, made));
+        large.remove(projectId);
+        Iterator<Map.Entry<UUID, Parsed>> eldest = parsed.entrySet().iterator();
+        while (parsed.size() > PARSED_PROJECTS || parsedChars > MAX_PARSED_CHARS_IN_ALL) {
+            Map.Entry<UUID, Parsed> gone = eldest.next();
+            eldest.remove();
+            letGo(gone.getValue());
+            whileUsed(gone.getKey(), gone.getValue());
         }
-    };
+    }
+
+    private void letGo(@Nullable Parsed before) {
+        parsedChars -= before == null ? 0 : before.characters();
+    }
+
+    /** Has the project shared by those who roll on it at the same time, and no longer. */
+    private void whileUsed(UUID projectId, Parsed made) {
+        large.values().removeIf(before -> before.models().refersTo(null));
+        large.put(projectId, new Large(made.changes(), made.updatedAt(), new WeakReference<>(made.models())));
+    }
 
     /** As {@link Parsed}, its tables there only as long as somebody uses the list. */
     private record Large(long changes, Instant updatedAt, WeakReference<List<Table>> models) {
     }
 
-    /** The projects too large to be kept, shared by those who roll on them at the same time. */
+    /** The projects too large to be kept, or kept no longer, shared by those who roll on them at the same time. */
     private final Map<UUID, Large> large = new HashMap<>();
 
     /** The project's tables as last read, current or not; null when they are not kept. */
@@ -260,7 +283,7 @@ final class ParsedTables {
             Parsed kept = parsed.get(projectId);
             Large used = kept == null ? large.get(projectId) : null;
             List<Table> models = used == null ? null : used.models().get();
-            return models == null ? kept : new Parsed(used.changes(), used.updatedAt(), models);
+            return models == null ? kept : new Parsed(used.changes(), used.updatedAt(), models, 0);
         }
     }
 
