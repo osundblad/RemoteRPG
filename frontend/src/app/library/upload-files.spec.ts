@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { zip } from '../objects/zip-writer';
-import { readUploadFiles } from './upload-files';
+import { readUploadFiles as readWithin } from './upload-files';
+
+/** What the files hold, for a library that takes pictures of up to 20 MB. */
+const readUploadFiles = (files: File[]) => readWithin(files, 20 * 1024 * 1024);
 
 const labelFile = (pictures: object[]) =>
   JSON.stringify({ format: 'remoterpg-library-1', pictures });

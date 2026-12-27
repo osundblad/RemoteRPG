@@ -57,6 +57,7 @@ import { InfoTip } from '../../ui/info-tip';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { StickyActions } from '../../ui/sticky-actions';
 import { checkedOf, valueOf } from '../../ui/dom-events';
+import { LimitsService } from '../../core/limits';
 
 /**
  * How the token form was opened: the button pressed, the sheet file of an import, and the player a new PC is for (who
@@ -150,7 +151,7 @@ export interface NewTokenStart {
           <div class="name-row">
             <input
               #nameInput
-              maxlength="50"
+              [attr.maxlength]="limits().tokenNameLength"
               aria-label="Name"
               autocomplete="off"
               [attr.role]="libraryShown() ? 'combobox' : null"
@@ -376,7 +377,7 @@ export interface NewTokenStart {
           >Description
           <textarea
             rows="4"
-            maxlength="2000"
+            [attr.maxlength]="limits().descriptionLength"
             [value]="description()"
             (input)="description.set(valueOf($event))"
           ></textarea>
@@ -570,6 +571,7 @@ export interface NewTokenStart {
   `,
 })
 export class AddTokenPanel {
+  protected readonly limits = inject(LimitsService).limits;
   readonly isGm = input.required<boolean>();
   readonly players = input.required<readonly Participant[]>();
   /** Tokens on other maps that are not already on this one (GM only). */

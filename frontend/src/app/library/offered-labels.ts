@@ -1,6 +1,5 @@
-import { MAX_LABELS } from '../core/library-api.service';
+import { Limits } from '../core/limits';
 import { LibraryLabel } from '../core/models';
-import { MAX_LABEL_LENGTH } from './label-file';
 import { UploadPicture } from './upload-files';
 
 /** A label that pictures to upload came with: how many of them, and whether the library lacks it yet. */
@@ -25,10 +24,11 @@ export interface OfferedLabels {
 /** How labels are compared: the library has no two that differ only in case. */
 export const labelKey = (name: string) => name.toLowerCase();
 
-/** The labels the pictures came with, as the library, which has {@code existing}, can take them. */
+/** The labels the pictures came with, as the library, which has {@code existing}, can take them within its limits. */
 export function offeredLabels(
   pictures: readonly UploadPicture[],
   existing: readonly LibraryLabel[],
+  limits: Limits,
 ): OfferedLabels {
   const here = new Map(existing.map((l) => [labelKey(l.name), l.name]));
   const counts = new Map<string, { name: string; pictures: number }>();
@@ -40,9 +40,9 @@ export function offeredLabels(
     }
   }
   const all = [...counts].map(([key, label]) => ({ ...label, isNew: !here.has(key) }));
-  const fits = (l: OfferedLabel) => !l.isNew || l.name.length <= MAX_LABEL_LENGTH;
+  const fits = (l: OfferedLabel) => !l.isNew || l.name.length <= limits.labelLength;
   const fitting = all.filter(fits);
-  const room = Math.max(0, MAX_LABELS - existing.length);
+  const room = Math.max(0, limits.labelsInLibrary - existing.length);
   const byUse = fitting.filter((l) => l.isNew).sort((a, b) => b.pictures - a.pictures);
   const noRoom = new Set(byUse.slice(room));
   const collator = new Intl.Collator(undefined, { sensitivity: 'base' });

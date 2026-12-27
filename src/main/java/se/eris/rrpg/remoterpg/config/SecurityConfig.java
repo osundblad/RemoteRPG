@@ -142,6 +142,8 @@ class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/me/schedules").permitAll()
                             // The notices of the home page and the board, asked for without cookies
                             .requestMatchers(HttpMethod.GET, "/api/notices").permitAll()
+                            // What the pages' fields take, those of joining a campaign too
+                            .requestMatchers(HttpMethod.GET, "/api/limits").permitAll()
                             // Calendar feeds are fetched by calendars, which sign in nowhere: the secret is the key
                             .requestMatchers(HttpMethod.GET, "/api/calendar.ics").permitAll()
                             .requestMatchers(SignInPaths.patterns()).permitAll()

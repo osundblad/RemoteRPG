@@ -1,11 +1,12 @@
 import { RRPG_MAP_ACCEPT, VTT_MAP_ACCEPT } from './map-file-kind';
-import { Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, input, output, signal, viewChild, inject } from '@angular/core';
 import { MapInfo, VttImportOptions } from '../core/models';
 import { FileButton } from '../ui/file-button';
 import { Icon } from '../ui/icon';
 import { Menu, MenuItem } from '../ui/menu';
 import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
 import { VttImportDialog } from './vtt-import-dialog';
+import { LimitsService } from '../core/limits';
 
 /**
  * Tabs for switching between the maps of the campaign. The game master also gets an eye per tab that shows or hides
@@ -41,7 +42,7 @@ import { VttImportDialog } from './vtt-import-dialog';
                 #rename
                 class="rename"
                 type="text"
-                maxlength="50"
+                [attr.maxlength]="limits().mapNameLength"
                 [value]="map.name"
                 [attr.aria-label]="'Name of ' + map.name"
                 (keydown.enter)="commitRename(map, rename.value)"
@@ -243,6 +244,7 @@ import { VttImportDialog } from './vtt-import-dialog';
   `,
 })
 export class MapTabs {
+  protected readonly limits = inject(LimitsService).limits;
   protected readonly rrpgAccept = RRPG_MAP_ACCEPT;
   protected readonly vttAccept = VTT_MAP_ACCEPT;
   readonly maps = input.required<readonly MapInfo[]>();

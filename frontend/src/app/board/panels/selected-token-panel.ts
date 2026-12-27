@@ -44,6 +44,7 @@ import { valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
+import { LimitsService } from '../../core/limits';
 
 /**
  * The selected token's name and type, with its character's formatted description, unless the sheet shows them; or, while
@@ -131,7 +132,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
           <label class="field"
             >Name
             <input
-              maxlength="50"
+              [attr.maxlength]="limits().tokenNameLength"
               [value]="name()"
               (focus)="typing = true"
               (blur)="typing = false"
@@ -340,6 +341,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
   `,
 })
 export class SelectedTokenPanel {
+  protected readonly limits = inject(LimitsService).limits;
   readonly token = input.required<Token | null>();
   readonly players = input.required<readonly Participant[]>();
   /** The GM edits every field; a player only ever edits a token they control, and not its owner or vision. */

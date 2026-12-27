@@ -29,9 +29,6 @@ import {
  * the text, keeping its comments, its order and what it rolls.
  */
 
-/** The longest form text a creature may have (the server's limit too). */
-export const MAX_FORM_LENGTH = 20_000;
-
 /** Why a value can't be changed in the sheet form. */
 export const FORMULA_LOCK = 'A formula: change it in the text';
 export const TABLE_LOCK = 'Rolled from a table: change it in the text';

@@ -2,11 +2,13 @@ import {
   afterNextRender,
   Component,
   ElementRef,
+  inject,
   input,
   linkedSignal,
   output,
   viewChild,
 } from '@angular/core';
+import { LimitsService } from '../core/limits';
 import { valueOf } from '../ui/dom-events';
 import { Modal, ModalActions } from '../ui/modal';
 
@@ -27,7 +29,7 @@ import { Modal, ModalActions } from '../ui/modal';
             #field
             name="newName"
             autocomplete="off"
-            maxlength="50"
+            [attr.maxlength]="limits().displayNameLength"
             [value]="typed()"
             (input)="typed.set(valueOf($event))"
           />
@@ -56,6 +58,7 @@ import { Modal, ModalActions } from '../ui/modal';
   `,
 })
 export class AdminRenameDialog {
+  protected readonly limits = inject(LimitsService).limits;
   /** The name the user has now, which the field starts with. */
   readonly name = input.required<string>();
   /** Whether the name is being saved. */

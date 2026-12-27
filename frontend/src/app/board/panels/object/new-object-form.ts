@@ -8,6 +8,7 @@ import { OBJECT_COLOR_TITLE } from './object-editor';
 import { ObjectShapeFields } from './object-shape-fields';
 import { StickyActions } from '../../../ui/sticky-actions';
 import { valueOf } from '../../../ui/dom-events';
+import { LimitsService } from '../../../core/limits';
 
 /** What the add-object form produces; the page uploads the picture if needed and places the object. */
 export interface NewObject {
@@ -42,7 +43,7 @@ export interface NewObject {
         <label class="field"
           >Name
           <input
-            maxlength="50"
+            [attr.maxlength]="limits().objectNameLength"
             aria-label="Name"
             [value]="name()"
             (input)="name.set(valueOf($event))"
@@ -70,7 +71,7 @@ export interface NewObject {
           >Description
           <textarea
             rows="4"
-            maxlength="2000"
+            [attr.maxlength]="limits().descriptionLength"
             [value]="description()"
             (input)="description.set(valueOf($event))"
           ></textarea>
@@ -100,6 +101,7 @@ export interface NewObject {
   `,
 })
 export class NewObjectForm {
+  protected readonly limits = inject(LimitsService).limits;
   /** Shows the form. */
   readonly open = input(false);
   /** Fills the form in, e.g. with an object rolled on a table. */
@@ -125,7 +127,7 @@ export class NewObjectForm {
       const start = this.start();
       untracked(() => {
         if (start) {
-          this.name.set((start.name ?? '').slice(0, 50));
+          this.name.set((start.name ?? '').slice(0, this.limits().objectNameLength));
           this.description.set(start.description ?? '');
           this.width.set(start.width);
           this.height.set(start.height);
@@ -147,7 +149,7 @@ export class NewObjectForm {
     this.image.set(file);
     this.imageId.set(null);
     if (!this.name().trim()) {
-      this.name.set(file.name.replace(/\.[^.]+$/, '').slice(0, 50));
+      this.name.set(file.name.replace(/\.[^.]+$/, '').slice(0, this.limits().objectNameLength));
     }
   }
 
@@ -155,7 +157,7 @@ export class NewObjectForm {
     this.imageId.set(image.id);
     this.image.set(null);
     if (!this.name().trim()) {
-      this.name.set(image.name.slice(0, 50));
+      this.name.set(image.name.slice(0, this.limits().objectNameLength));
     }
   }
 

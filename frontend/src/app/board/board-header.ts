@@ -43,6 +43,7 @@ import { BoardTime } from './game-time/board-time';
 import { NotSaved } from './not-saved';
 import { PlayerRules } from './player-rules';
 import { menuItemFor } from '../ui/menu-keys';
+import { LimitsService } from '../core/limits';
 
 /** How the top bar's tooltip words where tokens land while Move is in hand. */
 const SNAP_TEXT: Record<TokenSnap, string> = {
@@ -95,7 +96,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
         #rename
         class="rename"
         type="text"
-        maxlength="100"
+        [attr.maxlength]="limits().campaignNameLength"
         aria-label="Campaign name"
         [value]="sessionName()"
         (keydown.enter)="commitRename(rename.value)"
@@ -788,6 +789,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
   `,
 })
 export class BoardHeader {
+  protected readonly limits = inject(LimitsService).limits;
   /** For see-through colors in color boxes. */
   protected readonly solidColor = solidColor;
   /** Whether a new version of the app is out, and Reload for it. */

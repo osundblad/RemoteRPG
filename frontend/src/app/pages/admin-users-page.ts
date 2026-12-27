@@ -42,6 +42,7 @@ import { AdminRenameDialog } from './admin-rename-dialog';
 import { AdminUsersPhone, UserChoice } from './admin-users-phone';
 import { isWaiting, WaitingCard, waitingCards } from './admin-waiting-cards';
 import { BOXED_TABLE_STYLES } from './page-styles';
+import { LimitsService } from '../core/limits';
 
 /**
  * A window too narrow for the table, whose cells never wrap: a phone upright or on its side, a tablet. With names and
@@ -131,7 +132,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                   <td>
                     <app-inline-edit
                       buttonText="Rename"
-                      [maxLength]="50"
+                      [maxLength]="limits().displayNameLength"
                       [label]="'New name for ' + user.displayName"
                       [triggerLabel]="'Rename ' + user.displayName"
                       [value]="user.displayName"
@@ -362,6 +363,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
   ],
 })
 export class AdminUsersPage implements OnInit {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly adminApi = inject(AdminApiService);
   private readonly confirm = inject(ConfirmService);
   private readonly locale = inject(LOCALE_ID);

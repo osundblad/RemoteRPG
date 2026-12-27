@@ -1,10 +1,11 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import { apiError, errorText, leavesOpen } from '../core/api-error';
-import { LibraryApiService, MAX_BATCH } from '../core/library-api.service';
+import { LibraryApiService } from '../core/library-api.service';
 import { LibraryLabel, LibraryUploaded } from '../core/models';
 import { labelKey } from './offered-labels';
 import { PictureTooLarge, UploadPicture } from './upload-files';
+import { LimitsService } from '../core/limits';
 
 /** A picture that was not uploaded, and why. */
 export interface FailedUpload {
@@ -62,6 +63,7 @@ function failsForAll(error: unknown): boolean {
  */
 @Injectable()
 export class LibraryUploader {
+  private readonly limits = inject(LimitsService).limits;
   private readonly api = inject(LibraryApiService);
   private readonly current = signal<UploadRun | null>(null);
   /** The upload under way, or stopped with something left; null when there is none, or nothing is left of it. */
@@ -246,8 +248,9 @@ export class LibraryUploader {
    * somebody else moved to the trash or deleted meanwhile is passed over.
    */
   async undo(result: UploadResult): Promise<void> {
-    for (let at = 0; at < result.added.length; at += MAX_BATCH) {
-      await withThoseThere(result.added.slice(at, at + MAX_BATCH), (ids) =>
+    const most = this.limits().libraryPicturesPerChange;
+    for (let at = 0; at < result.added.length; at += most) {
+      await withThoseThere(result.added.slice(at, at + most), (ids) =>
         this.api.trashLibraryImages(ids),
       );
     }
@@ -260,8 +263,8 @@ export class LibraryUploader {
       }
     }
     for (const [label, pictures] of carrying) {
-      for (let at = 0; at < pictures.length; at += MAX_BATCH) {
-        await withThoseThere(pictures.slice(at, at + MAX_BATCH), (some) =>
+      for (let at = 0; at < pictures.length; at += most) {
+        await withThoseThere(pictures.slice(at, at + most), (some) =>
           this.api.changeLibraryLabels(
             [...new Set(some.flatMap((p) => p.imageId ?? []))],
             [...new Set(some.flatMap((p) => p.sampleKey ?? []))],

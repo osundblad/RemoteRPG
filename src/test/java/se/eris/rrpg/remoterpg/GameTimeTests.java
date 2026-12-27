@@ -224,6 +224,8 @@ class GameTimeTests {
             refused(() -> keep(GameTime.DEFAULT.withRestMinutes(Map.of("Long rest", 0))), HttpStatus.BAD_REQUEST,
                     "rest");
             refused(() -> keep(GameTime.DEFAULT.withRestMinutes(Map.of(" ", 60))), HttpStatus.BAD_REQUEST, "name");
+            refused(() -> keep(GameTime.DEFAULT.withRestMinutes(Map.of("x".repeat(31), 60))), HttpStatus.BAD_REQUEST,
+                    "at most 30 characters");
             refused(() -> keep(GameTime.DEFAULT.withNow(-1L)), HttpStatus.BAD_REQUEST, "Day 1");
             Map<String, Integer> many = new HashMap<>();
             IntStream.rangeClosed(1, 21).forEach(i -> many.put("Rest " + i, 60));

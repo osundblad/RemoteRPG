@@ -10,6 +10,7 @@ import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { checkedOf, valueOf } from '../ui/dom-events';
+import { LimitsService } from '../core/limits';
 
 /** Wait this long after the last key before searching the public projects. */
 const SEARCH_DELAY_MS = 300;
@@ -105,7 +106,7 @@ const SEARCH_DELAY_MS = 300;
               name="name"
               aria-label="New project name"
               placeholder="New project name"
-              maxlength="100"
+              [attr.maxlength]="limits().tableNameLength"
               required
               [value]="newName()"
               (input)="newName.set(valueOf($event))"
@@ -116,7 +117,7 @@ const SEARCH_DELAY_MS = 300;
               class="wide"
               aria-label="Description"
               placeholder="Description (optional)"
-              maxlength="2000"
+              [attr.maxlength]="limits().projectDescriptionLength"
               [value]="newDescription()"
               (input)="newDescription.set(valueOf($event))"
             />
@@ -260,6 +261,7 @@ const SEARCH_DELAY_MS = 300;
   ],
 })
 export class GeneratorPage implements OnInit {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly router = inject(Router);
   private readonly api = inject(GeneratorApiService);
 

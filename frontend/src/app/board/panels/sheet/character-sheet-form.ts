@@ -46,6 +46,7 @@ import { armorUsed, gearLocationsOf } from './sheet-rules';
 import { HP_LIST_STYLES, STATS_GRID_STYLES } from './sheet-styles';
 import { derivedLabel, SheetValues } from './sheet-values';
 import { valueOf } from '../../../ui/dom-events';
+import { LimitsService } from '../../../core/limits';
 
 /** The gear and the weapons are edited alike, each in a section of its own: what tells them apart. */
 const GEAR_SECTIONS = [
@@ -113,7 +114,7 @@ const GEAR_SECTIONS = [
                 >Description
                 <textarea
                   rows="4"
-                  maxlength="2000"
+                  [attr.maxlength]="limits().descriptionLength"
                   placeholder="Markdown"
                   [value]="d.description"
                   (input)="editDraft({ description: valueOf($event) })"
@@ -763,6 +764,7 @@ const GEAR_SECTIONS = [
   ],
 })
 export class CharacterSheetForm {
+  protected readonly limits = inject(LimitsService).limits;
   /** The values being edited. */
   readonly draft = model.required<SheetDraft>();
   readonly stats = input.required<readonly CampaignStat[]>();
