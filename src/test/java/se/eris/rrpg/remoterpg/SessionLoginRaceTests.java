@@ -32,7 +32,8 @@ import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
 /**
  * Two requests of one browser at once, one of which logs in to a campaign (its second, which keeps its HTTP session):
  * the other, which read the session before and ends after, does not undo the login, nor lose the session. The first
- * is held up in a campaign's turn, which the test holds, once it has read the session.
+ * is held up in a campaign's turn, which the test holds, once it has read the session. Each is handled on a thread of
+ * its own, as the server does.
  */
 @ApplicationTest
 class SessionLoginRaceTests {
@@ -97,7 +98,7 @@ class SessionLoginRaceTests {
         Browser browser = new Browser();
         UUID first = UUID.fromString(browser.create("Race first").get("sessionId").asString());
 
-        try (ExecutorService threads = Executors.newSingleThreadExecutor()) {
+        try (ExecutorService threads = Executors.newCachedThreadPool()) {
             AtomicReference<Thread> waiting = new AtomicReference<>();
             Future<MvcResult> renamed;
             order.lock(first);
@@ -106,7 +107,7 @@ class SessionLoginRaceTests {
                         "/api/sessions/" + first + "/name", "{\"name\":\"Race renamed\"}"))));
                 TurnWaits.awaitWaitingForTurn(waiting);
 
-                browser.create("Race second");
+                threads.submit(() -> browser.create("Race second")).get(10, TimeUnit.SECONDS);
             } finally {
                 order.unlock(first);
             }
@@ -125,7 +126,7 @@ class SessionLoginRaceTests {
         Browser browser = new Browser();
         browser.create("Race own");
 
-        try (ExecutorService threads = Executors.newSingleThreadExecutor()) {
+        try (ExecutorService threads = Executors.newCachedThreadPool()) {
             AtomicReference<Thread> waiting = new AtomicReference<>();
             Future<MvcResult> join;
             order.lock(joining);
@@ -134,7 +135,7 @@ class SessionLoginRaceTests {
                         "{\"joinCode\":\"" + code + "\",\"displayName\":\"Pat\"}"))));
                 TurnWaits.awaitWaitingForTurn(waiting);
 
-                browser.create("Race created");
+                threads.submit(() -> browser.create("Race created")).get(10, TimeUnit.SECONDS);
             } finally {
                 order.unlock(joining);
             }
