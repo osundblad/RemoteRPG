@@ -116,6 +116,18 @@ class SessionLoginTests {
         verifyNoMoreInteractions(sockets);
     }
 
+    /** The place of an oldest login that no longer works may be somebody else's by now: their connections stay open. */
+    @Test
+    void anOldestLoginThatNoLongerWorks_endsWithoutClosingThePlacesConnections() {
+        ParticipantPrincipal oldest = login();
+        logins.login(oldest, request, new UserAccess.KeptWith(null, Users.NEVER_COUNTS));
+
+        IntStream.range(0, 20).forEach(_ -> logins.login(login(), request));
+
+        assertThat(logins.keptWith(request, oldest.participantId())).as("the login has ended").isEmpty();
+        verifyNoInteractions(sockets);
+    }
+
     /**
      * Each login is kept with how many times its user had been blocked when it was made, and the browser's logins are
      * only those that still work (see UserAccess): a blocked user's are left out, and passed over for a request that

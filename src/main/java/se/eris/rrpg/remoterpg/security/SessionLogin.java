@@ -150,14 +150,17 @@ public class SessionLogin {
         session.setAttribute(PREFIX + principal.participantId(),
                 new Kept(principal, Math.max(System.currentTimeMillis(), latest + 1), letInWith.timesBlocked(),
                         letInWith.userId(), Boolean.TRUE, letInWith.way()));
-        logins.stream().sorted(Comparator.comparingLong(Kept::at).reversed()).skip(MAX_LOGINS - 1)
-                .map(oldest -> oldest.login().participantId())
-                .forEach(oldest -> {
-                    session.removeAttribute(PREFIX + oldest);
-                    // The next sign-in or sign-out closes only the connections of the logins still kept. The
-                    // participant's other devices connect again by themselves
-                    sockets.close(oldest, ParticipantSockets.ROLE_CHANGED);
-                });
+        List<Kept> oldest = logins.stream().sorted(Comparator.comparingLong(Kept::at).reversed())
+                .skip(MAX_LOGINS - 1).toList();
+        if (oldest.isEmpty()) {
+            return;
+        }
+        oldest.forEach(kept -> session.removeAttribute(PREFIX + kept.login().participantId()));
+        // The next sign-in or sign-out closes only the connections of the logins still kept. The participant's other
+        // devices connect again by themselves. Of a login that no longer works, the place may be somebody else's now:
+        // theirs stay open, and its own were closed as it stopped working
+        working(oldest, access::working).forEach(participantId ->
+                sockets.close(participantId, ParticipantSockets.ROLE_CHANGED));
     }
 
     /**
