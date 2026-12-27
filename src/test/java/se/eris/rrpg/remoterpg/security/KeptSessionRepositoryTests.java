@@ -610,23 +610,26 @@ class KeptSessionRepositoryTests {
             assertThat(sessions.movedBySignIn(before)).isFalse();
         }
 
-        /** The database refuses the new session once, and takes it as the answer to that failure is sent. */
+        /**
+         * The database refuses the new session once, and would take it as the answer to that failure is sent: whoever
+         * left in between was told that nothing was left, so nothing is.
+         */
         @Test
-        void aMoveWhoseSessionIsSavedAfterAllIsToldOf() {
+        void aNewSessionThatCouldNotBeSavedAsItsMoveWasAnsweredIsNeverSaved() {
             String before = loggedIn();
             sessions.end(before, Set.of(LOGIN), true);
-            sessions.movedTo(before, "late");
-            sessions.moveAnswered(before);
-            assertThat(sessions.movedWith(before)).as("not saved").isEmpty();
-            assertThat(sessions.beingMovedBySignIn(before)).as("not saved").isFalse();
-
-            MapSession late = new MapSession("late");
+            KeptSessionRepository.Copy late = sessions.createSession();
             late.setAttribute(LOGIN, "Ann");
-            database.save(late);
+            sessions.movedTo(before, late.getId());
+            sessions.moveAnswered(before);
+            assertThat(sessions.movedWith(before)).isEmpty();
+            assertThat(sessions.beingMovedBySignIn(before)).isFalse();
 
-            assertThat(sessions.movedWith(before)).containsExactly(LOGIN);
-            assertThat(sessions.movedBySignIn(before)).isTrue();
-            assertThat(sessions.beingMovedBySignIn(before)).isTrue();
+            sessions.save(late);
+
+            assertThat(database.stored).doesNotContainKey(late.getId());
+            assertThat(sessions.findById(late.getId())).isNull();
+            assertThat(sessions.movedWith(before)).isEmpty();
         }
 
         @Test
