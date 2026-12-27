@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.generator;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
@@ -9,13 +11,18 @@ import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class TableJsonTests {
 
@@ -167,5 +174,25 @@ class TableJsonTests {
         bare.put("b", List.of());
         assertThat(new TableJson("t", null, null, bare, List.of(), List.of(), null).searchLines())
                 .containsExactly("a", "b");
+    }
+
+    /** So many names with the same hash: "Aa" and "BB" have the same, and so has every row of so many of them. */
+    private static List<String> sameHash(int count) {
+        return IntStream.range(0, count).mapToObj(i -> IntStream.range(0, 16)
+                .mapToObj(bit -> (i >> bit & 1) == 0 ? "Aa" : "BB").collect(Collectors.joining())).toList();
+    }
+
+    /** Whoever makes a table chooses its names; tried one by one, 50,000 of the same hash take tens of seconds. */
+    @ParameterizedTest
+    @ValueSource(strings = {TableJson.TYPE_WEIGHT, TableJson.TYPE_RANGE})
+    void namesWithTheSameHashDoNotSlowATableDown(String type) {
+        List<String> names = sameHash(50_000);
+        assertThat(names).doesNotHaveDuplicates().extracting(String::hashCode).containsOnly(names.getFirst().hashCode());
+        Map<String, String> mods = names.stream().collect(Collectors.toMap(Function.identity(), _ -> "*2"));
+        EntryJson row = new EntryJson(1, "*", "a", null, mods, names, null, null, null);
+        List<TableJson> subTables = names.stream().map(n -> new TableJson(n, List.of(), List.of())).toList();
+        TableJson table = new TableJson("t", type, names, null, List.of(row), subTables, null);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThat(table.toModel().getSubTables()).hasSize(50_000));
     }
 }

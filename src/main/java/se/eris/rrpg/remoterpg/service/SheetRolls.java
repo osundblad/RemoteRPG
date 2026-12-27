@@ -28,10 +28,10 @@ import java.util.UUID;
 import java.util.function.IntUnaryOperator;
 
 /**
- * Rolls from a PC/NPC's sheet: a test of a skill or a stat, rolled and judged by the campaign's {@link TestRules}, or
- * a weapon's damage. The value is read from the sheet as it shows it now, with its temporary modifiers and the gear
- * that is on, so a client says only what is rolled. The roll goes into the dice log under the PC/NPC's name; one from
- * an NPC's sheet is hidden, for the GM to show when they choose.
+ * Rolls from a PC/NPC's sheet: a test of a skill or a stat, rolled and judged by the campaign's {@link TestRules}, or a
+ * weapon's damage. The value is read from the sheet as it shows it now, with its temporary modifiers and the gear that
+ * is on, so a client says only what is rolled. The roll goes into the dice log under the PC/NPC's name ({@link
+ * PartyNames}); one from an NPC's sheet is hidden, for the GM to show when they choose.
  */
 @Service
 @Transactional(readOnly = true)
@@ -42,22 +42,24 @@ public class SheetRolls {
     private final SheetCampaigns campaigns;
     private final SheetProjection projection;
     private final DiceRolls dice;
+    private final PartyNames names;
     private final IntUnaryOperator random;
 
     @Autowired
     public SheetRolls(TokenRepository tokens, CharacterSheetRepository sheets, SheetCampaigns campaigns,
-                      SheetProjection projection, DiceRolls dice) {
-        this(tokens, sheets, campaigns, projection, dice, secure());
+                      SheetProjection projection, DiceRolls dice, PartyNames names) {
+        this(tokens, sheets, campaigns, projection, dice, names, secure());
     }
 
     /** With these dice, for tests. */
     SheetRolls(TokenRepository tokens, CharacterSheetRepository sheets, SheetCampaigns campaigns,
-               SheetProjection projection, DiceRolls dice, IntUnaryOperator random) {
+               SheetProjection projection, DiceRolls dice, PartyNames names, IntUnaryOperator random) {
         this.tokens = tokens;
         this.sheets = sheets;
         this.campaigns = campaigns;
         this.projection = projection;
         this.dice = dice;
+        this.names = names;
         this.random = random;
     }
 
@@ -111,9 +113,10 @@ public class SheetRolls {
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw Errors.badRequest(e.getMessage());
         }
-        RollDto roll = new RollDto(UUID.randomUUID(), actor.participantId(), token.getLabel(), rolled.notation(),
-                rolled.results(), token.getType() == TokenType.NPC, Instant.now(), List.of(), false, rolled.label(),
-                token.getId());
+        boolean npc = token.getType() == TokenType.NPC;
+        RollDto.PcRoll by = npc ? new RollDto.PcRoll(token.getId(), token.getLabel(), List.of()) : names.inLog(token);
+        RollDto roll = new RollDto(UUID.randomUUID(), actor.participantId(), by.name(), rolled.notation(),
+                rolled.results(), npc, Instant.now(), List.of(), false, rolled.label(), by.tokenId());
         return dice.log(sessionId, roll);
     }
 

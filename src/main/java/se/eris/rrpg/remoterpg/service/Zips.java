@@ -24,6 +24,11 @@ public final class Zips {
     static final long MAX_IMAGE_BYTES = 100L * 1024 * 1024;
     /** Unpacked size of all entries together, so a small archive cannot unpack to fill the memory. */
     static final long MAX_TOTAL_BYTES = 500L * 1024 * 1024;
+    /**
+     * What the files of an archive that are not used may unpack to together: they are unpacked too, to find the next
+     * one, though nothing of them is kept.
+     */
+    static final long MAX_PASSED_OVER_BYTES = MAX_TOTAL_BYTES;
     /** The most files an imported archive may hold. */
     static final int MAX_FILES = 2_000;
 
@@ -41,6 +46,42 @@ public final class Zips {
 
         /** The limits of the archives of pictures, objects and maps imported into a campaign. */
         static final Limits ARCHIVE = new Limits(MAX_FILES, MAX_IMAGE_BYTES, MAX_TOTAL_BYTES);
+    }
+
+    /** Counts what is unpacked of files that are not used, of one archive or of all of an upload. */
+    static final class PassedOver {
+
+        /** The most bytes passed over before they are counted. */
+        private static final int PIECE = 64 * 1024;
+
+        /** How many bytes more may be; negative once there were too many. */
+        private long left;
+
+        PassedOver(long most) {
+            this.left = most;
+        }
+
+        /** Counts so many bytes; false when they are too many. */
+        private boolean add(long bytes) {
+            left -= bytes;
+            return left >= 0;
+        }
+
+        /**
+         * Passes over what is left of the file the archive is at, which unpacks it, no further than one byte past what
+         * may be; false when it is too much.
+         */
+        private boolean restOf(ZipInputStream zip) throws IOException {
+            while (left >= 0) {
+                // A piece at a time, so that what a damaged file unpacks to before it fails is counted too
+                long now = zip.skip(Math.min(left + 1, PIECE));
+                if (now <= 0) {
+                    return true;
+                }
+                left -= now;
+            }
+            return false;
+        }
     }
 
     /**
@@ -83,10 +124,17 @@ public final class Zips {
     /**
      * Reads the files of the archive one after the other and hands each that {@code wanted} accepts (by its path, with
      * forward slashes) to {@code use}, within the {@code limits}: only the files wanted count towards them; folders
-     * are passed over. Returns how many files were used.
+     * are passed over. What is passed over may unpack to {@link #MAX_PASSED_OVER_BYTES} together; past that, reading
+     * ends as when the files wanted are too large. Returns how many files were used.
      */
     static int forEachFile(ZipInputStream zip, Limits limits, Predicate<String> wanted, FileUse use)
             throws IOException {
+        return forEachFile(zip, limits, new PassedOver(MAX_PASSED_OVER_BYTES), wanted, use);
+    }
+
+    /** As the other, for one of several archives uploaded together, whose files passed over count together. */
+    static int forEachFile(ZipInputStream zip, Limits limits, PassedOver passedOver, Predicate<String> wanted,
+                           FileUse use) throws IOException {
         int files = 0;
         int used = 0;
         long total = 0;
@@ -94,6 +142,10 @@ public final class Zips {
         while ((entry = zip.getNextEntry()) != null) {
             String path = entry.getName().replace('\\', '/');
             if (entry.isDirectory() || !wanted.test(path)) {
+                if (!passedOver.restOf(zip)) {
+                    use.tooLargeUnpacked();
+                    return used;
+                }
                 continue;
             }
             if (++files > limits.files()) {
@@ -103,6 +155,10 @@ public final class Zips {
             byte[] data = zip.readNBytes(Math.toIntExact(limits.fileBytes() + 1));
             if (data.length > limits.fileBytes()) {
                 use.tooLarge(path);
+                if (!passedOver.add(data.length) || !passedOver.restOf(zip)) {
+                    use.tooLargeUnpacked();
+                    return used;
+                }
                 continue;
             }
             total += data.length;

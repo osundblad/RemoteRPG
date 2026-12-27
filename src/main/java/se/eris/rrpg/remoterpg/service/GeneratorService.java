@@ -37,6 +37,8 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoredJson;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -57,6 +59,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import java.util.stream.Stream;
 
 import static se.eris.rrpg.remoterpg.service.Limit.FORMS_PER_PROJECT;
 import static se.eris.rrpg.remoterpg.service.Limit.PROJECTS_PER_USER;
@@ -230,8 +233,10 @@ public class GeneratorService {
         }
         TableJson content = parse(table);
         Names names = state.aside(() -> namesOf(projectId));
-        return new GeneratorTableDto(table.getName(), content,
-                TableValidator.validate(content, names.tables(), names.forms()).warnings(), table.getUpdatedAt());
+        TableValidator.Result result = TableValidator.validate(content, names.tables(), names.forms());
+        // A table saved before a rule there is now may break it, which is to be known before it is changed
+        List<String> said = Stream.concat(result.errors().stream(), result.warnings().stream()).toList();
+        return new GeneratorTableDto(table.getName(), content, said, table.getUpdatedAt());
     }
 
     /**
@@ -254,6 +259,16 @@ public class GeneratorService {
             touch(actor, project);
             return new GeneratorTableDto(table.getName(), content, List.of(), table.getUpdatedAt());
         });
+    }
+
+    /** The table a request's JSON holds, counted before it is read; null when it holds none. */
+    public @Nullable TableJson tableIn(byte[] body) {
+        JsonSize.TABLES.require(json, body, "The table");
+        try {
+            return json.readValue(body, TableJson.class);
+        } catch (JacksonException e) {
+            throw Errors.badRequest("Not in the table format: " + e.getOriginalMessage());
+        }
     }
 
     /**
@@ -514,25 +529,30 @@ public class GeneratorService {
         names.forms().addAll(found.forms.keySet());
         Map<String, String> usable = new LinkedHashMap<>();
         Map<String, Instant> tooLarge = new HashMap<>();
+        Kept kept = new Kept(replace, state.aside(() -> bytesIn(projectId)));
         found.tables.forEach((name, content) -> {
             String tooMany = tooManyRows(projectId, name, content, tooLarge);
             if (tooMany != null) {
                 errors.add(name + ": " + tooMany);
                 return;
             }
-            TableValidator.Result result = TableValidator.validate(content, names.tables(), names.forms());
-            if (!result.errors().isEmpty()) {
+            List<String> wrong = TableValidator.errors(content, names.tables(), names.forms());
+            if (!wrong.isEmpty()) {
                 // Kept as it was uploaded, so it can be fixed in the Raw tab, when it is not too large to keep.
-                String text = json.writerWithDefaultPrettyPrinter().writeValueAsString(content);
-                String problem = String.join("; ", result.errors());
-                if (GeneratorUploads.keepsToFix(text)) {
+                String text = uploads.textToFix(content);
+                String problem = cut(String.join("; ", wrong), MAX_PROBLEM);
+                if (text != null) {
+                    kept.add(text);
+                    kept.add(problem);
                     found.toFix.put(name, new GeneratorUploads.ToFix(text, problem));
                 } else {
                     errors.add(name + ": " + listed(problem) + "; too large to keep");
                 }
                 return;
             }
-            usable.put(name, write(content));
+            String text = write(content);
+            kept.add(text);
+            usable.put(name, text);
         });
         GeneratorUploadResult result = new GeneratorUploadResult(new ArrayList<>(), new ArrayList<>(),
                 new ArrayList<>(), errors, List.of(), new ArrayList<>());
@@ -652,7 +672,7 @@ public class GeneratorService {
      */
     private void requireRoomFor(UUID projectId, Map<String, String> usable, GeneratorUploads.Found found,
                                 Names there, boolean replace) {
-        String nothing = replace ? "Nothing was replaced. " : "Nothing was added. ";
+        String nothing = nothingSaved(replace);
         Map<String, String> tableTexts = new HashMap<>(usable);
         found.toFix.forEach((name, broken) -> tableTexts.put(name, broken.text()));
         Added newTables = Added.of(tableTexts, there.tables());
@@ -693,6 +713,34 @@ public class GeneratorService {
     private void requireRoom(String nothing, se.eris.rrpg.remoterpg.service.Limit limit, long present, long more) {
         String noRoom = limits.noRoom(limit, present, more);
         Limits.requireRoom(noRoom == null ? null : nothing + noRoom, null);
+    }
+
+    /**
+     * Counts the tables of an upload as they are written to be saved, and refuses it as soon as they alone are more
+     * than a project may hold, rather than keep them all until it is refused for that.
+     */
+    private final class Kept {
+        private final boolean replace;
+        /** What the project holds already: one above its limit may be given as much again, in place of it. */
+        private final long present;
+        private long bytes;
+
+        private Kept(boolean replace, long present) {
+            this.replace = replace;
+            this.present = present;
+        }
+
+        private void add(String text) {
+            bytes += sizeOf(text);
+            if (bytes > present) {
+                requireSize(nothingSaved(replace), 0, bytes);
+            }
+        }
+    }
+
+    /** Said first when an upload is refused. */
+    private static String nothingSaved(boolean replace) {
+        return replace ? "Nothing was replaced. " : "Nothing was added. ";
     }
 
     /**
@@ -781,7 +829,9 @@ public class GeneratorService {
                 zip.write(StoredJson.withoutNul(table.getContent()).getBytes(StandardCharsets.UTF_8));
             } else {
                 zip.putNextEntry(new ZipEntry(table.getName() + ".json"));
-                zip.write(json.writerWithDefaultPrettyPrinter().writeValueAsBytes(new TableJson.File(parse(table))));
+                // Straight to the archive: indented, a table may take many times what it does as stored
+                json.writerWithDefaultPrettyPrinter().without(StreamWriteFeature.AUTO_CLOSE_TARGET)
+                        .writeValue(zip, new TableJson.File(parse(table)));
             }
             zip.closeEntry();
         }

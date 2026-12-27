@@ -147,4 +147,30 @@ class GeneratorHttpTests {
                         .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
+
+    /** The table is read by the route itself, once there is a place for it. */
+    @Test
+    void savesATable_butReadsNoneThatHoldsTooMuch() throws Exception {
+        post("/api/sessions", "{\"sessionName\":\"Gen\",\"displayName\":\"GM\"}");
+        String id = json.readTree(post("/api/generator/projects", "{\"name\":\"Http " + UUID.randomUUID()
+                + "\",\"description\":\"\",\"isPublic\":false}").body()).get("id").asString();
+        String tables = "/api/generator/projects/" + id + "/tables";
+        post(tables, "{\"name\":\"loot\"}");
+        String table = tables + "/loot";
+
+        HttpResponse<String> saved = browser.send("PUT", table, "{\"name\":\"loot\",\"entries\":[{\"result\":\"sv\u00e4rd\"}]}");
+        assertThat(saved.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(get(table).body()).at("/table/entries/0/result").asString()).isEqualTo("sv\u00e4rd");
+
+        refused(browser.send("PUT", table, "{\"entries\":[" + "{},".repeat(1_000_000) + "{}]}"), "The table holds too much");
+        refused(browser.send("PUT", table, "{\"entries\":3}"), "Not in the table format");
+        refused(browser.send("PUT", table, "{\"entries\":["), "Not in the table format");
+        refused(browser.send("PUT", table, "null"), "No table");
+        assertThat(json.readTree(get(table).body()).at("/table/entries").size()).isEqualTo(1);
+    }
+
+    private void refused(HttpResponse<String> answer, String why) {
+        assertThat(answer.statusCode()).as(why).isEqualTo(400);
+        assertThat(json.readTree(answer.body()).get("message").asString()).contains(why);
+    }
 }

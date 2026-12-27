@@ -34,7 +34,7 @@ public final class WeightTable extends Table {
 
     private WeightTable(String name, Collection<WeightTableEntry> entries, Collection<Table> subTables,
                         Set<Parameter> parameters, Attributes attributes) {
-        super(name, subTables, Set.copyOf(parameters), attributes);
+        super(name, subTables, Parameters.copyOf(parameters), attributes);
         if (name == null || name.isEmpty()) {
             throw new IllegalArgumentException("A table must have a non empty name");
         }

@@ -299,18 +299,19 @@ the answer does not tell which.
   which a player who tries is told. Players are told which ways of the stairs they see work, never the tags, where
   stairs lead, whether they arrive on hidden ones, or that a tag has no match. Only the one who took them undoes it, a
   player only while the stairs at both ends are where they were and still open to them.
-- **Travel maps:** only the GMs make and paint them, mark hexes as explored or not, make, change and delete sites,
-  name and place the party, send it on a journey, halt it and take it back, and choose how far is explored and how
-  long hexes take. The party travels only on a map the players see; hidden while it travels, the time it took waits
-  until the map is shown. Only the GMs roll for what the party meets on the way, on tables of projects the campaign
-  links to, and only they are told: in the answer to who asked and in a Dice log line the players are not sent; nor
-  are the players sent what may be met, or how likely. Players are sent the hexes explored, and of the others only how
-  many there are, the rivers and roads they share with an explored one (`TravelKnowledge`) and which one the party is
-  in: no land, height or site. A roll for all PCs or a rest there is for the players' PCs on every map, and one that
-  stands only on maps hidden from the players is called by its player in the Dice log (`PartyNames`). They are never sent a hidden site, the GMs' notes on a site, that a site has a map of its own, or how far
-  around the party is explored. They are told how long hexes take, and each may suggest one way for the party on a map
-  they see, drawn for everybody there, and take it away; a GM takes away anybody's. A way over land the players do not
-  know is never refused for what is there, as that would tell them.
+- **Travel maps:** only the GMs make and paint them, mark hexes as explored or not, make, change and delete sites, name
+  and place the party, send it on a journey, halt it and take it back, and choose how far is explored and how long hexes
+  take. The party travels only on a map the players see; hidden while it travels, the time it took waits until the map
+  is shown. Only the GMs roll for what the party meets on the way, on tables of projects the campaign links to, and only
+  they are told: in the answer to who asked and in a Dice log line the players are not sent; nor are the players sent
+  what may be met, or how likely. Players are sent the hexes explored, and of the others only how many there are, the
+  rivers and roads they share with an explored one (`TravelKnowledge`) and which one the party is in: no land, height or
+  site. A roll for all PCs or a rest there is for the players' PCs on every map, and one that stands only on maps hidden
+  from the players is called by its player in the Dice log (`PartyNames`), as is such a PC on any map, also in a roll
+  from its sheet and a change of a resource everybody sees. They are never sent a hidden site, the GMs' notes on a site,
+  that a site has a map of its own, or how far around the party is explored. They are told how long hexes take, and each
+  may suggest one way for the party on a map they see, drawn for everybody there, and take it away; a GM takes away
+  anybody's. A way over land the players do not know is never refused for what is there, as that would tell them.
 - **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits.
   A GM makes one of them the campaign's picture. The home page lists the campaigns with their pictures, which it is
   in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own
@@ -323,6 +324,15 @@ the answer does not tell which.
   (512 MB as it is set), and each ended past an hour, below a set pace, or once its sign-in or campaign login no
   longer counts as it was let in (a block, a sign-out, a lower role: the sign-in's on the server or a campaign
   login's game master role; a game master's place taken away).
+- **Imports** (a campaign, a map, objects or pictures from a file): an approved user has one under way at a time,
+  however many browsers they use, whichever campaign it is into. The game masters who are none (guests, and those
+  waiting for approval) of all of one owner's campaigns have one together, beside the owner's own, and so have those of
+  all campaigns without an owner; without the sign-in gate, each browser has one. There are four in all on the server.
+  One more waits up to ten seconds, without holding up the campaign, and is then refused, as is a ninth of the same
+  user, or of the same guest's login, at once (`ImportPlaces`). What a file's JSON holds is counted before anything is
+  made of it, and one that holds far more than the app writes is refused (`JsonSize`), as are the table files of one
+  upload together (which is also refused as soon as its tables are more than a project may hold); the pictures of an
+  archive are read one at a time.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at once
   as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20 minutes or

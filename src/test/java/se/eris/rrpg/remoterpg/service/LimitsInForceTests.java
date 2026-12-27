@@ -811,6 +811,26 @@ class LimitsInForceTests {
             assertThat(generator.upload(gm, owner, project, forms(0, 6, 100_000), true).replaced()).hasSize(6);
         }
 
+        /** An upload's tables are counted as they are read, but not against a project that holds as much already. */
+        @Test
+        void aProjectAboveTheLimitMayHaveItsTablesReplacedWithSmallerOnes() {
+            generator.upload(gm, owner, project, Map.of("wide.json", wide(1_500)), false);
+            limits.change(Map.of(Limit.PROJECT_BYTES, 1024L * 1024));
+
+            assertThat(generator.upload(gm, owner, project, Map.of("wide.json", wide(1_400)), false).conflicts())
+                    .containsExactly("wide");
+            assertThat(generator.upload(gm, owner, project, Map.of("wide.json", wide(1_400)), true).replaced())
+                    .containsExactly("wide");
+            refused(() -> generator.upload(gm, owner, project, Map.of("wide.json", wide(1_600)), true),
+                    HttpStatus.BAD_REQUEST, "Nothing was replaced. ");
+        }
+
+        /** A table of so many rows of a thousand characters. */
+        private static byte[] wide(int rows) {
+            String row = "{\"result\":\"" + "x".repeat(1_000) + "\"}";
+            return ("{\"entries\":[" + (row + ",").repeat(rows - 1) + row + "]}").getBytes(StandardCharsets.UTF_8);
+        }
+
         @Test
         void aProjectAboveTheLimitStays_butCannotGrow() {
             generator.upload(gm, owner, project, forms(0, 11, LONGEST_FORM), false);

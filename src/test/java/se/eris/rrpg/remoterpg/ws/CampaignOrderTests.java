@@ -231,7 +231,7 @@ class CampaignOrderTests {
     /** An upload takes the turn once it has arrived, and ends it once it is handled and its events are sent. */
     @Test
     void anUploadIsHandledInItsCampaignsTurn_onceItHasArrived() throws Exception {
-        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order, users);
+        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order, users, Duration.ofSeconds(10));
         MockHttpServletRequest upload = upload();
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -278,7 +278,7 @@ class CampaignOrderTests {
     @Test
     void aLoginOfAnotherCampaignTakesNoTurn_aSignInDoes() throws Exception {
         CampaignOrderFilter filter = filter();
-        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order, users);
+        UploadTurnInterceptor interceptor = new UploadTurnInterceptor(order, users, Duration.ofSeconds(10));
         MockHttpServletRequest change = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats");
         change.setUserPrincipal(new ParticipantPrincipal(UUID.randomUUID(), other, Role.GM));
         MockHttpServletRequest upload = upload();

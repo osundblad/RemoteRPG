@@ -463,18 +463,25 @@ describe('HitPointFigure', () => {
       expect(await enter(false)).toBe('Type damage such as 3, or +3 to heal.');
     });
 
-    it('rolls in the Dice log for all to see for a PC', async () => {
-      const rollLabeled = vi.fn();
-      const { root, settle } = await create(withRoll(), sheet(4), {
-        rolls: signal([]),
-        rollLabeled,
-        isGm: signal(true),
-        activeMap: signal({ tokens: [{ id: 't1', type: 'PC' }] }),
-      });
-      (root.querySelector('.roll') as HTMLButtonElement).click();
-      await settle();
-      expect(rollLabeled.mock.calls[0][1]).toBe(false);
-    });
+    it.each([
+      { gm: true, revealed: true, hidden: false },
+      { gm: true, revealed: false, hidden: true },
+      { gm: false, revealed: true, hidden: false },
+    ])(
+      "rolls in the Dice log for a PC, for the GM alone on the GM's map the players are not shown: $gm, $revealed",
+      async ({ gm, revealed, hidden }) => {
+        const rollLabeled = vi.fn();
+        const { root, settle } = await create(withRoll(), sheet(4), {
+          rolls: signal([]),
+          rollLabeled,
+          isGm: signal(gm),
+          activeMap: signal({ revealed, tokens: [{ id: 't1', type: 'PC' }] }),
+        });
+        (root.querySelector('.roll') as HTMLButtonElement).click();
+        await settle();
+        expect(rollLabeled.mock.calls[0][1]).toBe(hidden);
+      },
+    );
 
     describe('with several hit rolls', () => {
       /** Melee on a D20 as in the table above, and Ranged on a D6, which never hits the tail. */

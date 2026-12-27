@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
@@ -9,10 +10,12 @@ import se.eris.rrpg.remoterpg.service.GeneratorService.FileKind;
 import se.eris.rrpg.remoterpg.store.TextWithoutNul;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,7 +39,8 @@ public final class GeneratorUploads {
     static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
     /**
      * A ZIP is read up to 2000 table and form files, each up to {@link #MAX_FILE_BYTES}, and 50 MB of them unpacked in
-     * all: a ZIP of a few MB may unpack to far more.
+     * all, together with those of the upload's other ZIPs: a ZIP of a few MB may unpack to far more, and what is read
+     * is kept until all of the upload is.
      */
     static final Zips.Limits ZIP_LIMITS = new Zips.Limits(2_000, MAX_FILE_BYTES, 50L * 1024 * 1024);
     /** The longest form, in characters; also the longest table kept as uploaded to be fixed. */
@@ -113,9 +117,10 @@ public final class GeneratorUploads {
      */
     Found read(Map<String, byte[]> files, Map<String, FileKind> kinds, List<String> errors) {
         Found found = new Found(kinds);
+        Zips.PassedOver passedOver = new Zips.PassedOver(Zips.MAX_PASSED_OVER_BYTES);
         files.forEach((fileName, bytes) -> {
             if (fileName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                unzip(fileName, bytes, found, errors);
+                unzip(fileName, bytes, passedOver, found, errors);
             } else if (!readFile(fileName, bytes, false, found, errors)) {
                 errors.add(fileName + ": not a table or form file");
             }
@@ -134,6 +139,10 @@ public final class GeneratorUploads {
         final List<GeneratorUploadResult.Undecided> undecided = new ArrayList<>();
         /** Tables that cannot be used yet, as uploaded, by name. */
         final Map<String, ToFix> toFix = new LinkedHashMap<>();
+        /** What the upload's table files may still hold. */
+        private final JsonSize.Room room = new JsonSize.Room(JsonSize.TABLES);
+        /** What the upload's ZIPs may still unpack to, of the files that are read. */
+        private long unpackedLeft = ZIP_LIMITS.totalBytes();
 
         Found(Map<String, FileKind> kinds) {
             this.kinds = kinds;
@@ -173,6 +182,10 @@ public final class GeneratorUploads {
         String text = text(bytes);
         if (TextWithoutNul.holdsNul(text)) {
             errors.add(fileName + ": " + HOLDS_NUL);
+            return true;
+        }
+        if (!found.room.takes(json5, bytes)) {
+            errors.add(fileName + ": the table files hold too much to be read at once");
             return true;
         }
         JsonNode node;
@@ -227,6 +240,46 @@ public final class GeneratorUploads {
         }
     }
 
+    /**
+     * A table that cannot be used yet as text, to be fixed; null when that is too large to keep. It is written no
+     * further than that: a deep table's lines are mostly indentation, many times what was uploaded.
+     */
+    @Nullable String textToFix(TableJson table) {
+        StringWriter text = new StringWriter() {
+            @Override
+            public void write(char[] chars, int from, int length) {
+                requireRoom(length);
+                super.write(chars, from, length);
+            }
+
+            @Override
+            public void write(String part, int from, int length) {
+                requireRoom(length);
+                super.write(part, from, length);
+            }
+
+            private void requireRoom(int length) {
+                if (getBuffer().length() + length > MAX_FORM_CHARS) {
+                    throw new TooLong();
+                }
+            }
+        };
+        try {
+            json.writerWithDefaultPrettyPrinter().without(SerializationFeature.WRAP_EXCEPTIONS)
+                    .writeValue(text, table);
+            return text.toString();
+        } catch (TooLong _) {
+            return null;
+        }
+    }
+
+    /** Stops writing a text that is too large to keep. */
+    private static final class TooLong extends RuntimeException {
+        TooLong() {
+            super(null, null, false, false);
+        }
+    }
+
     /** Whether a table that cannot be used yet is small enough to keep as it is, to be fixed: as long as a form. */
     static boolean keepsToFix(String text) {
         return text.length() <= MAX_FORM_CHARS;
@@ -274,14 +327,17 @@ public final class GeneratorUploads {
         return text.startsWith("\uFEFF") ? text.substring(1) : text;
     }
 
-    private void unzip(String fileName, byte[] bytes, Found found, List<String> errors) {
+    private void unzip(String fileName, byte[] bytes, Zips.PassedOver passedOver, Found found, List<String> errors) {
         // A ZIP of a few MB may unpack to far more: what is read of it is bounded in count and size.
         try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(bytes))) {
             // Without NUL, which the database cannot store, as an uploaded file's name (see nameOf), before it is
             // looked at
-            Zips.forEachFile(zip, ZIP_LIMITS, path -> isTableOrForm(path.replace("\0", "")), new Zips.FileUse() {
+            Zips.Limits limits = new Zips.Limits(ZIP_LIMITS.files(), ZIP_LIMITS.fileBytes(), found.unpackedLeft);
+            Zips.forEachFile(zip, limits, passedOver, path -> isTableOrForm(path.replace("\0", "")),
+                    new Zips.FileUse() {
                 @Override
                 public void use(String path, byte[] content) {
+                    found.unpackedLeft -= content.length;
                     String named = path.replace("\0", "");
                     readFile(fileOf(named), content, inForms(named), found, errors);
                 }
@@ -298,7 +354,7 @@ public final class GeneratorUploads {
 
                 @Override
                 public void tooLargeUnpacked() {
-                    errors.add(fileName + ": larger than %d MB unpacked; the rest was not read"
+                    errors.add(fileName + ": larger than %d MB unpacked, with the other ZIP files; the rest was not read"
                             .formatted(ZIP_LIMITS.totalBytes() / 1024 / 1024));
                 }
             });

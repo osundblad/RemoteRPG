@@ -626,6 +626,7 @@ public class ArchiveService {
     }
 
     private CampaignArchive parse(String campaignFile, byte[] campaign) {
+        JsonSize.CAMPAIGN.require(json5, campaign, campaignFile);
         try {
             CampaignArchive archive = json5.readValue(campaign, CampaignArchive.class);
             if (archive == null) {

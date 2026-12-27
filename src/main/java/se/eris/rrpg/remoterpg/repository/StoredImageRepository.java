@@ -80,8 +80,12 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
     Optional<StoredImage> findFirstBySessionIdAndLibraryImageIdAndTypeAndFloor(UUID sessionId, UUID libraryImageId,
                                                                               ImageType stored, boolean floor);
 
-    /** The campaign's pictures that show these bytes. */
-    List<StoredImage> findBySessionIdAndDataId(UUID sessionId, UUID dataId);
+    /**
+     * The campaign's pictures of this name and use that show these bytes: not all that do, which may be thousands, as
+     * this is asked for each picture of an import.
+     */
+    List<StoredImage> findBySessionIdAndDataIdAndNameAndTypeAndFloor(UUID sessionId, UUID dataId, String name,
+                                                                    ImageType stored, boolean floor);
 
     /** Every picture of the campaign (their bytes are not read with them). */
     List<StoredImage> findBySessionId(UUID sessionId);

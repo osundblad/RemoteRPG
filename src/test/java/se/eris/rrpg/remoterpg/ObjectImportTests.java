@@ -269,7 +269,7 @@ class ObjectImportTests {
         @Test
         void whenItIsNoObjectsArchive() throws IOException {
             assertThatThrownBy(() -> importArchive(gm, zip(Map.of("a.png", ObjectsArchives.PNG))))
-                    .hasMessageContaining("has no objects.json");
+                    .hasMessageContaining("objects.json is missing");
             assertThatThrownBy(() -> importArchive(gm, "not a zip".getBytes(StandardCharsets.UTF_8)))
                     .hasMessageContaining("not a valid ZIP");
             assertThatThrownBy(() -> importArchive(gm, zip(Map.of("objects.json",
@@ -327,11 +327,12 @@ class ObjectImportTests {
                                     + "\"x2\":0,\"y2\":0,\"kind\":\"WALL\"}]}]"),
                             "A wall of object \"House\" is too short"),
                     arguments("no ZIP archive", "objects".getBytes(StandardCharsets.UTF_8),
-                            "The file is not a valid ZIP archive"),
-                    arguments("a ZIP archive without files", zip(Map.of()), "The file is not a valid ZIP archive"),
+                            "The file is not a valid ZIP archive of objects"),
+                    arguments("a ZIP archive without files", zip(Map.of()),
+                            "The file is not a ZIP archive of objects: objects.json is missing"),
                     // Java's ZIP reader takes the name for a broken entry (a ZipException), so the message for
                     // names that are not UTF-8 is for JDKs that throw an IllegalArgumentException instead.
-                    arguments("a file name that is not UTF-8", latin1Name(), "The file is not a valid ZIP archive"));
+                    arguments("a file name that is not UTF-8", latin1Name(), "The file is not a valid ZIP archive of objects"));
         }
 
         @ParameterizedTest(name = "{0}")

@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.Expressions;
 import se.eris.rrpg.remoterpg.generator.engine.Limits;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 
 import java.util.Map;
 import java.util.Set;
@@ -28,7 +29,7 @@ public class TableEntryBase {
     public TableEntryBase(EvaluatableString result, Set<Parameter> parameters, Attributes attributes,
                           Expressions expressions, Limits limits, Map<String, String> forms) {
         this.result = result;
-        this.parameters = Set.copyOf(parameters);
+        this.parameters = Parameters.copyOf(parameters);
         this.attributes = attributes;
         this.expressions = expressions;
         this.limits = limits;

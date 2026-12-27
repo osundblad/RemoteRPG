@@ -274,7 +274,9 @@ public class ImageService {
             entityManager.flush();
             entityManager.detach(stored);
         } else {
-            StoredImage same = images.findBySessionIdAndDataId(sessionId, dataId).stream()
+            StoredImage same = images.findBySessionIdAndDataIdAndNameAndTypeAndFloor(sessionId, dataId,
+                            image.getName(), StoredImage.storedAs(image.getType()), image.getType() == ImageType.FLOOR)
+                    .stream()
                     .filter(other -> samePicture(other, image))
                     .min(KEPT_FIRST)
                     .orElse(null);

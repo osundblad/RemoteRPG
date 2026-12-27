@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 
 class TableValidatorTests {
@@ -452,5 +454,85 @@ class TableValidatorTests {
         assertThat(errors).hasSizeLessThanOrEqualTo(51).last().asString().matches("and \\d+ more");
         assertThat(errors.getFirst()).startsWith("loot > nnn").endsWith("row 1 is null");
         assertThat(String.join("", errors).length()).isLessThan(51 * 501);
+    }
+
+    /** A table with so many sub-tables, each within the one before. */
+    private static TableJson nested(int levels) {
+        TableJson table = new TableJson("t", List.of(row("a")), List.of());
+        for (int i = 0; i < levels; i++) {
+            table = new TableJson("t", List.of(row("a")), List.of(table));
+        }
+        return table;
+    }
+
+    @Test
+    void subTablesMayNestSoDeepAndNoDeeper() {
+        assertThat(validate(nested(20)).errors()).isEmpty();
+        assertThat(validate(nested(21)).errors()).singleElement().asString().contains("sub-tables may nest at most 20 deep");
+    }
+
+    /** What the expressions of a table would roll is worked out so far only, however short they are written. */
+    @ParameterizedTest
+    @ValueSource(strings = {"${1000d6kh1}", "${d6}"})
+    void tooManyExpressionsAreNotAllChecked(String expression) {
+        List<String> warnings = validate(weight(row(expression.repeat(50_001)), row("${d(6}"))).warnings();
+        assertThat(warnings).singleElement().asString().contains("row 1").contains("not checked, nor what follows");
+    }
+
+    @Test
+    void theErrorsAloneAreThoseThatKeepTheTableFromUse() {
+        TableJson table = weight(row("${d(6}"), new EntryJson(-1, null, "a", null, null, null, null, null, null));
+        assertThat(validate(table).warnings()).isNotEmpty();
+        assertThat(TableValidator.errors(table, Set.of(), Set.of())).isEqualTo(validate(table).errors()).hasSize(1);
+    }
+
+    private static EntryJson modified(String condition) {
+        return new EntryJson(1, null, "a", null, Map.of("${" + condition + "}", "*2"), null, null, null, null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"d(6", "1000d6kh2000", "$a > 1 more", "1 +"})
+    void aWeightConditionThatIsWrongIsAnError(String condition) {
+        assertThat(validate(weight(modified(condition))).errors()).singleElement().asString()
+                .contains("the weight condition");
+    }
+
+    /** Its variables are not known here, so a division by one of them is not one by zero. */
+    @ParameterizedTest
+    @ValueSource(strings = {"$a > 1", "6 / $a > 1", " d6 == 6 ",
+            // Read without $n, these would ask for endless dice, and compare with what is no number
+            "nd(6/($n ?? 2), 6) > 3", "ndh(1, 6/($n ?? 2), 6) > 3", "clamp(1, 0, $a/$b) > 0"})
+    void aWeightConditionIsOnlyRead(String condition) {
+        assertThat(validate(weight(modified(condition))).errors()).isEmpty();
+    }
+
+    /** Rolling what these say would take 620 million dice. */
+    @Test
+    void theDiceOfWeightConditionsAreNotRolled() {
+        EntryJson row = modified("1000d6k" + "+1000d6k".repeat(61));
+        TableJson table = weight(Collections.nCopies(10_000, row).toArray(EntryJson[]::new));
+        assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> assertThat(TableValidator.errors(table, Set.of(), Set.of())).isEmpty());
+    }
+
+    /** Each quoted whole for each number, this name would be written a hundred thousand times. */
+    @Test
+    void aLongFormNameIsQuotedShort() {
+        EntryJson row = new EntryJson(null, null, "a", null, null, null, null, null, null, null,
+                Map.of("f".repeat(1_000_000), "$2".repeat(100_000)));
+        List<String> warnings = validate(weight(row)).warnings();
+        assertThat(warnings).last().asString().startsWith("and ").endsWith(" more");
+        assertThat(warnings.get(1)).contains("there is no expression 2 for $2");
+    }
+
+    /** Quoted whole for each empty value, this name would be written a million times. */
+    @Test
+    void aLongAttributeNameIsQuotedShort() {
+        EntryJson row = new EntryJson(null, null, "a",
+                Map.of("n".repeat(1_000_000), Collections.nCopies(1_000_000, null)), null, null, null, null, null,
+                null, null);
+        List<String> errors = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> validate(weight(row)).errors());
+        assertThat(errors).hasSize(51).last().isEqualTo("and 999950 more");
+        assertThat(errors.getFirst()).hasSizeLessThan(200).endsWith("value 1 is null");
     }
 }

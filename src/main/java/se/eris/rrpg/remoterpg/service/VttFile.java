@@ -113,6 +113,7 @@ record VttFile(Resolution resolution,
     }
 
     private static VttFile parse(JsonMapper json, byte[] data) {
+        JsonSize.VTT.require(json, data, "The file");
         VttFile file;
         try {
             file = json.readValue(data, VttFile.class);
