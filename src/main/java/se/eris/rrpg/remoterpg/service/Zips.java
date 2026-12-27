@@ -24,6 +24,11 @@ public final class Zips {
     static final long MAX_IMAGE_BYTES = 100L * 1024 * 1024;
     /** Unpacked size of all entries together, so a small archive cannot unpack to fill the memory. */
     static final long MAX_TOTAL_BYTES = 500L * 1024 * 1024;
+    /**
+     * What the files of an archive that are not read may unpack to together: they are unpacked too, to find the next
+     * one, though nothing of them is kept.
+     */
+    static final long MAX_PASSED_OVER_BYTES = MAX_TOTAL_BYTES;
     /** The most files an imported archive may hold. */
     static final int MAX_FILES = 2_000;
 
@@ -83,17 +88,24 @@ public final class Zips {
     /**
      * Reads the files of the archive one after the other and hands each that {@code wanted} accepts (by its path, with
      * forward slashes) to {@code use}, within the {@code limits}: only the files wanted count towards them; folders
-     * are passed over. Returns how many files were used.
+     * are passed over. What is passed over may unpack to {@link #MAX_PASSED_OVER_BYTES} together; past that, reading
+     * ends as when the files wanted are too large. Returns how many files were used.
      */
     static int forEachFile(ZipInputStream zip, Limits limits, Predicate<String> wanted, FileUse use)
             throws IOException {
         int files = 0;
         int used = 0;
         long total = 0;
+        long passedOver = 0;
         ZipEntry entry;
         while ((entry = zip.getNextEntry()) != null) {
             String path = entry.getName().replace('\\', '/');
             if (entry.isDirectory() || !wanted.test(path)) {
+                passedOver += passOver(zip, MAX_PASSED_OVER_BYTES - passedOver);
+                if (passedOver > MAX_PASSED_OVER_BYTES) {
+                    use.tooLargeUnpacked();
+                    return used;
+                }
                 continue;
             }
             if (++files > limits.files()) {
@@ -103,6 +115,11 @@ public final class Zips {
             byte[] data = zip.readNBytes(Math.toIntExact(limits.fileBytes() + 1));
             if (data.length > limits.fileBytes()) {
                 use.tooLarge(path);
+                passedOver += passOver(zip, MAX_PASSED_OVER_BYTES - passedOver);
+                if (passedOver > MAX_PASSED_OVER_BYTES) {
+                    use.tooLargeUnpacked();
+                    return used;
+                }
                 continue;
             }
             total += data.length;
@@ -114,6 +131,22 @@ public final class Zips {
             used++;
         }
         return used;
+    }
+
+    /**
+     * Passes over what is left of the file the archive is at, which unpacks it, and returns how many bytes that was; no
+     * further than one byte past {@code most}.
+     */
+    private static long passOver(ZipInputStream zip, long most) throws IOException {
+        long passed = 0;
+        while (passed <= most) {
+            long now = zip.skip(most + 1 - passed);
+            if (now <= 0) {
+                break;
+            }
+            passed += now;
+        }
+        return passed;
     }
 
     /**
