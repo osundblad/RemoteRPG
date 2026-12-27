@@ -99,14 +99,14 @@ class ImportPlacesHttpTests {
     void aNewCampaignFromAFileWaitsWithoutAConnection() throws Exception {
         HttpTestClient another = signedIn();
         CompletableFuture<HttpResponse<String>> second;
-        try (ImportPlaces.Held _ = places.take(key)) {
+        try (ImportPlaces.Held _ = places.take(key, key)) {
             second = imported(another, "/api/admin/sessions/import");
             await().until(() -> places.waiting() == 1);
             await().untilAsserted(() -> assertThat(connectionsInUse()).isZero());
             assertThat(second).isNotDone();
         }
         assertThat(second.get(20, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-        assertThat(places.users()).as("places kept").isZero();
+        assertThat(places.asking()).as("places kept").isZero();
         assertThat(imported(browser, "/api/admin/sessions/import").get(20, TimeUnit.SECONDS).statusCode())
                 .isEqualTo(200);
     }
@@ -118,7 +118,7 @@ class ImportPlacesHttpTests {
         browser.participant(campaign.get("participantId").asString());
         UUID id = UUID.fromString(campaign.get("sessionId").asString());
         CompletableFuture<HttpResponse<String>> map;
-        try (ImportPlaces.Held _ = places.take(key)) {
+        try (ImportPlaces.Held _ = places.take(key, key)) {
             map = imported(browser, "/api/sessions/" + id + "/maps/vtt/import");
             await().until(() -> places.waiting() == 1);
             HttpResponse<String> change = CompletableFuture.supplyAsync(() -> {

@@ -162,6 +162,32 @@ class ImportPlaceTests {
         assertRefused(into(UUID.randomUUID(), Role.GM));
     }
 
+    /** Gives back each place as it comes, until nobody has one or waits. */
+    private static void closeAll(ImportPlaces places, List<CompletableFuture<ImportPlaces.Held>> taken) {
+        await().until(() -> {
+            taken.stream().filter(CompletableFuture::isDone).forEach(done -> done.join().close());
+            return places.asking() == 0;
+        });
+    }
+
+    @Test
+    void whoCountsTogetherWithOthersFillsOnlyTheirOwnShareOfThoseWaiting() {
+        ImportPlaces places = new ImportPlaces(4, Duration.ofSeconds(20));
+        List<CompletableFuture<ImportPlaces.Held>> taken = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            taken.add(CompletableFuture.supplyAsync(() -> places.take("guests", "one"),
+                    task -> Thread.ofVirtual().start(task)));
+        }
+        await().until(() -> places.waiting() == 7);
+        assertThatThrownBy(() -> places.take("guests", "one")).isInstanceOf(ResponseStatusException.class);
+
+        taken.add(CompletableFuture.supplyAsync(() -> places.take("guests", "another"),
+                task -> Thread.ofVirtual().start(task)));
+        await().until(() -> places.waiting() == 8);
+        closeAll(places, taken);
+        assertThat(taken).allSatisfy(each -> assertThat(each).isCompleted());
+    }
+
     /** A client that reads slowly keeps no place. */
     @Test
     void thePlaceIsGivenBackBeforeTheAnswerIsSent() {
@@ -182,19 +208,16 @@ class ImportPlaceTests {
     void noMoreOfAUsersWaitThanSoMany() {
         ImportPlaces places = new ImportPlaces(4, Duration.ofSeconds(20));
         List<CompletableFuture<ImportPlaces.Held>> waiting = new ArrayList<>();
-        try (ImportPlaces.Held _ = places.take("ann")) {
+        try (ImportPlaces.Held _ = places.take("ann", "ann")) {
             for (int i = 1; i < 8; i++) {
-                waiting.add(CompletableFuture.supplyAsync(() -> places.take("ann"),
+                waiting.add(CompletableFuture.supplyAsync(() -> places.take("ann", "ann"),
                         task -> Thread.ofVirtual().start(task)));
             }
             await().until(() -> places.waiting() == 7);
-            assertThatThrownBy(() -> places.take("ann")).isInstanceOf(ResponseStatusException.class);
-            places.take("bo").close();
+            assertThatThrownBy(() -> places.take("ann", "ann")).isInstanceOf(ResponseStatusException.class);
+            places.take("bo", "bo").close();
         }
-        await().until(() -> {
-            waiting.stream().filter(CompletableFuture::isDone).forEach(done -> done.join().close());
-            return places.users() == 0;
-        });
+        closeAll(places, waiting);
     }
 
     /** Or a few of them could keep everybody's places while they wait for one busy campaign. */
@@ -264,8 +287,8 @@ class ImportPlaceTests {
     @Test
     void oneThatWaitedGetsThePlaceGivenBack() {
         ImportPlaces places = new ImportPlaces(2, Duration.ofSeconds(20));
-        ImportPlaces.Held first = places.take("ann");
-        CompletableFuture<ImportPlaces.Held> second = CompletableFuture.supplyAsync(() -> places.take("ann"),
+        ImportPlaces.Held first = places.take("ann", "ann");
+        CompletableFuture<ImportPlaces.Held> second = CompletableFuture.supplyAsync(() -> places.take("ann", "ann"),
                 task -> Thread.ofVirtual().start(task));
         await().until(() -> places.waiting() == 1);
         assertThat(second).isNotDone();

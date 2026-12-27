@@ -247,6 +247,36 @@ class ZipsTests {
             assertThat(count).isZero();
             assertThat(problems).containsExactly("big too large", "too large unpacked");
         }
+
+        /** What was unpacked to see that a file is too large was for nothing too, whatever is left of it. */
+        @Test
+        void aFileTooLargeCountsWhole_overAllTheArchivesOfAnUpload() throws IOException {
+            List<String> problems = new ArrayList<>();
+            Zips.FileUse noting = new Zips.FileUse() {
+                @Override
+                public void use(String path, byte[] data) {
+                    problems.add("used " + path);
+                }
+
+                @Override
+                public void tooLarge(String path) {
+                    problems.add(path + " too large");
+                }
+
+                @Override
+                public void tooLargeUnpacked() {
+                    problems.add("too large unpacked");
+                }
+            };
+            Zips.PassedOver passedOver = new Zips.PassedOver(12);
+            Zips.Limits limits = new Zips.Limits(10, 4, 100);
+            Zips.forEachFile(archive("a", "aaaaa", "b", "bbbbb"), limits, passedOver, _ -> true, noting);
+            assertThat(problems).containsExactly("a too large", "b too large");
+
+            problems.clear();
+            Zips.forEachFile(archive("c", "ccccc", "d", "d"), limits, passedOver, _ -> true, noting);
+            assertThat(problems).containsExactly("c too large", "too large unpacked");
+        }
     }
 }
 

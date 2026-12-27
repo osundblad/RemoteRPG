@@ -60,9 +60,9 @@ public class ImportPlaceInterceptor implements HandlerInterceptor, ResponseBodyA
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (isImport(handler)) {
-            String who = whoImports(request);
-            if (who != null) {
-                request.setAttribute(TAKEN, places.take(who));
+            Importer importer = whoImports(request);
+            if (importer != null) {
+                request.setAttribute(TAKEN, places.take(importer.who(), importer.asking()));
             }
         }
         return true;
@@ -98,14 +98,19 @@ public class ImportPlaceInterceptor implements HandlerInterceptor, ResponseBodyA
         }
     }
 
-    /** Who the import counts for; null for somebody who may import nothing. */
-    private @Nullable String whoImports(HttpServletRequest request) {
+    /** Who the import counts for, and whose it is among those. */
+    private record Importer(String who, String asking) {
+    }
+
+    /** Who imports; null for somebody who may import nothing. */
+    private @Nullable Importer whoImports(HttpServletRequest request) {
         String owner = owners.of(request);
         if (GeneratorOwner.LOCAL.equals(owner)) {
-            return browserOf(request);
+            String browser = browserOf(request);
+            return new Importer(browser, browser);
         }
         if (owner != null) {
-            return owner;
+            return new Importer(owner, owner);
         }
         UUID campaign = CampaignOrder.campaignOf(request.getRequestURI());
         ParticipantPrincipal login = Principals.find(request.getUserPrincipal()).orElse(null);
@@ -114,7 +119,8 @@ public class ImportPlaceInterceptor implements HandlerInterceptor, ResponseBodyA
         }
         // Read before the wait, in a transaction of its own; a campaign in memory needs no connection for it.
         UUID campaignsOwner = sessions.ownerOf(campaign);
-        return campaignsOwner == null ? "guests" : "guests of " + GeneratorOwner.ofUser(campaignsOwner);
+        return new Importer(campaignsOwner == null ? "guests" : "guests of " + GeneratorOwner.ofUser(campaignsOwner),
+                "member:" + login.participantId());
     }
 
     /** The browser, where nobody signs in: its session, or without one its address. */

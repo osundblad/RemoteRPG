@@ -16,11 +16,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * is one transaction, which holds a connection to the database from its first query until everything in the file, up to
  * thousands of pictures, is stored; there are few connections, and everybody needs one now and then.
  * <p>
- * Everybody has one import under way at a time, counted by user, however many browsers they use, and there are
+ * Who an import counts for (a user, or the guests of one: see the caller) has one under way at a time, and there are
  * {@code rrpg.imports.at-once} (4 unless set) in all, as of the archives downloaded. One more waits, up to
  * {@code rrpg.imports.wait} (10 s unless set), and is then refused with 429 Too Many Requests. The next free place
- * goes to whoever has had them for the shortest time ({@link SharedPlaces}). No more than {@value #MOST_OF_EACH} of a
- * user's are under way or waiting, as each keeps the file it was sent: one more is refused at once.
+ * goes to whoever has had them for the shortest time ({@link SharedPlaces}). No more than {@value #MOST_OF_EACH} of one
+ * login's are under way or waiting, as each keeps the file it was sent: one more is refused at once.
  * <p>
  * A place is asked for before the import's transaction and before the campaign's turn, so that who waits for one
  * holds up nobody.
@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class ImportPlaces {
 
-    /** How many of a user's imports may be under way or waiting. */
+    /** How many of one login's imports may be under way or waiting. */
     static final int MOST_OF_EACH = 8;
 
     private final SharedPlaces<String> places;
@@ -46,11 +46,11 @@ public class ImportPlaces {
     /** A place taken, given back by closing it; once only. */
     public final class Held implements AutoCloseable {
 
-        private final String who;
+        private final String asking;
         private SharedPlaces.@Nullable Place place;
 
-        private Held(String who, SharedPlaces.Place place) {
-            this.who = who;
+        private Held(String asking, SharedPlaces.Place place) {
+            this.asking = asking;
             this.place = place;
         }
 
@@ -59,33 +59,40 @@ public class ImportPlaces {
             if (place != null) {
                 places.giveBack(place);
                 place = null;
-                forget(who);
+                forget(asking);
             }
         }
     }
 
     /**
-     * Waits for a place for an import of {@code who}.
+     * Waits for a place for an import that counts for {@code who}, and among those waiting for {@code asking}: the
+     * same, or the one of several who count together, so that none of them keeps the others from waiting.
      *
      * @throws ResponseStatusException 429 when none came in time, or at once when too many of theirs wait already
      */
-    public Held take(String who) {
-        asked.compute(who, (_, theirs) -> {
+    public Held take(String who, String asking) {
+        asked.compute(asking, (_, theirs) -> {
             if (theirs != null && theirs == MOST_OF_EACH) {
                 throw tooMany();
             }
             return theirs == null ? 1 : theirs + 1;
         });
-        SharedPlaces.Place place = places.takeWithin(who, wait);
+        SharedPlaces.Place place = null;
+        try {
+            place = places.takeWithin(who, wait);
+        } finally {
+            if (place == null) {
+                forget(asking);
+            }
+        }
         if (place == null) {
-            forget(who);
             throw tooMany();
         }
-        return new Held(who, place);
+        return new Held(asking, place);
     }
 
-    private void forget(String who) {
-        asked.computeIfPresent(who, (_, theirs) -> theirs == 1 ? null : theirs - 1);
+    private void forget(String asking) {
+        asked.computeIfPresent(asking, (_, theirs) -> theirs == 1 ? null : theirs - 1);
     }
 
     private static ResponseStatusException tooMany() {
@@ -98,8 +105,8 @@ public class ImportPlaces {
         return places.waiting();
     }
 
-    /** How many have an import under way or waiting. */
-    public int users() {
+    /** How many logins have an import under way or waiting. */
+    public int asking() {
         return asked.size();
     }
 }
