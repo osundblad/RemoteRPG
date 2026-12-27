@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -26,7 +27,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
-/** How long the journeys that are over are kept. */
+/** How long the journeys are kept. */
 class JourneysTests {
 
     private static final Instant START = Instant.parse("2026-12-27T10:00:00Z");
@@ -39,16 +40,21 @@ class JourneysTests {
     private final BoardAccess access = mock(BoardAccess.class);
     private final Journeys journeys = new Journeys(travelMaps, access, mock(TimeKeeper.class), clock);
 
-    @Test
-    void oneTooOldToTakeBackIsForgotten_asTheNextBegins() {
+    @BeforeEach
+    void setUp() {
         GameMap map = mock(GameMap.class);
         when(map.isRevealed()).thenReturn(true);
         when(map.getSessionId()).thenReturn(sessionId);
         when(access.gmTravelMap(any(), any(), any())).thenReturn(map);
+        when(travelMaps.travelable(any(), any(), any())).thenReturn(map);
         when(travelMaps.route(any(), any())).thenReturn(new TravelMaps.Route(0, List.of(1), List.of(60)));
         BoardEvent moved = BoardEvent.travelChanged(mapId, TravelChange.builder().build(), null);
         when(travelMaps.goTo(any(), anyInt())).thenReturn(moved);
         when(clock.instant()).thenReturn(START);
+    }
+
+    @Test
+    void oneTooOldToTakeBackIsForgotten_asTheNextBegins() {
         UUID first = start();
         when(clock.instant()).thenReturn(START.plus(Journeys.KEEP));
         start();
@@ -59,6 +65,32 @@ class JourneysTests {
         start();
 
         assertThat(kept()).hasSize(2);
+    }
+
+    @Test
+    void thoseOfACampaignNobodyPlaysAreForgottenToo() {
+        start();
+        when(clock.instant()).thenReturn(START.plus(Journeys.KEEP));
+        journeys.sweep();
+        assertThat(kept()).as("just in time").hasSize(1);
+
+        when(clock.instant()).thenReturn(START.plus(Journeys.KEEP).plusSeconds(1));
+        journeys.sweep();
+        assertThat(kept()).isNull();
+    }
+
+    /** Its time passes as the next one begins, which may be the day after. */
+    @Test
+    void oneNeverEndedIsKeptLonger() {
+        when(travelMaps.route(any(), any())).thenReturn(new TravelMaps.Route(0, List.of(1, 2), List.of(60, 60)));
+        start();
+        when(clock.instant()).thenReturn(START.plus(Journeys.KEEP_UNFINISHED));
+        journeys.sweep();
+        assertThat(kept()).hasSize(1);
+
+        when(clock.instant()).thenReturn(START.plus(Journeys.KEEP_UNFINISHED).plusSeconds(1));
+        journeys.sweep();
+        assertThat(kept()).isNull();
     }
 
     private UUID start() {

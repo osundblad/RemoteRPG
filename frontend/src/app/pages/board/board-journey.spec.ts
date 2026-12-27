@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../../testing/board-store';
-import { travelMap, travelSite } from '../../../testing/travel-map';
+import { TRAVEL_TIMES, travelMap, travelSite } from '../../../testing/travel-map';
 import { Journey, JourneyCommands } from '../../core/commands/journey-commands';
 import { MapCommands } from '../../core/commands/map-commands';
 import { HOUR } from '../../core/game-time';
@@ -57,6 +57,7 @@ function setup(
     selectMap: vi.fn((id: string) => activeMapId.set(id)),
   };
   const commands = {
+    encounters: vi.fn<JourneyCommands['encounters']>(),
     start: vi.fn<JourneyCommands['start']>(),
     on: vi.fn<JourneyCommands['on']>(),
     halt: vi.fn<JourneyCommands['halt']>(),
@@ -200,6 +201,107 @@ describe('a journey', () => {
     await journey.go(journey.route()!);
     expect(error).toHaveBeenCalled();
     expect(journey.underWay()).toBeNull();
+  });
+});
+
+describe('what is met on the way', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const row = { terrain: null, vegetation: null, percent: 50, projectId: null, table: null };
+  const rules = { exploredAround: 1, times: TRAVEL_TIMES, encounters: [row] };
+  const wolves = { hexes: 2, what: '5 wolves', problem: null };
+  const bear = { hexes: 3, what: 'A bear', problem: null };
+  const done = (hexes: number): Journey => ({
+    ...{ id: 'j1', hexes, of: hexes, minutes: hexes * 120, over: true, to: null },
+  });
+
+  function underWayTo(hex: number) {
+    const all = setup({ rules });
+    all.pickedHex.set(hex);
+    return { ...all, route: all.journey.route()! };
+  }
+
+  it('is asked about before anybody moves, and Stop there ends the journey in its hex', async () => {
+    const { journey, commands, route, pickedHex, mapCommands, activeMapId } = underWayTo(3);
+    commands.encounters.mockResolvedValue([wolves, bear]);
+    await journey.go(route);
+    expect(commands.encounters).toHaveBeenCalledExactlyOnceWith('m1', [1, 2, 3], 'FOOT');
+    expect(commands.start).not.toHaveBeenCalled();
+    expect(pickedHex()).toBeNull();
+    expect(journey.met()).toMatchObject({
+      ...{ asked: true, what: '5 wolves', land: 'Plain', when: 'Day 1 · 12:00' },
+    });
+
+    commands.start.mockResolvedValue(done(2));
+    await journey.stopThere();
+    expect(commands.start).toHaveBeenCalledExactlyOnceWith('m1', [1, 2], 'FOOT');
+    expect(journey.met()).toMatchObject({ asked: false, what: '5 wolves' });
+
+    journey.takeEveryoneToMet('m3');
+    expect(journey.met()).toBeNull();
+    expect(mapCommands.setMapRevealed).toHaveBeenCalledWith('m3', true);
+    expect(activeMapId()).toBe('m3');
+    expect(journey.journeyMap()!.id).toBe('m1');
+  });
+
+  it('is asked about one at a time while the GM ignores them, and then the party goes all the way', async () => {
+    const { journey, commands, route } = underWayTo(3);
+    commands.encounters.mockResolvedValue([wolves, bear]);
+    commands.start.mockResolvedValue(done(3));
+    await journey.go(route);
+    await journey.ignore();
+    expect(journey.met()!.what).toBe('A bear');
+    expect(commands.start).not.toHaveBeenCalled();
+    await journey.ignore();
+    expect(journey.met()).toBeNull();
+    expect(commands.start).toHaveBeenCalledExactlyOnceWith('m1', [1, 2, 3], 'FOOT');
+    expect(commands.encounters).toHaveBeenCalledTimes(1);
+  });
+
+  it('is put away with Cancel, and nobody has moved', async () => {
+    const { journey, commands, route } = underWayTo(3);
+    commands.encounters.mockResolvedValue([wolves]);
+    await journey.go(route);
+    journey.leave();
+    await journey.stopThere();
+    await journey.ignore();
+    expect(journey.met()).toBeNull();
+    expect(commands.start).not.toHaveBeenCalled();
+  });
+
+  it('is not told as reached when the party halts before it', async () => {
+    const { journey, commands, route } = underWayTo(3);
+    commands.encounters.mockResolvedValue([wolves]);
+    commands.start.mockResolvedValue({ ...done(1), of: 2 });
+    await journey.go(route);
+    await journey.stopThere();
+    expect(journey.met()).toBeNull();
+  });
+
+  it('is nothing: the party travels at once', async () => {
+    const { journey, commands, route } = underWayTo(3);
+    commands.encounters.mockResolvedValue([]);
+    commands.start.mockResolvedValue(done(3));
+    await journey.go(route);
+    expect(commands.start).toHaveBeenCalledOnce();
+  });
+
+  it('is not rolled for on a map where nothing is', async () => {
+    const { journey, pickedHex, commands } = setup();
+    pickedHex.set(3);
+    commands.start.mockResolvedValue(done(3));
+    await journey.go(journey.route()!);
+    expect(commands.encounters).not.toHaveBeenCalled();
+  });
+
+  it('cannot be rolled: the GM is told, and nobody moves', async () => {
+    const { journey, commands, route, notices } = underWayTo(3);
+    const error = vi.spyOn(notices, 'error');
+    commands.encounters.mockRejectedValue(new Error('gone'));
+    await journey.go(route);
+    expect(error).toHaveBeenCalled();
+    expect(commands.start).not.toHaveBeenCalled();
   });
 });
 

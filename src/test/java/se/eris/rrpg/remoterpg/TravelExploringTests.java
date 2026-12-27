@@ -190,7 +190,7 @@ class TravelExploringTests {
         @ParameterizedTest
         @CsvSource({"0, 1", "1, 7", "2, 19"})
         void exploresAsFarAsTheGmSaid(int around, int explored) {
-            BoardEvent rules = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around, null));
+            BoardEvent rules = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around, null, null));
 
             assertThat(rules.travelChange().rules().exploredAround()).isEqualTo(around);
             assertThat(land(gm).rules().exploredAround()).isEqualTo(around);
@@ -274,16 +274,16 @@ class TravelExploringTests {
         @ParameterizedTest
         @ValueSource(ints = {-1, 6})
         void exploresNoFurtherThanFiveHexes(int around) {
-            refused(() -> travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around, null)),
+            refused(() -> travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around, null, null)),
                     HttpStatus.BAD_REQUEST, "At most 5");
         }
 
         @Test
         void howFarIsExplored_thePlayersAreNotTold() {
             show();
-            assertThat(filter.forPlayers(travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, null)))).isNull();
+            assertThat(filter.forPlayers(travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, null, null)))).isNull();
             assertThat(land(player).rules()).isNull();
-            refused(() -> travelMaps.setRules(player, sessionId, travelId, new TravelRules(2, null)),
+            refused(() -> travelMaps.setRules(player, sessionId, travelId, new TravelRules(2, null, null)),
                     HttpStatus.FORBIDDEN, "Only the game master");
         }
     }
@@ -402,6 +402,23 @@ class TravelExploringTests {
                     new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
             refused(() -> travelMaps.saveSite(gm, sessionId, other, cave), HttpStatus.BAD_REQUEST, "already exists");
         }
+
+        /** The players know its id, and one of them may be the GM of another campaign. */
+        @Test
+        void theIdOfARemovedOneIsNotAnothersToTake_soItCanBePutBack() {
+            TravelSiteDto cave = site(CORNER, false, null);
+            save(cave);
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
+
+            TestCampaign another = TestCampaign.create(sessions, members, snapshots, "Another", "Mallory");
+            UUID theirs = maps.addMap(another.gm(), another.sessionId(), new AddMapCommand("Theirs",
+                    new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+            refused(() -> travelMaps.saveSite(another.gm(), another.sessionId(), theirs, cave),
+                    HttpStatus.BAD_REQUEST, "already exists");
+
+            save(cave);
+            assertThat(land(gm).sites()).containsExactly(cave);
+        }
     }
 
     @Nested
@@ -451,7 +468,7 @@ class TravelExploringTests {
         }
 
         private void prepare() {
-            travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, null));
+            travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, null, null));
             place(MIDDLE);
             look("The company", images.store(gm, sessionId, new MockMultipartFile("file", "wagon.png", "image/png",
                     TestImages.pngBytes("wagon")), ImageType.TOKEN));

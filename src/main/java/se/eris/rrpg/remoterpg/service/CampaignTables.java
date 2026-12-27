@@ -10,11 +10,15 @@ import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
+import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -116,6 +120,29 @@ public class CampaignTables {
             results.add(fill(forms.get(i), times, tables, output, "form " + (i + 1)));
         }
         return results;
+    }
+
+    /**
+     * GM: what one roll on a table of a project the campaign links to says, whoever owns the project. What it makes and
+     * the time it takes count on {@code output}.
+     *
+     * @throws IllegalArgumentException when the campaign does not link to the project, or it is gone, has no such table
+     *                                  or cannot be rolled on
+     * @throws IllegalStateException    when the table cannot be rolled, or it takes too much
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @NonNull String rollTable(ParticipantPrincipal actor, UUID sessionId, UUID projectId, String table,
+                              RollBudget.Output output) {
+        Authorization.requireGm(actor, sessionId);
+        if (!linked(sessionId).contains(projectId)) {
+            throw new IllegalArgumentException("the campaign does not link to its table project");
+        }
+        List<Table> all = rolls.tablesOf(projectId);
+        if (all.stream().noneMatch(one -> one.getName().equals(table))) {
+            throw new IllegalArgumentException("its table project has no such table");
+        }
+        return TableEvaluation.fromTables(RollContext.of(evaluator, Parameters.from(List.of()),
+                VariableContext.newInstance(), output), all).roll(table).string();
     }
 
     /** The form text filled in {@code times} times, or what is wrong with it; {@code what} names it in a limit's error. */

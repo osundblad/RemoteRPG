@@ -1,15 +1,26 @@
 import { Type, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { TRAVEL_TIMES, travelMap, travelSite } from '../../testing/travel-map';
 import { BoardStore } from '../core/board.store';
-import type { Token, TravelMap, TravelSite, TravelWay } from '../core/models';
+import { CampaignApiService } from '../core/campaign-api.service';
+import type {
+  CampaignTableProject,
+  Token,
+  TravelEncounter,
+  TravelMap,
+  TravelSite,
+  TravelWay,
+} from '../core/models';
 import { BoardActions } from '../pages/board/board-actions';
-import { BoardJourney, SuggestedWay, UnderWay } from '../pages/board/board-journey';
+import { BoardJourney, Met, SuggestedWay, UnderWay } from '../pages/board/board-journey';
 import { BoardTravel } from '../pages/board/board-travel';
+import { EncountersPanel } from './encounters-panel';
 import { HexCard } from './hex-card';
 import { hexFacts } from './hex-facts';
 import { JourneyBar } from './journey-bar';
+import { MetBar } from './met-bar';
 import { PartyPanel } from './party-panel';
 import { SiteList } from './site-list';
 import { SiteWindow } from './site-window';
@@ -29,7 +40,10 @@ const cave = travelSite({
   hidden: true,
 });
 
-function setup(fields: Partial<TravelMap> = {}, { gm = true } = {}) {
+function setup(
+  fields: Partial<TravelMap> = {},
+  { gm = true, projects = [] as CampaignTableProject[] } = {},
+) {
   const map = signal<TravelMap>({ ...travelMap(), sites: [travelSite(), cave], ...fields });
   const pickedHex = signal<number | null>(null);
   const facts = (hex: number | null) => (hex === null ? null : hexFacts(map(), hex));
@@ -57,6 +71,7 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true } = {}) {
     deleteSite: vi.fn(),
     setExploredAround: vi.fn(),
     setTimes: vi.fn(),
+    setEncounters: vi.fn(),
     setPartyLook: vi.fn(),
     setPartyPicture: vi.fn(),
   };
@@ -74,6 +89,11 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true } = {}) {
     shownToPlayers: signal(true),
     maySuggest: signal(!gm),
     underWay: signal<UnderWay | null>(null),
+    met: signal<Met | null>(null),
+    stopThere: vi.fn(),
+    ignore: vi.fn(),
+    leave: vi.fn(),
+    takeEveryoneToMet: vi.fn(),
     suggestions: signal<SuggestedWay[]>([]),
     mySuggestion: signal<SuggestedWay | null>(null),
     party: signal<Pick<Token, 'id' | 'label' | 'color'>[]>([]),
@@ -93,7 +113,9 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true } = {}) {
     }),
     activeMapId: signal('m1'),
     selectMap: vi.fn(),
+    requireSessionId: () => 's1',
   };
+  const api = { tableProjects: vi.fn(() => of(projects)) };
   const actions = {
     openSheetWindow: vi.fn(),
     loadTokenImages: async () => [],
@@ -105,6 +127,7 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true } = {}) {
       { provide: BoardJourney, useValue: journey },
       { provide: BoardStore, useValue: store },
       { provide: BoardActions, useValue: actions },
+      { provide: CampaignApiService, useValue: api },
     ],
   });
   const show = <T>(component: Type<T>, inputs: Record<string, unknown> = {}) => {
@@ -118,7 +141,7 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true } = {}) {
       );
     return { fixture, host, button };
   };
-  return { travel, journey, actions, store, show };
+  return { travel, journey, actions, api, store, show };
 }
 
 const BOARD = { view: { x: 0, y: 0, scale: 1, width: 800, height: 600 } };
@@ -312,7 +335,9 @@ describe('SiteWindows', () => {
 
 describe('PartyPanel', () => {
   it('sets how far around the party is explored, and its name', () => {
-    const { travel, show } = setup({ rules: { exploredAround: 2, times: TRAVEL_TIMES } });
+    const { travel, show } = setup({
+      rules: { exploredAround: 2, times: TRAVEL_TIMES, encounters: [] },
+    });
     const { host } = show(PartyPanel);
     const radios = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')];
     expect(radios.findIndex((r) => r.checked)).toBe(2);
@@ -556,5 +581,142 @@ describe('TravelTimesPanel', () => {
     type(field(label), typed);
     expect(travel.setTimes).not.toHaveBeenCalled();
     expect(field(label).value).toBe(before);
+  });
+});
+
+describe('MetBar', () => {
+  const met: Met = {
+    ...{ hexes: 2, what: '5 wolves', problem: null, later: [], asked: true, mapId: 'm1' },
+    ...{ land: 'Hills', when: 'Day 1 · 19:20 (night)' },
+    route: { way: 'FOOT', from: 0, hexes: [1, 2, 3, 4], minutes: [120, 120, 120, 120] },
+  };
+
+  it('asks the GM what to do before anybody moves', () => {
+    const { journey, show } = setup();
+    journey.met.set(met);
+    const { host, button } = show(MetBar);
+    expect(host.textContent).toContain('Only you see this');
+    expect(host.textContent).toContain('5 wolves');
+    expect(host.textContent).toContain('Hills, after 2 of 4 hexes, Day 1 · 19:20 (night).');
+    expect(button('Take everyone there')).toBeUndefined();
+    button('Stop there')!.click();
+    button('Ignore it')!.click();
+    button('Cancel')!.click();
+    expect(journey.stopThere).toHaveBeenCalledOnce();
+    expect(journey.ignore).toHaveBeenCalledOnce();
+    expect(journey.leave).toHaveBeenCalledOnce();
+  });
+
+  it('offers a map for it once the party has stopped there', () => {
+    const { journey, show } = setup();
+    journey.met.set({ ...met, asked: false });
+    const { host, button } = show(MetBar);
+    const select = host.querySelector('select')!;
+    select.value = 'm2';
+    select.dispatchEvent(new Event('change'));
+    button('Take everyone there')!.click();
+    expect(journey.takeEveryoneToMet).toHaveBeenCalledWith('m2');
+    button('Close')!.click();
+    expect(journey.leave).toHaveBeenCalledOnce();
+  });
+
+  it('says why a table could not be rolled, and that there is none', () => {
+    const { journey, show } = setup();
+    journey.met.set({ ...met, what: null, problem: 'The table wolves could not be rolled' });
+    const { host, fixture } = show(MetBar);
+    expect(host.textContent).toContain('The table wolves could not be rolled');
+    journey.met.set({ ...met, what: null });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('no table is chosen');
+  });
+});
+
+describe('EncountersPanel', () => {
+  const none = { terrain: null, vegetation: null, percent: 17, projectId: null, table: null };
+  const forest = { ...none, vegetation: 'FOREST', projectId: 'p1', table: 'Forest folk' };
+  const projects = [
+    { id: 'p1', name: 'Monsters', tables: ['Forest folk', 'Sea beasts'], forms: [] },
+    { id: 'p2', name: null, tables: [], forms: [] },
+  ];
+
+  async function panel(encounters: TravelEncounter[], linked: CampaignTableProject[] = projects) {
+    localStorage.setItem('rrpg.mapSection.foldedParts.unfolded', '["travel-encounters"]');
+    const all = setup(
+      { rules: { exploredAround: 1, times: TRAVEL_TIMES, encounters } },
+      { projects: linked },
+    );
+    const shown = all.show(EncountersPanel);
+    await shown.fixture.whenStable();
+    shown.fixture.detectChanges();
+    const change = (label: string, value: string, i = 0) => {
+      const field = shown.host.querySelectorAll<HTMLInputElement>(`[aria-label="${label}"]`)[i];
+      field.value = value;
+      field.dispatchEvent(new Event('change'));
+      return field;
+    };
+    return { ...all, ...shown, change };
+  }
+
+  it('adds one for anywhere first, and explains the chance', async () => {
+    const { travel, button, host } = await panel([]);
+    expect(host.textContent).not.toContain('meet something');
+    button('Add an encounter')!.click();
+    expect(travel.setEncounters).toHaveBeenCalledWith([none]);
+    TestBed.resetTestingModule();
+    expect((await panel([none])).host.textContent).toMatch(
+      /At 17% in each hex, 53% of journeys of\s+4 hexes meet something/,
+    );
+  });
+
+  it('changes where, how likely and the table, and offers each place once', async () => {
+    const { travel, change, host } = await panel([none, forest]);
+    const places = [...host.querySelectorAll('[aria-label="Where"]')].map((select) =>
+      [...select.querySelectorAll('option')].map((o) => o.textContent!.trim()),
+    );
+    expect(places[0]).toContain('Anywhere');
+    expect(places[0]).not.toContain('Broadleaf forest');
+    expect(places[1]).not.toContain('Anywhere');
+    change('Where', 't-SEA');
+    expect(travel.setEncounters).toHaveBeenLastCalledWith([{ ...none, terrain: 'SEA' }, forest]);
+    change('Chance in each hex, in percent', '30', 1);
+    expect(travel.setEncounters).toHaveBeenLastCalledWith([none, { ...forest, percent: 30 }]);
+    change('Table', 'p1 Sea beasts');
+    expect(travel.setEncounters).toHaveBeenLastCalledWith([
+      { ...none, projectId: 'p1', table: 'Sea beasts' },
+      forest,
+    ]);
+    change('Table', '', 1);
+    expect(travel.setEncounters).toHaveBeenLastCalledWith([
+      none,
+      { ...forest, projectId: null, table: null },
+    ]);
+  });
+
+  it('refuses a chance out of bounds, and puts back the one it was', async () => {
+    const { travel, change } = await panel([none]);
+    expect(change('Chance in each hex, in percent', '101').value).toBe('17');
+    expect(travel.setEncounters).not.toHaveBeenCalled();
+  });
+
+  it('says so when the tables cannot be read', async () => {
+    localStorage.setItem('rrpg.mapSection.foldedParts.unfolded', '["travel-encounters"]');
+    const { api, show } = setup();
+    api.tableProjects.mockReturnValue(throwError(() => new Error('away')));
+    const { fixture, host } = show(EncountersPanel);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('could not be read');
+  });
+
+  it('removes one', async () => {
+    const { travel, button } = await panel([none, forest]);
+    button('Remove the encounter: Broadleaf forest')!.click();
+    expect(travel.setEncounters).toHaveBeenCalledWith([none]);
+  });
+
+  it('keeps a table no longer linked, saying so, and tells how to link one', async () => {
+    const { host } = await panel([forest], []);
+    expect(host.textContent).toContain('Forest folk (not found)');
+    expect(host.textContent).toContain('link a table project');
   });
 });

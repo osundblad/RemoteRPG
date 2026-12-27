@@ -248,7 +248,7 @@ class KindsTests {
         }
         return Map.of(Boolean.class, Boolean.FALSE.equals(value), Double.class, 0.123, Integer.class, 17,
                 String.class, "#010203", PlacementArea.class, new PlacementArea(1, 2, 3, 4),
-                SquareScale.class, new SquareScale(3.0, "ft"), TravelRules.class, new TravelRules(3, null)).get(type);
+                SquareScale.class, new SquareScale(3.0, "ft"), TravelRules.class, new TravelRules(3, null, null)).get(type);
     }
 
     @Test

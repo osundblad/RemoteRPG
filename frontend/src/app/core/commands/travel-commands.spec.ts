@@ -88,10 +88,12 @@ describe('TravelCommands', () => {
   });
 
   it('explores as far around the party as the map says', () => {
-    const { commands, travel } = setup({ rules: { exploredAround: 0, times: TRAVEL_TIMES } });
+    const { commands, travel } = setup({
+      rules: { exploredAround: 0, times: TRAVEL_TIMES, encounters: [] },
+    });
     commands.do('m1', { does: 'party', hex: 19, unexplore: null });
     expect(explored(travel())).toEqual([19]);
-    commands.setRules('m1', { exploredAround: 2, times: TRAVEL_TIMES });
+    commands.setRules('m1', { exploredAround: 2, times: TRAVEL_TIMES, encounters: [] });
     commands.do('m1', { does: 'party', hex: 20, unexplore: null });
     expect(explored(travel()).length).toBeGreaterThan(12);
   });

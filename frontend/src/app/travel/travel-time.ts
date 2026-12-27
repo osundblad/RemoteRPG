@@ -195,6 +195,11 @@ export function totalMinutes(route: Route): number {
   return route.minutes.reduce((sum, minutes) => sum + minutes, 0);
 }
 
+/** The first hexes of a route, as a route of their own. */
+export function firstPart(route: Route, count: number): Route {
+  return { ...route, hexes: route.hexes.slice(0, count), minutes: route.minutes.slice(0, count) };
+}
+
 /** When a route begun at {@code now} by day is still under way as night falls. */
 export function nightFalls(route: Route, now: number): boolean {
   return !isNight(now) && now + totalMinutes(route) * MINUTE > nightfall(now);
@@ -210,9 +215,7 @@ export function untilNightfall(route: Route, now: number): Route | null {
   while (at + route.minutes[count] * MINUTE <= nightfall(now)) {
     at += route.minutes[count++] * MINUTE;
   }
-  return count
-    ? { ...route, hexes: route.hexes.slice(0, count), minutes: route.minutes.slice(0, count) }
-    : null;
+  return count ? firstPart(route, count) : null;
 }
 
 function nightfall(now: number): number {

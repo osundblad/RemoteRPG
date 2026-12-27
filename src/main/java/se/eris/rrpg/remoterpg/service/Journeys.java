@@ -3,7 +3,9 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -14,13 +16,13 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ConcurrentMap;
 
 /**
@@ -38,6 +40,8 @@ public class Journeys {
 
     /** How long a journey can be taken back. */
     static final Duration KEEP = Duration.ofMinutes(30);
+    /** How long one that is never ended is kept: its time passes as the next begins, so that may be the day after. */
+    static final Duration KEEP_UNFINISHED = Duration.ofDays(2);
     /** How many journeys of a campaign can be taken back, the latest. */
     static final int KEPT = 20;
 
@@ -45,7 +49,10 @@ public class Journeys {
     private final BoardAccess access;
     private final TimeKeeper time;
     private final Clock clock;
-    /** The campaigns' journeys, the latest last. What is in them is changed only while the campaign's turn is held. */
+    /**
+     * The campaigns' journeys, the latest last. They are changed only while the campaign's turn is held, but for {@link
+     * #sweep}, which lets go of old ones at any time.
+     */
     private final ConcurrentMap<UUID, Deque<Journey>> journeys = new ConcurrentHashMap<>();
 
     @Autowired
@@ -80,12 +87,16 @@ public class Journeys {
         private int hexes;
         private int minutes;
         /** When it was over; null while it goes on. */
-        private @Nullable Instant over;
+        private volatile @Nullable Instant over;
+        private final Instant begun;
         /** The move of the in-game time to take back with it, and when the time was then; null for none. */
         private @Nullable UUID timeId;
         private @Nullable Long to;
+        /** How long the in-game time waits to pass until the map is shown, in seconds; 0 when it passed. */
+        private long waits;
 
-        private Journey(UUID mapId, TravelMaps.Route route) {
+        private Journey(UUID mapId, TravelMaps.Route route, Instant begun) {
+            this.begun = begun;
             this.mapId = mapId;
             this.route = route;
         }
@@ -107,11 +118,8 @@ public class Journeys {
      *                                                                hidden from the players, where no time passes
      */
     public @NonNull Step start(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelCommand wanted) {
-        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
-        if (!map.isRevealed()) {
-            throw Errors.conflict("Show the map to the players before the party travels on it");
-        }
-        Journey journey = new Journey(mapId, travelMaps.route(map, wanted));
+        GameMap map = travelMaps.travelable(actor, sessionId, mapId);
+        Journey journey = new Journey(mapId, travelMaps.route(map, wanted), clock.instant());
         List<BoardEvent> events = new ArrayList<>();
         List<Line> lines = new ArrayList<>();
         kept(sessionId).stream().filter(j -> j.mapId.equals(mapId) && j.over == null)
@@ -170,6 +178,10 @@ public class Journeys {
         kept.remove(journey);
         List<BoardEvent> events = new ArrayList<>();
         events.add(travelMaps.goBack(map, journey.route.from(), journey.explored));
+        if (journey.waits != 0) {
+            // It waits no longer, or, when the map was shown meanwhile and it passed, it goes back.
+            events.addAll(time.passedOn(map, -journey.waits));
+        }
         List<BoardEvent> timeBack = journey.timeId == null ? null : time.takeBack(sessionId, journey.timeId);
         if (timeBack != null) {
             events.addAll(timeBack);
@@ -177,7 +189,7 @@ public class Journeys {
         return events;
     }
 
-    /** Forgets the journeys of a deleted campaign. */
+    /** Forgets the journeys of a deleted campaign, or one put in the trash. */
     public void forget(UUID sessionId) {
         journeys.remove(sessionId);
     }
@@ -208,7 +220,15 @@ public class Journeys {
         boolean hidden = !map.isRevealed();
         String traveled = travelMaps.partyName(map) + " traveled "
                 + (journey.hexes == 1 ? "1 hex" : journey.hexes + " hexes");
-        TimeKeeper.Moved moved = time.pass(map.getSessionId(), journey.minutes * 60L, true);
+        long seconds = journey.minutes * 60L;
+        if (time.waits(map)) {
+            events.addAll(time.passedOn(map, seconds));
+            journey.waits = seconds;
+            lines.add(new Line(journey.id, traveled + ", " + duration(journey.minutes)
+                    + " (the time passes once the map is shown)", true));
+            return;
+        }
+        TimeKeeper.Moved moved = time.pass(map.getSessionId(), seconds, true);
         if (moved == null) {
             lines.add(new Line(journey.id, traveled + ", " + duration(journey.minutes), hidden));
             return;
@@ -233,16 +253,35 @@ public class Journeys {
 
     /** The campaign's journeys; an empty one that keeps nothing when it has none. */
     private Deque<Journey> kept(UUID sessionId) {
-        return journeys.getOrDefault(sessionId, new ArrayDeque<>());
+        return journeys.getOrDefault(sessionId, new ConcurrentLinkedDeque<>());
     }
 
     private void keep(UUID sessionId, Journey journey) {
-        Deque<Journey> kept = journeys.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
-        Instant oldest = clock.instant().minus(KEEP);
-        kept.removeIf(old -> old.over != null && old.over.isBefore(oldest));
-        kept.addLast(journey);
-        while (kept.size() > KEPT) {
-            kept.removeFirst();
-        }
+        Instant now = clock.instant();
+        journeys.compute(sessionId, (_, before) -> {
+            Deque<Journey> kept = before == null ? new ConcurrentLinkedDeque<>() : before;
+            kept.removeIf(old -> isTooOld(old, now));
+            kept.addLast(journey);
+            while (kept.size() > KEPT) {
+                kept.removeFirst();
+            }
+            return kept;
+        });
+    }
+
+    private static boolean isTooOld(Journey journey, Instant now) {
+        Instant over = journey.over;
+        return over == null ? journey.begun.isBefore(now.minus(KEEP_UNFINISHED)) : over.isBefore(now.minus(KEEP));
+    }
+
+    /** Lets go of the journeys too old to take back or to end, also of campaigns nobody plays any more. */
+    @Scheduled(fixedRate = 60_000)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void sweep() {
+        Instant now = clock.instant();
+        journeys.keySet().forEach(sessionId -> journeys.computeIfPresent(sessionId, (_, kept) -> {
+            kept.removeIf(old -> isTooOld(old, now));
+            return kept.isEmpty() ? null : kept;
+        }));
     }
 }

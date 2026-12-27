@@ -50,6 +50,7 @@ import { SectionStrip, StripSection } from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
 import { TokenList } from './token-list';
 import { PartyPanel } from '../../travel/party-panel';
+import { EncountersPanel } from '../../travel/encounters-panel';
 import { TravelTimesPanel } from '../../travel/travel-times-panel';
 import { SiteList } from '../../travel/site-list';
 import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
@@ -70,6 +71,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
     MapFilesPanel,
     PartyPanel,
     TravelTimesPanel,
+    EncountersPanel,
     SiteList,
     ObjectPanel,
     AddTokenPanel,
@@ -127,6 +129,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                   } @else {
                     <app-party-panel />
                     <app-travel-times-panel />
+                    <app-encounters-panel />
                   }
                   @if (map(); as m) {
                     <app-map-files-panel [map]="m" />

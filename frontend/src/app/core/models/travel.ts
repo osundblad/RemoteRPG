@@ -100,6 +100,22 @@ export interface TravelRules {
   /** How many hexes around the party are explored as it comes to a hex. */
   exploredAround: number;
   times: TravelTimes;
+  /** What the party may meet on the way, one at most for each kind of hex. */
+  encounters: TravelEncounter[];
+}
+
+/**
+ * What the party may meet in some hexes: those of a terrain, those where something grows, or (neither) anywhere. In a
+ * hex what grows there goes before the terrain, and that before anywhere.
+ */
+export interface TravelEncounter {
+  terrain: string | null;
+  vegetation: string | null;
+  /** How likely it is in each hex, from 1 to 100. */
+  percent: number;
+  /** The table that says what it is, and its table project; both null for none. */
+  projectId: string | null;
+  table: string | null;
 }
 
 /** What changed on a travel map: what is missing stayed as it was. */

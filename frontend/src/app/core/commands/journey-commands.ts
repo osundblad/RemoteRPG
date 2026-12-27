@@ -18,6 +18,14 @@ export interface Journey {
   to: number | null;
 }
 
+/** Something the party would meet on a route; what it is and why it could not be rolled are null for no table. */
+export interface Encounter {
+  /** How many hexes of the route the party has gone when it meets it. */
+  hexes: number;
+  what: string | null;
+  problem: string | null;
+}
+
 /**
  * The party's journeys over a travel map, over HTTP (the GM moves the party), and the routes players suggest. The
  * server goes one hex at a time, as it is asked to; what the party finds comes to everybody with the board's events.
@@ -26,6 +34,13 @@ export interface Journey {
 export class JourneyCommands {
   private readonly store = inject(BoardStore);
   private readonly http = inject(HttpClient);
+
+  /** GM: rolls for what the party would meet along the hexes, in their order; nobody moves. */
+  encounters(mapId: string, hexes: readonly number[], way: TravelWay): Promise<Encounter[]> {
+    return firstValueFrom(
+      this.http.post<Encounter[]>(`${this.base(mapId)}/encounters`, { hexes, way }),
+    );
+  }
 
   /** GM: the party sets out, to the first of the hexes. */
   start(mapId: string, hexes: readonly number[], way: TravelWay): Promise<Journey> {

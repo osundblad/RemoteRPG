@@ -47,7 +47,7 @@ export function travelMap(
     explored: btoa('\0'.repeat(Math.ceil((columns * rows) / 8))),
     party: { hex: null, name: 'The party', imageId: null },
     sites: [],
-    rules: { exploredAround: 1, times: TRAVEL_TIMES },
+    rules: { exploredAround: 1, times: TRAVEL_TIMES, encounters: [] },
   };
 }
 

@@ -1,17 +1,20 @@
 package se.eris.rrpg.remoterpg.web;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.EncounterDto;
 import se.eris.rrpg.remoterpg.dto.JourneyDto;
 import se.eris.rrpg.remoterpg.dto.TravelCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.Journeys;
+import se.eris.rrpg.remoterpg.service.TravelEncounters;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 
@@ -30,13 +33,31 @@ public class JourneyController {
     private final Journeys journeys;
     private final DiceRolls dice;
     private final CommandThrottles throttles;
+    private final TravelEncounters encounters;
 
     public JourneyController(BoardEventPublisher publisher, Journeys journeys, DiceRolls dice,
-                             CommandThrottles throttles) {
+                             CommandThrottles throttles, TravelEncounters encounters) {
+        this.encounters = encounters;
         this.publisher = publisher;
         this.journeys = journeys;
         this.dice = dice;
         this.throttles = throttles;
+    }
+
+    /**
+     * What the party would meet along a route, rolled for each of its hexes, told to the GMs alone, in the Dice log too.
+     * Nobody moves. Rolling is bounded in time (see RollBudget), so it may take the campaign's turn as every change made
+     * over HTTP does.
+     */
+    @PostMapping("/encounters")
+    public @NonNull List<EncounterDto> encounters(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+                                                  @RequestBody TravelCommand route, ParticipantPrincipal actor) {
+        throttles.logged(actor.participantId());
+        List<EncounterDto> met = encounters.roll(actor, sessionId, mapId, route);
+        if (!met.isEmpty()) {
+            note(sessionId, actor, null, TravelEncounters.line(met, route.hexes().size()), true);
+        }
+        return met;
     }
 
     /** The party sets out along a route, to its first hex. */
@@ -72,9 +93,13 @@ public class JourneyController {
 
     private JourneyDto publish(UUID sessionId, ParticipantPrincipal actor, Journeys.Step step) {
         step.events().forEach(publisher.to(sessionId));
-        step.lines().forEach(line -> publisher.publishRoll(sessionId, BoardEvent.rolled(dice.note(sessionId,
-                new DiceRolls.Noted(line.id(), actor.participantId(), null, line.hidden(), List.of()), null, 0, 0,
-                (_, _) -> line.text()).roll())));
+        step.lines().forEach(line -> note(sessionId, actor, line.id(), line.text(), line.hidden()));
         return step.journey();
+    }
+
+    private void note(UUID sessionId, ParticipantPrincipal actor, @Nullable UUID id, String text, boolean hidden) {
+        publisher.publishRoll(sessionId, BoardEvent.rolled(dice.note(sessionId,
+                new DiceRolls.Noted(id, actor.participantId(), null, hidden, List.of()), null, 0, 0,
+                (_, _) -> text).roll()));
     }
 }

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.GameTime;
@@ -38,8 +39,10 @@ import se.eris.rrpg.remoterpg.dto.TravelSuggestionDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignResources;
+import se.eris.rrpg.remoterpg.service.CampaignTrash;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.Journeys;
 import se.eris.rrpg.remoterpg.service.MapService;
@@ -107,7 +110,12 @@ class JourneyTests {
     PlayerFilter filter;
     @Autowired
     ArchiveService archives;
+    @Autowired
+    CampaignDeletion deletion;
+    @Autowired
+    CampaignTrash trash;
 
+    TestCampaign campaign;
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
     UUID sessionId;
@@ -116,14 +124,14 @@ class JourneyTests {
 
     @BeforeEach
     void setUp() {
-        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Journeys", "Alice");
+        campaign = TestCampaign.create(sessions, members, snapshots, "Journeys", "Alice");
         sessionId = campaign.sessionId();
         gm = campaign.gm();
         player = campaign.player();
         boardId = campaign.mapId();
         travelId = maps.addMap(gm, sessionId, new AddMapCommand("The March",
                 new NewTravelMap(COLUMNS, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN))).mapId();
-        travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, null));
+        travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, null, null));
         reveal(true);
         place(8);
     }
@@ -229,10 +237,54 @@ class JourneyTests {
             assertThat(log(gm)).hasSize(1);
         }
 
+        /** As the time of a fight on a hidden map does: else the players would see it move for nothing they know of. */
+        @Test
+        void hiddenMeanwhile_theTimeWaitsUntilTheMapIsShown() {
+            keepTime(true);
+            JourneyDto journey = start(9, 10);
+            reveal(false);
+
+            JourneyDto halted = controller.halt(sessionId, travelId, journey.id(), gm);
+            assertThat(halted.over()).isTrue();
+            assertThat(halted.to()).isNull();
+            assertThat(now()).isEqualTo(MORNING);
+            assertThat(log(gm)).extracting(RollDto::note).containsExactly(
+                    "The party traveled 1 hex, 2 h (the time passes once the map is shown)");
+
+            reveal(true);
+            assertThat(now()).isEqualTo(MORNING + 2 * HOUR);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void takenBackAfterItWaited_noTimeHasPassed(boolean shownFirst) {
+            keepTime(true);
+            JourneyDto journey = start(9, 10);
+            reveal(false);
+            controller.halt(sessionId, travelId, journey.id(), gm);
+            if (shownFirst) {
+                reveal(true);
+            }
+            controller.undo(sessionId, travelId, journey.id(), gm);
+            reveal(true);
+
+            assertThat(now()).isEqualTo(MORNING);
+        }
+
+        /** They see neither, so it tells them nothing. */
+        @Test
+        void aTimeThePlayersDoNotSee_passesOnAHiddenMapToo() {
+            keepTime(false);
+            JourneyDto journey = start(9, 10);
+            reveal(false);
+            controller.halt(sessionId, travelId, journey.id(), gm);
+            assertThat(now()).isEqualTo(MORNING + 2 * HOUR);
+        }
+
         @Test
         void takesAsLongAsTheMapSays() {
             travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, new TravelTimes(50, null, null,
-                    Map.of(), Map.of())));
+                    Map.of(), Map.of()), null));
             assertThat(start(9).minutes()).isEqualTo(50);
         }
 
@@ -351,7 +403,7 @@ class JourneyTests {
         /** Else each would send everybody all the others' too. */
         @Test
         void anothersIsNotSentAgain() {
-            ParticipantPrincipal bo = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.PLAYER);
+            ParticipantPrincipal bo = campaign.join(members, "Bo");
             suggest(9);
             BoardEvent event = travelMaps.suggest(bo, sessionId, travelId,
                     new TravelCommand(List.of(16), TravelWay.FOOT));
@@ -364,6 +416,16 @@ class JourneyTests {
         void goesWithThePlayer() {
             suggest(9);
             members.removeParticipant(gm, null, sessionId, player.participantId());
+            assertThat(land(gm).suggestions()).isEmpty();
+            refused(() -> suggest(9), HttpStatus.FORBIDDEN, "no longer in this campaign");
+            assertThat(land(gm).suggestions()).as("nor from one who waited while they were removed").isEmpty();
+        }
+
+        @Test
+        void goesWithTheCampaign_asDoItsJourneys() {
+            suggest(16);
+            deletion.delete(sessionId, false);
+            trash.restore(sessionId);
             assertThat(land(gm).suggestions()).isEmpty();
         }
 
@@ -432,7 +494,7 @@ class JourneyTests {
                     null, marsh, null, null));
             travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, new TravelTimes(TravelTimes.MAX_MINUTES,
                     60, 10, Map.of(TravelTerrain.HILLS, TravelTimes.MAX_PERCENT),
-                    Map.of(TravelVegetation.MARSH, TravelTimes.MAX_PERCENT))));
+                    Map.of(TravelVegetation.MARSH, TravelTimes.MAX_PERCENT)), null));
 
             JourneyDto journey = start(toAndFro(TravelMaps.MAX_ROUTE));
             while (!journey.over()) {
@@ -455,9 +517,9 @@ class JourneyTests {
         void thePlayersAreTold_forTheRoutesTheySuggest_butNotOfTheRules() {
             TravelTimes slow = new TravelTimes(240, 30, 6, Map.of(TravelTerrain.HILLS, 200), null);
 
-            BoardEvent event = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, slow));
+            BoardEvent event = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, slow, null));
 
-            assertThat(event.travelChange().rules()).isEqualTo(new TravelRules(2, slow));
+            assertThat(event.travelChange().rules()).isEqualTo(new TravelRules(2, slow, null));
             assertThat(heard(event)).isEqualTo(TravelChange.builder().times(slow).build());
             assertThat(land(player).times()).isEqualTo(slow);
             assertThat(land(player).rules()).isNull();
@@ -469,7 +531,7 @@ class JourneyTests {
                 "60, 60, 10, 1001"})
         void outOfBoundsItIsRefused(int hex, int water, int km, int hills) {
             refused(() -> travelMaps.setRules(gm, sessionId, travelId, new TravelRules(1, new TravelTimes(hex, water,
-                    km, Map.of(TravelTerrain.HILLS, hills), null))), HttpStatus.BAD_REQUEST, "from");
+                    km, Map.of(TravelTerrain.HILLS, hills), null), null)), HttpStatus.BAD_REQUEST, "from");
         }
     }
 

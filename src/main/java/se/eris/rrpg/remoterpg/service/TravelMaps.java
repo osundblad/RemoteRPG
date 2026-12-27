@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.TravelEncounter;
 import se.eris.rrpg.remoterpg.domain.TravelGrid;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.domain.TravelRules;
@@ -28,6 +29,7 @@ import se.eris.rrpg.remoterpg.dto.TravelPartyDto;
 import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
 import se.eris.rrpg.remoterpg.dto.TravelSuggestionDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
 import se.eris.rrpg.remoterpg.repository.TravelSiteRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -57,6 +59,7 @@ public class TravelMaps {
     static final int MAX_PARTY_NAME = 60;
     /** How many hexes a route may have: what a player suggests is sent to everybody, and kept. */
     public static final int MAX_ROUTE = 500;
+    private static final int MAX_TABLE_NAME = 100;
     /** What the players are told of a change that is none of theirs. */
     private static final TravelChange NOTHING = TravelChange.builder().build();
 
@@ -65,14 +68,19 @@ public class TravelMaps {
     private final GameMapRepository maps;
     private final BoardAccess access;
     private final TravelSuggestions suggestions;
+    private final RemovedSites removed;
+    private final ParticipantRepository participants;
 
     public TravelMaps(TravelMapRepository lands, TravelSiteRepository sites, GameMapRepository maps,
-                      BoardAccess access, TravelSuggestions suggestions) {
+                      BoardAccess access, TravelSuggestions suggestions, RemovedSites removed,
+                      ParticipantRepository participants) {
         this.lands = lands;
         this.sites = sites;
         this.maps = maps;
         this.access = access;
         this.suggestions = suggestions;
+        this.removed = removed;
+        this.participants = participants;
     }
 
     /** Makes the new map {@code map} a travel map; it is still to be saved, and its land after it. */
@@ -207,6 +215,35 @@ public class TravelMaps {
     }
 
     /**
+     * What the party may meet in each hex of the route, in its order; null for a hex with nothing to meet (GM).
+     *
+     * @throws org.springframework.web.server.ResponseStatusException 400 for a route that cannot be gone; 409 on a map
+     *                                                                hidden from the players, where nobody travels
+     */
+    @Transactional(readOnly = true)
+    public @NonNull List<@Nullable TravelEncounter> encountersOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                                                 TravelCommand wanted) {
+        GameMap map = travelable(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelRules rules = map.getTravelRules();
+        List<TravelEncounter> encounters = new ArrayList<>();
+        for (int hex : route(map, wanted).hexes()) {
+            encounters.add(rules.encounterIn(TravelTerrain.of(land.getTerrain()[hex]),
+                    TravelVegetation.values()[land.getVegetation()[hex]]));
+        }
+        return encounters;
+    }
+
+    /** The travel map, for the GM to have the party travel on it; refused while it is hidden from the players. */
+    @NonNull GameMap travelable(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        if (!map.isRevealed()) {
+            throw Errors.conflict("Show the map to the players before the party travels on it");
+        }
+        return map;
+    }
+
+    /**
      * A player suggests a route from where the party is, in place of the one they suggested before; everybody who sees
      * the map sees it. Whether the party can go that way is for the GM to find out: refusing it would tell the player
      * what lies in the hexes they have not explored.
@@ -215,6 +252,10 @@ public class TravelMaps {
         GameMap map = access.travelMapFor(actor, sessionId, mapId);
         if (actor.isGm()) {
             throw Errors.badRequest("Only players suggest where to go");
+        }
+        // Removed while this waited for the campaign's turn, they would leave a route nobody takes away.
+        if (participants.findByIdAndSessionId(actor.participantId(), sessionId).isEmpty()) {
+            throw Errors.forbidden("You are no longer in this campaign");
         }
         TravelMap land = require(mapId);
         requireRoute(land, land.grid(map.getGridShape()), wanted);
@@ -323,7 +364,9 @@ public class TravelMaps {
         TravelSite site = onMap.stream().filter(s -> s.getId().equals(wanted.id())).findFirst().orElse(null);
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), site == null ? List.of() : List.of(site));
         if (site == null) {
-            if (sites.existsById(wanted.id())) {
+            // Looked for again last: one put back meanwhile is let go of only when it is there.
+            if (sites.existsById(wanted.id()) || removed.isKeptElsewhere(mapId, wanted.id())
+                    || sites.existsById(wanted.id())) {
                 throw Errors.badRequest("Site already exists");
             }
             if (onMap.size() >= MAX_SITES) {
@@ -351,6 +394,7 @@ public class TravelMaps {
         TravelGrid grid = land.grid(map.getGridShape());
         TravelSite site = BoardValidation.requireOnMap(sites, cmd.siteId(), mapId, "Site");
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site));
+        removed.keep(mapId, site.getId());
         sites.delete(site);
         return changed(mapId, TravelChange.builder().sitesGone(List.of(site.getId())).build(),
                 TravelKnowledge.of(land, grid, List.of(), List.of()).since(before).build());
@@ -387,9 +431,8 @@ public class TravelMaps {
                     map.getTravelRules(), null, suggestions.on(map.getId()));
         }
         TravelGrid grid = land.grid(map.getGridShape());
-        TravelKnowledge known = TravelKnowledge.of(land, grid, IntStream.range(0, grid.size()).boxed().toList(),
-                onMap);
-        TravelHexes hexes = known.values();
+        TravelKnowledge known = TravelKnowledge.of(land, grid, List.of(), onMap);
+        TravelHexes hexes = TravelKnowledge.whole(land, grid);
         return new TravelDto(land.getColumns(), land.getRows(), hexes.terrain(), hexes.vegetation(), hexes.altitude(),
                 hexes.lines(), land.getExplored().clone(), party(land), List.copyOf(known.sites().values()), null,
                 map.getTravelRules().times(), suggestions.on(map.getId()));
@@ -502,7 +545,28 @@ public class TravelMaps {
         Stream.concat(times.terrain().values().stream(), times.vegetation().values().stream())
                 .forEach(percent -> requireBetween(percent, TravelTimes.MIN_PERCENT, TravelTimes.MAX_PERCENT,
                         "A terrain or vegetation takes from a tenth to ten times the time of a plain hex"));
+        requireEncounters(rules.encounters());
         return rules;
+    }
+
+    private static void requireEncounters(List<TravelEncounter> encounters) {
+        for (int i = 0; i < encounters.size(); i++) {
+            TravelEncounter encounter = encounters.get(i);
+            requireBetween(encounter.percent(), 1, 100, "An encounter is from 1 to 100 percent likely");
+            if (encounter.terrain() != null && encounter.vegetation() != null) {
+                throw Errors.badRequest("An encounter is for a terrain or for what grows there, not both");
+            }
+            // One for each kind of hex, so there are never more than there are kinds.
+            if (encounters.subList(0, i).stream().anyMatch(encounter::samePlace)) {
+                throw Errors.badRequest("There is an encounter for those hexes already");
+            }
+            if ((encounter.projectId() == null) != (encounter.table() == null)) {
+                throw Errors.badRequest("An encounter's table needs its table project");
+            }
+            if (encounter.table() != null && encounter.table().length() > MAX_TABLE_NAME) {
+                throw Errors.badRequest("A table's name is at most " + MAX_TABLE_NAME + " characters");
+            }
+        }
     }
 
     private static void requireBetween(int value, int least, int most, String message) {

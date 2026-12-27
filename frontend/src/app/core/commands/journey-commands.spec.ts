@@ -36,6 +36,15 @@ it('starts a journey, goes on, halts it and takes it back', async () => {
   }
 });
 
+it('rolls for what is met on the way', async () => {
+  const { commands, http } = setup();
+  const rolled = commands.encounters('m1', [1, 2], 'FOOT');
+  const request = http.expectOne('/api/sessions/s1/maps/m1/journeys/encounters');
+  expect(request.request.body).toEqual({ hexes: [1, 2], way: 'FOOT' });
+  request.flush([{ hexes: 2, what: 'A bear', problem: null }]);
+  expect(await rolled).toEqual([{ hexes: 2, what: 'A bear', problem: null }]);
+});
+
 it('sends what a player suggests, and takes it away', () => {
   const { commands, store } = setup();
   commands.suggest('m1', [3], 'FOOT');

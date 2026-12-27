@@ -3,14 +3,16 @@ import { pingColor } from '../../board/ping-color';
 import { placementAreas } from '../../board/placement-areas';
 import { errorText } from '../../core/api-error';
 import { BoardStore } from '../../core/board.store';
-import { Journey, JourneyCommands } from '../../core/commands/journey-commands';
+import { Encounter, Journey, JourneyCommands } from '../../core/commands/journey-commands';
 import { MapCommands } from '../../core/commands/map-commands';
 import { dayTimeText, isNight, MINUTE, timeRunning } from '../../core/game-time';
 import { hexCenter, isHexes } from '../../core/hexes';
 import type { MapState, Token, TravelSuggestion, TravelWay } from '../../core/models';
 import type { Point } from '../../core/point';
+import { hexFacts } from '../../travel/hex-facts';
 import { LandGrid } from '../../travel/land-grid';
 import {
+  firstPart,
   hexCount,
   hoursText,
   nightFalls,
@@ -49,6 +51,23 @@ export interface SuggestedWay extends TravelSuggestion {
 export interface UnderWay {
   readonly hexes: number;
   readonly of: number;
+}
+
+/**
+ * Something met on the way. Until the GM has said what to do (`asked`) nobody has moved, and nobody else knows of it;
+ * after Stop there the party stands where it is, and the GM may take everyone to a map for it.
+ */
+export interface Met extends Encounter {
+  readonly asked: boolean;
+  readonly mapId: string;
+  /** The whole way it is on. */
+  readonly route: Route;
+  /** The land it is in, as "Hills, conifer forest". */
+  readonly land: string | null;
+  /** When the party would be there; null while the in-game time is not kept. */
+  readonly when: string | null;
+  /** What else would be met, further on. */
+  readonly later: readonly Encounter[];
 }
 
 /**
@@ -129,8 +148,7 @@ export class BoardJourney {
     if (!route || now === null) {
       return null;
     }
-    const then = now + totalMinutes(route) * MINUTE;
-    return dayTimeText(then) + (isNight(then) ? ' (night)' : '');
+    return momentText(now + totalMinutes(route) * MINUTE);
   });
   /** Whether night falls on the way, and the part of it gone by then; null when that is none. */
   readonly nightFalls = computed(() => {
@@ -166,12 +184,109 @@ export class BoardJourney {
     });
   }
 
-  /** GM: the party travels the route, hex by hex, until it is there or halted; then a notice tells so, with Undo. */
+  // What is met on the way.
+
+  private readonly meeting = signal<Met | null>(null);
+  /** What is met on the way, for the GM alone; null for nothing. */
+  readonly met = this.meeting.asReadonly();
+  private rolling = false;
+
+  /**
+   * GM: the party travels the route. What it would meet on the way is rolled for first, before anybody moves: then the
+   * GM is asked what to do.
+   */
   async go(route: Route): Promise<void> {
     const mapId = this.store.activeMap()?.id;
-    if (!mapId || this.traveling()) {
+    if (!mapId || this.traveling() || this.rolling) {
       return;
     }
+    this.meeting.set(null);
+    let met: Encounter[] = [];
+    if (this.travel()?.rules?.encounters.length) {
+      this.rolling = true;
+      try {
+        met = await this.commands.encounters(mapId, route.hexes, route.way);
+      } catch (e) {
+        if (!this.gone) {
+          this.notices.error(errorText(e, 'What the party meets could not be rolled.'));
+        }
+        return;
+      } finally {
+        this.rolling = false;
+      }
+    }
+    if (!this.gone) {
+      await this.meetOrTravel(mapId, route, met);
+    }
+  }
+
+  /** Asks the GM about the first of what is met; with nothing (more) to meet the party travels. */
+  private async meetOrTravel(
+    mapId: string,
+    route: Route,
+    [first, ...later]: readonly Encounter[],
+  ): Promise<void> {
+    if (!first) {
+      this.meeting.set(null);
+      await this.travelTo(mapId, route);
+      return;
+    }
+    const now = this.now();
+    const travel = this.mapOf(mapId)?.travel;
+    this.meeting.set({
+      ...first,
+      ...{ asked: true, mapId, route, later },
+      land: travel ? hexFacts(travel, route.hexes[first.hexes - 1]).land : null,
+      when:
+        now === null
+          ? null
+          : momentText(now + totalMinutes(firstPart(route, first.hexes)) * MINUTE),
+    });
+    this.picked.set(null);
+  }
+
+  /** GM: the party travels to where it meets it, and no further. */
+  async stopThere(): Promise<void> {
+    const met = this.meeting();
+    if (met?.asked && !this.traveling()) {
+      this.meeting.set(null);
+      if (await this.travelTo(met.mapId, firstPart(met.route, met.hexes))) {
+        this.meeting.set({ ...met, asked: false });
+      }
+    }
+  }
+
+  /** GM: nothing is met there: the party goes on, to what comes next or all the way. */
+  async ignore(): Promise<void> {
+    const met = this.meeting();
+    if (met?.asked && !this.traveling()) {
+      await this.meetOrTravel(met.mapId, met.route, met.later);
+    }
+  }
+
+  /** GM: puts what is met away; while it is asked about, the party stays where it was. */
+  leave(): void {
+    this.meeting.set(null);
+  }
+
+  /** GM: takes everyone to a map for what was met, from which there is a way back to the journey. */
+  takeEveryoneToMet(localMapId: string): void {
+    const met = this.meeting();
+    if (met) {
+      this.metOn.set({ mapId: met.mapId, localMapId });
+      this.meeting.set(null);
+      this.takeEveryone(localMapId);
+    }
+  }
+
+  /** The map everyone was taken to for something met on the way, and the travel map they came from. */
+  private readonly metOn = signal<{ mapId: string; localMapId: string } | null>(null);
+
+  /**
+   * The party travels the route, hex by hex, until it is there or halted; then a notice tells so, with Undo. Whether it
+   * went all the way.
+   */
+  private async travelTo(mapId: string, route: Route): Promise<boolean> {
     const of = route.hexes.length;
     this.halted = false;
     this.traveling.set({ hexes: 0, of });
@@ -188,10 +303,12 @@ export class BoardJourney {
       if (!this.gone) {
         this.undo.traveled(mapId, journey.id, traveledText(journey));
       }
+      return journey.hexes === of;
     } catch (e) {
       if (!this.gone) {
         this.notices.error(errorText(e, 'The party could not travel on.'));
       }
+      return false;
     } finally {
       this.traveling.set(null);
     }
@@ -328,7 +445,7 @@ export class BoardJourney {
     }
   }
 
-  /** GM: the travel map with a site the map shown belongs to, where the party is; null when there is none. */
+  /** GM: the travel map with a site, or something met on the way, the map shown belongs to, where the party is; null when there is none. */
   readonly journeyMap = computed(() => {
     const here = this.store.activeMapId();
     return this.store.seesAsGm()
@@ -336,7 +453,8 @@ export class BoardJourney {
           (map) =>
             map.travel &&
             map.travel.party.hex !== null &&
-            map.travel.sites.some((site) => site.localMapId === here),
+            (map.travel.sites.some((site) => site.localMapId === here) ||
+              (this.metOn()?.mapId === map.id && this.metOn()?.localMapId === here)),
         ) ?? null)
       : null;
   });
@@ -389,4 +507,9 @@ function partyPlace({ travel, gridShape }: MapState): Point | null {
 function traveledText({ hexes, minutes, to }: Journey): string {
   const when = to === null ? '' : ` · ${dayTimeText(to)}`;
   return `The party traveled ${hexCount(hexes)}, ${hoursText(minutes)}${when}`;
+}
+
+/** A moment as "Day 4 · 02:20 (night)". */
+function momentText(moment: number): string {
+  return dayTimeText(moment) + (isNight(moment) ? ' (night)' : '');
 }

@@ -25,6 +25,8 @@ export const ICE = 9;
 /** A terrain or vegetation to paint with. */
 export interface LandKind {
   readonly code: number;
+  /** The server's name of it. */
+  readonly id: string;
   readonly name: string;
 }
 
@@ -36,12 +38,12 @@ export interface Terrain extends LandKind {
 }
 
 export const TERRAINS: readonly Terrain[] = [
-  { code: SEA, name: 'Sea', usualHeight: 0 },
-  { code: LAKE, name: 'Lake', usualHeight: 100 },
-  { code: PLAIN, name: 'Plain', usualHeight: 100 },
-  { code: HILLS, name: 'Hills', key: 'HILLS', usualHeight: 400 },
-  { code: MOUNTAINS, name: 'Mountains', key: 'MOUNTAINS', usualHeight: 1500 },
-  { code: PEAKS, name: 'Peaks', key: 'PEAKS', usualHeight: 3000 },
+  { code: SEA, id: 'SEA', name: 'Sea', usualHeight: 0 },
+  { code: LAKE, id: 'LAKE', name: 'Lake', usualHeight: 100 },
+  { code: PLAIN, id: 'PLAIN', name: 'Plain', usualHeight: 100 },
+  { code: HILLS, id: 'HILLS', name: 'Hills', key: 'HILLS', usualHeight: 400 },
+  { code: MOUNTAINS, id: 'MOUNTAINS', name: 'Mountains', key: 'MOUNTAINS', usualHeight: 1500 },
+  { code: PEAKS, id: 'PEAKS', name: 'Peaks', key: 'PEAKS', usualHeight: 3000 },
 ];
 
 /** What grows, and the server's name of what may slow the party. */
@@ -50,16 +52,16 @@ export interface Vegetation extends LandKind {
 }
 
 export const VEGETATIONS: readonly Vegetation[] = [
-  { code: NO_VEGETATION, name: 'None' },
-  { code: GRASSLAND, name: 'Grassland' },
-  { code: FARMLAND, name: 'Farmland', key: 'FARMLAND' },
-  { code: FOREST, name: 'Broadleaf forest', key: 'FOREST' },
-  { code: CONIFERS, name: 'Conifer forest', key: 'CONIFERS' },
-  { code: JUNGLE, name: 'Jungle', key: 'JUNGLE' },
-  { code: MARSH, name: 'Marsh', key: 'MARSH' },
-  { code: DESERT, name: 'Desert', key: 'DESERT' },
-  { code: TUNDRA, name: 'Tundra', key: 'TUNDRA' },
-  { code: ICE, name: 'Ice', key: 'ICE' },
+  { code: NO_VEGETATION, id: 'NONE', name: 'None' },
+  { code: GRASSLAND, id: 'GRASSLAND', name: 'Grassland' },
+  { code: FARMLAND, id: 'FARMLAND', name: 'Farmland', key: 'FARMLAND' },
+  { code: FOREST, id: 'FOREST', name: 'Broadleaf forest', key: 'FOREST' },
+  { code: CONIFERS, id: 'CONIFERS', name: 'Conifer forest', key: 'CONIFERS' },
+  { code: JUNGLE, id: 'JUNGLE', name: 'Jungle', key: 'JUNGLE' },
+  { code: MARSH, id: 'MARSH', name: 'Marsh', key: 'MARSH' },
+  { code: DESERT, id: 'DESERT', name: 'Desert', key: 'DESERT' },
+  { code: TUNDRA, id: 'TUNDRA', name: 'Tundra', key: 'TUNDRA' },
+  { code: ICE, id: 'ICE', name: 'Ice', key: 'ICE' },
 ];
 
 /** How far above and below the sea a hex may be, in meters. */

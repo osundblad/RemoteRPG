@@ -71,6 +71,7 @@ import { TokenCommands } from '../core/commands/token-commands';
 import { TravelCommands } from '../core/commands/travel-commands';
 import { HexCard } from '../travel/hex-card';
 import { JourneyBar } from '../travel/journey-bar';
+import { MetBar } from '../travel/met-bar';
 import { SiteWindows } from '../travel/site-windows';
 import { BoardJourney } from './board/board-journey';
 import { BoardTravel } from './board/board-travel';
@@ -166,6 +167,7 @@ interface SheetSource {
     BoardCanvas,
     HexCard,
     JourneyBar,
+    MetBar,
     SiteWindows,
     StairsPopover,
     SidePanel,
@@ -455,6 +457,7 @@ interface SheetSource {
           (store.isGm() && store.newPlayers().length) ||
           turnNotice() ||
           journey.underWay() ||
+          journey.met() ||
           siteNotices.onBoard().length
         ) {
           <!--
@@ -508,6 +511,9 @@ interface SheetSource {
             }
             @if (journey.underWay()) {
               <app-journey-bar />
+            }
+            @if (journey.met()) {
+              <app-met-bar />
             }
             <app-board-site-notices />
           </div>

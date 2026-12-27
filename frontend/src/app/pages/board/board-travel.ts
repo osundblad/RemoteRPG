@@ -3,7 +3,13 @@ import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter, isHexes } from '../../core/hexes';
-import { TravelParty, TravelRules, TravelSite, TravelTimes } from '../../core/models';
+import {
+  TravelEncounter,
+  TravelParty,
+  TravelRules,
+  TravelSite,
+  TravelTimes,
+} from '../../core/models';
 import type { Point } from '../../core/point';
 import { ToolSwitch } from '../../core/tool-switch';
 import { uploadFailure } from '../../core/upload-failure';
@@ -130,6 +136,11 @@ export class BoardTravel {
     if (times) {
       this.setRules({ times: { ...times, ...change } });
     }
+  }
+
+  /** GM: what the party may meet on the way. */
+  setEncounters(encounters: TravelEncounter[]): void {
+    this.setRules({ encounters });
   }
 
   private setRules(change: Partial<TravelRules>): void {

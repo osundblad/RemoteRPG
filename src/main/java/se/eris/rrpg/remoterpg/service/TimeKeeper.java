@@ -222,11 +222,17 @@ public class TimeKeeper {
         return passedOn(map, sessions.require(map.getSessionId()).getTime().turnSeconds());
     }
 
+    /** Whether time that passes on the map waits until it is shown: the players see the time, and not the map. */
+    boolean waits(GameMap map) {
+        GameTime time = sessions.require(map.getSessionId()).getTime();
+        return !map.isRevealed() && time.running() && time.playersSee();
+    }
+
     /** Some seconds pass on the map: now, or, for a time the players see on a map they do not, once it is shown. */
-    private List<BoardEvent> passedOn(GameMap map, long seconds) {
+    List<BoardEvent> passedOn(GameMap map, long seconds) {
         GameSession session = sessions.require(map.getSessionId());
         GameTime time = session.getTime();
-        if (!map.isRevealed() && time.running() && time.playersSee()) {
+        if (waits(map)) {
             session.setTime(time.withWaiting(map.getId(), time.waiting().getOrDefault(map.getId(), 0L) + seconds));
             return List.of();
         }

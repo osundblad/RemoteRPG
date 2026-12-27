@@ -219,11 +219,26 @@ describe('BoardTravel', () => {
     expect(commands.setRules).toHaveBeenLastCalledWith('m1', {
       exploredAround: 3,
       times: TRAVEL_TIMES,
+      encounters: [],
     });
     travel.setTimes({ hexKm: 5 });
     expect(commands.setRules).toHaveBeenLastCalledWith('m1', {
       exploredAround: 1,
       times: { ...TRAVEL_TIMES, hexKm: 5 },
+      encounters: [],
+    });
+    const wolves = {
+      terrain: null,
+      vegetation: 'FOREST',
+      percent: 20,
+      projectId: null,
+      table: null,
+    };
+    travel.setEncounters([wolves]);
+    expect(commands.setRules).toHaveBeenLastCalledWith('m1', {
+      exploredAround: 1,
+      times: TRAVEL_TIMES,
+      encounters: [wolves],
     });
   });
 });

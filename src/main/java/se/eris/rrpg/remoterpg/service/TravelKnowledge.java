@@ -50,9 +50,27 @@ record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites)
                 .sitesGone(gone.isEmpty() ? null : gone);
     }
 
-    /** The hexes with their values, as they are sent. */
-    @NonNull TravelHexes values() {
-        return values(hexes);
+    /**
+     * What the players know of every hex of the map, in the hexes' order, without naming them: worked out for each player
+     * who loads the board, so with nothing made for a hex.
+     */
+    static @NonNull TravelHexes whole(TravelMap land, TravelGrid grid) {
+        int count = grid.size();
+        byte[] terrain = new byte[count];
+        byte[] vegetation = new byte[count];
+        byte[] altitude = new byte[2 * count];
+        byte[] lines = new byte[count];
+        for (int hex = 0; hex < count; hex++) {
+            boolean explored = land.isExplored(hex);
+            if (explored) {
+                terrain[hex] = land.getTerrain()[hex];
+                vegetation[hex] = land.getVegetation()[hex];
+            }
+            TravelMap.putAltitude(altitude, hex,
+                    explored ? TravelMap.altitudeAt(land.getAltitude(), hex) : TravelMap.USUAL_ALTITUDE);
+            lines[hex] = land.linesSeen(grid, hex);
+        }
+        return new TravelHexes(List.of(), terrain, vegetation, altitude, lines);
     }
 
     private static @NonNull TravelHexes values(Map<Integer, View> hexes) {
