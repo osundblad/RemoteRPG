@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,6 +24,7 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
+import se.eris.rrpg.remoterpg.service.DisplayNameKeyCheck;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.Actor;
@@ -56,6 +59,8 @@ class AdminUsersTests {
     PlatformTransactionManager transactions;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    DisplayNameKeyCheck keyCheck;
 
     AppUser pending;
     AppUser approved;
@@ -330,6 +335,29 @@ class AdminUsersTests {
                 });
 
         assertThat(signingIn.get(10, TimeUnit.SECONDS)).isEqualTo(ServerRole.USER);
+    }
+
+    /** Of two renames of a user at once, by themselves or an admin, the later is made after the earlier, whole. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aRenameAtTheMomentOfAnotherWaitsForIt_andTheNameIsTheUsersAlone(boolean firstByAnAdmin) throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account way = Account.google("named-" + tag, "named-" + tag + "@example.com", true, "Kim " + tag);
+        users.signedIn(way, null);
+        UUID kim = userOf(way).getId();
+        Actor self = new Actor(null, kim);
+        String name = "KIM " + tag;
+
+        CompletableFuture<AppUser> renaming = whileWaiting(
+                () -> users.setDisplayName(firstByAnAdmin ? asAdmin : self, kim, "Robin " + tag),
+                () -> users.setDisplayName(self, kim, name), () -> {
+                });
+
+        assertThat(renaming.get(10, TimeUnit.SECONDS).getDisplayName()).isEqualTo(name);
+        assertThat(repository.findById(kim).orElseThrow().getDisplayName()).isEqualTo(name);
+        assertThat(keyCheck.staleKeys()).doesNotContain(kim);
+        assertThatThrownBy(() -> users.setDisplayName(new Actor(null, approved.getId()), approved.getId(), name))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
     }
 
     /**

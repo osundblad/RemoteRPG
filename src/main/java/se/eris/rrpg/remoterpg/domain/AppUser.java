@@ -26,8 +26,9 @@ import java.util.UUID;
  * Superadmins are named in configuration, not here (see AccessControl.md).
  * <p>
  * Saving writes only the columns that changed ({@link DynamicUpdate}): a sign-in, which writes the names and the time,
- * must not write back the status it read, which would undo an admin's block made meanwhile. An admin's change reads
- * the user locked ({@code AppUserRepository.findLockedById}), so that two at once are made one after the other.
+ * must not write back the status it read, which would undo an admin's block made meanwhile. An admin's change and a new
+ * display name read the user locked ({@code AppUserRepository.findLockedById}), so that two at once are made one after
+ * the other.
  */
 @Entity
 @EntityListeners(UserChangeListener.class)

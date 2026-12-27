@@ -487,7 +487,9 @@ public class Users {
         if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
             throw Errors.forbidden("Only you or an admin can change your name");
         }
-        AppUser user = user(userId);
+        // Locked: of two renames at once the later starts from the name the earlier gave, so that the name and the key
+        // it is compared by, of which only what changed is written, are always of the same rename
+        AppUser user = users.findLockedById(userId).orElseThrow(() -> Errors.notFound("No such user"));
         requireMayRename(actor, user);
         String cleaned = DisplayNames.checked(name, isAdmin(user));
         limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", cleaned, user.getDisplayName());
