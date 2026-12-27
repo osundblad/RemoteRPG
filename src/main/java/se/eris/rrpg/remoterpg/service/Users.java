@@ -1,10 +1,12 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -167,6 +170,16 @@ public class Users {
     }
 
     /**
+     * The name a new user was to have was taken by somebody else at the same moment: nothing was saved, and the sign-in
+     * recorded once more gives them another.
+     */
+    public static final class NameJustTaken extends RuntimeException {
+        NameJustTaken(Throwable cause) {
+            super("The new user's name was taken at the same moment", cause);
+        }
+    }
+
+    /**
      * Someone new has signed up and waits for an admin's approval: published when their user is made, and heard once
      * the sign-in is committed ({@link SignUpNotices}). Their email is null when no provider verified one.
      */
@@ -209,6 +222,9 @@ public class Users {
      * one after the other longer in all.
      */
     private static final String RENAME_WAITS = "2s";
+
+    /** The unique index on the display names' keys, by which the database refuses a name somebody has. */
+    private static final String NAME_INDEX = "app_user_display_name_key";
 
     private final MissLimit added = new MissLimit(MOST_ADDED_A_DAY, Duration.ofDays(1), System::currentTimeMillis);
     private final AppUserRepository users;
@@ -261,6 +277,8 @@ public class Users {
      * @throws TooManyAdded when it would add a way to sign in to a user who was given {@link #MOST_ADDED_A_DAY} in the
      *                      last day, or one that was added as often
      * @throws TooManyWays  when it would add one to a user who has {@link #MOST_WAYS}
+     * @throws NameJustTaken when a new user's name was taken at the same moment: to be recorded once more, in a
+     *                       transaction of its own
      */
     public @NonNull Recorded recordAsked(Account account, @Nullable AskedFor asked) {
         UUID signedInUserId = asked == null ? null : asked.userId();
@@ -423,8 +441,8 @@ public class Users {
         String base = name != null && !name.isBlank() ? name
                 : email != null ? email.substring(0, email.indexOf('@') < 1 ? email.length() : email.indexOf('@'))
                 : null;
-        AppUser user = users.saveAndFlush(new AppUser(verified ? email : null, name,
-                freeDisplayName(base, superadmin)));
+        AppUser user = withNameOr(NameJustTaken::new, () -> users.saveAndFlush(new AppUser(verified ? email : null,
+                name, freeDisplayName(base, superadmin))));
         if (!superadmin) {
             events.publishEvent(new SignedUp(user.getId(), user.getDisplayName(), user.getEmail(), provider));
         }
@@ -490,9 +508,9 @@ public class Users {
      * Changes the name the user is shown by (see AccessControl.md): the user themselves, an admin for users who are no
      * admins, or a superadmin for those and admins; nobody else changes a superadmin's. Tidied
      * ({@link DisplayNames#tidied}); 409 when someone else has one with the same key (one that shows the same, ignoring
-     * case); 400 when it looks like an admin's and the user is not an admin; 403 for a blocked user's own change; 429
-     * when the user is being changed, or something saved as theirs, and that takes longer than {@link #RENAME_WAITS}. The caller
-     * renames the user's participants in their campaigns.
+     * case), or takes one at the same moment; 400 when it looks like an admin's and the user is not an admin; 403 for a
+     * blocked user's own change; 429 when the user is being changed, or something saved as theirs, and that takes
+     * longer than {@link #RENAME_WAITS}. The caller renames the user's participants in their campaigns.
      */
     public AppUser setDisplayName(Actor actor, UUID userId, String name) {
         if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
@@ -519,13 +537,29 @@ public class Users {
         limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", cleaned, user.getDisplayName());
         requireFree(cleaned, userId);
         user.setDisplayName(cleaned);
-        return waitingShortly(() -> users.saveAndFlush(user));
+        // Free a moment ago: somebody else may be taking it now
+        return withNameOr(_ -> taken(cleaned), () -> waitingShortly(() -> users.saveAndFlush(user)));
+    }
+
+    /** Saves a user with a new name; when somebody else took the name at the same moment, {@code taken} is thrown. */
+    private static AppUser withNameOr(Function<DataIntegrityViolationException, RuntimeException> taken,
+                                      Supplier<AppUser> save) {
+        try {
+            return save.get();
+        } catch (DataIntegrityViolationException e) {
+            throw e.getCause() instanceof ConstraintViolationException refused
+                    && NAME_INDEX.equals(refused.getConstraintName()) ? taken.apply(e) : e;
+        }
+    }
+
+    private static ResponseStatusException taken(String name) {
+        return Errors.conflict("Someone is called " + name + " already");
     }
 
     /** Refuses (409) a name that shows the same as another user's. */
     private void requireFree(String cleaned, UUID userId) {
         if (users.idByDisplayNameKey(DisplayNames.key(cleaned)).filter(other -> !other.equals(userId)).isPresent()) {
-            throw Errors.conflict("Someone is called " + cleaned + " already");
+            throw taken(cleaned);
         }
     }
 
@@ -859,6 +893,15 @@ public class Users {
         if (users.holdFromDeletion(userId).isEmpty() || isBlocked(userId)) {
             throw Errors.conflict("That account is blocked or being deleted");
         }
+    }
+
+    /**
+     * The user's display name for a place in a campaign that is about to become theirs, in the transaction that saves
+     * the place; empty when they are gone. Until that transaction ends no new display name of theirs is saved, so a
+     * rename either is over and its name is given here, or finds the place and renames it too.
+     */
+    public Optional<String> nameForNewPlace(UUID userId) {
+        return users.holdDisplayName(userId);
     }
 
     /**

@@ -93,6 +93,7 @@ public class ArchiveService {
     private static final int MAX_SESSION_NAME = SessionService.MAX_NAME_LENGTH;
 
     private final SessionService sessionService;
+    private final Users users;
     private final GameSessionRepository sessions;
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
@@ -112,7 +113,7 @@ public class ArchiveService {
     private final JsonMapper json;
     private final JsonMapper json5;
 
-    ArchiveService(SessionService sessionService, GameSessionRepository sessions,
+    ArchiveService(SessionService sessionService, Users users, GameSessionRepository sessions,
                    ParticipantRepository participants, GameMapRepository maps,
                    StoredImageRepository images, MapArchive mapArchive,
                    CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
@@ -133,6 +134,7 @@ public class ArchiveService {
         this.sheetArchive = sheetArchive;
         this.hitLocations = hitLocations;
         this.sessionService = sessionService;
+        this.users = users;
         this.sessions = sessions;
         this.participants = participants;
         this.maps = maps;
@@ -351,7 +353,7 @@ public class ArchiveService {
 
     /**
      * A new campaign from an archive, with a game master called {@code gmName}; a signed-in {@code userId} owns it and
-     * is that GM. For a caller who has checked who may import.
+     * is that GM, under their display name. For a caller who has checked who may import.
      */
     public SessionInfo importArchive(InputStream in, String gmName, UUID userId) {
         return ArchiveFile.with(in, "campaign archive", CAMPAIGN_FILE, CAMPAIGN_FILE_JSON5,
@@ -388,6 +390,10 @@ public class ArchiveService {
         importMaps(sessionId, archive, imageIds, characterIds, descriptions, states);
         importSheets(sessionId, archive, characterIds, descriptions);
         characterSheets.refreshWounds(sessionId);
+        if (userId != null) {
+            // Last, as a new display name of theirs waits from here until the import is saved
+            gm.setDisplayName(users.nameForNewPlace(userId).orElseThrow(() -> Errors.notFound("No such user")));
+        }
         return SessionService.info(session, gm);
     }
 

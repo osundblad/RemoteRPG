@@ -262,8 +262,8 @@ public class SessionService {
             member.setRole(Role.GM);
             return new OwnerChange(info(session, member), List.of(updated(member.getId(), session)), member.getId());
         }
-        AppUser user = users.findById(userId).orElseThrow(() -> Errors.notFound("User not found"));
-        Participant gm = new Participant(session.getId(), user.getDisplayName(), Role.GM);
+        String name = accounts.nameForNewPlace(userId).orElseThrow(() -> Errors.notFound("User not found"));
+        Participant gm = new Participant(session.getId(), name, Role.GM);
         gm.setUserId(userId);
         gm = participants.save(gm);
         return new OwnerChange(info(session, gm),
