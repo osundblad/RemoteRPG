@@ -7,10 +7,10 @@ import { BUILT_IN_LIMITS, Limits, limitsFrom, limitsInterceptor, LimitsService }
 
 describe('limitsFrom', () => {
   it('takes the limits told, and keeps the built-in ones for the rest', () => {
-    expect(limitsFrom({ tokensPerMap: 300, notesPerMap: 0 })).toEqual({
+    expect(limitsFrom({ tokensPerMap: 300, notesPerMap: 1 })).toEqual({
       ...BUILT_IN_LIMITS,
       tokensPerMap: 300,
-      notesPerMap: 0,
+      notesPerMap: 1,
     });
   });
 
@@ -22,6 +22,7 @@ describe('limitsFrom', () => {
         wallsPerMap: -1,
         mapSquares: 1.5,
         titleLength: null,
+        libraryPicturesPerChange: 0, // nothing goes on by none at a time
       }),
     ).toEqual(BUILT_IN_LIMITS);
   });

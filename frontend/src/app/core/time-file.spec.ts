@@ -98,6 +98,23 @@ describe('the time in a settings file', () => {
     expect(restsNotAMap).toEqual(['time rests']);
   });
 
+  it('leaves out a rest with a longer name than the server takes, and says so', () => {
+    const ignored: string[] = [];
+    const longest = 'x'.repeat(30);
+    const rests = { [` ${longest} `]: '1 h', [longest + 'y']: '1 h', Nap: '15 min' };
+    expect(readTime({ rests }, ignored).restMinutes).toEqual({ [longest]: 60, Nap: 15 });
+    expect(ignored).toEqual([`time rest ${longest}... (at most 30 characters)`]);
+  });
+
+  it('leaves out the rests past the most the server takes, and says so', () => {
+    const ignored: string[] = [];
+    const rests = Object.fromEntries(
+      Array.from({ length: 21 }, (_, i) => [`Rest ${i + 1}`, '1 h']),
+    );
+    expect(Object.keys(readTime({ rests }, ignored).restMinutes)).toHaveLength(20);
+    expect(ignored).toEqual(['time rest Rest 21 (at most 20 rests)']);
+  });
+
   it('goes through a whole settings file, after the distances', () => {
     const text = campaignSettingsToYaml(
       [],

@@ -128,7 +128,8 @@ export function pictureTooLarge(most: number): string {
 }
 
 /**
- * The built-in limits with those the server told in their place. What is no limit is passed over, so a server newer
+ * The built-in limits with those the server told in their place. What is no limit (less than 1, which none can be set
+ * to) is passed over, so a server newer
  * or older than the page, or an answer that is something else, leaves every limit a number to go by.
  */
 export function limitsFrom(answer: unknown): Limits {
@@ -139,7 +140,7 @@ export function limitsFrom(answer: unknown): Limits {
   const limits: Record<keyof Limits, number> = { ...BUILT_IN_LIMITS };
   for (const key of Object.keys(BUILT_IN_LIMITS) as (keyof Limits)[]) {
     const value = Object.hasOwn(told, key) ? told[key] : null;
-    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1) {
       limits[key] = value;
     }
   }
