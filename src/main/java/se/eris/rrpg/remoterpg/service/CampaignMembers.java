@@ -45,6 +45,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The members of campaigns: joining one with its join code and coming back with a rejoin key, being added by email,
@@ -64,7 +65,8 @@ public class CampaignMembers {
 
     /**
      * Adding a member says whether anyone here has the email, which would let a GM find out who has an account by
-     * trying addresses: a campaign may try at most {@value #MAX_UNKNOWN_EMAILS} unknown ones an hour.
+     * trying addresses: a campaign may try at most {@value #MAX_UNKNOWN_EMAILS} unknown ones an hour, and so may a
+     * user, whichever of their campaigns they try them in.
      */
     private final MissLimit unknownEmails = new MissLimit(MAX_UNKNOWN_EMAILS, Duration.ofHours(1),
             System::currentTimeMillis);
@@ -777,7 +779,11 @@ public class CampaignMembers {
         String normalized = Users.normalized(email);
         // Before the user is looked up: a full campaign answers the same whoever has the email
         requireRoomFor(sessionId);
-        if (unknownEmails.exhausted(sessionId)) {
+        // Whoever asks: the user signed in, or the one whose place it is
+        Set<UUID> askedBy = Stream.of(Optional.of(sessionId), Optional.ofNullable(signedInUserId),
+                        participants.findById(actor.participantId()).map(Participant::getUserId))
+                .flatMap(Optional::stream).collect(Collectors.toSet());
+        if (askedBy.stream().anyMatch(unknownEmails::exhausted)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many emails nobody here has; try again in an hour");
         }
@@ -793,7 +799,7 @@ public class CampaignMembers {
                             participants.findBySessionIdAndUserId(sessionId, u.getId()).isPresent())) {
                         return Errors.badRequest(normalized + " is in the campaign already");
                     }
-                    unknownEmails.miss(sessionId);
+                    askedBy.forEach(unknownEmails::miss);
                     return Errors.notFound("Nobody with that email has signed in here");
                 });
         Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
@@ -805,18 +811,20 @@ public class CampaignMembers {
      * Refuses the campaign's owner to do {@code what} while their account waits for approval
      * ({@link Users#requireApprovedOwner}). Its other GMs are not asked, who need no approval to be one, nor a
      * superadmin on a visit in the owner's place. {@code signedInUserId} is the user signed in on the browser (null
-     * for nobody): one who is not the owner, on a browser that holds the owner's campaign login, is refused too, and
-     * not told how it is with the owner's account.
+     * for nobody): one who is not the owner, on a browser that holds the owner's campaign login, is always refused, so
+     * that the answer does not tell how it is with the owner's account.
      */
     void requireApprovedIfOwner(ParticipantPrincipal actor, @Nullable UUID signedInUserId, GameSession session,
                                 String what) {
         UUID owner = session.getOwnerUserId();
-        if (actor.visiting() || !userService.ownerWaits(owner)
+        if (owner == null || actor.visiting() || !userService.approvalNeeded()
                 || participants.findById(actor.participantId()).filter(session::isOwnedBy).isEmpty()) {
             return;
         }
-        throw owner.equals(signedInUserId) ? Authorization.waitsForApproval(what)
-                : Errors.forbidden("Only the campaign's owner can do that, signed in as themselves");
+        if (!owner.equals(signedInUserId)) {
+            throw Errors.forbidden("Only the campaign's owner can do that, signed in as themselves");
+        }
+        userService.requireApprovedOwner(owner, what);
     }
 
     /**

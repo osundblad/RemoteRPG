@@ -134,10 +134,11 @@ All five phases below are built.
   turn and transaction, so a deletion that fails half way leaves each campaign whole, and deleting again finishes it.
   The dialog says first what goes, and asks for the display name to be typed.
 - **Campaigns others are in:** whoever deletes the account, the user or an admin, chooses one of two for all of them:
-  they are deleted, or left to the group. Nothing is chosen beforehand. The server refuses the deletion (409) when others
-  are in one and no choice came with it: before the user is blocked, and again in each campaign's turn, as somebody may
-  have joined since the dialog was opened. One in the trash goes whatever was chosen. One left to the group loses its
-  owner and the owner's place in one transaction, with the day it happened, and an offer of it ends.
+  they are deleted, or left to the group. Nothing is chosen beforehand. The server refuses the deletion (409) when
+  others are in one and no choice came with it: before the user is blocked, once they are and nothing is deleted yet,
+  and again in each campaign's turn, as somebody may have joined since the dialog was opened (one who joins that late
+  finds the user's campaigns before it deleted already). One in the trash goes whatever was chosen. One left to the
+  group loses its owner and the owner's place in one transaction, with the day it happened, and an offer of it ends.
 - **A campaign without an owner** (`GameSession.leaveWithoutOwner`) is played as before, and what is its owner's to do
   is the admins': none of its GMs, nor a superadmin on a visit in a GM's place, deletes or downloads it, offers it, or
   makes or removes GMs. Its GMs get the rejoin key of a guest who is a player, so that nobody is locked out, but not of
@@ -170,21 +171,23 @@ download and rename the campaign, restore it from the trash, take back an offer,
 rejoin key of a guest who is a player, and delete their account, with their campaigns or leaving those to the group. The
 GMs there are already are not held to it: they invite people as before. Checked in `Users.requireApprovedOwner` and
 `Authorization`, from the user as they are when the change is made. Somebody else signed in on a browser that holds the
-owner's campaign login is refused too, and not told why.
+owner's campaign login is refused adding people, a new code, making GMs and offering whether the owner waits or not, so
+the answer does not tell which.
 
 ### Rules
 
 - **Entering:** a user enters any campaign they belong to, from any device: signing in lists them all. A GM may enter
   **as a player**: the server then grants only player rights for that session. (The Player view, which only changes
   what the GM sees, remains as well.)
-- **Joining:** the invitation code adds the joiner as a player: a signed-in user becomes a member they can come back to; a
-  guest gets a rejoin key. The GM can also add an existing user directly (by email). An invitation code stays valid until a
-  GM regenerates it, which stops new joins with the old one. Before joining, anybody with the code may ask for the
-  campaign's name (the page an invite link opens shows it), and nothing else; a wrong code counts against guessing
-  just as a wrong join does. The code goes in the request's body or as its `code` parameter, never in its path, so
-  the server's access log leaves it out. Wrong codes are limited per browser, per address and for the whole server
-  (`JoinThrottle`); a signed-in user meets only their own limit, so nobody can stop their joins by filling the
-  server's.
+- **Joining:** the invitation code adds the joiner as a player: a signed-in user becomes a member they can come back to;
+  a guest gets a rejoin key. The GM can also add an existing user directly (by email); the owner does so, and makes a
+  new code, only while signed in as themselves. At most 10 emails that nobody here has are tried in an hour, for each
+  campaign and for each user. An invitation code stays valid until a GM regenerates it, which stops new joins with the
+  old one. Before joining, anybody with the code may ask for the campaign's name (the page an invite link opens shows
+  it), and nothing else; a wrong code counts against guessing just as a wrong join does. The code goes in the request's
+  body or as its `code` parameter, never in its path, so the server's access log leaves it out. Wrong codes are limited
+  per browser, per address and for the whole server (`JoinThrottle`); a signed-in user meets only their own limit, so
+  nobody can stop their joins by filling the server's.
 - **Rejoin keys:** everyone may get their own (but not a superadmin's switch to somebody's place: that key is the
   person's own); only the owner, signed in as themselves, may get a guest's,
   player or game master (in a campaign without an owner any GM may get a player's; without the sign-in gate any GM, both), to send them a rejoin link: a co-GM may not, as the key lets whoever holds it in as the guest

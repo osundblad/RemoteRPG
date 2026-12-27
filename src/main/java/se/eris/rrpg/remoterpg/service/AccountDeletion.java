@@ -156,6 +156,11 @@ public class AccountDeletion {
         try {
             cutOffUser.accept(userId);
             signIns.endAll(started.ways());
+            // Asked again before anything is deleted: somebody may have joined one of the campaigns since. One who
+            // joins even later is met in that campaign's turn, when campaigns before it are gone already.
+            if (shared == null && othersAreInTheirs(userId)) {
+                throw notChosen();
+            }
             for (int round = 0; round < MOST_ROUNDS; round++) {
                 deleteWhatIsTheirs(userId, shared, left, publish, publishSheet, cutOff);
                 if (users.delete(userId, started)) {
@@ -172,6 +177,13 @@ public class AccountDeletion {
                 events.publishEvent(new CampaignsLeft(left.size()));
             }
         }
+    }
+
+    /** Whether others are in a campaign the user owns, as committed; one in the trash goes whoever is in it. */
+    private boolean othersAreInTheirs(UUID userId) {
+        List<UUID> live = campaigns.findByOwnerUserId(userId).stream()
+                .filter(campaign -> campaign.getTrashedAt() == null).map(GameSession::getId).toList();
+        return participants.findCommittedIn(live).values().stream().anyMatch(inIt -> !besides(userId, inIt).isEmpty());
     }
 
     private static @NonNull RuntimeException notChosen() {

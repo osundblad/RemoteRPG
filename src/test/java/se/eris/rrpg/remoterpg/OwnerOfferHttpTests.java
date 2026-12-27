@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
@@ -248,19 +249,41 @@ class OwnerOfferHttpTests {
 
     /** Vera signs in on the owner's browser, which still holds their campaign login: she is not told how it is. */
     @Test
-    void somebodyElseOnTheOwnersBrowserIsNotToldThatTheOwnerWaits() throws Exception {
+    void somebodyElseOnTheOwnersBrowserIsAnsweredTheSameWhetherTheOwnerWaits() throws Exception {
         long ownerId = UniqueIds.next();
         HttpTestClient browser = signIn(ownerId, "Olle");
         JsonNode campaign = HttpTestClient.json(browser.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
         String session = "/api/sessions/" + campaign.get("sessionId").asString();
         signIn(browser, UniqueIds.next(), "Vera");
         browser.participant(campaign.get("participantId").asString());
-        status(ownerId, UserStatus.PENDING);
 
-        for (HttpResponse<String> answer : List.of(browser.post(session + "/join-code", ""),
-                browser.post(session + "/members", "{\"email\":\"x@example.com\"}"))) {
-            assertThat(answer.statusCode()).isEqualTo(403);
-            assertThat(answer.body()).doesNotContain(WAITS).contains("signed in as themselves");
+        for (UserStatus owners : List.of(UserStatus.APPROVED, UserStatus.PENDING)) {
+            status(ownerId, owners);
+            for (HttpResponse<String> answer : List.of(browser.post(session + "/join-code", ""),
+                    browser.post(session + "/members", "{\"email\":\"x@example.com\"}"))) {
+                assertThat(answer.statusCode()).as("the owner is " + owners).isEqualTo(403);
+                assertThat(answer.body()).doesNotContain(WAITS).contains("signed in as themselves");
+            }
+        }
+    }
+
+    /** A superadmin's email of any of their ways to sign in makes them one, not only the one their account shows. */
+    @Test
+    void anOwnerWhoIsASuperadminByAnotherWayDoesNotWait() throws Exception {
+        long ownerId = UniqueIds.next();
+        HttpTestClient owner = signIn(ownerId, "Olle");
+        JsonNode campaign = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
+        String code = "/api/sessions/" + campaign.get("sessionId").asString() + "/join-code";
+        status(ownerId, UserStatus.PENDING);
+        waits(owner.post(code, ""));
+        UserIdentity other = new UserIdentity(userOf(ownerId), SignInProvider.GOOGLE, "google-" + ownerId);
+        other.setEmail("superadmin@example.com");
+        other.setEmailVerified(true);
+        identities.save(other);
+        try {
+            assertThat(owner.post(code, "").statusCode()).isEqualTo(200);
+        } finally {
+            identities.delete(other);
         }
     }
 

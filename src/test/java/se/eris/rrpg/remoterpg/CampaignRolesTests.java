@@ -175,6 +175,26 @@ class CampaignRolesTests {
         assertThat(members.campaignsOf(daveUser)).isEmpty();
     }
 
+    /** Another campaign gives no more tries, neither to the user signed in nor to the one whose place it is. */
+    @Test
+    void aUserCannotKeepTryingEmailsInAnotherCampaign() {
+        user("dave");
+        for (int i = 0; i < CampaignMembers.MAX_UNKNOWN_EMAILS; i++) {
+            String email = "nobody" + i + "-" + tag + "@example.com";
+            assertThatThrownBy(() -> members.addMember(owner, ownerUser, campaign.sessionId(), email))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+        ParticipantPrincipal next = principal(sessions.create(new CreateSessionRequest("Next", "Owner"), ownerUser));
+
+        String daves = "dave-" + tag + "@example.com";
+        for (UUID signedIn : Arrays.asList(ownerUser, null)) {
+            assertThatThrownBy(() -> members.addMember(next, signedIn, next.sessionId(), daves))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        }
+        ParticipantPrincipal others = principal(sessions.create(new CreateSessionRequest("Hers", "Alice"), aliceUser));
+        assertThat(members.addMember(others, aliceUser, others.sessionId(), daves).participant().account()).isTrue();
+    }
+
     @Test
     void aGmAddsASignedInUserByEmail() {
         UUID carolUser = user("carol");

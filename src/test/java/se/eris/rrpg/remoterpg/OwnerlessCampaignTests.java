@@ -382,7 +382,7 @@ class OwnerlessCampaignTests {
 
         for (String email : List.of(blocked.getEmail(), users.findById(user("Pat")).orElseThrow().getEmail(),
                 "nobody-at-all@example.com")) {
-            refused(() -> members.addMember(owner, null, river.sessionId(), email), HttpStatus.BAD_REQUEST,
+            refused(() -> members.addMember(owner, olle, river.sessionId(), email), HttpStatus.BAD_REQUEST,
                     "100 participants");
         }
     }

@@ -16,10 +16,16 @@ final class TelegramTexts {
             + "\"\\x{00AB}\\x{00BB}\\x{02BA}\\x{02DD}\\x{02EE}\\x{02F5}\\x{02F6}\\x{05F4}\\x{1CD3}"
             + "\\x{201C}-\\x{201F}\\x{2033}\\x{2034}\\x{2036}\\x{2037}\\x{2057}\\x{275D}\\x{275E}\\x{2760}\\x{2E42}"
             + "\\x{3003}\\x{301D}-\\x{301F}\\x{FF02}\\x{1F676}-\\x{1F678}]");
-    /** Accents that stand on no letter or digit: over a space or a mark some look like a quotation mark. */
-    private static final Pattern LOOSE_ACCENTS =
-            Pattern.compile("(?<![\\p{L}\\p{N}\\p{M}&&[^\\p{Lm}\\x{A78B}\\x{A78C}]])\\p{M}+");
+    /**
+     * Accents, with the letter or digit they stand on when there is one (group 1): over a space or a mark some look
+     * like a quotation mark. The letter is part of the match, as a look back sees half of one beyond U+FFFF.
+     */
+    private static final Pattern ACCENTS =
+            Pattern.compile("([\\p{L}\\p{N}&&[^\\p{Lm}\\x{A78B}\\x{A78C}]]\\p{M}*+)|\\p{M}+");
     private static final String MARK = "[\\p{P}\\p{Sk}\\p{Lm}\\x{275B}\\x{275C}\\x{275F}\\x{A78B}\\x{A78C}]";
+    /** What has no width, beside a mark: between two marks it would hide that they are in a row. */
+    private static final Pattern NO_WIDTH_BY_A_MARK =
+            Pattern.compile("(?<=" + MARK + ")\\p{Cf}+|\\p{Cf}+(?=" + MARK + ")");
     /**
      * Marks in a row, as two apostrophes look like a quotation mark: whatever punctuation they are, so that not each
      * kind has to be listed. Of symbols and letters that look like an apostrophe only the listed ones count.
@@ -45,8 +51,9 @@ final class TelegramTexts {
      * row the first is told, and an accent only on a letter or a digit.
      */
     static @NonNull String quoted(@Nullable String name) {
-        String told = LOOSE_ACCENTS.matcher(VisibleText.cleaned(name)).replaceAll("");
+        String told = ACCENTS.matcher(VisibleText.withoutUnseen(VisibleText.cleaned(name))).replaceAll("$1");
         told = QUOTES.matcher(told).replaceAll("'");
+        told = NO_WIDTH_BY_A_MARK.matcher(told).replaceAll("");
         told = MARKS_IN_A_ROW.matcher(told).replaceAll("$1");
         return '"' + JOINTS.matcher(told).replaceAll("$1 ") + '"';
     }
