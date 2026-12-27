@@ -35,6 +35,9 @@ export const BUILT_IN_LIMITS = {
   handoutsPerCampaign: 200,
   clocksPerCampaign: 100,
   creaturesPerCampaign: 200,
+  projectsPerUser: 100,
+  tablesPerProject: 1_000,
+  formsPerProject: 1_000,
   mapSquares: 200,
   travelMapHexes: 100,
   tokensPerMap: 500,
@@ -56,6 +59,7 @@ export const BUILT_IN_LIMITS = {
   libraryPictureBytes: 20_971_520,
   playerPictureBytes: 10_485_760,
   uploadBytes: 104_857_600,
+  projectBytes: 20_971_520,
 };
 
 /** Every limit by its key; what each one limits is said at {@code Limit} on the server. */
@@ -83,6 +87,9 @@ const COUNTED = {
   drawingsPerMap: ['This map', 'drawing', 'drawings'],
   playerDrawingsPerMap: ['This map', 'drawing by players', 'drawings by players'],
   labelsInLibrary: ['The library', 'label', 'labels'],
+  projectsPerUser: ['You', 'table project', 'table projects'],
+  tablesPerProject: ['This project', 'table', 'tables'],
+  formsPerProject: ['This project', 'form or hit location table', 'forms and hit location tables'],
 } as const satisfies Partial<Record<keyof Limits, readonly [string, string, string]>>;
 
 /** A limit on how many of a thing something has. */

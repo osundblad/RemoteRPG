@@ -349,6 +349,18 @@ public class PlayState {
     }
 
     /**
+     * Runs {@code work}, which reads the campaign as committed and changes nothing, out of its turn: for what takes
+     * long and is wanted again in the turn ({@link #inCampaignTurn}), called as that is. The campaign is read, when it
+     * is not in memory, before the work begins, so that it keeps no connection.
+     */
+    public void beforeCampaignTurn(UUID campaignId, Runnable work) {
+        giveBackConnection();
+        store.committed(campaignId);
+        giveBackConnection();
+        aside(work);
+    }
+
+    /**
      * Gives back the connection that a method run in no transaction ({@code NOT_SUPPORTED}) keeps from its first
      * question to the database until it ends: suspending what is bound to the method lets go of it, and the next
      * question gets another. Only one it asked over JDBC, as {@link #fromDatabase} does: a query of a JPA repository

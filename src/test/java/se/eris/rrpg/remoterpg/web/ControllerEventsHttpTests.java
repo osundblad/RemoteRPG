@@ -76,6 +76,7 @@ import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -631,7 +632,7 @@ class ControllerEventsHttpTests {
 
     /**
      * Makes the request as the campaign's game master, with what it needs made first, and expects it done and the
-     * case's event sent to the GM's topic while it was made, as the case says.
+     * case's event sent to the GM's topic, as the case says.
      */
     private void assertSent(Case change, Campaign campaign) throws Exception {
         AbstractMockHttpServletRequestBuilder<?> request = campaign.asGm(change.request().in(campaign));
@@ -639,6 +640,9 @@ class ControllerEventsHttpTests {
         String response;
         try (BrokerMessageRecorder.Watch gmTopic = broker.watch(BoardEventPublisher.gmTopic(campaign.sessionId()))) {
             response = ok(request).getResponse().getContentAsString();
+            // At once, but for the sheets that roll on changed tables, which are sent soon after the answer.
+            await().untilAsserted(() -> assertThat(events(gmTopic)).as("sent to the GM").extracting(BoardEvent::type)
+                    .contains(change.type()));
             sent = events(gmTopic);
         }
         assertThat(sent).as("sent to the GM").extracting(BoardEvent::type).contains(change.type());

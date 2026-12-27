@@ -2710,9 +2710,9 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
 campaign. The players never see them.
 
 - **Projects** belong to the account you signed in with to host (without a sign-in, as in
-  development, every GM shares one local owner). Create as many as you like; tick **Public** to let every other GM
-  use and download a project, read only. **Public projects** finds other GMs' public projects by name, description or
-  GM.
+  development, every GM shares one local owner). You can have 100, unless the server's admins have set another
+  limit; tick **Public** to let every other GM use and download a project, read only. **Public projects** finds other
+  GMs' public projects by name, description or GM.
 - In a project, the **tables** and then the **forms** are listed on the left, each in alphabetical order as your
   browser's language sorts it (in Swedish, å, ä and ö after z) and with numbers by value (`Room 2` before `Room 10`).
   Each list's heading says how many it has and stays in sight while the list scrolls under it; **New** beside it opens
@@ -2762,6 +2762,8 @@ Människor` under it, then dvärg and rese, whose text has the word), and the li
   weight) is still added, as uploaded, and marked in the list. It opens in the **Raw** tab with what to fix (the line
   and column of a mistake); the Raw tab takes JSON5 too. Once saved fixed it is an ordinary table; until then it
   cannot be rolled, and **Download all** writes it as it was uploaded.
+- A project can have 1,000 tables, 1,000 forms (hit location tables count too), and 20 MB of them together, unless the
+  server's admins have set other limits. An upload that would go past one adds nothing and says why.
 - A table can have 2,000 rows, counting its sub-tables', unless the server's admins have set another limit. The editor
   shows 200 at a time: **Previous**, **Next** and the list between them go to the others.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a

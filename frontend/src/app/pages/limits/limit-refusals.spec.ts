@@ -9,6 +9,21 @@ describe('refusalOf', () => {
     ['mapsPerCampaign', 1, 'This campaign has 1 map, the most it can have'],
     ['tokensPerPlayer', 5, 'You have 5 tokens on this map, the most you can have'],
     ['labelsInLibrary', 9, 'The library has 9 labels, the most it can have. Delete one first'],
+    [
+      'projectsPerUser',
+      100,
+      'You have 100 table projects, the most you can have. Delete one first',
+    ],
+    [
+      'formsPerProject',
+      1000,
+      'This project has 1000 forms and hit location tables, the most it can have',
+    ],
+    [
+      'projectBytes',
+      20,
+      "This project's tables and forms can be at most 20 MB together, and this would make them 21.3 MB. Delete some, or put some in another project",
+    ],
     ['tokenNameLength', 30, 'Token label can be at most 30 characters'],
     ['partyNameLength', 30, "The party's name can be at most 30 characters"],
     ['travelMapHexes', 40, 'A travel map can be at most 40 hexes across and down'],

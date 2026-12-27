@@ -131,6 +131,9 @@ const SEARCH_DELAY_MS = 300;
             </label>
             <button type="submit" [disabled]="!newName().trim() || busy()">Create project</button>
           </form>
+          @if (createError(); as message) {
+            <p class="problem" role="alert">{{ message }}</p>
+          }
         }
       </section>
 
@@ -261,7 +264,10 @@ const SEARCH_DELAY_MS = 300;
   ],
 })
 export class GeneratorPage implements OnInit {
-  protected readonly limits = inject(LimitsService).limits;
+  private readonly limitsService = inject(LimitsService);
+  protected readonly limits = this.limitsService.limits;
+  /** Why no project could be created, shown beside the form for it: the list above may be long. */
+  protected readonly createError = signal<string | null>(null);
   private readonly router = inject(Router);
   private readonly api = inject(GeneratorApiService);
 
@@ -311,6 +317,11 @@ export class GeneratorPage implements OnInit {
     if (!name) {
       return;
     }
+    const full = this.limitsService.roomProblem('projectsPerUser', this.mine().length, 1);
+    this.createError.set(full && `${full}. Delete one first`);
+    if (full) {
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     try {
@@ -326,7 +337,7 @@ export class GeneratorPage implements OnInit {
       this.newPublic.set(false);
       this.open(project);
     } catch (e) {
-      this.error.set(errorText(e, 'Could not create the project.'));
+      this.createError.set(errorText(e, 'Could not create the project.'));
     } finally {
       this.busy.set(false);
     }
@@ -347,7 +358,10 @@ export class GeneratorPage implements OnInit {
       try {
         await firstValueFrom(this.api.addSamples(project.id, set.name));
       } catch (e) {
+        // Said here, with the project in the list: its page would not know of it
+        await this.loadMine();
         this.error.set(errorText(e, 'Could not add the sample tables.'));
+        return;
       }
       this.open(project);
     } catch (e) {

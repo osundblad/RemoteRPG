@@ -38,6 +38,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -308,12 +309,41 @@ public class GeneratorRolls {
      */
     public @NonNull List<Table> tablesOf(List<UUID> projectIds, String asker) {
         Map<String, Table> byName = new LinkedHashMap<>();
+        List<List<Table>> read = new ArrayList<>();
         for (UUID projectId : projectIds) {
-            for (Table table : tablesOf(projectId, asker)) {
+            List<Table> ofProject = tablesOf(projectId, asker);
+            read.add(ofProject);
+            for (Table table : ofProject) {
                 byName.putIfAbsent(table.getName(), table);
             }
         }
-        return List.copyOf(byName.values());
+        return new Joined(List.copyOf(byName.values()), read);
+    }
+
+    /**
+     * Tables of several projects. It holds on to the lists they came from, which others who roll on a large project
+     * share for as long as somebody has them ({@link ParsedTables}).
+     */
+    private static final class Joined extends AbstractList<Table> {
+
+        private final List<Table> tables;
+        @SuppressWarnings({"unused", "FieldCanBeLocal"}) // held, not read
+        private final List<List<Table>> read;
+
+        private Joined(List<Table> tables, List<List<Table>> read) {
+            this.tables = tables;
+            this.read = read;
+        }
+
+        @Override
+        public Table get(int index) {
+            return tables.get(index);
+        }
+
+        @Override
+        public int size() {
+            return tables.size();
+        }
     }
 
     /** A stored table's content, named as the table is. */

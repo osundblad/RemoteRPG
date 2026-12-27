@@ -17,20 +17,34 @@ import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.lang.ref.WeakReference;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -43,7 +57,9 @@ class SheetProjectionTests {
     private final TokenRepository tokens = mock(TokenRepository.class);
     private final GeneratorRolls generator = mock(GeneratorRolls.class);
     private final TokenCache tokenCache = mock(TokenCache.class);
-    private final SheetProjection projection = new SheetProjection(tokens, generator, tokenCache);
+    private final TableProjectChanges changes = new TableProjectChanges();
+    private final CampaignOrder order = mock(CampaignOrder.class);
+    private final SheetProjection projection = new SheetProjection(tokens, generator, tokenCache, changes, order);
     private final UUID project = UUID.randomUUID();
     private final GameSession session = new GameSession("Campaign", "ABCDEF");
 
@@ -71,9 +87,10 @@ class SheetProjectionTests {
         return token;
     }
 
-    /** A sheet with a weapon whose damage reads the derived value Bonus. */
+    /** A sheet unlike any other, with a weapon whose damage reads the derived value Bonus. */
     private CharacterSheet sheet(UUID characterId) {
         CharacterSheet sheet = new CharacterSheet(characterId, session.getId());
+        sheet.setData(sheet.getData().withFields(Map.of("who", characterId.toString())));
         sheet.setGear(List.of(new SheetGear(UUID.randomUUID(), "Sword", true, null,
                 new WeaponStats("1T8{Bonus}", "Svärd", null, null, WeaponType.MELEE))));
         return sheet;
@@ -200,6 +217,332 @@ class SheetProjectionTests {
                     .extracting(CharacterSheetDto.Value::error).containsExactly("Unreadable");
         }
         verify(generator, times(3)).tablesOf(List.of(project), asker);
+    }
+
+    /**
+     * A sheet asked for again by another command is not worked out again, until it, a formula or a table changes: a
+     * group that opens its campaign at once has its sheets worked out once.
+     */
+    @Test
+    void aSheetIsWorkedOutOnceUntilSomethingOfItChanges() {
+        CharacterSheet sheet = sheet(UUID.randomUUID());
+        for (int i = 0; i < 3; i++) {
+            assertThat(projection.derivedValues(campaign(), sheet)).extracting(CharacterSheetDto.Value::value)
+                    .containsExactly("+T4");
+        }
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
+
+        when(generator.tablesOf(List.of(project), asker)).thenReturn(List.of(JsonMapper.builder().build()
+                .readValue("{\"name\": \"bonus\", \"entries\": [{\"result\": \"+T6\"}]}", TableJson.class)
+                .toModel()));
+        changes.changed(project);
+        assertThat(projection.derivedValues(campaign(), sheet)).extracting(CharacterSheetDto.Value::value)
+                .containsExactly("+T6");
+
+        sheet.setData(sheet.getData().withFields(Map.of("who", "somebody else")));
+        projection.derivedValues(campaign(), sheet);
+        verify(generator, times(3)).tablesOf(List.of(project), asker);
+
+        session.setRules(session.getRules().withDerivedValues(
+                List.of(new DerivedValue("Bonus", "weapons", "'2' + $[bonus]"))));
+        assertThat(projection.derivedValues(campaign(), sheet)).extracting(CharacterSheetDto.Value::value)
+                .containsExactly("2+T6");
+    }
+
+    /**
+     * What was worked out before the campaign's turn is what the turn sends, also when a table changed in between: the
+     * sheets are sent again for that change. A campaign that rolls on other tables by then has them worked out.
+     */
+    @Test
+    void whatWasWorkedOutBeforeTheTurnIsNotWorkedOutInIt() {
+        CharacterSheet sheet = sheet(UUID.randomUUID());
+        SheetCampaign before = campaign();
+        projection.derivedValues(before, sheet);
+        changes.changed(project);
+
+        assertThat(projection.derivedValues(campaign().after(before), sheet))
+                .extracting(CharacterSheetDto.Value::value).containsExactly("+T4");
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
+
+        AtomicLong clock = new AtomicLong();
+        SheetCampaign late = campaign(clock);
+        clock.addAndGet(1_000);
+        CharacterSheet another = sheet(UUID.randomUUID());
+        projection.derivedValues(late, another);
+        assertThat(projection.derivedValues(campaign().after(late), another))
+                .as("not in time then, so not now either").extracting(CharacterSheetDto.Value::value)
+                .containsOnlyNulls();
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
+
+        SheetCampaign now = campaign();
+        assertThat(now.after(null)).isSameAs(now);
+        assertThat(projection.outdated(now, before, project)).as("sent again for this change").isFalse();
+        assertThat(projection.outdated(now, before, UUID.randomUUID())).as("another changed").isTrue();
+        assertThat(projection.outdated(now, null, project)).isTrue();
+        GameSession linkedElsewhere = new GameSession("Other", "code");
+        SheetCampaign elsewhere = new SheetCampaign(linkedElsewhere, List.of(),
+                new SheetCampaign.Tables(List.of(), Map.of()));
+        assertThat(elsewhere.after(before)).isSameAs(elsewhere);
+        assertThat(projection.outdated(elsewhere, before, project)).isTrue();
+    }
+
+    /** Who waits for a place has no tables of their own meanwhile, but goes on with them when others have them. */
+    @Test
+    void theTablesAreLetGoOfDuringAWait() {
+        SheetCampaign campaign = campaign();
+        List<Table> tables = new ArrayList<>();
+        AtomicInteger read = new AtomicInteger();
+        Supplier<List<Table>> derived = campaign.derivedTables(() -> {
+            read.incrementAndGet();
+            return tables;
+        });
+        derived.get();
+        campaign.waiting(Duration.ofSeconds(1), (_, wait) -> {
+            wait.begins();
+            wait.ends();
+            return null;
+        });
+
+        assertThat(derived.get()).as("still used by another").isSameAs(tables);
+        assertThat(read).hasValue(1);
+        campaign.letGoOfTables();
+        WeakReference<List<Table>> held = new WeakReference<>(new ArrayList<>());
+        SheetCampaign alone = campaign();
+        alone.derivedTables(held::get).get();
+        alone.letGoOfTables();
+        await().until(() -> {
+            System.gc();
+            return held.get() == null;
+        });
+    }
+
+    /** What went wrong this time (the tables could not be read, the time was up) is worked out again. */
+    @Test
+    void whatCouldNotBeWorkedOutIsTriedAgain() {
+        CharacterSheet sheet = sheet(UUID.randomUUID());
+        List<Table> tables = generator.tablesOf(List.of(project), asker);
+        when(generator.tablesOf(List.of(project), asker)).thenThrow(new IllegalArgumentException("Unreadable"))
+                .thenReturn(tables);
+        assertThat(projection.derivedValues(campaign(), sheet)).extracting(CharacterSheetDto.Value::error)
+                .containsExactly("Unreadable");
+
+        AtomicLong clock = new AtomicLong();
+        SheetCampaign late = campaign(clock);
+        clock.addAndGet(1_000);
+        assertThat(projection.derivedValues(late, sheet)).extracting(CharacterSheetDto.Value::error)
+                .containsExactly(DerivedValues.NOT_IN_TIME);
+
+        assertThat(projection.derivedValues(campaign(), sheet)).extracting(CharacterSheetDto.Value::value)
+                .containsExactly("+T4");
+    }
+
+    /** Formulas that roll no table are worked out at once, whatever else is: they take no place and are not kept. */
+    @Test
+    void formulasWithoutTablesAreWorkedOutAtOnce() {
+        session.setRules(session.getRules().withDerivedValues(
+                List.of(new DerivedValue("Sum", "stats", "1 + 2"))));
+
+        assertThat(projection.derivedValues(campaign(), sheet(UUID.randomUUID())))
+                .extracting(CharacterSheetDto.Value::value).containsExactly("3");
+        verify(generator, never()).tablesOf(any(), any());
+    }
+
+    /**
+     * While others of the owner's sheets take every place they may have, who has the campaign's turn waits a second in
+     * all, however many sheets it asks for, and shows the values as not worked out; a value that rolls no table is.
+     */
+    @Test
+    void whoGetsNoPlaceInTimeShowsTheValuesAsNotWorkedOut() throws Exception {
+        session.setRules(session.getRules().withDerivedValues(List.of(
+                new DerivedValue("Bonus", "weapons", "$[bonus]"), new DerivedValue("Sum", "stats", "1 + 2"))));
+        when(order.hasTurn()).thenReturn(true);
+        CountDownLatch goOn = new CountDownLatch(1);
+        CountDownLatch working = new CountDownLatch(HeavyWork.IN_ALL / 2);
+        List<Table> tables = generator.tablesOf(List.of(project), asker);
+        when(generator.tablesOf(List.of(project), asker)).thenAnswer(_ -> {
+            working.countDown();
+            goOn.await();
+            return tables;
+        });
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+                    executor.submit(() -> projection.derivedValues(campaign(), sheet(UUID.randomUUID())));
+                }
+                assertThat(working.await(10, TimeUnit.SECONDS)).isTrue();
+                SheetCampaign waiting = campaign();
+                long from = System.nanoTime();
+                for (int i = 0; i < 5; i++) {
+                    List<CharacterSheetDto.Value> values =
+                            projection.derivedValues(waiting, sheet(UUID.randomUUID()));
+                    assertThat(values).extracting(CharacterSheetDto.Value::error)
+                            .containsExactly(DerivedValues.NOT_IN_TIME, null);
+                    assertThat(values.getLast().value()).isEqualTo("3");
+                }
+                assertThat(Duration.ofNanos(System.nanoTime() - from))
+                        .isBetween(Duration.ofMillis(900), Duration.ofSeconds(4));
+            } finally {
+                goOn.countDown();
+            }
+        }
+    }
+
+    @Test
+    void theTimeWaitedForAPlaceDoesNotCountAgainstTheTimeLimit() throws Exception {
+        SheetCampaign campaign = campaign();
+        assertThat(campaign.derivedBudget().timeUp()).isFalse();
+
+        campaign.waiting(Duration.ofSeconds(5), (left, waited) -> {
+            waited.begins();
+            assertThat(left).isEqualTo(Duration.ofSeconds(5));
+            sleep(DerivedValues.MAX_DURATION.plusMillis(100));
+            waited.ends();
+            return null;
+        });
+
+        assertThat(campaign.derivedBudget().timeUp()).isFalse();
+        campaign.waiting(Duration.ofSeconds(5), (left, _) -> assertThat(left).isLessThan(Duration.ofSeconds(3)));
+        campaign.waiting(Duration.ofSeconds(1), (left, _) -> assertThat(left).isZero());
+    }
+
+    /**
+     * When another of the campaign's projects changes while the sheets are worked out, they are worked out again before
+     * the turn is taken once more, never in it; when that goes on, what there is is sent.
+     */
+    @Test
+    void sheetsAreNotWorkedOutInTheTurn_whenAnotherProjectChangesMeanwhile() {
+        UUID other = UUID.randomUUID();
+        session.setRules(session.getRules().withTablesProjectIds(List.of(project, other)));
+        CharacterSheetRepository sheets = mock(CharacterSheetRepository.class);
+        GameSessionRepository sessions = mock(GameSessionRepository.class);
+        SheetCampaigns campaigns = mock(SheetCampaigns.class);
+        PlayState state = mock(PlayState.class);
+        CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt());
+        UUID characterId = token(UUID.randomUUID()).getCharacterId();
+        when(sessions.findByRulesContaining(project.toString())).thenReturn(List.of(session));
+        when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
+        when(sheets.findBySessionId(session.getId())).thenReturn(List.of(sheet(characterId)));
+        when(campaigns.load(session.getId())).thenAnswer(_ -> campaign());
+        List<Table> tables = generator.tablesOf(List.of(project), asker);
+        List<String> done = new ArrayList<>();
+        AtomicInteger changesToCome = new AtomicInteger(1);
+        when(generator.tablesOf(List.of(project, other), asker)).thenAnswer(_ -> {
+            done.add("read");
+            if (changesToCome.getAndDecrement() > 0) {
+                changes.changed(other);
+            }
+            return tables;
+        });
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(state).beforeCampaignTurn(any(), any());
+        doAnswer(call -> {
+            done.add("turn");
+            call.<Consumer<Object>>getArgument(2).accept(call.<Supplier<?>>getArgument(1).get());
+            return null;
+        }).when(state).inCampaignTurn(any(), any(), any());
+
+        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"))).hasSize(1);
+        assertThat(done).containsExactly("read", "turn", "read", "turn", "published");
+
+        done.clear();
+        changes.changed(project);
+        changesToCome.set(100);
+        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"))).hasSize(1);
+        assertThat(done).containsExactly("read", "turn", "read", "turn", "read", "turn", "published");
+    }
+
+    /**
+     * The wait for a campaign's turn may be long, and holds no tables in memory; a campaign deleted meanwhile is passed
+     * over, and the next one is gone through.
+     */
+    @Test
+    void noTablesAreHeldInTheWaitForTheTurn_andACampaignThatIsGoneIsPassedOver() {
+        CharacterSheetRepository sheets = mock(CharacterSheetRepository.class);
+        GameSessionRepository sessions = mock(GameSessionRepository.class);
+        SheetCampaigns campaigns = mock(SheetCampaigns.class);
+        PlayState state = mock(PlayState.class);
+        CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt());
+        GameSession gone = new GameSession("Gone", "code");
+        gone.setRules(session.getRules());
+        UUID characterId = token(UUID.randomUUID()).getCharacterId();
+        when(sessions.findByRulesContaining(project.toString())).thenReturn(List.of(gone, session));
+        when(sessions.findById(gone.getId())).thenReturn(Optional.empty());
+        when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
+        when(campaigns.load(gone.getId())).thenThrow(new IllegalStateException("No such campaign"));
+        when(sheets.findBySessionId(session.getId())).thenReturn(List.of(sheet(characterId)));
+        when(campaigns.load(session.getId())).thenAnswer(_ -> campaign());
+        List<Table> tables = generator.tablesOf(List.of(project), asker);
+        List<WeakReference<List<Table>>> read = new ArrayList<>();
+        when(generator.tablesOf(List.of(project), asker)).thenAnswer(_ -> {
+            List<Table> copy = new ArrayList<>(tables);
+            read.add(new WeakReference<>(copy));
+            return copy;
+        });
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(state).beforeCampaignTurn(any(), any());
+        doAnswer(call -> {
+            await().until(() -> {
+                System.gc();
+                return read.stream().allMatch(list -> list.refersTo(null));
+            });
+            call.<Consumer<Object>>getArgument(2).accept(call.<Supplier<?>>getArgument(1).get());
+            return null;
+        }).when(state).inCampaignTurn(any(), any(), any());
+
+        assertThat(characterSheets.refreshForTables(project, _ -> {
+        })).hasSize(1);
+        assertThat(read).hasSize(1);
+    }
+
+    /** After a project changed, its tables are read and rolled on before the campaign's turn is taken, not in it. */
+    @Test
+    void theSheetsAreWorkedOutBeforeTheTurnIsTaken() {
+        CharacterSheetRepository sheets = mock(CharacterSheetRepository.class);
+        GameSessionRepository sessions = mock(GameSessionRepository.class);
+        SheetCampaigns campaigns = mock(SheetCampaigns.class);
+        PlayState state = mock(PlayState.class);
+        CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt());
+        UUID characterId = token(UUID.randomUUID()).getCharacterId();
+        when(sessions.findByRulesContaining(project.toString())).thenReturn(List.of(session));
+        when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
+        when(sheets.findBySessionId(session.getId())).thenReturn(List.of(sheet(characterId)));
+        when(campaigns.load(session.getId())).thenAnswer(_ -> campaign());
+        List<String> done = new ArrayList<>();
+        List<Table> tables = generator.tablesOf(List.of(project), asker);
+        when(generator.tablesOf(List.of(project), asker)).thenAnswer(_ -> {
+            done.add("read");
+            return tables;
+        });
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(state).beforeCampaignTurn(any(), any());
+        doAnswer(call -> {
+            done.add("turn");
+            call.<Consumer<Object>>getArgument(2).accept(call.<Supplier<?>>getArgument(1).get());
+            return null;
+        }).when(state).inCampaignTurn(any(), any(), any());
+
+        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"))).singleElement()
+                .satisfies(change -> assertThat(change.sheet().sheet().values())
+                        .extracting(CharacterSheetDto.Value::value).containsExactly("+T4"));
+
+        assertThat(done).containsExactly("read", "turn", "published");
+    }
+
+    private static void sleep(Duration time) {
+        try {
+            Thread.sleep(time);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

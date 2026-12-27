@@ -145,6 +145,11 @@ public final class DerivedValues {
         return values;
     }
 
+    /** Whether a formula rolls a table, which may take long: one that rolls none is worked out in no time. */
+    static boolean rollTables(List<DerivedValue> derived) {
+        return derived.stream().anyMatch(d -> d.formula().contains("$["));
+    }
+
     /** Whether the value was not worked out as the time of the command was up (see {@link #NOT_IN_TIME}). */
     public static boolean notInTime(CharacterSheetDto.Value value) {
         return NOT_IN_TIME.equals(value.error());

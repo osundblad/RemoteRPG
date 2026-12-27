@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.generator.EntryJson;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
+import se.eris.rrpg.remoterpg.generator.Messages;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.TableValidator;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
@@ -57,7 +58,11 @@ import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static se.eris.rrpg.remoterpg.service.Limit.FORMS_PER_PROJECT;
+import static se.eris.rrpg.remoterpg.service.Limit.PROJECTS_PER_USER;
+import static se.eris.rrpg.remoterpg.service.Limit.PROJECT_BYTES;
 import static se.eris.rrpg.remoterpg.service.Limit.PROJECT_DESCRIPTION_LENGTH;
+import static se.eris.rrpg.remoterpg.service.Limit.TABLES_PER_PROJECT;
 import static se.eris.rrpg.remoterpg.service.Limit.TABLE_NAME_LENGTH;
 import static se.eris.rrpg.remoterpg.service.Limit.TABLE_ROWS;
 
@@ -94,7 +99,7 @@ public class GeneratorService {
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
     private final PlayState state;
-    /** Whose turn it is to change each project (by its id, see {@link #change}). */
+    /** Whose turn it is to change each project (by its id, see {@link #change}), or to make one for an owner. */
     private final CampaignOrder changing = new CampaignOrder();
 
     public GeneratorService(GeneratorProjectRepository projects, GeneratorTableRepository tables,
@@ -137,7 +142,7 @@ public class GeneratorService {
         return toDto(readable(actor, owner, projectId), owner);
     }
 
-    @Transactional
+    /** A new project; one owner's are made one at a time, so that together they stay within what each may have. */
     public GeneratorProjectDto create(ParticipantPrincipal actor, String owner, GeneratorProjectRequest request) {
         Authorization.requireGm(actor);
         if (owner == null) {
@@ -146,13 +151,16 @@ public class GeneratorService {
         String name = request.name().strip();
         String description = request.description() == null ? "" : request.description().strip();
         requireLengths(name, null, description, null);
-        requireNoProject(owner, name);
-        GeneratorProject project = new GeneratorProject(owner, displayName(actor), name);
-        project.setDescription(description);
-        project.setPublicProject(request.isPublic());
-        // Last, as it holds the user's row
-        GeneratorOwner.userOf(owner).ifPresent(users::requireMayReceive);
-        return toDto(projects.save(project), owner);
+        return inTurn(UUID.nameUUIDFromBytes(owner.getBytes(StandardCharsets.UTF_8)), () -> {
+            requireNoProject(owner, name);
+            Limits.requireRoom(limits.noRoom(PROJECTS_PER_USER, projects.countByOwner(owner), 1), "Delete one first");
+            GeneratorProject project = new GeneratorProject(owner, displayName(actor), name);
+            project.setDescription(description);
+            project.setPublicProject(request.isPublic());
+            // Last, as it holds the user's row
+            GeneratorOwner.userOf(owner).ifPresent(users::requireMayReceive);
+            return toDto(projects.save(project), owner);
+        });
     }
 
     public GeneratorProjectDto update(ParticipantPrincipal actor, String owner, UUID projectId,
@@ -207,7 +215,7 @@ public class GeneratorService {
     public @NonNull List<GeneratorTableSummaryDto> tables(ParticipantPrincipal actor, String owner, UUID projectId) {
         readable(actor, owner, projectId);
         return tables.findListedByProjectId(projectId).stream()
-                .map(t -> new GeneratorTableSummaryDto(t.name(), t.updatedAt(), t.problem()))
+                .map(t -> new GeneratorTableSummaryDto(t.name(), t.updatedAt(), listed(t.problem())))
                 .toList();
     }
 
@@ -239,7 +247,10 @@ public class GeneratorService {
             requireValid(content, namesOf(projectId));
             limits.requireLength(TABLE_NAME_LENGTH, "A table name", trimmed, null);
             requireNoTable(projectId, trimmed);
-            GeneratorTable table = tables.save(new GeneratorTable(projectId, trimmed, write(content)));
+            limits.requireRoom(TABLES_PER_PROJECT, tables.countByProjectId(projectId), 1);
+            String text = write(content);
+            requireSize("", bytesIn(projectId), sizeOf(text));
+            GeneratorTable table = tables.save(new GeneratorTable(projectId, trimmed, text));
             touch(actor, project);
             return new GeneratorTableDto(table.getName(), content, List.of(), table.getUpdatedAt());
         });
@@ -289,6 +300,7 @@ public class GeneratorService {
             if (!newName.equals(name)) {
                 requireNoTable(projectId, newName);
             }
+            requireSize("", bytesIn(projectId), sizeOf(text) - sizeOf(table.getContent()));
             table.setName(newName);
             table.setContent(text);
             table.setProblem(null);
@@ -362,6 +374,8 @@ public class GeneratorService {
         GeneratorForm saved = change(actor, owner, projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
             requireNoForm(projectId, name);
+            limits.requireRoom(FORMS_PER_PROJECT, forms.countByProjectId(projectId), 1);
+            requireSize("", bytesIn(projectId), sizeOf(content));
             GeneratorForm form = forms.save(new GeneratorForm(projectId, name, content));
             touch(actor, project);
             return form;
@@ -388,10 +402,13 @@ public class GeneratorService {
         GeneratorForm saved = change(actor, owner, projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
             GeneratorForm form = findForm(projectId, name);
+            long size = bytesIn(projectId);
+            long more = sizeOf(content) - sizeOf(form.getContent());
             if (renamed) {
                 requireNoForm(projectId, newName);
-                renameInTables(projectId, name, newName, before, rolling);
+                more += renameInTables(projectId, name, newName, before, rolling);
             }
+            requireSize("", size, more);
             form.setName(newName);
             form.setContent(content);
             form.setUpdatedAt(Instant.now());
@@ -418,9 +435,9 @@ public class GeneratorService {
 
     /**
      * The form's new name in the rows that have it filled in: as worked out from the tables {@code before}, and worked
-     * out here for those changed since.
+     * out here for those changed since. Returns how many bytes that adds to them.
      */
-    private void renameInTables(UUID projectId, String from, String to, List<GeneratorTable> before,
+    private long renameInTables(UUID projectId, String from, String to, List<GeneratorTable> before,
                                 Map<String, String> rolling) {
         Map<String, Instant> readAt = new HashMap<>();
         before.forEach(table -> readAt.put(table.getName(), table.getUpdatedAt()));
@@ -432,14 +449,17 @@ public class GeneratorService {
                 toLookAt.add(now.name());
             }
         }
+        long more = 0;
         for (GeneratorTable table : tables.findByProjectIdAndNameIn(projectId, toLookAt)) {
             String renamed = !changed.contains(table.getName()) ? rolling.get(table.getName())
                     : withFormRenamed(List.of(table), from, to).get(table.getName());
             if (renamed != null) {
+                more += sizeOf(renamed) - sizeOf(table.getContent());
                 table.setContent(renamed);
                 table.setUpdatedAt(Instant.now());
             }
         }
+        return more;
     }
 
     public void deleteForm(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
@@ -470,6 +490,9 @@ public class GeneratorService {
      * {@code kinds} says which (by file name, as reported), nothing is saved and the file is returned as undecided.
      * A table that cannot be used (it does not parse, has no entries, or breaks the format's rules) is still added,
      * as uploaded and with why, to be fixed in the Raw tab.
+     * <p>
+     * Files that would make the project hold more than it may are refused all together, and nothing is saved: tables
+     * roll each other, so some of them are of little use without the rest.
      */
     public @NonNull GeneratorUploadResult upload(ParticipantPrincipal actor, String owner, UUID projectId,
                                                  Map<String, byte[]> files, boolean replace,
@@ -505,7 +528,7 @@ public class GeneratorService {
                 if (GeneratorUploads.keepsToFix(text)) {
                     found.toFix.put(name, new GeneratorUploads.ToFix(text, problem));
                 } else {
-                    errors.add(name + ": " + problem + "; too large to keep");
+                    errors.add(name + ": " + listed(problem) + "; too large to keep");
                 }
                 return;
             }
@@ -581,6 +604,7 @@ public class GeneratorService {
         UUID projectId = project.getId();
         // Asked for once, not for each of up to thousands of files; and read only to be replaced
         Names there = namesOf(projectId);
+        requireRoomFor(projectId, usable, found, there, replace);
         Map<String, GeneratorTable> oldTables = new HashMap<>();
         Map<String, GeneratorForm> oldForms = new HashMap<>();
         if (replace) {
@@ -601,7 +625,7 @@ public class GeneratorService {
         found.toFix.forEach((name, broken) -> {
             if (saveUploadedTable(projectId, name, broken.text(), broken.problem(), there.tables().contains(name),
                     oldTables.get(name), result)) {
-                result.toFix().add(name + ": " + broken.problem());
+                result.toFix().add(name + ": " + listed(broken.problem()));
             }
         });
         found.forms.forEach((name, content) -> {
@@ -623,6 +647,101 @@ public class GeneratorService {
     }
 
     /**
+     * Refuses an upload after which the project would hold more than it may. What it would replace is counted before
+     * the user is asked whether it may, so that a refusal does not come after some of the files were saved.
+     */
+    private void requireRoomFor(UUID projectId, Map<String, String> usable, GeneratorUploads.Found found,
+                                Names there, boolean replace) {
+        String nothing = replace ? "Nothing was replaced. " : "Nothing was added. ";
+        Map<String, String> tableTexts = new HashMap<>(usable);
+        found.toFix.forEach((name, broken) -> tableTexts.put(name, broken.text()));
+        Added newTables = Added.of(tableTexts, there.tables());
+        Added newForms = Added.of(found.forms, there.forms());
+        requireRoom(nothing, TABLES_PER_PROJECT, there.tables().size(), newTables.count());
+        requireRoom(nothing, FORMS_PER_PROJECT, there.forms().size(), newForms.count());
+        long added = newTables.bytes() + newForms.bytes();
+        long replaced = newTables.replacing() + newForms.replacing() - tables.bytesOf(projectId, tableTexts.keySet())
+                - forms.bytesOf(projectId, found.forms.keySet());
+        requireSize(nothing, bytesIn(projectId), added + (replace ? replaced : Math.max(0, replaced)));
+    }
+
+    /**
+     * What uploaded texts would add to a project.
+     *
+     * @param count     how many of them have names the project does not have
+     * @param bytes     the bytes of those
+     * @param replacing the bytes of the others
+     */
+    private record Added(int count, long bytes, long replacing) {
+
+        static Added of(Map<String, String> texts, Set<String> there) {
+            int count = 0;
+            long bytes = 0;
+            long replacing = 0;
+            for (Map.Entry<String, String> text : texts.entrySet()) {
+                if (there.contains(text.getKey())) {
+                    replacing += sizeOf(text.getValue());
+                } else {
+                    count++;
+                    bytes += sizeOf(text.getValue());
+                }
+            }
+            return new Added(count, bytes, replacing);
+        }
+    }
+
+    private void requireRoom(String nothing, se.eris.rrpg.remoterpg.service.Limit limit, long present, long more) {
+        String noRoom = limits.noRoom(limit, present, more);
+        Limits.requireRoom(noRoom == null ? null : nothing + noRoom, null);
+    }
+
+    /**
+     * Refuses {@code more} bytes in a project that holds {@code present} when it would hold more than it may;
+     * {@code nothing} is said first. What takes none or gives some back always passes.
+     */
+    private void requireSize(String nothing, long present, long more) {
+        long most = limits.of(PROJECT_BYTES);
+        if (more <= 0 || present + more <= most) {
+            return;
+        }
+        String mostSaid = megabytes(most);
+        throw Errors.overLimit(nothing + (present > most
+                ? "This project's tables and forms are " + megabytes(present) + " MB together and can be at most "
+                        + mostSaid + " MB now; they stay, but cannot grow"
+                : "This project's tables and forms can be at most " + mostSaid + " MB together, and this would make"
+                        + " them " + megabytes(present + more)
+                        + " MB. Delete some, or put some in another project"));
+    }
+
+    /** The megabytes in {@code bytes}, rounded up to a tenth, so that more than a limit never reads as the limit. */
+    static @NonNull String megabytes(long bytes) {
+        long tenths = Math.ceilDiv(bytes * 10, 1024L * 1024);
+        return tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10);
+    }
+
+    /** The bytes of all that the project holds, as the database counts them. */
+    private long bytesIn(UUID projectId) {
+        return tables.bytesIn(projectId) + forms.bytesIn(projectId);
+    }
+
+    /** The bytes the text takes in the database. */
+    private static long sizeOf(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    /** A table's problem as lists have it: its beginning, when it is long. */
+    private static @Nullable String listed(@Nullable String problem) {
+        return cut(problem, GeneratorTableRepository.PROBLEM_LISTED);
+    }
+
+    private static @Nullable String cut(@Nullable String text, int most) {
+        return text == null ? null : Messages.cut(text, most);
+    }
+
+    /** How much of what is wrong with a table is kept with it: more shows once some of it is fixed. */
+    static final int MAX_PROBLEM = 2_000;
+
+    /**
      * Saves an uploaded table, as {@link #saveUpload} says; returns whether it was saved.
      *
      * @param existing the table it replaces; null for none, or when it may not ({@code exists})
@@ -632,14 +751,14 @@ public class GeneratorService {
                                       GeneratorUploadResult result) {
         if (!exists) {
             GeneratorTable table = new GeneratorTable(projectId, name, content);
-            table.setProblem(problem);
+            table.setProblem(cut(problem, MAX_PROBLEM));
             tables.save(table);
             result.added().add(name);
             return true;
         }
         if (existing != null) {
             existing.setContent(content);
-            existing.setProblem(problem);
+            existing.setProblem(cut(problem, MAX_PROBLEM));
             existing.setUpdatedAt(Instant.now());
             result.replaced().add(name);
             return true;
@@ -746,11 +865,16 @@ public class GeneratorService {
         state.aside(() -> {
             owned(actor, owner, projectId);
         });
-        changing.lock(projectId);
+        return inTurn(projectId, work);
+    }
+
+    /** What {@code work} gives, in a transaction of its own that begins once nobody else's of the same turn runs. */
+    private <T extends @Nullable Object> T inTurn(UUID turn, Supplier<T> work) {
+        changing.lock(turn);
         try {
             return state.inNewTransaction(work);
         } finally {
-            changing.unlock(projectId);
+            changing.unlock(turn);
         }
     }
 

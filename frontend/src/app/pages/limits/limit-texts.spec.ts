@@ -15,6 +15,7 @@ describe('the limits on their page', () => {
     ['tokensPerMap', 'TOKEN map'],
     ['displayNameLength', 'player name'],
     ['tokenNameLength', 'pc name'],
+    ['projectBytes', 'project size'],
     ['uploadBytes', 'size'],
     ['uploadBytes', ''],
   ] as const)('finds %s by "%s"', (key, query) => {
@@ -28,6 +29,7 @@ describe('the limits on their page', () => {
   it('are told in characters, megabytes or just a number', () => {
     expect(unitOf('mapNameLength')).toBe('characters');
     expect(unitOf('uploadBytes')).toBe('MB');
+    expect(unitOf('projectBytes')).toBe('MB');
     expect(unitOf('tokensPerMap')).toBe('');
   });
 });

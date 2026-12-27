@@ -9,15 +9,22 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 
+import java.lang.ref.WeakReference;
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
 
@@ -56,13 +63,79 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
     }
 
     /**
+     * How many times each tables project had been changed when this was first asked for, as {@code read} gives it:
+     * before the tables are read, and the same for every sheet, as the tables are.
+     */
+    List<Long> derivedChanges(Supplier<List<Long>> read) {
+        return derived.changes(read);
+    }
+
+    /**
+     * What {@code work} gives, called with how long it may wait for a place: what is left of {@code most}, which all
+     * that wait for this campaign have together. {@code work} tells when it waits: that time does not count against
+     * the time limit, and the tables are let go of meanwhile, unless others use them, so that however many wait hold
+     * no copies of a large project in memory.
+     */
+    <T extends @Nullable Object> T waiting(Duration most, BiFunction<Duration, KeptDerivedValues.Wait, T> work) {
+        return derived.waiting(most, work);
+    }
+
+    /** What was worked out against this campaign for {@code key}, finished or not, else what {@code work} gives. */
+    List<CharacterSheetDto.Value> workedOnce(KeptDerivedValues.Key key, Supplier<List<CharacterSheetDto.Value>> work) {
+        return derived.workedOnce(key, work);
+    }
+
+    /** The tables are let go of, unless others use them, before a wait; they are read again when asked for. */
+    void letGoOfTables() {
+        derived.letGoOfTables();
+    }
+
+    /**
+     * This campaign, read again since {@code before} was, with what was worked out against that and what is left of its
+     * time: so that nothing of it is worked out again in the campaign's turn, even when a table changed meanwhile. On
+     * its own when the campaign rolls on other projects now.
+     */
+    SheetCampaign after(@Nullable SheetCampaign before) {
+        return before == null || !rollsOnTheSameAs(before) ? this
+                : new SheetCampaign(session, stats, tables, before.derived);
+    }
+
+    /**
+     * Whether what was worked out against {@code before} is of no use for the sheets sent now that {@code project}
+     * changed: the campaign rolls on other projects by now, or another of them changed, for which the sheets may have
+     * been sent already. A change of {@code project} itself does not count, as the sheets are sent again for that.
+     *
+     * @param changes how many times a project has been changed
+     */
+    boolean outdates(@Nullable SheetCampaign before, UUID project, ToLongFunction<UUID> changes) {
+        if (before == null || !rollsOnTheSameAs(before)) {
+            return true;
+        }
+        List<UUID> projects = rules().tablesProjectIds();
+        List<Long> now = projects.stream().map(changes::applyAsLong).toList();
+        List<Long> then = before.derivedChanges(() -> now);
+        return IntStream.range(0, projects.size())
+                .anyMatch(i -> !projects.get(i).equals(project) && !now.get(i).equals(then.get(i)));
+    }
+
+    private boolean rollsOnTheSameAs(SheetCampaign other) {
+        return other.rules().tablesProjectIds().equals(rules().tablesProjectIds());
+    }
+
+    /**
      * The time limit of the derived values, which starts once the first of them is worked out, and the tables they
      * roll on, read once the first of them rolls one.
      */
     static final class DerivedBudget {
 
         private RollBudget.Output output;
+        /** How long was waited for places, in nanoseconds. */
+        private long waited;
+        private List<Long> changes;
         private List<Table> tables;
+        /** The tables as they were before a wait; still there when somebody else uses them. */
+        private WeakReference<List<Table>> tablesBefore = new WeakReference<>(null);
+        private final Map<KeptDerivedValues.Key, List<CharacterSheetDto.Value>> worked = new HashMap<>();
         /** Why the tables could not be read, given again to every sheet that asks for them. */
         private RuntimeException unreadable;
 
@@ -76,14 +149,59 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
 
         RollBudget.Output output() {
             if (output == null) {
-                output = DerivedValues.budget();
+                output = new RollBudget.Output(DerivedValues.MAX_DURATION, () -> System.nanoTime() - waited);
             }
             return output;
+        }
+
+        List<Long> changes(Supplier<List<Long>> read) {
+            if (changes == null) {
+                changes = List.copyOf(read.get());
+            }
+            return changes;
+        }
+
+        <T extends @Nullable Object> T waiting(Duration most, BiFunction<Duration, KeptDerivedValues.Wait, T> work) {
+            return work.apply(Duration.ofNanos(Math.max(0, most.toNanos() - waited)), new KeptDerivedValues.Wait() {
+
+                private long from;
+
+                @Override
+                public void begins() {
+                    from = System.nanoTime();
+                    letGoOfTables();
+                }
+
+                @Override
+                public void ends() {
+                    waited += System.nanoTime() - from;
+                }
+            });
+        }
+
+        void letGoOfTables() {
+            if (tables != null) {
+                tablesBefore = new WeakReference<>(tables);
+                tables = null;
+            }
+        }
+
+        List<CharacterSheetDto.Value> workedOnce(KeptDerivedValues.Key key,
+                                                 Supplier<List<CharacterSheetDto.Value>> work) {
+            List<CharacterSheetDto.Value> values = worked.get(key);
+            if (values == null) {
+                values = work.get();
+                worked.put(key, values);
+            }
+            return values;
         }
 
         List<Table> tables(Supplier<List<Table>> read) {
             if (unreadable != null) {
                 throw unreadable;
+            }
+            if (tables == null) {
+                tables = tablesBefore.get();
             }
             if (tables == null) {
                 try {
