@@ -156,9 +156,10 @@ class BoardCommandLimitsTests {
                     .toList());
 
             refused(() -> tokenCommands.addToken(gm, sessionId, mapId, npc("Orc")),
-                    HttpStatus.BAD_REQUEST, "Too many tokens");
+                    HttpStatus.BAD_REQUEST, "500 tokens, the most it can have");
             refused(() -> tokenCommands.copyTokens(gm, sessionId, mapId,
-                    new CopyTokensCommand(List.of(pip), 140, 140, null)), HttpStatus.BAD_REQUEST, "Too many tokens");
+                    new CopyTokensCommand(List.of(pip), 140, 140, null)), HttpStatus.BAD_REQUEST,
+                    "500 tokens, the most it can have");
         }
     }
 
@@ -185,7 +186,8 @@ class BoardCommandLimitsTests {
             }
 
             refused(() -> noteCommands.addNote(gm, sessionId, mapId,
-                    new AddNoteCommand(UUID.randomUUID(), "One more", 0, 0)), HttpStatus.BAD_REQUEST, "Too many notes");
+                    new AddNoteCommand(UUID.randomUUID(), "One more", 0, 0)), HttpStatus.BAD_REQUEST,
+                    "notes, the most it can have");
         }
     }
 
@@ -237,10 +239,10 @@ class BoardCommandLimitsTests {
 
             refused(() -> wallCommands.addWall(gm, sessionId, mapId,
                     new AddWallCommand(0, 500, 70, 500, WallKind.WALL, null, null)),
-                    HttpStatus.BAD_REQUEST, "Too many walls");
+                    HttpStatus.BAD_REQUEST, "walls");
             refused(() -> wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(
                     List.of(Dtos.wallSegment(0, 500, 70, 500)), WallKind.WALL, null)),
-                    HttpStatus.BAD_REQUEST, "Too many walls");
+                    HttpStatus.BAD_REQUEST, "walls");
         }
     }
 
@@ -272,9 +274,9 @@ class BoardCommandLimitsTests {
             UUID crate = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).getFirst().getId();
 
             refused(() -> objectCommands.addObject(gm, sessionId, mapId, chair()),
-                    HttpStatus.BAD_REQUEST, "Too many objects");
+                    HttpStatus.BAD_REQUEST, "objects");
             refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(crate, null)),
-                    HttpStatus.BAD_REQUEST, "Too many objects");
+                    HttpStatus.BAD_REQUEST, "objects");
         }
     }
 

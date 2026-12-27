@@ -36,6 +36,7 @@ import {
   SessionSettings,
   Token,
 } from './models';
+import { LimitsService } from './limits';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from './tab-login';
 
@@ -106,6 +107,8 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   const playersEvent = (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'players');
   /** The server rejected a command, e.g. a move the viewer may not make. */
   const error = (message: string) => handlers.onError({ status: 400, message });
+  /** One of the server's limits refused a command. */
+  const pastALimit = (message: string) => handlers.onError({ status: 400, message, limit: true });
   /** The server did not make a roll. */
   const rollRefused = (message: string, rollId: string | null = null) =>
     handlers.onError({ status: 429, message, rollRefused: true, rollId });
@@ -122,6 +125,7 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
     event,
     playersEvent,
     error,
+    pastALimit,
     rollRefused,
     refused,
     campaignCommands: TestBed.inject(CampaignCommands),
@@ -959,6 +963,16 @@ describe('BoardStore', () => {
       expect(api.board).toHaveBeenCalledTimes(3);
       expect(store.board()?.maps.map((m) => m.id)).toEqual(['m1']);
       expect(store.stayingError()).toBeNull(); // loaded now
+    });
+
+    it('asks for the limits again when one of them refused something, not after other errors', () => {
+      const { error, pastALimit } = setup(() => of(snapshot('m1')));
+      const refresh = vi.spyOn(TestBed.inject(LimitsService), 'refresh').mockResolvedValue();
+
+      error('Not your token');
+      expect(refresh).not.toHaveBeenCalled();
+      pastALimit('Too long');
+      expect(refresh).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the error that stays while ordinary errors come and go, until dismissed', async () => {

@@ -83,11 +83,14 @@ public class TokenCommands {
     private final TokenApproaches approaches;
     /** How often a player's token may be stopped by walls. */
     private final WallStopPace pace;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
                          MapRoom room, CombatTracker combats, TimeKeeper time, WallCache walls,
-                         TokenApproaches approaches, WallStopPace pace) {
+                         TokenApproaches approaches, WallStopPace pace, Limits limits) {
+        this.limits = limits;
         this.walls = walls;
         this.approaches = approaches;
         this.pace = pace;
@@ -132,11 +135,12 @@ public class TokenCommands {
             imageId = null;
         }
         String label = tokenLabel(cmd.label());
+        limits.requireLength(Limit.TOKEN_NAME_LENGTH, "Token label", label, null);
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireColor(cmd.color());
         double size = tokenSize(cmd.size(), TokenSize.DEFAULT);
-        room.requireTokenRoom(mapId, 1);
+        room.askedBy(actor).requireTokenRoom(mapId, 1);
         BoardPoint at = landing(snapOf(map), map, cmd.x(), cmd.y(), size);
         Token token = new Token(sessionId, mapId, type, label, at.x(), at.y(), cmd.color(), owner, imageId);
         token.setSize(size);
@@ -205,6 +209,7 @@ public class TokenCommands {
                 .filter(t -> present.add(t.getCharacterId()))
                 .toList();
         room.requireTokenRoom(mapId, sources.size());
+        room.requireLightRoom(mapId, lightsPastTheParty(here, sources), 0);
         TokenSnap snap = snapOf(map);
         double step = spreadStep(sources);
         List<BoardEvent> events = new ArrayList<>();
@@ -232,6 +237,14 @@ public class TokenCommands {
             fog.autoRecalculate(mapId);
         }
         return events;
+    }
+
+    /** How many of the tokens to copy bring a light that the map's limits count: all but a party's own. */
+    private static int lightsPastTheParty(List<TokenDto> here, List<Token> copied) {
+        long lit = copied.stream().filter(t -> t.getLight() != null).count();
+        long litPcs = copied.stream().filter(t -> t.getLight() != null && t.getType() == TokenType.PC).count();
+        long present = here.stream().filter(t -> t.light() != null && t.type() == TokenType.PC).count();
+        return (int) lit - MapRoom.partyLights(present, litPcs);
     }
 
     public BoardEvent moveToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveTokenCommand cmd) {
@@ -404,6 +417,7 @@ public class TokenCommands {
             throw Errors.forbidden("You can only edit your own token");
         }
         String label = tokenLabel(cmd.label());
+        limits.requireLength(Limit.TOKEN_NAME_LENGTH, "Token label", label, token.getLabel());
         requireColor(cmd.color());
         access.requireImageOrNone(sessionId, cmd.imageId());
         double size = tokenSize(cmd.size(), token.getSize());
@@ -513,7 +527,9 @@ public class TokenCommands {
             throw Errors.forbidden("You may not light this token");
         }
         Light before = token.getLight();
-        token.setLight(TimeKeeper.burning(before, BoardValidation.light(cmd.light()), actor.isGm(), now(sessionId)));
+        Light light = BoardValidation.light(cmd.light());
+        room.askedBy(actor).requireLightRoom(mapId, before == null && light != null ? 1 : 0, 0);
+        token.setLight(TimeKeeper.burning(before, light, actor.isGm(), now(sessionId)));
         return lightChanged(sessionId, token, before);
     }
 

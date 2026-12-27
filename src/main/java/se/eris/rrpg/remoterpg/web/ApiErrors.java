@@ -3,12 +3,16 @@ package se.eris.rrpg.remoterpg.web;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.ApiErrorDto;
+import se.eris.rrpg.remoterpg.service.Limit;
+import se.eris.rrpg.remoterpg.service.LimitReachedException;
+import se.eris.rrpg.remoterpg.service.Limits;
 import se.eris.rrpg.remoterpg.service.RollVariablesException;
 
 /**
@@ -22,12 +26,19 @@ import se.eris.rrpg.remoterpg.service.RollVariablesException;
 @RestControllerAdvice(basePackageClasses = ApiErrors.class)
 class ApiErrors {
 
+    private final Limits limits;
+
+    ApiErrors(Limits limits) {
+        this.limits = limits;
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ApiErrorDto> rejected(ResponseStatusException e) {
         String field = e instanceof RollVariablesException ? RollVariablesException.FIELD : null;
         return ResponseEntity.status(e.getStatusCode())
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new ApiErrorDto(e.getStatusCode().value(), e.getReason(), field));
+                .body(new ApiErrorDto(e.getStatusCode().value(), e.getReason(), field,
+                        LimitReachedException.in(e) ? true : null));
     }
 
     /**
@@ -39,7 +50,7 @@ class ApiErrors {
     ResponseEntity<ApiErrorDto> tooLarge(RequestBodyLimit.TooLarge e) {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new ApiErrorDto(HttpStatus.CONTENT_TOO_LARGE.value(), e.getMessage(), null));
+                .body(new ApiErrorDto(HttpStatus.CONTENT_TOO_LARGE.value(), e.getMessage(), null, null));
     }
 
     /**
@@ -55,9 +66,17 @@ class ApiErrors {
         }
         HttpStatus status = e instanceof MaxUploadSizeExceededException ? HttpStatus.CONTENT_TOO_LARGE
                 : HttpStatus.BAD_REQUEST;
-        String message = status == HttpStatus.BAD_REQUEST ? "The upload could not be read" : "The upload is too large";
+        String message = e instanceof MaxUploadSizeExceededException tooLarge
+                ? "A file can be at most " + megabytes(tooLarge) + " MB" : "The upload could not be read";
         return ResponseEntity.status(status)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new ApiErrorDto(status.value(), message, null));
+                .body(new ApiErrorDto(status.value(), message, null,
+                        status == HttpStatus.CONTENT_TOO_LARGE ? true : null));
+    }
+
+    /** The most a file may hold: what the check says it went past, or as configured when the container refused it. */
+    private long megabytes(MaxUploadSizeExceededException e) {
+        long most = e.getMaxUploadSize() > 0 ? e.getMaxUploadSize() : limits.all().get(Limit.UPLOAD_BYTES).max();
+        return DataSize.ofBytes(most).toMegabytes();
     }
 }

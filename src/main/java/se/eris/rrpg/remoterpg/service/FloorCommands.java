@@ -36,9 +36,12 @@ public class FloorCommands {
     private final MapRoom room;
     /** What the players see of the floors. */
     private final FogService fog;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public FloorCommands(BoardAccess access, MapFloorRepository floors, StoredImageRepository images,
-                         ImageService imageService, UndoStash undo, MapRoom room, FogService fog) {
+                         ImageService imageService, UndoStash undo, MapRoom room, FogService fog, Limits limits) {
+        this.limits = limits;
         this.fog = fog;
         this.access = access;
         this.room = room;
@@ -132,8 +135,10 @@ public class FloorCommands {
         if (cmd.imageId() == null || !images.existsByIdAndSessionIdAndFloorTrue(cmd.imageId(), sessionId)) {
             throw Errors.badRequest("A floor needs a texture of the campaign's");
         }
+        String before = floor.getName();
         FloorValues.set(floor, cmd.name(), cmd.points(), cmd.tileSquares(), cmd.rotation(), cmd.offsetX(),
                 cmd.offsetY(), cmd.softEdge(), cmd.opacity());
+        limits.requireLength(Limit.FLOOR_NAME_LENGTH, "Floor name", floor.getName(), before);
         floor.setImageId(cmd.imageId());
     }
 }

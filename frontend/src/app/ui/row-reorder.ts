@@ -48,6 +48,8 @@ export class RowReorder {
     private readonly type: string,
     private readonly moved: (from: number, to: number) => void,
     readonly orientation: ReorderOrientation = 'vertical',
+    /** The place in the list of the first row shown, for a list shown a page at a time. */
+    private readonly firstShown: () => number = () => 0,
   ) {}
 
   start(event: DragEvent, index: number, row: HTMLElement): void {
@@ -118,7 +120,9 @@ export class RowReorder {
     }
     const list = (event.currentTarget as HTMLElement).closest(LIST);
     this.moved(index, to);
-    setTimeout(() => list?.querySelectorAll<HTMLElement>('[data-reorder-handle]')[to]?.focus());
+    setTimeout(() =>
+      list?.querySelectorAll<HTMLElement>('[data-reorder-handle]')[to - this.firstShown()]?.focus(),
+    );
   }
 
   /** Whether the pointer is in the lower half of the row it is over (the right half, side by side). */

@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.LimitSettings;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
@@ -58,11 +59,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -95,6 +98,8 @@ class VttImportTests {
     ImageService images;
     @Autowired
     WallCommands wallCommands;
+    @Autowired
+    LimitSettings limitSettings;
     @Autowired
     TokenCommands tokens;
     @Autowired
@@ -383,6 +388,23 @@ class VttImportTests {
     @Nested
     class Lights {
 
+        /** In place of the lights an import before put there, which make room for them. */
+        @Test
+        void areAsManyAsTheMapMayHave_theRestIsLeftOut() {
+            String twelve = String.join(",", Collections.nCopies(12, TORCH));
+            importMap(lit("ff141414", twelve), ALL);
+            limitSettings.change(Map.of("lightsPerMap", 10L), null);
+            try {
+                VttImported imported = importMap(lit("ff141414", twelve), ALL).imported();
+
+                assertThat(imported.lights()).isEqualTo(10);
+                assertThat(imported.lightsLeftOut()).isEqualTo(2);
+                assertThat(map().objects()).hasSize(10);
+            } finally {
+                limitSettings.change(Map.of("lightsPerMap", 500L), null);
+            }
+        }
+
         @Test
         void areHiddenLockedObjectsThatShowNothingButTheirLight() {
             List<BoardEvent> events = importMap(lit("ff141414", TORCH), ALL).events();
@@ -622,6 +644,22 @@ class VttImportTests {
     }
 
     @Test
+    void holdsAFileToWhatIsTakenNow_butOneWithoutWallsComesOnAMapWithMore() {
+        for (int i = 0; i < 101; i++) {
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(10 * i, 10, 10 * i, 60, WallKind.WALL));
+        }
+        Options keepingWalls = new Options(false, true, null, false, true, true, null);
+        limitSettings.change(Map.of("wallsPerMap", 100L, "mapSquares", 50L), null);
+        try {
+            refused(vtt(51, 6, 100, picture(), ""), "not 1 to 50 squares");
+            Refusals.refused(() -> importMap(vtt(ROOM), keepingWalls), HttpStatus.BAD_REQUEST, "at most 100");
+            assertThatCode(() -> importMap(vtt(""), keepingWalls)).doesNotThrowAnyException();
+        } finally {
+            limitSettings.change(Map.of("wallsPerMap", 2_000L, "mapSquares", 200L), null);
+        }
+    }
+
+    @Test
     void onlyTheGmImports_onAMapOfTheCampaign_inAColorThatIsOne() {
         Refusals.refused(() -> imports.importMap(player, sessionId, mapId, "a.dd2vtt",
                 new ByteArrayInputStream(vtt("")), ALL), HttpStatus.FORBIDDEN, "Only the game master");
@@ -718,7 +756,8 @@ class VttImportTests {
                 maps.addMap(gm, sessionId, new AddMapCommand(null));
             }
 
-            Refusals.refused(() -> importNew("room.dd2vtt", vtt(ROOM)), HttpStatus.BAD_REQUEST, "at most 20 maps");
+            Refusals.refused(() -> importNew("room.dd2vtt", vtt(ROOM)), HttpStatus.BAD_REQUEST,
+                    "20 maps, the most");
             assertThat(allMaps()).hasSize(20);
         }
 

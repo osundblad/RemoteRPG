@@ -108,6 +108,29 @@ describe('RowReorder', () => {
     ]);
   });
 
+  it('keeps the focus on a row moved with the keys in a list shown a page at a time', () => {
+    vi.useFakeTimers();
+    const list = document.createElement('ul');
+    list.innerHTML = '<li><button data-reorder-handle></button></li>'.repeat(3);
+    document.body.append(list);
+    const handles = [...list.querySelectorAll('button')];
+    const reorder = new RowReorder(
+      'x',
+      () => undefined,
+      'vertical',
+      () => 200,
+    );
+    const event = new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true });
+    Object.defineProperty(event, 'currentTarget', { value: handles[0] });
+
+    reorder.key(event, 200, 203);
+    vi.runAllTimers();
+
+    expect(document.activeElement).toBe(handles[1]);
+    list.remove();
+    vi.useRealTimers();
+  });
+
   it('leaves the drag picture to the browser when the row is dragged itself, not by a handle', () => {
     const { reorder } = setup();
     const row = document.createElement('div');

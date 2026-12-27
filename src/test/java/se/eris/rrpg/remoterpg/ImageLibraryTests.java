@@ -71,7 +71,7 @@ class ImageLibraryTests {
         byte[] limit = TestImages.pngOfLength((int) ImageService.MAX_PLAYER_UPLOAD_BYTES, 1);
 
         refused(() -> images.store(player, sessionId, upload(large), ImageType.TOKEN),
-                HttpStatus.BAD_REQUEST, "up to 10 MB");
+                HttpStatus.BAD_REQUEST, "A picture can be at most 10 MB");
         assertThat(images.store(player, sessionId, upload(limit), ImageType.TOKEN)).isNotNull();
         assertThat(images.store(gm, sessionId, upload(large), ImageType.BACKGROUND)).isNotNull();
     }

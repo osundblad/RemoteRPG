@@ -98,7 +98,10 @@ describe('CampaignImport', () => {
   });
 
   it('says why a file could not be imported', async () => {
-    const tooLarge = new HttpErrorResponse({ status: 413 });
+    const tooLarge = new HttpErrorResponse({
+      status: 413,
+      error: { message: 'A file can be at most 40 MB' },
+    });
     const { importer } = setup({
       importSession: vi
         .fn()
@@ -116,7 +119,7 @@ describe('CampaignImport', () => {
     });
 
     expect(await importer.importFile(file)).toBe(false);
-    expect(lastError()).toBe('The file is too large to import; the limit is 100 MB.');
+    expect(lastError()).toBe('The file is too large to import. A file can be at most 40 MB');
     await importer.importFile(file);
     expect(lastError()).toBe(
       'Could not import the campaign. Choose a file made with Download campaign.',

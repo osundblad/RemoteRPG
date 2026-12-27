@@ -133,7 +133,7 @@ class ClocksTests {
                 add("Clock " + i, false);
             }
 
-            refused(() -> add("One too many", false), HttpStatus.BAD_REQUEST, "Too many clocks");
+            refused(() -> add("One too many", false), HttpStatus.BAD_REQUEST, "100 clocks, the most it can have");
         }
 
         @Test

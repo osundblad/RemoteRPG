@@ -778,13 +778,22 @@ Campaign page (its images, the download and the import; an approved user can imp
 
 Admins and superadmins need not be in any campaign to use this page: the home page links to it (**All campaigns**)
 once they are signed in. With the gate on, they also have a **Users** page (linked from the home page and the All
-campaigns page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make
-and unmake admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account.
+campaigns page): new users wait there for approval, and admins approve, block, unblock and rename them. Superadmins also
+make, unmake and rename admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account,
+but for their own name.
 
 On a phone or a tablet (any window up to 1100 pixels wide) the Users page shows a card for each new user, with
 **Approve** and **Block**, and the others in a list below, where a tap on a name shows what can be done. An approved
 card stays in its place while the page is open, with **Undo** to let the user wait again. Opened while signed out, as
 from the link in the Telegram message, the page asks to sign in first and opens after that.
+
+The **Limits** page (linked from the same places) shows how long names and texts, how many tokens, maps and other
+things, and how large files may be, each with its default and what it can be set to. Superadmins change them, at once and
+for every campaign: lower one when somebody overdoes something, without a new version. Nothing is deleted by it: what is
+already over a limit stays and can be changed, but not grow. Campaign and map files, Undo, and a GM's eraser (which
+leaves pieces) can still go past it, and a party of up to 20 PCs with lights can always be copied to another map.
+The server's log says which limit was changed, from what to what, and by which user. **Only changed** there lists those
+that are not the default, to copy.
 
 With the gate off nobody signs in, so anyone may create campaigns, and every game master of a campaign may delete it:
 only run a server without the gate for people you trust.

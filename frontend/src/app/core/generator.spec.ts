@@ -10,7 +10,7 @@ import {
   nextRange,
   parseRange,
   resultProblem,
-  shareOf,
+  sharesOf,
   withFallback,
   variablesHint,
   variablesNote,
@@ -220,17 +220,13 @@ describe('generator table helpers', () => {
 
   it('gives each row its share of the weight', () => {
     const entries = [{ weight: 3 }, {}, { weight: 0 }];
-    expect(shareOf(entries, 0)).toBe(75);
-    expect(shareOf(entries, 1)).toBe(25);
-    expect(shareOf(entries, 2)).toBe(0);
-    expect(shareOf([{ weight: 0 }], 0)).toBeNull();
+    expect(sharesOf(entries)).toEqual([75, 25, 0]);
+    expect(sharesOf([{ weight: 0 }])).toEqual([null]);
   });
 
   it('leaves the fallback row out of the shares, as it is not drawn', () => {
     const entries = [{ weight: 3 }, {}, { fallback: true, result: 'none' }];
-    expect(shareOf(entries, 0)).toBe(75);
-    expect(shareOf(entries, 1)).toBe(25);
-    expect(shareOf(entries, 2)).toBeNull();
+    expect(sharesOf(entries)).toEqual([75, 25, null]);
   });
 
   it('makes one row the fallback, without weight, weight mods or limits, and the one before a row again', () => {

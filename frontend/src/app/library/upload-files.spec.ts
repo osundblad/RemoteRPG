@@ -175,7 +175,7 @@ describe('readUploadFiles', () => {
     const opened = await Promise.allSettled(read.pictures.map((p) => p.open()));
 
     expect(opened.map((o) => (o.status === 'fulfilled' ? o.value.size : o.reason.message))).toEqual(
-      [most, 'Library images may be up to 20 MB.', most, 'Library images may be up to 20 MB.'],
+      [most, 'A picture can be at most 20 MB.', most, 'A picture can be at most 20 MB.'],
     );
   });
 
@@ -192,7 +192,7 @@ describe('readUploadFiles', () => {
     expect(read.problems).toEqual(['The pictures in bomb.zip are larger than 510 MB together.']);
     expect(read.pictures).toHaveLength(26 + 2 + 1);
     expect(read.zipped).toEqual({ pictures: 28, bytes: 500 * mb + 2 });
-    await expect(read.pictures[26].open()).rejects.toThrow('Library images may be up to 20 MB.');
+    await expect(read.pictures[26].open()).rejects.toThrow('A picture can be at most 20 MB.');
     expect(await (await read.pictures[27].open()).text()).toBe('y');
   });
 

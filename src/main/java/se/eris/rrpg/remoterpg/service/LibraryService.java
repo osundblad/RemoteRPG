@@ -2,7 +2,6 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -10,7 +9,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageData;
@@ -91,18 +89,19 @@ public class LibraryService {
     private final ImageService imageService;
     private final SamplePictures samples;
     private final LibraryTurns turns;
-    private final long maxUploadBytes;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public LibraryService(LibraryImageRepository library, LibraryLabelRepository labels, StoredImageRepository images,
                           ImageService imageService, SamplePictures samples, LibraryTurns turns,
-                          @Value(MAX_UPLOAD) DataSize maxUpload) {
+                          Limits limits) {
+        this.limits = limits;
         this.library = library;
         this.labels = labels;
         this.images = images;
         this.imageService = imageService;
         this.samples = samples;
         this.turns = turns;
-        this.maxUploadBytes = maxUpload.toBytes();
     }
 
     // ---- Browsing -------------------------------------------------------------------------------------------------
@@ -219,8 +218,9 @@ public class LibraryService {
         List<UUID> wanted = ids.stream().distinct().toList();
         List<String> wantedSamples = sampleKeys.stream().distinct().toList();
         int count = wanted.size() + wantedSamples.size();
-        if (count == 0 || count > MAX_DOWNLOAD) {
-            throw Errors.badRequest("Download 1 to " + MAX_DOWNLOAD + " pictures at a time");
+        long most = limits.of(Limit.LIBRARY_PICTURES_PER_DOWNLOAD);
+        if (count == 0 || count > most) {
+            throw Errors.overLimit("Download 1 to " + most + " pictures at a time");
         }
         Map<UUID, LibraryImageRepository.Sized> found = new LinkedHashMap<>();
         if (!wanted.isEmpty()) {
@@ -266,7 +266,7 @@ public class LibraryService {
      */
     @Transactional(readOnly = true)
     public @NonNull List<LibraryPartDto> parts() {
-        LibraryPartPlan plan = new LibraryPartPlan();
+        LibraryPartPlan plan = new LibraryPartPlan(limits.of(Limit.LIBRARY_PICTURES_PER_DOWNLOAD));
         library.allSizes().forEach(picture -> plan.addPicture(picture.getId(), picture.getSize()));
         samples().stream().filter(sample -> !sample.labels().isEmpty())
                 .forEach(sample -> plan.addSample(sample.key(), samples.data(sample.key()).length));
@@ -330,8 +330,8 @@ public class LibraryService {
     public @NonNull LibraryUploadedDto upload(MultipartFile file, String name, @Nullable Collection<UUID> labelIds,
                                            UUID uploadedBy) {
         turns.take(); // before the file is read: who waits keeps no picture in memory
-        ImageService.Upload upload = ImageService.readImage(file, maxUploadBytes,
-                "Library images may be up to " + DataSize.ofBytes(maxUploadBytes).toMegabytes() + " MB");
+        ImageService.Upload upload = ImageService.readImage(file,
+                size -> limits.requirePictureSize(Limit.LIBRARY_PICTURE_BYTES, size));
         List<UUID> wanted = labelIds == null ? List.of()
                 : labelIds.stream().distinct().map(id -> label(id).getId()).toList();
         byte[] sha256 = ImageData.sha256(upload.data());
@@ -346,7 +346,9 @@ public class LibraryService {
         String given = ImageService.pictureName(name);
         String named = given.isEmpty() ? ImageService.nameFromFilename(file.getOriginalFilename()) : given;
         int[] size = ImageService.dimensions(upload.data());
-        LibraryImage image = new LibraryImage(named, upload.contentType(), upload.data(),
+        LibraryImage image = new LibraryImage(
+                ImageService.shortened(named, limits.of(Limit.PICTURE_NAME_LENGTH)), upload.contentType(),
+                upload.data(),
                 size == null ? null : size[0], size == null ? null : size[1], uploadedBy);
         wanted.forEach(labelId -> image.getLabels().add(label(labelId)));
         return new LibraryUploadedDto(true, describe(library.save(image)), null, wanted, null);
@@ -499,7 +501,8 @@ public class LibraryService {
     }
 
     /**
-     * A new label, of at most {@link #MAX_LABELS} in all; its name must differ from every other label's, ignoring case.
+     * A new label, of as many as the library can have now; its name must differ from every other label's, ignoring
+     * case.
      */
     public @NonNull LibraryLabelDto createLabel(String name) {
         String named = labelName(name);
@@ -507,8 +510,10 @@ public class LibraryService {
         if (labels.isTaken(named)) {
             throw Errors.conflict("There is already a label called " + named);
         }
-        if (labels.count() >= MAX_LABELS) {
-            throw Errors.conflict("The library can have at most " + MAX_LABELS + " labels: delete one first");
+        limits.requireLength(Limit.LABEL_LENGTH, "A label's name", named, null);
+        String noRoom = limits.noRoom(Limit.LABELS_IN_LIBRARY, labels.count(), 1);
+        if (noRoom != null) {
+            throw new LimitReachedException(HttpStatus.CONFLICT, noRoom + ". Delete one first");
         }
         return new LibraryLabelDto(labels.save(new LibraryLabel(named)).getId(), named, 0);
     }
@@ -521,6 +526,7 @@ public class LibraryService {
         if (labels.isTakenByAnother(named, labelId)) {
             throw Errors.conflict("There is already a label called " + named);
         }
+        limits.requireLength(Limit.LABEL_LENGTH, "A label's name", named, label.getName());
         label.setName(named);
         return labels().stream().filter(l -> l.id().equals(labelId)).findFirst()
                 .map(l -> new LibraryLabelDto(l.id(), named, l.count()))
@@ -559,11 +565,7 @@ public class LibraryService {
         byte[] data = PictureOnly.of(source.getData());
         ImageService.requireSize(data, "The picture"); // it may be from before a limit
         if (!actor.isGm()) {
-            if (data.length > ImageService.MAX_PLAYER_UPLOAD_BYTES) {
-                throw Errors.badRequest("Players may use pictures of up to " + ImageService.MAX_PLAYER_UPLOAD_MB
-                        + " MB");
-
-            }
+            limits.requirePictureSize(Limit.PLAYER_PICTURE_BYTES, data.length);
             imageService.requirePlayerRoom(sessionId, data,
                     "The campaign's images are full; ask the game master to add the picture");
         }
@@ -575,15 +577,15 @@ public class LibraryService {
 
     // ---- Helpers --------------------------------------------------------------------------------------------------
 
-    private static List<UUID> batch(Collection<UUID> imageIds) {
+    private List<UUID> batch(Collection<UUID> imageIds) {
         List<UUID> wanted = imageIds.stream().distinct().toList();
         requireBatch(wanted.size());
         return wanted;
     }
 
-    private static void requireBatch(int pictures) {
-        if (pictures == 0 || pictures > MAX_BATCH) {
-            throw Errors.badRequest("Choose 1 to " + MAX_BATCH + " pictures");
+    private void requireBatch(int pictures) {
+        if (pictures == 0 || pictures > limits.of(Limit.LIBRARY_PICTURES_PER_CHANGE)) {
+            throw Errors.overLimit("Choose 1 to " + limits.of(Limit.LIBRARY_PICTURES_PER_CHANGE) + " pictures");
         }
     }
 

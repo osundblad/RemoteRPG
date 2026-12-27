@@ -192,6 +192,17 @@ class GeneratorEditingTests {
         }
 
         @Test
+        void areNotRenamedToATooLongName() {
+            generator.createTable(aliceGm, alice, project, "villages");
+            TableJson renamed = new TableJson("x".repeat(101),
+                    List.of(new EntryJson(1, null, "Farm", null, null, null, null, null, null)), List.of());
+
+            assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, project, "villages", renamed))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("at most 100 characters");
+        }
+
+        @Test
         void andFormsAreKnownByName_withoutReadingThem() {
             generator.upload(aliceGm, alice, project, files("towns.json", TOWNS, "town.txt", "A $[towns]."), false);
             generator.createTable(aliceGm, alice, project, "villages");

@@ -269,7 +269,7 @@ class FloorTests {
         for (int i = 0; i < 500; i++) {
             lay(0, 0, 1, 1);
         }
-        assertThatThrownBy(() -> lay(0, 0, 1, 1)).hasMessageContaining("Too many floors");
+        assertThatThrownBy(() -> lay(0, 0, 1, 1)).hasMessageContaining("500 floors, the most it can have");
     }
 
     @Nested

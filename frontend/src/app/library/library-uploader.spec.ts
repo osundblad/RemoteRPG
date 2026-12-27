@@ -86,7 +86,7 @@ describe('LibraryUploader', () => {
     expect(sent().map(([name]) => name)).toEqual(['b']);
     expect(api.createLabel).not.toHaveBeenCalled();
     expect(uploader.run()!.failed.map((f) => f.reason)).toEqual([
-      'Library images may be up to 20 MB.',
+      'A picture can be at most 20 MB.',
     ]);
   });
 

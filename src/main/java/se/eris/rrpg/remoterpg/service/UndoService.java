@@ -83,7 +83,7 @@ public class UndoService {
         this.tokenCache = tokenCache;
         this.handouts = handouts;
         this.clocks = clocks;
-        this.room = room;
+        this.room = room.forWhatWasThere();
         this.state = state;
         this.access = access;
         this.tokens = tokens;
@@ -320,12 +320,12 @@ public class UndoService {
             room.requirePlayerTokenRoom(mapId, actor.participantId(),
                     back.tokens().stream().filter(t -> BoardAccess.controls(actor, t)).count());
         }
-        room.requireTokenRoom(mapId, back.tokens().size());
+        room.askedBy(actor).requireTokenRoom(mapId, back.tokens().size());
         room.requireObjectRoom(mapId, back.objects().size());
         room.requireNoteRoom(mapId, back.notes().size());
         room.requireWallRoom(mapId, back.walls().size() - back.wallPiecesLeft().size());
         if (!back.strokes().isEmpty()) {
-            room.requireStrokeRoom(mapId, back.strokes().size() - back.strokePiecesLeft().size(),
+            room.askedBy(actor).requireStrokeRoom(mapId, back.strokes().size() - back.strokePiecesLeft().size(),
                     back.strokes().stream().filter(Stroke::isPlayerDrawn).count()
                             - back.strokePiecesLeft().stream().filter(Stroke::isPlayerDrawn).count());
         }

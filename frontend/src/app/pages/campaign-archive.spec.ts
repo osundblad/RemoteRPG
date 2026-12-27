@@ -104,12 +104,20 @@ describe('CampaignArchive', () => {
   it('says why a file could not be imported', async () => {
     const { fixture, root } = await render(
       undefined,
-      vi.fn(() => throwError(() => new HttpErrorResponse({ status: 413 }))),
+      vi.fn(() =>
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 413,
+              error: { message: 'A file can be at most 40 MB' },
+            }),
+        ),
+      ),
     );
     chooseFile(root, 'huge.zip');
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(told()).toEqual(['error: The file is too large to import; the limit is 100 MB.']);
+    expect(told()).toEqual(['error: The file is too large to import. A file can be at most 40 MB']);
   });
 
   it("leaves the download to the campaign's owner, as the server does", async () => {

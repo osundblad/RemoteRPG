@@ -65,6 +65,9 @@ import { LimitsService } from '../core/limits';
         subtitle="All campaigns stored on this RemoteRPG server."
       >
         <button type="button" (click)="router.navigate(['/admin/users'])">Users</button>
+        <button type="button" class="with-icon" (click)="router.navigate(['/admin/limits'])">
+          <app-icon name="limits" [size]="16" /> Limits
+        </button>
         <button type="button" class="with-icon trash-view" (click)="showTrash(!inTrash())">
           @if (inTrash()) {
             Back to all campaigns

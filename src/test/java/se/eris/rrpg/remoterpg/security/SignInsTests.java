@@ -50,7 +50,7 @@ class SignInsTests {
     private final ParticipantSockets sockets = mock(ParticipantSockets.class);
     private final UserAccess access = mock(UserAccess.class);
     private final VisitsEnded visitsEnded = new VisitsEnded();
-    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class), new SessionLogin(access), sockets,
+    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class), new SessionLogin(access, sockets), sockets,
             visitsEnded);
 
     private final OidcUser google = new DefaultOidcUser(List.of(), new OidcIdToken("token", Instant.now(),
@@ -172,7 +172,7 @@ class SignInsTests {
     @Test
     void aSignInEndsWhatASuperadminBeforeItHadSwitchedTo_andNoOtherLogin() {
         MockHttpServletRequest browser = new MockHttpServletRequest();
-        SessionLogin logins = new SessionLogin(mock(UserAccess.class));
+        SessionLogin logins = new SessionLogin(mock(UserAccess.class), sockets);
         ParticipantPrincipal visit = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
                 true);
         ParticipantPrincipal own = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
@@ -196,7 +196,7 @@ class SignInsTests {
     @Test
     void aSignInMarksWhenTheBrowsersSwitchesEnded() {
         MockHttpServletRequest browser = new MockHttpServletRequest();
-        new SessionLogin(access).login(new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+        new SessionLogin(access, sockets).login(new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
                 true), browser, UserAccess.KeptWith.GUEST);
         String httpSession = browser.getSession().getId();
         when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 0));
@@ -217,7 +217,7 @@ class SignInsTests {
     void aSignInClosesTheBrowsersConnections_toOpenAgainWithIt() {
         MockHttpServletRequest browser = new MockHttpServletRequest();
         ParticipantPrincipal owners = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
-        new SessionLogin(access).login(owners, browser, new UserAccess.KeptWith(UUID.randomUUID(), 0));
+        new SessionLogin(access, sockets).login(owners, browser, new UserAccess.KeptWith(UUID.randomUUID(), 0));
         when(access.working(any())).thenAnswer(call -> ((Map<UUID, ?>) call.getArgument(0)).keySet());
         when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 0));
 

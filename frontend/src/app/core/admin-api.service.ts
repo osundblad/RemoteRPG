@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AccountDeletionPreview,
+  AdminLimit,
   AdminMessages,
   AdminSession,
   AdminSiteNotice,
@@ -155,6 +156,22 @@ export class AdminApiService {
   /** Superadmin: asks for a database backup now, besides the nightly one. */
   backUpNow(): Observable<BackupStatus> {
     return this.http.post<BackupStatus>('/api/admin/backup/now', null);
+  }
+
+  /** Admin: the server's limits, with what each can be set to. */
+  limits(): Observable<AdminLimit[]> {
+    return this.http.get<AdminLimit[]>('/api/admin/limits');
+  }
+
+  /**
+   * Superadmin: changes the limits in {@code values}, by their keys, all or none; gives them all. {@code was} is what
+   * the page showed for each: 409 when one is another now, as somebody else changed it.
+   */
+  changeLimits(
+    values: Readonly<Record<string, number>>,
+    was: Readonly<Record<string, number>>,
+  ): Observable<AdminLimit[]> {
+    return this.http.patch<AdminLimit[]>('/api/admin/limits', { values, was });
   }
 
   /** What deleting a campaign would take with it. */

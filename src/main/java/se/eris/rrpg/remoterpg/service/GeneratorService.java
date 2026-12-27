@@ -55,6 +55,10 @@ import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static se.eris.rrpg.remoterpg.service.Limit.PROJECT_DESCRIPTION_LENGTH;
+import static se.eris.rrpg.remoterpg.service.Limit.TABLE_NAME_LENGTH;
+import static se.eris.rrpg.remoterpg.service.Limit.TABLE_ROWS;
+
 /**
  * The game masters' random table projects, apart from campaigns. {@code owner} is the caller's signed-in user (or the
  * local owner without the sign-in gate; see GeneratorOwner), null when they have none: they may then use public
@@ -73,6 +77,8 @@ public class GeneratorService {
     public static final int MAX_NAME_LENGTH = 100;
     /** The longest description of a project. */
     public static final int MAX_DESCRIPTION_LENGTH = 2_000;
+    /** The most rows of a table, with those of its sub-tables. */
+    static final int MAX_ROWS = 10_000;
 
     private final GeneratorProjectRepository projects;
     private final GeneratorTableRepository tables;
@@ -83,13 +89,16 @@ public class GeneratorService {
     private final GeneratorUploads uploads;
     private final Users users;
     private final TableProjectChanges changes;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
     private final PlayState state;
     /** Whose turn it is to change each project (by its id, see {@link #change}). */
     private final CampaignOrder changing = new CampaignOrder();
 
     public GeneratorService(GeneratorProjectRepository projects, GeneratorTableRepository tables,
                             GeneratorFormRepository forms, ParticipantRepository participants, JsonMapper json,
-                            Users users, TableProjectChanges changes, PlayState state) {
+                            Users users, TableProjectChanges changes, PlayState state, Limits limits) {
+        this.limits = limits;
         this.state = state;
         this.changes = changes;
         this.projects = projects;
@@ -137,9 +146,11 @@ public class GeneratorService {
             throw Errors.forbidden("Sign in to have table projects of your own");
         }
         String name = request.name().strip();
+        String description = request.description() == null ? "" : request.description().strip();
+        requireLengths(name, null, description, null);
         requireNoProject(owner, name);
         GeneratorProject project = new GeneratorProject(owner, displayName(actor), name);
-        project.setDescription(request.description() == null ? "" : request.description().strip());
+        project.setDescription(description);
         project.setPublicProject(request.isPublic());
         // Last, as it holds the user's row
         GeneratorOwner.userOf(owner).ifPresent(users::requireMayReceive);
@@ -154,12 +165,21 @@ public class GeneratorService {
             if (!name.equalsIgnoreCase(project.getName())) {
                 requireNoProject(owner, name);
             }
+            String description = request.description() == null ? "" : request.description().strip();
+            requireLengths(name, project.getName(), description, project.getDescription());
             project.setName(name);
-            project.setDescription(request.description() == null ? "" : request.description().strip());
+            project.setDescription(description);
             project.setPublicProject(request.isPublic());
             touch(actor, project);
             return toDto(project, owner);
         });
+    }
+
+    private void requireLengths(String name, @Nullable String nameBefore, String description,
+                                @Nullable String descriptionBefore) {
+        limits.requireLength(TABLE_NAME_LENGTH, "A project name", name, nameBefore);
+        limits.requireLength(PROJECT_DESCRIPTION_LENGTH, "A project's description", description,
+                descriptionBefore);
     }
 
     public void delete(ParticipantPrincipal actor, String owner, UUID projectId) {
@@ -219,6 +239,7 @@ public class GeneratorService {
             TableJson content = new TableJson(trimmed,
                     List.of(new EntryJson(1, null, "", null, null, null, null, null, null)), List.of());
             requireValid(content, namesOf(projectId));
+            limits.requireLength(TABLE_NAME_LENGTH, "A table name", trimmed, null);
             requireNoTable(projectId, trimmed);
             GeneratorTable table = tables.save(new GeneratorTable(projectId, trimmed, write(content)));
             touch(actor, project);
@@ -241,8 +262,18 @@ public class GeneratorService {
         }
         String newName = content.name() == null ? name : TableJson.tableName(content.name());
         TableJson named = content.withTableNames().withName(newName);
-        if (!newName.equals(name) && names.tables().contains(newName)) {
-            throw tableExists(newName);
+        if (!newName.equals(name)) {
+            if (newName.length() > MAX_NAME_LENGTH) {
+                throw Errors.badRequest("A table name has at most %d characters".formatted(MAX_NAME_LENGTH));
+            }
+            limits.requireLength(TABLE_NAME_LENGTH, "A table name", newName, name);
+            if (names.tables().contains(newName)) {
+                throw tableExists(newName);
+            }
+        }
+        String tooMany = tooManyRows(projectId, name, named);
+        if (tooMany != null) {
+            throw Errors.overLimit(tooMany);
         }
         names.tables().remove(name);
         names.tables().add(newName);
@@ -324,6 +355,7 @@ public class GeneratorService {
             owned(actor, owner, projectId);
         });
         String name = formName(request.name());
+        limits.requireLength(TABLE_NAME_LENGTH, "A form name", name, null);
         String content = formContent(request.content());
         GeneratorForm saved = change(projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
@@ -342,6 +374,7 @@ public class GeneratorService {
     public GeneratorFormDto saveForm(ParticipantPrincipal actor, String owner, UUID projectId, String name,
                                      GeneratorFormRequest request) {
         String newName = formName(request.name());
+        limits.requireLength(TABLE_NAME_LENGTH, "A form name", newName, name);
         String content = formContent(request.content());
         boolean renamed = !newName.equals(name);
         List<GeneratorTable> before = state.aside(() -> {
@@ -448,11 +481,19 @@ public class GeneratorService {
             return new GeneratorUploadResult(List.of(), List.of(), List.of(), errors, found.undecided, List.of());
         }
         Names names = state.aside(() -> namesOf(projectId));
+        leaveOutLongNames(found.tables, names.tables(), errors);
+        leaveOutLongNames(found.toFix, names.tables(), errors);
+        leaveOutLongNames(found.forms, names.forms(), errors);
         names.tables().addAll(found.tables.keySet());
         names.tables().addAll(found.toFix.keySet());
         names.forms().addAll(found.forms.keySet());
         Map<String, String> usable = new LinkedHashMap<>();
         found.tables.forEach((name, content) -> {
+            String tooMany = tooManyRows(projectId, name, content);
+            if (tooMany != null) {
+                errors.add(name + ": " + tooMany);
+                return;
+            }
             TableValidator.Result result = TableValidator.validate(content, names.tables(), names.forms());
             if (!result.errors().isEmpty()) {
                 // Kept as it was uploaded, so it can be fixed in the Raw tab, when it is not too large to keep.
@@ -474,6 +515,38 @@ public class GeneratorService {
             return null;
         });
         return result;
+    }
+
+    /**
+     * Takes away the uploaded tables or forms whose names are longer than the limit in force, saying so in
+     * {@code errors}; not one of those {@code there} already, which had its name when longer ones were taken.
+     */
+    private void leaveOutLongNames(Map<String, ?> uploaded, Set<String> there, List<String> errors) {
+        long most = limits.of(TABLE_NAME_LENGTH);
+        uploaded.keySet().removeIf(name -> {
+            boolean tooLong = name.length() > most && !there.contains(name);
+            if (tooLong) {
+                errors.add(name + ": The name can be at most " + most + " characters");
+            }
+            return tooLong;
+        });
+    }
+
+    /**
+     * Why the table has too many rows, or null. One with no more than the project's table of the {@code name}, which it
+     * takes the place of, may stay: that was made when more were taken. It is asked for only when it matters, and read
+     * without a connection to the database.
+     */
+    private @Nullable String tooManyRows(UUID projectId, String name, TableJson content) {
+        int rows = content.rows();
+        long most = limits.of(TABLE_ROWS);
+        if (rows <= most) {
+            return null;
+        }
+        GeneratorTable before = state.aside(() -> tables.findByProjectIdAndName(projectId, name).orElse(null));
+        TableJson stored = before == null ? null : GeneratorRolls.readTable(json, before);
+        return stored != null && rows <= stored.rows() ? null
+                : "A table can have at most " + most + " rows, counting its sub-tables'";
     }
 
     /**

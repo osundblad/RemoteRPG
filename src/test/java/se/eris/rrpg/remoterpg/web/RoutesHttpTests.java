@@ -31,6 +31,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.LimitSettings;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
@@ -111,6 +112,8 @@ class RoutesHttpTests {
             "DELETE /api/admin/users/{userId}/sign-ins/{wayId}",
             "PATCH /api/admin/users/{userId}",
 
+            "GET /api/admin/limits",
+            "PATCH /api/admin/limits",
             "GET /api/admin/notices",
             "POST /api/admin/notices",
             "PUT /api/admin/notices/{id}",
@@ -322,6 +325,8 @@ class RoutesHttpTests {
     @Autowired
     MockMvc mvc;
     @Autowired
+    LimitSettings limitSettings;
+    @Autowired
     @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping mapping;
     @Autowired
@@ -401,7 +406,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(199).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(201).containsAll(OPEN);
     }
 
     /**
@@ -504,6 +509,32 @@ class RoutesHttpTests {
                     assertThat(result.getResponse().getStatus()).as(route.name()).isEqualTo(415);
                     assertThat(result.getHandler()).as("not reached").isNull();
                 }));
+    }
+
+    /** Campaign and map files bring back what was there, so they are read whatever an upload may be now. */
+    @Test
+    void aLowerUploadLimitHoldsPicturesAndOtherFiles_butNotCampaignAndMapFiles() throws Exception {
+        Login gm = createCampaign();
+        MockMultipartFile large = new MockMultipartFile("file", "large.zip", "application/zip",
+                new byte[1024 * 1024 + 1]);
+        String campaign = "/api/sessions/" + gm.sessionId();
+        limitSettings.change(Map.of("uploadBytes", 1024L * 1024), null);
+        try {
+            for (String held : List.of(campaign + "/images", campaign + "/maps/vtt/import")) {
+                assertThat(uploaded(held, large, gm)).as(held).isEqualTo(413);
+            }
+            for (String read : List.of("/api/admin/sessions/import", campaign + "/maps/import",
+                    "/api/admin/sessions/" + gm.sessionId() + "/images/import")) {
+                assertThat(uploaded(read, large, gm)).as(read).isBetween(200, 404);
+            }
+        } finally {
+            limitSettings.change(Map.of("uploadBytes", 100L * 1024 * 1024), null);
+        }
+    }
+
+    private int uploaded(String path, MockMultipartFile file, Login as) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.multipart(path).file(file).cookie(as.cookies()).with(xsrfToken()))
+                .andReturn().getResponse().getStatus();
     }
 
     @Nested

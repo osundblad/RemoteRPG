@@ -31,6 +31,7 @@ import {
 import { ConfirmService } from '../ui/confirm';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
+import { Icon } from '../ui/icon';
 import { mediaMatches } from '../ui/media-matches';
 import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
@@ -67,6 +68,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 @Component({
   selector: 'app-admin-users-page',
   imports: [
+    Icon,
     PageHeader,
     DatePipe,
     InlineEdit,
@@ -81,7 +83,11 @@ const STATUS_LABELS: Record<UserStatus, string> = {
   host: { '(document:visibilitychange)': 'shownOrHidden()' },
   template: `
     <main class="page">
-      <app-page-header heading="Users" [subtitle]="narrow() ? undefined : subtitle" />
+      <app-page-header heading="Users" [subtitle]="narrow() ? undefined : subtitle">
+        <button type="button" class="with-icon" (click)="router.navigate(['/admin/limits'])">
+          <app-icon name="limits" [size]="16" /> Limits
+        </button>
+      </app-page-header>
 
       @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
@@ -107,6 +113,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
           [working]="working()"
           [problems]="problems()"
           [changeable]="mayChange"
+          [renamable]="mayRename"
           [superadmin]="superadmin()"
           [viewerId]="viewer()?.userId"
           (chosen)="act($event)"
@@ -130,19 +137,23 @@ const STATUS_LABELS: Record<UserStatus, string> = {
               @for (user of users(); track user.id) {
                 <tr [class.pending]="user.status === 'PENDING'">
                   <td>
-                    <app-inline-edit
-                      buttonText="Rename"
-                      [maxLength]="limits().displayNameLength"
-                      [label]="'New name for ' + user.displayName"
-                      [triggerLabel]="'Rename ' + user.displayName"
-                      [value]="user.displayName"
-                      [busy]="busy()"
-                      [error]="renameError()"
-                      [editing]="renaming() === user.id"
-                      (editingChange)="startRename($event ? user.id : null)"
-                      (save)="rename(user, $event)"
-                      ><strong>{{ user.displayName }}</strong></app-inline-edit
-                    >
+                    @if (renamable(user)) {
+                      <app-inline-edit
+                        buttonText="Rename"
+                        [maxLength]="limits().displayNameLength"
+                        [label]="'New name for ' + user.displayName"
+                        [triggerLabel]="'Rename ' + user.displayName"
+                        [value]="user.displayName"
+                        [busy]="busy()"
+                        [error]="renameError()"
+                        [editing]="renaming() === user.id"
+                        (editingChange)="startRename($event ? user.id : null)"
+                        (save)="rename(user, $event)"
+                        ><strong>{{ user.displayName }}</strong></app-inline-edit
+                      >
+                    } @else {
+                      <strong>{{ user.displayName }}</strong>
+                    }
                     @if (user.email) {
                       <span class="muted">{{ user.email }}</span>
                     }
@@ -302,6 +313,11 @@ const STATUS_LABELS: Record<UserStatus, string> = {
   styles: [
     BOXED_TABLE_STYLES,
     `
+      .with-icon {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+      }
       tr.pending td:first-child {
         border-left: 3px solid var(--accent);
       }
@@ -410,8 +426,10 @@ export class AdminUsersPage implements OnInit {
   protected readonly noticesOpen = signal(false);
   protected readonly backupsOpen = signal(false);
   protected readonly mayChange = (user: AdminUser) => this.changeable(user);
+  /** {@link renamable}, for the list on a narrow window. */
+  protected readonly mayRename = (user: AdminUser) => this.renamable(user);
 
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
   private readonly phone = viewChild(AdminUsersPhone);
   /** When the tab went out of sight; null while it is shown. */
   private hiddenSince: number | null = null;
@@ -570,6 +588,12 @@ export class AdminUsersPage implements OnInit {
     );
   }
 
+  /** Whether the viewer may rename the user: themselves, and whomever they may change. */
+  protected renamable(user: AdminUser): boolean {
+    const viewer = this.viewer();
+    return !!viewer && (this.isViewer(user, viewer) || this.changeable(user));
+  }
+
   /**
    * Why the viewer cannot delete the user here, said beside the gray button; null when they can, or when the server
    * could not say who is looking.
@@ -581,7 +605,7 @@ export class AdminUsersPage implements OnInit {
     } else if (viewer && this.isViewer(user, viewer)) {
       return 'Delete your own account on the home page';
     } else if (viewer?.role === 'ADMIN' && user.admin) {
-      return 'Only a superadmin can block or delete an admin';
+      return 'Only a superadmin can rename, block or delete an admin';
     }
     return null;
   }
@@ -613,7 +637,7 @@ export class AdminUsersPage implements OnInit {
     this.renameError.set(null);
   }
 
-  /** Admins rename anyone; their name in the campaigns they are in changes too. */
+  /** Renames the user (see {@link renamable}); their name in the campaigns they are in changes too. */
   protected async rename(user: AdminUser, name: string): Promise<void> {
     await this.saveName(user, name, () => this.startRename(null));
   }
@@ -635,8 +659,19 @@ export class AdminUsersPage implements OnInit {
         this.notices.error(`${this.label(user)} was not renamed. ${message}`);
       }
     });
-    if (rename === this.renames && (saved || !this.users().some((u) => u.id === user.id))) {
+    if (rename !== this.renames) {
+      return;
+    }
+    const now = this.users().find((u) => u.id === user.id);
+    if (saved || !now) {
       close();
+    } else if (!this.renamable(now)) {
+      // Made an admin meanwhile: the field is gone from their row, and with it the reason shown there
+      const why = this.renameError();
+      close();
+      if (why) {
+        this.notices.error(`${this.label(user)} was not renamed. ${why}`);
+      }
     }
   }
 

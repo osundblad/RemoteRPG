@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { RandomTable } from '../core/generator-models';
-import { GeneratorTableEditor } from './generator-table-editor';
+import { GeneratorTableEditor, ROWS_A_PAGE } from './generator-table-editor';
 
 const paths: RandomTable = {
   name: 'paths',
@@ -421,6 +421,61 @@ describe('GeneratorTableEditor', () => {
       editor.button('More of row 1').click();
       editor.fixture.detectChanges();
       expect(editor.root.textContent).toContain('The project has no forms yet.');
+    });
+  });
+
+  describe('a table with more rows than a page', () => {
+    const count = 2 * ROWS_A_PAGE + 5;
+    const long: RandomTable = {
+      name: 'long',
+      entries: Array.from({ length: count }, (_, i) => ({ weight: 1, result: `r${i + 1}` })),
+    };
+    const results = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLInputElement>('input.result')].map((i) => i.value);
+
+    it('draws a page of them, and goes to the others', () => {
+      const { fixture, root, button, changes, type } = render(long);
+      expect(results(root)).toHaveLength(ROWS_A_PAGE);
+      expect(root.querySelector('.pages')!.textContent).toContain('of 405');
+      expect(button('Previous').disabled).toBe(true);
+
+      button('Next').click();
+      fixture.detectChanges();
+      expect(results(root)[0]).toBe('r201');
+      type('input.result', 'changed');
+      expect(changes.at(-1)!.entries![200].result).toBe('changed');
+
+      const pages = root.querySelector<HTMLSelectElement>('.pages select')!;
+      expect([...pages.options].map((o) => o.textContent)).toEqual(['1-200', '201-400', '401-405']);
+      pages.value = '2';
+      pages.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(results(root)).toEqual(['r401', 'r402', 'r403', 'r404', 'r405']);
+      expect(button('Next').disabled).toBe(true);
+    });
+
+    it('shows a row added at the end, and the last page left when rows go', () => {
+      const { fixture, root, button, changes } = render(long);
+      button('Add row').click();
+      fixture.componentRef.setInput('table', changes.at(-1)!);
+      fixture.detectChanges();
+      expect(results(root)).toHaveLength(6);
+
+      fixture.componentRef.setInput('table', { ...long, entries: long.entries!.slice(0, 3) });
+      fixture.detectChanges();
+      expect(results(root)).toEqual(['r1', 'r2', 'r3']);
+      expect(root.querySelector('.pages')).toBeNull();
+    });
+
+    it('follows a row moved past the end of the page', () => {
+      const { fixture, root, changes } = render(long);
+      const handles = root.querySelectorAll<HTMLElement>('[data-reorder-handle]');
+      handles[ROWS_A_PAGE - 1].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true }),
+      );
+      fixture.componentRef.setInput('table', changes.at(-1)!);
+      fixture.detectChanges();
+      expect(results(root).slice(0, 2)).toEqual(['r200', 'r202']);
     });
   });
 });

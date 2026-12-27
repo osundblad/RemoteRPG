@@ -16,6 +16,7 @@ import java.io.UncheckedIOException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.MalformedInputException;
 import java.util.stream.Stream;
+import se.eris.rrpg.remoterpg.service.TestLimits;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,6 +72,6 @@ class ServerFaultTests {
     void anUploadTheServerFailedToKeepIsNotAnsweredAsARefusal() {
         MultipartException full = parts(new IOException("No space left on device"));
 
-        assertThatThrownBy(() -> new ApiErrors().notParts(full)).isSameAs(full);
+        assertThatThrownBy(() -> new ApiErrors(TestLimits.asBuilt()).notParts(full)).isSameAs(full);
     }
 }

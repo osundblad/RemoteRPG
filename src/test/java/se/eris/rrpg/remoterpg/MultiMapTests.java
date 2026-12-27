@@ -365,7 +365,7 @@ class MultiMapTests {
         }
         assertThat(mapsSeenBy(gm)).hasSize(20);
         refused(() -> maps.addMap(gm, sessionId, new AddMapCommand("One too many")),
-                HttpStatus.BAD_REQUEST, "A campaign can have at most 20 maps");
+                HttpStatus.BAD_REQUEST, "This campaign has 20 maps, the most it can have");
     }
 
     @Test

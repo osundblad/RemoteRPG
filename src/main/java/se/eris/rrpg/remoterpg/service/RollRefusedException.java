@@ -17,17 +17,23 @@ public class RollRefusedException extends ResponseStatusException {
     private final @Nullable UUID rollId;
 
     public RollRefusedException(HttpStatus status, String message) {
-        this(status, message, null);
+        this(status, message, null, null);
     }
 
-    private RollRefusedException(HttpStatusCode status, @Nullable String message, @Nullable UUID rollId) {
-        super(status, message);
+    /** A roll refused because of one of the server's limits, in its words. */
+    RollRefusedException(LimitReachedException limit) {
+        this(limit.getStatusCode(), limit.getReason(), limit, null);
+    }
+
+    private RollRefusedException(HttpStatusCode status, @Nullable String message, @Nullable Throwable cause,
+                                 @Nullable UUID rollId) {
+        super(status, message, cause);
         this.rollId = rollId;
     }
 
     /** The same refusal, of the roll its client gave this id; null when it gave none. */
     public RollRefusedException of(@Nullable UUID rollId) {
-        return new RollRefusedException(getStatusCode(), getReason(), rollId);
+        return new RollRefusedException(getStatusCode(), getReason(), getCause(), rollId);
     }
 
     /** The id the client gave the roll, or null. */

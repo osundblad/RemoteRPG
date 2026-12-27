@@ -81,10 +81,17 @@ public class VttImportService {
     private final UndoStash undo;
     private final JsonMapper json;
     private final MapService maps;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
+    /** How many lights the map takes. */
+    private final MapRoom mapRoom;
 
     public VttImportService(BoardAccess access, ImageService images, WallRepository walls,
                             MapObjectRepository objects, MapFloorRepository floors, FogService fog,
-                            LightChanges lightChanges, UndoStash undo, JsonMapper json, MapService maps) {
+                            LightChanges lightChanges, UndoStash undo, JsonMapper json, MapService maps,
+                            Limits limits, MapRoom mapRoom) {
+        this.limits = limits;
+        this.mapRoom = mapRoom;
         this.maps = maps;
         this.objects = objects;
         this.floors = floors;
@@ -162,18 +169,22 @@ public class VttImportService {
         List<Wall> removed = present.stream().filter(wall -> wall.getObjectId() == null ? !options.keepWalls()
                 : removedIds.contains(wall.getObjectId())).toList();
         List<Wall> openings = openings(map, file);
-        long room = BoardValidation.MAX_WALLS_PER_MAP - (present.size() - removed.size()) - openings.size();
-        int objectRoom = BoardValidation.MAX_OBJECTS_PER_MAP - (presentObjects.size() - removedObjects.size());
+        long mostWalls = limits.of(Limit.WALLS_PER_MAP);
+        long room = mostWalls - (present.size() - removed.size()) - openings.size();
+        int objectRoom = Math.toIntExact(limits.of(Limit.OBJECTS_PER_MAP))
+                - (presentObjects.size() - removedObjects.size());
         // The lights go first: obstacles can be walls instead.
         VttWalls.Segments segments = VttWalls.segments(file.resolution().origin(), file.lineOfSight(),
                 options.obstacles() ? file.objectsLineOfSight() : List.of(), room,
                 objectRoom - (options.lights() ? VttLights.lamps(file).size() : 0));
-        if (segments.count() > room) {
-            throw Errors.badRequest("The file has too many walls: a map holds at most "
-                    + BoardValidation.MAX_WALLS_PER_MAP
+        // A map with more walls than are taken now still takes a file that brings none
+        if (segments.count() > room && segments.count() + openings.size() > 0) {
+            throw Errors.overLimit("The file has too many walls: a map holds at most "
+                    + mostWalls
                     + (segments.obstacleWalls() == 0 ? "" : ". Importing it without its obstacles may help"));
         }
 
+        long lightRoom = options.lights() ? mapRoom.lightRoom(mapId, removedObjects) : 0;
         FogContext before = fog.lockedContext(mapId);
         List<BoardEvent> events = clear(actor, sessionId, mapId, removed, removedObjects, options);
         if (options.lights()) {
@@ -184,7 +195,7 @@ public class VttImportService {
         map.becomePicture(image.getId(), scale, columns * SQUARE, rows * SQUARE);
         events.add(BoardEvent.mapUpdated(MapDto.from(map)));
 
-        Added added = added(map, file, segments, openings, presentObjects, objectRoom, options);
+        Added added = added(map, file, segments, openings, presentObjects, objectRoom, lightRoom, options);
         List<MapObject> lights = added.lights();
         objects.saveAll(added.objects()).forEach(object ->
                 events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object))));
@@ -235,7 +246,8 @@ public class VttImportService {
      * objects there are, and the lights only as many as the map has room for.
      */
     private static @NonNull Added added(GameMap map, VttFile file, VttWalls.Segments segments, List<Wall> openings,
-                                        List<MapObject> presentObjects, int objectRoom, Options options) {
+                                        List<MapObject> presentObjects, int objectRoom, long lightRoom,
+                                        Options options) {
         List<MapObject> addedObjects = new ArrayList<>();
         List<Wall> added = new ArrayList<>();
         segments.walls().forEach(segment -> added.add(wall(map, segment, WallKind.WALL)));
@@ -253,7 +265,7 @@ public class VttImportService {
         }
         added.addAll(openings);
         List<MapObject> lights = !options.lights() ? List.of() : VttLights.objects(map, file, top + 1).stream()
-                .limit(Math.max(0, objectRoom - addedObjects.size())).toList();
+                .limit(Math.clamp((long) objectRoom - addedObjects.size(), 0, lightRoom)).toList();
         addedObjects.addAll(lights);
         return new Added(added, addedObjects, lights);
     }
@@ -269,9 +281,10 @@ public class VttImportService {
     }
 
     /** A side of the map in whole squares, a part of one counting as one. */
-    private static int squares(double size) {
-        if (!(size > 0) || Math.ceil(size) > MapService.MAX_SQUARES) {
-            throw Errors.badRequest("The file's map is not 1 to " + MapService.MAX_SQUARES + " squares wide and high");
+    private int squares(double size) {
+        long most = limits.of(Limit.MAP_SQUARES);
+        if (!(size > 0) || Math.ceil(size) > most) {
+            throw Errors.overLimit("The file's map is not 1 to " + most + " squares wide and high");
         }
         return (int) Math.ceil(size);
     }
