@@ -46,8 +46,9 @@ public class SignInSessions {
      * connections opened with them, a guest's place's too; {@code ended} is given the id of each before they close. A
      * session of the same provider's id at another provider (a Discord and a Telegram account may share a number) is
      * left alone. One that cannot be ended (the database failing, say, which may have ended it all the same) keeps
-     * none of the others: its connections close too, for the app to ask who it is, and the first failure is thrown
-     * once all is done.
+     * none of the others: its connections close too, for the app to ask who it is, its requests under way are refused
+     * as if it had ended (those of the next two minutes too: see {@link SignedInRequests}), and the first failure is
+     * thrown once all is done.
      */
     public void endAll(Collection<UserIdentity> identities, Consumer<String> ended) {
         List<RuntimeException> failures = new ArrayList<>();

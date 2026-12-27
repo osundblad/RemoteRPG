@@ -530,23 +530,26 @@ class KeptSessionRepositoryTests {
             another.removeAttribute(LOGIN);
             sessions.save(another);
 
-            assertThat(sessions.end(id)).containsExactly(OTHER_LOGIN);
+            assertThat(sessions.end(id, Set.of(LOGIN, OTHER_LOGIN))).containsExactly(OTHER_LOGIN);
 
             assertThat(database.stored).doesNotContainKey(id);
             assertThat(sessions.findById(id)).isNull();
-            assertThat(sessions.end(id)).isEmpty();
+            assertThat(sessions.end(id, Set.of(LOGIN, OTHER_LOGIN))).isEmpty();
         }
 
         @Test
         void whatAMovedSessionHeldIsRememberedForAWhile_andNotOfOneThatEndedOtherwise() {
             String moved = loggedIn();
             String ended = loggedIn();
-            sessions.end(moved);
+            sessions.end(moved, Set.of(LOGIN));
             sessions.deleteById(ended);
-            sessions.end(ended);
+            sessions.end(ended, Set.of(LOGIN));
+            String leftBehind = loggedIn();
+            sessions.end(leftBehind, Set.of(OTHER_LOGIN));
 
             assertThat(sessions.movedWith(moved)).containsExactly(LOGIN);
             assertThat(sessions.movedWith(ended)).isEmpty();
+            assertThat(sessions.movedWith(leftBehind)).as("a login that was not taken along").isEmpty();
             now.updateAndGet(at -> at.plus(KeptSessionRepository.MOVE_REMEMBERED));
             assertThat(sessions.movedWith(moved)).as("later").isEmpty();
         }
@@ -557,13 +560,13 @@ class KeptSessionRepositoryTests {
             sessions.findById(id); // kept, so that only the end asks the database
             database.failure = new IllegalStateException("The database is away");
 
-            assertThatThrownBy(() -> sessions.end(id)).isSameAs(database.failure);
+            assertThatThrownBy(() -> sessions.end(id, Set.of(LOGIN, OTHER_LOGIN))).isSameAs(database.failure);
 
             assertThat(sessions.movedWith(id)).isEmpty();
         }
 
         @Test
-        void anAttributeRemovedNowIsGoneAtOnce_andNotRemovedAgainAsTheRequestEnds() {
+        void anAttributeRemovedNowIsGoneAtOnce_andOneMadeAnewStaysAsTheRequestEnds() {
             String id = loggedIn();
             KeptSessionRepository.Copy underWay = sessions.findById(id);
 
@@ -571,13 +574,12 @@ class KeptSessionRepositoryTests {
             assertThat(database.stored.get(id).getAttributeNames()).isEmpty();
 
             KeptSessionRepository.Copy another = sessions.findById(id);
-            another.setAttribute(OTHER_LOGIN, "Bo");
+            another.setAttribute(LOGIN, "Ann again");
             sessions.save(another);
-            underWay.removeAttribute(LOGIN);
             sessions.save(underWay);
-            assertThat(database.stored.get(id).getAttributeNames()).containsExactly(OTHER_LOGIN);
+            assertThat(database.stored.get(id).<String>getAttribute(LOGIN)).isEqualTo("Ann again");
             sessions.deleteById(id);
-            assertThat(sessions.removeNow(id, OTHER_LOGIN)).as("of a session that ended").isFalse();
+            assertThat(sessions.removeNow(id, LOGIN)).as("of a session that ended").isFalse();
         }
 
         @Test
@@ -592,7 +594,7 @@ class KeptSessionRepositoryTests {
                 try {
                     held = threads.submit(() -> {
                         waiting.set(Thread.currentThread());
-                        return sessions.end(id);
+                        return sessions.end(id, Set.of(LOGIN, OTHER_LOGIN));
                     });
                     await().until(() -> waiting.get() != null && lock.hasQueuedThread(waiting.get()));
                     sessions.deleteById(id);

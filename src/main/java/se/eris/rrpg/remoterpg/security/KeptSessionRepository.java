@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * The HTTP sessions, in front of the ones in the database (Spring Session JDBC, {@code sessions}): a session with a
@@ -52,8 +53,8 @@ public final class KeptSessionRepository<S extends Session>
     /** How long what a session held when it was moved is remembered: far longer than a request takes. */
     static final Duration MOVE_REMEMBERED = Duration.ofMinutes(2);
 
-    /** The names of what a session held as its browser was moved to another, and when that was. */
-    private record Moved(Set<String> held, Instant at) {
+    /** The names of what a session's browser took along as it was moved to another, and when that was. */
+    private record Moved(Set<String> taken, Instant at) {
     }
 
     private final FindByIndexNameSessionRepository<S> sessions;
@@ -229,19 +230,21 @@ public final class KeptSessionRepository<S extends Session>
 
     /**
      * Ends the session, whose browser is being moved to another; the names of what it held as it ended, none when it
-     * had ended already. Reading and ending it are one step for whoever else writes the session. What it held is
-     * remembered for a while ({@link #movedWith}).
+     * had ended already. Reading and ending it are one step for whoever else writes the session. What of that is taken
+     * along, of the names in {@code taking}, is remembered for a while when it holds a login or a sign-in
+     * ({@link #movedWith}).
      */
-    @NonNull Set<String> end(@NonNull String id) {
+    @NonNull Set<String> end(@NonNull String id, @NonNull Set<String> taking) {
         ReentrantLock lock = kept.lock(id);
         lock.lock();
         try {
             Copy now = findById(id);
             Set<String> held = now == null ? Set.of() : Set.copyOf(now.getAttributeNames());
-            if (now != null) {
+            Set<String> taken = held.stream().filter(taking::contains).collect(Collectors.toUnmodifiableSet());
+            if (SessionLogin.holdsLoginOrSignIn(taken)) {
                 moved.values().removeIf(before -> !remembered(before));
                 // Before it ends, so that nobody finds it gone and is not told of the move
-                moved.put(id, new Moved(held, kept.now()));
+                moved.put(id, new Moved(taken, kept.now()));
             }
             try {
                 deleteById(id);
@@ -256,12 +259,12 @@ public final class KeptSessionRepository<S extends Session>
     }
 
     /**
-     * The names of what the session held when its browser was moved to another a short while ago, which may hold it
-     * now; none for one that ended otherwise. Whoever finds a session gone is told of the move that ended it.
+     * The names of what the session's browser took along when it was moved to another a short while ago, which may hold
+     * it now; none for one that ended otherwise. Whoever finds a session gone is told of the move that ended it.
      */
     @NonNull Set<String> movedWith(@NonNull String id) {
         Moved move = moved.get(id);
-        return move == null || !remembered(move) ? Set.of() : move.held();
+        return move == null || !remembered(move) ? Set.of() : move.taken();
     }
 
     private boolean remembered(Moved move) {

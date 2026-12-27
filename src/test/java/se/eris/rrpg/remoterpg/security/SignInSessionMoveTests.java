@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.security;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -209,7 +210,10 @@ class SignInSessionMoveTests {
                 });
 
         assertThat(sessions.findById(idIn(signedIn)).getAttributeNames()).contains(SessionLogin.PREFIX + place);
-        assertThat(asAnswered(before, logins::logout)).as("a logout that comes with the cookie before").isFalse();
+        assertThat(asAnswered(before, asking -> logins.logout(naming(place, asking))))
+                .as("a logout that comes with the cookie before").isFalse();
+        assertThat(asAnswered(before, asking -> logins.logout(naming(UUID.randomUUID(), asking))))
+                .as("one of a login it did not take along").isTrue();
         assertThat(asAnswered(before, logins::signOut)).as("a sign-out that does").isFalse();
         assertThat(asAnswered(idIn(signedIn), logins::signOut)).as("with the new one").isTrue();
     }
@@ -234,13 +238,16 @@ class SignInSessionMoveTests {
     void aSignOutASignInOvertookIsRefused_andOneBeforeItLeavesItNothing() throws Exception {
         UUID place = UUID.randomUUID();
         String overtaken = sessionWithLogin(place);
-        new SessionRepositoryFilter<>(sessions).doFilter(withSession(overtaken), new MockHttpServletResponse(),
+        MockHttpServletResponse refused = new MockHttpServletResponse();
+        new SessionRepositoryFilter<>(sessions).doFilter(withSession(overtaken), refused,
                 (request, _) -> {
                     HttpServletRequest signOut = (HttpServletRequest) request;
                     assertThat(signOut.getSession(false)).isNotNull();
                     signInOn(overtaken, new MockHttpServletResponse());
                     assertThat(logins.signOut(signOut)).as("signed out").isFalse();
                 });
+        assertThat(refused.getCookie("SESSION")).as("a cookie, which would replace the new session's").isNull();
+        assertThat(sessions.findById(overtaken)).isNull();
 
         String first = sessionWithLogin(place);
         MockHttpServletResponse signedIn = new MockHttpServletResponse();
@@ -252,6 +259,29 @@ class SignInSessionMoveTests {
             signIn.getSession().setAttribute("signedIn", "Ann");
         });
         assertThat(sessions.findById(idIn(signedIn)).getAttributeNames()).containsExactly("signedIn");
+    }
+
+    @Test
+    void aSignOutTakesTheBrowsersCookieAway() throws Exception {
+        MockHttpServletResponse out = new MockHttpServletResponse();
+        String id = sessionWithLogin(UUID.randomUUID());
+
+        new SessionRepositoryFilter<>(sessions).doFilter(withSession(id), out,
+                (request, _) -> assertThat(logins.signOut((HttpServletRequest) request)).isTrue());
+
+        assertThat(out.getCookie("SESSION")).isNotNull()
+                .satisfies(cookie -> assertThat(cookie.getMaxAge()).isZero());
+        assertThat(sessions.findById(id)).isNull();
+    }
+
+    /** The request, naming the participant whose login it is about. */
+    private static HttpServletRequest naming(UUID place, HttpServletRequest request) {
+        return new HttpServletRequestWrapper(request) {
+            @Override
+            public String getHeader(String name) {
+                return name.equals("X-Participant-Id") ? place.toString() : super.getHeader(name);
+            }
+        };
     }
 
     /** A session moved without a login or sign-in took nothing along that a logout or a sign-out would end. */

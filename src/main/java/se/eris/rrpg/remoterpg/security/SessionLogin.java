@@ -196,19 +196,28 @@ public class SessionLogin {
             return true;
         }
         try {
+            KeptSessionRepository<?> kept = keptSessions(request);
+            if (kept != null) {
+                if (session != null) {
+                    kept.deleteById(browser);
+                }
+                if (holdsLoginOrSignIn(kept.movedWith(browser))) {
+                    return false; // without invalidating the session, which would take the new one's cookie away
+                }
+            }
             if (session != null) {
                 session.invalidate(); // ended in the database at once, not as the request ends
             }
+            return true;
         } finally {
             sockets.closeBrowser(browser);
         }
-        return !holdsLoginOrSignIn(movedWith(request, browser));
     }
 
-    /** What the session held when its browser was moved to another just now ({@link KeptSessionRepository#movedWith}). */
-    private static Set<String> movedWith(HttpServletRequest request, String browser) {
+    /** The sessions the request's is from; null where they are not kept in memory, and no move is remembered. */
+    private static @Nullable KeptSessionRepository<?> keptSessions(HttpServletRequest request) {
         return request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR)
-                instanceof KeptSessionRepository<?> kept ? kept.movedWith(browser) : Set.of();
+                instanceof KeptSessionRepository<?> kept ? kept : null;
     }
 
     /**
@@ -258,13 +267,14 @@ public class SessionLogin {
     }
 
     /**
-     * Ends the browser's session; the names of what it held as it ended ({@link #heldNow}). Where the sessions are
+     * Ends the browser's session, of which {@code taking} is taken along to the next; the names of what it held as it
+     * ended ({@link #heldNow}). Where the sessions are
      * kept in memory, that is one step ({@link KeptSessionRepository#end}).
      */
-    private static Set<String> end(HttpServletRequest request, HttpSession session) {
+    private static Set<String> end(HttpServletRequest request, HttpSession session, Set<String> taking) {
         Object sessions = request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR);
         Set<String> held = !session.isNew() && sessions instanceof KeptSessionRepository<?> kept
-                ? kept.end(session.getId()) : heldNow(request, session);
+                ? kept.end(session.getId(), taking) : heldNow(request, session);
         session.invalidate();
         return held;
     }
@@ -298,7 +308,7 @@ public class SessionLogin {
                         unreadable.getMessage());
             }
         }
-        Set<String> stillHeld = end(request, before);
+        Set<String> stillHeld = end(request, before, Set.copyOf(held.keySet()));
         held.keySet().removeIf(name -> !stillHeld.contains(name) && !name.equals(UserAccess.SIGN_IN_KEPT));
         // Spring Session looks no further among the request's cookies for a session, and makes one
         request.setAttribute(SessionRepositoryFilter.INVALID_SESSION_ID_ATTR, "true");
@@ -340,23 +350,36 @@ public class SessionLogin {
         if (session == null) {
             return true;
         }
-        end(participantId, session, request);
+        KeptSessionRepository<?> kept = keptSessions(request);
+        if (kept == null) {
+            end(participantId, session, request);
+            return true;
+        }
+        String browser = session.getId();
         String login = PREFIX + participantId;
-        // Saved before the request is answered, for a sign-in at this moment to find it gone, or this to find it moved
-        return !(request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR)
-                instanceof KeptSessionRepository<?> kept) || kept.removeNow(session.getId(), login)
-                || !kept.movedWith(session.getId()).contains(login);
+        AfterSessionSaved.run(request, () -> sockets.closeLogin(browser, participantId));
+        // Saved before the request is answered, for a sign-in at this moment to find it gone, or this to find it moved;
+        // and not in the request's own copy, which would end a login made anew meanwhile as the request ends
+        return kept.removeNow(browser, login) || !kept.movedWith(browser).contains(login);
     }
 
     /**
      * Logs out the participant the request names ({@link #named}), as {@link #logout(UUID, HttpServletRequest)}; none
-     * when the browser has no such login. One whose session has ended is logged out already: its connections close.
+     * when the browser has no such login. One whose session has ended is logged out already, unless a sign-in took it
+     * along: the connections opened with that session close.
      */
     public boolean logout(HttpServletRequest request) {
-        if (request.getSession(false) == null) {
-            return signOut(request);
+        if (request.getSession(false) != null) {
+            return named(request).map(participantId -> logout(participantId, request)).orElse(true);
         }
-        return named(request).map(participantId -> logout(participantId, request)).orElse(true);
+        String browser = request.getRequestedSessionId();
+        if (browser == null) {
+            return true;
+        }
+        sockets.closeBrowser(browser);
+        KeptSessionRepository<?> kept = keptSessions(request);
+        String name = nameIn(request);
+        return kept == null || name == null || !kept.movedWith(browser).contains(PREFIX + name);
     }
 
     /**
@@ -465,22 +488,28 @@ public class SessionLogin {
         if (session == null) {
             return Optional.empty();
         }
-        String named = request.getHeader(HEADER);
-        if (named == null || named.isBlank()) {
-            named = queryParameter(request.getQueryString());
-        }
-        if (named == null || named.isBlank()) {
+        String named = nameIn(request);
+        if (named == null) {
             return latestWorking(marked(stored(session), request), request);
         }
         UUID participantId;
         try {
-            participantId = UUID.fromString(named.trim());
+            participantId = UUID.fromString(named);
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
         return marked(stored(session), request).stream()
                 .filter(kept -> kept.login().participantId().equals(participantId))
                 .findFirst();
+    }
+
+    /** The participant's id the request names its login by, as it was sent; null when it names none. */
+    private static @Nullable String nameIn(HttpServletRequest request) {
+        String named = request.getHeader(HEADER);
+        if (named == null || named.isBlank()) {
+            named = queryParameter(request.getQueryString());
+        }
+        return named == null || named.isBlank() ? null : named.trim();
     }
 
     /** The latest login that still works; the latest when none does. */
