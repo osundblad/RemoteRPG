@@ -54,11 +54,6 @@ export const LIMIT_GROUPS: readonly {
         also: 'generator',
       },
       projectDescriptionLength: { name: "A table project's description", also: 'generator' },
-      tableRows: {
-        name: "A random table's rows",
-        about: 'With those of its sub-tables.',
-        also: 'generator entries',
-      },
       pictureNameLength: { name: "A picture's name", also: 'image' },
       labelLength: { name: "A label's name", about: 'In the image library.' },
     },
@@ -76,6 +71,29 @@ export const LIMIT_GROUPS: readonly {
       handoutsPerCampaign: { name: 'Handouts in a campaign' },
       clocksPerCampaign: { name: 'Clocks in a campaign' },
       creaturesPerCampaign: { name: 'Creatures in a campaign', also: 'monsters' },
+    },
+  },
+  {
+    name: 'Random tables',
+    icon: 'random-tables',
+    limits: {
+      projectsPerUser: { name: 'Table projects for each user', also: 'generator' },
+      tablesPerProject: { name: 'Tables in a project', also: 'generator' },
+      formsPerProject: {
+        name: 'Forms in a project',
+        about: 'Hit location tables count too.',
+        also: 'generator',
+      },
+      projectBytes: {
+        name: "A project's tables and forms together",
+        about: 'The size of their texts.',
+        also: 'size upload generator',
+      },
+      tableRows: {
+        name: "A random table's rows",
+        about: 'With those of its sub-tables.',
+        also: 'generator entries',
+      },
     },
   },
   {

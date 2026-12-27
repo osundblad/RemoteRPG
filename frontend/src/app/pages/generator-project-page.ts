@@ -823,7 +823,8 @@ function tableNameIn(text: string): string {
   ],
 })
 export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
-  protected readonly limits = inject(LimitsService).limits;
+  private readonly limitsService = inject(LimitsService);
+  protected readonly limits = this.limitsService.limits;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(GeneratorApiService);
@@ -1112,11 +1113,19 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
 
   /**
    * Opens the name field under the heading to add a table or a form, with the name given (what was searched for, when
-   * nothing was found); the button again closes it.
+   * nothing was found); the button again closes it. In a project that holds as many as it can, it says so instead.
    */
   protected startAdding(kind: 'table' | 'form' | 'body', name = ''): void {
     if (this.adding() === kind && !name) {
       this.adding.set(null);
+      return;
+    }
+    const full =
+      kind === 'table'
+        ? this.limitsService.roomProblem('tablesPerProject', this.tables().length, 1)
+        : this.limitsService.roomProblem('formsPerProject', this.forms().length, 1);
+    if (full) {
+      this.error.set(full);
       return;
     }
     ({ table: this.newTable, form: this.newForm, body: this.newBody })[kind].set(name.trim());

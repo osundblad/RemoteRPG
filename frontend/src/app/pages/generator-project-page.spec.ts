@@ -497,6 +497,30 @@ describe('GeneratorProjectPage', () => {
       expect(scrolled.at(-1)?.textContent?.trim()).toBe('zombie.txt');
     });
 
+    it('says that a full project takes no more, before a name is typed', async () => {
+      const many = (count: number, extension: string) =>
+        Array.from({ length: count }, (_, i) => ({ name: `n${i}${extension}`, updatedAt: '' }));
+      const api = {
+        ...lists(),
+        tables: vi.fn(() => of(many(1000, ''))),
+        forms: vi.fn(() => of(many(999, '.txt'))),
+      };
+      const page = await render(true, api);
+      const { root } = page;
+      const newButtons = [...root.querySelectorAll<HTMLButtonElement>('.list-heading button')];
+
+      newButtons[0].click();
+      page.fixture.detectChanges();
+      expect(root.querySelector('.problem')?.textContent).toBe(
+        'This project has 1000 tables, the most it can have',
+      );
+      expect(root.querySelector('input[aria-label="New table name"]')).toBeNull();
+
+      newButtons[1].click();
+      page.fixture.detectChanges();
+      expect(root.querySelector('input[aria-label="New form name"]')).not.toBeNull();
+    });
+
     it('offers what was searched for as the name of a new one when nothing matches', async () => {
       const api = lists();
       const page = await render(true, api);

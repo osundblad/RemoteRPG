@@ -79,7 +79,8 @@ public class TableRefreshes {
                 try {
                     refresh.accept(projectId);
                 } catch (RuntimeException e) {
-                    log.warn("The sheets that roll on the tables project {} were not all worked out again", projectId, e);
+                    log.warn("The sheets that roll on the tables project {} were not all worked out again", projectId,
+                            e);
                 }
                 Duration rest = rest(Duration.ofNanos(System.nanoTime() - from), shortestRest);
                 if (stopping.await(rest.toNanos(), TimeUnit.NANOSECONDS)) {

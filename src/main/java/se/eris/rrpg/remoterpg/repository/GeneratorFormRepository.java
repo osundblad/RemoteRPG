@@ -15,6 +15,17 @@ public interface GeneratorFormRepository extends JpaRepository<GeneratorForm, UU
 
     List<GeneratorForm> findByProjectIdOrderByNameAsc(UUID projectId);
 
+    /** The bytes of the project's forms together. */
+    @Query("select coalesce(sum(octet_length(f.content)), 0) from GeneratorForm f where f.projectId = :projectId")
+    long bytesIn(@Param("projectId") UUID projectId);
+
+    /** The bytes of those of the project's forms with these names together. */
+    @Query("select coalesce(sum(octet_length(f.content)), 0) from GeneratorForm f where f.projectId = :projectId"
+            + " and f.name in :names")
+    long bytesOf(@Param("projectId") UUID projectId, @Param("names") Collection<String> names);
+
+    long countByProjectId(UUID projectId);
+
     /** A form without its content, for the list of them. */
     record Listed(String name, Instant updatedAt) {
     }

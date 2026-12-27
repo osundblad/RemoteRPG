@@ -1067,7 +1067,8 @@ class GeneratorTests {
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
         try (ZipOutputStream out = new ZipOutputStream(zip)) {
             for (int i = 0; i <= 2_000; i++) {
-                out.putNextEntry(new ZipEntry("t" + i + ".json"));
+                // As many tables as forms: more of either than a project can have
+                out.putNextEntry(new ZipEntry("t" + i + (i % 2 == 0 ? ".json" : ".txt")));
                 out.write("not json".getBytes(StandardCharsets.UTF_8));
                 out.closeEntry();
             }

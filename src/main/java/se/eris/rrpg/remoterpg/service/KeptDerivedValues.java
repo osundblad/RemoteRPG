@@ -13,9 +13,9 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * The derived values worked out lately, kept by all they are made of: the formulas, what the sheet has for them to read,
- * and the tables projects with how many times each was changed ({@link TableProjectChanges}). As they roll no dice, the
- * same always gives the same, so nothing has to be told when a sheet, a rule or a table changes: that asks for
+ * The derived values worked out lately, kept by all they are made of: the formulas, what the sheet has for them to
+ * read, and the tables projects with how many times each was changed ({@link TableProjectChanges}). As they roll no
+ * dice, the same always gives the same, so nothing has to be told when a sheet, a rule or a table changes: that asks for
  * something else, and what nobody asks for any more is forgotten.
  * <p>
  * Those not kept are worked out in one of a few places, shared by those the work counts for ({@link SharedPlaces}), so

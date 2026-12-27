@@ -59,7 +59,12 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
 
@@ -549,5 +554,192 @@ class LimitsInForceTests {
             throw new UncheckedIOException(e);
         }
         return out.toByteArray();
+    }
+
+    @Nested
+    class TableProjects {
+
+        private static final String ROW = "{\"table\": {\"name\": \"%s\", \"entries\": [{\"result\": \"%s\"}]}}";
+        private static final int LONGEST_FORM = GeneratorUploads.MAX_FORM_CHARS;
+
+        private final String owner = UUID.randomUUID() + "@example.com";
+        private UUID project;
+
+        @BeforeEach
+        void aProject() {
+            project = generator.create(gm, owner, new GeneratorProjectRequest("Coast", "", false)).id();
+        }
+
+        private Map<String, byte[]> files(int from, int to, String extension) {
+            return IntStream.range(from, to).boxed().collect(Collectors.toMap(i -> "n" + i + extension,
+                    i -> ROW.formatted("n" + i, "x").getBytes(StandardCharsets.UTF_8)));
+        }
+
+        /** Forms of {@code chars} characters each. */
+        private Map<String, byte[]> forms(int from, int to, int chars) {
+            return IntStream.range(from, to).boxed().collect(Collectors.toMap(i -> "f" + i + ".txt",
+                    _ -> "x".repeat(chars).getBytes(StandardCharsets.UTF_8)));
+        }
+
+        private int inProject() {
+            return generator.tables(gm, owner, project).size() + generator.forms(gm, owner, project).size();
+        }
+
+        @Test
+        void aUserHasNoMoreProjectsThanTheLimit_butMayChangeThoseThereAre() {
+            limits.change(Map.of(Limit.PROJECTS_PER_USER, 1L));
+
+            refused(() -> generator.create(gm, owner, new GeneratorProjectRequest("Hills", "", false)),
+                    HttpStatus.BAD_REQUEST, "You have 1 table project, the most you can have. Delete one first");
+            assertThatCode(() -> generator.update(gm, owner, project, new GeneratorProjectRequest("Sea", "", true)))
+                    .doesNotThrowAnyException();
+            assertThatCode(() -> generator.create(gm, "another-" + owner,
+                    new GeneratorProjectRequest("Hills", "", false))).doesNotThrowAnyException();
+            generator.delete(gm, owner, project);
+            assertThatCode(() -> generator.create(gm, owner, new GeneratorProjectRequest("Hills", "", false)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void projectsMadeAtOnceStayWithinTheLimitTogether() throws Exception {
+            limits.change(Map.of(Limit.PROJECTS_PER_USER, 3L));
+            CountDownLatch go = new CountDownLatch(1);
+            AtomicInteger made = new AtomicInteger();
+            try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                for (int i = 0; i < 10; i++) {
+                    String name = "Hills " + i;
+                    executor.submit(() -> {
+                        go.await();
+                        generator.create(gm, owner, new GeneratorProjectRequest(name, "", false));
+                        return made.incrementAndGet();
+                    });
+                }
+                go.countDown();
+            }
+
+            assertThat(made).hasValue(2);
+            assertThat(generator.projectsOf(owner)).hasSize(3);
+        }
+
+        @Test
+        void aProjectTakesNoMoreTablesThanTheLimit_andAnUploadPastItAddsNothing() {
+            limits.change(Map.of(Limit.TABLES_PER_PROJECT, 200L));
+            generator.upload(gm, owner, project, files(0, 199, ".json"), false);
+
+            refused(() -> generator.upload(gm, owner, project, files(198, 201, ".json"), false),
+                    HttpStatus.BAD_REQUEST, "Nothing was added. This project has 199 tables and can have at most 200,"
+                            + " so 2 more are too many");
+            assertThat(inProject()).isEqualTo(199);
+            generator.createTable(gm, owner, project, "last");
+            refused(() -> generator.createTable(gm, owner, project, "more"), HttpStatus.BAD_REQUEST,
+                    "This project has 200 tables, the most it can have");
+            assertThat(generator.upload(gm, owner, project, files(0, 199, ".json"), true).replaced()).hasSize(199);
+            refused(() -> generator.upload(gm, owner, project, files(198, 200, ".json"), true),
+                    HttpStatus.BAD_REQUEST, "Nothing was replaced. This project has 200 tables");
+            byte[] toFix = "{\"name\": \"broken\", \"entries\": [{\"weight\": -1, \"result\": \"x\"}]}"
+                    .getBytes(StandardCharsets.UTF_8);
+            refused(() -> generator.upload(gm, owner, project, Map.of("broken.json", toFix), false),
+                    HttpStatus.BAD_REQUEST, "Nothing was added. This project has 200 tables");
+        }
+
+        @Test
+        void aProjectTakesNoMoreFormsThanTheLimit() {
+            limits.change(Map.of(Limit.FORMS_PER_PROJECT, 200L));
+            generator.upload(gm, owner, project, files(0, 200, ".txt"), false);
+
+            refused(() -> generator.createForm(gm, owner, project, new GeneratorFormRequest("more", "x")),
+                    HttpStatus.BAD_REQUEST, "This project has 200 forms and hit location tables, the most it can have");
+            refused(() -> generator.upload(gm, owner, project, files(199, 201, ".txt"), false),
+                    HttpStatus.BAD_REQUEST, "Nothing was added. This project has 200 forms");
+            assertThatCode(() -> generator.createTable(gm, owner, project, "a_table")).doesNotThrowAnyException();
+            assertThatCode(() -> generator.saveForm(gm, owner, project, "n1.txt",
+                    new GeneratorFormRequest("renamed.txt", "y"))).doesNotThrowAnyException();
+        }
+
+        @Test
+        void aProjectsTablesAndFormsTakeNoMoreThanTheLimitTogether() {
+            limits.change(Map.of(Limit.PROJECT_BYTES, 1024L * 1024));
+            generator.upload(gm, owner, project, forms(0, 5, LONGEST_FORM), false);
+            String tooMuch = "x".repeat(60_000);
+            String would = "This project's tables and forms can be at most 1 MB together, and this would make them 1.1"
+                    + " MB. Delete some, or put some in another project";
+
+            refused(() -> generator.createForm(gm, owner, project, new GeneratorFormRequest("more", tooMuch)),
+                    HttpStatus.BAD_REQUEST, would);
+            refused(() -> generator.createForm(gm, owner, project,
+                    new GeneratorFormRequest("more", "\u00e5".repeat(30_000))), HttpStatus.BAD_REQUEST, would);
+            generator.createTable(gm, owner, project, "ships");
+            TableJson large = new TableJson("ships", IntStream.range(0, 60).mapToObj(_ ->
+                    new EntryJson(1, null, "x".repeat(1_000), null, null, null, null, null, null)).toList(),
+                    List.of());
+            refused(() -> generator.saveTable(gm, owner, project, "ships", large), HttpStatus.BAD_REQUEST, would);
+            refused(() -> generator.upload(gm, owner, project, forms(5, 6, 60_000), false), HttpStatus.BAD_REQUEST,
+                    "Nothing was added. " + would);
+            assertThat(inProject()).isEqualTo(6);
+
+            generator.saveForm(gm, owner, project, "f0.txt", new GeneratorFormRequest("f0.txt", "short"));
+            assertThatCode(() -> generator.saveForm(gm, owner, project, "f0.txt",
+                    new GeneratorFormRequest("f0.txt", tooMuch))).doesNotThrowAnyException();
+        }
+
+        /** What an upload would replace is counted before the user is asked, so nothing of it is saved by then. */
+        @Test
+        void whatWouldBeReplacedIsCountedBeforeItIsAskedAbout() {
+            limits.change(Map.of(Limit.PROJECT_BYTES, 1024L * 1024));
+            generator.upload(gm, owner, project, forms(0, 6, 100_000), false);
+            Map<String, byte[]> larger = forms(0, 7, LONGEST_FORM);
+
+            refused(() -> generator.upload(gm, owner, project, larger, false), HttpStatus.BAD_REQUEST,
+                    "Nothing was added. This project's tables and forms can be at most 1 MB together");
+            refused(() -> generator.upload(gm, owner, project, larger, true), HttpStatus.BAD_REQUEST,
+                    "Nothing was replaced. This project's tables and forms can be at most 1 MB together");
+            assertThat(inProject()).isEqualTo(6);
+            assertThat(generator.upload(gm, owner, project, forms(0, 6, 100_000), true).replaced()).hasSize(6);
+        }
+
+        @Test
+        void aProjectAboveTheLimitStays_butCannotGrow() {
+            generator.upload(gm, owner, project, forms(0, 11, LONGEST_FORM), false);
+            generator.upload(gm, owner, project, Map.of("camp.json", ("{\"name\": \"camp\", \"entries\":"
+                    + " [{\"result\": \"x\", \"forms\": {\"f1.txt\": \"1\"}}]}").getBytes(StandardCharsets.UTF_8)),
+                    false);
+            lowerAll();
+
+            refused(() -> generator.createForm(gm, owner, project, new GeneratorFormRequest("more", "x")),
+                    HttpStatus.BAD_REQUEST, "This project's tables and forms are 2.1 MB together and can be at most 1"
+                            + " MB now; they stay, but cannot grow");
+            assertThatCode(() -> generator.saveForm(gm, owner, project, "f0.txt",
+                    new GeneratorFormRequest("f0.txt", "y".repeat(LONGEST_FORM)))).doesNotThrowAnyException();
+            refused(() -> generator.saveForm(gm, owner, project, "f1.txt",
+                            new GeneratorFormRequest("longer.txt", "x".repeat(LONGEST_FORM))), HttpStatus.BAD_REQUEST,
+                    "cannot grow");
+            assertThat(generator.table(gm, owner, project, "camp").table().rollsForm("f1.txt"))
+                    .as("the row that fills it in is as it was").isTrue();
+            assertThatCode(() -> generator.deleteForm(gm, owner, project, "f2.txt")).doesNotThrowAnyException();
+        }
+
+        @Test
+        void megabytesAreRoundedUp() {
+            assertThat(GeneratorService.megabytes(1024L * 1024)).isEqualTo("1");
+            assertThat(GeneratorService.megabytes(1024L * 1024 + 1)).isEqualTo("1.1");
+            assertThat(GeneratorService.megabytes(24L * 1024 * 1024)).isEqualTo("24");
+        }
+
+        /** What is wrong with a table is cut in the lists, and kept no longer than helps to fix it. */
+        @Test
+        void aLongProblemIsCut() {
+            String entries = IntStream.range(0, 500).mapToObj(_ -> "{\"weight\": -1, \"result\": \"x\"}")
+                    .collect(Collectors.joining(","));
+
+            GeneratorUploadResult result = generator.upload(gm, owner, project, Map.of("broken.json",
+                    ("{\"name\": \"broken\", \"entries\": [" + entries + "]}").getBytes(StandardCharsets.UTF_8)),
+                    false);
+
+            assertThat(result.toFix()).singleElement().asString().hasSizeBetween(200, 220).endsWith("...");
+            assertThat(generator.tables(gm, owner, project)).singleElement().satisfies(listed ->
+                    assertThat(listed.problem()).hasSize(203).endsWith("..."));
+            assertThat(generator.table(gm, owner, project, "broken").problem())
+                    .hasSize(GeneratorService.MAX_PROBLEM + 3).endsWith("...");
+        }
     }
 }

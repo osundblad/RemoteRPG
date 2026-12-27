@@ -28,13 +28,28 @@ public interface GeneratorTableRepository extends JpaRepository<GeneratorTable, 
             + " from GeneratorTable t where t.projectId = :projectId order by t.name")
     List<Stored> findStoredByProjectId(@Param("projectId") UUID projectId);
 
-    /** A table without its content, for the list of them. */
+    /** The bytes of the project's tables together. */
+    @Query("select coalesce(sum(octet_length(t.content)), 0) from GeneratorTable t where t.projectId = :projectId")
+    long bytesIn(@Param("projectId") UUID projectId);
+
+    /** The bytes of those of the project's tables with these names together. */
+    @Query("select coalesce(sum(octet_length(t.content)), 0) from GeneratorTable t where t.projectId = :projectId"
+            + " and t.name in :names")
+    long bytesOf(@Param("projectId") UUID projectId, @Param("names") Collection<String> names);
+
+    long countByProjectId(UUID projectId);
+
+    /** How much of a table's problem the list has. */
+    int PROBLEM_LISTED = 200;
+
+    /** A table without its content, for the list of them; its problem is cut a character past what is shown of it. */
     record Listed(String name, Instant updatedAt, @Nullable String problem) {
     }
 
     /** The project's tables by name, without reading their content. */
     @Query("select new se.eris.rrpg.remoterpg.repository.GeneratorTableRepository$Listed(t.name, t.updatedAt,"
-            + " t.problem) from GeneratorTable t where t.projectId = :projectId order by t.name")
+            + " substring(t.problem, 1, " + (PROBLEM_LISTED + 1) + ")) from GeneratorTable t"
+            + " where t.projectId = :projectId order by t.name")
     List<Listed> findListedByProjectId(@Param("projectId") UUID projectId);
 
     Optional<GeneratorTable> findByProjectIdAndName(UUID projectId, String name);
