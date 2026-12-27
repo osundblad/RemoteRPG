@@ -23,12 +23,18 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /** The owner, the GMs and the players of a campaign (see AccessControl.md). */
@@ -195,6 +201,104 @@ class CampaignRolesTests {
         }
         ParticipantPrincipal others = principal(sessions.create(new CreateSessionRequest("Hers", "Alice"), aliceUser));
         assertThat(members.addMember(others, aliceUser, others.sessionId(), daves).participant().account()).isTrue();
+    }
+
+    /** However many campaigns the user asks in at the same moment, no more emails are answered than an hour allows. */
+    @Test
+    void aUserGetsNoMoreTriesByAskingInManyCampaignsAtOnce() throws Exception {
+        List<ParticipantPrincipal> campaigns = new ArrayList<>();
+        for (int i = 0; i < 3 * CampaignMembers.MAX_UNKNOWN_EMAILS; i++) {
+            campaigns.add(principal(sessions.create(new CreateSessionRequest("Many " + i, "Owner"), ownerUser)));
+        }
+        CountDownLatch together = new CountDownLatch(1);
+        List<Future<HttpStatus>> answers = new ArrayList<>();
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (ParticipantPrincipal gm : campaigns) {
+                answers.add(threads.submit(() -> {
+                    together.await();
+                    return status(catchThrowable(() -> members.addMember(gm, ownerUser, gm.sessionId(),
+                            "nobody-" + gm.sessionId() + "@example.com")));
+                }));
+            }
+            together.countDown();
+        }
+
+        List<HttpStatus> given = new ArrayList<>();
+        for (Future<HttpStatus> answer : answers) {
+            given.add(answer.get());
+        }
+        assertThat(given).filteredOn(HttpStatus.NOT_FOUND::equals).hasSize(CampaignMembers.MAX_UNKNOWN_EMAILS);
+        assertThat(given).filteredOn(HttpStatus.TOO_MANY_REQUESTS::equals)
+                .hasSize(campaigns.size() - CampaignMembers.MAX_UNKNOWN_EMAILS);
+    }
+
+    /** Emails somebody has, and those of members, use up no tries. */
+    @Test
+    void emailsThatAreKnownAreNotCounted() {
+        user("dave");
+        String daves = "dave-" + tag + "@example.com";
+        members.addMember(owner, ownerUser, campaign.sessionId(), daves);
+        for (int i = 0; i <= CampaignMembers.MAX_UNKNOWN_EMAILS; i++) {
+            assertThatThrownBy(() -> members.addMember(owner, ownerUser, campaign.sessionId(), daves))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+        String nobodys = "nobody-" + tag + "@example.com";
+        assertThatThrownBy(() -> members.addMember(owner, ownerUser, campaign.sessionId(), nobodys))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    /** Guests who are GMs share their tries in all campaigns of one owner, who keeps their own. */
+    @Test
+    void guestsHaveNoMoreTriesInAnotherCampaignOfTheOwner() {
+        user("dave");
+        String daves = "dave-" + tag + "@example.com";
+        SessionInfo hers = sessions.create(new CreateSessionRequest("Next", "Owner"), ownerUser);
+        ParticipantPrincipal next = principal(hers);
+        for (int i = 0; i < CampaignMembers.MAX_UNKNOWN_EMAILS; i++) {
+            String email = "nobody" + i + "-" + tag + "@example.com";
+            assertThatThrownBy(() -> members.addMember(asGm(guest), null, campaign.sessionId(), email))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+        ParticipantPrincipal another = principal(
+                members.join(new JoinSessionRequest(hers.joinCode(), "Gus", null), null).info());
+
+        assertThatThrownBy(() -> members.addMember(asGm(another), null, next.sessionId(), daves))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        assertThat(members.addMember(next, ownerUser, next.sessionId(), daves).participant().account()).isTrue();
+    }
+
+    /**
+     * Of two GMs of a campaign nobody owns who make each other players, or remove each other, at the same moment, the
+     * second is refused: the first has changed what they are while they waited.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void ofTwoGmsWhoEndEachOthersRoleOneStays(boolean removed) {
+        SessionInfo made = sessions.create(new CreateSessionRequest("Nobody's", "First"), null);
+        ParticipantPrincipal first = principal(made);
+        ParticipantPrincipal second = principal(
+                members.join(new JoinSessionRequest(made.joinCode(), "Second", null), null).info());
+        members.setRole(first, null, first.sessionId(), second.participantId(), Role.GM);
+        ParticipantPrincipal secondGm = asGm(second);
+        UUID player = members.join(new JoinSessionRequest(made.joinCode(), "Pat", null), null).info().participantId();
+        assertThat(sessions.ownsOrRuns(secondGm, first.sessionId())).isTrue();
+
+        if (removed) {
+            members.removeParticipant(first, null, first.sessionId(), second.participantId());
+        } else {
+            members.setRole(first, null, first.sessionId(), second.participantId(), Role.PLAYER);
+        }
+
+        assertThatThrownBy(() -> members.setRole(secondGm, null, first.sessionId(), first.participantId(), Role.PLAYER))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> members.removeParticipant(secondGm, null, first.sessionId(), first.participantId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> members.rejoinKeyOf(secondGm, null, first.sessionId(), player))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(sessions.ownsOrRuns(secondGm, first.sessionId())).as("may delete the campaign").isFalse();
+        assertThat(sessions.ownsOrRuns(first, first.sessionId())).isTrue();
+        assertThat(members.rejoinKeyOf(first, null, first.sessionId(), player).rejoinKey()).isNotBlank();
+        assertThat(participants.findById(first.participantId()).orElseThrow().getRole()).isEqualTo(Role.GM);
     }
 
     /** Neither somebody else signed in on a GM's browser nor a superadmin on a visit uses up that GM's own tries. */

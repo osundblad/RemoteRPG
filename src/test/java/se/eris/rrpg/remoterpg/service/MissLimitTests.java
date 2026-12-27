@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.Deque;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.FutureTask;
@@ -36,6 +37,33 @@ class MissLimitTests {
 
         now.addAndGet(Duration.ofMinutes(5).toMillis()); // the first miss is ten minutes old
         assertThat(limit.exhausted(campaign)).isFalse();
+    }
+
+    /** A try is counted for every key or for none, and one given back is no miss. */
+    @Test
+    void triesAreTakenForAllKeysOrNone_andGivenBack() {
+        UUID user = UUID.randomUUID();
+        limit.miss(user);
+        limit.miss(user);
+
+        assertThat(limit.take(List.of(campaign, user))).isTrue();
+        assertThat(limit.take(List.of(campaign, user))).as("the user has none left").isFalse();
+        assertThat(limit.take(List.of(campaign))).isTrue();
+        assertThat(limit.take(List.of(campaign))).as("the refused try did not count").isTrue();
+        assertThat(limit.take(List.of(campaign))).isFalse();
+
+        limit.giveBack(List.of(campaign, user));
+        assertThat(limit.take(List.of(campaign, user))).isTrue();
+        assertThat(limit.take(List.of(user))).isFalse();
+    }
+
+    @Test
+    void aKeyWhoseOnlyTryIsGivenBackIsLetGo() {
+        limit.take(List.of(campaign));
+        limit.giveBack(List.of(campaign));
+        limit.giveBack(List.of(campaign));
+
+        assertThat(limit.size()).isZero();
     }
 
     /** A user who is deleted, say, is never asked about again. */
