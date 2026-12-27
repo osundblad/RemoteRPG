@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -302,7 +304,7 @@ class SignInSessionMoveTests {
                 true, 10, Duration.ofSeconds(30), Clock.systemUTC());
         KeptSessionRepository<MapSession> failing = new KeptSessionRepository<>(database, kept, new NextSessionId(),
                 value -> value.toString().getBytes(StandardCharsets.UTF_8),
-                bytes -> new String(bytes, StandardCharsets.UTF_8));
+                bytes -> new String(bytes, StandardCharsets.UTF_8), new SignedInRequests());
         MockHttpServletResponse out = new MockHttpServletResponse();
 
         new SessionRepositoryFilter<>(failing).doFilter(withSession(stored.getId()), out, (request, _) ->
@@ -310,6 +312,8 @@ class SignInSessionMoveTests {
 
         assertThat(out.getCookie("SESSION")).isNotNull()
                 .satisfies(cookie -> assertThat(cookie.getMaxAge()).isZero());
+        verify(database).deleteById(stored.getId()); // once: each try may wait for a connection
+        assertThat(failing.findById(stored.getId())).as("ended here all the same").isNull();
     }
 
     /** The request, naming the participant whose login it is about. */
@@ -347,10 +351,30 @@ class SignInSessionMoveTests {
 
     /** Somebody signs in on the browser of the session, in a request of its own. */
     private void signInOn(String id, MockHttpServletResponse response) throws IOException, ServletException {
-        new SessionRepositoryFilter<>(sessions).doFilter(withSession(id), response, (request, _) -> {
-            SessionLogin.prepareForSignIn((HttpServletRequest) request);
-            ((HttpServletRequest) request).getSession().setAttribute("signedIn", "Ann");
-        });
+        new AfterSessionSaved().doFilter(withSession(id), response, (outer, answer) ->
+                new SessionRepositoryFilter<>(sessions).doFilter(outer, answer, (request, _) -> {
+                    SessionLogin.prepareForSignIn((HttpServletRequest) request);
+                    ((HttpServletRequest) request).getSession().setAttribute("signedIn", "Ann");
+                }));
+    }
+
+    /** A request that would log in to a campaign on a session a sign-in has moved is refused; any other is not. */
+    @Test
+    void aFirstLoginOvertakenByASignInIsRefused() throws Exception {
+        for (boolean overtaken : List.of(true, false)) {
+            String id = savedSession(sessions);
+            new SessionRepositoryFilter<>(sessions).doFilter(withSession(id), new MockHttpServletResponse(),
+                    (request, _) -> {
+                        HttpServletRequest join = (HttpServletRequest) request;
+                        assertThat(join.getSession(false)).isNotNull();
+                        if (overtaken) {
+                            signInOn(id, new MockHttpServletResponse());
+                            assertThatThrownBy(() -> logins.requireNotMoved(join)).hasMessageContaining("409");
+                        } else {
+                            logins.requireNotMoved(join);
+                        }
+                    });
+        }
     }
 
     /** What a request of the browser of the session, of its own, is answered. */

@@ -84,6 +84,7 @@ public class SessionController {
      */
     @PostMapping("/sessions")
     public SessionInfo create(@Valid @RequestBody CreateSessionRequest request, HttpServletRequest httpRequest) {
+        login.requireNotMoved(httpRequest);
         SessionInfo info = sessions.create(request, users.currentUserId(httpRequest).orElse(null));
         logIn(info, httpRequest);
         return info;
@@ -96,6 +97,7 @@ public class SessionController {
      */
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
+        login.requireNotMoved(httpRequest);
         UUID userId = users.currentUserId(httpRequest).orElse(null);
         CampaignMembers.JoinResult joined = joinThrottle.guard(httpRequest, () -> members.join(request, userId,
                 made -> publisher.publish(made.info().sessionId(), BoardEvent.participantJoined(made.participant()))));
@@ -198,6 +200,7 @@ public class SessionController {
     @PostMapping("/me/logins/{participantId}")
     public SessionInfo enter(@PathVariable UUID participantId,
                              @RequestParam(defaultValue = "false") boolean asPlayer, HttpServletRequest request) {
+        login.requireNotMoved(request);
         Optional<ParticipantPrincipal> logged = login.all(request).stream()
                 .filter(p -> p.participantId().equals(participantId))
                 .findFirst();

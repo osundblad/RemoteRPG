@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.security.KeptSessionRepository;
 import se.eris.rrpg.remoterpg.security.KeptSessions;
 import se.eris.rrpg.remoterpg.security.NextSessionId;
 import se.eris.rrpg.remoterpg.security.SessionAttributeJson;
+import se.eris.rrpg.remoterpg.security.SignedInRequests;
 
 /**
  * The HTTP sessions in the database (Spring Session JDBC). An attribute that two requests of one browser add at once,
@@ -46,7 +47,8 @@ class HttpSessionConfig {
      * ({@link KeptSessionRepository}), unless {@code rrpg.sessions.in-memory} is false: then the database's own.
      */
     @Bean
-    static @NonNull BeanPostProcessor sessionsKeptInMemory(ObjectProvider<KeptSessions> kept) {
+    static @NonNull BeanPostProcessor sessionsKeptInMemory(ObjectProvider<KeptSessions> kept,
+                                                           ObjectProvider<SignedInRequests> requests) {
         return new BeanPostProcessor() {
             @Override
             public Object postProcessAfterInitialization(@NonNull Object bean, @NonNull String name) {
@@ -56,7 +58,8 @@ class HttpSessionConfig {
                 NextSessionId ids = new NextSessionId();
                 inDatabase.setSessionIdGenerator(ids);
                 return new KeptSessionRepository<>(inDatabase, kept.getObject(), ids,
-                        SessionAttributeJson.writing()::convert, SessionAttributeJson.reading()::convert);
+                        SessionAttributeJson.writing()::convert, SessionAttributeJson.reading()::convert,
+                        requests.getObject());
             }
         };
     }

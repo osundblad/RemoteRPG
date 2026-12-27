@@ -30,7 +30,10 @@ All five phases below are built.
   account or a removed way to sign in does the same on every browser signed in with it, also on the others when one of
   them could not be signed out (the database failing). A logout or a sign-out at the very moment somebody signs in on the
   browser either ends what it was to end, or is refused (409), as the sign-in took it along (not with
-  `rrpg.sessions.in-memory=false`, where either may be lost). The
+  `rrpg.sessions.in-memory=false`, where either may be lost). A campaign login asked for on the session from before a
+  sign-in is refused too (409), rather than taking the browser away from who has signed in. A board connection whose
+  login is gone from its session without anybody ending it (the session ran out) is closed within some two minutes
+  (`LoginsEnded`), or as somebody next logs in to a campaign or signs in with that session's cookie. The
   database keeps a session as JSON of the few kinds it holds (`SessionAttributeJson`: the sign-in without the provider's
   signed token, a sign-in under way, the campaign logins, one-time values), never as Java serialization, so a row
   written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and
@@ -368,7 +371,7 @@ the answer does not tell which.
   immediately, not when the sign-in expires. A request is checked as it arrives and again once its body has arrived
   or it has waited for its caller's other requests (`LetIn`, `BodyArrivedCheck`), which may be long after: one whose
   sign-in is no longer the same user's with at least the same role, or whose campaign login is no longer the same
-  place (a game master's still one), is refused as not logged in. A role gained meanwhile changes nothing, as the
+  place (a game master's still one) or was logged out meanwhile, is refused as not logged in. A role gained meanwhile changes nothing, as the
   request has the roles it was let in with. A change of a campaign is checked again in the campaign's turn: the turn is
   taken as the request's body is read (`TurnTaking`), and for a change from the home page's row, whose path does not
   name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests and
@@ -384,7 +387,9 @@ the answer does not tell which.
   reads none. What a session holds is in the database before it counts: a sign-in, a login, a logout and the end of a
   session are written as their request ends, which fails when they cannot be, and the session is read again by the
   next request (by every request for a minute, when such a write failed). So while the database is away nobody new
-  gets in, and a browser that tried to log out is refused until it is back. Only when a session was last used waits to
+  gets in, and a browser that tried to log out is refused until it is back. A session that a sign-out, a block or a
+  deleted account ends has ended in memory before the database is asked: when that fails the browser is out all the
+  same, and the row is deleted once it can be (unless the server restarts first, which would find the session again). Only when a session was last used waits to
   be written (`rrpg.store.flush-delay`): after a crash one may run out that much earlier, never later. A session
   without a login or sign-in, which anybody can make, is never kept, and the sessions of a sign-in (to end them all)
   are always asked of the database.

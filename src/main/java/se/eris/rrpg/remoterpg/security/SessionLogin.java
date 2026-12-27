@@ -5,11 +5,13 @@ import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.net.URLDecoder;
@@ -142,12 +144,12 @@ public class SessionLogin {
      * the place taken over, since the request was let in.
      */
     public void login(ParticipantPrincipal principal, HttpServletRequest request, UserAccess.KeptWith letInWith) {
-        HttpSession before = request.getSession(false);
-        String browser = before == null ? null : before.getId();
+        String browser = browserOf(request);
         prepareForLogin(request);
         HttpSession session = request.getSession(true);
         if (browser != null && !browser.equals(session.getId())) {
-            // Moved to a new session: a login another request made in the one before has ended with it
+            // Moved to a new session: a login another request made in the one before has ended with it, as those of one
+            // that had run out did
             AfterSessionSaved.run(request, () -> sockets.closeBrowser(browser));
         }
         List<Kept> logins = new ArrayList<>(stored(session));
@@ -176,11 +178,39 @@ public class SessionLogin {
      * is logged in and signed in then. Called before the browser is moved to a new session, by whose id they are known.
      */
     void reopenConnections(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            String browser = session.getId();
+        String browser = browserOf(request);
+        if (browser != null) {
             AfterSessionSaved.run(request, () -> sockets.closeBrowser(browser));
         }
+    }
+
+    /** The id of the browser's session, or of the one its cookie names that has ended (run out, say); null for none. */
+    private static @Nullable String browserOf(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        return session == null ? request.getRequestedSessionId() : session.getId();
+    }
+
+    /**
+     * Refuses (409) a request that would log the browser in to a campaign when somebody has signed in on the browser
+     * since the request came: a login made now would be lost with the session from before, or take the browser away from
+     * the one signed in. Asked before anything is made for the login.
+     */
+    public void requireNotMoved(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        KeptSessionRepository<?> kept = keptSessions(request);
+        if (session != null && kept != null && kept.movedBySignIn(session.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Somebody signed in here at the same moment. Try again.");
+        }
+    }
+
+    /**
+     * Whether the campaign login the request was let in with has been logged out since, on the session its browser has
+     * now ({@link SignedInRequests#sessionOf}); false where the sessions are not kept in memory.
+     */
+    static boolean loggedOut(HttpServletRequest request, @Nullable String browser, UUID participantId) {
+        KeptSessionRepository<?> kept = keptSessions(request);
+        return browser != null && kept != null && kept.lacks(browser, PREFIX + participantId);
     }
 
     /**
@@ -191,7 +221,7 @@ public class SessionLogin {
      */
     public boolean signOut(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        String browser = session == null ? request.getRequestedSessionId() : session.getId();
+        String browser = browserOf(request);
         if (browser == null) {
             return true;
         }
@@ -207,14 +237,14 @@ public class SessionLogin {
     }
 
     /**
-     * Ends the session in the database at once, not as the request ends, and takes the browser's cookie away, also when
-     * the database fails; but not the cookie of the new session a sign-in at this moment moved the browser to.
+     * Ends the session at once, not as the request ends, and takes the browser's cookie away, also when the database
+     * fails; but not the cookie of the new session a sign-in at this moment moved the browser to.
      */
     private static void invalidate(HttpSession session, @Nullable KeptSessionRepository<?> kept) {
         String id = session.getId();
         try {
             if (kept != null) {
-                kept.deleteById(id); // waits for a sign-in that is moving the browser
+                kept.endForGood(id); // waits for a sign-in that is moving the browser
             }
         } finally {
             if (!tookAlong(kept, id)) {
@@ -251,7 +281,7 @@ public class SessionLogin {
      * logins already; and kept {@link #KEPT_LOGGED_IN} while unused.
      */
     public static void prepareForSignIn(HttpServletRequest request) {
-        moveToNewSession(request);
+        moveToNewSession(request, true);
         request.getSession(true).setMaxInactiveInterval((int) KEPT_LOGGED_IN.toSeconds());
     }
 
@@ -263,7 +293,7 @@ public class SessionLogin {
     public static void newSessionOnFirstLogin(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null && !holdsLoginOrSignIn(session)) {
-            moveToNewSession(request);
+            moveToNewSession(request, false);
         }
     }
 
@@ -285,10 +315,11 @@ public class SessionLogin {
      * ended ({@link #heldNow}). Where the sessions are
      * kept in memory, that is one step ({@link KeptSessionRepository#end}).
      */
-    private static Set<String> end(HttpServletRequest request, HttpSession session, Set<String> taking) {
+    private static Set<String> end(HttpServletRequest request, HttpSession session, Set<String> taking,
+                                   boolean signIn) {
         Object sessions = request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR);
         Set<String> held = !session.isNew() && sessions instanceof KeptSessionRepository<?> kept
-                ? kept.end(session.getId(), taking) : heldNow(request, session);
+                ? kept.end(session.getId(), taking, signIn) : heldNow(request, session);
         session.invalidate();
         return held;
     }
@@ -303,7 +334,7 @@ public class SessionLogin {
      * request's cookies name is taken in its place, however many cookies there are, and those are not ended. Should the
      * session handed out not be new all the same, it ends too, and the login or sign-in is refused.
      */
-    private static void moveToNewSession(HttpServletRequest request) {
+    private static void moveToNewSession(HttpServletRequest request, boolean signIn) {
         HttpSession before = request.getSession(false);
         if (before == null) {
             return;
@@ -322,7 +353,24 @@ public class SessionLogin {
                         unreadable.getMessage());
             }
         }
-        Set<String> stillHeld = end(request, before, Set.copyOf(held.keySet()));
+        String from = before.getId();
+        Set<String> stillHeld = end(request, before, Set.copyOf(held.keySet()), signIn);
+        KeptSessionRepository<?> kept = keptSessions(request);
+        try {
+            HttpSession after = newSession(request, held, stillHeld);
+            if (kept != null) {
+                kept.movedTo(from, after.getId());
+            }
+        } finally {
+            if (kept != null) {
+                AfterSessionSaved.run(request, () -> kept.moveAnswered(from));
+            }
+        }
+    }
+
+    /** Makes the browser's new session, with what is {@code held} of the one before that this one held as it ended. */
+    private static HttpSession newSession(HttpServletRequest request, Map<String, Object> held,
+                                          Set<String> stillHeld) {
         held.keySet().removeIf(name -> !stillHeld.contains(name) && !name.equals(UserAccess.SIGN_IN_KEPT));
         // Spring Session looks no further among the request's cookies for a session, and makes one
         request.setAttribute(SessionRepositoryFilter.INVALID_SESSION_ID_ATTR, "true");
@@ -332,6 +380,7 @@ public class SessionLogin {
             throw new IllegalStateException("The browser could not be moved to a new session");
         }
         held.forEach(after::setAttribute);
+        return after;
     }
 
     private static boolean holdsLoginOrSignIn(HttpSession session) {
@@ -374,7 +423,12 @@ public class SessionLogin {
         AfterSessionSaved.run(request, () -> sockets.closeLogin(browser, participantId));
         // Saved before the request is answered, for a sign-in at this moment to find it gone, or this to find it moved;
         // and not in the request's own copy, which would end a login made anew meanwhile as the request ends
-        return kept.removeNow(browser, login) || !kept.movedWith(browser).contains(login);
+        try {
+            return kept.removeNow(browser, login) || !kept.movedWith(browser).contains(login);
+        } catch (RuntimeException e) {
+            session.removeAttribute(login); // tried once more as the request ends
+            throw e;
+        }
     }
 
     /**
