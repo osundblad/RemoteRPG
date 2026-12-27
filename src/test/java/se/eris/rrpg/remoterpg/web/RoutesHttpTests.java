@@ -459,6 +459,14 @@ class RoutesHttpTests {
                 });
     }
 
+    /** Every import waits for a place first (see ImportPlaces), as it holds a connection until it is done. */
+    @Test
+    void everyImportOfAFileTakesAPlace() {
+        assertThat(routes()).filteredOn(route -> route.upload() && route.path().endsWith("/import")).hasSize(6)
+                .allSatisfy(route -> assertThat(route.handler().hasMethodAnnotation(FileImport.class))
+                        .as(route.name()).isTrue());
+    }
+
     @Test
     void everyMappingNamesItsMethods() {
         assertThat(mapping.getHandlerMethods().entrySet()).filteredOn(entry ->

@@ -318,6 +318,12 @@ the answer does not tell which.
   (512 MB as it is set), and each ended past an hour, below a set pace, or once its sign-in or campaign login no
   longer counts as it was let in (a block, a sign-out, a lower role: the sign-in's on the server or a campaign
   login's game master role; a game master's place taken away).
+- **Imports** (a campaign, a map, objects or pictures from a file): an approved user has one under way at a time,
+  however many browsers they use, whichever campaign it is into. The game masters who are none (guests, and those
+  waiting for approval) of all of one owner's campaigns have one together, beside the owner's own, and so have those
+  of all campaigns without an owner; without the sign-in gate, each browser has one. There are four in all on the
+  server. One more waits up to ten seconds, without holding up the campaign, and is then refused, as is a ninth of the
+  same login at once (`ImportPlaces`).
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at once
   as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20 minutes or
