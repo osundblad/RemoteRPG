@@ -50,7 +50,7 @@ class ReadingRefusedTests {
     private final PlayState state = mock(PlayState.class);
     private final CampaignOrder order = new CampaignOrder();
     private final GeneratorRolls rolls = new GeneratorRolls(projects, tables, mock(GeneratorFormRepository.class),
-            JsonMapper.builder().build(), new TableProjectChanges(), state, order);
+            JsonMapper.builder().build(), new TableProjectChanges(), state, order, TestLimits.asBuilt());
 
     private UUID project() {
         GeneratorProject project = mock(GeneratorProject.class);

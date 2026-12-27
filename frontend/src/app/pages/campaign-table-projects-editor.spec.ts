@@ -294,4 +294,41 @@ describe('CampaignTableProjectsEditor', () => {
       'Skadebonus: there is no table skadebonus',
     );
   });
+
+  it('forgets why the server refused the projects once one is removed', async () => {
+    saveCampaignStats.mockRejectedValue(
+      new HttpErrorResponse({ status: 400, error: { message: 'Too large. Remove a project' } }),
+    );
+    const { root, click } = create(['p1', 'p2']);
+    await click('Remove Drakar & Demoner');
+    await click('Save');
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Too large');
+    await click('Remove Husregler');
+    expect(root.querySelector('[role=alert]')?.textContent ?? '').not.toContain('Too large');
+  });
+
+  it("says when the linked projects' tables are too large together to be rolled on", () => {
+    const sized = (id: string, tableBytes: number) => ({
+      ...project(id, id, ['namn']),
+      tableBytes,
+    });
+    const megabyte = 1024 * 1024;
+    const { root } = create(
+      ['p1', 'p2'],
+      [],
+      [sized('p1', 12 * megabyte), sized('p2', 11.35 * megabyte)],
+    );
+    expect(root.textContent?.replace(/\s+/g, ' ')).toContain(
+      "⚠ These projects' tables are 23.4 MB together and can be at most 20 MB: values that roll a table are not worked out",
+    );
+  });
+
+  it("says nothing of the tables' size when they fit", () => {
+    const { root } = create(
+      ['p1'],
+      [],
+      [{ ...project('p1', 'a', []), tableBytes: 20 * 1024 * 1024 }],
+    );
+    expect(root.textContent).not.toContain('MB together');
+  });
 });

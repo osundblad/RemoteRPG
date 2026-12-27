@@ -89,6 +89,12 @@ export const LIMIT_GROUPS: readonly {
         about: 'The size of their texts.',
         also: 'size upload generator',
       },
+      campaignTableBytes: {
+        name: "Tables of a campaign's projects together",
+        about:
+          'The size of their texts, without the forms. Above it, sheets show – for the values that roll a table, also in campaigns there already are.',
+        also: 'size derived values linked generator memory',
+      },
       tableRows: {
         name: "A random table's rows",
         about: 'With those of its sub-tables.',

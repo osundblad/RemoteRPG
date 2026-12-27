@@ -34,12 +34,32 @@ final class SheetFormulas {
 
     /**
      * What a formula reads of a sheet. Its derived values are worked out only when the formula reads a name the stats
-     * and attributes do not have.
+     * and attributes do not have. Reading one that was not worked out as the campaign's tables are too large fails with
+     * that problem, also with a fallback, which is for what a sheet lacks.
      */
     static @NonNull VariableContext variables(SheetProjection projection, SheetCampaign campaign,
                                               CharacterSheet sheet) {
         VariableContext own = DerivedValues.variables(campaign.stats(), campaign.fields(), sheet);
-        return new WithDerived(own, Suppliers.memoized(() -> derived(projection.derivedValues(campaign, sheet))));
+        return new WithDerived(own, Suppliers.memoized(() -> Derived.of(projection.derivedValues(campaign, sheet))));
+    }
+
+    /** The derived values by the names a formula reads them by, and the problems of those it cannot be without. */
+    private record Derived(Map<String, Object> values, Map<String, String> problems) {
+
+        static @NonNull Derived of(List<CharacterSheetDto.Value> all) {
+            Map<String, String> problems = new HashMap<>();
+            all.stream().filter(DerivedValues::tooLarge)
+                    .forEach(v -> problems.putIfAbsent(variableName(v.name()), v.error()));
+            return new Derived(derived(all), problems);
+        }
+
+        Optional<Object> read(String variable) {
+            Object value = values.get(variable);
+            if (value == null && problems.containsKey(variable)) {
+                throw new IllegalArgumentException(problems.get(variable));
+            }
+            return Optional.ofNullable(value);
+        }
     }
 
     /** The derived values that were worked out, by the names a formula reads them by: numbers as numbers. */
@@ -124,9 +144,9 @@ final class SheetFormulas {
     private static final class WithDerived extends VariableContext {
 
         private final VariableContext sheet;
-        private final Supplier<Map<String, Object>> derived;
+        private final Supplier<Derived> derived;
 
-        WithDerived(VariableContext sheet, Supplier<Map<String, Object>> derived) {
+        WithDerived(VariableContext sheet, Supplier<Derived> derived) {
             this.sheet = sheet;
             this.derived = derived;
         }
@@ -147,7 +167,7 @@ final class SheetFormulas {
             if (value.isEmpty()) {
                 value = ofSheet.apply(variable);
             }
-            return value.isPresent() ? value : Optional.ofNullable(derived.get().get(variable));
+            return value.isPresent() ? value : derived.get().read(variable);
         }
     }
 

@@ -147,8 +147,9 @@ public class CampaignTables {
     }
 
     /**
-     * The tables of the linked projects, to fill in forms with; none when the campaign links to none, or they cannot
-     * be read (a project is gone, or a table needs fixing), which {@code unavailable} then says.
+     * The tables of the linked projects, to fill in forms with; none when the campaign links to none, or they cannot be
+     * read (a project is gone, a table needs fixing, or they are too large together), which {@code unavailable} then
+     * says.
      */
     private @NonNull LinkedTables linkedTables(GameSession session) {
         List<UUID> linked = session.getRules().tablesProjectIds();
@@ -157,6 +158,8 @@ public class CampaignTables {
         }
         try {
             return new LinkedTables(rolls.tablesOf(linked, askerOf(session)), null);
+        } catch (TablesTooLargeException e) {
+            return new LinkedTables(List.of(), e.toRoll(), true);
         } catch (IllegalArgumentException e) {
             if (e.getCause() instanceof ResponseStatusException tooMany
                     && tooMany.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS) {
@@ -167,11 +170,21 @@ public class CampaignTables {
         }
     }
 
-    /** The tables to fill in forms with, and why there are none when they cannot be had (null: they are all there). */
-    private record LinkedTables(List<Table> list, String unavailable) {
+    /**
+     * The tables to fill in forms with, and why there are none when they cannot be had (null: they are all there);
+     * {@code whole}: that says it all, whichever table a form rolls.
+     */
+    private record LinkedTables(List<Table> list, String unavailable, boolean whole) {
+
+        private LinkedTables(List<Table> list, @Nullable String unavailable) {
+            this(list, unavailable, false);
+        }
 
         /** What a form that rolls the table {@code table}, which is not among them, is told. */
         @NonNull String missing(String table) {
+            if (whole) {
+                return unavailable;
+            }
             return unavailable == null ? "No table %s in the campaign's table projects".formatted(table)
                     : "No table %s: %s".formatted(table, unavailable);
         }

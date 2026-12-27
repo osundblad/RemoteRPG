@@ -153,9 +153,9 @@ public class SheetProjection {
 
     /**
      * The weapons to put on the sheet's tokens, as {@link #weapons(SheetCampaign, CharacterSheet)} gives them; null
-     * when a value one of them refers to was not worked out as the command's time was up
-     * ({@link DerivedValues#NOT_IN_TIME}), so that the tokens keep the weapons they show rather than the reference as
-     * written, until the sheets are worked out again.
+     * when a value one of them refers to was not worked out as the command's time was up ({@link
+     * DerivedValues#NOT_IN_TIME}) or the campaign's tables are too large together, so that the tokens keep the weapons
+     * they show rather than the reference as written, until the sheets are worked out again.
      */
     List<TokenWeapon> tokenWeapons(SheetCampaign campaign, CharacterSheet sheet) {
         return weapons(sheet, () -> derivedValues(campaign, sheet), true);
@@ -178,8 +178,8 @@ public class SheetProjection {
             return on.stream().map(g -> new TokenWeapon(g.name(), g.weapon())).toList();
         }
         List<CharacterSheetDto.Value> values = derived.get();
-        if (forTokens && on.stream().anyMatch(g -> DerivedValues.refersToNotInTime(g.name(), values)
-                || g.weapon() != null && DerivedValues.refersToNotInTime(g.weapon().damage(), values))) {
+        if (forTokens && on.stream().anyMatch(g -> DerivedValues.refersToNotWorkedOut(g.name(), values)
+                || g.weapon() != null && DerivedValues.refersToNotWorkedOut(g.weapon().damage(), values))) {
             return null;
         }
         return on.stream().map(g -> {
@@ -307,6 +307,13 @@ public class SheetProjection {
 
     private List<CharacterSheetDto.Value> keptOrWorkedOut(SheetCampaign campaign, CharacterSheet sheet,
                                                           List<UUID> projects, KeptDerivedValues.Key key) {
+        try {
+            generator.requireRollable(projects); // also when they are kept: the limit may be another by now
+        } catch (TablesTooLargeException e) {
+            return workedOut(campaign, sheet, () -> {
+                throw e;
+            });
+        }
         Duration most = order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT;
         // Once the time is up nothing more is rolled, so a place is not asked for: what is kept is given
         List<CharacterSheetDto.Value> values = campaign.derivedBudget().exhausted() ? kept.find(key, campaign.asker())

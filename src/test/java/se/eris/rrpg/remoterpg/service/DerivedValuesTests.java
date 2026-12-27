@@ -424,7 +424,7 @@ class DerivedValuesTests {
             assertThat(values.get(2).error()).isNotEqualTo(DerivedValues.NOT_IN_TIME);
         }
 
-        /** A text refers to a value not worked out in time when one of its references names it. */
+        /** A text refers to a value not worked out for the time or the tables' size when a reference names it. */
         @ParameterizedTest
         @CsvSource(nullValues = "null", value = {
                 "1T8{ Late }, true",
@@ -432,14 +432,17 @@ class DerivedValuesTests {
                 "1T8{late, false",
                 "1T8, false",
                 "null, false",
-                "{other}{LATE}, true"})
-        void refersToNotInTime(String text, boolean refers) {
+                "{other}{LATE}, true",
+                "1T8{Large}, true"})
+        void refersToNotWorkedOut(String text, boolean refers) {
             List<CharacterSheetDto.Value> values = List.of(
                     new CharacterSheetDto.Value("early", "weapons", "+T4", null),
                     new CharacterSheetDto.Value("Late", "weapons", null, DerivedValues.NOT_IN_TIME),
+                    new CharacterSheetDto.Value("Large", "weapons", null,
+                            new TablesTooLargeException(3_000_000, 1_048_576).getMessage()),
                     new CharacterSheetDto.Value("other", "weapons", null, "Something else"));
-            assertThat(DerivedValues.refersToNotInTime(text, values)).isEqualTo(refers);
-            assertThat(DerivedValues.refersToNotInTime(text, values.subList(0, 1))).isFalse();
+            assertThat(DerivedValues.refersToNotWorkedOut(text, values)).isEqualTo(refers);
+            assertThat(DerivedValues.refersToNotWorkedOut(text, values.subList(0, 1))).isFalse();
         }
 
         @Test

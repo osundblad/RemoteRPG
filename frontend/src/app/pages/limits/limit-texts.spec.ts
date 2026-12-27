@@ -16,6 +16,7 @@ describe('the limits on their page', () => {
     ['displayNameLength', 'player name'],
     ['tokenNameLength', 'pc name'],
     ['projectBytes', 'project size'],
+    ['campaignTableBytes', 'derived values'],
     ['uploadBytes', 'size'],
     ['uploadBytes', ''],
   ] as const)('finds %s by "%s"', (key, query) => {
