@@ -9,7 +9,7 @@ import { AdminLimit, ServerRole } from '../../core/models';
 import { ConfirmService } from '../../ui/confirm';
 import { NoticeService } from '../../ui/notices';
 import { LimitKey } from './limit-texts';
-import { LimitsPage } from './limits-page';
+import { LIMIT_FOLDS_KEY, LimitsPage } from './limits-page';
 
 const MB = 1024 * 1024;
 
@@ -75,7 +75,7 @@ async function render(
     box.dispatchEvent(new Event('input'));
     await settle();
   };
-  const keys = () => [...root.querySelectorAll('section li code')].map((c) => c.textContent);
+  const keys = () => [...root.querySelectorAll('details li code')].map((c) => c.textContent);
   return { fixture, root, api, field, row, type, button, press, search, keys, settle };
 }
 
@@ -101,10 +101,77 @@ describe('LimitsPage', () => {
   it('only shows them to an admin', async () => {
     const { root, button } = await render('ADMIN', { tokensPerMap: 300 });
     expect(root.textContent).toContain('Only superadmins can change the limits.');
-    expect(root.querySelector('section input')).toBeNull();
+    expect(root.querySelector('details input')).toBeNull();
     expect(root.querySelector('output#tokensPerMap')!.textContent).toBe('300');
     expect(button('Save')).toBeUndefined();
     expect(button('Set to default')).toBeUndefined();
+  });
+
+  describe('folding', () => {
+    afterEach(() => localStorage.clear());
+
+    const group = (root: HTMLElement, name: string) =>
+      [...root.querySelectorAll('details')].find(
+        (d) => d.querySelector('h2')!.textContent === name,
+      )!;
+    /** As the browser does it: the group opens or closes, and then tells of it. */
+    const toggle = async (fold: HTMLDetailsElement, settle: () => Promise<void>) => {
+      fold.open = !fold.open;
+      fold.dispatchEvent(new Event('toggle'));
+      await settle();
+    };
+
+    it('starts with every group unfolded, and remembers those folded by hand', async () => {
+      const first = await render();
+      expect([...first.root.querySelectorAll('details')].every((d) => d.open)).toBe(true);
+
+      await toggle(group(first.root, 'Names and texts'), first.settle);
+      expect(JSON.parse(localStorage.getItem(LIMIT_FOLDS_KEY)!)).toEqual(['Names and texts']);
+
+      TestBed.resetTestingModule();
+      const again = await render();
+      expect(group(again.root, 'Names and texts').open).toBe(false);
+      expect(group(again.root, 'On a map').open).toBe(true);
+
+      await toggle(group(again.root, 'Names and texts'), again.settle);
+      expect(JSON.parse(localStorage.getItem(LIMIT_FOLDS_KEY)!)).toEqual([]);
+    });
+
+    it('unfolds a group where a limit was changed by somebody else meanwhile', async () => {
+      const { root, api, type, press, settle } = await render();
+      await type('tokensPerMap', '100');
+      await toggle(group(root, 'On a map'), settle);
+      await toggle(group(root, 'Files'), settle);
+      api.changeLimits.mockReturnValueOnce(refusal(409, 'Changed') as never);
+      api.limits.mockReturnValueOnce(of(limits({ tokensPerMap: 200 })));
+
+      await press('Save');
+
+      expect(group(root, 'On a map').open).toBe(true);
+      expect(group(root, 'Files').open).toBe(false);
+    });
+
+    it('says at the heading what is folded away', async () => {
+      const { root, type } = await render('SUPERADMIN', { notesPerMap: 100 });
+      await type('tokensPerMap', '200');
+      const said = group(root, 'On a map').querySelector('summary .hint')!.textContent!;
+      expect(said).toMatch(/^\d+ limits, 1 changed, 1 not saved$/);
+    });
+
+    it('shows what is looked for in a folded group, which is folded again afterwards', async () => {
+      localStorage.setItem(LIMIT_FOLDS_KEY, JSON.stringify(['On a map']));
+      const { root, search, settle } = await render();
+      expect(group(root, 'On a map').open).toBe(false);
+
+      await search('walls');
+      expect(group(root, 'On a map').open).toBe(true);
+      await toggle(group(root, 'On a map'), settle); // while searching: not remembered
+
+      await search('');
+      expect(group(root, 'On a map').open).toBe(false);
+      await search('');
+      expect(JSON.parse(localStorage.getItem(LIMIT_FOLDS_KEY)!)).toEqual(['On a map']);
+    });
   });
 
   it('writes large numbers with a comma, also those not saved yet, and what is no number as typed', async () => {
@@ -302,6 +369,6 @@ describe('LimitsPage', () => {
     expect(page.querySelector('[role=alert]')!.textContent).toBe('The database is away');
     await press('Try again', page);
     again.detectChanges();
-    expect(page.querySelectorAll('section li').length).toBeGreaterThan(30);
+    expect(page.querySelectorAll('details li').length).toBeGreaterThan(30);
   });
 });

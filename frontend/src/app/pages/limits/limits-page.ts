@@ -25,9 +25,13 @@ import { SaveBar } from '../../ui/save-bar';
 import { SaveRun } from '../../ui/save-run';
 import { SearchField } from '../../ui/search-field';
 import { UnsavedDrafts } from '../../ui/unsaved-drafts';
+import { foldedSections, rememberFolded } from '../../board/panels/sheet-section';
 import { LIMIT_GROUPS, LIMIT_TEXTS, LimitKey, limitFound, unitOf, WITHIN } from './limit-texts';
 
 const MEGABYTE = 1024 * 1024;
+
+/** Where this browser remembers the groups folded away: a JSON list of their names. */
+export const LIMIT_FOLDS_KEY = 'rrpg.limits.foldedGroups';
 
 /** A new value below this part of the one in force is asked about once more: it may be a digit left out. */
 const DRASTIC = 0.1;
@@ -110,9 +114,16 @@ interface Row {
         </div>
         <p class="sr-only" role="status">{{ found() }}</p>
 
-        @for (group of shown(); track group.name) {
-          <section [attr.aria-label]="group.name">
-            <h2>{{ group.name }}</h2>
+        <!-- While something is looked for, the groups are others, all unfolded: folding those is not remembered. -->
+        @for (group of shown(); track group.name + finding()) {
+          <details
+            [open]="finding() || !folded().has(group.name)"
+            (toggle)="fold(group.name, $event)"
+          >
+            <summary>
+              <h2>{{ group.name }}</h2>
+              <span class="hint">{{ group.said }}</span>
+            </summary>
             <ul class="plain-list">
               @for (row of group.rows; track row.key) {
                 <li [class.edited]="row.edited">
@@ -192,7 +203,7 @@ interface Row {
                 </li>
               }
             </ul>
-          </section>
+          </details>
         } @empty {
           <p class="empty">
             {{
@@ -239,11 +250,16 @@ interface Row {
       flex: 1 1 16rem;
       max-width: 28rem;
     }
-    h2 {
-      margin: var(--space-lg) 0 var(--space-xs);
+    summary {
+      padding: var(--space-sm) 0 var(--space-xs);
+      cursor: pointer;
+    }
+    summary h2 {
+      display: inline;
+      margin: 0 var(--space-sm) 0 0;
       font-size: var(--text-md);
     }
-    section li {
+    details li {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 13rem 16rem;
       gap: var(--space-2xs) var(--space-md);
@@ -253,11 +269,11 @@ interface Row {
       /* The save bar covers the foot of the window: a field the focus goes to stays clear of it. */
       scroll-margin-bottom: 8rem;
     }
-    section li input {
+    details li input {
       width: 6.5rem;
       scroll-margin-bottom: 8rem;
     }
-    section li.edited {
+    details li.edited {
       background: var(--panel);
       box-shadow: inset 3px 0 var(--accent);
     }
@@ -311,12 +327,15 @@ interface Row {
     }
     /* A phone: a superadmin may need the page in a hurry, away from a computer. */
     @media (max-width: 700px) {
-      section li {
+      details li {
         grid-template-columns: minmax(0, 1fr);
       }
-      section li input {
+      details li input {
         min-height: 44px;
         font-size: 16px;
+      }
+      summary {
+        min-height: 44px;
       }
       code {
         display: block;
@@ -381,11 +400,15 @@ export class LimitsPage implements OnInit {
         ((!this.onlyChanged() || row.current !== row.byDefault) &&
           limitFound(row.key, this.query().trim())),
     );
-    return LIMIT_GROUPS.map((group) => ({
-      name: group.name,
-      rows: found.filter((row) => row.key in group.limits),
-    })).filter((group) => group.rows.length);
+    return LIMIT_GROUPS.map((group) => {
+      const rows = found.filter((row) => row.key in group.limits);
+      return { name: group.name, rows, said: summary(rows) };
+    }).filter((group) => group.rows.length);
   });
+  /** Whether only some limits are shown, those looked for: then none is folded away. */
+  protected readonly finding = computed(() => this.onlyChanged() || !!this.query().trim());
+  /** The groups folded by hand, as this browser remembers them. */
+  protected readonly folded = signal<ReadonlySet<string>>(new Set(foldedSections(LIMIT_FOLDS_KEY)));
   /** How many limits are shown, for a screen reader. */
   protected readonly found = computed(() => {
     const count = this.shown().reduce((sum, group) => sum + group.rows.length, 0);
@@ -431,6 +454,18 @@ export class LimitsPage implements OnInit {
       this.error.set(errorText(e, 'Could not load the limits.'));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** Remembers that a group was folded or unfolded, unless that was while something is looked for. */
+  protected fold(group: string, event: Event): void {
+    const isFolded = !(event.target as HTMLDetailsElement).open;
+    if (!this.finding() && isFolded !== this.folded().has(group)) {
+      rememberFolded(LIMIT_FOLDS_KEY, group, isFolded);
+      this.folded.update((folded) => {
+        const others = [...folded].filter((name) => name !== group);
+        return new Set(isFolded ? [...others, group] : others);
+      });
     }
   }
 
@@ -529,6 +564,20 @@ export class LimitsPage implements OnInit {
     this.meanwhile.set(
       new Map([...entered].filter(([key]) => this.stored()?.get(key)?.current !== was.get(key))),
     );
+    // It is said at the limits, so those are not to be folded away; the next visit folds them again
+    this.folded.update(
+      (folded) =>
+        new Set(
+          [...folded].filter(
+            (name) =>
+              !LIMIT_GROUPS.some(
+                (group) =>
+                  group.name === name &&
+                  [...this.meanwhile().keys()].some((key) => key in group.limits),
+              ),
+          ),
+        ),
+    );
   }
 
   /** Loads the limits once more, keeping what is typed; when that fails, they stay as they were. */
@@ -585,6 +634,17 @@ export class LimitsPage implements OnInit {
           : null,
     };
   }
+}
+
+/** What a group's heading says of its limits, folded or not: "12 limits, 2 changed, 1 not saved". */
+function summary(rows: readonly Row[]): string {
+  const changed = rows.filter((row) => row.current !== row.byDefault).length;
+  const edited = rows.filter((row) => row.edited).length;
+  return [
+    `${rows.length} ${rows.length === 1 ? 'limit' : 'limits'}`,
+    ...(changed ? [`${changed} changed`] : []),
+    ...(edited ? [`${edited} not saved`] : []),
+  ].join(', ');
 }
 
 /** A value of the server's in the unit it is shown in. */
