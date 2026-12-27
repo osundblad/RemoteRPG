@@ -328,14 +328,31 @@ public class PlayState {
      * Runs {@code work} in a transaction of its own in the campaign's turn, and gives what it made to {@code then} once
      * it has committed, still in that turn: for a change to one of several campaigns, whose events (sent by
      * {@code then}) go out in the order of the campaign's changes (see {@link CampaignOrder}). The caller holds no
-     * other campaign's turn.
+     * other campaign's turn. It waits for the turn without a connection to the database.
      */
     public <T> void inCampaignTurn(UUID campaignId, Supplier<T> work, Consumer<T> then) {
+        giveBackConnection();
         order.lock(campaignId);
         try {
             then.accept(newTransaction.execute(_ -> work.get()));
         } finally {
             order.unlock(campaignId);
+        }
+    }
+
+    /**
+     * Gives back the connection that a method run in no transaction ({@code NOT_SUPPORTED}) keeps from its first
+     * question to the database until it ends: suspending what is bound to the method lets go of it, and the next
+     * question gets another. Only one it asked over JDBC, as {@link #fromDatabase} does: a query of a JPA repository
+     * that has no transaction of its own keeps its connection, so such a method asks in one ({@link #aside(Supplier)}).
+     * A transaction under way keeps its own.
+     */
+    private static void giveBackConnection() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && !TransactionSynchronizationManager.isActualTransactionActive()) {
+            List<TransactionSynchronization> bound = TransactionSynchronizationManager.getSynchronizations();
+            bound.forEach(TransactionSynchronization::suspend);
+            bound.forEach(TransactionSynchronization::resume);
         }
     }
 
