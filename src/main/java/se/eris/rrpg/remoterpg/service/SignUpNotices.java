@@ -80,7 +80,8 @@ public class SignUpNotices {
 
     /**
      * The message: who signed up, and how, and where to approve or block them. Several are listed, the first
-     * {@link #NAMED} by name and the rest counted.
+     * {@link #NAMED} by name and the rest counted. Each line starts with a word of the bot's, which keeps it going from
+     * left to right whatever the name is written in.
      */
     @NonNull String text(List<Users.SignedUp> signUps) {
         StringBuilder text = new StringBuilder();
@@ -88,7 +89,7 @@ public class SignUpNotices {
             text.append("New user waiting for approval: ").append(who(signUps.getFirst()));
         } else {
             text.append(signUps.size()).append(" new users waiting for approval:");
-            signUps.stream().limit(NAMED).forEach(signUp -> text.append("\n- ").append(who(signUp)));
+            signUps.stream().limit(NAMED).forEach(signUp -> text.append("\n- User ").append(who(signUp)));
             if (signUps.size() > NAMED) {
                 text.append("\n- and ").append(signUps.size() - NAMED).append(" more");
             }

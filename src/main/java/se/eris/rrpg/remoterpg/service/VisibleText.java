@@ -91,6 +91,23 @@ public final class VisibleText {
                 || isDefaultIgnorable(cp) && !isJoiner(cp) && !isVariationSelector(cp) && !isTag(cp) && !isFiller(cp);
     }
 
+    /**
+     * What has no look of its own though Unicode does not say so: the object replacement character, the noncharacters,
+     * the blank Egyptian hieroglyphs and the musical null notehead. Kept in texts at large; names go without it
+     * ({@link DisplayNames#tidied}).
+     */
+    static boolean isUnseen(int cp) {
+        return cp == 0xFFFC || (cp & 0xFFFE) == 0xFFFE || cp >= 0xFDD0 && cp <= 0xFDEF
+                || cp == 0x13441 || cp == 0x13442 || cp == 0x1D159;
+    }
+
+    /** The text without what {@link #isUnseen}. */
+    static @NonNull String withoutUnseen(String text) {
+        StringBuilder seen = new StringBuilder(text.length());
+        text.codePoints().filter(cp -> !isUnseen(cp)).forEach(seen::appendCodePoint);
+        return seen.toString();
+    }
+
     /** A control character or separator that parts words: tab, line feed, carriage return and the like. */
     private static boolean isLineOrTab(int cp) {
         int type = Character.getType(cp);

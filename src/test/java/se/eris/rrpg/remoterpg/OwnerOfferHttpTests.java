@@ -9,12 +9,14 @@ import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -24,6 +26,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.StreamSupport;
 
@@ -50,6 +55,8 @@ class OwnerOfferHttpTests {
     ParticipantRepository participants;
     @Autowired
     PlayState playState;
+    @Autowired
+    CampaignOrder order;
 
     /** Signs in on a new browser as a new, approved user; {@code id} is theirs at Telegram. */
     private HttpTestClient signIn(long id, String name) throws Exception {
@@ -145,6 +152,36 @@ class OwnerOfferHttpTests {
         assertThat(anna.get(export).statusCode()).as("an admin looks at it first").isEqualTo(200);
         assertThat(anna.post(all + "/" + campaign.get("sessionId").asString() + "/enter", "").statusCode())
                 .as("but does not switch to it").isEqualTo(403);
+    }
+
+    /**
+     * A planned session is asked for in its campaign's turn alone: a request that names another campaign's id for the
+     * session is answered while that campaign is busy.
+     */
+    @Test
+    void aPlannedSessionWaitsForItsOwnCampaignsTurnOnly() throws Exception {
+        HttpTestClient owner = signIn(UniqueIds.next(), "Olle");
+        JsonNode river = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
+        JsonNode cave = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The Cave\"}"));
+        UUID caveId = UUID.fromString(cave.get("sessionId").asString());
+
+        order.lock(caveId);
+        try {
+            assertThat(cancel(owner, river, caveId).get(10, TimeUnit.SECONDS)).isEqualTo(404);
+        } finally {
+            order.unlock(caveId);
+        }
+    }
+
+    private static CompletableFuture<Integer> cancel(HttpTestClient on, JsonNode campaign, UUID planned) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return on.post("/api/me/logins/" + campaign.get("participantId").asString() + "/schedule/sessions/"
+                        + planned + "/cancel", "").statusCode();
+            } catch (Exception e) {
+                throw new CompletionException(e);
+            }
+        });
     }
 
     /** An admin sets the owner back to pending: they do not switch to their campaign until they are approved again. */
@@ -248,19 +285,41 @@ class OwnerOfferHttpTests {
 
     /** Vera signs in on the owner's browser, which still holds their campaign login: she is not told how it is. */
     @Test
-    void somebodyElseOnTheOwnersBrowserIsNotToldThatTheOwnerWaits() throws Exception {
+    void somebodyElseOnTheOwnersBrowserIsAnsweredTheSameWhetherTheOwnerWaits() throws Exception {
         long ownerId = UniqueIds.next();
         HttpTestClient browser = signIn(ownerId, "Olle");
         JsonNode campaign = HttpTestClient.json(browser.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
         String session = "/api/sessions/" + campaign.get("sessionId").asString();
         signIn(browser, UniqueIds.next(), "Vera");
         browser.participant(campaign.get("participantId").asString());
-        status(ownerId, UserStatus.PENDING);
 
-        for (HttpResponse<String> answer : List.of(browser.post(session + "/join-code", ""),
-                browser.post(session + "/members", "{\"email\":\"x@example.com\"}"))) {
-            assertThat(answer.statusCode()).isEqualTo(403);
-            assertThat(answer.body()).doesNotContain(WAITS).contains("signed in as themselves");
+        for (UserStatus owners : List.of(UserStatus.APPROVED, UserStatus.PENDING)) {
+            status(ownerId, owners);
+            for (HttpResponse<String> answer : List.of(browser.post(session + "/join-code", ""),
+                    browser.post(session + "/members", "{\"email\":\"x@example.com\"}"))) {
+                assertThat(answer.statusCode()).as("the owner is " + owners).isEqualTo(403);
+                assertThat(answer.body()).doesNotContain(WAITS).contains("signed in as themselves");
+            }
+        }
+    }
+
+    /** A superadmin's email of any of their ways to sign in makes them one, not only the one their account shows. */
+    @Test
+    void anOwnerWhoIsASuperadminByAnotherWayDoesNotWait() throws Exception {
+        long ownerId = UniqueIds.next();
+        HttpTestClient owner = signIn(ownerId, "Olle");
+        JsonNode campaign = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
+        String code = "/api/sessions/" + campaign.get("sessionId").asString() + "/join-code";
+        status(ownerId, UserStatus.PENDING);
+        waits(owner.post(code, ""));
+        UserIdentity other = new UserIdentity(userOf(ownerId), SignInProvider.GOOGLE, "google-" + ownerId);
+        other.setEmail("superadmin@example.com");
+        other.setEmailVerified(true);
+        identities.save(other);
+        try {
+            assertThat(owner.post(code, "").statusCode()).isEqualTo(200);
+        } finally {
+            identities.delete(other);
         }
     }
 
