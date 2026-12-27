@@ -11,6 +11,8 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -35,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -226,6 +229,8 @@ public class Users {
     /** The unique index on the display names' keys, by which the database refuses a name somebody has. */
     private static final String NAME_INDEX = "app_user_display_name_key";
 
+    /** Who is changing their own display name just now, by user id: see {@link #oneAtATime}. */
+    private final Set<UUID> renamingThemselves = ConcurrentHashMap.newKeySet();
     private final MissLimit added = new MissLimit(MOST_ADDED_A_DAY, Duration.ofDays(1), System::currentTimeMillis);
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
@@ -510,7 +515,8 @@ public class Users {
      * ({@link DisplayNames#tidied}); 409 when someone else has one with the same key (one that shows the same, ignoring
      * case), or takes one at the same moment; 400 when it looks like an admin's and the user is not an admin; 403 for a
      * blocked user's own change; 429 when the user is being changed, or something saved as theirs, and that takes
-     * longer than {@link #RENAME_WAITS}. The caller renames the user's participants in their campaigns.
+     * longer than {@link #RENAME_WAITS}, or when another change of the user's own is under way. The caller renames the
+     * user's participants in their campaigns.
      */
     public AppUser setDisplayName(Actor actor, UUID userId, String name) {
         if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
@@ -518,6 +524,7 @@ public class Users {
         }
         boolean own = userId.equals(actor.userId());
         if (own) {
+            oneAtATime(userId);
             // What can be refused without the user is refused before the wait below, which keeps a connection. Whether
             // a name like an admin's is taken is said only to those who may have one, once the user is read
             String asked = DisplayNames.checked(name, true);
@@ -573,14 +580,36 @@ public class Users {
         waitingShortly(() -> users.lockFully(userId));
     }
 
+    /**
+     * Refuses (429) a user's change of their own name while another of theirs is under way, until its transaction ends:
+     * each that waits keeps a database connection, and one user is not to keep many. Asked before the transaction's
+     * first statement, so that one refused takes none (see {@code LazyConnections}). An admin's change of them does not
+     * count, so that nobody keeps an admin from it.
+     */
+    private void oneAtATime(UUID userId) {
+        if (!renamingThemselves.add(userId)) {
+            throw beingChanged(null);
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                renamingThemselves.remove(userId);
+            }
+        });
+    }
+
     /** Does part of a rename, refused (429) when it waited too long for a lock. */
     private static <T> T waitingShortly(Supplier<T> part) {
         try {
             return part.get();
         } catch (PessimisticLockingFailureException e) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "The account is being changed just now; try again in a moment", e);
+            throw beingChanged(e);
         }
+    }
+
+    private static ResponseStatusException beingChanged(@Nullable Throwable cause) {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                "The account is being changed just now; try again in a moment", cause);
     }
 
     /** Refuses unless it is the user themselves, or no superadmin and, unless a superadmin asks, no admin either. */

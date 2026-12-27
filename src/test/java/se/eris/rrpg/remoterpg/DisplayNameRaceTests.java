@@ -32,12 +32,14 @@ import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
@@ -108,24 +110,38 @@ class DisplayNameRaceTests {
      * that transaction ends; gives what came of the second.
      */
     private <T> CompletableFuture<T> whileUnderWay(Runnable first, Supplier<T> second) {
-        CompletableFuture<T> result = new CompletableFuture<>();
+        return whileWaiting(first, second, () -> {
+        });
+    }
+
+    /** As {@link #whileUnderWay}, doing {@code third} while the second waits. */
+    private <T> CompletableFuture<T> whileWaiting(Runnable first, Supplier<T> second, Runnable third) {
+        AtomicReference<CompletableFuture<T>> waiting = new AtomicReference<>();
         inTransaction(() -> {
             first.run();
             repository.flush();
-            Thread.ofPlatform().start(() -> {
-                try {
-                    result.complete(second.get());
-                } catch (Throwable e) {
-                    result.completeExceptionally(e);
-                }
-            });
+            CompletableFuture<T> result = inAThread(second);
+            waiting.set(result);
             long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (!somebodyWaitsForThisTransaction() && !result.isDone() && System.nanoTime() < end) {
                 LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
             }
             assertThat(result).as("the second waits for the first").isNotDone();
+            third.run();
         });
-        return result.orTimeout(20, TimeUnit.SECONDS);
+        return waiting.get().orTimeout(20, TimeUnit.SECONDS);
+    }
+
+    private static <T> CompletableFuture<T> inAThread(Supplier<? extends T> work) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        Thread.ofPlatform().start(() -> {
+            try {
+                result.complete(work.get());
+            } catch (Throwable e) {
+                result.completeExceptionally(e);
+            }
+        });
+        return result;
     }
 
     private boolean somebodyWaitsForThisTransaction() {
@@ -212,6 +228,41 @@ class DisplayNameRaceTests {
                 }).join();
 
         assertThat(nameIn(made[0])).isEqualTo(newName);
+    }
+
+    /** Each that waits would keep a database connection; an admin's change of the user is not refused for it. */
+    @Test
+    void aUserHasOneChangeOfTheirNameWaitingAtATime_andAnAdminsIsNotRefusedForIt() {
+        List<CompletableFuture<AppUser>> more = new ArrayList<>();
+        AtomicReference<CompletableFuture<AppUser>> admins = new AtomicReference<>();
+
+        CompletableFuture<AppUser> first = whileWaiting(() -> users.requireMayReceive(user.getId()),
+                () -> users.setDisplayName(self(user), user.getId(), newName), () -> {
+                    for (int i = 0; i < 30; i++) {
+                        String name = newName + " " + i;
+                        more.add(inAThread(() -> users.setDisplayName(self(user), user.getId(), name)));
+                    }
+                    assertThat(more).allSatisfy(refused -> assertThatThrownBy(() -> refused.get(5, TimeUnit.SECONDS))
+                            .cause().isInstanceOfSatisfying(ResponseStatusException.class, e ->
+                                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS)));
+                    admins.set(inAThread(() -> users.setDisplayName(new Actor(ServerRole.ADMIN, UUID.randomUUID()),
+                            user.getId(), newName + " the king")));
+                });
+
+        assertThat(first.join().getDisplayName()).isEqualTo(newName);
+        assertThat(admins.get().orTimeout(20, TimeUnit.SECONDS).join().getDisplayName()).endsWith(" the king");
+        assertThat(users.setDisplayName(self(user), user.getId(), newName + " again").getDisplayName())
+                .as("once the first is over").isEqualTo(newName + " again");
+    }
+
+    /** A change that is refused does not count any more. */
+    @Test
+    void aUserMayChangeTheirNameAfterOneThatWasTaken() {
+        String taken = saved("Gimli " + tag()).getDisplayName();
+        assertThatThrownBy(() -> users.setDisplayName(self(user), user.getId(), taken))
+                .hasMessageContaining("already");
+
+        assertThat(users.setDisplayName(self(user), user.getId(), newName).getDisplayName()).isEqualTo(newName);
     }
 
     @Test
