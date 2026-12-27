@@ -316,7 +316,7 @@ public class InboundGuard implements ExecutorChannelInterceptor {
                 sockets.close(login.participantId());
                 yield false;
             }
-            case ENDED -> {
+            case ENDED, LOGGED_OUT -> {
                 // This connection's login alone: the participant's newer ones work
                 sockets.closeConnection(login.participantId(), accessor.getSessionId());
                 yield false;

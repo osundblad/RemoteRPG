@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.security;
 
-import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -8,10 +7,10 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.Collection;
-import java.util.List;
-import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * The browsers' sign-ins, as the HTTP sessions keep them (Spring Session, in the database, indexed by the name of the
@@ -23,33 +22,39 @@ public class SignInSessions {
 
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
     private final SignedInRequests signedInRequests;
+    private final ParticipantSockets sockets;
 
     public SignInSessions(FindByIndexNameSessionRepository<? extends Session> sessions,
-                          SignedInRequests signedInRequests) {
+                          SignedInRequests signedInRequests, ParticipantSockets sockets) {
         this.sessions = sessions;
         this.signedInRequests = signedInRequests;
+        this.sockets = sockets;
+    }
+
+    /** Ends every HTTP session signed in with one of these ways to sign in: {@link #endAll(Collection, Consumer)}. */
+    public void endAll(Collection<UserIdentity> identities) {
+        endAll(identities, _ -> {
+        });
     }
 
     /**
-     * Ends every HTTP session signed in with one of these ways to sign in, on any browser. A session of the same
-     * provider's id at another provider (a Discord and a Telegram account may share a number) is left alone.
-     * Returns the sessions ended.
+     * Ends every HTTP session signed in with one of these ways to sign in, on any browser, and closes the board
+     * connections opened with it, a guest's place's too; {@code ended} is given the id of each before they close. A
+     * session of the same provider's id at another provider (a Discord and a Telegram account may share a number) is
+     * left alone.
      */
-    public @NonNull List<Ended> endAll(Collection<UserIdentity> identities) {
-        return identities.stream()
-                .flatMap(identity -> sessions.findByPrincipalName(identity.getSubject()).entrySet().stream()
-                        .filter(session -> isOf(session.getValue(), identity))
-                        .map(session -> {
-                            List<UUID> participantIds = SessionLogin.participantsIn(session.getValue());
-                            sessions.deleteById(session.getKey());
-                            signedInRequests.ended(session.getKey());
-                            return new Ended(session.getKey(), participantIds);
-                        }))
-                .toList();
-    }
-
-    /** A session ended: its id, and the participants of the campaign logins it held. */
-    public record Ended(String sessionId, List<UUID> participantIds) {
+    public void endAll(Collection<UserIdentity> identities, Consumer<String> ended) {
+        for (UserIdentity identity : identities) {
+            sessions.findByPrincipalName(identity.getSubject()).forEach((id, session) -> {
+                if (isOf(session, identity)) {
+                    sessions.deleteById(id);
+                    signedInRequests.ended(id);
+                    ended.accept(id);
+                    // Once the session is gone, so that one opening at that moment is refused
+                    sockets.closeBrowser(id);
+                }
+            });
+        }
     }
 
     /** Whether the session is signed in with this way to sign in. */

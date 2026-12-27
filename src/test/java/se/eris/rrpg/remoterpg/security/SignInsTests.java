@@ -50,7 +50,7 @@ class SignInsTests {
     private final ParticipantSockets sockets = mock(ParticipantSockets.class);
     private final UserAccess access = mock(UserAccess.class);
     private final VisitsEnded visitsEnded = new VisitsEnded();
-    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class), new SessionLogin(access, sockets), sockets,
+    private final SignIns signIns = new SignIns(users, mock(SignInLinking.class), new SessionLogin(access, sockets),
             visitsEnded);
 
     private final OidcUser google = new DefaultOidcUser(List.of(), new OidcIdToken("token", Instant.now(),
@@ -184,7 +184,7 @@ class SignInsTests {
 
         assertThat(logins.keptWith(browser, visit.participantId())).isEmpty();
         assertThat(logins.keptWith(browser, own.participantId())).isPresent();
-        verify(sockets).close(visit.participantId(), ParticipantSockets.ROLE_CHANGED);
+        verify(sockets).closeBrowser(browser.getSession().getId());
         verifyNoMoreInteractions(sockets);
     }
 
@@ -213,17 +213,15 @@ class SignInsTests {
      * go by: a sign-in closes them, so that they open again with it.
      */
     @Test
-    @SuppressWarnings("unchecked")
     void aSignInClosesTheBrowsersConnections_toOpenAgainWithIt() {
         MockHttpServletRequest browser = new MockHttpServletRequest();
         ParticipantPrincipal owners = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
         new SessionLogin(access, sockets).login(owners, browser, new UserAccess.KeptWith(UUID.randomUUID(), 0));
-        when(access.working(any())).thenAnswer(call -> ((Map<UUID, ?>) call.getArgument(0)).keySet());
         when(users.recordAsked(any(), isNull())).thenReturn(recorded(Users.ServerRole.USER, 0));
 
         signIns.record(SignInProvider.DISCORD, discord, browser);
 
-        verify(sockets).close(owners.participantId(), ParticipantSockets.ROLE_CHANGED);
+        verify(sockets).closeBrowser(browser.getSession().getId());
     }
 
     /**
@@ -243,7 +241,7 @@ class SignInsTests {
         signIns.record(SignInProvider.DISCORD, discord, browser);
 
         assertThat(browser.getSession().getAttribute(SessionLogin.PREFIX + unmarked.participantId())).isNull();
-        verify(sockets).close(unmarked.participantId(), ParticipantSockets.ROLE_CHANGED);
+        verify(sockets).closeBrowser(browser.getSession().getId());
     }
 
     /**

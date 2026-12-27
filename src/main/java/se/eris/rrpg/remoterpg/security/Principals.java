@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -47,6 +48,14 @@ public final class Principals {
         return principal instanceof Authentication auth && auth.getDetails() instanceof LoginDetails details
                 ? Optional.of(details)
                 : Optional.empty();
+    }
+
+    /**
+     * The id of the HTTP session the principal's campaign login was read from ({@link LoginDetails#httpSessionId}): a
+     * WebSocket connection's as its handshake had it; null for one that does not say.
+     */
+    public static @Nullable String httpSessionOf(@Nullable Principal principal) {
+        return detailsOf(principal).map(LoginDetails::httpSessionId).orElse(null);
     }
 
     /**

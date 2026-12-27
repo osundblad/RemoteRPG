@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.security.BrowserLogins;
 import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
@@ -22,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -39,9 +42,15 @@ class ConnectionCheckTests {
     private final ParticipantPrincipal asGm = new ParticipantPrincipal(participant.getId(), sessionId, Role.GM);
 
     private final VisitsEnded visitsEnded = new VisitsEnded();
+    private final BrowserLogins logins = mock(BrowserLogins.class);
+
+    @BeforeEach
+    void theBrowsersAreLoggedIn() {
+        when(logins.holds(any(), any())).thenReturn(true);
+    }
 
     private ConnectionCheck at(Instant now) {
-        return new ConnectionCheck(access, visitsEnded, Clock.fixed(now, ZoneOffset.UTC));
+        return new ConnectionCheck(access, visitsEnded, logins, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     @Test
@@ -129,6 +138,21 @@ class ConnectionCheckTests {
         when(participants.findById(participant.getId())).thenReturn(Optional.empty());
         assertThat(check.forCommand(connection(2))).as("looked up again").isEqualTo(ConnectionCheck.Verdict.GONE);
         assertThat(check.opening(connection(2))).isEqualTo(ConnectionCheck.Verdict.GONE);
+    }
+
+    /**
+     * A connection whose handshake read the browser's session just before its login ended there is refused as it opens,
+     * though the participant is as they were; one that holds no more for another reason is told that.
+     */
+    @Test
+    void aConnectionOpeningAsItsLoginEndsOnTheBrowserIsLoggedOut() {
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+        when(logins.holds("http", participant.getId())).thenReturn(false);
+
+        assertThat(at(NOW).opening(connection(0))).isEqualTo(ConnectionCheck.Verdict.LOGGED_OUT);
+
+        when(participants.findById(participant.getId())).thenReturn(Optional.empty());
+        assertThat(at(NOW).opening(connection(0))).isEqualTo(ConnectionCheck.Verdict.GONE);
     }
 
     /**
@@ -269,7 +293,7 @@ class ConnectionCheckTests {
         Participant other = new Participant(sessionId, "Sam", Role.PLAYER);
         when(participants.findById(other.getId())).thenReturn(Optional.of(other));
         MovingClock clock = new MovingClock();
-        ConnectionCheck check = new ConnectionCheck(access, visitsEnded, clock);
+        ConnectionCheck check = new ConnectionCheck(access, visitsEnded, logins, clock);
         check.forCommand(asGm);
         clock.now = NOW.plus(ConnectionCheck.KEEP).plusSeconds(1);
         check.forCommand(new ParticipantPrincipal(other.getId(), sessionId, Role.PLAYER));
@@ -287,7 +311,7 @@ class ConnectionCheckTests {
     void theSweepNeverForgetsAFindingStillInUse() {
         when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
         MovingClock clock = new MovingClock();
-        ConnectionCheck check = new ConnectionCheck(access, visitsEnded, clock);
+        ConnectionCheck check = new ConnectionCheck(access, visitsEnded, logins, clock);
         check.forCommand(asGm);
         clock.now = NOW.plus(ConnectionCheck.KEEP);
 

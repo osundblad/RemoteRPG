@@ -23,12 +23,10 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -50,21 +48,23 @@ class SignOutConnectionsTests {
 
     @BeforeEach
     void setUp() {
-        when(access.working(any())).thenAnswer(call -> call.<Map<UUID, UserAccess.KeptWith>>getArgument(0).keySet());
         logins.login(own, browser, UserAccess.KeptWith.GUEST);
         logins.login(visit, browser, UserAccess.KeptWith.GUEST);
+        session = browser.getSession().getId();
     }
 
+    /** The browser's session, by whose id its connections are known. */
+    private String session;
+
     private void everyConnectionIsClosedAndTheSessionEnded() {
-        verify(sockets).close(own.participantId(), ParticipantSockets.ROLE_CHANGED);
-        verify(sockets).close(visit.participantId(), ParticipantSockets.ROLE_CHANGED);
+        verify(sockets).closeBrowser(session);
         assertThat(browser.getSession(false)).isNull();
     }
 
     @Test
     void signingOutClosesThemAll() {
         new AuthController(new RrpgAuthProperties(true, List.of()), access, mock(SignIns.class), new TelegramLogin(""),
-                mock(SignInLinking.class), logins, sockets, mock(SignInClients.class), mock(Users.class),
+                mock(SignInLinking.class), logins, mock(SignInClients.class), mock(Users.class),
                 mock(AppBuild.class), new SignedInRequests(), new RemovedSignIns()).signOut(browser);
 
         everyConnectionIsClosedAndTheSessionEnded();

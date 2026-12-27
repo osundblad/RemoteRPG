@@ -129,7 +129,7 @@ class ParticipantSocketsConnectedTests {
      * player now is closed at once, never handed on, and does not count.
      */
     @ParameterizedTest
-    @EnumSource(value = ConnectionCheck.Verdict.class, names = {"GONE", "ENDED", "DEMOTED"})
+    @EnumSource(value = ConnectionCheck.Verdict.class, names = {"GONE", "ENDED", "DEMOTED", "LOGGED_OUT"})
     void aConnectionWhoseLoginNoLongerHoldsOnceCountedInIsClosedAtOnce(ConnectionCheck.Verdict verdict)
             throws Exception {
         WebSocketHandler inner = mock(WebSocketHandler.class);
@@ -139,8 +139,10 @@ class ParticipantSocketsConnectedTests {
 
         handler.afterConnectionEstablished(late);
 
-        verify(late).close(verdict == ConnectionCheck.Verdict.DEMOTED ? ParticipantSockets.ROLE_CHANGED
-                : ParticipantSockets.REMOVED);
+        verify(late).close(switch (verdict) {
+            case DEMOTED, LOGGED_OUT -> ParticipantSockets.ROLE_CHANGED;
+            default -> ParticipantSockets.REMOVED;
+        });
         verify(inner, never()).afterConnectionEstablished(late);
         assertThat(sockets.connected()).isEqualTo(new ParticipantSockets.Connected(0, 0, 0));
     }
@@ -159,6 +161,40 @@ class ParticipantSocketsConnectedTests {
         verify(ended).close(ParticipantSockets.REMOVED);
         verify(current, never()).close(any());
         assertThat(sockets.connected()).isEqualTo(new ParticipantSockets.Connected(1, 1, 1));
+    }
+
+    /**
+     * A login that ends on a browser closes the connections opened with it there, and signing out all of the browser's;
+     * the participant's on another device stay.
+     */
+    @Test
+    void aBrowsersConnectionsAreClosed_oneLoginsOrAll_andNoOtherBrowsers() throws Exception {
+        UUID player = UUID.randomUUID();
+        WebSocketSession here = openOn("browser", player);
+        WebSocketSession elsewhere = openOn("another", player);
+        WebSocketSession otherPlace = openOn("browser", UUID.randomUUID());
+        WebSocketSession unsaid = open(player, CAMPAIGN);
+
+        sockets.closeLogin("browser", player);
+        sockets.closeLogin("browser", UUID.randomUUID()); // nobody connected
+
+        verify(here).close(ParticipantSockets.ROLE_CHANGED);
+        verify(otherPlace, never()).close(any());
+
+        sockets.closeBrowser("browser");
+
+        verify(otherPlace).close(ParticipantSockets.ROLE_CHANGED);
+        verify(elsewhere, never()).close(any());
+        verify(unsaid, never()).close(any());
+    }
+
+    private WebSocketSession openOn(String httpSession, UUID participant) throws Exception {
+        TestingAuthenticationToken login = new TestingAuthenticationToken(
+                new ParticipantPrincipal(participant, CAMPAIGN, Role.PLAYER), null);
+        login.setDetails(new LoginDetails(new UserAccess.KeptWith(null, 0), httpSession, 0, null, null));
+        WebSocketSession session = session(login);
+        handler.afterConnectionEstablished(session);
+        return session;
     }
 
     /** A user's connections in every campaign are closed by whose login they opened with; everybody else's stay. */
