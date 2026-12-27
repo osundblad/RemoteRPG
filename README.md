@@ -340,12 +340,13 @@ While a version from before V135 runs, do not use **Delete all unused labels** i
 labels on the samples, and would delete those that no other picture has.
 
 A version from before V140 has no travel maps, and cannot open a campaign that has them turned on, nor show the page All
-campaigns while there is one. As you go back past V140, stop the app (what it still held is written then), turn them off
-everywhere, and start the older version:
+campaigns while there is one. As you go back past V140, take a [backup](#backups), stop the app (what it still held is
+written then), turn them off everywhere, and start the older version:
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c "UPDATE game_session SET rules =
-replace(replace(rules, ',\"TRAVEL\"]', ']'), '[\"TRAVEL\"]', '[]')"`. The travel maps are then ordinary, empty maps with
-hexes, and their land and sites stay in the database. Leave their settings alone meanwhile: a map the older version saves
-is no travel map any more. When you go on to the newer version again, turn **Travel maps (beta)** on in each campaign.
+regexp_replace(regexp_replace(rules, '(\"tools\":\[[^]]*)\"TRAVEL\",?', '\1'), '(\"tools\":\[[^]]*),\]', '\1]')"`. The travel
+maps are then ordinary, empty maps with hexes, and their land and sites stay in the database. Leave their settings alone
+meanwhile: a map the older version saves is no travel map any more. When you go on to the newer version again, turn
+**Travel maps (beta)** on in each campaign.
 
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
