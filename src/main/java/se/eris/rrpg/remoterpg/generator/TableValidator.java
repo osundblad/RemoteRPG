@@ -222,9 +222,11 @@ public final class TableValidator {
                 errors.add("%s: attribute %s is null".formatted(where, name));
                 return;
             }
+            String shortName = Messages.cut(name, Messages.MAX_NAME);
             for (int i = 0; i < values.size(); i++) {
                 if (values.get(i) == null) {
-                    errors.add("%s: attribute %s, value %d is null".formatted(where, name, i + 1));
+                    int number = i + 1;
+                    errors.add(() -> "%s: attribute %s, value %d is null".formatted(where, shortName, number));
                 } else {
                     checkRefs(values.get(i), expressionCount, where);
                 }

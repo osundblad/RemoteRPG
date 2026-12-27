@@ -499,7 +499,9 @@ class TableValidatorTests {
 
     /** Its variables are not known here, so a division by one of them is not one by zero. */
     @ParameterizedTest
-    @ValueSource(strings = {"$a > 1", "6 / $a > 1", " d6 == 6 "})
+    @ValueSource(strings = {"$a > 1", "6 / $a > 1", " d6 == 6 ",
+            // Read without $n, these would ask for endless dice, and compare with what is no number
+            "nd(6/($n ?? 2), 6) > 3", "ndh(1, 6/($n ?? 2), 6) > 3", "clamp(1, 0, $a/$b) > 0"})
     void aWeightConditionIsOnlyRead(String condition) {
         assertThat(validate(weight(modified(condition))).errors()).isEmpty();
     }
@@ -521,5 +523,16 @@ class TableValidatorTests {
         List<String> warnings = validate(weight(row)).warnings();
         assertThat(warnings).last().asString().startsWith("and ").endsWith(" more");
         assertThat(warnings.get(1)).contains("there is no expression 2 for $2");
+    }
+
+    /** Quoted whole for each empty value, this name would be written a million times. */
+    @Test
+    void aLongAttributeNameIsQuotedShort() {
+        EntryJson row = new EntryJson(null, null, "a",
+                Map.of("n".repeat(1_000_000), Collections.nCopies(1_000_000, null)), null, null, null, null, null,
+                null, null);
+        List<String> errors = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> validate(weight(row)).errors());
+        assertThat(errors).hasSize(51).last().isEqualTo("and 999950 more");
+        assertThat(errors.getFirst()).hasSizeLessThan(200).endsWith("value 1 is null");
     }
 }
