@@ -93,12 +93,14 @@ public final class VisibleText {
 
     /**
      * What has no look of its own though Unicode does not say so: the object replacement character, the noncharacters,
-     * the blank Egyptian hieroglyphs and the musical null notehead. Kept in texts at large; names go without it
-     * ({@link DisplayNames#tidied}).
+     * the blank Egyptian hieroglyphs, the musical null notehead, and the marks that only say how the characters beside
+     * them are drawn (the Tifinagh and Brahmi joiners, the Khitan filler, the Duployan selector, the Egyptian mirror
+     * sign). Kept in texts at large; names go without it ({@link DisplayNames#tidied}).
      */
     static boolean isUnseen(int cp) {
         return cp == 0xFFFC || (cp & 0xFFFE) == 0xFFFE || cp >= 0xFDD0 && cp <= 0xFDEF
-                || cp == 0x13441 || cp == 0x13442 || cp == 0x1D159;
+                || cp >= 0x13440 && cp <= 0x13442 || cp == 0x1D159
+                || cp == 0x2D7F || cp == 0x1107F || cp == 0x16FE4 || cp == 0x1BC9D;
     }
 
     /** The text without what {@link #isUnseen}. */

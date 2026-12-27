@@ -2,7 +2,10 @@ package se.eris.rrpg.remoterpg.service;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -59,6 +62,46 @@ final class MissLimit {
             return counted;
         });
         sweep();
+    }
+
+    /**
+     * Counts a miss for each of the keys before it is known to be one, unless one of them has had its {@code limit}
+     * already: then none is counted, and the answer is false. Asking and counting are one step for each key, so that
+     * any number of tries at once stay within the limit. Whoever finds something after all gives the tries back.
+     */
+    boolean take(Collection<UUID> keys) {
+        List<UUID> taken = new ArrayList<>();
+        for (UUID key : keys) {
+            if (!take(key)) {
+                giveBack(taken);
+                return false;
+            }
+            taken.add(key);
+        }
+        sweep();
+        return true;
+    }
+
+    private boolean take(UUID key) {
+        boolean[] taken = {false};
+        misses.compute(key, (_, times) -> {
+            Deque<Long> counted = times == null ? new ArrayDeque<>() : times;
+            dropOld(counted);
+            taken[0] = counted.size() < limit;
+            if (taken[0]) {
+                counted.addLast(clock.getAsLong());
+            }
+            return counted;
+        });
+        return taken[0];
+    }
+
+    /** Takes the latest miss of each of the keys away: one that {@link #take} counted, and that was none. */
+    void giveBack(Collection<UUID> keys) {
+        keys.forEach(key -> misses.computeIfPresent(key, (_, times) -> {
+            times.pollLast();
+            return times.isEmpty() ? null : times;
+        }));
     }
 
     /** Lets go, once a window, of the keys nobody asks about any more. */

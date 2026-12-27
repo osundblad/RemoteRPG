@@ -626,7 +626,8 @@ class DisplayNamesTests {
      * that looks the same. The key of a stored name that has it stays as it was stored.
      */
     @ParameterizedTest
-    @ValueSource(ints = {0xFFFC, 0xFFFE, 0x1FFFF, 0xFDD0, 0x13441, 0x13442, 0x1D159})
+    @ValueSource(ints = {0xFFFC, 0xFFFE, 0x1FFFF, 0xFDD0, 0x13440, 0x13441, 0x13442, 0x1D159, 0x2D7F, 0x1107F, 0x16FE4,
+            0x1BC9D})
     void leavesOutWhatHasNoLook(int unseen) {
         String nothing = Character.toString(unseen);
         assertThat(DisplayNames.checked("Ol" + nothing + "le", false)).isEqualTo("Olle");
