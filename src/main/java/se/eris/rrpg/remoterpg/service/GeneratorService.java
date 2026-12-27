@@ -221,6 +221,9 @@ public class GeneratorService {
         String newName = content.name() == null ? name : TableJson.tableName(content.name());
         TableJson named = content.withTableNames().withName(newName);
         if (!newName.equals(name)) {
+            if (newName.length() > MAX_NAME_LENGTH) {
+                throw Errors.badRequest("A table name has at most %d characters".formatted(MAX_NAME_LENGTH));
+            }
             requireNoTable(projectId, newName);
         }
         Set<String> names = tableNames(projectId);
