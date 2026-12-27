@@ -153,7 +153,9 @@ class ParsedTablesTests {
         await().until(() -> begun.get() == 1);
         changes.changed(asked.getId());
 
-        CompletableFuture<List<Table>> after = asked(asked);
+        // Another, as few processors leave each only one place
+        CompletableFuture<List<Table>> after = CompletableFuture.supplyAsync(() -> slow.models(asked, "bo"),
+                Executors.newVirtualThreadPerTaskExecutor());
 
         await().until(() -> begun.get() == 2);
         goOn.countDown();
