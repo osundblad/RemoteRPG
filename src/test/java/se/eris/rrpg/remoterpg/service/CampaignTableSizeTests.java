@@ -54,6 +54,8 @@ class CampaignTableSizeTests {
     private static final DerivedValue DOUBLE = new DerivedValue("Double", "stats", "$STR * 2");
 
     @Autowired
+    PartyNames names;
+    @Autowired
     Limits limits;
     @Autowired
     SessionService sessions;
@@ -224,7 +226,7 @@ class CampaignTableSizeTests {
     }
 
     private void rollDamage() {
-        SheetRolls rolls = new SheetRolls(tokens, sheets, campaigns, projection, dice, _ -> 3);
+        SheetRolls rolls = new SheetRolls(tokens, sheets, campaigns, projection, dice, names, _ -> 3);
         String axe = characterSheets.get(gm, sessionId, hero).gear().getFirst().id().toString();
         new TransactionTemplate(transactionManager).executeWithoutResult(_ -> rolls.roll(gm, sessionId,
                 new SheetRollCommand(hero, SheetRollCommand.Kind.DAMAGE, axe)));

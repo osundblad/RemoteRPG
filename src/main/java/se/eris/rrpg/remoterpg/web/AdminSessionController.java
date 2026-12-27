@@ -278,6 +278,7 @@ public class AdminSessionController {
      * ({@code .dd2vtt}, or a ZIP archive with one), which becomes the first map of a campaign named after the file. Like
      * creating a campaign, this needs an approved user when the hosting gate is on.
      */
+    @FileImport
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal,
                                      Optional<ParticipantPrincipal> login, HttpServletRequest request)
@@ -334,6 +335,7 @@ public class AdminSessionController {
     }
 
     /** Adds every image in a ZIP archive to the campaign, keeping the archive's folders as the images' folders. */
+    @FileImport
     @PostMapping(value = "/{sessionId}/images/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImageImportResult importImages(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
                                           @RequestParam(defaultValue = "TOKEN") ImageType type, Principal principal,

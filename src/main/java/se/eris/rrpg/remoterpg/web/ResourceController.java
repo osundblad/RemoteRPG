@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -37,6 +38,9 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api")
 public class ResourceController {
+
+    /** The most PCs a rest's line in the Dice log names: the party of a travel map may be the PCs of many maps. */
+    static final int MOST_NAMED = 100;
 
     private final BoardEventPublisher publisher;
     private final CampaignResources campaignResources;
@@ -92,8 +96,8 @@ public class ResourceController {
     }
 
     /**
-     * GM: gives the PCs on a map one of the campaign's rests; a line in the Dice log names them, and another tells how
-     * it moved the in-game time on, when it did.
+     * GM: gives the PCs on a map one of the campaign's rests; a line in the Dice log names them, {@link #MOST_NAMED} at
+     * most, and another tells how it moved the in-game time on, when it did.
      */
     @PostMapping("/sessions/{sessionId}/rest")
     public RestDto rest(@PathVariable UUID sessionId, @RequestBody RestRequest request, ParticipantPrincipal actor) {
@@ -101,10 +105,13 @@ public class ResourceController {
         Rests.Done done = rests.rest(actor, sessionId, request);
         done.changes().forEach(publisher::publishSheet);
         RestDto rest = done.rest();
-        String text = done.pcs().isEmpty() ? rest.rest() : rest.rest() + ": "
-                + done.pcs().stream().map(RollDto.PcRoll::name).collect(Collectors.joining(", "));
+        List<RollDto.PcRoll> named = done.pcs().subList(0, Math.min(done.pcs().size(), MOST_NAMED));
+        int more = done.pcs().size() - named.size();
+        String text = named.isEmpty() ? rest.rest() : rest.rest() + ": "
+                + named.stream().map(RollDto.PcRoll::name).collect(Collectors.joining(", "))
+                + (more == 0 ? "" : String.format(Locale.US, " and %,d more", more));
         roll(sessionId, dice.note(sessionId,
-                new DiceRolls.Noted(rest.undoId(), actor.participantId(), null, false, done.pcs()), null, 0, 0,
+                new DiceRolls.Noted(rest.undoId(), actor.participantId(), null, false, named), null, 0, 0,
                 (_, _) -> text).roll());
         TimeKeeper.Moved moved = done.time();
         if (moved != null) {

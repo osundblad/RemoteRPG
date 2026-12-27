@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 import java.io.ByteArrayInputStream;
@@ -12,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
@@ -181,6 +184,98 @@ class ZipsTests {
                     noting);
             assertThat(used).containsOnlyKeys("a");
             assertThat(problems).containsExactly("too large unpacked");
+        }
+
+        /** A small archive whose first file unpacks to so many zeros; a file named "last" comes after it. */
+        private static ZipInputStream unpackingTo(String name, long size) throws IOException {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+                zip.setLevel(Deflater.BEST_SPEED);
+                zip.putNextEntry(new ZipEntry(name));
+                byte[] zeros = new byte[1024 * 1024];
+                for (long left = size; left > 0; left -= zeros.length) {
+                    zip.write(zeros, 0, (int) Math.min(left, zeros.length));
+                }
+                zip.closeEntry();
+                zip.putNextEntry(new ZipEntry("last"));
+                zip.write(1);
+                zip.closeEntry();
+            }
+            return Zips.open(new ByteArrayInputStream(bytes.toByteArray()));
+        }
+
+        /** They are unpacked too, to find the next file: a small archive could keep the server at it for long. */
+        @ParameterizedTest
+        @ValueSource(strings = {".hidden", "folder/"})
+        void whatIsPassedOverMayNotUnpackToMoreThanSoMuch(String name) throws IOException {
+            List<String> used = new ArrayList<>();
+            ZipInputStream tooLarge = unpackingTo(name, Zips.MAX_PASSED_OVER_BYTES + 1);
+            refused(() -> Zips.forEachFile(tooLarge, Zips.Limits.ARCHIVE, path -> !path.startsWith("."),
+                    (path, _) -> used.add(path)), HttpStatus.BAD_REQUEST, "The archive is too large when unpacked");
+            assertThat(used).isEmpty();
+        }
+
+        @Test
+        void whatIsPassedOverMayUnpackToAsMuch() throws IOException {
+            List<String> used = new ArrayList<>();
+            Zips.forEachFile(unpackingTo(".hidden", Zips.MAX_PASSED_OVER_BYTES), Zips.Limits.ARCHIVE,
+                    path -> !path.startsWith("."), (path, _) -> used.add(path));
+            assertThat(used).containsExactly("last");
+        }
+
+        /** The rest of a file that is larger than one may be is passed over as well. */
+        @Test
+        void theRestOfAFileTooLargeCountsAsPassedOver() throws IOException {
+            List<String> problems = new ArrayList<>();
+            int count = Zips.forEachFile(unpackingTo("big", Zips.MAX_PASSED_OVER_BYTES + 6),
+                    new Zips.Limits(10, 4, 100), _ -> true, new Zips.FileUse() {
+                        @Override
+                        public void use(String path, byte[] data) {
+                            problems.add("used " + path);
+                        }
+
+                        @Override
+                        public void tooLarge(String path) {
+                            problems.add(path + " too large");
+                        }
+
+                        @Override
+                        public void tooLargeUnpacked() {
+                            problems.add("too large unpacked");
+                        }
+                    });
+            assertThat(count).isZero();
+            assertThat(problems).containsExactly("big too large", "too large unpacked");
+        }
+
+        /** What was unpacked to see that a file is too large was for nothing too, whatever is left of it. */
+        @Test
+        void aFileTooLargeCountsWhole_overAllTheArchivesOfAnUpload() throws IOException {
+            List<String> problems = new ArrayList<>();
+            Zips.FileUse noting = new Zips.FileUse() {
+                @Override
+                public void use(String path, byte[] data) {
+                    problems.add("used " + path);
+                }
+
+                @Override
+                public void tooLarge(String path) {
+                    problems.add(path + " too large");
+                }
+
+                @Override
+                public void tooLargeUnpacked() {
+                    problems.add("too large unpacked");
+                }
+            };
+            Zips.PassedOver passedOver = new Zips.PassedOver(12);
+            Zips.Limits limits = new Zips.Limits(10, 4, 100);
+            Zips.forEachFile(archive("a", "aaaaa", "b", "bbbbb"), limits, passedOver, _ -> true, noting);
+            assertThat(problems).containsExactly("a too large", "b too large");
+
+            problems.clear();
+            Zips.forEachFile(archive("c", "ccccc", "d", "d"), limits, passedOver, _ -> true, noting);
+            assertThat(problems).containsExactly("c too large", "too large unpacked");
         }
     }
 }

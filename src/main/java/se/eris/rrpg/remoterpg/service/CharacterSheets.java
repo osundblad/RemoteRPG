@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.GearDto;
+import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
 import se.eris.rrpg.remoterpg.dto.SetResourceRequest;
@@ -101,11 +102,13 @@ public class CharacterSheets {
     private final PlayState state;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
+    private final PartyNames names;
 
     public CharacterSheets(CharacterSheetRepository sheets, GameSessionRepository sessions, TokenRepository tokens,
                            CampaignGears campaignGears, SheetCampaigns campaigns, SheetProjection projection,
-                           TokenCache tokenCache, PlayState state, Limits limits) {
+                           TokenCache tokenCache, PlayState state, Limits limits, PartyNames names) {
         this.limits = limits;
+        this.names = names;
         this.tokenCache = tokenCache;
         this.state = state;
         this.sheets = sheets;
@@ -243,7 +246,8 @@ public class CharacterSheets {
 
     /**
      * A Dice log line of a resource change: about the token, by its character's PC (else {@code hidden}, the GM's
-     * only), from how much to how much; {@code key} tells which changes go on one line.
+     * only), named as {@link PartyNames} has it, from how much to how much; {@code key} tells which changes go on one
+     * line.
      */
     public record ResourceLine(UUID tokenId, boolean hidden, String key, int from, int to, String token,
                                String resource) {
@@ -290,10 +294,12 @@ public class CharacterSheets {
         sheet.setResources(values);
         sheets.save(sheet);
         Change change = projection.change(campaign, characterId, sheet, false);
-        ResourceLine line = resource.everyone() && after != before && request.undo() == null
-                ? new ResourceLine(tokenId, !pc, characterId + "/" + resource.id(), before, after, token.getLabel(),
-                resource.name())
-                : null;
+        ResourceLine line = null;
+        if (resource.everyone() && after != before && request.undo() == null) {
+            RollDto.PcRoll about = pc ? names.inLog(token) : new RollDto.PcRoll(tokenId, token.getLabel(), List.of());
+            line = new ResourceLine(about.tokenId(), !pc, characterId + "/" + resource.id(), before, after,
+                    about.name(), resource.name());
+        }
         return new ResourceSet(change, line, request.undo());
     }
 

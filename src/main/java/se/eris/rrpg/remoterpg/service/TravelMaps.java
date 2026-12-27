@@ -270,7 +270,7 @@ public class TravelMaps {
         requireRoute(land, land.grid(map.getGridShape()), wanted);
         TravelSuggestionDto route = new TravelSuggestionDto(actor.participantId(), List.copyOf(wanted.hexes()),
                 wanted.way());
-        suggestions.put(mapId, route);
+        suggestions.put(sessionId, mapId, route);
         TravelChange change = TravelChange.builder().suggestions(List.of(route)).build();
         return changed(mapId, change, change);
     }

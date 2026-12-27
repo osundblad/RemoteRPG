@@ -419,7 +419,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         PlayState state = mock(PlayState.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
-                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt());
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(), mock(PartyNames.class));
         UUID characterId = token(UUID.randomUUID()).getCharacterId();
         when(sessions.findByRulesContaining(project.toString())).thenReturn(List.of(session));
         when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
@@ -468,7 +468,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         PlayState state = mock(PlayState.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
-                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt());
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(), mock(PartyNames.class));
         GameSession gone = new GameSession("Gone", "code");
         gone.setRules(session.getRules());
         UUID characterId = token(UUID.randomUUID()).getCharacterId();
@@ -512,7 +512,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         PlayState state = mock(PlayState.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
-                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt());
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(), mock(PartyNames.class));
         UUID characterId = token(UUID.randomUUID()).getCharacterId();
         when(sessions.findByRulesContaining(project.toString())).thenReturn(List.of(session));
         when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
@@ -568,7 +568,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
                 mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
-                TestLimits.asBuilt());
+                TestLimits.asBuilt(), mock(PartyNames.class));
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId), token(characterId));
         when(sheets.findBySessionId(session.getId())).thenReturn(List.of(sheet(characterId)));
@@ -592,7 +592,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
                 mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
-                TestLimits.asBuilt());
+                TestLimits.asBuilt(), mock(PartyNames.class));
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId));
         copies.forEach(t -> t.getWeapons().add(new TokenWeapon("Sword",
@@ -622,7 +622,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
                 mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
-                TestLimits.asBuilt());
+                TestLimits.asBuilt(), mock(PartyNames.class));
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId));
         when(tokens.findByCharacterId(session.getId(), characterId)).thenReturn(copies);

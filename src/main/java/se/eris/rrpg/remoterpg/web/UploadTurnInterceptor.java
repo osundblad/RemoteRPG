@@ -2,11 +2,15 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
+import java.time.Duration;
 import java.util.UUID;
 
 /**
@@ -16,6 +20,9 @@ import java.util.UUID;
  * before the handler is chosen, so a large file on a slow line holds up only its own request; it ends once the handler
  * is done and its events have been sent. Only an upload that may change the campaign waits for its turn (see
  * {@link TurnTaking#mayChange}).
+ * <p>
+ * A file import ({@link FileImport}), which has one of the few places for them meanwhile, waits for the turn no longer
+ * than for its place, {@code rrpg.imports.wait} (10 s unless set), and is then refused with 429 Too Many Requests.
  */
 @Component
 public class UploadTurnInterceptor implements HandlerInterceptor {
@@ -25,8 +32,12 @@ public class UploadTurnInterceptor implements HandlerInterceptor {
 
     private final CampaignOrder order;
     private final UserAccess users;
+    /** How long an import waits for the turn. */
+    private final Duration importWait;
 
-    public UploadTurnInterceptor(CampaignOrder order, UserAccess users) {
+    public UploadTurnInterceptor(CampaignOrder order, UserAccess users,
+                                 @Value("${rrpg.imports.wait:10s}") Duration importWait) {
+        this.importWait = importWait;
         this.order = order;
         this.users = users;
     }
@@ -38,7 +49,12 @@ public class UploadTurnInterceptor implements HandlerInterceptor {
         }
         UUID campaign = CampaignOrder.campaignOf(request.getRequestURI());
         if (campaign != null && TurnTaking.mayChange(request, campaign, users)) {
-            order.lock(campaign);
+            if (!ImportPlaceInterceptor.isImport(handler)) {
+                order.lock(campaign);
+            } else if (!order.tryLock(campaign, importWait)) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "The campaign is busy; try again in a moment");
+            }
             request.setAttribute(TAKEN, campaign);
         }
         return true;

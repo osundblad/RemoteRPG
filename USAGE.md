@@ -295,7 +295,7 @@ placed **Roll** in the table's figure (in the table's dialog on the **Campaign**
 figure has a roll button showing the table's die: a D4, D6, D8, D10, D12 or D20 is drawn as its shape with its number
 of sides on it, any other die as its name. Clicking it rolls the die, shows the roll below it (the button lights up as
 a new roll does in the Dice log, and so does the location it hits), chooses that location and puts the cursor in the field for its damage. The roll goes to the **Dice** log, for everybody to see (the
-GM's roll for an NPC only to the GM), unless the GM unticks **Roll hit locations in the Dice log** on the **Campaign**
+GM's roll for an NPC, or on a map hidden from the players, only to the GM), unless the GM unticks **Roll hit locations in the Dice log** on the **Campaign**
 page: then it is rolled in the figure only, for whoever clicked.
 
 A hit location table may be rolled on in several ways, say **Melee** and **Ranged**: the same locations and hit points,
@@ -698,8 +698,9 @@ through; a player is told in a notice when someone else changes their PC's.
 
 **Rest** (GM, in the turn bar above the PC/NPC list, while no fight is going on) gives the PCs on the shown map a rest:
 one rest is a button named as the campaign names it, more a menu that says whom it is for and what each brings back.
-It fills (or empties) what comes back on it, the Dice log says so (_Long rest: Brom, Vasana_), its players get a
-notice, and **Undo** takes it back for 30 minutes (until the server restarts). The button shows only while a rest
+It fills (or empties) what comes back on it, the Dice log says so (_Long rest: Brom, Vasana_; on a map hidden from the
+players, _Long rest: Alice's PC_), its players get a notice, and **Undo** takes it back for 30 minutes (until the server
+restarts). The button shows only while a rest
 brings something back, or moves the [in-game time](#in-game-time) on. The bundled Dungeons & Dragons 5E file has Inspiration, Hit Dice, death saves and spell slots
 with a short and a long rest that heals; RuneQuest has magic points as many as POW.
 
@@ -2130,7 +2131,8 @@ click it to see each die. Dice that are dropped, explode or are counted as succe
 own total. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll secretly: then only the GM and the
 one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for all PCs**: the dice are then rolled
 once for each PC on the shown map, and the log lists the results one PC per line, sorted by name; all PCs together roll
-at most 2,000 dice and numbers at once.
+at most 2,000 dice and numbers at once. When the map is hidden from the players, the log, which they read
+too, calls a PC they see on no other map by its player, such as "Alice's PC".
 
 You can make ten rolls as fast as you like, and then about four a second; after a few seconds without rolling you have
 all ten again. Every kind of roll counts, and **Roll for all PCs** counts as one. To roll several dice in one go, type
@@ -2154,7 +2156,8 @@ The server reads the value from the sheet as it shows it now, with the stat's te
 on, and rolls the campaign's [tests](#tests-gm): with the defaults d100 under a skill, or under five times a stat. The
 log names the PC/NPC rather than the one who clicked, says what was rolled (**Dodge 40**, **Sword damage**), and
 shows the dice, what they were compared with and **Success** or **Failure**, with the level reached first, such as
-**Special, Success** or **Fumble, Failure**. A roll from an NPC's sheet is hidden from the players; the GM can show it
+**Special, Success** or **Fumble, Failure**. A PC the players see on no map is called by its player there ("Alice's PC"),
+as in a roll for all PCs, a rest and a change of its resources. A roll from an NPC's sheet is hidden from the players; the GM can show it
 to them later with the slashed eye on the roll in the log (**Show to players**).
 
 When the campaign's tests have [difficulties](#tests-gm) or read a modifier, a **right-click** on a stat, skill,

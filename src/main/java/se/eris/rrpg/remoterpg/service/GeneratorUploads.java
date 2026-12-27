@@ -113,9 +113,10 @@ public final class GeneratorUploads {
      */
     Found read(Map<String, byte[]> files, Map<String, FileKind> kinds, List<String> errors) {
         Found found = new Found(kinds);
+        Zips.PassedOver passedOver = new Zips.PassedOver(Zips.MAX_PASSED_OVER_BYTES);
         files.forEach((fileName, bytes) -> {
             if (fileName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                unzip(fileName, bytes, found, errors);
+                unzip(fileName, bytes, passedOver, found, errors);
             } else if (!readFile(fileName, bytes, false, found, errors)) {
                 errors.add(fileName + ": not a table or form file");
             }
@@ -274,12 +275,13 @@ public final class GeneratorUploads {
         return text.startsWith("\uFEFF") ? text.substring(1) : text;
     }
 
-    private void unzip(String fileName, byte[] bytes, Found found, List<String> errors) {
+    private void unzip(String fileName, byte[] bytes, Zips.PassedOver passedOver, Found found, List<String> errors) {
         // A ZIP of a few MB may unpack to far more: what is read of it is bounded in count and size.
         try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(bytes))) {
             // Without NUL, which the database cannot store, as an uploaded file's name (see nameOf), before it is
             // looked at
-            Zips.forEachFile(zip, ZIP_LIMITS, path -> isTableOrForm(path.replace("\0", "")), new Zips.FileUse() {
+            Zips.forEachFile(zip, ZIP_LIMITS, passedOver, path -> isTableOrForm(path.replace("\0", "")),
+                    new Zips.FileUse() {
                 @Override
                 public void use(String path, byte[] content) {
                     String named = path.replace("\0", "");
