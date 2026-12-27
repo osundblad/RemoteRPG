@@ -78,6 +78,7 @@ describe('the list of guides', () => {
       'people-and-roles',
       'campaign-files',
       'hex-map-picture',
+      'travel-maps',
     ]);
     expect(guideById('first-game')?.milestone).toBe('You can play now');
   });
@@ -95,6 +96,7 @@ describe('the list of guides', () => {
           'walls-and-fog',
           'background-generator',
           'hex-map-picture',
+          'travel-maps',
         ],
       ],
       ['Running the game', ['initiative', 'states', 'dice']],
@@ -125,14 +127,15 @@ describe('the list of guides', () => {
     expect(nextOf('start-a-game')?.id).toBe('first-game');
     expect(previousOf('several-maps')?.id).toBe('drawing');
     expect(nextOf('several-maps')?.id).toBe('objects');
-    expect(nextOf('hex-map-picture')).toBeUndefined();
+    expect(nextOf('hex-map-picture')?.id).toBe('travel-maps');
+    expect(nextOf('travel-maps')).toBeUndefined();
     expect(previousOf('join-and-play')).toBeUndefined();
     expect(nextOf('join-and-play')).toBeUndefined();
     expect(nextOf('no-such-guide')).toBeUndefined();
   });
 
   it('says where a guide is in the order, and nothing for one outside it', () => {
-    expect(stepOf('first-game')).toBe('Step 2 of 20');
+    expect(stepOf('first-game')).toBe('Step 2 of 21');
     expect(stepOf('join-and-play')).toBeNull();
     expect(stepOf('no-such-guide')).toBeNull();
   });

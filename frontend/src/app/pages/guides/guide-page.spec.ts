@@ -33,7 +33,7 @@ describe('GuidePage', () => {
   it('shows the guide, its place in the order and the guide to follow before it', () => {
     const root = open('first-game');
     expect(root.querySelector('h1')?.textContent).toBe('Tokens and a background');
-    expect(root.querySelector('.trail')?.textContent).toContain('Step 2 of 20');
+    expect(root.querySelector('.trail')?.textContent).toContain('Step 2 of 21');
     expect(links(root.querySelector('.trail'))).toEqual([['All step-by-step guides', '#/guide']]);
     expect(links(root.querySelector('.before'))).toEqual([
       ['Start a game and invite your players', '#/guide/start-a-game'],
@@ -78,6 +78,7 @@ describe('GuidePage', () => {
           'Walls, doors and fog of war',
           'Make a background with the generator',
           'Use a hex map picture',
+          'Travel across a land',
         ],
       ],
       ['Running the game', ['Initiative and fights', 'States', 'Roll dice']],
@@ -105,8 +106,8 @@ describe('GuidePage', () => {
   });
 
   it("leads back to all the guides from the last one and from the players', which have no next", () => {
-    expect(links(open('hex-map-picture').querySelector('.pager'))).toEqual([
-      ['← Previous: Save and share a campaign', '#/guide/campaign-files'],
+    expect(links(open('travel-maps').querySelector('.pager'))).toEqual([
+      ['← Previous: Use a hex map picture', '#/guide/hex-map-picture'],
       ['All step-by-step guides', '#/guide'],
     ]);
     const players = open('join-and-play');

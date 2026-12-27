@@ -62,12 +62,28 @@ import { BoardStore } from '../core/board.store';
 import { HandoutReads } from '../core/handout-reads';
 import { DISCORD_SETUP_QUERY, DiscordChannel } from '../core/discord-channel.service';
 import { CampaignCommands } from '../core/commands/campaign-commands';
+import { isHexes } from '../core/hexes';
+import { Brush, FIRST_BRUSH } from '../travel/brush';
 import { MapCommands } from '../core/commands/map-commands';
 import { NoteCommands } from '../core/commands/note-commands';
 import { TableCommands } from '../core/commands/table-commands';
 import { TokenCommands } from '../core/commands/token-commands';
+import { TravelCommands } from '../core/commands/travel-commands';
+import { HexCard } from '../travel/hex-card';
+import { JourneyBar } from '../travel/journey-bar';
+import { MetBar } from '../travel/met-bar';
+import { SiteWindows } from '../travel/site-windows';
+import { BoardJourney } from './board/board-journey';
+import { BoardTravel } from './board/board-travel';
 import { WallCommands } from '../core/commands/wall-commands';
-import { ImportableToken, MapInfo, NO_SIGNALS, Participant, Token } from '../core/models';
+import {
+  ImportableToken,
+  MapInfo,
+  NewTravelMap,
+  NO_SIGNALS,
+  Participant,
+  Token,
+} from '../core/models';
 import { AuthService } from '../core/auth.service';
 import { ConfirmService } from '../ui/confirm';
 import { SettingsService } from '../core/settings.service';
@@ -149,6 +165,10 @@ interface SheetSource {
     MapTabs,
     BoardToolbar,
     BoardCanvas,
+    HexCard,
+    JourneyBar,
+    MetBar,
+    SiteWindows,
     StairsPopover,
     SidePanel,
     ConfirmDialog,
@@ -176,6 +196,8 @@ interface SheetSource {
     BoardGrid,
     GridLineUp,
     BoardStairs,
+    BoardTravel,
+    BoardJourney,
     BoardMapFiles,
     BoardActions,
     BoardPreview,
@@ -242,6 +264,8 @@ interface SheetSource {
         (selected)="store.selectMap($event)"
         (revealedChange)="mapCommands.setMapRevealed($event.id, $event.revealed)"
         (added)="mapCommands.addMap()"
+        [mayTravel]="toolSwitch.has('TRAVEL')"
+        (travelAdded)="addTravelMap($event.name, $event.travel)"
         [importing]="mapFiles.importing()"
         (importMap)="mapFiles.importMap($event)"
         (importVtt)="mapFiles.importVttAsNewMap($event.file, $event.options)"
@@ -267,6 +291,11 @@ interface SheetSource {
         [autoRecalculateFog]="store.activeMap()?.autoRecalculateFog ?? false"
         [hasWalls]="!!store.activeMap()?.walls?.length"
         (recalculateFog)="wallCommands.recalculateFog()"
+        [travelShape]="travelShape()"
+        [journeyMap]="journey.journeyMap()?.name ?? null"
+        (backToJourney)="journey.backToJourney()"
+        [shownToPlayers]="store.activeMap()?.revealed ?? true"
+        [(landBrush)]="landBrush"
         [(tool)]="tools.tool"
         [(penColor)]="tools.penColor"
         [(penWidth)]="tools.penWidth"
@@ -322,12 +351,21 @@ interface SheetSource {
         [settings]="canvasSettings()"
         [me]="store.viewer()"
         [imageUrl]="actions.imageUrl"
-        [tool]="lineUp.picking() ? 'line-up' : stairs.inHand() ? 'stairs' : tools.tool()"
+        [tool]="toolInHand()"
         [penColor]="tools.penColor()"
         [penWidth]="tools.penWidth()"
         [wallColor]="tools.wallColor()"
         [wallThickness]="tools.wallThickness()"
         [wallCap]="tools.wallCap()"
+        [landBrush]="landBrush()"
+        (landPainted)="undo.paintLand($event.mapId, $event.hexes)"
+        (landPickedUp)="landBrush.set($event)"
+        (hexesExplored)="travel.explore($event.mapId, $event.hexes, $event.explored)"
+        (sitePlaced)="travel.placeSite($event)"
+        [pickedHex]="travel.pickedHex()"
+        [ways]="journey.ways()"
+        (hexPicked)="travel.pickedHex.set($event)"
+        (hexOpened)="travel.openHex($event)"
         [selectedWalls]="tools.selectedWallIdsShown()"
         [selectedStrokes]="tools.selectedStrokeIdsShown()"
         (strokeSelected)="tools.selectStroke($event.id, $event.add)"
@@ -418,13 +456,15 @@ interface SheetSource {
           (store.isGm() && discord.stoppedNotice()) ||
           (store.isGm() && store.newPlayers().length) ||
           turnNotice() ||
+          journey.underWay() ||
+          metShown() ||
           siteNotices.onBoard().length
         ) {
           <!--
             At the top of the part of the board in sight, what must be dealt with: a safety card first, what went
-            wrong, Discord posts that stopped, who joined, a player's turn, and last what the admins
-            tell everybody, so that End turn does not move when that comes. The notices of what was just done come below
-            it (see ui/notices).
+            wrong, Discord posts that stopped, who joined, a player's turn or the party's journey, and last what
+            the admins tell everybody, so that End turn and Halt do not move when that comes. The notices of what
+            was just done come below it (see ui/notices).
           -->
           <div class="board-top" #boardTop>
             <app-safety-card-notices />
@@ -469,10 +509,17 @@ interface SheetSource {
                 (endTurn)="combatCommands.next(notice.entryId)"
               />
             }
+            @if (journey.underWay()) {
+              <app-journey-bar />
+            }
+            @if (metShown()) {
+              <app-met-bar />
+            }
             <app-board-site-notices />
           </div>
         }
         <app-board-site-notice-announcer />
+        <app-hex-card [view]="canvas().shownView()" [covered]="layout.covered()" />
         <app-stairs-popover
           [offer]="stairs.offer()"
           [view]="canvas().shownView()"
@@ -623,6 +670,8 @@ interface SheetSource {
       (deleted)="undo.deleted($event.undoId, $event.label + ' deleted', $event.again)"
     />
 
+    <app-site-windows />
+
     <app-board-handouts
       [handouts]="store.board()?.handouts ?? []"
       [isGm]="store.seesAsGm()"
@@ -631,10 +680,7 @@ interface SheetSource {
       (deleted)="undo.deletedOffMap($event.undoId, $event.label + ' deleted', $event.again)"
     />
 
-    <app-board-sheet-windows
-      [tokens]="store.activeMap()?.tokens ?? []"
-      [campaign]="store.board()"
-    />
+    <app-board-sheet-windows [tokens]="sheetTokens()" [campaign]="store.board()" />
 
     @if (pastSessionsOpen() && store.me(); as me) {
       <app-past-sessions-dialog
@@ -831,6 +877,27 @@ export class BoardPage implements BoardView {
   protected readonly lineUp = inject(GridLineUp);
   /** Stairs: the buttons beside a PC or NPC on them, and the GM's + Stairs tool. */
   protected readonly stairs = inject(BoardStairs);
+  /** The travel map shown: the hex picked, the party and the sites. */
+  protected readonly travel = inject(BoardTravel);
+  protected readonly journey = inject(BoardJourney);
+  /** Whether what is met on the way is shown: not in the player view, which others at the table may be looking at. */
+  protected readonly metShown = computed(
+    () => this.journey.met() !== null && this.store.seesAsGm(),
+  );
+  /** The PCs and NPCs whose sheets open in windows: those on the map shown, on a travel map the party. */
+  protected readonly sheetTokens = computed(() =>
+    this.store.activeMap()?.travel ? this.journey.party() : (this.store.activeMap()?.tokens ?? []),
+  );
+  /** The tool the board has: the one in hand, or what a panel has it wait for clicks for. */
+  protected readonly toolInHand = computed(() =>
+    this.lineUp.picking()
+      ? 'line-up'
+      : this.stairs.inHand()
+        ? 'stairs'
+        : this.travel.placing()
+          ? 'site'
+          : this.tools.tool(),
+  );
   /** The + Stairs tool as the board shows it: where the foot was clicked. */
   protected readonly stairsInHand = computed(() => {
     const inHand = this.stairs.inHand();
@@ -850,6 +917,16 @@ export class BoardPage implements BoardView {
   );
   protected readonly tools = new BoardTools();
   protected readonly menus = new BoardMenus();
+  private readonly travelCommands = inject(TravelCommands);
+  /** GM: what the land of a travel map is painted with. */
+  protected readonly landBrush = signal<Brush>(FIRST_BRUSH);
+  /** The shape of the hexes of the travel map shown; null for another map. */
+  protected readonly travelShape = computed(() => {
+    const map = this.store.activeMap();
+    return map?.travel && isHexes(map.gridShape) ? map.gridShape : null;
+  });
+  /** A travel map was asked for here, and is to be painted once it is shown. */
+  private paintsNext = false;
   /** Pings and the GM's view, as the others send them. */
   protected readonly following = new BoardFollowing(this.canvas);
   /** Notices to a player when someone else changed what their PCs have. */
@@ -909,7 +986,8 @@ export class BoardPage implements BoardView {
       !this.gettingStartedClosed() &&
       !this.gettingStartedDismissed() &&
       !this.gettingStartedMemory.allSetWhenOpened() &&
-      !!this.store.activeMap(),
+      !!this.store.activeMap() &&
+      !this.store.activeMap()?.travel, // its steps are for a map with PCs on it
   );
   /** Whether the campaign has a note on any map, or a handout: the card's Notes and handouts is done. */
   protected readonly campaignHasNotesOrHandouts = computed(() => {
@@ -959,6 +1037,12 @@ export class BoardPage implements BoardView {
     this.gettingStartedDismissed.set(true);
   }
 
+  /** GM: makes a travel map, which is then shown with the brush in hand. */
+  protected addTravelMap(name: string, travel: NewTravelMap): void {
+    this.paintsNext = true;
+    this.travelCommands.addTravelMap(name, travel);
+  }
+
   /** The title of the note under the pointer, shown as the board's tooltip; none once another map is shown. */
   protected readonly noteTooltip = linkedSignal<string | null, string | null>({
     source: this.store.activeMapId,
@@ -989,6 +1073,15 @@ export class BoardPage implements BoardView {
   });
 
   constructor() {
+    effect(() => {
+      const travel = this.travelShape();
+      untracked(() => {
+        if (travel && this.paintsNext) {
+          this.paintsNext = false;
+          this.toolbar()?.showPaint();
+        }
+      });
+    });
     // The getting-started card's memory follows the campaign shown, and notes the player view however it is opened,
     // also while the card is not shown (it is hidden in the player view).
     effect(() => {
@@ -1013,6 +1106,8 @@ export class BoardPage implements BoardView {
         this.lineUp.cancel();
         this.stairs.close();
         this.stairs.setInHand(false);
+        this.travel.placing.set(null);
+        this.travel.pickedHex.set(null);
       });
     });
     // Both take the board's clicks: taking one in hand puts the other away.
@@ -1162,6 +1257,13 @@ export class BoardPage implements BoardView {
 
   /** GM: opens the new PC form with the player who just joined picked under Controlled by. */
   protected newPcFor(participantId: string): void {
+    if (this.store.activeMap()?.travel) {
+      // No PC stands on a travel map: it is made on the first other one.
+      const place = this.store.board()?.maps.find((m) => !m.travel);
+      if (place) {
+        this.store.selectMap(place.id);
+      }
+    }
     this.sidePanel()?.newPc(participantId);
     this.store.forgetNewPlayer(participantId);
   }

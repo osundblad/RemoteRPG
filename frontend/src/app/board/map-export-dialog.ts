@@ -1,6 +1,6 @@
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { isHexes } from '../core/hexes';
-import { GridShape, MapExportOptions, MapFileFormat } from '../core/models';
+import { GridShape, MapExportOptions, MapFileFormat, MapKind } from '../core/models';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { Modal, ModalActions } from '../ui/modal';
 import { boardSquares, pictureResolutions } from './map-picture';
@@ -15,10 +15,17 @@ import { boardSquares, pictureResolutions } from './map-picture';
         >Format
         <select name="format" [value]="format()" (change)="onFormat($event)">
           <option value="rrpg">RemoteRPG (.rrpgmap.zip)</option>
-          <option value="vtt">Universal VTT (.dd2vtt)</option>
+          @if (!travel()) {
+            <option value="vtt">Universal VTT (.dd2vtt)</option>
+          }
         </select>
       </label>
-      @if (format() === 'rrpg') {
+      @if (travel()) {
+        <p class="hint">
+          The whole land, to import in another campaign or server. Not which hexes the players have
+          explored.
+        </p>
+      } @else if (format() === 'rrpg') {
         <p class="hint">
           Everything on the map, to import in another campaign or server: also what is hidden,
           secret doors and the notes' GM text. Not the fog the players have explored.
@@ -105,7 +112,10 @@ export class MapExportDialog {
     worldWidth: number;
     worldHeight: number;
     gridShape?: GridShape | null;
+    kind?: MapKind;
   }>();
+  /** Whether it is a travel map, which only our own format holds. */
+  protected readonly travel = computed(() => this.map().kind === 'TRAVEL');
   /** Whether the map has hexes, which the Universal VTT format cannot hold. */
   protected readonly hexes = computed(() => isHexes(this.map().gridShape));
 

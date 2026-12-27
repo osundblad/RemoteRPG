@@ -32,7 +32,7 @@ test('the step-by-step guides lead from the help, one guide to the next, into th
   await first.getByRole('link', { name: 'Start a game and invite your players' }).click();
 
   await expect(page).toHaveURL(/#\/guide\/start-a-game$/);
-  await expect(page.getByText('Step 1 of 20')).toBeVisible();
+  await expect(page.getByText('Step 1 of 21')).toBeVisible();
   await picturesLoad(page);
   // Next, at the bottom, opens the next guide at its top.
   await page
@@ -69,7 +69,7 @@ test('the Dyson hatching guide opens from its card under Walls, doors and fog of
     .first();
   await walls.getByRole('link', { name: 'Dyson hatching' }).click();
   await expect(page).toHaveURL(/#\/guide\/dyson-hatching$/);
-  await expect(page.getByText('Step 17 of 20')).toBeVisible();
+  await expect(page.getByText('Step 17 of 21')).toBeVisible();
   // The rooms alone, what the hatching needs, the GM's board, and a player's before and after the secret door.
   await expect(page.locator('article.guide img[srcset*="help/dyson-"]')).toHaveCount(5);
   await picturesLoad(page);
@@ -81,7 +81,7 @@ test('every guide opens from the overview, with its pictures', async ({ page }) 
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/#/guide');
   const cards = page.locator('.tree .card a');
-  await expect(cards).toHaveCount(21);
+  await expect(cards).toHaveCount(22);
   const addresses = await cards.evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
   for (const address of addresses) {
     await page.goto(`/${address}`);

@@ -25,12 +25,20 @@ export interface ImageInfo {
 
 /** What of a campaign shows one of its pictures. */
 export type PictureUseKind =
-  'BACKGROUND' | 'TOKEN' | 'OBJECT' | 'OVERHEAD' | 'FLOOR' | 'HANDOUT' | 'CREATURE' | 'CAMPAIGN';
+  | 'BACKGROUND'
+  | 'TOKEN'
+  | 'OBJECT'
+  | 'OVERHEAD'
+  | 'FLOOR'
+  | 'HANDOUT'
+  | 'CREATURE'
+  | 'CAMPAIGN'
+  | 'PARTY';
 
 /**
  * One thing of a campaign that shows one of its pictures: a map's background, a token, an object (or its picture over
  * the tokens, `OVERHEAD`), a floor's texture, a handout, a creature of the creature library, or the campaign's own
- * picture.
+ * picture, or the party of a travel map.
  */
 export interface PictureUse {
   kind: PictureUseKind;

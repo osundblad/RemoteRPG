@@ -1,0 +1,67 @@
+import { hexesOf, HexLand, USUAL_HEIGHT } from '../app/travel/land';
+import { NO_VEGETATION, PLAIN } from '../app/travel/land-kinds';
+import { TravelMap, TravelSite, TravelTimes } from '../app/core/models';
+
+/** A hex of plain land with nothing on it. */
+export const PLAIN_LAND: HexLand = {
+  terrain: PLAIN,
+  vegetation: NO_VEGETATION,
+  altitude: USUAL_HEIGHT,
+  lines: 0,
+};
+
+/** How long the hexes take unless the GM says otherwise, as the server's TravelTimes.DEFAULT. */
+export const TRAVEL_TIMES: TravelTimes = {
+  hexMinutes: 120,
+  waterMinutes: 60,
+  hexKm: 10,
+  terrain: { HILLS: 150, MOUNTAINS: 300, PEAKS: 400 },
+  vegetation: {
+    ...{ FARMLAND: 100, FOREST: 150, CONIFERS: 150, JUNGLE: 200 },
+    ...{ MARSH: 200, DESERT: 150, TUNDRA: 100, ICE: 200 },
+  },
+};
+
+/** A travel map as the server sends it to the GM: all plain, but for the hexes given by their numbers. */
+export function travelMap(
+  hexes: Record<number, Partial<HexLand>> = {},
+  columns = 8,
+  rows = 6,
+): TravelMap {
+  const land = new Map(
+    Array.from({ length: columns * rows }, (_, i) => [i, { ...PLAIN_LAND, ...hexes[i] }] as const),
+  );
+  const { terrain, vegetation, altitude, lines } = hexesOf(land, [
+    'terrain',
+    'vegetation',
+    'altitude',
+    'lines',
+  ]);
+  return {
+    columns,
+    rows,
+    terrain: terrain!,
+    vegetation: vegetation!,
+    altitude: altitude!,
+    lines: lines!,
+    explored: btoa('\0'.repeat(Math.ceil((columns * rows) / 8))),
+    party: { hex: null, name: 'The party', imageId: null },
+    sites: [],
+    rules: { exploredAround: 1, times: TRAVEL_TIMES, encounters: [] },
+  };
+}
+
+/** A site as the server sends it to the GM: a village called Weis in the first hex, with these fields. */
+export function travelSite(fields: Partial<TravelSite> = {}): TravelSite {
+  return {
+    id: 'weis',
+    hex: 0,
+    type: 'VILLAGE',
+    name: 'Weis',
+    playerText: '',
+    gmText: '',
+    hidden: false,
+    localMapId: null,
+    ...fields,
+  };
+}

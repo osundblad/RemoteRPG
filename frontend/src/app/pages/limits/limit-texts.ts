@@ -32,14 +32,16 @@ export const LIMIT_GROUPS: readonly {
       tokenNameLength: { name: "A token's name", also: 'PC NPC character label' },
       objectNameLength: { name: "An object's name" },
       floorNameLength: { name: "A floor's name" },
+      partyNameLength: { name: "The party's name on a travel map" },
       titleLength: {
         name: 'A title',
-        about: "A note's or a handout's title, and a clock's name.",
+        about:
+          "A note's or a handout's title, and the name of a clock or of a site on a travel map.",
       },
       descriptionLength: { name: 'A description', about: 'Of a token, a creature or an object.' },
       noteTextLength: {
         name: "A note's or a handout's text",
-        about: 'Each of its two texts: for the players, and for the GM.',
+        about: "Each of its two texts: for the players, and for the GM. A travel map's sites too.",
       },
       sessionNoteLength: {
         name: "A planned session's note",
@@ -105,6 +107,11 @@ export const LIMIT_GROUPS: readonly {
         about: 'In squares, each way.',
         also: 'size',
       },
+      travelMapHexes: {
+        name: "A travel map's width and height",
+        about: 'In hexes, each way.',
+        also: 'size hexagons land',
+      },
       tokensPerMap: { name: 'Tokens on a map', also: 'PC NPC' },
       tokensPerPlayer: { name: "A player's own tokens on a map" },
       objectsPerMap: { name: 'Objects on a map' },
@@ -124,6 +131,7 @@ export const LIMIT_GROUPS: readonly {
       wallsPerMap: { name: 'Walls on a map', about: 'Doors and windows count too.' },
       floorsPerMap: { name: 'Floors on a map' },
       notesPerMap: { name: 'Notes on a map' },
+      sitesPerMap: { name: 'Sites on a travel map', also: 'towns places land' },
       drawingsPerMap: { name: 'Drawings on a map', also: 'strokes pen' },
       playerDrawingsPerMap: {
         name: "The players' drawings on a map",

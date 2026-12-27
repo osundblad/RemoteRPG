@@ -49,6 +49,10 @@ import { SectionDock } from './section-dock';
 import { SectionStrip, StripSection } from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
 import { TokenList } from './token-list';
+import { PartyPanel } from '../../travel/party-panel';
+import { EncountersPanel } from '../../travel/encounters-panel';
+import { TravelTimesPanel } from '../../travel/travel-times-panel';
+import { SiteList } from '../../travel/site-list';
 import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
 
 /**
@@ -65,6 +69,10 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
     MapBackgroundPanel,
     MapPanel,
     MapFilesPanel,
+    PartyPanel,
+    TravelTimesPanel,
+    EncountersPanel,
+    SiteList,
     ObjectPanel,
     AddTokenPanel,
     SelectedTokenPanel,
@@ -108,16 +116,27 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                 @case ('Map') {
                   <!-- The picture first, as a new map needs it first; then fog and light, which a GM changes
                        during play; then what is set once a map, each folded under how it stands. -->
-                  <app-map-background-panel [map]="map()" />
-                  @if (map(); as m) {
-                    <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
+                  @if (!map()?.travel) {
+                    <app-map-background-panel [map]="map()" />
+                    @if (map(); as m) {
+                      <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
+                    }
+                    <app-map-panel [map]="map()" />
+                    @if (map(); as m) {
+                      <app-map-turns-panel [map]="m" />
+                      <app-placement-areas-panel [map]="m" />
+                    }
+                  } @else {
+                    <app-party-panel />
+                    <app-travel-times-panel />
+                    <app-encounters-panel />
                   }
-                  <app-map-panel [map]="map()" />
                   @if (map(); as m) {
-                    <app-map-turns-panel [map]="m" />
-                    <app-placement-areas-panel [map]="m" />
                     <app-map-files-panel [map]="m" />
                   }
+                }
+                @case ('Sites') {
+                  <app-site-list />
                 }
                 @case ('Objects') {
                   <app-object-panel
@@ -254,6 +273,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
 
     <ng-template #dice let-compact="compact" let-folded="folded">
       <app-dice-panel
+        [travelMap]="!!map()?.travel"
         [compact]="!!compact"
         [folded]="!!folded"
         [rolls]="rolls()"
@@ -386,6 +406,7 @@ export class SidePanel {
         this.isGm(),
         hasTool(this.board()?.settings, 'OBJECTS'),
         this.objectsListed().length,
+        !!this.map()?.travel,
       ),
     fallback: 'Tokens',
     pinnable: 'Dice',
@@ -637,17 +658,23 @@ export class SidePanel {
  * The People section moved to the top bar (the People button), and so did Rules (what players may do, see
  * PlayerRules), so a remembered 'People' or 'Rules' is no longer read back.
  */
-export type SideSection = 'Map' | 'Tokens' | 'Objects' | 'Dice';
+export type SideSection = 'Map' | 'Sites' | 'Tokens' | 'Objects' | 'Dice';
 
 /**
  * The side panel's sections a viewer has: Map for the GM only; Objects for the GM while the campaign has the tool, for
- * a player while the map shown has objects (whether the GM has the tool on or not); PCs/NPCs and Dice always.
+ * a player while the map shown has objects (whether the GM has the tool on or not); PCs/NPCs and Dice always. A travel
+ * map has Sites in place of PCs/NPCs and Objects.
  */
 export function sideSectionsFor(
   isGm: boolean,
   hasObjects: boolean,
   objectsOnMap: number,
+  travel = false,
 ): SideSection[] {
+  if (travel) {
+    // No PCs, NPCs or objects stand on a travel map, but it has sites.
+    return isGm ? ['Map', 'Sites', 'Dice'] : ['Sites', 'Dice'];
+  }
   const objects = isGm ? hasObjects : objectsOnMap > 0;
   return [
     ...(isGm ? (['Map'] as const) : []),
@@ -656,11 +683,12 @@ export function sideSectionsFor(
     'Dice',
   ];
 }
-const SECTION_NAMES: readonly SideSection[] = ['Map', 'Tokens', 'Objects', 'Dice'];
+const SECTION_NAMES: readonly SideSection[] = ['Map', 'Sites', 'Tokens', 'Objects', 'Dice'];
 
 /** The right strip's sections, with the icons that stand for them. */
 export const SIDE_SECTIONS: Record<SideSection, StripSection<SideSection>> = {
   Map: { id: 'Map', label: 'Map', icon: 'map' },
+  Sites: { id: 'Sites', label: 'Sites', icon: 'flag' },
   Tokens: { id: 'Tokens', label: 'PCs/NPCs', icon: 'pc' },
   Objects: { id: 'Objects', label: 'Objects', icon: 'objects' },
   Dice: { id: 'Dice', label: 'Dice', icon: 'dice' },

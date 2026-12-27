@@ -7,7 +7,7 @@ import type { MapState, SessionSettings } from './models';
  * Map, PCs/NPCs and Dice are always there, so they are none of these.
  */
 export type BoardTool =
-  'DRAW' | 'WALLS' | 'FLOORS' | 'NOTES' | 'HANDOUTS' | 'CLOCKS' | 'SHEET' | 'OBJECTS';
+  'DRAW' | 'WALLS' | 'FLOORS' | 'NOTES' | 'HANDOUTS' | 'CLOCKS' | 'SHEET' | 'OBJECTS' | 'TRAVEL';
 
 /** Every tool, in the order they are listed. */
 export const ALL_TOOLS: readonly BoardTool[] = [
@@ -19,7 +19,14 @@ export const ALL_TOOLS: readonly BoardTool[] = [
   'CLOCKS',
   'SHEET',
   'OBJECTS',
+  'TRAVEL',
 ];
+
+/**
+ * What a campaign has whose tools are not said (by an older server, or before the board loaded): every tool but travel
+ * maps, which are in beta and only there once turned on. As the server's.
+ */
+export const TOOLS_WHEN_UNSAID: readonly BoardTool[] = ALL_TOOLS.filter((t) => t !== 'TRAVEL');
 
 /** What a new campaign starts with while its creator has chosen no defaults of their own. */
 export const FIRST_DEFAULTS: readonly BoardTool[] = ['DRAW'];
@@ -85,13 +92,20 @@ export const TOOL_INFO: Record<BoardTool, ToolInfo> = {
     purpose: 'Furniture, chests and other things to put on the map.',
     side: 'right',
   },
+  TRAVEL: {
+    label: 'Travel maps (beta)',
+    icon: 'hex-flat',
+    purpose:
+      'Lands of hexes that the whole party travels over as one. Make one with the + beside the map tabs.',
+    side: 'left',
+  },
 };
 
-/** The tools a campaign has: every one from a server that sends none (an older one, or before the board loaded). */
+/** The tools a campaign has. */
 export function campaignTools(
   settings: Pick<SessionSettings, 'tools'> | null | undefined,
 ): readonly BoardTool[] {
-  return settings?.tools ?? ALL_TOOLS;
+  return settings?.tools ?? TOOLS_WHEN_UNSAID;
 }
 
 /** Whether a campaign has the tool. */
@@ -121,10 +135,13 @@ export function toolNames(tools: Iterable<BoardTool>): string {
 
 /**
  * The tools a map's content needs, for a map imported from a file: Walls for walls, doors and windows, Floors, Notes and
- * Objects for theirs. As the server does for a campaign made from a file.
+ * Objects for theirs, Travel maps for a land. As the server does for a campaign made from a file.
  */
 export function mapContentTools(
-  map: Pick<MapState, 'walls' | 'notes' | 'objects'> & { floors?: readonly unknown[] },
+  map: Pick<MapState, 'walls' | 'notes' | 'objects'> & {
+    floors?: readonly unknown[];
+    travel?: unknown;
+  },
 ): BoardTool[] {
   const tools: BoardTool[] = [];
   if (map.walls.length) {
@@ -138,6 +155,9 @@ export function mapContentTools(
   }
   if (map.objects.length) {
     tools.push('OBJECTS');
+  }
+  if (map.travel) {
+    tools.push('TRAVEL');
   }
   return tools;
 }

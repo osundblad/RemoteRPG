@@ -36,7 +36,8 @@ class DiceRollsSizeTests {
 
     private final DiceRollLogRepository kept = mock(DiceRollLogRepository.class);
     private final DiceRolls dice = new DiceRolls(mock(ParticipantRepository.class), mock(GameMapRepository.class),
-            mock(TokenCache.class), kept, mock(Users.class), TestLimits.asBuilt());
+            mock(TokenCache.class), kept, mock(Users.class), TestLimits.asBuilt(),
+            mock(PartyNames.class));
 
     /** A roll of this many dice, written together. */
     private static DiceNotation.RolledRoll rolled(int dice) {

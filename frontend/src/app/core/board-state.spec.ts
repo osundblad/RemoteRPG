@@ -18,6 +18,10 @@ import {
   withTokenElevation,
   withTokenPosition,
 } from './board-state';
+import type { TravelChange } from './models';
+import { travelMap, travelSite } from '../../testing/travel-map';
+import { HILLS, NO_VEGETATION } from '../travel/land-kinds';
+import { hexesOf, Land, USUAL_HEIGHT } from '../travel/land';
 import {
   BoardEvent,
   CharacterSheet,
@@ -1174,5 +1178,48 @@ describe('mapIsBlank', () => {
     ['floors', { floors: [{}] }],
   ])('does not hold for a map with %s', (_, change) => {
     expect(mapIsBlank({ ...blank, ...change } as unknown as MapState)).toBe(false);
+  });
+});
+
+describe('travel maps', () => {
+  const board = { maps: [{ ...emptyMap, travel: travelMap() }] } as unknown as BoardState;
+  const travelHexes = hexesOf(
+    new Map([[2, { terrain: HILLS, vegetation: NO_VEGETATION, altitude: USUAL_HEIGHT, lines: 0 }]]),
+    ['terrain'],
+  );
+  const changed = (travelChange: TravelChange) =>
+    ({ type: 'TRAVEL_CHANGED', mapId: 'm1', travelChange }) as unknown as BoardEvent;
+  const painted = changed({ hexes: travelHexes });
+
+  it('takes the hexes painted', () => {
+    const next = applyEvent(board, painted);
+    expect(Land.of(next.maps[0].travel!).at(2).terrain).toBe(HILLS);
+  });
+
+  it('takes where the party is, what is explored, and the sites', () => {
+    const party = { hex: 4, name: 'The Few', imageId: null };
+    const site = travelSite();
+    const next = applyEvent(board, changed({ party, explored: [4], sites: [site] }));
+    expect(next.maps[0].travel).toMatchObject({ party, sites: [site] });
+    expect(Land.of(next.maps[0].travel!).isExplored(4)).toBe(true);
+    const gone = applyEvent(next, changed({ sitesGone: [site.id] }));
+    expect(gone.maps[0].travel).toMatchObject({ party, sites: [] });
+  });
+
+  it('leaves another map as it is', () => {
+    const other = { maps: [emptyMap] } as unknown as BoardState;
+    expect(applyEvent(other, painted).maps[0].travel).toBeUndefined();
+  });
+
+  it('comes with its land when added', () => {
+    const travel = travelMap();
+    const added = { type: 'MAP_ADDED', mapId: 'm2', map: { ...emptyMap, id: 'm2' }, travel };
+    const next = applyEvent(board, added as unknown as BoardEvent);
+    expect(next.maps.find((m) => m.id === 'm2')?.travel).toEqual(travel);
+  });
+
+  it('is never blank, so that no imported map takes its place', () => {
+    expect(mapIsBlank(emptyMap)).toBe(true);
+    expect(mapIsBlank(board.maps[0])).toBe(false);
   });
 });

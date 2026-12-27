@@ -5,12 +5,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.PlannedSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CampaignDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.Presence;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
@@ -41,11 +43,18 @@ public class CampaignDeletion {
     private final PlayState state;
     private final Authorization authorization;
     private final Users users;
+    private final GameMapRepository maps;
+    private final Journeys journeys;
+    private final TravelSuggestions suggestions;
     private final Clock clock = Clock.systemUTC();
 
     public CampaignDeletion(GameSessionRepository campaigns, ParticipantRepository participants,
                             PlannedSessionRepository planned, PresenceTracker presence, SessionService sessions,
-                            PlayState state, Authorization authorization, Users users) {
+                            PlayState state, Authorization authorization, Users users, GameMapRepository maps,
+                            Journeys journeys, TravelSuggestions suggestions) {
+        this.maps = maps;
+        this.journeys = journeys;
+        this.suggestions = suggestions;
         this.users = users;
         this.authorization = authorization;
         this.campaigns = campaigns;
@@ -132,8 +141,13 @@ public class CampaignDeletion {
             campaign.setTrashedAt(clock.instant());
             campaign.setTrashedByAdmin(byAdmin);
             campaign.setOfferedToUserId(null);
+            List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(campaignId).stream().map(GameMap::getId).toList();
             // Nobody is there from now on; their heartbeats stop as they are cut off
-            state.afterCommit(() -> presence.removeSession(campaignId));
+            state.afterCommit(() -> {
+                presence.removeSession(campaignId);
+                journeys.forget(campaignId);
+                suggestions.forgetMaps(mapIds);
+            });
             return participants.findBySessionIdOrderByCreatedAt(campaignId).stream().map(Participant::getId).toList();
         }, cutOff::addAll);
         return cutOff;

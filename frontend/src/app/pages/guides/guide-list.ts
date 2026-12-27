@@ -21,6 +21,7 @@ import randomTables from '../../../../../guides/random-tables.md' with { loader:
 import severalMaps from '../../../../../guides/several-maps.md' with { loader: 'text' };
 import startAGame from '../../../../../guides/start-a-game.md' with { loader: 'text' };
 import states from '../../../../../guides/states.md' with { loader: 'text' };
+import travelMaps from '../../../../../guides/travel-maps.md' with { loader: 'text' };
 import wallsAndFog from '../../../../../guides/walls-and-fog.md' with { loader: 'text' };
 import { LinkResolver } from '../markdown-guide';
 
@@ -47,7 +48,7 @@ export interface GuideEntry {
   title: string;
   /** The guide to follow before this one, or null for one to start with. */
   parent: string | null;
-  /** Its place in the suggested order ("Step 2 of 20"), or null for one outside it (the players'). */
+  /** Its place in the suggested order ("Step 2 of 21"), or null for one outside it (the players'). */
   order: number | null;
   track: GuideTrack;
   /** Its group on the guides' page, or null for the players' guide, which has a list of its own. */
@@ -116,6 +117,7 @@ export const GUIDES: readonly GuideEntry[] = [
     campaignFiles,
   ),
   guide('map', 'hex-map-picture', 'Use a hex map picture', 'first-game', 20, hexMapPicture),
+  guide('map', 'travel-maps', 'Travel across a land', 'first-game', 21, travelMaps),
   {
     ...guide(null, 'join-and-play', 'Join a game and play', null, null, joinAndPlay),
     track: 'player',
@@ -173,7 +175,7 @@ function neighborOf(id: string, by: 1 | -1): GuideEntry | undefined {
   return order ? GUIDES.find((g) => g.order === order + by) : undefined;
 }
 
-/** "Step 2 of 20": the guide's place in the suggested order, or null for one outside it. */
+/** "Step 2 of 21": the guide's place in the suggested order, or null for one outside it. */
 export function stepOf(id: string): string | null {
   const order = guideById(id)?.order;
   const steps = GUIDES.filter((g) => g.order !== null).length;

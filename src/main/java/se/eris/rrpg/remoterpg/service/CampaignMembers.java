@@ -84,14 +84,17 @@ public class CampaignMembers {
     private final CalendarFeedRepository calendarFeeds;
     private final Authorization authorization;
     private final SessionSchedule schedule;
+    private final TravelSuggestions suggestions;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
 
     public CampaignMembers(GameSessionRepository sessions, ParticipantRepository participants, TokenRepository tokens,
                            PresenceTracker presence, AppUserRepository users, Users userService,
                            TokenCache tokenCache, PlayState state, CalendarFeedRepository calendarFeeds,
-                           Authorization authorization, SessionSchedule schedule, Limits limits) {
+                           Authorization authorization, SessionSchedule schedule,
+                           TravelSuggestions suggestions, Limits limits) {
         this.limits = limits;
+        this.suggestions = suggestions;
         this.authorization = authorization;
         this.schedule = schedule;
         this.sessions = sessions;
@@ -570,8 +573,12 @@ public class CampaignMembers {
             schedule.callOff(sessionId);
         }
         calendarFeeds.deleteByParticipantIds(List.of(participantId));
-        // Their presence is forgotten once they are gone for good: when the removal fails, they are still there.
-        state.afterCommit(() -> presence.remove(sessionId, participantId));
+        // Their presence and the routes they suggested are forgotten once they are gone for good: when the removal
+        // fails, they are still there.
+        state.afterCommit(() -> {
+            presence.remove(sessionId, participantId);
+            suggestions.forgetParticipant(participantId);
+        });
         events.add(BoardEvent.participantRemoved(removed));
         return events;
     }

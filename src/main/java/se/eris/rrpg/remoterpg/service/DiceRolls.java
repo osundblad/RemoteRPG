@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
@@ -75,13 +76,15 @@ public class DiceRolls {
     private final ConcurrentMap<UUID, Joinable> joinable = new ConcurrentHashMap<>();
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    private final PartyNames names;
     /** Counts the uses of the logs, to tell which was used last. */
     private final AtomicLong uses = new AtomicLong();
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
 
     public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenCache tokenCache,
-                     DiceRollLogRepository kept, Users users, Limits limits) {
+                     DiceRollLogRepository kept, Users users, Limits limits, PartyNames names) {
+        this.names = names;
         this.limits = limits;
         this.tokenCache = tokenCache;
         this.users = users;
@@ -159,10 +162,10 @@ public class DiceRolls {
      * The dice rolled once for each of the PCs; refused when they come to more than {@link #MAX_IN_LINE} dice and
      * numbers in all.
      */
-    private List<RollDto.PcRoll> rolledFor(List<TokenDto> pcs, DiceNotation dice) {
+    private List<RollDto.PcRoll> rolledFor(List<RollDto.PcRoll> pcs, DiceNotation dice) {
         List<RollDto.PcRoll> rolled = new ArrayList<>(pcs.size());
         int count = 0;
-        for (TokenDto pc : pcs) {
+        for (RollDto.PcRoll pc : pcs) {
             List<DiceNotation.RolledRoll> results = dice.roll(random).rolls();
             count += RollSize.count(results);
             if (count > MAX_IN_LINE) {
@@ -170,7 +173,7 @@ public class DiceRolls {
                         "That is too many dice for %d PCs: roll at most %,d for all of them together", pcs.size(),
                         MAX_IN_LINE));
             }
-            rolled.add(new RollDto.PcRoll(pc.id(), pc.label(), results));
+            rolled.add(new RollDto.PcRoll(pc.tokenId(), pc.name(), results));
         }
         return List.copyOf(rolled);
     }
@@ -552,20 +555,22 @@ public class DiceRolls {
         return logs.values().stream().mapToLong(log -> log.bytes).sum();
     }
 
-    /** The PC tokens on a map of the campaign, sorted by name; only the GM rolls for them all. */
-    private List<TokenDto> pcsOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+    /** The PCs on a map of the campaign, sorted by name, to roll for; only the GM rolls for them all. */
+    private List<RollDto.PcRoll> pcsOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         Authorization.requireGm(actor);
-        if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).isEmpty()) {
+        GameMap map = mapId == null ? null : maps.findByIdAndSessionId(mapId, sessionId).orElse(null);
+        if (map == null) {
             throw Errors.badRequest("Choose a map to roll for its PCs");
         }
-        List<TokenDto> pcs = tokenCache.onMap(sessionId, mapId).stream()
+        List<TokenDto> pcs = map.isTravel() ? tokenCache.pcsOn(map) : tokenCache.onMap(sessionId, mapId).stream()
                 .filter(token -> token.type() == TokenType.PC)
                 .sorted(Comparator.comparing(TokenDto::label, String.CASE_INSENSITIVE_ORDER))
                 .toList();
         if (pcs.isEmpty()) {
-            throw Errors.badRequest("There are no PCs on this map to roll for");
+            throw Errors.badRequest(map.isTravel() ? "No player has a PC to roll for"
+                    : "There are no PCs on this map to roll for");
         }
-        return pcs;
+        return names.inLog(map, pcs);
     }
 
     /**

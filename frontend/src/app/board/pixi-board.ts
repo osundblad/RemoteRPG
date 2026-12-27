@@ -10,6 +10,13 @@ import {
 import { fetchPicture } from '../core/picture-fetch';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 import type { AreaTemplate, Measure, WallCap, WallThickness } from '../core/models';
+import type { ShownWay } from '../pages/board/board-journey';
+import type { Brush } from '../travel/brush';
+import { LandLayer } from './pixi/land-layer';
+import { hexCenter, hexCorners } from '../core/hexes';
+import { LandTool } from './pixi/land-tool';
+import { HexTool } from './pixi/hex-tool';
+import { drawWay, outlineHex, TravelLayer } from './pixi/travel-layer';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { PlacementAreas } from './placement-areas';
@@ -72,7 +79,7 @@ GlProgram.defaultOptions.preferredFragmentPrecision = 'highp';
  * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
  * {@link render} and reports user intent through {@link BoardCallbacks}.
  *
- * Layers, bottom to top: backdrop, map, floors, grid, strokes, objects, light, fog, the map's Dyson hatching (over the
+ * Layers, bottom to top: backdrop, map, floors, the land of a travel map (which has none of what follows), grid, strokes, objects, light, fog, the map's Dyson hatching (over the
  * fog as the walls are, see {@link HatchingLayer}), tokens, walls, the objects' pictures over the
  * tokens, notes, rotate handle, live preview, and the placement areas or a floor while the GM edits them. Walls sit above the fog
  * so they keep a sharp edge where the soft fog fades out. Objects sit below the fog, so it darkens them just like the
@@ -123,6 +130,14 @@ export class PixiBoard {
   private readonly textures = new TextureCache();
   private readonly view: Viewport;
   private readonly map: MapLayer;
+  private readonly land = new LandLayer();
+  private readonly landTool: LandTool;
+  private readonly hexTool: HexTool;
+  private readonly travel: TravelLayer;
+  /** The hex of a travel map picked, outlined. */
+  private readonly pickedOutline = new Graphics();
+  private pickedHex: number | null = null;
+  private ways: readonly ShownWay[] = [];
   private readonly floors: FloorLayer;
   private readonly floorEditor: FloorEditor;
   private readonly floorTool: FloorTool;
@@ -152,6 +167,7 @@ export class PixiBoard {
   private readonly boxSelect: BoxSelect;
   private readonly pointer: BoardPointer;
 
+  private landBrush: Brush | null = null;
   private mapId: string | null = null;
   /** A shared view waiting for its map to be shown; applied at the end of render() so a map switch cannot discard it. */
   private pendingView: { mapId: string; centerX: number; centerY: number; scale: number } | null =
@@ -198,6 +214,10 @@ export class PixiBoard {
       requestRender: () => this.requestRender(),
     };
     this.map = new MapLayer(board);
+    this.landTool = new LandTool(board, this.land);
+    this.hexTool = new HexTool(board, this.land);
+    this.travel = new TravelLayer(board);
+    this.pickedOutline.eventMode = 'none';
     this.floors = new FloorLayer(board);
     this.floorEditor = new FloorEditor(board, this.floors);
     this.floorTool = new FloorTool(board, this.preview);
@@ -276,6 +296,8 @@ export class PixiBoard {
       templates: this.templateTool,
       templateLayer: this.templateLayer,
       stairs: this.stairs,
+      land: this.landTool,
+      hexes: this.hexTool,
       updateOverhead: () => this.updateOverhead(),
     });
   }
@@ -355,6 +377,10 @@ export class PixiBoard {
       this.floorEditor.cancel();
     }
     this.floorEditor.draw();
+    this.landTool.leave();
+    this.hexTool.leave();
+    this.land.setPainting(tool === 'land');
+    this.showHeights();
     this.pointer.updateCursor();
     this.tokens.applyAllInteractivity();
     this.notes.applyAllInteractivity();
@@ -377,6 +403,50 @@ export class PixiBoard {
   setSelectedFloor(id: string | null): void {
     this.floorEditor.setSelected(id);
     this.requestRender();
+  }
+
+  /** What the GM paints the land of a travel map with; the heights stand in the hexes while those are painted. */
+  setLandBrush(brush: Brush | null): void {
+    this.landBrush = brush;
+    this.landTool.setBrush(brush);
+    this.showHeights();
+    this.requestRender();
+  }
+
+  /** The hex of a travel map picked, by its number; null for none. */
+  setPickedHex(hex: number | null): void {
+    this.pickedHex = hex;
+    this.drawPickedHex();
+    this.requestRender();
+  }
+
+  /** The ways drawn on a travel map, dotted from hex to hex, each in its color. */
+  setWays(ways: readonly ShownWay[]): void {
+    this.ways = ways;
+    this.drawPickedHex();
+    this.requestRender();
+  }
+
+  /** The hex picked, and the ways, which lie over the land and under the party. */
+  private drawPickedHex(): void {
+    const g = this.pickedOutline.clear();
+    const grid = this.land.land?.grid;
+    if (grid) {
+      this.ways
+        .filter(({ hexes }) => hexes.every((hex) => hex < grid.size))
+        .forEach(({ hexes, color }, i) => {
+          const middles = hexes.map((hex) => hexCenter(grid.shape, grid.hex(hex)));
+          drawWay(g, middles, color, this.view.scale, i);
+        });
+    }
+    if (grid && this.pickedHex !== null && this.pickedHex < grid.size) {
+      outlineHex(g, hexCorners(grid.shape, grid.hex(this.pickedHex)), this.view.scale);
+    }
+  }
+
+  /** Heights show only while they are being painted: with the land tool in hand. */
+  private showHeights(): void {
+    this.land.showHeights(this.viewer.tool === 'land' && this.landBrush?.what === 'height');
   }
 
   setPen(color: string, width: number): void {
@@ -782,6 +852,13 @@ export class PixiBoard {
       this.view.resetView();
     }
     this.map.sync(state);
+    this.land.sync(state);
+    const landGrid = this.land.land?.grid;
+    this.travel.sync(
+      state,
+      landGrid ? (hex) => hexCenter(landGrid.shape, landGrid.hex(hex)) : null,
+    );
+    this.drawPickedHex();
     this.floors.sync(state);
     this.floorEditor.draw();
     this.strokes.sync(state);
@@ -838,6 +915,7 @@ export class PixiBoard {
     this.map.destroy();
     this.floors.destroy();
     this.hatching.destroy();
+    this.land.destroy();
     this.host.removeEventListener('contextmenu', this.preventContextMenu);
     this.app.destroy(true, { children: true });
   }
@@ -886,6 +964,9 @@ export class PixiBoard {
       this.map.backdrop,
       this.map.mapMask,
       this.map.ground,
+      this.land.layer,
+      this.pickedOutline,
+      this.travel.layer,
       this.map.grid,
       this.strokes.highlight,
       this.strokes.layer,
@@ -909,6 +990,8 @@ export class PixiBoard {
       this.boxSelect.layer,
       this.areas.layer,
       this.floorEditor.layer,
+      this.landTool.outline,
+      this.hexTool.outline,
     );
     this.map.ground.addChild(this.floors.layer);
     // Only there to work the board: left out of its pictures (see sketch()).
@@ -921,6 +1004,9 @@ export class PixiBoard {
       this.boxSelect.layer,
       this.areas.layer,
       this.floorEditor.layer,
+      this.landTool.outline,
+      this.hexTool.outline,
+      this.pickedOutline,
       this.stairs.layer,
       this.pings.layer,
       this.measures.layer,
@@ -949,6 +1035,8 @@ export class PixiBoard {
 
   /** The zoom or the whole view changed: what keeps its size on the screen is drawn anew for it. */
   private viewChanged(): void {
+    this.travel.zoomed();
+    this.drawPickedHex();
     this.tokens.fitNames();
     this.areas.fitToZoom();
     this.floorEditor.draw();

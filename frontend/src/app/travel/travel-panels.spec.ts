@@ -1,0 +1,756 @@
+import { Type, computed, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { TRAVEL_TIMES, travelMap, travelSite } from '../../testing/travel-map';
+import { BoardStore } from '../core/board.store';
+import { CampaignApiService } from '../core/campaign-api.service';
+import { BUILT_IN_LIMITS, LimitsService } from '../core/limits';
+import type {
+  CampaignTableProject,
+  Token,
+  TravelEncounter,
+  TravelMap,
+  TravelSite,
+  TravelWay,
+} from '../core/models';
+import { BoardActions } from '../pages/board/board-actions';
+import { BoardJourney, Met, SuggestedWay, UnderWay } from '../pages/board/board-journey';
+import { BoardTravel } from '../pages/board/board-travel';
+import { EncountersPanel } from './encounters-panel';
+import { HexCard } from './hex-card';
+import { hexFacts } from './hex-facts';
+import { JourneyBar } from './journey-bar';
+import { MetBar } from './met-bar';
+import { NewTravelMapDialog } from './new-travel-map-dialog';
+import { PartyPanel } from './party-panel';
+import { SiteList } from './site-list';
+import { SiteWindow } from './site-window';
+import { SiteWindows } from './site-windows';
+import { TravelPanel } from './travel-panel';
+import { Route } from './travel-time';
+import { TravelTimesPanel } from './travel-times-panel';
+import { Land } from './land';
+
+const cave = travelSite({
+  id: 'cave',
+  hex: 9,
+  type: 'CAVE',
+  name: 'Bear cave',
+  playerText: 'A **dark** hole',
+  gmText: 'Three bears',
+  hidden: true,
+});
+
+function setup(
+  fields: Partial<TravelMap> = {},
+  { gm = true, projects = [] as CampaignTableProject[] } = {},
+) {
+  const map = signal<TravelMap>({ ...travelMap(), sites: [travelSite(), cave], ...fields });
+  const pickedHex = signal<number | null>(null);
+  const facts = (hex: number | null) => (hex === null ? null : hexFacts(map(), hex));
+  const picked = computed(() => facts(pickedHex()));
+  const travel = {
+    travel: map,
+    pickedHex,
+    picked,
+    isGm: signal(gm),
+    mayChange: signal(gm),
+    here: computed(() => picked() ?? facts(map().party.hex)),
+    placing: signal<{ siteId: string | null } | null>(null),
+    openSites: signal<TravelSite[]>([]),
+    newSiteId: signal<string | null>(null),
+    depthOf: () => 0,
+    centerOf: () => ({ x: 200, y: 200 }),
+    placeParty: vi.fn(),
+    placeSite: vi.fn(),
+    startPlacing: vi.fn(),
+    open: vi.fn(),
+    close: vi.fn(),
+    flush: vi.fn(),
+    bringToFront: vi.fn(),
+    editSite: vi.fn(),
+    deleteSite: vi.fn(),
+    setExploredAround: vi.fn(),
+    setTimes: vi.fn(),
+    setEncounters: vi.fn(),
+    setPartyLook: vi.fn(),
+    setPartyPicture: vi.fn(),
+  };
+  const journey = {
+    way: signal<TravelWay>('FOOT'),
+    asked: signal(false),
+    lookedAt: signal<SuggestedWay | null>(null),
+    route: signal<Route | null>(null),
+    breakdown: signal<{ land: string; hexes: number; minutes: number }[]>([]),
+    km: signal(20),
+    guesses: signal(false),
+    arrival: signal<string | null>(null),
+    nightFalls: signal(false),
+    untilNightfall: signal<Route | null>(null),
+    shownToPlayers: signal(true),
+    maySuggest: signal(!gm),
+    underWay: signal<UnderWay | null>(null),
+    met: signal<Met | null>(null),
+    stopThere: vi.fn(),
+    ignore: vi.fn(),
+    leave: vi.fn(),
+    takeEveryoneToMet: vi.fn(),
+    suggestions: signal<SuggestedWay[]>([]),
+    mySuggestion: signal<SuggestedWay | null>(null),
+    party: signal<Pick<Token, 'id' | 'label' | 'color'>[]>([]),
+    go: vi.fn(),
+    halt: vi.fn(),
+    suggest: vi.fn(),
+    dismiss: vi.fn(),
+    look: vi.fn(),
+    takeEveryone: vi.fn(),
+  };
+  const store = {
+    board: signal<Partial<Record<'maps' | 'rests' | 'resources', unknown[]>>>({
+      maps: [
+        { id: 'm1', name: 'Land' },
+        { id: 'm2', name: 'The cave' },
+      ],
+    }),
+    activeMapId: signal('m1'),
+    selectMap: vi.fn(),
+    requireSessionId: () => 's1',
+  };
+  const api = { tableProjects: vi.fn(() => of(projects)) };
+  const actions = {
+    openSheetWindow: vi.fn(),
+    loadTokenImages: async () => [],
+    imageUrl: (id: string) => id,
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: BoardTravel, useValue: travel },
+      { provide: BoardJourney, useValue: journey },
+      { provide: BoardStore, useValue: store },
+      { provide: BoardActions, useValue: actions },
+      { provide: CampaignApiService, useValue: api },
+    ],
+  });
+  const show = <T>(component: Type<T>, inputs: Record<string, unknown> = {}) => {
+    const fixture = TestBed.createComponent(component);
+    Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const button = (name: string) =>
+      [...host.querySelectorAll('button')].find(
+        (b) => (b.getAttribute('aria-label') ?? b.textContent)?.trim() === name,
+      );
+    return { fixture, host, button };
+  };
+  return { travel, journey, actions, api, store, show };
+}
+
+const BOARD = { view: { x: 0, y: 0, scale: 1, width: 800, height: 600 } };
+
+describe('TravelPanel', () => {
+  it('gives the GM the tools, and says how to begin', () => {
+    const { show } = setup();
+    const { fixture, host, button } = show(TravelPanel, { tool: 'select' });
+    expect(host.textContent).toContain('click where the party starts');
+    expect(button('Travel')!.getAttribute('aria-pressed')).toBe('true');
+    button('Mark as explored')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.tool()).toBe('explore');
+    expect(host.querySelector('.tool-caption')!.textContent).toContain('show them to the players');
+  });
+
+  it('shows where the party is, with the GM’s notes on its site', () => {
+    const party = { hex: 9, name: 'The Few', imageId: null };
+    const { host } = setup({ party }).show(TravelPanel, { tool: 'select' });
+    const here = host.querySelector('.here')!.textContent;
+    expect(here).toContain('Bear cave');
+    expect(here).toContain('The Few is here');
+    expect(here).toContain('Three bears');
+  });
+
+  it('gives a player no tools', () => {
+    const { host, button } = setup({}, { gm: false }).show(TravelPanel, { tool: 'select' });
+    expect(host.textContent).toContain('Click a hex to read about it');
+    expect(button('Mark as explored')).toBeUndefined();
+  });
+});
+
+describe('HexCard', () => {
+  it('shows nothing until a hex is picked, then lets the GM start there', () => {
+    const { travel, show } = setup();
+    const { fixture, host, button } = show(HexCard, BOARD);
+    expect(host.querySelector('.box')).toBeNull();
+    travel.pickedHex.set(3);
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Plain');
+    expect(host.textContent).toContain('have not explored it');
+    button('Start here')!.click();
+    expect(travel.placeParty).toHaveBeenCalledWith(3);
+    button('+ Site')!.click();
+    expect(travel.placeSite).toHaveBeenCalledWith(3);
+    button('Close')!.click();
+    expect(travel.pickedHex()).toBeNull();
+  });
+
+  it('shows a site’s text, leaving the GM’s notes to the section', () => {
+    const { travel, show } = setup({ party: { hex: 1, name: '', imageId: null } });
+    travel.pickedHex.set(9);
+    const { host, button } = show(HexCard, BOARD);
+    expect(host.querySelector('.md strong')!.textContent).toBe('dark');
+    expect(host.textContent).toContain('hidden from players');
+    expect(host.textContent).not.toContain('Three bears');
+    expect(button('Place here')).toBeDefined();
+    button('Open site')!.click();
+    expect(travel.open).toHaveBeenCalledWith('cave');
+  });
+
+  it('only tells a player about the hex', () => {
+    const { travel, show } = setup({}, { gm: false });
+    travel.pickedHex.set(3);
+    const { host, button } = show(HexCard, BOARD);
+    expect(button('Start here')).toBeUndefined();
+    expect(button('+ Site')).toBeUndefined();
+    expect(host.textContent).not.toContain('The players');
+  });
+});
+
+describe('SiteList', () => {
+  it('lists the sites by name, to open, hide and delete', () => {
+    const { travel, show } = setup();
+    const { host, button } = show(SiteList);
+    const rows = [...host.querySelectorAll('li')];
+    expect(rows.map((r) => r.querySelector('.name')!.textContent)).toEqual(['Bear cave', 'Weis']);
+    rows[0].dispatchEvent(new MouseEvent('dblclick'));
+    expect(travel.open).toHaveBeenCalledExactlyOnceWith('cave');
+    button('Stop hiding Bear cave')!.click();
+    expect(travel.editSite).toHaveBeenCalledWith('cave', { hidden: false });
+    button('Hide Weis')!.click();
+    expect(travel.editSite).toHaveBeenCalledWith('weis', { hidden: true });
+    button('Delete Weis')!.click();
+    expect(travel.deleteSite).toHaveBeenCalledWith('weis');
+  });
+
+  it('says what the next click does while a site is to be placed', () => {
+    const { travel, show } = setup();
+    const { fixture, host, button } = show(SiteList);
+    button('+ Site')!.click();
+    expect(travel.startPlacing).toHaveBeenCalled();
+    travel.placing.set({ siteId: null });
+    fixture.detectChanges();
+    expect(button('+ Site')!.getAttribute('aria-pressed')).toBe('true');
+    expect(host.textContent).toContain('put the site in');
+    travel.placing.set({ siteId: 'weis' });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('move the site to');
+  });
+
+  it('gives a player the sites alone', () => {
+    const { show } = setup({ sites: [] }, { gm: false });
+    const { host } = show(SiteList);
+    expect(host.querySelectorAll('button')).toHaveLength(0);
+    expect(host.textContent).toContain('No sites found yet');
+  });
+});
+
+describe('SiteWindow', () => {
+  function open(editable: boolean, site = cave) {
+    const { show } = setup();
+    const maps = [{ id: 'm2', name: 'The cave' }];
+    const shown = show(SiteWindow, { site, editable, maps });
+    const changed = vi.fn();
+    shown.fixture.componentInstance.changed.subscribe(changed);
+    return { ...shown, changed };
+  }
+
+  it('lets the GM change everything about the site', () => {
+    const { host, button, changed } = open(true);
+    const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) => {
+      field.value = text;
+      field.dispatchEvent(new Event('input'));
+    };
+    type(host.querySelector<HTMLInputElement>('input[type=text]')!, 'Wolf cave');
+    expect(changed).toHaveBeenLastCalledWith({ name: 'Wolf cave' });
+    const [players, gm] = host.querySelectorAll('textarea');
+    type(players, 'A hole');
+    expect(changed).toHaveBeenLastCalledWith({ playerText: 'A hole' });
+    type(gm, 'Wolves');
+    expect(changed).toHaveBeenLastCalledWith({ gmText: 'Wolves' });
+    button('Ruin')!.click();
+    expect(changed).toHaveBeenLastCalledWith({ type: 'RUIN' });
+    host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    expect(changed).toHaveBeenLastCalledWith({ hidden: false });
+    const select = host.querySelector('select')!;
+    select.value = 'm2';
+    select.dispatchEvent(new Event('change'));
+    expect(changed).toHaveBeenLastCalledWith({ localMapId: 'm2' });
+  });
+
+  it('keeps what is being typed when the server answers with what it was', () => {
+    const { fixture, host } = open(true);
+    const name = host.querySelector<HTMLInputElement>('input[type=text]')!;
+    name.value = 'Wolf';
+    name.dispatchEvent(new Event('input'));
+    fixture.componentRef.setInput('site', { ...cave, name: 'Wo' });
+    fixture.detectChanges();
+    expect(name.value).toBe('Wolf');
+  });
+
+  it('goes to the site’s own map, once it has one', () => {
+    expect(open(true).button('Go to map')).toBeUndefined();
+    TestBed.resetTestingModule();
+    const { fixture, button } = open(true, { ...cave, localMapId: 'm2' });
+    const asked = vi.fn();
+    fixture.componentInstance.mapRequested.subscribe(asked);
+    button('Go to map')!.click();
+    expect(asked).toHaveBeenCalledWith('m2');
+  });
+
+  it('is only to read for a player', () => {
+    const { host } = open(false, { ...cave, gmText: undefined, hidden: false });
+    expect(host.querySelector('input, textarea, select')).toBeNull();
+    expect(host.textContent).toContain('Cave');
+    expect(host.querySelector('.md')!.textContent).toContain('A dark hole');
+    expect(host.textContent).not.toContain('Only for you');
+  });
+});
+
+describe('SiteWindows', () => {
+  it('shows a window for each site open, wired to the page', () => {
+    const { travel, store, show } = setup();
+    travel.openSites.set([{ ...cave, localMapId: 'm2' }]);
+    const { host, button } = show(SiteWindows);
+    expect([...host.querySelectorAll('option')].map((o) => o.textContent!.trim())).toEqual([
+      'None',
+      'The cave',
+    ]);
+    button('Go to map')!.click();
+    expect(store.selectMap).toHaveBeenCalledWith('m2');
+    button('Move')!.click();
+    expect(travel.startPlacing).toHaveBeenCalledWith('cave');
+    button('Delete site')!.click();
+    expect(travel.deleteSite).toHaveBeenCalledWith('cave');
+    button('Close site')!.click();
+    expect(travel.close).toHaveBeenCalledWith('cave');
+  });
+});
+
+describe('PartyPanel', () => {
+  it('sets how far around the party is explored, and its name', () => {
+    const { travel, show } = setup({
+      rules: { exploredAround: 2, times: TRAVEL_TIMES, encounters: [] },
+    });
+    const { host } = show(PartyPanel);
+    const radios = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+    expect(radios.findIndex((r) => r.checked)).toBe(2);
+    radios[3].click();
+    expect(travel.setExploredAround).toHaveBeenCalledWith(3);
+    const name = host.querySelector<HTMLInputElement>('input[maxlength="60"]')!;
+    name.value = 'The Few';
+    name.dispatchEvent(new Event('change'));
+    expect(travel.setPartyLook).toHaveBeenCalledWith({ name: 'The Few' });
+  });
+});
+
+describe('the lengths and sizes the server takes', () => {
+  it('bound the party’s name and how large a map may be', () => {
+    TestBed.overrideProvider(LimitsService, {
+      useValue: {
+        limits: signal({ ...BUILT_IN_LIMITS, partyNameLength: 7, travelMapHexes: 40 }),
+      },
+    });
+    const { show } = setup();
+    expect(show(PartyPanel).host.querySelector('input[maxlength="7"]')).not.toBeNull();
+    const { host, button, fixture } = show(NewTravelMapDialog);
+    const columns = host.querySelector<HTMLInputElement>('input[name="columns"]')!;
+    expect(columns.max).toBe('40');
+    expect(host.textContent).toContain('5 to 40 each way');
+    columns.value = '41';
+    columns.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(button('Make map')!.disabled).toBe(true);
+  });
+});
+
+describe('a new travel map', () => {
+  it('is suggested no larger than the server takes', () => {
+    TestBed.overrideProvider(LimitsService, {
+      useValue: { limits: signal({ ...BUILT_IN_LIMITS, travelMapHexes: 25 }) },
+    });
+    const { host, button } = setup().show(NewTravelMapDialog);
+    expect(host.querySelector<HTMLInputElement>('input[name="columns"]')!.value).toBe('25');
+    expect(host.querySelector<HTMLInputElement>('input[name="rows"]')!.value).toBe('20');
+    expect(button('Make map')!.disabled).toBe(false);
+  });
+});
+
+describe('Land.changed', () => {
+  it('changes only what the event names', () => {
+    const before = { ...travelMap(), sites: [travelSite(), cave] };
+    const after = Land.changed(before, {
+      explored: [3, 9],
+      sites: [{ ...cave, hidden: false }],
+      sitesGone: ['weis'],
+    });
+    expect(Land.of(after).isExplored(9)).toBe(true);
+    expect(Land.of(before).isExplored(9)).toBe(false);
+    expect(after.sites).toEqual([{ ...cave, hidden: false }]);
+    expect(after.party).toBe(before.party);
+    expect(Land.of(Land.changed(after, { unexplored: [9] })).isExplored(9)).toBe(false);
+    expect(Land.changed(before, {})).toBe(before);
+  });
+});
+
+/** Two hexes on foot, 4 h 30 min in all. */
+const ROUTE: Route = { way: 'FOOT', from: 0, hexes: [1, 2], minutes: [120, 150] };
+const ALICE: SuggestedWay = {
+  participantId: 'p1',
+  hexes: [1, 2],
+  way: 'FOOT',
+  name: 'Alice',
+  color: '#ff0000',
+  route: ROUTE,
+};
+
+describe('the way to the hex picked', () => {
+  function card(options: { gm?: boolean } = {}, change: (j: Journey) => void = () => undefined) {
+    const all = setup({ party: { hex: 0, name: 'The party', imageId: null } }, options);
+    all.travel.pickedHex.set(2);
+    all.journey.asked.set(true);
+    all.journey.route.set(ROUTE);
+    change(all.journey);
+    const shown = all.show(HexCard, BOARD);
+    return { ...all, ...shown, text: () => shown.host.textContent!.replace(/\s+/g, ' ') };
+  }
+  type Journey = ReturnType<typeof setup>['journey'];
+
+  it('tells the GM how long it takes, and travels it, whole or until nightfall', () => {
+    const part = { ...ROUTE, hexes: [1], minutes: [120] };
+    const { text, button, journey } = card({}, (j) => {
+      j.arrival.set('Day 4 · 19:30 (night)');
+      j.nightFalls.set(true);
+      j.untilNightfall.set(part);
+      j.breakdown.set([
+        { land: 'Plain', hexes: 1, minutes: 120 },
+        { land: 'Hills', hexes: 1, minutes: 150 },
+      ]);
+    });
+    expect(text()).toContain('4 h 30 min · 2 hexes on foot');
+    expect(text()).toContain('20 km · arrives Day 4 · 19:30 (night)');
+    expect(text()).toContain('Night falls on the way.');
+    expect(text()).toContain('Hills × 1 2 h 30 min');
+    button('Travel')!.click();
+    expect(journey.go).toHaveBeenLastCalledWith(ROUTE);
+    button('Until nightfall')!.click();
+    expect(journey.go).toHaveBeenLastCalledWith(part);
+    expect(button('Place here')).toBeDefined();
+    expect(button('Suggest this way')).toBeUndefined();
+  });
+
+  it('has no Travel on a map the players do not see, nor while the party is under way', () => {
+    const hidden = card({}, (j) => j.shownToPlayers.set(false));
+    expect(hidden.button('Travel')).toBeUndefined();
+    expect(hidden.text()).toContain('The map is hidden from the players');
+    TestBed.resetTestingModule();
+    expect(card({}, (j) => j.underWay.set({ hexes: 1, of: 2 })).button('Travel')).toBeUndefined();
+  });
+
+  it('says when there is none', () => {
+    expect(card({}, (j) => j.route.set(null)).text()).toContain('No way there on foot.');
+    TestBed.resetTestingModule();
+    const boat = card({}, (j) => {
+      j.route.set(null);
+      j.way.set('BOAT');
+    });
+    expect(boat.text()).toContain('No way there by boat.');
+  });
+
+  it('is only sent to the others when a player suggests it', () => {
+    const { text, button, journey } = card({ gm: false }, (j) => j.guesses.set(true));
+    expect(text()).toContain('About 4 h 30 min');
+    expect(text()).toContain('Unexplored hexes are counted as plain.');
+    expect(button('Travel')).toBeUndefined();
+    expect(journey.suggest).not.toHaveBeenCalled();
+    button('Suggest this way')!.click();
+    expect(journey.suggest).toHaveBeenCalledWith(ROUTE);
+  });
+
+  it('says whose suggestion it is, and when that cannot be gone', () => {
+    expect(card({}, (j) => j.lookedAt.set(ALICE)).text()).toContain('Alice suggests this way.');
+    TestBed.resetTestingModule();
+    const other = card({}, (j) => j.lookedAt.set({ ...ALICE, route: null }));
+    expect(other.text()).toContain('It cannot be gone like that; this is the quickest.');
+  });
+});
+
+describe('JourneyPanel, in the Travel section', () => {
+  const party = { hex: 0, name: 'The party', imageId: null };
+
+  it('chooses how the party travels once it is on the map', () => {
+    const { show, journey } = setup({ party });
+    const { host } = show(TravelPanel, { tool: 'select' });
+    host.querySelectorAll<HTMLInputElement>('app-segmented-control input')[1].click();
+    expect(journey.way()).toBe('BOAT');
+    TestBed.resetTestingModule();
+    const none = setup().show(TravelPanel, { tool: 'select' });
+    expect(none.host.querySelector('app-segmented-control')).toBeNull();
+  });
+
+  it('shows the GM what the players suggest, to look at or dismiss', () => {
+    const { show, journey } = setup({ party });
+    const bo = { ...ALICE, participantId: 'p2', name: 'Bo', way: 'BOAT' as const, route: null };
+    journey.suggestions.set([ALICE, bo]);
+    const { host, button } = show(TravelPanel, { tool: 'select' });
+    expect(host.textContent).toContain('Alice: 2 hexes, 4 h 30 min');
+    expect(host.textContent).toContain('Bo: 2 hexes by boat, not possible that way');
+    button('Show')!.click();
+    expect(journey.look).toHaveBeenCalledWith(ALICE);
+    button('Dismiss the suggestion of Bo')!.click();
+    expect(journey.dismiss).toHaveBeenCalledWith('p2');
+  });
+
+  it('shows a player their own suggestion, to remove', () => {
+    const { show, journey } = setup({ party }, { gm: false });
+    journey.mySuggestion.set(ALICE);
+    const { button } = show(TravelPanel, { tool: 'select' });
+    button('Remove my suggestion')!.click();
+    expect(journey.dismiss).toHaveBeenCalledWith();
+  });
+
+  it('opens the sheets of the party, and gives it a rest', () => {
+    const { show, journey, actions, store } = setup({ party });
+    journey.party.set([{ id: 't1', label: 'Tove', color: '#fff' }]);
+    store.board.update((board) => ({ ...board, rests: [{ name: 'Night', heals: true }] }));
+    const { button } = show(TravelPanel, { tool: 'select' });
+    button('Tove')!.click();
+    expect(actions.openSheetWindow).toHaveBeenCalledWith('t1');
+    expect(button('Night')!.title).toContain('Night for Tove');
+  });
+
+  it('has no rest for a player, whose own PCs these are', () => {
+    const { show, journey, store } = setup({ party }, { gm: false });
+    journey.party.set([{ id: 't1', label: 'Tove', color: '#fff' }]);
+    store.board.update((board) => ({ ...board, rests: [{ name: 'Night', heals: true }] }));
+    const { host, button } = show(TravelPanel, { tool: 'select' });
+    expect(host.textContent).toContain('Your PC');
+    expect(button('Night')).toBeUndefined();
+  });
+});
+
+describe('JourneyBar', () => {
+  it('tells how far the party has come, with Halt', () => {
+    const { show, journey } = setup();
+    const { fixture, host, button } = show(JourneyBar);
+    expect(host.textContent!.trim()).toBe('');
+    journey.underWay.set({ hexes: 2, of: 4 });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Traveling: 2 of 4 hexes');
+    button('Halt')!.click();
+    expect(journey.halt).toHaveBeenCalled();
+  });
+});
+
+describe('Take everyone there', () => {
+  it('is on the card and in the window of a site with a map of its own, for the GM', () => {
+    const site = travelSite({ localMapId: 'm2' });
+    const { show, travel, journey } = setup({ sites: [site] });
+    travel.pickedHex.set(0);
+    show(HexCard, BOARD).button('Take everyone there')!.click();
+    expect(journey.takeEveryone).toHaveBeenLastCalledWith('m2');
+    travel.openSites.set([site]);
+    show(SiteWindows).button('Take everyone there')!.click();
+    expect(journey.takeEveryone).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not for the players', () => {
+    const { show, travel } = setup({ sites: [travelSite({ localMapId: 'm2' })] }, { gm: false });
+    travel.pickedHex.set(0);
+    expect(show(HexCard, BOARD).button('Take everyone there')).toBeUndefined();
+  });
+});
+
+describe('TravelTimesPanel', () => {
+  function type(input: HTMLInputElement, value: string) {
+    input.value = value;
+    input.dispatchEvent(new Event('change'));
+  }
+  function panel() {
+    const all = setup();
+    const { host, fixture } = all.show(TravelTimesPanel);
+    host.querySelector<HTMLButtonElement>('button.fold')!.click();
+    fixture.detectChanges();
+    const field = (label: string) =>
+      [...host.querySelectorAll('label')]
+        .find((l) => l.textContent!.trim() === label)!
+        .querySelector('input')!;
+    return { ...all, field };
+  }
+
+  it('sets how long the hexes take', () => {
+    const { travel, field } = panel();
+    expect(field('A plain hex, or by road').value).toBe('2 h');
+    type(field('A plain hex, or by road'), '1h30');
+    expect(travel.setTimes).toHaveBeenLastCalledWith({ hexMinutes: 90 });
+    type(field('A hex by boat'), '45 min');
+    expect(travel.setTimes).toHaveBeenLastCalledWith({ waterMinutes: 45 });
+    type(field('Kilometers across a hex'), '5');
+    expect(travel.setTimes).toHaveBeenLastCalledWith({ hexKm: 5 });
+    expect(field('Mountains').value).toBe('300');
+    type(field('Mountains'), '250');
+    expect(travel.setTimes).toHaveBeenLastCalledWith({
+      terrain: { HILLS: 150, MOUNTAINS: 250, PEAKS: 400 },
+    });
+    type(field('Marsh'), '300');
+    expect(travel.setTimes.mock.lastCall![0].vegetation).toMatchObject({ MARSH: 300, JUNGLE: 200 });
+  });
+
+  it.each([
+    ['A plain hex, or by road', 'soon', '2 h'],
+    ['A hex by boat', '8 days', '1 h'],
+    ['Kilometers across a hex', '0', '10'],
+    ['Hills', '5', '150'],
+    ['Ice', '1.5', '200'],
+  ])('puts back what %s was when %s is no answer', (label, typed, before) => {
+    const { travel, field } = panel();
+    type(field(label), typed);
+    expect(travel.setTimes).not.toHaveBeenCalled();
+    expect(field(label).value).toBe(before);
+  });
+});
+
+describe('MetBar', () => {
+  const met: Met = {
+    ...{ hexes: 2, what: '5 wolves', problem: null, later: [], asked: true, mapId: 'm1' },
+    ...{ land: 'Hills', when: 'Day 1 · 19:20 (night)' },
+    route: { way: 'FOOT', from: 0, hexes: [1, 2, 3, 4], minutes: [120, 120, 120, 120] },
+  };
+
+  it('asks the GM what to do before anybody moves', () => {
+    const { journey, show } = setup();
+    journey.met.set(met);
+    const { host, button } = show(MetBar);
+    expect(host.textContent).toContain('Only you see this');
+    expect(host.textContent).toContain('5 wolves');
+    expect(host.textContent).toContain('Hills, after 2 of 4 hexes, Day 1 · 19:20 (night).');
+    expect(button('Take everyone there')).toBeUndefined();
+    button('Stop there')!.click();
+    button('Ignore it')!.click();
+    button('Cancel')!.click();
+    expect(journey.stopThere).toHaveBeenCalledOnce();
+    expect(journey.ignore).toHaveBeenCalledOnce();
+    expect(journey.leave).toHaveBeenCalledOnce();
+  });
+
+  it('offers a map for it once the party has stopped there', () => {
+    const { journey, show } = setup();
+    journey.met.set({ ...met, asked: false });
+    const { host, button } = show(MetBar);
+    const select = host.querySelector('select')!;
+    select.value = 'm2';
+    select.dispatchEvent(new Event('change'));
+    button('Take everyone there')!.click();
+    expect(journey.takeEveryoneToMet).toHaveBeenCalledWith('m2');
+    button('Close')!.click();
+    expect(journey.leave).toHaveBeenCalledOnce();
+  });
+
+  it('says why a table could not be rolled, and that there is none', () => {
+    const { journey, show } = setup();
+    journey.met.set({ ...met, what: null, problem: 'The table wolves could not be rolled' });
+    const { host, fixture } = show(MetBar);
+    expect(host.textContent).toContain('The table wolves could not be rolled');
+    journey.met.set({ ...met, what: null });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('no table is chosen');
+  });
+});
+
+describe('EncountersPanel', () => {
+  const none = { terrain: null, vegetation: null, percent: 17, projectId: null, table: null };
+  const forest = { ...none, vegetation: 'FOREST', projectId: 'p1', table: 'Forest folk' };
+  const projects = [
+    { id: 'p1', name: 'Monsters', tables: ['Forest folk', 'Sea beasts'], forms: [] },
+    { id: 'p2', name: null, tables: [], forms: [] },
+  ];
+
+  async function panel(encounters: TravelEncounter[], linked: CampaignTableProject[] = projects) {
+    localStorage.setItem('rrpg.mapSection.foldedParts.unfolded', '["travel-encounters"]');
+    const all = setup(
+      { rules: { exploredAround: 1, times: TRAVEL_TIMES, encounters } },
+      { projects: linked },
+    );
+    const shown = all.show(EncountersPanel);
+    await shown.fixture.whenStable();
+    shown.fixture.detectChanges();
+    const change = (label: string, value: string, i = 0) => {
+      const field = shown.host.querySelectorAll<HTMLInputElement>(`[aria-label="${label}"]`)[i];
+      field.value = value;
+      field.dispatchEvent(new Event('change'));
+      return field;
+    };
+    return { ...all, ...shown, change };
+  }
+
+  it('adds one for anywhere first, and explains the chance', async () => {
+    const { travel, button, host } = await panel([]);
+    expect(host.textContent).not.toContain('meet something');
+    button('Add an encounter')!.click();
+    expect(travel.setEncounters).toHaveBeenCalledWith([none]);
+    TestBed.resetTestingModule();
+    expect((await panel([none])).host.textContent).toMatch(
+      /At 17% in each hex, 53% of journeys of\s+4 hexes meet something/,
+    );
+  });
+
+  it('changes where, how likely and the table, and offers each place once', async () => {
+    const { travel, change, host } = await panel([none, forest]);
+    const places = [...host.querySelectorAll('[aria-label="Where"]')].map((select) =>
+      [...select.querySelectorAll('option')].map((o) => o.textContent!.trim()),
+    );
+    expect(places[0]).toContain('Anywhere');
+    expect(places[0]).not.toContain('Broadleaf forest');
+    expect(places[1]).not.toContain('Anywhere');
+    change('Where', 't-SEA');
+    expect(travel.setEncounters).toHaveBeenLastCalledWith([{ ...none, terrain: 'SEA' }, forest]);
+    change('Chance in each hex, in percent', '30', 1);
+    expect(travel.setEncounters).toHaveBeenLastCalledWith([none, { ...forest, percent: 30 }]);
+    change('Table', 'p1 Sea beasts');
+    expect(travel.setEncounters).toHaveBeenLastCalledWith([
+      { ...none, projectId: 'p1', table: 'Sea beasts' },
+      forest,
+    ]);
+    change('Table', '', 1);
+    expect(travel.setEncounters).toHaveBeenLastCalledWith([
+      none,
+      { ...forest, projectId: null, table: null },
+    ]);
+  });
+
+  it('refuses a chance out of bounds, and puts back the one it was', async () => {
+    const { travel, change } = await panel([none]);
+    expect(change('Chance in each hex, in percent', '101').value).toBe('17');
+    expect(travel.setEncounters).not.toHaveBeenCalled();
+  });
+
+  it('says so when the tables cannot be read', async () => {
+    localStorage.setItem('rrpg.mapSection.foldedParts.unfolded', '["travel-encounters"]');
+    const { api, show } = setup();
+    api.tableProjects.mockReturnValue(throwError(() => new Error('away')));
+    const { fixture, host } = show(EncountersPanel);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('could not be read');
+  });
+
+  it('removes one', async () => {
+    const { travel, button } = await panel([none, forest]);
+    button('Remove the encounter: Broadleaf forest')!.click();
+    expect(travel.setEncounters).toHaveBeenCalledWith([none]);
+  });
+
+  it('keeps a table no longer linked, saying so, and tells how to link one', async () => {
+    const { host } = await panel([forest], []);
+    expect(host.textContent).toContain('Forest folk (not found)');
+    expect(host.textContent).toContain('link a table project');
+  });
+});

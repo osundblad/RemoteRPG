@@ -1,0 +1,153 @@
+{
+  "formatVersion": 1,
+  "exportedAt": "2026-12-27T12:00:00Z",
+  "createdAt": "2026-12-27T12:00:00Z",
+  "name": "Travel maps",
+  "images": [],
+  "maps": [
+    {
+      "id": "bb130b4e-ebab-503a-b211-6eadda52c01f",
+      "name": "The Northern Vale",
+      "worldWidth": 930,
+      "worldHeight": 735,
+      "showGrid": true,
+      "revealed": true,
+      "sortOrder": 0,
+      "gridShape": "HEX_FLAT",
+      "kind": "TRAVEL",
+      "createdAt": "2026-12-27T12:00:00Z",
+      "tokens": [],
+      "walls": [],
+      "strokes": [],
+      "notes": [],
+      "objects": [],
+      "floors": [],
+      "travel": {
+        "columns": 15,
+        "rows": 10,
+        "terrain": "AwMFBQYGBQUEBAQEAwMDAwMEBQUGBQUEBAMDAwMDAwMEBAUFBQQEAwMDAwMDAwMDBAQFBAQDAwMDAwMDAwMDAwMEBAMDAwIDAwMDAwMDAwMDAwMDAgICAwMDAwMDAwMDAwMDAwICAwMBAQMDAwMDAwMDAwMDAwEBAQEDAwMDAwMDAwMDAQEBAQEBAQMDAQEDAwMBAQEB",
+        "vegetation": "BAQAAAAAAAAAAAAAAAgIBAQEBAAAAAAEBAQAAQEBBAQEBAQAAAQEBAQBAQEBAQQEBAAAAAQDAwMBAQEBAQEDAwQEBAMDAwAAAQEBAQMDAwMBAQEBAAAAAgEBAQMDAwECAgEBAQAAAgEAAAEBAQECAgEBAQYGAQAAAAABAQEBAQEBAQYGAAAAAAAAAAEBAAABAQEAAAAA",
+        "altitude": "gACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAA",
+        "lines": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoAAAAAAAAAAAAAgEAAAAAAAAAAAAAAAAABAYAICAAAAAAAAAAAAAAAAcoAAAAAAAAAAAAAAAAAiAAAAAAAAAAAAAAAAAgJgEAAAAAAAAAAAAAACgABAYAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "sites": [
+          {
+            "id": "fda0fe5d-1332-55b6-871a-e1a1322f8e32",
+            "hex": 95,
+            "type": "TOWN",
+            "name": "Hollowmere",
+            "playerText": "A market town by the river, with an inn called The Heron.",
+            "gmText": "The innkeeper knows of the barrow.",
+            "hidden": false,
+            "localMapId": null
+          },
+          {
+            "id": "1bd0bcaa-add2-5153-ba12-6999eda39ff2",
+            "hex": 54,
+            "type": "VILLAGE",
+            "name": "Elkwater",
+            "playerText": "A few houses by the lake, where the road goes into the woods.",
+            "gmText": "",
+            "hidden": false,
+            "localMapId": null
+          },
+          {
+            "id": "07a125ec-b512-5ee3-93ef-6749c6175c8e",
+            "hex": 124,
+            "type": "PORT",
+            "name": "Saltwick",
+            "playerText": "Fishing boats, and a ship now and then.",
+            "gmText": "",
+            "hidden": false,
+            "localMapId": null
+          },
+          {
+            "id": "e0b3cd42-9369-5fa8-ab4d-6466775f3be1",
+            "hex": 27,
+            "type": "TOWER",
+            "name": "Crow Tower",
+            "playerText": "An old watchtower.",
+            "gmText": "Empty but for the crows.",
+            "hidden": false,
+            "localMapId": null
+          },
+          {
+            "id": "844a52ad-1fda-5bcb-8e87-82c5109f1d91",
+            "hex": 67,
+            "type": "RUIN",
+            "name": "The old barrow",
+            "playerText": "",
+            "gmText": "Under the roots of an oak.",
+            "hidden": true,
+            "localMapId": "ef8e6bf1-025f-5105-af79-d15e4f67e4c8"
+          }
+        ],
+        "party": {
+          "hex": null,
+          "name": "The party",
+          "imageId": null
+        }
+      },
+      "mapImageId": null,
+      "originX": 0,
+      "originY": 0,
+      "imageScale": 1,
+      "imageOffsetX": 0,
+      "imageOffsetY": 0,
+      "gridOpacity": 0.5,
+      "gridColor": "#ffffff",
+      "fogEnabled": false,
+      "autoRecalculateFog": false,
+      "fog": null,
+      "defaultVisionRadius": 6,
+      "turnsEnabled": false,
+      "turn": 1,
+      "statesEnabled": false
+    },
+    {
+      "id": "ef8e6bf1-025f-5105-af79-d15e4f67e4c8",
+      "name": "The old barrow",
+      "worldWidth": 1120,
+      "worldHeight": 700,
+      "showGrid": true,
+      "revealed": false,
+      "sortOrder": 1,
+      "createdAt": "2026-12-27T12:00:00Z",
+      "tokens": [],
+      "walls": [],
+      "strokes": [],
+      "notes": [],
+      "objects": [],
+      "floors": [],
+      "mapImageId": null,
+      "originX": 0,
+      "originY": 0,
+      "imageScale": 1,
+      "imageOffsetX": 0,
+      "imageOffsetY": 0,
+      "gridOpacity": 0.5,
+      "gridColor": "#ffffff",
+      "fogEnabled": false,
+      "autoRecalculateFog": false,
+      "fog": null,
+      "defaultVisionRadius": 6,
+      "turnsEnabled": false,
+      "turn": 1,
+      "statesEnabled": false
+    }
+  ],
+  "time": {
+    "kept": true,
+    "now": 28800,
+    "playersSee": true
+  },
+  "tools": [
+    "HANDOUTS",
+    "CLOCKS",
+    "OBJECTS",
+    "TRAVEL"
+  ],
+  "playersMoveAnyPc": true,
+  "playersAddTokens": true,
+  "playersDraw": true,
+  "doorThickness": 16
+}

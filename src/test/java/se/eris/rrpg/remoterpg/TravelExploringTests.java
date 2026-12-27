@@ -1,0 +1,521 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
+import se.eris.rrpg.remoterpg.domain.GridShape;
+import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.TravelGrid;
+import se.eris.rrpg.remoterpg.domain.TravelRules;
+import se.eris.rrpg.remoterpg.domain.TravelSiteType;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.NewTravelMap;
+import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
+import se.eris.rrpg.remoterpg.dto.PictureUse;
+import se.eris.rrpg.remoterpg.dto.PlacePartyCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveSiteCommand;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.TravelChange;
+import se.eris.rrpg.remoterpg.dto.TravelDto;
+import se.eris.rrpg.remoterpg.dto.TravelHexes;
+import se.eris.rrpg.remoterpg.dto.TravelPartyDto;
+import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.ImageReferences;
+import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.MapFileService;
+import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TravelMaps;
+import se.eris.rrpg.remoterpg.ws.PlayerFilter;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
+
+/**
+ * Exploring a travel map: by hand, and as the party is put in a hex; and its sites. The players learn of a hex, and of
+ * the site in it, when it is explored, and never of what is the GM's.
+ */
+@ApplicationTest
+class TravelExploringTests {
+
+    private static final int COLUMNS = 8;
+    private static final TravelGrid GRID = new TravelGrid(GridShape.HEX_FLAT, COLUMNS, 6);
+    /** A hex in the middle of the map, with all its neighbors. */
+    private static final int MIDDLE = 2 * COLUMNS + 3;
+    /** A hex in the corner, far from the middle. */
+    private static final int CORNER = GRID.size() - 1;
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    BoardSnapshots snapshots;
+    @Autowired
+    MapService maps;
+    @Autowired
+    TravelMaps travelMaps;
+    @Autowired
+    PlayerFilter filter;
+    @Autowired
+    MapFileService mapFiles;
+    @Autowired
+    ArchiveService archives;
+    @Autowired
+    ImageService images;
+    @Autowired
+    ImageReferences references;
+
+    ParticipantPrincipal gm;
+    ParticipantPrincipal player;
+    UUID sessionId;
+    UUID boardId;
+    UUID travelId;
+
+    @BeforeEach
+    void setUp() {
+        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Exploring", "Alice");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        player = campaign.player();
+        boardId = campaign.mapId();
+        travelId = maps.addMap(gm, sessionId, new AddMapCommand("The March",
+                new NewTravelMap(COLUMNS, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+    }
+
+    @Nested
+    class ByHand {
+
+        @Test
+        void thePlayersLearnWhatIsInTheHexes_andForgetItWhenTheyAreHiddenAgain() {
+            show();
+            BoardEvent event = explore(true, MIDDLE, CORNER);
+
+            assertThat(event.travelChange().explored()).containsExactly(MIDDLE, CORNER);
+            assertThat(event.travelChange().hexes()).as("the GM has the land already").isNull();
+            TravelChange learned = heard(event);
+            assertThat(learned.explored()).containsExactly(MIDDLE, CORNER);
+            assertThat(learned.hexes().hexes()).containsExactlyInAnyOrder(MIDDLE, CORNER);
+            assertThat(learned.hexes().terrain()).containsOnly(TravelTerrain.PLAIN.code());
+
+            TravelChange forgotten = heard(explore(false, CORNER));
+            assertThat(forgotten.unexplored()).containsExactly(CORNER);
+            assertThat(forgotten.explored()).isNull();
+            assertThat(forgotten.hexes().hexes()).containsExactly(CORNER);
+            assertThat(forgotten.hexes().terrain()).containsExactly(0);
+            assertThat(land(player).terrain()[CORNER]).isZero();
+            assertThat(land(player).terrain()[MIDDLE]).isEqualTo(TravelTerrain.PLAIN.code());
+        }
+
+        @Test
+        void theRiversAndRoadsSharedWithAnExploredHexComeWithIt() {
+            int neighbor = IntStream.range(0, GRID.size()).filter(hex -> GRID.next(hex, 1) == MIDDLE).findFirst()
+                    .orElseThrow();
+            travelMaps.paint(gm, sessionId, travelId,
+                    new TravelHexes(List.of(neighbor), null, null, null, new byte[]{0b111111}));
+            show();
+
+            TravelHexes learned = heard(explore(true, MIDDLE)).hexes();
+            assertThat(learned.hexes()).containsExactlyInAnyOrder(MIDDLE, neighbor);
+            int at = learned.hexes().indexOf(neighbor);
+            assertThat(learned.lines()[at]).isEqualTo((byte) 0b010010);
+            assertThat(learned.terrain()[at]).as("the hex itself stays unknown").isZero();
+        }
+
+        @Test
+        void aHexAlreadySo_isNoNews() {
+            show();
+            explore(true, MIDDLE);
+
+            BoardEvent again = explore(true, MIDDLE);
+            assertThat(again.travelChange().explored()).isNull();
+            assertThat(filter.forPlayers(again)).isNull();
+        }
+
+        @Test
+        void onAMapThePlayersDoNotSee_theyHearNothing() {
+            assertThat(filter.forPlayers(explore(true, MIDDLE))).isNull();
+            assertThat(filter.forPlayers(place(MIDDLE))).isNull();
+        }
+
+        @Test
+        void hexesNotOnTheMapAreRefused_andSoIsAPlayer() {
+            refused(() -> explore(true), HttpStatus.BAD_REQUEST, "Which hexes");
+            refused(() -> explore(true, GRID.size()), HttpStatus.BAD_REQUEST, "not on the map");
+            refused(() -> travelMaps.explore(player, sessionId, travelId, new ExploreHexesCommand(List.of(1), true)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+        }
+    }
+
+    @Nested
+    class TheParty {
+
+        @Test
+        void isNowhereAtFirst_andExploresWhatIsAroundIt() {
+            assertThat(land(gm).party()).isEqualTo(new TravelPartyDto(null, "The party", null));
+            show();
+
+            BoardEvent event = place(MIDDLE);
+
+            assertThat(event.travelChange().party().hex()).isEqualTo(MIDDLE);
+            assertThat(event.travelChange().explored()).hasSize(7);
+            assertThat(heard(event).party().hex()).isEqualTo(MIDDLE);
+            assertThat(heard(event).hexes().hexes()).hasSize(7);
+            assertThat(land(player).party().hex()).isEqualTo(MIDDLE);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"0, 1", "1, 7", "2, 19"})
+        void exploresAsFarAsTheGmSaid(int around, int explored) {
+            BoardEvent rules = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around, null, null));
+
+            assertThat(rules.travelChange().rules().exploredAround()).isEqualTo(around);
+            assertThat(land(gm).rules().exploredAround()).isEqualTo(around);
+            assertThat(place(MIDDLE).travelChange().explored()).hasSize(explored);
+        }
+
+        @Test
+        void aMoveIsTakenBack_withOnlyWhatItExplored() {
+            show();
+            place(MIDDLE);
+            int next = GRID.next(MIDDLE, 0);
+            List<Integer> fresh = place(next).travelChange().explored();
+
+            BoardEvent back = travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(MIDDLE, fresh));
+
+            assertThat(back.travelChange().party().hex()).isEqualTo(MIDDLE);
+            assertThat(heard(back).unexplored()).containsExactlyElementsOf(fresh);
+            assertThat(land(player).explored()).isEqualTo(land(gm).explored());
+            assertThat(IntStream.range(0, GRID.size()).filter(hex -> land(player).terrain()[hex] != 0))
+                    .containsExactlyInAnyOrderElementsOf(GRID.around(MIDDLE, 1));
+
+            travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(null, List.of()));
+            assertThat(land(gm).party().hex()).as("before it was first placed").isNull();
+        }
+
+        @Test
+        void movesWhereAllIsExplored_andThePlayersSeeIt() {
+            show();
+            place(MIDDLE);
+            place(GRID.next(MIDDLE, 0));
+
+            TravelChange back = heard(place(MIDDLE));
+
+            assertThat(back.party().hex()).isEqualTo(MIDDLE);
+            assertThat(back.explored()).isNull();
+            assertThat(back.hexes()).isNull();
+        }
+
+        @Test
+        void hasANameAndAPicture_whichThenIsInUse() {
+            UUID wagon = images.store(gm, sessionId, new MockMultipartFile("file", "wagon.png", "image/png",
+                    TestImages.pngBytes("wagon")), ImageType.TOKEN);
+            show();
+
+            BoardEvent event = look(" The company ", wagon);
+
+            assertThat(heard(event).party()).isEqualTo(new TravelPartyDto(null, "The company", wagon));
+            assertThat(land(player).party()).isEqualTo(heard(event).party());
+            assertThat(references.all(sessionId).get(wagon)).singleElement().satisfies(use -> {
+                assertThat(use.kind()).isEqualTo(PictureUse.Kind.PARTY);
+                assertThat(use.name()).isEqualTo("The company");
+                assertThat(use.mapId()).isEqualTo(travelId);
+            });
+            assertThat(references.uses(sessionId, wagon).message())
+                    .isEqualTo("Used by 1 travel map: change or delete it first");
+
+            UUID other = images.store(gm, sessionId, new MockMultipartFile("file", "cart.png", "image/png",
+                    TestImages.pngBytes("cart")), ImageType.TOKEN);
+            assertThat(references.replace(sessionId, Map.of(wagon, other))).extracting(BoardEvent::mapId)
+                    .containsExactly(travelId);
+            assertThat(land(gm).party().imageId()).isEqualTo(other);
+
+            assertThat(look(" ", null).travelChange().party().name()).isEqualTo("The party");
+            assertThat(look("The " + (char) 0x202E + "company\n", null).travelChange().party().name())
+                    .as("without what turns the text around").isEqualTo("The company");
+        }
+
+        @Test
+        void whatCannotBeIsRefused() {
+            refused(() -> place(CORNER + 1), HttpStatus.BAD_REQUEST, "not on the map");
+            refused(() -> place(null), HttpStatus.BAD_REQUEST, "Which hex is missing");
+            refused(() -> look("x".repeat(61), null), HttpStatus.BAD_REQUEST, "at most 60");
+            refused(() -> look("Us", UUID.randomUUID()), HttpStatus.BAD_REQUEST, "Unknown image");
+            refused(() -> travelMaps.placeParty(player, sessionId, travelId, new PlacePartyCommand(1, null)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+            refused(() -> travelMaps.setPartyLook(player, sessionId, travelId, new PartyLookCommand("Us", null)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+            assertThat(land(gm).party()).isEqualTo(new TravelPartyDto(null, "The party", null));
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {-1, 6})
+        void exploresNoFurtherThanFiveHexes(int around) {
+            refused(() -> travelMaps.setRules(gm, sessionId, travelId, new TravelRules(around, null, null)),
+                    HttpStatus.BAD_REQUEST, "At most 5");
+        }
+
+        @Test
+        void howFarIsExplored_thePlayersAreNotTold() {
+            show();
+            assertThat(filter.forPlayers(travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, null, null)))).isNull();
+            assertThat(land(player).rules()).isNull();
+            refused(() -> travelMaps.setRules(player, sessionId, travelId, new TravelRules(2, null, null)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+        }
+    }
+
+    @Nested
+    class Sites {
+
+        @Test
+        void thePlayersLearnOfASiteWithItsHex_withoutWhatIsTheGms() {
+            show();
+            TravelSiteDto town = site(MIDDLE, false, boardId);
+            BoardEvent added = save(town);
+            assertThat(added.travelChange().sites()).containsExactly(town);
+            assertThat(land(gm).sites()).containsExactly(town);
+            assertThat(filter.forPlayers(added)).as("not explored").isNull();
+            assertThat(land(player).sites()).isEmpty();
+
+            TravelChange learned = heard(explore(true, MIDDLE));
+
+            TravelSiteDto known = new TravelSiteDto(town.id(), MIDDLE, TravelSiteType.CAVE, "Smugglers' cave",
+                    "A narrow opening", null, false, null);
+            assertThat(learned.sites()).containsExactly(known);
+            assertThat(land(player).sites()).containsExactly(known);
+            assertThat(heard(explore(false, MIDDLE)).sitesGone()).containsExactly(town.id());
+        }
+
+        @Test
+        void aHiddenOneIsNeverTheirs_untilTheGmShowsIt() {
+            show();
+            explore(true, MIDDLE);
+            TravelSiteDto cave = site(MIDDLE, true, null);
+            assertThat(filter.forPlayers(save(cave))).isNull();
+            assertThat(land(player).sites()).isEmpty();
+
+            TravelSiteDto shown = with(cave, MIDDLE, false);
+            assertThat(heard(save(shown)).sites()).containsExactly(shown.forPlayers());
+
+            assertThat(heard(save(cave)).sitesGone()).as("hidden again").containsExactly(cave.id());
+            assertThat(filter.forPlayers(travelMaps.removeSite(gm, sessionId, travelId,
+                    new RemoveSiteCommand(cave.id())))).as("one they never saw").isNull();
+        }
+
+        @Test
+        void aChangeOnlyInTheGmsText_isNoNewsToThePlayers() {
+            show();
+            explore(true, MIDDLE);
+            TravelSiteDto cave = site(MIDDLE, false, null);
+            save(cave);
+
+            assertThat(filter.forPlayers(save(new TravelSiteDto(cave.id(), MIDDLE, cave.type(), cave.name(),
+                    cave.playerText(), "Eight at night", false, boardId)))).isNull();
+        }
+
+        @Test
+        void movedOutOfWhatTheyKnow_orRemoved_itIsGoneForThem_andComesBackWithItsId() {
+            show();
+            explore(true, MIDDLE);
+            TravelSiteDto cave = site(MIDDLE, false, null);
+            save(cave);
+            assertThat(heard(save(with(cave, CORNER, false))).sitesGone()).containsExactly(cave.id());
+            save(cave);
+
+            BoardEvent removed = travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
+            assertThat(removed.travelChange().sitesGone()).containsExactly(cave.id());
+            assertThat(heard(removed).sitesGone()).containsExactly(cave.id());
+            assertThat(land(gm).sites()).isEmpty();
+
+            assertThat(heard(save(cave)).sites()).as("the removal undone").hasSize(1);
+        }
+
+        @Test
+        void onesNamedNothing_areNamedAfterWhatTheyAre() {
+            TravelSiteDto bare = new TravelSiteDto(UUID.randomUUID(), 3, TravelSiteType.RUIN, " ", null, null, false,
+                    null);
+            assertThat(save(bare).travelChange().sites().getFirst()).satisfies(site -> {
+                assertThat(site.name()).isEqualTo("Ruin");
+                assertThat(site.playerText()).isEmpty();
+                assertThat(site.gmText()).isEmpty();
+            });
+        }
+
+        @Test
+        void itsMapIsOneOfTheOthersOfTheCampaign_andGoesWithIt() {
+            assertThat(save(site(1, false, travelId)).travelChange().sites().getFirst().localMapId()).isNull();
+            assertThat(save(site(2, false, UUID.randomUUID())).travelChange().sites().getFirst().localMapId())
+                    .isNull();
+            TravelSiteDto cave = site(3, false, boardId);
+            assertThat(save(cave).travelChange().sites().getFirst().localMapId()).isEqualTo(boardId);
+
+            maps.removeMap(gm, sessionId, boardId);
+
+            assertThat(land(gm).sites()).filteredOn(site -> site.id().equals(cave.id())).singleElement()
+                    .extracting(TravelSiteDto::localMapId).isNull();
+        }
+
+        @Test
+        void whatCannotBeIsRefused() {
+            TravelSiteDto cave = site(MIDDLE, false, null);
+            save(cave);
+            refused(() -> save(site(MIDDLE, false, null)), HttpStatus.BAD_REQUEST, "a site in that hex already");
+            refused(() -> save(site(GRID.size(), false, null)), HttpStatus.BAD_REQUEST, "not on the map");
+            refused(() -> save(new TravelSiteDto(null, 1, TravelSiteType.CAVE, "", "", "", false, null)),
+                    HttpStatus.BAD_REQUEST, "id is required");
+            refused(() -> save(new TravelSiteDto(UUID.randomUUID(), 1, null, "", "", "", false, null)),
+                    HttpStatus.BAD_REQUEST, "What kind of site");
+            refused(() -> save(new TravelSiteDto(UUID.randomUUID(), 1, TravelSiteType.CAVE, "x".repeat(101), "", "",
+                    false, null)), HttpStatus.BAD_REQUEST, "at most 100");
+            refused(() -> travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(UUID.randomUUID())),
+                    HttpStatus.NOT_FOUND, "Site not found");
+            refused(() -> travelMaps.saveSite(player, sessionId, travelId, site(1, false, null)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+            refused(() -> travelMaps.removeSite(player, sessionId, travelId, new RemoveSiteCommand(cave.id())),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+
+            UUID other = maps.addMap(gm, sessionId, new AddMapCommand("The South",
+                    new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+            refused(() -> travelMaps.saveSite(gm, sessionId, other, cave), HttpStatus.BAD_REQUEST, "already exists");
+        }
+
+        /** The players know its id, and one of them may be the GM of another campaign. */
+        @Test
+        void theIdOfARemovedOneIsNotAnothersToTake_soItCanBePutBack() {
+            TravelSiteDto cave = site(CORNER, false, null);
+            save(cave);
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
+
+            TestCampaign another = TestCampaign.create(sessions, members, snapshots, "Another", "Mallory");
+            UUID theirs = maps.addMap(another.gm(), another.sessionId(), new AddMapCommand("Theirs",
+                    new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+            refused(() -> travelMaps.saveSite(another.gm(), another.sessionId(), theirs, cave),
+                    HttpStatus.BAD_REQUEST, "already exists");
+
+            save(cave);
+            assertThat(land(gm).sites()).containsExactly(cave);
+        }
+    }
+
+    @Nested
+    class Files {
+
+        @Test
+        void aMapFileHasTheSites_butNotThePartyOrTheMapsTheyLeadTo() throws IOException {
+            prepare();
+            ByteArrayOutputStream file = new ByteArrayOutputStream();
+            mapFiles.export(gm, sessionId, travelId, true, true, file);
+
+            UUID copyId = mapFiles.importMap(gm, sessionId, new ByteArrayInputStream(file.toByteArray())).mapId();
+
+            TravelDto copy = board(snapshots, gm, sessionId).maps().stream().filter(map -> map.id().equals(copyId))
+                    .findFirst().orElseThrow().travel();
+            assertThat(copy.party()).isEqualTo(new TravelPartyDto(null, "The party", null));
+            assertThat(copy.explored()).containsOnly(0);
+            assertThat(copy.rules().exploredAround()).isEqualTo(2);
+            assertThat(copy.sites()).singleElement().satisfies(site -> {
+                assertThat(site.gmText()).isEqualTo("Six at night");
+                assertThat(site.hidden()).isTrue();
+                assertThat(site.localMapId()).isNull();
+            });
+        }
+
+        @Test
+        void aCampaignFileHasTheParty_andTheSitesLeadToTheNewMaps() throws IOException {
+            prepare();
+            ByteArrayOutputStream file = new ByteArrayOutputStream();
+            archives.export(sessionId, file);
+
+            var imported = archives.importArchive(new ByteArrayInputStream(file.toByteArray()), "GM", null);
+
+            ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(),
+                    gm.role());
+            List<MapBoardDto> copies = board(snapshots, newGm, imported.sessionId()).maps();
+            TravelDto copy = copies.getLast().travel();
+            assertThat(copy.party().hex()).isEqualTo(MIDDLE);
+            assertThat(copy.party().name()).isEqualTo("The company");
+            assertThat(copy.party().imageId()).isNotNull().isNotEqualTo(land(gm).party().imageId());
+            assertThat(copy.rules().exploredAround()).isEqualTo(2);
+            assertThat(copy.explored()).isEqualTo(land(gm).explored());
+            assertThat(copy.sites()).singleElement().satisfies(site -> {
+                assertThat(site.id()).isNotEqualTo(land(gm).sites().getFirst().id());
+                assertThat(site.localMapId()).isEqualTo(copies.getFirst().id());
+            });
+        }
+
+        private void prepare() {
+            travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, null, null));
+            place(MIDDLE);
+            look("The company", images.store(gm, sessionId, new MockMultipartFile("file", "wagon.png", "image/png",
+                    TestImages.pngBytes("wagon")), ImageType.TOKEN));
+            save(site(CORNER, true, boardId));
+        }
+    }
+
+    private static TravelSiteDto site(int hex, boolean hidden, UUID localMapId) {
+        return new TravelSiteDto(UUID.randomUUID(), hex, TravelSiteType.CAVE, "Smugglers' cave", "A narrow opening",
+                "Six at night", hidden, localMapId);
+    }
+
+    private static TravelSiteDto with(TravelSiteDto site, int hex, boolean hidden) {
+        return new TravelSiteDto(site.id(), hex, site.type(), site.name(), site.playerText(), site.gmText(), hidden,
+                site.localMapId());
+    }
+
+    private BoardEvent save(TravelSiteDto site) {
+        return travelMaps.saveSite(gm, sessionId, travelId, site);
+    }
+
+    private BoardEvent explore(boolean explored, Integer... hexes) {
+        return travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(hexes), explored));
+    }
+
+    private BoardEvent place(Integer hex) {
+        return travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(hex, null));
+    }
+
+    private BoardEvent look(String name, UUID imageId) {
+        return travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand(name, imageId));
+    }
+
+    private void show() {
+        maps.setRevealed(gm, sessionId, travelId, new RevealMapCommand(true));
+    }
+
+    /** What the players are told by the event. */
+    private TravelChange heard(BoardEvent event) {
+        BoardEvent players = filter.forPlayers(event);
+        assertThat(players).isNotNull();
+        assertThat(players.travelChange().rules()).isNull();
+        return players.travelChange();
+    }
+
+    private TravelDto land(ParticipantPrincipal viewer) {
+        return board(snapshots, viewer, sessionId).maps().stream().filter(map -> map.id().equals(travelId)).findFirst()
+                .orElseThrow().travel();
+    }
+}

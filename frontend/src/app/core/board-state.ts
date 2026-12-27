@@ -16,7 +16,9 @@ import {
   Stroke,
   Token,
   Wall,
+  TravelChange,
 } from './models';
+import { Land } from '../travel/land';
 
 export type BoardState = BoardSnapshot;
 
@@ -65,10 +67,11 @@ export function mapIsEmpty(map: MapState): boolean {
 
 /**
  * Whether a map holds nothing at all: empty as {@link mapIsEmpty} says, and no PCs or NPCs either. A map file chosen
- * for such a map takes its place (the map is removed once the import has worked), as nothing on it is lost.
+ * for such a map takes its place (the map is removed once the import has worked), as nothing on it is lost. A travel map
+ * is never blank: its land is on it.
  */
 export function mapIsBlank(map: MapState): boolean {
-  return mapIsEmpty(map) && map.tokens.length === 0;
+  return !map.travel && mapIsEmpty(map) && map.tokens.length === 0;
 }
 
 function upsert<T extends { id: string }>(list: readonly T[], item: T): T[] {
@@ -190,6 +193,7 @@ const MAP_CONTENT_TYPES: Record<MapContentEvent['type'], true> = {
   COMBAT_UPDATED: true,
   COMBAT_LOGGED: true,
   STATES_ENDED: true,
+  TRAVEL_CHANGED: true,
 };
 
 function isCampaignEvent(event: BoardEvent): event is CampaignEvent {
@@ -353,7 +357,16 @@ function applyMapEvent(state: BoardState, event: MapListEvent): BoardState {
             ? state.maps.map((m) => (m.id === info.id ? mergeInfo(m, info) : m))
             : [
                 ...state.maps,
-                { ...info, tokens: [], strokes: [], walls: [], notes: [], objects: [], fog: null },
+                {
+                  ...info,
+                  tokens: [],
+                  strokes: [],
+                  walls: [],
+                  notes: [],
+                  objects: [],
+                  fog: null,
+                  travel: event.travel ?? null,
+                },
               ],
         ),
       };
@@ -433,6 +446,8 @@ function applyMapContentEvent(map: MapState, event: MapContentEvent): MapState {
         ...map,
         combatLog: [...(map.combatLog ?? []), ...event.combatLog].slice(-MAX_COMBAT_LOG),
       };
+    case 'TRAVEL_CHANGED':
+      return map.travel ? { ...map, travel: Land.changed(map.travel, event.travelChange) } : map;
     case 'STATES_ENDED':
       // told as a notice (BoardStore); the tokens' states come with their own updates
       return map;
@@ -530,6 +545,13 @@ export function withObjectOrder(
     ...m,
     objects: stacked(m.objects.map((o) => ({ ...o, stackOrder: place.get(o.id) ?? o.stackOrder }))),
   }));
+}
+
+/** Optimistic local change of what is on a travel map. */
+export function withTravel(state: BoardState, mapId: string, change: TravelChange): BoardState {
+  return withMap(state, mapId, (m) =>
+    m.travel ? { ...m, travel: Land.changed(m.travel, change) } : m,
+  );
 }
 
 /** Optimistic local change of a map's floors. */

@@ -20,6 +20,21 @@ describe('mayHold', () => {
   });
 });
 
+describe('mayHold on a travel map', () => {
+  it('leaves Move, the ruler and the GM’s tools for the hexes, which other maps do not have', () => {
+    expect(mayHold('select', true, true, true)).toBe(true);
+    expect(mayHold('ruler', true, false, true)).toBe(true);
+    expect(mayHold('land', true, true, true)).toBe(true);
+    expect(mayHold('land', true, false, true)).toBe(false);
+    expect(mayHold('pen', true, true, true)).toBe(false);
+    expect(mayHold('cone-area', true, true, true)).toBe(false);
+    expect(mayHold('land', true, true)).toBe(false);
+    expect(mayHold('explore', true, true, true)).toBe(true);
+    expect(mayHold('unexplore', true, false, true)).toBe(false);
+    expect(mayHold('explore', true, true)).toBe(false);
+  });
+});
+
 describe('BoardTools', () => {
   function setup(isGm: boolean) {
     const playersDraw = signal(true);

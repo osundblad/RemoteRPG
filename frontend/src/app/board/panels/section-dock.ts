@@ -25,7 +25,10 @@ export interface SectionDockOptions<T extends string> {
   names: readonly T[];
   /** The sections the viewer has (by role and rules) in their own order; read in a computed, so it may use signals. */
   available: () => readonly T[];
-  /** The section shown in a browser that never picked one, and in place of a picked one the viewer does not have. */
+  /**
+   * The section shown in a browser that never picked one, and in place of a picked one the viewer does not have; the
+   * first one they do have where this is not among them (on a travel map).
+   */
   fallback: T;
   /** The section that can be pinned, to stay in view beside whichever section is shown (Play, Dice). */
   pinnable: T;
@@ -73,7 +76,11 @@ export class SectionDock<T extends string> {
     this.sections = computed(() => inSavedOrder(options.available(), this.order()));
     this.shown = computed(() => {
       const picked = this.picked();
-      const section = picked === null ? null : this.sections().includes(picked) ? picked : fallback;
+      const sections = this.sections();
+      const section =
+        picked === null
+          ? null
+          : ([picked, fallback].find((name) => sections.includes(name)) ?? sections[0] ?? null);
       return section === pinnable && this.pinned() ? null : section;
     });
     this.open = computed(() => !this.stowed() && (this.shown() !== null || this.pinned()));

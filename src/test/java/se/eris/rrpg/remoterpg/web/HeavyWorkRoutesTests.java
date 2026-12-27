@@ -11,17 +11,23 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.SampleSetRequest;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
+import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.HeavyWork;
 import se.eris.rrpg.remoterpg.service.HeavyWorkProbe;
+import se.eris.rrpg.remoterpg.service.Journeys;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.service.TableRefreshesProbe;
+import se.eris.rrpg.remoterpg.service.TravelEncounters;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
@@ -54,9 +60,13 @@ class HeavyWorkRoutesTests {
     private final CreatureController creatures = new CreatureController(mock(CampaignCreatures.class),
             mock(CampaignTables.class), mock(BoardEventPublisher.class), heavy);
 
+    private final JourneyController journeys = new JourneyController(mock(BoardEventPublisher.class),
+            mock(Journeys.class), mock(DiceRolls.class), mock(CommandThrottles.class), mock(TravelEncounters.class), heavy,
+            mock(PlayState.class), mock(LetIn.class));
+
     private enum Route {
         SAMPLES, TABLE, VARIABLES, SAVE_TABLE, TEXTS, FORM, CREATE_FORM, SAVE_FORM, ROLL_FORM, ROLL, UPLOAD, DOWNLOAD,
-        CAMPAIGN_PROJECTS, CAMPAIGN_FORM, CREATURES
+        CAMPAIGN_PROJECTS, CAMPAIGN_FORM, CREATURES, ENCOUNTERS
     }
 
     @BeforeEach
@@ -85,6 +95,7 @@ class HeavyWorkRoutesTests {
             case CAMPAIGN_PROJECTS -> tables.projects(ID, USER);
             case CAMPAIGN_FORM -> tables.rollForm(ID, ID, "orc.yaml", null, USER);
             case CREATURES -> creatures.roll(ID, null, USER);
+            case ENCOUNTERS -> journeys.encounters(ID, ID, null, USER, null);
         }
     }
 
@@ -133,6 +144,7 @@ class HeavyWorkRoutesTests {
             assertForbidden(() -> generator.saveTable(ID, "loot", null, player));
             assertForbidden(() -> tables.rollForm(ID, ID, "orc.yaml", null, player));
             assertForbidden(() -> tables.projects(ID, player));
+            assertForbidden(() -> journeys.encounters(ID, ID, null, player, null));
             assertForbidden(() -> creatures.roll(UUID.randomUUID(), null, USER));
         });
     }

@@ -14,9 +14,12 @@ import {
   Stroke,
   Token,
   TokenSnap,
+  TravelHexes,
+  TravelMap,
   Wall,
   WallKind,
 } from '../../core/models';
+import type { Brush } from '../../travel/brush';
 import { Segment, Span } from '../geometry';
 import type { MoveChoices } from '../../core/commands/token-commands';
 import type { PlacementKind } from '../placement-areas';
@@ -64,6 +67,24 @@ export interface BoardCallbacks {
   ): void;
 
   addStroke(points: number[]): void;
+
+  /** GM: hexes of a travel map painted with the brush, as one stroke. */
+  paintLand(mapId: string, hexes: TravelHexes): void;
+
+  /** GM: hexes of a travel map marked as explored, or as not, in one stroke. */
+  exploreHexes(mapId: string, hexes: number[], explored: boolean): void;
+
+  /** GM: a site is to be put in a hex of the travel map shown. */
+  placeSite(hex: number): void;
+
+  /** A hex of the travel map shown was clicked with the select tool, by its number; null: beside the map. */
+  pickHex(hex: number | null): void;
+
+  /** A hex of the travel map shown was double-clicked. */
+  openHex(hex: number): void;
+
+  /** GM: what a hex of a travel map has was taken up, to paint with. */
+  pickUpLand(brush: Brush): void;
 
   eraseStroke(id: string): void;
 
@@ -289,6 +310,10 @@ export interface RenderState {
   objects: readonly MapObject[];
   /** GM gets every floor; players those they have explored some of. Bottom first. */
   floors: readonly Floor[];
+  /** The land of a travel map, which has none of the rest; null on another map. */
+  travel: TravelMap | null;
+  /** The picture of the party on it; null for the ordinary sign. */
+  partyImageUrl: string | null;
   /** Null when fog of war is off. */
   fog: Fog | null;
   /** Whether the map is dark: then its {@link glows} are what lights it. */

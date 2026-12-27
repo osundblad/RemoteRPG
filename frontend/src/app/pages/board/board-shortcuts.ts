@@ -28,6 +28,7 @@ import { GridLineUp } from './grid-line-up';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { BoardStairs } from './board-stairs';
+import { BoardTravel } from './board-travel';
 import { mayHold } from './board-tools';
 import { BoardUndo } from './board-undo';
 import { ToolSwitch } from '../../core/tool-switch';
@@ -46,6 +47,9 @@ const UNSHIFTED_PUNCTUATION: Readonly<Record<string, string>> = {
   Slash: '/',
   Backquote: '`',
 };
+
+/** The shortcuts that do something on a travel map, besides the one for drawing, which takes up its brush. */
+const TRAVEL_ACTIONS: readonly ActionId[] = ['move', 'ruler', 'fit', 'gmView', 'playerView'];
 
 /** What the shortcuts work on: the board page's canvas, its tools panel and the tool in hand. */
 export interface ShortcutTarget {
@@ -67,7 +71,8 @@ export interface ShortcutTarget {
     | 'measureStarts'
     | 'keepMeasureOnToolChange'
   >;
-  readonly toolbar: () => Pick<BoardToolbar, 'arrowKey' | 'showFloors' | 'showSection'> | undefined;
+  readonly toolbar: () =>
+    Pick<BoardToolbar, 'arrowKey' | 'showFloors' | 'showSection' | 'showPaint'> | undefined;
   /** The tool in hand; the shortcuts pick tools, and the end-line key holds an eraser. */
   readonly tool: WritableSignal<Tool>;
   /** Whether the viewer may draw. */
@@ -110,6 +115,7 @@ export class BoardShortcuts {
   private readonly actions = inject(BoardActions);
   private readonly lineUp = inject(GridLineUp);
   private readonly stairs = inject(BoardStairs);
+  private readonly travel = inject(BoardTravel);
 
   /** The turn Shift takes the walls and drawings selected: a quarter, or a sixth on a hex map. */
   private bigTurn(): number {
@@ -248,7 +254,7 @@ export class BoardShortcuts {
       event.preventDefault();
       return;
     }
-    // Escape first stops lining up the grid, then a token's drag (back where it started, waypoints and all), then takes the buttons of a token on stairs away, or the + Stairs tool, then takes the viewer's measure away (with a shape in hand, their area
+    // Escape first stops lining up the grid, then a token's drag (back where it started, waypoints and all), then takes the buttons of a token on stairs away, or the + Stairs tool, or the site or hex in hand on a travel map, then takes the viewer's measure away (with a shape in hand, their area
     // template before it), then ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement areas, and
     // then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
@@ -257,7 +263,7 @@ export class BoardShortcuts {
         event.preventDefault();
       } else if (this.board.canvas().cancelTokenDrag()) {
         event.preventDefault();
-      } else if (this.stairs.close() || this.stairs.escape()) {
+      } else if (this.stairs.close() || this.stairs.escape() || this.travel.escape()) {
         event.preventDefault();
       } else if (templateShapeOf(this.board.tool()) && this.board.canvas().clearTemplate()) {
         event.preventDefault();
@@ -450,6 +456,9 @@ export class BoardShortcuts {
 
   /** Pastes what was copied for the tool in hand (see {@link copySelected}), at the pointer. Whether it did. */
   private pasteCopied(): boolean {
+    if (this.store.activeMap()?.travel) {
+      return false;
+    }
     const tool = this.board.tool();
     if (tool === 'wall-select') {
       return this.pasteWalls();
@@ -527,6 +536,17 @@ export class BoardShortcuts {
    */
   private dispatch(action: ActionId, shift: boolean, held = false): boolean {
     const tool = this.board.tool;
+    if (this.store.activeMap()?.travel) {
+      if (action === 'draw' && this.store.seesAsGm()) {
+        if (!this.tools.tellOff('TRAVEL')) {
+          this.board.toolbar()?.showPaint();
+        }
+        return true;
+      }
+      if (!TRAVEL_ACTIONS.includes(action)) {
+        return false;
+      }
+    }
     switch (action) {
       case 'move':
         tool.set('select');

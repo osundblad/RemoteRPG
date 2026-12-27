@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
@@ -22,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -95,6 +97,9 @@ class ReadingRefusedTests {
             assertTooMany(() -> rolls.roll(guest, null, wanted, new GeneratorRollRequest("loot", 1, null, null)));
             assertTooMany(() -> campaign.rollForms(guest, session.getId(),
                     new CreatureRollRequest(List.of("An orc"), 1)));
+            // What the party meets: not told as a table that is wrong
+            assertTooMany(() -> campaign.rollTable(guest, session.getId(), wanted, "wolves", new RollBudget.Output(),
+                    new HashMap<>()));
         } finally {
             order.unlock(session.getId());
             goOn.countDown();

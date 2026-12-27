@@ -170,6 +170,16 @@ describe('usedBy and whyKept', () => {
   });
 });
 
+describe('the picture of the party on a travel map', () => {
+  it('is used by the map', () => {
+    const uses = [use('PARTY', 'The Few', 'North')];
+    expect(whyKept(uses)).toBe('Used by 1 travel map: change or delete it first');
+    expect(useGroups(uses)).toEqual([
+      { title: 'North', hidden: false, lines: ['The party on it'] },
+    ]);
+  });
+});
+
 describe('useGroups', () => {
   it('groups by map in the order given, then the handouts, the creatures and the campaign', () => {
     const groups = useGroups([

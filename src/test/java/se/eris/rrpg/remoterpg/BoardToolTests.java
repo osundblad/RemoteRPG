@@ -29,18 +29,20 @@ class BoardToolTests {
 
     @Test
     void setsAreInTheToolsOrderAndUnmodifiable() {
-        Set<BoardTool> set = BoardTool.setOf(List.of(BoardTool.OBJECTS, BoardTool.DRAW), BoardTool.ALL);
+        Set<BoardTool> set = BoardTool.setOf(List.of(BoardTool.OBJECTS, BoardTool.DRAW), BoardTool.WHEN_UNSAID);
 
         assertThat(set).containsExactly(BoardTool.DRAW, BoardTool.OBJECTS);
         assertThatThrownBy(() -> set.add(BoardTool.SHEET)).isInstanceOf(UnsupportedOperationException.class);
         assertThat(BoardTool.setOf(null, BoardTool.FIRST_DEFAULTS)).isSameAs(BoardTool.FIRST_DEFAULTS);
     }
 
-    /** A campaign stored before campaigns could go without tools has every one. */
+    /** A campaign stored before campaigns could go without tools has every one of that time, and none in beta. */
     @Test
-    void aCampaignFromBeforeHasEveryTool() {
-        assertThat(JsonColumn.RULES.read("{}").tools()).isEqualTo(BoardTool.ALL);
-        assertThat(CampaignRules.DEFAULT.tools()).isEqualTo(BoardTool.ALL);
+    void aCampaignFromBeforeHasEveryToolButTravelMaps() {
+        assertThat(BoardTool.WHEN_UNSAID).hasSize(BoardTool.values().length - 1).doesNotContain(BoardTool.TRAVEL);
+        assertThat(BoardTool.FIRST_DEFAULTS).doesNotContain(BoardTool.TRAVEL);
+        assertThat(JsonColumn.RULES.read("{}").tools()).isEqualTo(BoardTool.WHEN_UNSAID);
+        assertThat(CampaignRules.DEFAULT.tools()).isEqualTo(BoardTool.WHEN_UNSAID);
     }
 
     @Test
@@ -81,7 +83,7 @@ class BoardToolTests {
         SessionSettings newer = json.readValue("{" + rules + ", \"tools\": [\"NOTES\", \"JUKEBOX\"]}",
                 SessionSettings.class);
 
-        assertThat(older.tools()).isEqualTo(BoardTool.ALL);
+        assertThat(older.tools()).isEqualTo(BoardTool.WHEN_UNSAID);
         assertThat(newer.tools()).containsExactly(BoardTool.NOTES);
     }
 

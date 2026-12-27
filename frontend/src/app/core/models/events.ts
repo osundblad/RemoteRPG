@@ -17,6 +17,7 @@ import { Clock } from './clocks';
 import { Handout } from './handouts';
 import { Resource, Rest } from './resources';
 import { Roll } from './rolls';
+import { TravelChange, TravelMap } from './travel';
 import { SafetyCard, TableSignals } from './table';
 import { OwnerOffer, Participant, SessionSettings } from './session';
 import {
@@ -274,6 +275,8 @@ export interface GlowsUpdated extends MapEventOf<'GLOWS_UPDATED'> {
 /** A map was added, changed or imported (whose content a new snapshot brings); {@code mapId} is its id. */
 export interface MapInfoEvent extends MapEventOf<'MAP_ADDED' | 'MAP_UPDATED' | 'MAP_IMPORTED'> {
   map: MapInfo;
+  /** What is on a new travel map; missing for another. */
+  travel?: TravelMap;
 }
 
 /** A map was deleted, or (for the players) hidden. */
@@ -455,8 +458,14 @@ export interface StatesEnded extends MapEventOf<'STATES_ENDED'> {
   statesEnded: StateEnded[];
 }
 
+/** Something on a travel map changed; players are told what they know of it. */
+export interface TravelChanged extends MapEventOf<'TRAVEL_CHANGED'> {
+  travelChange: TravelChange;
+}
+
 /** What changes on one map. */
 export type MapContentEvent =
+  | TravelChanged
   | TokenEvent
   | TokenRemoved
   | StrokeAdded

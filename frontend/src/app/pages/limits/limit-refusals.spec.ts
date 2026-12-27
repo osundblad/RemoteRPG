@@ -25,6 +25,8 @@ describe('refusalOf', () => {
       "This project's tables and forms can be at most 20 MB together, and this would make them 21.3 MB. Delete some, or put some in another project",
     ],
     ['tokenNameLength', 30, 'Token label can be at most 30 characters'],
+    ['partyNameLength', 30, "The party's name can be at most 30 characters"],
+    ['travelMapHexes', 40, 'A travel map can be at most 40 hexes across and down'],
     ['creatureFormLength', 1000, 'The form of Troll can be at most 1000 characters'],
     ['playerPictureBytes', 5, 'A picture can be at most 5 MB'],
     [

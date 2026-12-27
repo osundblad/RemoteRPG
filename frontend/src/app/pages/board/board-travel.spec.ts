@@ -1,0 +1,244 @@
+import { computed, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideBoardStore } from '../../../testing/board-store';
+import { TRAVEL_TIMES, travelMap, travelSite } from '../../../testing/travel-map';
+import { CampaignImages } from '../../core/commands/campaign-images';
+import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
+import type { MapState, TravelMap } from '../../core/models';
+import { ToolSwitch } from '../../core/tool-switch';
+import { Land } from '../../travel/land';
+import { NoticeService } from '../../ui/notices';
+import { BoardTravel } from './board-travel';
+import { BoardUndo } from './board-undo';
+
+function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
+  const travelOf = (more: Partial<TravelMap>) => ({ ...travelMap(), ...more });
+  const map = (id: string) =>
+    ({ id, gridShape: 'HEX_FLAT', travel: travelOf(fields) }) as unknown as MapState;
+  const maps = signal([map('m1'), map('m2')]);
+  const activeMapId = signal('m1');
+  const seesAsGm = signal(gm);
+  const store = {
+    activeMapId,
+    activeMap: computed(() => maps().find((m) => m.id === activeMapId())),
+    board: computed(() => ({ maps: maps() })),
+    seesAsGm,
+    viewAsPlayers: signal(false),
+    showError: vi.fn(),
+  };
+  const commands = {
+    saveSite: vi.fn(),
+    flushSite: vi.fn(),
+    setRules: vi.fn(),
+    setPartyLook: vi.fn(),
+  };
+  const undo = { travel: vi.fn<(mapId: string, step: TravelStep, told?: string) => void>() };
+  const images = { uploadImage: vi.fn(async () => 'up-1') };
+  TestBed.configureTestingModule({
+    providers: [
+      BoardTravel,
+      ...provideBoardStore(store),
+      { provide: TravelCommands, useValue: commands },
+      { provide: BoardUndo, useValue: undo },
+      { provide: CampaignImages, useValue: images },
+      { provide: ToolSwitch, useValue: { has: () => on } },
+    ],
+  });
+  const change = (more: Partial<TravelMap>) =>
+    maps.update((all) => all.map((m) => ({ ...m, travel: { ...m.travel!, ...more } })));
+  return {
+    travel: TestBed.inject(BoardTravel),
+    notices: TestBed.inject(NoticeService),
+    ...{ store, commands, undo, images, change, activeMapId },
+  };
+}
+
+describe('BoardTravel', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it('tells about the hex picked, or else the one the party is in', () => {
+    const party = { hex: 5, name: 'The party', imageId: null };
+    const { travel } = setup({ party, sites: [travelSite({ hex: 9 })] });
+    expect(travel.here()).toMatchObject({ hex: 5, partyIsHere: true, site: null });
+    travel.pickedHex.set(9);
+    expect(travel.here()).toMatchObject({ hex: 9, partyIsHere: false, site: { name: 'Weis' } });
+  });
+
+  it('forgets what is picked, placed and open when another map is shown', () => {
+    const { travel, activeMapId } = setup({ sites: [travelSite()] });
+    travel.open('weis');
+    travel.startPlacing();
+    activeMapId.set('m2');
+    expect(travel.pickedHex()).toBeNull();
+    expect(travel.placing()).toBeNull();
+    expect(travel.openSites()).toEqual([]);
+  });
+
+  it('says that the party starts, and later that it was placed', () => {
+    const { travel, undo, change } = setup();
+    travel.pickedHex.set(4);
+    travel.placeParty(4);
+    const step = { does: 'party', hex: 4, unexplore: null };
+    expect(undo.travel).toHaveBeenLastCalledWith('m1', step, 'The party starts here');
+    expect(travel.pickedHex()).toBeNull();
+
+    change({ party: { hex: 4, name: 'The party', imageId: null } });
+    travel.placeParty(6);
+    expect(undo.travel.mock.lastCall![2]).toBe('The party was placed here');
+  });
+
+  it.each([
+    [[3], true, '1 hex marked as explored'],
+    [[3, 4], false, '2 hexes marked as unexplored'],
+  ])('tells how many hexes were marked', (hexes, explored, told) => {
+    const { travel, undo } = setup();
+    travel.explore('m1', hexes, explored);
+    expect(undo.travel).toHaveBeenCalledWith('m1', { does: 'explore', hexes, explored }, told);
+  });
+
+  describe('a new site', () => {
+    it('opens, and is hidden only where the players have been', () => {
+      const land = Land.changed(travelMap(), { explored: [7] });
+      const { travel, undo } = setup({ explored: land.explored });
+      travel.startPlacing();
+      travel.placeSite(7);
+      const placed = () => undo.travel.mock.lastCall![1] as Extract<TravelStep, { does: 'site' }>;
+      expect(placed().site).toMatchObject({ hex: 7, hidden: true, name: '' });
+      expect(undo.travel.mock.lastCall![2]).toBeUndefined();
+      expect(travel.newSiteId()).toBe(placed().id);
+      expect(travel.placing()).toBeNull();
+
+      travel.placeSite(8);
+      expect(placed().site).toMatchObject({ hex: 8, hidden: false });
+    });
+
+    it('is not put where there is one already', () => {
+      const { travel, undo, notices } = setup({ sites: [travelSite({ hex: 7 })] });
+      travel.startPlacing();
+      travel.placeSite(7);
+      expect(undo.travel).not.toHaveBeenCalled();
+      expect(notices.notices().at(-1)?.text).toContain('Weis is in that hex already');
+      expect(travel.placing()).not.toBeNull();
+    });
+
+    it('is the GM’s alone to add, while the campaign has travel maps', () => {
+      const { travel, undo } = setup({}, { on: false });
+      travel.placeSite(7);
+      expect(undo.travel).not.toHaveBeenCalled();
+    });
+  });
+
+  it('moves a site to the next hex clicked, or leaves it in its own', () => {
+    const site = travelSite({ hex: 7 });
+    const { travel, undo } = setup({ sites: [site] });
+    travel.startPlacing('weis');
+    travel.placeSite(7);
+    expect(undo.travel).not.toHaveBeenCalled();
+    travel.startPlacing('weis');
+    travel.placeSite(8);
+    const step = { does: 'site', id: 'weis', site: { ...site, hex: 8 } };
+    expect(undo.travel).toHaveBeenCalledWith('m1', step, 'Weis moved');
+  });
+
+  it('opens the site of a hex double-clicked, and nothing where there is none', () => {
+    const { travel, commands, undo } = setup({ sites: [travelSite({ hex: 7 })] });
+    travel.openHex(8);
+    expect(travel.openSites()).toEqual([]);
+    travel.pickedHex.set(7);
+    travel.openHex(7);
+    expect(travel.openSites().map((s) => s.id)).toEqual(['weis']);
+    expect(travel.pickedHex()).toBeNull();
+    expect(undo.travel).not.toHaveBeenCalled();
+    travel.close('weis');
+    expect(commands.flushSite).toHaveBeenCalledWith('weis');
+    expect(travel.openSites()).toEqual([]);
+  });
+
+  it('brings the window used last to the front', () => {
+    const sites = [travelSite(), travelSite({ id: 'cave', hex: 3 })];
+    const { travel } = setup({ sites });
+    travel.open('weis');
+    travel.open('cave');
+    expect(travel.depthOf('cave')).toBeGreaterThan(travel.depthOf('weis'));
+    travel.bringToFront('weis');
+    expect(travel.depthOf('weis')).toBeGreaterThan(travel.depthOf('cave'));
+    expect(travel.openSites().map((s) => s.id)).toEqual(['weis', 'cave']); // the windows stay put
+  });
+
+  it('changes a site as it is now, and deletes it with Undo', () => {
+    const { travel, commands, undo, change } = setup({ sites: [travelSite()] });
+    change({ sites: [travelSite({ hex: 11 })] });
+    travel.editSite('weis', { hidden: true });
+    expect(commands.saveSite).toHaveBeenCalledWith('m1', travelSite({ hex: 11, hidden: true }));
+    travel.deleteSite('weis');
+    const step = { does: 'site', id: 'weis', site: null };
+    expect(undo.travel).toHaveBeenCalledWith('m1', step, 'Weis deleted');
+  });
+
+  it('lets go of the site to place, then of the hex picked', () => {
+    const { travel } = setup();
+    travel.startPlacing();
+    expect(travel.escape()).toBe(true);
+    travel.pickedHex.set(3);
+    expect(travel.escape()).toBe(true);
+    expect(travel.escape()).toBe(false);
+  });
+
+  it('puts the tool away when it is asked for again', () => {
+    const { travel } = setup({ sites: [travelSite()] });
+    travel.startPlacing();
+    travel.startPlacing('weis');
+    expect(travel.placing()).toEqual({ siteId: 'weis' });
+    travel.startPlacing('weis');
+    expect(travel.placing()).toBeNull();
+  });
+
+  it('changes the party’s name or picture and keeps the other', async () => {
+    const { travel, commands, images, store } = setup({
+      party: { hex: 1, name: 'The Few', imageId: 'old' },
+    });
+    travel.setPartyLook({ imageId: null });
+    expect(commands.setPartyLook).toHaveBeenLastCalledWith('m1', {
+      name: 'The Few',
+      imageId: null,
+    });
+    await travel.setPartyPicture(new File([], 'few.png'));
+    expect(commands.setPartyLook).toHaveBeenLastCalledWith('m1', {
+      name: 'The Few',
+      imageId: 'up-1',
+    });
+    images.uploadImage.mockRejectedValueOnce(new Error('too large'));
+    await travel.setPartyPicture(new File([], 'few.png'));
+    expect(store.showError).toHaveBeenCalledOnce();
+  });
+
+  it('changes how far is explored and how long hexes take, one without the other', () => {
+    const { travel, commands } = setup();
+    travel.setExploredAround(3);
+    expect(commands.setRules).toHaveBeenLastCalledWith('m1', {
+      exploredAround: 3,
+      times: TRAVEL_TIMES,
+      encounters: [],
+    });
+    travel.setTimes({ hexKm: 5 });
+    expect(commands.setRules).toHaveBeenLastCalledWith('m1', {
+      exploredAround: 1,
+      times: { ...TRAVEL_TIMES, hexKm: 5 },
+      encounters: [],
+    });
+    const wolves = {
+      terrain: null,
+      vegetation: 'FOREST',
+      percent: 20,
+      projectId: null,
+      table: null,
+    };
+    travel.setEncounters([wolves]);
+    expect(commands.setRules).toHaveBeenLastCalledWith('m1', {
+      exploredAround: 1,
+      times: TRAVEL_TIMES,
+      encounters: [wolves],
+    });
+  });
+});

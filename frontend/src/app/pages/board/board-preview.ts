@@ -115,7 +115,7 @@ export class BoardPreview {
     // The preview PC starts on each map shown where the GM sees it: in the PC area if that is in view.
     effect(() => {
       const map = this.store.activeMap();
-      if (!this.active() || !map) {
+      if (!this.active() || !map || map.travel) {
         untracked(() => this.stop());
         return;
       }

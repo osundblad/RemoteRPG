@@ -264,7 +264,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
         {{ hiddenLabel() }}
       </label>
       @if (isGm()) {
-        <label class="field check" title="Rolls the dice once for each PC on the shown map">
+        <label class="field check" [title]="forPcsTitle()">
           <input type="checkbox" [checked]="forPcs()" (change)="forPcs.set(checkedOf($event))" />
           Roll for all PCs
         </label>
@@ -524,6 +524,8 @@ export class DicePanel {
   /** The viewer's participant id, so their own rolls read "You". */
   readonly selfId = input<string | null>(null);
   readonly isGm = input(false);
+  /** Whether a travel map is shown, on which the PCs are those the players have, wherever they stand. */
+  readonly travelMap = input(false);
   /** Asks for Past sessions, from the link above a full log. */
   readonly pastSessions = output<void>();
 
@@ -559,6 +561,11 @@ export class DicePanel {
   protected readonly notation = signal('');
   protected readonly hidden = signal(false);
   protected readonly forPcs = signal(false);
+  protected readonly forPcsTitle = computed(() =>
+    this.travelMap()
+      ? 'Rolls the dice once for each PC a player has'
+      : 'Rolls the dice once for each PC on the shown map',
+  );
   protected readonly hiddenLabel = computed(() =>
     this.isGm() ? 'Hidden from players' : 'Only to the GM',
   );

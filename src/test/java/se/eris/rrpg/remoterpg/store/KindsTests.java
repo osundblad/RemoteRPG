@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.PlacementArea;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
+import se.eris.rrpg.remoterpg.domain.TravelRules;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
@@ -130,7 +131,7 @@ class KindsTests {
             assertThat(MapRules.of(read)).isEqualTo(rules != null && rules.contains("ff8800")
                     ? new MapRules(null, null, null, null, null, "#ff8800", null, null, null, null, null, null, null,
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                    null)
+                    null, null, null)
                     : MapRules.DEFAULT);
         }
         GameMapRow snapped = new GameMapRow(row.id(), row.sessionId(), row.name(), row.mapImageId(), row.worldWidth(),
@@ -247,7 +248,7 @@ class KindsTests {
         }
         return Map.of(Boolean.class, Boolean.FALSE.equals(value), Double.class, 0.123, Integer.class, 17,
                 String.class, "#010203", PlacementArea.class, new PlacementArea(1, 2, 3, 4),
-                SquareScale.class, new SquareScale(3.0, "ft")).get(type);
+                SquareScale.class, new SquareScale(3.0, "ft"), TravelRules.class, new TravelRules(3, null, null)).get(type);
     }
 
     @Test
