@@ -68,8 +68,9 @@ public class LetIn {
     }
 
     /**
-     * As {@link #require(HttpServletRequest)}, for a request about the place its path names, which may be another of the
-     * browser's campaign logins than the one it was let in with: refused too when that one was logged out meanwhile.
+     * As {@link #require(HttpServletRequest)}, for a request about the place its path names, which may be another of
+     * the browser's campaign logins than the one it was let in with: refused too when that one was logged out
+     * meanwhile.
      */
     public void require(HttpServletRequest request, UUID participantId) {
         require(request);

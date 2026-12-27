@@ -374,12 +374,12 @@ the answer does not tell which.
   immediately, not when the sign-in expires. A request is checked as it arrives and again once its body has arrived
   or it has waited for its caller's other requests (`LetIn`, `BodyArrivedCheck`), which may be long after: one whose
   sign-in is no longer the same user's with at least the same role, or whose campaign login is no longer the same
-  place (a game master's still one) or was logged out meanwhile (not seen with
-  `rrpg.sessions.in-memory=false`, nor is a sign-out after a sign-in moved the browser), is refused as not logged in. A role gained meanwhile changes nothing, as the
-  request has the roles it was let in with. A change of a campaign is checked again in the campaign's turn: the turn is
-  taken as the request's body is read (`TurnTaking`), and for a change from the home page's row, whose path does not
-  name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests and
-  WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
+  place (a game master's still one) or was logged out meanwhile (not seen with `rrpg.sessions.in-memory=false`, nor is
+  a sign-out after a sign-in moved the browser), is refused as not logged in. A role gained meanwhile changes nothing,
+  as the request has the roles it was let in with. A change of a campaign is checked again in the campaign's turn: the
+  turn is taken as the request's body is read (`TurnTaking`), and for a change from the home page's row, whose path
+  does not name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests
+  and WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
   something about its participant changes. The check goes by the users as the database holds them: the server keeps
   them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads that user
   again when it has ended (a minute later when it did not end committed, as the database may have it all the same), so

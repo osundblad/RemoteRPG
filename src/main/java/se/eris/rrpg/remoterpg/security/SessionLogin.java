@@ -145,6 +145,7 @@ public class SessionLogin {
      * the place taken over, since the request was let in.
      */
     public void login(ParticipantPrincipal principal, HttpServletRequest request, UserAccess.KeptWith letInWith) {
+        requireNotMoved(request); // once more: what was made for the login may have waited
         String browser = browserOf(request);
         prepareForLogin(request);
         HttpSession session = request.getSession(true);

@@ -48,7 +48,7 @@ class ScheduleControllerTests {
         doAnswer(_ -> {
             assertThat(order.remembered()).as("in the campaign's turn").isOne();
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        }).when(letIn).require(request);
+        }).when(letIn).require(request, place);
         PlanSessionRequest plan = new PlanSessionRequest(Instant.now(), 60, "UTC", null, false);
 
         for (ThrowingCallable ask : List.<ThrowingCallable>of(() -> controller.plan(place, plan, request),

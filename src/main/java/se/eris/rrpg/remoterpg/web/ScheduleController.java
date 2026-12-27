@@ -78,7 +78,7 @@ public class ScheduleController {
         UUID sessionId = member(participantId, request).sessionId();
         order.lockOnly(sessionId);
         try {
-            letIn.require(request);
+            letIn.require(request, participantId);
             return change.apply(member(participantId, request));
         } finally {
             order.unlock(sessionId);
@@ -125,6 +125,7 @@ public class ScheduleController {
     @PutMapping("/api/me/logins/{participantId}/schedule/sessions/{plannedId}/absent")
     public ScheduleDto absent(@PathVariable UUID participantId, @PathVariable UUID plannedId,
                               @RequestBody AbsentRequest body, HttpServletRequest request) {
+        letIn.require(request, participantId);
         return schedule.absent(member(participantId, request), plannedId, body.absent());
     }
 
