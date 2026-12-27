@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
  * The campaign logins a browser is given by entering, making or joining a campaign (see EnterCampaignHttpTests and
@@ -157,5 +159,15 @@ class SessionControllerLoginTests {
 
     private ParticipantPrincipal entered(boolean asPlayer) {
         return new ParticipantPrincipal(place.participantId(), place.sessionId(), place.role(), asPlayer);
+    }
+
+    /** A sign-in at the same moment took the login along: the browser is not told it is logged out. */
+    @Test
+    void aLogoutThatASignInOvertookIsRefused() {
+        when(login.logout(request)).thenReturn(true, false);
+
+        controller.logout(request);
+
+        refused(() -> controller.logout(request), HttpStatus.CONFLICT, "Log out again");
     }
 }

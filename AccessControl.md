@@ -27,7 +27,10 @@ All five phases below are built.
   twenty latest campaign logins: one more ends the oldest. A login that ends (as the oldest, by logging out or by
   signing out) closes the board connections this browser opened with it, once the session is saved without it, and a
   connection opening at that moment is refused; the same person's other devices stay connected. A block, a deleted
-  account or a removed way to sign in does the same on every browser signed in with it. The
+  account or a removed way to sign in does the same on every browser signed in with it, also on the others when one of
+  them could not be signed out (the database failing). A logout or a sign-out at the very moment somebody signs in on the
+  browser either ends what it was to end, or is refused (409), as the sign-in took it along (not with
+  `rrpg.sessions.in-memory=false`, where either may be lost). The
   database keeps a session as JSON of the few kinds it holds (`SessionAttributeJson`: the sign-in without the provider's
   signed token, a sign-in under way, the campaign logins, one-time values), never as Java serialization, so a row
   written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and
