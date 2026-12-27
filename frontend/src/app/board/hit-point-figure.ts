@@ -834,9 +834,11 @@ export class HitPointFigure {
     const id = crypto.randomUUID();
     this.waitingFor.set(id);
     this.problem.set(null);
-    const token = this.store.activeMap()?.tokens.find((t) => t.id === this.tokenId());
-    // The GM's roll for an NPC is for the GM's eyes, as the NPC's hit points are.
-    const hidden = this.store.isGm() && token?.type === 'NPC';
+    const map = this.store.activeMap();
+    const token = map?.tokens.find((t) => t.id === this.tokenId());
+    // The GM's roll for an NPC is for the GM's eyes, as the NPC's hit points are, and so is one on a map the players
+    // are not shown: the line names who is hit.
+    const hidden = this.store.isGm() && (token?.type === 'NPC' || !map?.revealed);
     this.tableCommands.rollLabeled(
       `d${roll.die}`,
       hidden,

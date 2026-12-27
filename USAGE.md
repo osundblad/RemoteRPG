@@ -295,7 +295,7 @@ placed **Roll** in the table's figure (in the table's dialog on the **Campaign**
 figure has a roll button showing the table's die: a D4, D6, D8, D10, D12 or D20 is drawn as its shape with its number
 of sides on it, any other die as its name. Clicking it rolls the die, shows the roll below it (the button lights up as
 a new roll does in the Dice log, and so does the location it hits), chooses that location and puts the cursor in the field for its damage. The roll goes to the **Dice** log, for everybody to see (the
-GM's roll for an NPC only to the GM), unless the GM unticks **Roll hit locations in the Dice log** on the **Campaign**
+GM's roll for an NPC, or on a map hidden from the players, only to the GM), unless the GM unticks **Roll hit locations in the Dice log** on the **Campaign**
 page: then it is rolled in the figure only, for whoever clicked.
 
 A hit location table may be rolled on in several ways, say **Melee** and **Ranged**: the same locations and hit points,
@@ -2156,7 +2156,7 @@ on, and rolls the campaign's [tests](#tests-gm): with the defaults d100 under a 
 log names the PC/NPC rather than the one who clicked, says what was rolled (**Dodge 40**, **Sword damage**), and
 shows the dice, what they were compared with and **Success** or **Failure**, with the level reached first, such as
 **Special, Success** or **Fumble, Failure**. A PC the players see on no map is called by its player there ("Alice's PC"),
-as in every line of the log about a PC. A roll from an NPC's sheet is hidden from the players; the GM can show it
+as in a roll for all PCs, a rest and a change of its resources. A roll from an NPC's sheet is hidden from the players; the GM can show it
 to them later with the slashed eye on the roll in the log (**Show to players**).
 
 When the campaign's tests have [difficulties](#tests-gm) or read a modifier, a **right-click** on a stat, skill,
