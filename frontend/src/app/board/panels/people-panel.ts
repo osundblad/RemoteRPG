@@ -164,6 +164,7 @@ import { DescriptionTip } from '../description-tip';
                     <button
                       type="button"
                       class="small"
+                      [disabled]="awaitingApproval()"
                       [attr.aria-label]="'Make ' + p.displayName + ' a GM'"
                       title="Make a game master: they can do everything in the campaign"
                       (click)="actions.setParticipantRole(p.id, 'GM')"
@@ -415,7 +416,10 @@ export class PeoplePanel {
   readonly campaign = input('');
   /** The campaign offered to a GM, when the viewer is its owner or that GM; null for none. */
   readonly offer = input<OwnerOffer | null>(null);
-  /** Whether the viewer is the owner and waits for an admin's approval: they add nobody, nor offer the campaign. */
+  /**
+   * Whether the viewer is the owner and waits for an admin's approval: they add nobody, make nobody a GM and do not
+   * offer the campaign.
+   */
   readonly awaitingApproval = input(false);
   /** The GM the owner is about to offer the campaign to, while the dialog asks. */
   protected readonly offering = signal<Participant | null>(null);

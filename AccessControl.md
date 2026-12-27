@@ -163,13 +163,14 @@ All five phases below are built.
 
 An admin can set an approved user back to pending. The campaigns they own stay theirs and are played as before, but
 until they are approved again they do not delete one (nor for good, from the trash), add anybody by email, make a new
-invitation code, offer the campaign, or switch to it from the All campaigns page: the server refuses it and says why,
-and the pages show it gray. The invitation code there is still works, and the GM an offer was made to before can still
-accept it. They may download and rename the campaign, restore it from the trash, take back an offer, make and remove
-GMs, get a guest's rejoin key (which lets in nobody new), and delete their account, with their campaigns or leaving
-those to the group. The campaign's other GMs are not held to it: they invite people as before. Checked in
-`Users.requireApprovedOwner` and `Authorization`, from the user as they are when the change is made. Somebody else
-signed in on a browser that holds the owner's campaign login is refused too, and not told why.
+invitation code, make anybody a GM or get the rejoin key of a guest who is one (a GM could invite people for them),
+offer the campaign, or switch to it from the All campaigns page: the server refuses it and says why, and the pages show
+it gray. The invitation code there is still works, and the GM an offer was made to before can still accept it. They may
+download and rename the campaign, restore it from the trash, take back an offer, make a GM a player, remove GMs, get the
+rejoin key of a guest who is a player, and delete their account, with their campaigns or leaving those to the group. The
+GMs there are already are not held to it: they invite people as before. Checked in `Users.requireApprovedOwner` and
+`Authorization`, from the user as they are when the change is made. Somebody else signed in on a browser that holds the
+owner's campaign login is refused too, and not told why.
 
 ### Rules
 

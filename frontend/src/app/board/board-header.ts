@@ -168,8 +168,8 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
               </div>
               @if (awaitingApproval()) {
                 <p>
-                  You can make a new code, add people by email and offer the campaign once an admin
-                  has approved your account.
+                  You can make a new code, add people by email, make GMs and offer the campaign once
+                  an admin has approved your account.
                 </p>
               }
             </section>
@@ -889,7 +889,10 @@ export class BoardHeader {
   readonly renamed = output<string>();
   /** Whether the viewer's account has an admin's approval; always where nobody signs in. */
   readonly approved = input(true);
-  /** Whether the viewer owns the campaign and waits for approval: they invite nobody, nor offer it, until then. */
+  /**
+   * Whether the viewer owns the campaign and waits for approval: they invite nobody, make no GMs and do not offer it
+   * until then.
+   */
   protected readonly awaitingApproval = computed(
     () => !this.approved() && this.participants().some((p) => p.id === this.selfId() && p.owner),
   );

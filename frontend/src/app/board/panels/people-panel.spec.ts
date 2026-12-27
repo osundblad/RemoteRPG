@@ -320,12 +320,14 @@ describe('PeoplePanel', () => {
       const add = root.querySelector<HTMLButtonElement>('form.add button')!;
       const offer = button('Offer the campaign to Hedda')!;
       expect([email.disabled, add.disabled, offer.disabled]).toEqual([false, false, false]);
+      expect(button('Make Alice a GM')!.disabled).toBe(false);
 
       fixture.componentRef.setInput('awaitingApproval', true);
       fixture.detectChanges();
 
       expect([email.disabled, add.disabled, offer.disabled]).toEqual([true, true, true]);
-      expect(button('Make Alice a GM')!.disabled).toBe(false);
+      expect(button('Make Alice a GM')!.disabled).toBe(true);
+      expect(button('Make Hedda a player')!.disabled).toBe(false);
     });
 
     it('lets the owner make signed-in players GMs, GMs players, and offer the campaign to a GM', () => {
