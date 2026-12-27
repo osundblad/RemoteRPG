@@ -30,9 +30,13 @@ import java.util.regex.Pattern;
 @Component
 public class CampaignOrder {
 
-    /** The campaign a WebSocket destination or a URL path is about: what follows /session/ or /sessions/. */
+    /**
+     * The campaign a WebSocket destination or a URL path is about: only one that starts as those of a campaign do, as
+     * others hold ids of other things (a planned session's: /api/me/logins/{id}/schedule/sessions/{id}).
+     */
     private static final Pattern CAMPAIGN = Pattern.compile(
-            "/sessions?/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(/|$)");
+            "^(?:/app/session|/api/sessions|/api/admin/sessions)"
+                    + "/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(/|$)");
 
     /**
      * The campaigns whose turn is taken or waited for. A campaign is forgotten as soon as nobody holds or waits for its
@@ -44,6 +48,17 @@ public class CampaignOrder {
     /** Waits for the campaign's turn: until no other change to it is being handled. */
     public void lock(UUID sessionId) {
         counted(sessionId).lock.lock();
+    }
+
+    /**
+     * {@link #lock}, for a thread that has no other campaign's turn, refused at once when it has: two that each have
+     * what the other waits for would never go on.
+     */
+    public void lockOnly(UUID sessionId) {
+        if (hasAnotherTurnThan(sessionId)) {
+            throw new IllegalStateException("Has another campaign's turn while it asks for that of " + sessionId);
+        }
+        lock(sessionId);
     }
 
     /**
@@ -127,6 +142,6 @@ public class CampaignOrder {
             return null;
         }
         Matcher matcher = CAMPAIGN.matcher(destinationOrPath);
-        return matcher.find() ? UUID.fromString(matcher.group(1)) : null;
+        return matcher.lookingAt() ? UUID.fromString(matcher.group(1)) : null;
     }
 }

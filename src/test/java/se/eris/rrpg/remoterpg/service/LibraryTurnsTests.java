@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -14,9 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.security.LetIn;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** Who has the turn to change the library, for how long, and what those who wait are told. */
@@ -132,5 +137,46 @@ class LibraryTurnsTests {
         assertThatThrownBy(turns::take).isInstanceOf(IllegalStateException.class);
 
         assertThat(another(this::comes)).isTrue();
+    }
+
+    /** One browser's changes do not fill the queue: past a few waiting it is refused, and others still wait theirs. */
+    @Test
+    void aBrowserHasOnlyAFewChangesWaiting() throws Exception {
+        LibraryTurns patient = new LibraryTurns(Duration.ofSeconds(20), letIn);
+        MockHttpSession busy = new MockHttpSession();
+        patient.take();
+        try (ExecutorService others = Executors.newCachedThreadPool()) {
+            List<Future<?>> waiting = new ArrayList<>();
+            for (int i = 0; i < LibraryTurns.MOST_WAITING; i++) {
+                waiting.add(others.submit(() -> change(patient, busy)));
+            }
+            await().until(() -> patient.waiting() == LibraryTurns.MOST_WAITING);
+
+            Future<?> tooMany = others.submit(() -> refused(() -> change(patient, busy),
+                    HttpStatus.TOO_MANY_REQUESTS, "many changes"));
+            tooMany.get(10, TimeUnit.SECONDS);
+            waiting.add(others.submit(() -> change(patient, new MockHttpSession())));
+            await().until(() -> patient.waiting() == LibraryTurns.MOST_WAITING + 1);
+
+            complete();
+            for (Future<?> one : waiting) {
+                one.get(10, TimeUnit.SECONDS);
+            }
+        }
+        assertThat(patient.browsersWaiting()).isZero();
+    }
+
+    /** A change by a request of the browser, in a transaction of its own. */
+    private static void change(LibraryTurns turns, MockHttpSession browser) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSession(browser);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            turns.take();
+        } finally {
+            complete();
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 }
