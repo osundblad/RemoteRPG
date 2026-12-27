@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -66,7 +67,7 @@ public class CampaignMembers {
     /**
      * Adding a member says whether anyone here has the email, which would let a GM find out who has an account by
      * trying addresses: a campaign may try at most {@value #MAX_UNKNOWN_EMAILS} unknown ones an hour, and so may a
-     * user, whichever of their campaigns they try them in.
+     * user, whichever of their campaigns they try them in, and all guests together in one owner's campaigns.
      */
     private final MissLimit unknownEmails = new MissLimit(MAX_UNKNOWN_EMAILS, Duration.ofHours(1),
             System::currentTimeMillis);
@@ -84,12 +85,15 @@ public class CampaignMembers {
     private final Authorization authorization;
     private final SessionSchedule schedule;
     private final TravelSuggestions suggestions;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public CampaignMembers(GameSessionRepository sessions, ParticipantRepository participants, TokenRepository tokens,
                            PresenceTracker presence, AppUserRepository users, Users userService,
                            TokenCache tokenCache, PlayState state, CalendarFeedRepository calendarFeeds,
                            Authorization authorization, SessionSchedule schedule,
-                           TravelSuggestions suggestions) {
+                           TravelSuggestions suggestions, Limits limits) {
+        this.limits = limits;
         this.suggestions = suggestions;
         this.authorization = authorization;
         this.schedule = schedule;
@@ -162,6 +166,10 @@ public class CampaignMembers {
                 ? Optional.empty()
                 : participants.findBySessionIdAndUserId(session.getId(), userId);
         Optional<Participant> found = own.or(() -> rejoining(session, request.rejoinKey()));
+        if (userId == null) {
+            limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", name,
+                    found.map(Participant::getDisplayName).orElse(null));
+        }
         boolean takenOver = userId != null && found.filter(returning -> returning.getUserId() == null).isPresent();
         Participant participant = found
                 .map(returning -> {
@@ -450,6 +458,8 @@ public class CampaignMembers {
             }
             if (session.getOwnerUserId() != null || participant.getRole() != Role.PLAYER) {
                 requireOwner(actor, signedInUserId, session);
+            } else {
+                requireGmNow(actor, session);
             }
             if (participant.getRole() == Role.GM) {
                 requireApprovedIfOwner(actor, signedInUserId, session, "get another game master's rejoin key");
@@ -753,12 +763,10 @@ public class CampaignMembers {
                 : participants.findBySessionIdAndUserId(session.getId(), session.getOwnerUserId());
     }
 
-    /** Refuses one more participant in a campaign that has {@link #MAX_PARTICIPANTS} already. */
+    /** Refuses one more participant in a campaign that has as many as it can have now. */
     private void requireRoomFor(UUID sessionId) {
-        if (participants.countBySessionId(sessionId) >= MAX_PARTICIPANTS) {
-            throw Errors.badRequest("The campaign has " + MAX_PARTICIPANTS
-                    + " participants, the most it can have; the GM can remove some");
-        }
+        long present = participants.countBySessionId(sessionId);
+        Limits.requireRoom(limits.noRoom(Limit.MEMBERS_PER_CAMPAIGN, present, 1), "The GM can remove some");
     }
 
     /**
@@ -786,41 +794,59 @@ public class CampaignMembers {
         String normalized = Users.normalized(email);
         // Before the user is looked up: a full campaign answers the same whoever has the email
         requireRoomFor(sessionId);
-        Set<UUID> askedBy = Stream.of(Optional.of(sessionId), asking(actor, signedInUserId))
+        Set<UUID> askedBy = Stream.of(Optional.of(sessionId), asking(actor, signedInUserId, session))
                 .flatMap(Optional::stream).collect(Collectors.toSet());
-        if (askedBy.stream().anyMatch(unknownEmails::exhausted)) {
+        // Counted before the user is looked up, and given back when there is one
+        if (!unknownEmails.take(askedBy)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many emails nobody here has; try again in an hour");
         }
+        boolean unknown = false;
+        try {
+            Optional<AppUser> user = toAdd(sessionId, normalized);
+            unknown = user.isEmpty();
+            Participant member = user.map(found -> {
+                Participant added = new Participant(sessionId, found.getDisplayName(), Role.PLAYER);
+                added.setUserId(found.getId());
+                return participants.save(added);
+            }).orElseThrow(() -> Errors.notFound("Nobody with that email has signed in here"));
+            return BoardEvent.participantUpdated(participantDto(member, Presence.DISCONNECTED, session));
+        } finally {
+            if (!unknown) {
+                unknownEmails.giveBack(askedBy);
+            }
+        }
+    }
+
+    /** The user with the email to add to the campaign, empty for nobody; refused when they are in it already. */
+    private Optional<AppUser> toAdd(UUID sessionId, @Nullable String normalized) {
         List<AppUser> withEmail = normalized == null ? List.of()
                 : users.findByEmailOrderByLastSignedInAtDesc(normalized);
-        AppUser user = withEmail.stream()
+        Optional<AppUser> user = withEmail.stream()
                 .filter(u -> u.getStatus() != UserStatus.BLOCKED)
                 .findFirst()
-                .filter(u -> participants.findBySessionIdAndUserId(sessionId, u.getId()).isEmpty())
-                .orElseThrow(() -> {
-                    // A blocked member gets the same answer as any other: that they are blocked is not said
-                    if (withEmail.stream().anyMatch(u ->
-                            participants.findBySessionIdAndUserId(sessionId, u.getId()).isPresent())) {
-                        return Errors.badRequest(normalized + " is in the campaign already");
-                    }
-                    askedBy.forEach(unknownEmails::miss);
-                    return Errors.notFound("Nobody with that email has signed in here");
-                });
-        Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
-        member.setUserId(user.getId());
-        return BoardEvent.participantUpdated(participantDto(participants.save(member), Presence.DISCONNECTED, session));
+                .filter(u -> participants.findBySessionIdAndUserId(sessionId, u.getId()).isEmpty());
+        // A blocked member gets the same answer as any other: that they are blocked is not said
+        if (user.isEmpty() && withEmail.stream().anyMatch(u ->
+                participants.findBySessionIdAndUserId(sessionId, u.getId()).isPresent())) {
+            throw Errors.badRequest(normalized + " is in the campaign already");
+        }
+        return user;
     }
 
     /**
      * The user who asks: the one signed in on the browser, or with nobody signed in the one whose place it is. Not the
-     * latter for anybody else in their place, a superadmin on a visit too, who would use up their tries.
+     * latter for anybody else in their place, a superadmin on a visit too, who would use up their tries. For a guest,
+     * a key that all guests in the campaigns of the same owner share, which leaves the owner their own tries; none in
+     * a campaign nobody owns.
      */
-    private Optional<UUID> asking(ParticipantPrincipal actor, @Nullable UUID signedInUserId) {
+    private Optional<UUID> asking(ParticipantPrincipal actor, @Nullable UUID signedInUserId, GameSession session) {
         if (signedInUserId != null || actor.visiting()) {
             return Optional.ofNullable(signedInUserId);
         }
-        return participants.findById(actor.participantId()).map(Participant::getUserId);
+        return participants.findById(actor.participantId()).map(Participant::getUserId)
+                .or(() -> Optional.ofNullable(session.getOwnerUserId()).map(owner ->
+                        UUID.nameUUIDFromBytes(("guests of " + owner).getBytes(StandardCharsets.UTF_8))));
     }
 
     /**
@@ -845,12 +871,24 @@ public class CampaignMembers {
 
     /**
      * Requires the campaign's owner, acting as a GM and signed in as themselves ({@code signedInUserId}, see
-     * AccessControl.md). Without the sign-in gate, every GM of a campaign nobody owns may do what the owner does.
+     * AccessControl.md). Without the sign-in gate, every GM of a campaign nobody owns may do what the owner does: one
+     * who is a GM still, as another may have made them a player, or removed them, while they waited for the turn.
      */
     private void requireOwner(ParticipantPrincipal actor, @Nullable UUID signedInUserId, GameSession session) {
         UUID actorUserId = session.getOwnerUserId() == null ? null
                 : participants.findById(actor.participantId()).map(Participant::getUserId).orElse(null);
         authorization.requireOwner(actor, session.getId(), session.getOwnerUserId(), actorUserId, signedInUserId);
+        if (authorization.gmsOwn(session.getOwnerUserId())) {
+            requireGmNow(actor, session);
+        }
+    }
+
+    /** Requires that the place the actor asks from is a game master's in the campaign as it is in its turn. */
+    private void requireGmNow(ParticipantPrincipal actor, GameSession session) {
+        if (participants.findByIdAndSessionId(actor.participantId(), session.getId())
+                .filter(asking -> asking.getRole() == Role.GM).isEmpty()) {
+            throw Errors.forbidden("Only the game master can do that");
+        }
     }
 
     /** The participant of the campaign; 404 when it has none of that id. */

@@ -82,11 +82,15 @@ public class MapService {
     private final TravelSuggestions suggestions;
     /** What is on the travel maps. */
     private final TravelMaps travelMaps;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
                       LightChanges lights, LightService light, PlayState state, UndoStash undo,
                       StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches,
-                      TimeKeeper time, CombatTracker combats, TravelMaps travelMaps, TravelSuggestions suggestions) {
+                      TimeKeeper time, CombatTracker combats, TravelMaps travelMaps, TravelSuggestions suggestions,
+                      Limits limits) {
+        this.limits = limits;
         this.suggestions = suggestions;
         this.travelMaps = travelMaps;
         this.combats = combats;
@@ -107,15 +111,17 @@ public class MapService {
     public BoardEvent addMap(ParticipantPrincipal actor, UUID sessionId, @Nullable AddMapCommand cmd) {
         Authorization.requireGm(actor, sessionId);
         List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
+        requireRoomForMap(all.size());
         int sortOrder = nextSortOrder(all);
         String name = cmd == null || cmd.name() == null || cmd.name().isBlank()
                 ? "Map " + (all.size() + 1)
                 : validName(cmd.name());
+        limits.requireLength(Limit.MAP_NAME_LENGTH, "Map name", name, null);
         GameMap map = new GameMap(sessionId, name, sortOrder, false);
         if (cmd == null || cmd.travel() == null) {
             return BoardEvent.mapAdded(MapDto.from(maps.save(map)));
         }
-        TravelMap land = TravelMaps.blank(map, cmd.travel());
+        TravelMap land = travelMaps.blank(map, cmd.travel());
         maps.save(map);
         travelMaps.add(land);
         return BoardEvent.travelMapAdded(MapDto.from(map), travelMaps.dto(map, true));
@@ -130,6 +136,10 @@ public class MapService {
             throw tooManyMaps();
         }
         return all.stream().mapToInt(GameMap::getSortOrder).max().orElse(-1) + 1;
+    }
+
+    private void requireRoomForMap(int present) {
+        limits.requireRoom(Limit.MAPS_PER_CAMPAIGN, present, 1);
     }
 
     /** The error for a campaign with more maps than it can have. */
@@ -158,7 +168,9 @@ public class MapService {
 
     public BoardEvent renameMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RenameMapCommand cmd) {
         GameMap map = access.gmAnyMap(actor, sessionId, mapId);
-        map.setName(validName(cmd.name()));
+        String name = validName(cmd.name());
+        limits.requireLength(Limit.MAP_NAME_LENGTH, "Map name", name, map.getName());
+        map.setName(name);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -489,7 +501,8 @@ public class MapService {
         long height = map.getWorldHeight() + ((long) cmd.top() + cmd.bottom()) * SQUARE;
         // A board already larger (sized from a large picture) may still be made smaller.
         if (tooLarge(width, map.getWorldWidth()) || tooLarge(height, map.getWorldHeight())) {
-            throw Errors.badRequest("The board can be at most " + MAX_SQUARES + " squares wide and high");
+            throw Errors.overLimit("The board can be at most " + limits.of(Limit.MAP_SQUARES)
+                    + " squares wide and high");
         }
         long originX = map.getOriginX() - (long) cmd.left() * SQUARE;
         long originY = map.getOriginY() - (long) cmd.top() * SQUARE;
@@ -517,8 +530,9 @@ public class MapService {
         long width = across.count() * SQUARE;
         long height = down.count() * SQUARE;
         if (tooLarge(width, map.getWorldWidth()) || tooLarge(height, map.getWorldHeight())) {
-            throw Errors.badRequest("The picture needs " + across.count() + " by " + down.count()
-                    + " squares; a board can be at most " + MAX_SQUARES + " by " + MAX_SQUARES
+            throw Errors.overLimit("The picture needs " + across.count() + " by " + down.count()
+                    + " squares; a board can be at most " + limits.of(Limit.MAP_SQUARES) + " by "
+                    + limits.of(Limit.MAP_SQUARES)
                     + ". Scale it down first.");
         }
         return placeBoard(map, across.first() * SQUARE, down.first() * SQUARE, width, height);
@@ -569,8 +583,8 @@ public class MapService {
     }
 
     /** Whether a side of {@code size} pixels is over the most squares, and larger than it was. */
-    private static boolean tooLarge(long size, int before) {
-        return Math.round((double) size / SQUARE) > MAX_SQUARES && size > before;
+    private boolean tooLarge(long size, int before) {
+        return Math.round((double) size / SQUARE) > limits.of(Limit.MAP_SQUARES) && size > before;
     }
 
     /**

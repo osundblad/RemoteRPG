@@ -4,6 +4,7 @@ import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
 import { downloadBlob, safeFileName } from '../../core/download';
 import { MapExportOptions, MapInfo, VttImported, VttImportOptions } from '../../core/models';
+import { LimitsService } from '../../core/limits';
 import { failure, uploadFailure } from '../../core/upload-failure';
 import { BoardUndo } from './board-undo';
 import { NoticeService } from '../../ui/notices';
@@ -22,6 +23,7 @@ export const REPLACED_BLANK = 'The imported map took the place of the empty one.
 @Injectable()
 export class BoardMapFiles {
   private readonly store = inject(BoardStore);
+  private readonly limits = inject(LimitsService);
   private readonly mapCommands = inject(MapCommands);
   private readonly undo = inject(BoardUndo);
   private readonly notices = inject(NoticeService);
@@ -46,15 +48,18 @@ export class BoardMapFiles {
 
   /** Uploads a picture as the shown map's background, with Undo. */
   async uploadMap(file: File): Promise<void> {
+    const tooLarge = this.limits.sizeProblem('uploadBytes', file.size);
+    if (tooLarge) {
+      this.store.showError(`Could not upload the map: ${tooLarge}`);
+      return;
+    }
     const map = this.store.activeMap();
     const undoId = crypto.randomUUID();
     let imageId: string;
     try {
       imageId = await this.mapCommands.setMapImage(file, map?.id, undoId);
-    } catch {
-      this.store.showError(
-        'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 100 MB.',
-      );
+    } catch (e) {
+      this.store.showError(uploadFailure('map', e));
       return;
     }
     this.undo.deleted(undoId, pictureChanged(map), this.pictureAgain(imageId), map?.id);

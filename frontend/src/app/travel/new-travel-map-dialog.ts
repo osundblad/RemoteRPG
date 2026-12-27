@@ -110,8 +110,8 @@ export class NewTravelMapDialog {
   protected readonly limits = inject(LimitsService).limits;
   protected readonly valueOf = valueOf;
   protected readonly name = signal('');
-  protected readonly columns = signal(30);
-  protected readonly rows = signal(20);
+  protected readonly columns = signal(Math.min(30, this.limits().travelMapHexes));
+  protected readonly rows = signal(Math.min(20, this.limits().travelMapHexes));
   protected readonly shape = signal<HexShape>('HEX_FLAT');
   protected readonly terrain = signal<NewTravelMap['terrain']>('PLAIN');
   protected readonly sized = computed(() =>

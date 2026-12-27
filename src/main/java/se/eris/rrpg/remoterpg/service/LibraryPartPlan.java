@@ -22,6 +22,12 @@ public final class LibraryPartPlan {
     private List<UUID> ids = new ArrayList<>();
     private List<String> samples = new ArrayList<>();
     private long size;
+    private final long mostPictures;
+
+    /** Archives of at most {@code mostPictures} pictures each. */
+    public LibraryPartPlan(long mostPictures) {
+        this.mostPictures = mostPictures;
+    }
 
     /** One of the library's own pictures, of this many bytes. */
     public void addPicture(UUID id, long bytes) {
@@ -45,7 +51,7 @@ public final class LibraryPartPlan {
     }
 
     private void makeRoomFor(long bytes) {
-        if (count() == LibraryService.MAX_DOWNLOAD || count() > 0 && size + bytes > MAX_BYTES) {
+        if (count() == mostPictures || count() > 0 && size + bytes > MAX_BYTES) {
             full.add(new LibraryPartDto(List.copyOf(ids), List.copyOf(samples), size));
             ids = new ArrayList<>();
             samples = new ArrayList<>();

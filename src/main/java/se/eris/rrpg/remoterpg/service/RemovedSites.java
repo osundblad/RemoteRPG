@@ -1,12 +1,15 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.domain.TravelSite;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -15,7 +18,8 @@ import java.util.concurrent.ConcurrentMap;
 /**
  * The ids of the sites taken off the travel maps lately, by map. A GM puts a site back by saving it again with its id,
  * so until it is too late for that no other map may take the id: the players know it, and one of them may be the GM of
- * another campaign. Kept in this server's memory only (see "One instance" in CLAUDE.md).
+ * another campaign. How long its texts were is kept too, as it may come back with them when less is taken by then
+ * ({@link Limits}). Kept in this server's memory only (see "One instance" in CLAUDE.md).
  */
 @Component
 class RemovedSites {
@@ -25,8 +29,12 @@ class RemovedSites {
     /** How many ids a map keeps, the latest. */
     static final int KEPT = TravelMaps.MAX_SITES;
 
+    /** When a site was taken off, and how long its texts were. */
+    private record Removed(Instant at, SiteLengths lengths) {
+    }
+
     private final Clock clock;
-    private final ConcurrentMap<UUID, Map<UUID, Instant>> byMap = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, Map<UUID, Removed>> byMap = new ConcurrentHashMap<>();
 
     @Autowired
     RemovedSites() {
@@ -37,16 +45,22 @@ class RemovedSites {
         this.clock = clock;
     }
 
-    /** Keeps the id of a site about to be taken off the map; the campaign's turn is held. */
-    void keep(UUID mapId, UUID siteId) {
+    /** Keeps the id and lengths of a site about to be taken off the map; the campaign's turn is held. */
+    void keep(UUID mapId, TravelSite site) {
         byMap.compute(mapId, (_, kept) -> {
-            Map<UUID, Instant> ids = kept == null ? new ConcurrentHashMap<>() : kept;
-            ids.put(siteId, clock.instant());
+            Map<UUID, Removed> ids = kept == null ? new ConcurrentHashMap<>() : kept;
+            ids.put(site.getId(), new Removed(clock.instant(), SiteLengths.of(site)));
             if (ids.size() > KEPT) {
-                ids.entrySet().stream().min(Map.Entry.comparingByValue()).ifPresent(old -> ids.remove(old.getKey()));
+                ids.entrySet().stream().min(Map.Entry.comparingByValue(Comparator.comparing(Removed::at))).ifPresent(old -> ids.remove(old.getKey()));
             }
             return ids;
         });
+    }
+
+    /** How long the texts of the site were when it was taken off this map; none when it was not, or long ago. */
+    @NonNull SiteLengths lengthsOf(UUID mapId, UUID siteId) {
+        Removed site = byMap.getOrDefault(mapId, Map.of()).get(siteId);
+        return site == null ? SiteLengths.NONE : site.lengths();
     }
 
     /** Whether the id is kept for a site of another map than this. */
@@ -60,7 +74,7 @@ class RemovedSites {
     void sweep() {
         Instant oldest = clock.instant().minus(KEEP);
         byMap.keySet().forEach(mapId -> byMap.computeIfPresent(mapId, (_, ids) -> {
-            ids.values().removeIf(at -> at.isBefore(oldest));
+            ids.values().removeIf(site -> site.at().isBefore(oldest));
             return ids.isEmpty() ? null : ids;
         }));
     }

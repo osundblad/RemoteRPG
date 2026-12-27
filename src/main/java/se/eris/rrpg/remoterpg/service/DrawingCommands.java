@@ -83,7 +83,7 @@ public class DrawingCommands {
         List<Double> points = cmd.points();
         PointValues.requireStroke(points);
         boolean playerDrawn = !actor.isGm() || cmd.drawnAsPlayer();
-        room.requireStrokeRoom(mapId, 1, playerDrawn ? 1 : 0);
+        room.askedBy(actor).requireStrokeRoom(mapId, 1, playerDrawn ? 1 : 0);
         Stroke draft = new Stroke(sessionId, mapId, cmd.color(), cmd.width(), PointValues.stored(points), playerDrawn);
         requireNewId(strokes, undo, cmd.id(), "A drawing with that id exists");
         if (cmd.id() != null) {
@@ -249,7 +249,8 @@ public class DrawingCommands {
                 morePlayers += stroke.playerDrawn() ? pieces.size() - 1 : 0;
             }
         }
-        room.requireStrokeRoomToErase(mapId, more, morePlayers);
+        // A player's pieces are held to the limits in force, as so many small ones would be drawn past them
+        (actor.isGm() ? room.forWhatWasThere() : room).requireStrokeRoomToErase(mapId, more, morePlayers);
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
         List<BoardEvent> events = new ArrayList<>();
         left.forEach((id, pieces) -> events.add(replace(strokes.findById(id).orElseThrow(), pieces, undoable)));

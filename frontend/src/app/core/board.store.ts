@@ -3,6 +3,7 @@ import { firstValueFrom, Observable, Subject } from 'rxjs';
 import { apiError } from './api-error';
 import { AuthApiService } from './auth-api.service';
 import { CampaignApiService } from './campaign-api.service';
+import { LimitsService } from './limits';
 import { SheetApiService } from './sheet-api.service';
 import { loadShownMap, saveShownMap } from './shown-map';
 import { readString, remove, write } from './storage';
@@ -100,6 +101,7 @@ export class BoardStore {
   /** What waits for the answer to a command to add things, by its request id, oldest first. */
   private readonly waitingForAdded = new Map<string, (things: AddedThing[]) => void>();
   private readonly rejoinKeys = inject(RejoinKeysService);
+  private readonly limits = inject(LimitsService);
   private readonly notices = inject(NoticeService);
 
   readonly me = signal<SessionInfo | null>(null);
@@ -1146,6 +1148,9 @@ export class BoardStore {
 
   private onServerError(error: ServerError): void {
     this.showError(error.message);
+    if (error.limit) {
+      void this.limits.refresh();
+    }
     if (error.rollRefused) {
       const id = error.rollId;
       if (id) {

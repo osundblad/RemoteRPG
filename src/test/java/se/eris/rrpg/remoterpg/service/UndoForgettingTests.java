@@ -77,7 +77,7 @@ class UndoForgettingTests {
     private MapRoom room() {
         return new MapRoom(new TokenRepository(play.state()), new MapObjectRepository(play.state()),
                 new WallRepository(play.state()), new NoteRepository(play.state()), new StrokeRepository(play.state()),
-                new MapFloorRepository(play.state()));
+                new MapFloorRepository(play.state()), TestLimits.asBuilt());
     }
 
     /** Whether another thread finds the campaign's turn taken (it takes and gives it back when it is free). */
@@ -106,9 +106,9 @@ class UndoForgettingTests {
                 new TravelMapRepository(play.state()));
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
                 play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class),
-                new KnownPictures(images));
+                new KnownPictures(images), TestLimits.asBuilt());
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
-                imageService, stash, room(), mock(FogService.class));
+                imageService, stash, room(), mock(FogService.class), TestLimits.asBuilt());
 
         play.inTransaction(() -> {
             floors.deleteTexture(gm, campaign, texture.getId());

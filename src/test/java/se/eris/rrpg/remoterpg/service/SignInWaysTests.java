@@ -418,7 +418,7 @@ class SignInWaysTests {
         private final ApplicationEventPublisher published = mock(ApplicationEventPublisher.class);
         private final Users access = new Users(stored, storedWays, new RrpgAuthProperties(true,
                 List.of("root@example.com")), published,
-                UserDirectory.asking(stored, storedWays));
+                UserDirectory.asking(stored, storedWays), TestLimits.asBuilt());
         private final SignInWays theirs = new SignInWays(access, stored, storedWays, published);
 
         ASuperadmins() {

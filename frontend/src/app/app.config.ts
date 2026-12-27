@@ -8,6 +8,7 @@ import {
 } from '@angular/router';
 import { routes } from './app.routes';
 import { NewPagePerParams } from './core/new-page-per-params';
+import { limitsInterceptor } from './core/limits';
 import { tabLoginInterceptor } from './core/tab-login';
 
 export const appConfig: ApplicationConfig = {
@@ -19,6 +20,6 @@ export const appConfig: ApplicationConfig = {
     { provide: RouteReuseStrategy, useClass: NewPagePerParams },
     // Angular echoes the XSRF-TOKEN cookie in the X-XSRF-TOKEN header, which is what Spring Security expects.
     // Each tab names the campaign login it uses, so tabs can be in different campaigns.
-    provideHttpClient(withInterceptors([tabLoginInterceptor])),
+    provideHttpClient(withInterceptors([tabLoginInterceptor, limitsInterceptor])),
   ],
 };

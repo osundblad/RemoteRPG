@@ -2759,6 +2759,8 @@ Människor` under it, then dvärg and rese, whose text has the word), and the li
   weight) is still added, as uploaded, and marked in the list. It opens in the **Raw** tab with what to fix (the line
   and column of a mistake); the Raw tab takes JSON5 too. Once saved fixed it is an ordinary table; until then it
   cannot be rolled, and **Download all** writes it as it was uploaded.
+- A table can have 2,000 rows, counting its sub-tables', unless the server's admins have set another limit. The editor
+  shows 200 at a time: **Previous**, **Next** and the list between them go to the others.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a
   row's handle (or Alt+Up/Down) to move it. **Save** stores the changes; problems the server finds (a negative
   weight, an unclosed `${` or `$[`) are shown above the table, warnings (a `$[name]` no table answers to) do not stop the save.

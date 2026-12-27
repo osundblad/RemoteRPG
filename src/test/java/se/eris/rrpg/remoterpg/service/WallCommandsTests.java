@@ -44,7 +44,7 @@ class WallCommandsTests {
     private final WallCommands commands =
             new WallCommands(mock(BoardAccess.class), walls, fog, mock(UndoStash.class), new MapRoom(
                     mock(TokenRepository.class), mock(MapObjectRepository.class), walls, mock(NoteRepository.class),
-                    mock(StrokeRepository.class), mock(MapFloorRepository.class)));
+                    mock(StrokeRepository.class), mock(MapFloorRepository.class), TestLimits.asBuilt()));
 
     @BeforeEach
     void setUp() {

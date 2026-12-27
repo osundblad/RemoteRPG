@@ -143,6 +143,7 @@ import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.HandoutCommands;
+import se.eris.rrpg.remoterpg.service.LimitReachedException;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
@@ -1313,9 +1314,10 @@ public class BoardMessageController {
     @SendToUser(destinations = "/queue/errors", broadcast = false)
     public @NonNull ErrorMessage onRejected(ResponseStatusException e) {
         if (e instanceof RollRefusedException refused) {
-            return new ErrorMessage(e.getStatusCode().value(), e.getReason(), true, refused.rollId());
+            return new ErrorMessage(e.getStatusCode().value(), e.getReason(), true, refused.rollId(),
+                    LimitReachedException.in(e));
         }
-        return new ErrorMessage(e.getStatusCode().value(), e.getReason());
+        return new ErrorMessage(e.getStatusCode().value(), e.getReason(), false, null, LimitReachedException.in(e));
     }
 
     /** A command that cannot be read or is not valid: the client's mistake, logged only when debugging. */

@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import se.eris.rrpg.remoterpg.domain.TravelSite;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -25,7 +26,7 @@ class RemovedSitesTests {
     @BeforeEach
     void setUp() {
         when(clock.instant()).thenReturn(START);
-        removed.keep(mapId, siteId);
+        removed.keep(mapId, site(siteId));
     }
 
     @Test
@@ -48,14 +49,39 @@ class RemovedSitesTests {
         UUID busy = UUID.randomUUID();
         UUID first = UUID.randomUUID();
         when(clock.instant()).thenReturn(START.plusSeconds(1));
-        removed.keep(busy, first);
+        removed.keep(busy, site(first));
         when(clock.instant()).thenReturn(START.plusSeconds(2));
         for (int i = 0; i < RemovedSites.KEPT; i++) {
-            removed.keep(busy, UUID.randomUUID());
+            removed.keep(busy, site(UUID.randomUUID()));
         }
 
         assertThat(removed.isKeptElsewhere(mapId, first)).isFalse();
         assertThat(removed.isKeptElsewhere(busy, siteId)).isTrue();
         assertThat(removed.kept()).isEqualTo(RemovedSites.KEPT + 1);
+    }
+
+    @Test
+    void howLongItsTextsWereIsKnownOnItsOwnMapUntilItIsTooLate() {
+        TravelSite cave = site(siteId);
+        cave.setName("Cave");
+        cave.setPlayerText("A narrow opening");
+        cave.setGmText("Six at night");
+        removed.keep(mapId, cave);
+
+        assertThat(removed.lengthsOf(mapId, siteId)).isEqualTo(new SiteLengths(4, 16, 12));
+        assertThat(removed.lengthsOf(UUID.randomUUID(), siteId)).isEqualTo(SiteLengths.NONE);
+        assertThat(removed.lengthsOf(mapId, UUID.randomUUID())).isEqualTo(SiteLengths.NONE);
+
+        when(clock.instant()).thenReturn(START.plus(RemovedSites.KEEP).plus(Duration.ofSeconds(1)));
+        removed.sweep();
+        assertThat(removed.lengthsOf(mapId, siteId)).isEqualTo(SiteLengths.NONE);
+    }
+
+    private static TravelSite site(UUID id) {
+        TravelSite site = new TravelSite(id, UUID.randomUUID(), UUID.randomUUID());
+        site.setName("Ruin");
+        site.setPlayerText("");
+        site.setGmText("");
+        return site;
     }
 }

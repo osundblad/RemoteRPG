@@ -31,7 +31,8 @@ class UserDirectoryUnitTests {
     private final UserChanges changes = new UserChanges();
     private final Users users = new Users(userRows, identities, new RrpgAuthProperties(true, List.of()),
             mock(ApplicationEventPublisher.class),
-            new UserDirectory(userRows, identities, changes, mock(PlatformTransactionManager.class)));
+            new UserDirectory(userRows, identities, changes, mock(PlatformTransactionManager.class)),
+            TestLimits.asBuilt());
 
     @Test
     void whenAllUsersCannotBeReadTheOneAskedForIs() {

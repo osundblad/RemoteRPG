@@ -70,10 +70,13 @@ public class TravelMaps {
     private final TravelSuggestions suggestions;
     private final RemovedSites removed;
     private final ParticipantRepository participants;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public TravelMaps(TravelMapRepository lands, TravelSiteRepository sites, GameMapRepository maps,
                       BoardAccess access, TravelSuggestions suggestions, RemovedSites removed,
-                      ParticipantRepository participants) {
+                      ParticipantRepository participants, Limits limits) {
+        this.limits = limits;
         this.lands = lands;
         this.sites = sites;
         this.maps = maps;
@@ -84,11 +87,16 @@ public class TravelMaps {
     }
 
     /** Makes the new map {@code map} a travel map; it is still to be saved, and its land after it. */
-    static @NonNull TravelMap blank(GameMap map, NewTravelMap wanted) {
+    @NonNull TravelMap blank(GameMap map, NewTravelMap wanted) {
         if (wanted.shape() == null || wanted.terrain() == null) {
             throw Errors.badRequest("A travel map needs its hexes' shape and a terrain to begin with");
         }
-        map.becomeTravelMap(requireGrid(new TravelGrid(wanted.shape(), wanted.columns(), wanted.rows())));
+        TravelGrid grid = requireGrid(new TravelGrid(wanted.shape(), wanted.columns(), wanted.rows()));
+        long most = limits.of(Limit.TRAVEL_MAP_HEXES);
+        if (Math.max(grid.columns(), grid.rows()) > most) {
+            throw Errors.overLimit("A travel map can be at most " + most + " hexes across and down");
+        }
+        map.becomeTravelMap(grid);
         return TravelMap.blank(map.getId(), wanted.columns(), wanted.rows(), wanted.terrain());
     }
 
@@ -335,7 +343,9 @@ public class TravelMaps {
         access.gmTravelMap(actor, sessionId, mapId);
         access.requireImageOrNone(sessionId, cmd.imageId());
         TravelMap land = require(mapId);
-        land.setPartyName(partyName(cmd.name()));
+        String name = partyName(cmd.name());
+        limits.requireLength(Limit.PARTY_NAME_LENGTH, "The party's name", name, land.getPartyName());
+        land.setPartyName(name);
         land.setPartyImageId(cmd.imageId());
         lands.save(land);
         TravelChange change = TravelChange.builder().party(party(land)).build();
@@ -364,7 +374,8 @@ public class TravelMaps {
         List<TravelSite> onMap = sites.findByMapIdOrderByCreatedAt(mapId);
         TravelSite site = onMap.stream().filter(s -> s.getId().equals(wanted.id())).findFirst().orElse(null);
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), site == null ? List.of() : List.of(site));
-        if (site == null) {
+        boolean added = site == null;
+        if (added) {
             // Looked for again last: one put back meanwhile is let go of only when it is there.
             if (sites.existsById(wanted.id()) || removed.isKeptElsewhere(mapId, wanted.id())
                     || sites.existsById(wanted.id())) {
@@ -378,6 +389,7 @@ public class TravelMaps {
         if (onMap.stream().anyMatch(s -> s.getHex() == wanted.hex() && !s.getId().equals(wanted.id()))) {
             throw Errors.badRequest("There is a site in that hex already");
         }
+        requireLengths(wanted, added ? removed.lengthsOf(mapId, wanted.id()) : SiteLengths.of(site));
         fill(site, grid, wanted);
         // A map deleted in the meantime is none, rather than a reason to lose what was written.
         site.setLocalMapId(wanted.localMapId() == null || wanted.localMapId().equals(mapId)
@@ -395,7 +407,7 @@ public class TravelMaps {
         TravelGrid grid = land.grid(map.getGridShape());
         TravelSite site = BoardValidation.requireOnMap(sites, cmd.siteId(), mapId, "Site");
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site));
-        removed.keep(mapId, site.getId());
+        removed.keep(mapId, site);
         sites.delete(site);
         return changed(mapId, TravelChange.builder().sitesGone(List.of(site.getId())).build(),
                 TravelKnowledge.of(land, grid, List.of(), List.of()).since(before).build());
@@ -509,6 +521,18 @@ public class TravelMaps {
         }
     }
 
+    /**
+     * Refuses texts longer than is taken now. What the site had {@code before}, or had when it was taken off the map, may
+     * stay as long as it was.
+     */
+    private void requireLengths(TravelSiteDto wanted, SiteLengths before) {
+        limits.requireLength(Limit.TITLE_LENGTH, "A site's name", VisibleText.cleaned(wanted.name()), before.name());
+        limits.requireLength(Limit.NOTE_TEXT_LENGTH, "A site's text", BoardValidation.noteText(wanted.playerText()),
+                before.playerText());
+        limits.requireLength(Limit.NOTE_TEXT_LENGTH, "A site's text", BoardValidation.noteText(wanted.gmText()),
+                before.gmText());
+    }
+
     /** Gives the site what is wanted of it, checked, but for the map it leads to. */
     private static void fill(TravelSite site, TravelGrid grid, TravelSiteDto wanted) {
         if (wanted.type() == null) {
@@ -530,7 +554,7 @@ public class TravelMaps {
     private static String named(@Nullable String name, String otherwise, int most, String what) {
         String cleaned = VisibleText.cleaned(name);
         if (cleaned.length() > most) {
-            throw Errors.badRequest(what + " is at most " + most + " characters");
+            throw Errors.badRequest(what + " can be at most " + most + " characters");
         }
         return cleaned.isEmpty() ? otherwise : cleaned;
     }

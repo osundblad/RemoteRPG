@@ -93,6 +93,8 @@ public class SessionService {
     private final Users accounts;
     /** The campaign's game master is one of its members, named and shown as they are. */
     private final CampaignMembers members;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants, GameMapRepository maps,
                           StoredImageRepository images, ImageDataRepository imageData, PresenceTracker presence,
@@ -103,7 +105,8 @@ public class SessionService {
                           CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
                           ShownDrags shownDrags, Users accounts, DiscordChannels discordChannels,
                           CombatTracker combats, KnownPictures pictures, Journeys journeys,
-                          TravelSuggestions suggestions) {
+                          TravelSuggestions suggestions, Limits limits) {
+        this.limits = limits;
         this.journeys = journeys;
         this.suggestions = suggestions;
         this.pictures = pictures;
@@ -355,7 +358,12 @@ public class SessionService {
      */
     public SessionInfo create(CreateSessionRequest request, UUID userId) {
         String gmName = members.nameFor(userId, request.displayName());
-        GameSession newSession = new GameSession(validName(request.sessionName()), newJoinCode());
+        if (userId == null) {
+            limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", gmName, null);
+        }
+        String name = validName(request.sessionName());
+        limits.requireLength(Limit.CAMPAIGN_NAME_LENGTH, "Campaign name", name, null);
+        GameSession newSession = new GameSession(name, newJoinCode());
         newSession.setOwnerUserId(userId);
         newSession.setRules(newSession.getRules().withTools(toolsForNew(request, userId)));
         GameSession session = sessions.save(newSession);
@@ -416,7 +424,9 @@ public class SessionService {
      */
     public @NonNull BoardEvent rename(UUID sessionId, String name) {
         GameSession session = sessions.require(sessionId);
-        session.setName(validName(name));
+        String valid = validName(name);
+        limits.requireLength(Limit.CAMPAIGN_NAME_LENGTH, "Campaign name", valid, session.getName());
+        session.setName(valid);
         return BoardEvent.sessionRenamed(session.getName());
     }
 
@@ -458,15 +468,16 @@ public class SessionService {
     }
 
     /**
-     * Whether the caller owns the campaign, or (for a campaign nobody owns) is one of its GMs; not a superadmin who
-     * switched to such a place.
+     * Whether the caller owns the campaign, or (for a campaign nobody owns) is one of its GMs, as the campaign is now;
+     * not a superadmin who switched to such a place.
      */
     @Transactional(readOnly = true)
     public boolean ownsOrRuns(ParticipantPrincipal actor, UUID sessionId) {
         return actor.isGm() && !actor.visiting() && actor.sessionId().equals(sessionId) && sessions.findById(sessionId)
-                .map(session -> session.getOwnerUserId() == null || participants.findById(actor.participantId())
-                        .map(session::isOwnedBy).orElse(false))
-                .orElse(false);
+                .flatMap(session -> participants.findByIdAndSessionId(actor.participantId(), sessionId)
+                        .filter(asking -> session.getOwnerUserId() == null ? asking.getRole() == Role.GM
+                                : session.isOwnedBy(asking)))
+                .isPresent();
     }
 
     @Transactional(readOnly = true)

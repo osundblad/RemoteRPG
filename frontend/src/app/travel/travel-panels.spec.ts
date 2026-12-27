@@ -372,6 +372,18 @@ describe('the lengths and sizes the server takes', () => {
   });
 });
 
+describe('a new travel map', () => {
+  it('is suggested no larger than the server takes', () => {
+    TestBed.overrideProvider(LimitsService, {
+      useValue: { limits: signal({ ...BUILT_IN_LIMITS, travelMapHexes: 25 }) },
+    });
+    const { host, button } = setup().show(NewTravelMapDialog);
+    expect(host.querySelector<HTMLInputElement>('input[name="columns"]')!.value).toBe('25');
+    expect(host.querySelector<HTMLInputElement>('input[name="rows"]')!.value).toBe('20');
+    expect(button('Make map')!.disabled).toBe(false);
+  });
+});
+
 describe('Land.changed', () => {
   it('changes only what the event names', () => {
     const before = { ...travelMap(), sites: [travelSite(), cave] };

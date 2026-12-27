@@ -1016,6 +1016,34 @@ describe('CampaignCreaturesEditor', () => {
       await made.settle();
     };
 
+    it('refuses to copy a form too long for a creature', async () => {
+      const long = `type: NPC\nname: Kentaur\nnotes: >\n${'  \t\n'.repeat(6_000)}`;
+      const project = { ...dod, forms: [{ name: 'kentaur.yaml', content: long }] };
+      const made = await inCampaign([], hitPointsWith('Humanoid'), [project]);
+      await copyKentaur(made);
+      expect(told()).toBe(
+        'error: Could not copy it. The form of Kentaur can be at most 20000 characters.',
+      );
+      expect(made.root.querySelector('ul[aria-label="Creatures"] > li:not(.none)')).toBeNull();
+    });
+
+    it('refuses to add what a form rolled when that is too long for a creature', async () => {
+      const made = await create([], stats, null, hitPointsWith('Humanoid'), {
+        projects: [dod],
+        rolls: () => `type: NPC\nname: Kentaur\n# ${'x'.repeat(30_000)}\n`,
+      });
+      made.root
+        .querySelector<HTMLButtonElement>(
+          'ul[aria-label="Forms of the table projects"] button.summary',
+        )!
+        .click();
+      await made.settle();
+      made.button('Add this one to campaign')!.click();
+      await made.settle();
+      expect(told()).toContain('can be at most 20000 characters');
+      expect(made.root.querySelector('ul[aria-label="Creatures"] > li:not(.none)')).toBeNull();
+    });
+
     it('come along from a table project with a copy, kept as the save brings them', async () => {
       const made = await inCampaign([], hitPointsWith('Humanoid'));
       // The form's sample says so too.

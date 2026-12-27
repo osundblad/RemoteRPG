@@ -217,7 +217,8 @@ class SheetProjectionTests {
         CharacterSheetRepository sheets = mock(CharacterSheetRepository.class);
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
-                mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class));
+                mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
+                TestLimits.asBuilt());
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId), token(characterId));
         when(sheets.findBySessionId(session.getId())).thenReturn(List.of(sheet(characterId)));
@@ -240,7 +241,8 @@ class SheetProjectionTests {
         CharacterSheetRepository sheets = mock(CharacterSheetRepository.class);
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
-                mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class));
+                mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
+                TestLimits.asBuilt());
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId));
         copies.forEach(t -> t.getWeapons().add(new TokenWeapon("Sword",
@@ -269,7 +271,8 @@ class SheetProjectionTests {
         CharacterSheetRepository sheets = mock(CharacterSheetRepository.class);
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
-                mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class));
+                mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
+                TestLimits.asBuilt());
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId));
         when(tokens.findByCharacterId(session.getId(), characterId)).thenReturn(copies);

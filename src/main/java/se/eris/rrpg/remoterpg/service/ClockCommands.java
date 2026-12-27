@@ -40,8 +40,11 @@ public class ClockCommands {
     private final ClockRepository clocks;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
-    public ClockCommands(ClockRepository clocks, UndoStash undo) {
+    public ClockCommands(ClockRepository clocks, UndoStash undo, Limits limits) {
+        this.limits = limits;
         this.clocks = clocks;
         this.undo = undo;
     }
@@ -53,8 +56,10 @@ public class ClockCommands {
             throw Errors.badRequest(ID_REQUIRED);
         }
         requireNewId(clocks, undo, cmd.id(), "Clock already exists");
-        requireRoom(sessionId, 1);
-        Clock made = new Clock(cmd.id(), sessionId, clockName(cmd.name()), clockSegments(cmd.segments()),
+        requireRoom(sessionId, 1, limits.of(Limit.CLOCKS_PER_CAMPAIGN));
+        String name = clockName(cmd.name());
+        limits.requireLength(Limit.TITLE_LENGTH, "Clock name", name, null);
+        Clock made = new Clock(cmd.id(), sessionId, name, clockSegments(cmd.segments()),
                 cmd.kind() == null ? ClockKind.DANGER : cmd.kind(), cmd.shown());
         return BoardEvent.clockUpdated(ClockDto.from(clocks.save(made)), false);
     }
@@ -68,6 +73,7 @@ public class ClockCommands {
         Clock clock = clock(sessionId, cmd);
         boolean wasShown = clock.isShown();
         String name = cmd.name() == null ? clock.getName() : clockName(cmd.name());
+        limits.requireLength(Limit.TITLE_LENGTH, "Clock name", name, clock.getName());
         int segments = cmd.segments() == null ? clock.getSegments() : clockSegments(cmd.segments());
         clock.setName(name);
         clock.setSegments(segments);
@@ -103,7 +109,7 @@ public class ClockCommands {
     List<BoardEvent> putBack(ParticipantPrincipal actor, UUID sessionId, List<Clock> kept) {
         Authorization.requireGm(actor, sessionId);
         List<Clock> back = clocks.stillGone(sessionId, kept);
-        requireRoom(sessionId, back.size());
+        requireRoom(sessionId, back.size(), MAX_CLOCKS_PER_CAMPAIGN);
         List<BoardEvent> events = new ArrayList<>();
         for (Clock clock : back) {
             clocks.insert(clock);
@@ -169,10 +175,8 @@ public class ClockCommands {
                 .toList();
     }
 
-    private void requireRoom(UUID sessionId, long more) {
-        if (more > 0 && clocks.countBySessionId(sessionId) + more > MAX_CLOCKS_PER_CAMPAIGN) {
-            throw Errors.badRequest("Too many clocks");
-        }
+    private void requireRoom(UUID sessionId, long more, long most) {
+        Limits.requireRoom(Limit.CLOCKS_PER_CAMPAIGN.noRoom(clocks.countBySessionId(sessionId), more, most), null);
     }
 
     /** The clock the command is about; 400 without a command or an id, 404 when there is none. */
