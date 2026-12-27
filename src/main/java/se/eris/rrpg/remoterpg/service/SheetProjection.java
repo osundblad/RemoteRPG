@@ -293,12 +293,19 @@ public class SheetProjection {
             });
         }
         List<UUID> projects = rules.tablesProjectIds();
-        KeptDerivedValues.Key key = new KeptDerivedValues.Key(rules.derivedValues(),
+        KeptDerivedValues.Key key = KeptDerivedValues.Key.of(rules.derivedValues(),
                 DerivedValues.variables(campaign.stats(), rules.fields(), sheet).own(), projects,
                 campaign.derivedChanges(() -> projects.stream().map(changes::of).toList()));
+        return campaign.workedOnce(key, () -> keptOrWorkedOut(campaign, sheet, projects, key));
+    }
+
+    private List<CharacterSheetDto.Value> keptOrWorkedOut(SheetCampaign campaign, CharacterSheet sheet,
+                                                          List<UUID> projects, KeptDerivedValues.Key key) {
         Duration most = order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT;
-        List<CharacterSheetDto.Value> values = campaign.waiting(most, (left, waited) -> kept.of(key, campaign.asker(),
-                left, waited, () -> withTables(campaign, sheet, projects)));
+        // Once the time is up nothing more is rolled, so a place is not asked for: what is kept is given
+        List<CharacterSheetDto.Value> values = campaign.derivedBudget().exhausted() ? kept.find(key, campaign.asker())
+                : campaign.waiting(most, (left, wait) -> kept.of(key, campaign.asker(), left, wait,
+                        () -> withTables(campaign, sheet, projects)));
         return values != null ? values : workedOut(campaign, sheet, () -> {
             throw new IllegalArgumentException(DerivedValues.NOT_IN_TIME);
         });

@@ -50,7 +50,10 @@ public class TableRefreshes {
         this.shortestRest = shortestRest;
     }
 
-    /** The server stops: no project rests any longer, nor is gone through again. */
+    /**
+     * The server stops: no project rests any longer, nor is gone through again. The sheets of one that rested are right
+     * when they are next read; a token shows the weapons it had until its character's sheet changes.
+     */
     @PreDestroy
     void stop() {
         stopping.countDown();

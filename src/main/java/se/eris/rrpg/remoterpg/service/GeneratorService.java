@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.generator.EntryJson;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
+import se.eris.rrpg.remoterpg.generator.Messages;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.TableValidator;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
@@ -734,7 +735,7 @@ public class GeneratorService {
     }
 
     private static @Nullable String cut(@Nullable String text, int most) {
-        return text == null || text.length() <= most ? text : text.substring(0, most) + "...";
+        return text == null ? null : Messages.cut(text, most);
     }
 
     /** How much of what is wrong with a table is kept with it: more shows once some of it is fixed. */

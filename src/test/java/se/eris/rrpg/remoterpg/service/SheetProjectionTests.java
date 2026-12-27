@@ -35,6 +35,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -246,6 +247,59 @@ class SheetProjectionTests {
                 .containsExactly("2+T6");
     }
 
+    /**
+     * What was worked out before the campaign's turn is what the turn sends, also when a table changed in between: the
+     * sheets are sent again for that change. A campaign that rolls on other tables by then has them worked out.
+     */
+    @Test
+    void whatWasWorkedOutBeforeTheTurnIsNotWorkedOutInIt() {
+        CharacterSheet sheet = sheet(UUID.randomUUID());
+        SheetCampaign before = campaign();
+        projection.derivedValues(before, sheet);
+        changes.changed(project);
+
+        assertThat(projection.derivedValues(campaign().after(before), sheet))
+                .extracting(CharacterSheetDto.Value::value).containsExactly("+T4");
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
+
+        AtomicLong clock = new AtomicLong();
+        SheetCampaign late = campaign(clock);
+        clock.addAndGet(1_000);
+        CharacterSheet another = sheet(UUID.randomUUID());
+        projection.derivedValues(late, another);
+        assertThat(projection.derivedValues(campaign().after(late), another))
+                .as("not in time then, so not now either").extracting(CharacterSheetDto.Value::value)
+                .containsOnlyNulls();
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
+
+        assertThat(campaign().after(null).derived()).isNotNull();
+        GameSession linkedElsewhere = new GameSession("Other", "code");
+        SheetCampaign elsewhere = new SheetCampaign(linkedElsewhere, List.of(),
+                new SheetCampaign.Tables(List.of(), Map.of()));
+        assertThat(elsewhere.after(before)).isSameAs(elsewhere);
+    }
+
+    /** Who waits for a place has no tables of their own meanwhile, but goes on with them when others have them. */
+    @Test
+    void theTablesAreLetGoOfDuringAWait() {
+        SheetCampaign campaign = campaign();
+        List<Table> tables = new ArrayList<>();
+        AtomicInteger read = new AtomicInteger();
+        Supplier<List<Table>> derived = campaign.derivedTables(() -> {
+            read.incrementAndGet();
+            return tables;
+        });
+        derived.get();
+        campaign.waiting(Duration.ofSeconds(1), (_, wait) -> {
+            wait.begins();
+            wait.ends();
+            return null;
+        });
+
+        assertThat(derived.get()).as("still used by another").isSameAs(tables);
+        assertThat(read).hasValue(1);
+    }
+
     /** What went wrong this time (the tables could not be read, the time was up) is worked out again. */
     @Test
     void whatCouldNotBeWorkedOutIsTriedAgain() {
@@ -323,9 +377,10 @@ class SheetProjectionTests {
         assertThat(campaign.derivedBudget().timeUp()).isFalse();
 
         campaign.waiting(Duration.ofSeconds(5), (left, waited) -> {
+            waited.begins();
             assertThat(left).isEqualTo(Duration.ofSeconds(5));
             sleep(DerivedValues.MAX_DURATION.plusMillis(100));
-            waited.run();
+            waited.ends();
             return null;
         });
 

@@ -8,12 +8,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,14 +25,27 @@ import static org.awaitility.Awaitility.await;
 class KeptDerivedValuesTests {
 
     private static final Duration LONG = Duration.ofSeconds(30);
-    private static final Runnable NOT_TOLD = () -> {
-    };
+    private static final KeptDerivedValues.Wait NOT_TOLD = new Told(new AtomicInteger());
 
-    private final KeptDerivedValues kept = new KeptDerivedValues(10_000, 2, 1);
+    /** Counts the waits that are over. */
+    private record Told(AtomicInteger waits) implements KeptDerivedValues.Wait {
+
+        @Override
+        public void begins() {
+            // only its end is counted
+        }
+
+        @Override
+        public void ends() {
+            waits.incrementAndGet();
+        }
+    }
+
+    private final KeptDerivedValues kept = new KeptDerivedValues(20_000, 5_000, 10, 2, 1);
     private final AtomicInteger worked = new AtomicInteger();
 
     private static KeptDerivedValues.Key key(String who) {
-        return new KeptDerivedValues.Key(List.of(new DerivedValue("Bonus", "stats", "$[bonus]")), Map.of("who", who),
+        return KeptDerivedValues.Key.of(List.of(new DerivedValue("Bonus", "stats", "$[bonus]")), Map.of("who", who),
                 List.of(new UUID(0, 1)), List.of(0L));
     }
 
@@ -84,10 +99,10 @@ class KeptDerivedValuesTests {
                 begun.await();
 
                 assertThat(asked("other", "bo")).isEqualTo("other");
-                assertThat(kept.of(key("next"), "anna", Duration.ofMillis(20), waited::incrementAndGet,
+                assertThat(kept.of(key("next"), "anna", Duration.ofMillis(20), new Told(waited),
                         () -> work("next", true))).isNull();
                 assertThat(waited).hasValue(1);
-                assertThat(kept.of(key("other"), "anna", Duration.ZERO, waited::incrementAndGet,
+                assertThat(kept.of(key("other"), "bo", Duration.ZERO, new Told(waited),
                         () -> work("again", true))).as("kept, so no place is needed").isNotNull();
                 assertThat(waited).hasValue(1);
             } finally {
@@ -127,6 +142,61 @@ class KeptDerivedValuesTests {
 
         asked("y".repeat(20_000), "anna");
         assertThat(kept.size()).as("larger than all that may be kept").isZero();
+    }
+
+    /** What one has asked for never pushes out what another has, however much it is. */
+    @Test
+    void everybodyHasAShareOfWhatIsKept() {
+        asked("hers", "anna");
+        for (int i = 0; i < 100; i++) {
+            asked("his " + i, "bo");
+        }
+
+        assertThat(kept.size()).as("ten sheets each at most").isEqualTo(11);
+        worked.set(0);
+        asked("hers", "anna");
+        assertThat(worked).hasValue(0);
+    }
+
+    @Test
+    void allThatIsKeptHasABoundToo() {
+        for (int i = 0; i < 10; i++) {
+            asked("x".repeat(4_000), "owner " + i);
+        }
+
+        assertThat(kept.size()).isEqualTo(4);
+    }
+
+    /** Values whose Java hash codes are the same are kept under keys whose are not. */
+    @Test
+    void keysAreToldApartWhateverTheirValuesHashTo() {
+        List<String> alike = List.of("");
+        for (int i = 0; i < 10; i++) {
+            alike = alike.stream().flatMap(text -> Stream.of(text + "Aa", text + "BB")).toList();
+        }
+        assertThat(alike).hasSize(1_024).extracting(String::hashCode).containsOnly(alike.getFirst().hashCode());
+
+        assertThat(alike.stream().map(text -> key(text).hashCode()).distinct().count()).isGreaterThan(1_000);
+    }
+
+    @Test
+    void theKeyHoldsAllThatDecidesTheValues() {
+        DerivedValue bonus = new DerivedValue("Bonus", "stats", "$[bonus]");
+        UUID a = new UUID(0, 1);
+        UUID b = new UUID(0, 2);
+
+        assertThat(Stream.of(
+                KeptDerivedValues.Key.of(List.of(bonus), Map.of("x", 1.0), List.of(a, b), List.of(0L, 0L)),
+                KeptDerivedValues.Key.of(List.of(bonus), Map.of("x", "1.0"), List.of(a, b), List.of(0L, 0L)),
+                KeptDerivedValues.Key.of(List.of(bonus), Map.of("x1", ".0"), List.of(a, b), List.of(0L, 0L)),
+                KeptDerivedValues.Key.of(List.of(bonus), Map.of("x", 1.0), List.of(b, a), List.of(0L, 0L)),
+                KeptDerivedValues.Key.of(List.of(bonus), Map.of("x", 1.0), List.of(a, b), List.of(0L, 1L)),
+                KeptDerivedValues.Key.of(List.of(bonus, bonus), Map.of("x", 1.0), List.of(a, b), List.of(0L, 0L)),
+                KeptDerivedValues.Key.of(List.of(new DerivedValue("Bonus", "statss", "[bonus]")), Map.of("x", 1.0),
+                        List.of(a, b), List.of(0L, 0L)))).doesNotHaveDuplicates();
+        assertThat(KeptDerivedValues.Key.of(List.of(bonus), Map.of("x", 1.0, "y", 2.0), List.of(a), List.of(0L)))
+                .isEqualTo(KeptDerivedValues.Key.of(List.of(bonus), new TreeMap<>(Map.of("y", 2.0, "x", 1.0)),
+                        List.of(a), List.of(0L)));
     }
 
     private static void awaited(CountDownLatch latch) {

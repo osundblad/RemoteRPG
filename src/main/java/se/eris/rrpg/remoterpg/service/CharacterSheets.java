@@ -48,6 +48,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -531,9 +532,10 @@ public class CharacterSheets {
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
-                state.beforeCampaignTurn(found.getId(), () -> workOut(found.getId()));
+                AtomicReference<SheetCampaign> before = new AtomicReference<>();
+                state.beforeCampaignTurn(found.getId(), () -> before.set(workOut(found.getId())));
                 state.inCampaignTurn(found.getId(), () -> {
-                    SheetCampaign campaign = campaigns.load(found.getId());
+                    SheetCampaign campaign = campaigns.load(found.getId()).after(before.get());
                     return sheets.findBySessionId(found.getId()).stream()
                             .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
                             .toList();
@@ -546,12 +548,14 @@ public class CharacterSheets {
         return changes;
     }
 
-    /** Works out the derived values of the campaign's sheets, for {@link SheetProjection} to keep. */
-    private void workOut(UUID sessionId) {
-        if (sessions.findById(sessionId).isPresent()) {
-            SheetCampaign campaign = campaigns.load(sessionId);
-            sheets.findBySessionId(sessionId).forEach(sheet -> projection.derivedValues(campaign, sheet));
+    /** Works out the derived values of the campaign's sheets; the campaign with them, null when it is gone. */
+    private @Nullable SheetCampaign workOut(UUID sessionId) {
+        if (sessions.findById(sessionId).isEmpty()) {
+            return null;
         }
+        SheetCampaign campaign = campaigns.load(sessionId);
+        sheets.findBySessionId(sessionId).forEach(sheet -> projection.derivedValues(campaign, sheet));
+        return campaign;
     }
 
     /** Puts the wounds of every character in the campaign on its tokens again, e.g. after hit point settings changed. */

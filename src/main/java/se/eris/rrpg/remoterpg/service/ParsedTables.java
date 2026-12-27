@@ -10,9 +10,11 @@ import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -52,10 +54,7 @@ final class ParsedTables {
      * without asking the database for the project. Null when they are not kept, or no longer current.
      */
     @Nullable List<Table> kept(UUID projectId) {
-        Parsed kept;
-        synchronized (parsed) {
-            kept = parsed.get(projectId);
-        }
+        Parsed kept = asRead(projectId);
         return kept != null && kept.changes() == changes.of(projectId) ? kept.models() : null;
     }
 
@@ -154,9 +153,14 @@ final class ParsedTables {
                              CompletableFuture<List<Table>> mine) {
         try {
             Read read = parse(project.getId());
-            if (read.characters() <= MAX_PARSED_CHARS) {
-                synchronized (parsed) {
+            synchronized (parsed) {
+                if (read.characters() <= MAX_PARSED_CHARS) {
                     parsed.put(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models()));
+                } else {
+                    parsed.remove(project.getId());
+                    large.values().removeIf(before -> before.models().refersTo(null));
+                    large.put(project.getId(), new Large(count, project.getUpdatedAt(),
+                            new WeakReference<>(read.models())));
                 }
             }
             mine.complete(read.models());
@@ -218,10 +222,7 @@ final class ParsedTables {
 
     /** The project's tables as kept read, when it had been changed {@code count} times and is as it was then. */
     private @Nullable List<Table> current(GeneratorProject project, long count) {
-        Parsed kept;
-        synchronized (parsed) {
-            kept = parsed.get(project.getId());
-        }
+        Parsed kept = asRead(project.getId());
         return kept != null && kept.changes() == count && kept.updatedAt().equals(project.getUpdatedAt())
                 ? kept.models() : null;
     }
@@ -236,7 +237,7 @@ final class ParsedTables {
     static final int PARSED_PROJECTS = 50;
     /**
      * The largest project kept read, by the characters of its tables: read tables take several times that in memory,
-     * so larger ones are read again for each roll rather than kept.
+     * so larger ones are kept only as long as somebody rolls on them ({@link #large}).
      */
     static final long MAX_PARSED_CHARS = 2_000_000;
     private final Map<UUID, Parsed> parsed = new LinkedHashMap<>(16, 0.75f, true) {
@@ -245,6 +246,23 @@ final class ParsedTables {
             return size() > PARSED_PROJECTS;
         }
     };
+
+    /** As {@link Parsed}, its tables there only as long as somebody uses the list. */
+    private record Large(long changes, Instant updatedAt, WeakReference<List<Table>> models) {
+    }
+
+    /** The projects too large to be kept, shared by those who roll on them at the same time. */
+    private final Map<UUID, Large> large = new HashMap<>();
+
+    /** The project's tables as last read, current or not; null when they are not kept. */
+    private @Nullable Parsed asRead(UUID projectId) {
+        synchronized (parsed) {
+            Parsed kept = parsed.get(projectId);
+            Large used = kept == null ? large.get(projectId) : null;
+            List<Table> models = used == null ? null : used.models().get();
+            return models == null ? kept : new Parsed(used.changes(), used.updatedAt(), models);
+        }
+    }
 
     /** A project's tables as read, and how many characters of stored tables that took. */
     private record Read(List<Table> models, long characters) {

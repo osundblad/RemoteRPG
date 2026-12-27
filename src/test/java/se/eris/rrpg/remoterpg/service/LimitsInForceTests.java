@@ -735,11 +735,11 @@ class LimitsInForceTests {
                     ("{\"name\": \"broken\", \"entries\": [" + entries + "]}").getBytes(StandardCharsets.UTF_8)),
                     false);
 
-            assertThat(result.toFix()).singleElement().asString().hasSizeBetween(200, 220).endsWith("...");
+            assertThat(result.toFix()).singleElement().asString().hasSizeBetween(200, 220).endsWith("\u2026");
             assertThat(generator.tables(gm, owner, project)).singleElement().satisfies(listed ->
-                    assertThat(listed.problem()).hasSize(203).endsWith("..."));
+                    assertThat(listed.problem()).hasSize(200).endsWith("\u2026"));
             assertThat(generator.table(gm, owner, project, "broken").problem())
-                    .hasSize(GeneratorService.MAX_PROBLEM + 3).endsWith("...");
+                    .hasSize(GeneratorService.MAX_PROBLEM).endsWith("\u2026");
         }
     }
 }
