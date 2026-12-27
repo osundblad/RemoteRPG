@@ -271,6 +271,21 @@ class JourneyTests {
             assertThat(now()).isEqualTo(MORNING);
         }
 
+        /** No longer kept, the time lost what waited: there is nothing to take back. */
+        @Test
+        void takenBackAfterWhatWaitedWasDropped_theTimeDoesNotGoBack() {
+            keepTime(true);
+            JourneyDto journey = start(9, 10);
+            reveal(false);
+            controller.halt(sessionId, travelId, journey.id(), gm);
+            time.update(gm, sessionId, new GameTime(false, null, true, 10, null, Map.of(), Map.of()));
+            keepTime(true);
+            controller.undo(sessionId, travelId, journey.id(), gm);
+            reveal(true);
+
+            assertThat(now()).isEqualTo(MORNING);
+        }
+
         /** They see neither, so it tells them nothing. */
         @Test
         void aTimeThePlayersDoNotSee_passesOnAHiddenMapToo() {
@@ -425,6 +440,7 @@ class JourneyTests {
         void goesWithTheCampaign_asDoItsJourneys() {
             suggest(16);
             deletion.delete(sessionId, false);
+            refused(() -> suggest(9), HttpStatus.FORBIDDEN, "no longer in this campaign");
             trash.restore(sessionId);
             assertThat(land(gm).suggestions()).isEmpty();
         }

@@ -94,6 +94,8 @@ public class Journeys {
         private @Nullable Long to;
         /** How long the in-game time waits to pass until the map is shown, in seconds; 0 when it passed. */
         private long waits;
+        /** {@link TimeKeeper#timesDropped} as it began to wait. */
+        private int dropped;
 
         private Journey(UUID mapId, TravelMaps.Route route, Instant begun) {
             this.begun = begun;
@@ -178,7 +180,7 @@ public class Journeys {
         kept.remove(journey);
         List<BoardEvent> events = new ArrayList<>();
         events.add(travelMaps.goBack(map, journey.route.from(), journey.explored));
-        if (journey.waits != 0) {
+        if (journey.waits != 0 && journey.dropped == time.timesDropped(sessionId)) {
             // It waits no longer, or, when the map was shown meanwhile and it passed, it goes back.
             events.addAll(time.passedOn(map, -journey.waits));
         }
@@ -224,6 +226,7 @@ public class Journeys {
         if (time.waits(map)) {
             events.addAll(time.passedOn(map, seconds));
             journey.waits = seconds;
+            journey.dropped = time.timesDropped(map.getSessionId());
             lines.add(new Line(journey.id, traveled + ", " + duration(journey.minutes)
                     + " (the time passes once the map is shown)", true));
             return;

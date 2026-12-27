@@ -10,10 +10,13 @@ import se.eris.rrpg.remoterpg.domain.TravelEncounter;
 import se.eris.rrpg.remoterpg.dto.EncounterDto;
 import se.eris.rrpg.remoterpg.dto.TravelCommand;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntSupplier;
@@ -48,7 +51,7 @@ public class TravelEncounters {
 
     /**
      * Rolls once for each hex of the route (GM), and on the tables of what is met, the first {@value #MAX_MET} of them;
-     * where a table says nothing there is nothing. No transaction is held while the tables are rolled.
+     * where a table says nothing there is nothing. Once the time for it is up, no more are rolled. No transaction is held while the tables are rolled.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 for a route that cannot be gone; 409 on a map
      *                                                                hidden from the players
@@ -58,13 +61,14 @@ public class TravelEncounters {
                                             TravelCommand route) {
         List<@Nullable TravelEncounter> hexes = travelMaps.encountersOn(actor, sessionId, mapId, route);
         RollBudget.Output output = new RollBudget.Output(); // one for the whole route, which bounds the request
+        Map<UUID, List<Table>> read = new HashMap<>();
         List<EncounterDto> met = new ArrayList<>();
-        for (int i = 0; i < hexes.size() && met.size() < MAX_MET; i++) {
+        for (int i = 0; i < hexes.size() && met.size() < MAX_MET && !output.exhausted(); i++) {
             TravelEncounter encounter = hexes.get(i);
             if (encounter == null || d100.getAsInt() > encounter.percent()) {
                 continue;
             }
-            EncounterDto found = rolled(actor, sessionId, encounter, i + 1, output);
+            EncounterDto found = rolled(actor, sessionId, encounter, i + 1, output, read);
             if (found != null) {
                 met.add(found);
             }
@@ -74,12 +78,13 @@ public class TravelEncounters {
 
     /** What is met after {@code hexes} hexes; null when the table says nothing. */
     private @Nullable EncounterDto rolled(ParticipantPrincipal actor, UUID sessionId, TravelEncounter encounter,
-                                          int hexes, RollBudget.Output output) {
+                                          int hexes, RollBudget.Output output, Map<UUID, List<Table>> read) {
         if (encounter.projectId() == null || encounter.table() == null) {
             return new EncounterDto(hexes, null, null);
         }
         try {
-            String what = tables.rollTable(actor, sessionId, encounter.projectId(), encounter.table(), output).strip();
+            String what = tables.rollTable(actor, sessionId, encounter.projectId(), encounter.table(), output, read)
+                    .strip();
             return what.isEmpty() ? null : new EncounterDto(hexes, shortened(what), null);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return new EncounterDto(hexes, null, shortened("The table " + encounter.table() + " could not be rolled: "

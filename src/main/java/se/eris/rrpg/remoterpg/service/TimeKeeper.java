@@ -68,6 +68,8 @@ public class TimeKeeper {
     private final FogService fog;
     private final Clock clock;
     private final ConcurrentMap<UUID, Deque<Move>> moves = new ConcurrentHashMap<>();
+    /** How often a campaign's waiting time was dropped; changed while the campaign's turn is held. */
+    private final ConcurrentMap<UUID, Integer> dropped = new ConcurrentHashMap<>();
 
     @Autowired
     public TimeKeeper(GameSessionRepository sessions, TokenRepository tokens, TokenCache tokenCache, FogService fog) {
@@ -123,6 +125,9 @@ public class TimeKeeper {
         }
         Map<UUID, Long> waiting = settings.kept() ? session.getTime().waiting() : Map.of();
         session.setTime(checked(settings.withNow(now).withWaiting(waiting)));
+        if (!settings.kept()) {
+            dropped.merge(sessionId, 1, Integer::sum);
+        }
         return BoardEvent.settingsChanged(BoardSettings.settingsOf(session));
     }
 
@@ -220,6 +225,11 @@ public class TimeKeeper {
      */
     List<BoardEvent> turnPassed(GameMap map) {
         return passedOn(map, sessions.require(map.getSessionId()).getTime().turnSeconds());
+    }
+
+    /** How often the campaign's waiting time was dropped: what waited at another count than now never passes. */
+    int timesDropped(UUID sessionId) {
+        return dropped.getOrDefault(sessionId, 0);
     }
 
     /** Whether time that passes on the map waits until it is shown: the players see the time, and not the map. */
@@ -442,5 +452,6 @@ public class TimeKeeper {
     /** Forgets the moves of a deleted campaign. */
     public void forget(UUID sessionId) {
         moves.remove(sessionId);
+        dropped.remove(sessionId);
     }
 }

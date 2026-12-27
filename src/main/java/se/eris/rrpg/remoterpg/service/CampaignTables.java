@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -124,7 +125,8 @@ public class CampaignTables {
 
     /**
      * GM: what one roll on a table of a project the campaign links to says, whoever owns the project. What it makes and
-     * the time it takes count on {@code output}.
+     * the time it takes count on {@code output}. {@code read} holds the tables of the projects read for the same request,
+     * and is given those read now: a large project is kept nowhere else, and reading it takes long.
      *
      * @throws IllegalArgumentException when the campaign does not link to the project, or it is gone, has no such table
      *                                  or cannot be rolled on
@@ -132,12 +134,12 @@ public class CampaignTables {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @NonNull String rollTable(ParticipantPrincipal actor, UUID sessionId, UUID projectId, String table,
-                              RollBudget.Output output) {
+                              RollBudget.Output output, Map<UUID, List<Table>> read) {
         Authorization.requireGm(actor, sessionId);
         if (!linked(sessionId).contains(projectId)) {
             throw new IllegalArgumentException("the campaign does not link to its table project");
         }
-        List<Table> all = rolls.tablesOf(projectId);
+        List<Table> all = read.computeIfAbsent(projectId, rolls::tablesOf);
         if (all.stream().noneMatch(one -> one.getName().equals(table))) {
             throw new IllegalArgumentException("its table project has no such table");
         }

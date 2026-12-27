@@ -417,6 +417,8 @@ describe('BoardPage wiring', () => {
       party: { hex: 0, name: 'The party', imageId: null },
       sites: [travelSite({ hex: 9, localMapId: 'm1' })],
     };
+    const anywhere = { terrain: null, vegetation: null, percent: 9, projectId: null, table: null };
+    travel.rules = { ...travel.rules!, encounters: [anywhere] };
     const map = {
       ...snapshot.maps[0],
       ...{ id: 'm2', name: 'North', kind: 'TRAVEL', gridShape: 'HEX_FLAT', revealed: true },
@@ -436,14 +438,31 @@ describe('BoardPage wiring', () => {
     expect([canvas.ways()[0].hexes[0], canvas.ways()[0].hexes.at(-1)]).toEqual([0, 2]);
     expect(root.querySelector('app-hex-card')).not.toBeNull();
 
+    // What is met on the way is asked about at the top of the board, but not in the player view.
+    const encounters = vi.spyOn(TestBed.inject(JourneyCommands), 'encounters');
+    encounters.mockResolvedValueOnce([{ hexes: 1, what: 'A bear', problem: null }]);
+    const route = fixture.debugElement.injector.get(BoardJourney).route()!;
+    await fixture.debugElement.injector.get(BoardJourney).go(route);
+    fixture.detectChanges();
+    expect(root.querySelector('app-met-bar')!.textContent).toContain('A bear');
+    child(BoardHeader).viewAsPlayersChange.emit(true);
+    fixture.detectChanges();
+    expect(root.querySelector('app-met-bar')).toBeNull();
+    child(BoardHeader).viewAsPlayersChange.emit(false);
+    fixture.detectChanges();
+    expect(root.querySelector('app-met-bar')).not.toBeNull();
+    encounters.mockResolvedValue([]);
+
     // While the party is under way, Halt is at the top of the board.
     expect(root.querySelector('app-journey-bar')).toBeNull();
     vi.spyOn(TestBed.inject(JourneyCommands), 'start').mockReturnValue(
       new Promise(() => undefined),
     );
     const journey = fixture.debugElement.injector.get(BoardJourney);
-    void journey.go(journey.route()!);
+    void journey.go(route);
+    await vi.waitFor(() => expect(journey.underWay()).not.toBeNull());
     fixture.detectChanges();
+    expect(root.querySelector('app-met-bar')).toBeNull();
     expect(root.querySelector('app-journey-bar')!.textContent).toContain('Traveling: 0 of ');
   });
 

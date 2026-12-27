@@ -457,7 +457,7 @@ interface SheetSource {
           (store.isGm() && store.newPlayers().length) ||
           turnNotice() ||
           journey.underWay() ||
-          journey.met() ||
+          metShown() ||
           siteNotices.onBoard().length
         ) {
           <!--
@@ -512,7 +512,7 @@ interface SheetSource {
             @if (journey.underWay()) {
               <app-journey-bar />
             }
-            @if (journey.met()) {
+            @if (metShown()) {
               <app-met-bar />
             }
             <app-board-site-notices />
@@ -880,6 +880,10 @@ export class BoardPage implements BoardView {
   /** The travel map shown: the hex picked, the party and the sites. */
   protected readonly travel = inject(BoardTravel);
   protected readonly journey = inject(BoardJourney);
+  /** Whether what is met on the way is shown: not in the player view, which others at the table may be looking at. */
+  protected readonly metShown = computed(
+    () => this.journey.met() !== null && this.store.seesAsGm(),
+  );
   /** The PCs and NPCs whose sheets open in windows: those on the map shown, on a travel map the party. */
   protected readonly sheetTokens = computed(() =>
     this.store.activeMap()?.travel ? this.journey.party() : (this.store.activeMap()?.tokens ?? []),

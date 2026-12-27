@@ -253,8 +253,9 @@ public class TravelMaps {
         if (actor.isGm()) {
             throw Errors.badRequest("Only players suggest where to go");
         }
-        // Removed while this waited for the campaign's turn, they would leave a route nobody takes away.
-        if (participants.findByIdAndSessionId(actor.participantId(), sessionId).isEmpty()) {
+        // Removed, or the campaign put in the trash, while this waited for the campaign's turn, they would leave a route
+        // nobody takes away.
+        if (participants.findById(actor.participantId()).filter(one -> one.getSessionId().equals(sessionId)).isEmpty()) {
             throw Errors.forbidden("You are no longer in this campaign");
         }
         TravelMap land = require(mapId);

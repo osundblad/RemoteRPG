@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.TravelVegetation;
 import se.eris.rrpg.remoterpg.domain.TravelWay;
 import se.eris.rrpg.remoterpg.dto.EncounterDto;
 import se.eris.rrpg.remoterpg.dto.TravelCommand;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.Arrays;
@@ -65,8 +66,21 @@ class TravelEncountersTests {
     @CsvSource({"499, 499", "500, 500", "501, 500", "9000, 500"})
     void whatALongTableSaysIsCut(int length, int told) {
         hexes(new TravelEncounter(null, null, 100, UUID.randomUUID(), "Wolves"));
-        when(tables.rollTable(any(), any(), any(), any(), any())).thenReturn("x".repeat(length));
+        when(tables.rollTable(any(), any(), any(), any(), any(), any())).thenReturn("x".repeat(length));
         assertThat(rolling(1)).singleElement().satisfies(met -> assertThat(met.what()).hasSize(told));
+    }
+
+    @Test
+    void onceTheTimeIsUp_noMoreAreRolled() {
+        hexes(Collections.nCopies(5, new TravelEncounter(null, null, 100, UUID.randomUUID(), "Wolves"))
+                .toArray(TravelEncounter[]::new));
+        when(tables.rollTable(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            RollBudget.Output output = call.getArgument(4);
+            output.spend("Wolves", Integer.MAX_VALUE);
+            return "never said";
+        });
+        assertThat(rolling(1, 1, 1, 1, 1)).singleElement()
+                .satisfies(met -> assertThat(met.problem()).contains("Wolves could not be rolled"));
     }
 
     private List<EncounterDto> rolling(int... rolls) {
