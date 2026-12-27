@@ -323,8 +323,8 @@ the answer does not tell which.
   of all campaigns without an owner; without the sign-in gate, each browser has one. There are four in all on the
   server. One more waits up to ten seconds, without holding up the campaign, and is then refused, as is a ninth of the
   same user, or of the same guest's login, at once (`ImportPlaces`). What a file's JSON holds is counted before
-  anything is made of it, and one that holds far more than the app writes is refused (`JsonSize`); the pictures of an
-  archive are read one at a time.
+  anything is made of it, and one that holds far more than the app writes is refused (`JsonSize`), as are the table
+  files of one upload together; the pictures of an archive are read one at a time.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at once
   as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20 minutes or
