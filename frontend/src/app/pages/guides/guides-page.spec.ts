@@ -54,6 +54,7 @@ describe('GuidesPage', () => {
       'Walls, doors and fog of war',
       'Make a background with the generator',
       'Use a hex map picture',
+      'Travel across a land',
     ]);
     expect(titles(under(root, 'Walls, doors and fog of war'))).toEqual([
       'See what the players see',

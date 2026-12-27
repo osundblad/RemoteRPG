@@ -1506,7 +1506,7 @@ made already as they are. A signed-in user's are saved with their account, so th
 every device; a guest's are saved in the browser. A guest who signs in to an account that has none of its own brings
 the browser's along, once. Each campaign keeps its own set after it is made: changing your own changes no campaign,
 and a co-GM ticking **Also in my new campaigns** changes only their own. Campaigns made before tools on the board
-have every tool but Travel maps, which are being tried out and are in no campaign until a GM turns them on.
+have every tool but [Travel maps](#travel-maps), which are being tried out and are in no campaign until a GM turns them on.
 
 ### What players may do
 
@@ -1873,10 +1873,11 @@ in a row share one notice, and Undo takes them all back. The time also moves by 
 
 - each **round** of a fight, as it begins (10 seconds a round unless the campaign says otherwise);
 - **New turn** outside a fight, when the campaign gives a turn a length (**A turn outside fights takes**);
+- a **journey** on a [travel map](#travel-maps), when the party is there or halted;
 - a **rest**, when the campaign gives it a length: the [Rest button](#resources-and-rests) then shows even for a rest
   that brings nothing back, and its notice and Dice log line say what time it is after it.
 
-Rounds and turns on a map hidden from the players wait while the players see the time: the clock stands still, for the
+Rounds, turns and journeys on a map hidden from the players wait while the players see the time: the clock stands still, for the
 GM too, and catches up when the map is shown (the lights that should have gone out meanwhile go out then). Unticking
 **Keep in-game time** drops what waits: the time stands still while it is not kept, and what had not passed never does.
 
@@ -2592,6 +2593,87 @@ so every length keeps its meaning. On a hex map, read hexes wherever this help s
   format has no hexes.
 - **Lining up a picture:** **Line up the grid...** in the picture's **Fit to the grid** fits the board's hexes to the
   picture's, and **Fit the board** then makes the board just around it; the guide [Use a hex map picture](#/guide/hex-map-picture) walks through it.
+
+### Travel maps
+
+![A travel map: the party's marker, the way to a town and the card with how long it takes](help/travel-gm.jpg)
+
+A travel map is a land of hexes that the whole party travels over as **one marker**. The players see the hexes the party
+has explored, and nothing of the rest. Travel maps are being tried out (beta), so they are off until a GM turns on
+**Travel maps (beta)** under [Tools on the board](#tools-on-the-board-gm). The guide
+[Travel across a land](#/guide/travel-maps) walks through the first one. For a battle or a picture with hexes, use an
+ordinary map with a [hex grid](#hex-maps) instead.
+
+**Making one (GM):** press **+** after the map tabs and pick **Travel map...**. Give it a name, how many hexes across and
+down (5 to 100), which way the hexes lie, and whether it starts as sea or plain. The size and the way the hexes lie
+cannot be changed later. A hex by its name on the tab marks a travel map. It starts hidden from the players, as other
+maps do, and counts among the campaign's 20.
+
+What belongs to a scene is not there: no PCs, NPCs, objects, walls, floors, drawings, notes, fights or light. Ping, the
+Ruler, Fit view, Handouts, Clocks, sheets and dice work as elsewhere.
+
+**Painting (GM):** the **Paint** section, on the left.
+
+- **Land** paints a terrain (Sea, Lake, Plain, Hills, Mountains, Peaks) and what grows there (from Grassland and Farmland to
+  Desert and Ice) together. **Leave as is** in either list paints the other alone, such as a forest over hills and plains.
+- **Height** is for the hexes that are not as high as their terrain usually is, in meters. It is for show, and does not
+  change how long a journey takes. The meters stand in the hexes while you paint it.
+- **Rivers** run along the sides of the hexes, **Roads** from the middle of one to the next.
+- **Brush** paints as you press and drag, 1, 7 or 19 hexes at a time. **Fill** paints all the hexes that hang together and
+  look the same, **Pick up** takes what a hex has, and **Erase** takes away.
+- **Ctrl+Z** takes back a stroke at a time. While you paint, the explored hexes are outlined.
+
+**Sites:** a town, a cave, a temple or another place, at most one in a hex. In **Travel**, click a hex and press
+**+ Site**, or use **+ Site** in the list of sites on the right and click the hex. The site's window has its name, what
+kind of place it is, a text for the players, a text only for the GM, and **Its own map**. The players find a site when its
+hex is explored, unless it is **hidden**: then not even its hex tells them of it, until you click its eye in the list. A
+site put in a hex that is explored already starts hidden. A double-click on a hex opens its site.
+
+**The party (GM):** click a hex in **Travel** and press **Start here**. Its name, its picture, and how many hexes around it are
+explored as it goes (0 to 5, 1 to start with) are under **The party** in the **Map** section. **Place here** moves the party
+later on without a journey: no time passes, and no encounters are rolled.
+
+**Traveling (GM):** click where the party is going. The quickest way there is drawn, and the card tells how long it takes,
+how far it is, and when they arrive if the campaign keeps [in-game time](#in-game-time).
+
+- **On foot** goes over land, quicker by road. **By boat** goes over water, from one shore to another.
+- **Travel** sends the party off, hex by hex, and the land around it is explored as it goes. **Halt** stops it in the hex it
+  has come to; only the time so far passes. **Until nightfall** goes as far as it can before 18:00.
+- When the party is there the time moves, the Dice log says so, and a notice has **Undo**, which takes back the journey, its
+  hours and what it explored.
+- The party travels only while the players see the map: until then, use **Place here**.
+- **Mark as explored** and **Mark as unexplored**, beside **Travel**, show or hide hexes by hand.
+
+**How long it takes** is under **Travel times** in the **Map** section: 2 hours for a plain hex or one by road, 1 hour by boat
+and 10 km across a hex to start with. Each terrain, and what grows there, takes a percentage of that: hills take 150%, and
+a forest on hills 150% of 150%.
+
+**Suggesting a way:** the players click a hex and press **Suggest this way**. Everybody sees the way, in the player's color.
+The GM finds it under **The players suggest**: **Show** brings it up, for the GM to **Travel**. Hexes the players have not
+explored count as plain in it, as nobody has told them more.
+
+**Encounters (GM):** under **Encounters** in the **Map** section, say where something may be met (**Anywhere**, a terrain, or
+what grows there), how likely it is in each hex, and which table to roll on, from the
+[table projects](#table-projects-gm) linked to the campaign, or none, to make it up yourself. The whole way is rolled as
+you press **Travel**, before anybody moves, and only the GM is told what is on it:
+
+- **Stop there** takes the party to that hex and stops. You can then take everybody to a map for it.
+- **Ignore it** goes on, as if nothing were there.
+- **Cancel** leaves the party where it is.
+
+**To a map and back (GM):** **Take everyone there**, on the card of a site with a map of its own or after an encounter, shows
+that map to the players and takes everybody's view to it. PCs who are not on it yet can be added from the notice. **Back
+to the journey**, in **Play**, takes everybody back to the travel map.
+
+**The players** see the explored hexes with their sites, the party, and how long a way takes. The rest is never sent to
+their browsers: not what is in an unexplored hex, not a hidden site, not your own texts, and not the encounters. **Player
+view** shows you the map as they see it.
+
+![The same land as the players see it: only the explored hexes are there](help/travel-player.jpg)
+
+**Rest**, and the party's sheets, are in **Travel** too, under the party: the PCs that players control, on whichever map they
+stand. Map files and campaign downloads take the land and its sites along; a map file leaves out what is explored and
+where the party is.
 
 ## Rejoining
 
