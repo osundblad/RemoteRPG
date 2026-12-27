@@ -8,6 +8,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.Session;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
@@ -22,6 +24,7 @@ import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.net.http.HttpResponse;
@@ -67,6 +70,8 @@ class EndedLoginHttpTests {
     BrowserLogins browserLogins;
     @Autowired
     SignInSessions signInSessions;
+    @Autowired
+    FindByIndexNameSessionRepository<? extends Session> sessions;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -203,28 +208,89 @@ class EndedLoginHttpTests {
             join(browser, code, null);
         }
         signIn(browser, UniqueIds.next());
-        byte[] body = joining(campaign(), null).getBytes(StandardCharsets.UTF_8);
-        try (Socket held = new Socket("localhost", port)) {
-            held.setSoTimeout(30_000);
+        try (HeldJoin held = new HeldJoin(browser.cookie("SESSION"), campaign(), 1)) {
+            assertThat(participantOf(join(browser, code, key))).as("taken over").isEqualTo(participantOf(place));
+            StompSession board = connect(browser, participantOf(place));
+
+            held.finish();
+
+            assertThat(closedWithin(board, LONG)).as("the board of the login that ended").isTrue();
+        }
+    }
+
+    /** A join whose body's last byte is held back: it has the browser's session as it was when it began. */
+    private final class HeldJoin implements AutoCloseable {
+
+        private final Socket socket;
+        private final byte[] body;
+
+        /** @param held how many joins are held back then, this one too */
+        HeldJoin(String session, String code, int held) throws Exception {
+            socket = new Socket("localhost", port);
+            body = joining(code, null).getBytes(StandardCharsets.UTF_8);
+            socket.setSoTimeout(30_000);
             String xsrf = UUID.randomUUID().toString();
-            OutputStream out = held.getOutputStream();
-            out.write(("POST " + JOIN + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: SESSION="
-                    + browser.cookie("SESSION") + "; XSRF-TOKEN=" + xsrf + "\r\nX-XSRF-TOKEN: " + xsrf
+            OutputStream out = socket.getOutputStream();
+            out.write(("POST " + JOIN + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: SESSION=" + session
+                    + "; XSRF-TOKEN=" + xsrf + "\r\nX-XSRF-TOKEN: " + xsrf
                     + "\r\nContent-Type: application/json\r\nContent-Length: " + body.length
                     + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.write(body, 0, body.length - 1);
             out.flush();
-            underWay.awaitRead(JOIN, body.length - 1, 1);
-            assertThat(participantOf(join(browser, code, key))).as("taken over").isEqualTo(participantOf(place));
-            StompSession board = connect(browser, participantOf(place));
-
-            out.write(body, body.length - 1, 1);
-            out.flush();
-            assertThat(new String(held.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
-                    .startsWith("HTTP/1.1 200");
-
-            assertThat(closedWithin(board, LONG)).as("the board of the login that ended").isTrue();
+            underWay.awaitRead(JOIN, body.length - 1, held);
         }
+
+        /** Sends the rest; the participant joined as. */
+        String finish() throws Exception {
+            socket.getOutputStream().write(body, body.length - 1, 1);
+            socket.getOutputStream().flush();
+            String answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(answer).startsWith("HTTP/1.1 200");
+            return participantOf(json.readTree(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)));
+        }
+
+        @Override
+        public void close() throws IOException {
+            socket.close();
+        }
+    }
+
+    /**
+     * A first login moves the browser from a session its request read without a login. One that another request made
+     * there since ends with that session, and its board closes.
+     */
+    @Test
+    void theBoardOfALoginThatAFirstLoginsMoveEndsCloses() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        JsonNode first = join(browser, code, null);
+        String session = browser.cookie("SESSION");
+        try (HeldJoin withALogin = new HeldJoin(session, code, 1)) {
+            end(browser, participantOf(first), code, End.LOGOUT);
+            try (HeldJoin withoutOne = new HeldJoin(session, code, 2)) {
+                StompSession board = connect(browser, withALogin.finish());
+
+                withoutOne.finish();
+
+                assertThat(closedWithin(board, LONG)).isTrue();
+            }
+        }
+    }
+
+    /** A session may run out while a board opened with it stays: leaving the browser closes that one too. */
+    @ParameterizedTest
+    @EnumSource(names = {"LOGOUT", "SIGN_OUT"})
+    void theBoardOfASessionThatIsGoneClosesAsTheBrowserIsLeft(End how) throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        String place = participantOf(join(browser, code, null));
+        StompSession board = connect(browser, place);
+        sessions.deleteById(new String(Base64.getDecoder().decode(browser.cookie("SESSION")),
+                StandardCharsets.UTF_8));
+
+        end(browser, place, code, how);
+
+        assertThat(closedWithin(board, LONG)).isTrue();
     }
 
     /** The same place's login on another browser is another login: its board stays open, however the first one ends. */

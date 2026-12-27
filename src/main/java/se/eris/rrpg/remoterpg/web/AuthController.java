@@ -170,7 +170,7 @@ public class AuthController {
 
     /**
      * Signs this browser out: the account signed in and every campaign it is logged in to (the HTTP session ends), and
-     * the browser's board connections close.
+     * the browser's board connections close. 409 when somebody signed in on it at that moment, who is still signed in.
      */
     @PostMapping("/sign-out")
     public void signOut(HttpServletRequest request) {
@@ -179,8 +179,12 @@ public class AuthController {
             // Its requests under way hold a copy of the session with the sign-in still in it
             signedInRequests.ended(session.getId());
         }
-        logins.signOut(request);
+        boolean out = logins.signOut(request);
         SecurityContextHolder.clearContext();
+        if (!out) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Somebody signed in here at the same moment. Sign out again.");
+        }
     }
 
     private void requireTelegram() {

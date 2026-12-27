@@ -538,6 +538,49 @@ class KeptSessionRepositoryTests {
         }
 
         @Test
+        void whatAMovedSessionHeldIsRememberedForAWhile_andNotOfOneThatEndedOtherwise() {
+            String moved = loggedIn();
+            String ended = loggedIn();
+            sessions.end(moved);
+            sessions.deleteById(ended);
+            sessions.end(ended);
+
+            assertThat(sessions.movedWith(moved)).containsExactly(LOGIN);
+            assertThat(sessions.movedWith(ended)).isEmpty();
+            now.updateAndGet(at -> at.plus(KeptSessionRepository.MOVE_REMEMBERED));
+            assertThat(sessions.movedWith(moved)).as("later").isEmpty();
+        }
+
+        @Test
+        void aSessionThatCouldNotBeEndedIsNotMoved() {
+            String id = loggedIn();
+            sessions.findById(id); // kept, so that only the end asks the database
+            database.failure = new IllegalStateException("The database is away");
+
+            assertThatThrownBy(() -> sessions.end(id)).isSameAs(database.failure);
+
+            assertThat(sessions.movedWith(id)).isEmpty();
+        }
+
+        @Test
+        void anAttributeRemovedNowIsGoneAtOnce_andNotRemovedAgainAsTheRequestEnds() {
+            String id = loggedIn();
+            KeptSessionRepository.Copy underWay = sessions.findById(id);
+
+            assertThat(sessions.removeNow(id, LOGIN)).isTrue();
+            assertThat(database.stored.get(id).getAttributeNames()).isEmpty();
+
+            KeptSessionRepository.Copy another = sessions.findById(id);
+            another.setAttribute(OTHER_LOGIN, "Bo");
+            sessions.save(another);
+            underWay.removeAttribute(LOGIN);
+            sessions.save(underWay);
+            assertThat(database.stored.get(id).getAttributeNames()).containsExactly(OTHER_LOGIN);
+            sessions.deleteById(id);
+            assertThat(sessions.removeNow(id, OTHER_LOGIN)).as("of a session that ended").isFalse();
+        }
+
+        @Test
         void endingASessionWaitsForWhoeverWritesIt() throws Exception {
             String id = loggedIn();
             sessions.findById(id);

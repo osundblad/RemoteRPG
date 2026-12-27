@@ -175,6 +175,33 @@ class SessionLoginTests {
         verify(sockets).closeBrowser(stuck.getId());
     }
 
+    /** The session named by the browser's cookie has run out: what was opened with it closes all the same. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void leavingABrowserWhoseSessionIsGoneClosesTheConnectionsOpenedWithIt(boolean signingOut) {
+        request.setRequestedSessionId("ran-out");
+
+        assertThat(signingOut ? logins.signOut(request) : logins.logout(request)).isTrue();
+
+        verify(sockets).closeBrowser("ran-out");
+        verifyNoMoreInteractions(sockets);
+    }
+
+    /** A first login moves the browser to a new session: what was opened with the one before closes, once it is saved. */
+    @Test
+    void aFirstLoginClosesWhatWasOpenedWithTheSessionBefore() throws Exception {
+        String before = request.getSession(true).getId();
+
+        new AfterSessionSaved().doFilter(request, new MockHttpServletResponse(), (_, _) -> {
+            logins.login(login(), request);
+            verifyNoInteractions(sockets);
+        });
+
+        assertThat(request.getSession().getId()).isNotEqualTo(before);
+        verify(sockets).closeBrowser(before);
+        verifyNoMoreInteractions(sockets);
+    }
+
     /**
      * Each login is kept with how many times its user had been blocked when it was made, and the browser's logins are
      * only those that still work (see UserAccess): a blocked user's are left out, and passed over for a request that

@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -35,6 +36,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** Which ways to sign in the home page is offered. */
 class AuthControllerTests {
@@ -109,5 +111,20 @@ class AuthControllerTests {
     void tellsTheBuildToNobodyWhoIsNotSignedIn_withTheSignInGateOrWithout() {
         assertThat(status(controller(true, clients(SignInProvider.GOOGLE), "")).version()).isNull();
         assertThat(status(controller(false, clients(), "")).version()).isNull();
+    }
+
+    /** A sign-in at the same moment took what the session held along: the browser is not told it is signed out. */
+    @Test
+    void aSignOutThatASignInOvertookIsRefused() {
+        SessionLogin logins = mock(SessionLogin.class);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        AuthController controller = new AuthController(new RrpgAuthProperties(true, List.of()),
+                mock(UserAccess.class), mock(SignIns.class), new TelegramLogin(""), mock(SignInLinking.class), logins,
+                clients(), mock(Users.class), build(BUILD), new SignedInRequests(), new RemovedSignIns());
+        when(logins.signOut(request)).thenReturn(true, false);
+
+        controller.signOut(request);
+
+        refused(() -> controller.signOut(request), HttpStatus.CONFLICT, "Sign out again");
     }
 }

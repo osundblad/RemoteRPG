@@ -142,8 +142,14 @@ public class SessionLogin {
      * the place taken over, since the request was let in.
      */
     public void login(ParticipantPrincipal principal, HttpServletRequest request, UserAccess.KeptWith letInWith) {
+        HttpSession before = request.getSession(false);
+        String browser = before == null ? null : before.getId();
         prepareForLogin(request);
         HttpSession session = request.getSession(true);
+        if (browser != null && !browser.equals(session.getId())) {
+            // Moved to a new session: a login another request made in the one before has ended with it
+            AfterSessionSaved.run(request, () -> sockets.closeBrowser(browser));
+        }
         List<Kept> logins = new ArrayList<>(stored(session));
         logins.removeIf(kept -> kept.login().participantId().equals(principal.participantId()));
         long latest = logins.stream().mapToLong(Kept::at).max().orElse(0);
@@ -179,19 +185,30 @@ public class SessionLogin {
 
     /**
      * Ends the browser's session, with its sign-in and every campaign login, and closes the connections opened with
-     * it; also when the session could not be ended, as the app then opens them again.
+     * it; also when the session could not be ended, as the app then opens them again, and when it had ended already
+     * (run out, say). False when somebody signed in on the browser at that moment, which took what the session held
+     * along to a new one: the browser is still logged in then.
      */
-    public void signOut(HttpServletRequest request) {
+    public boolean signOut(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null) {
-            return;
+        String browser = session == null ? request.getRequestedSessionId() : session.getId();
+        if (browser == null) {
+            return true;
         }
-        String browser = session.getId();
         try {
-            session.invalidate(); // ended in the database at once, not as the request ends
+            if (session != null) {
+                session.invalidate(); // ended in the database at once, not as the request ends
+            }
         } finally {
             sockets.closeBrowser(browser);
         }
+        return !holdsLoginOrSignIn(movedWith(request, browser));
+    }
+
+    /** What the session held when its browser was moved to another just now ({@link KeptSessionRepository#movedWith}). */
+    private static Set<String> movedWith(HttpServletRequest request, String browser) {
+        return request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR)
+                instanceof KeptSessionRepository<?> kept ? kept.movedWith(browser) : Set.of();
     }
 
     /**
@@ -315,13 +332,31 @@ public class SessionLogin {
     /**
      * Logs one participant out, and closes this browser's connections as them. The HTTP session stays, with the
      * browser's sign-in (Google, Discord or Telegram) if it has one, also when this was its last login: only signing
-     * out ends it (see AccessControl.md).
+     * out ends it (see AccessControl.md). False when somebody signed in on the browser at that moment, which took the
+     * login along to a new session: the browser is still logged in then.
      */
-    public void logout(UUID participantId, HttpServletRequest request) {
+    public boolean logout(UUID participantId, HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session != null) {
-            end(participantId, session, request);
+        if (session == null) {
+            return true;
         }
+        end(participantId, session, request);
+        String login = PREFIX + participantId;
+        // Saved before the request is answered, for a sign-in at this moment to find it gone, or this to find it moved
+        return !(request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR)
+                instanceof KeptSessionRepository<?> kept) || kept.removeNow(session.getId(), login)
+                || !kept.movedWith(session.getId()).contains(login);
+    }
+
+    /**
+     * Logs out the participant the request names ({@link #named}), as {@link #logout(UUID, HttpServletRequest)}; none
+     * when the browser has no such login. One whose session has ended is logged out already: its connections close.
+     */
+    public boolean logout(HttpServletRequest request) {
+        if (request.getSession(false) == null) {
+            return signOut(request);
+        }
+        return named(request).map(participantId -> logout(participantId, request)).orElse(true);
     }
 
     /**

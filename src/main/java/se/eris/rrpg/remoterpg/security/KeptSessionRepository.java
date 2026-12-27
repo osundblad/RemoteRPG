@@ -14,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 
@@ -47,8 +49,17 @@ public final class KeptSessionRepository<S extends Session>
     public sealed interface Copy extends Session {
     }
 
+    /** How long what a session held when it was moved is remembered: far longer than a request takes. */
+    static final Duration MOVE_REMEMBERED = Duration.ofMinutes(2);
+
+    /** The names of what a session held as its browser was moved to another, and when that was. */
+    private record Moved(Set<String> held, Instant at) {
+    }
+
     private final FindByIndexNameSessionRepository<S> sessions;
     private final KeptSessions kept;
+    /** The sessions ended lately by moving their browser to another ({@link #end}), by their ids. */
+    private final ConcurrentMap<String, Moved> moved = new ConcurrentHashMap<>();
     private final NextSessionId ids;
     private final Function<Object, byte[]> write;
     private final Function<byte[], @Nullable Object> read;
@@ -217,8 +228,9 @@ public final class KeptSessionRepository<S extends Session>
     }
 
     /**
-     * Ends the session; the names of what it held as it ended, none when it had ended already. Reading and ending it
-     * are one step for whoever else writes the session.
+     * Ends the session, whose browser is being moved to another; the names of what it held as it ended, none when it
+     * had ended already. Reading and ending it are one step for whoever else writes the session. What it held is
+     * remembered for a while ({@link #movedWith}).
      */
     @NonNull Set<String> end(@NonNull String id) {
         ReentrantLock lock = kept.lock(id);
@@ -226,8 +238,51 @@ public final class KeptSessionRepository<S extends Session>
         try {
             Copy now = findById(id);
             Set<String> held = now == null ? Set.of() : Set.copyOf(now.getAttributeNames());
-            deleteById(id);
+            if (now != null) {
+                moved.values().removeIf(before -> !remembered(before));
+                // Before it ends, so that nobody finds it gone and is not told of the move
+                moved.put(id, new Moved(held, kept.now()));
+            }
+            try {
+                deleteById(id);
+            } catch (RuntimeException | Error e) {
+                moved.remove(id); // nobody is moved then
+                throw e;
+            }
             return held;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * The names of what the session held when its browser was moved to another a short while ago, which may hold it
+     * now; none for one that ended otherwise. Whoever finds a session gone is told of the move that ended it.
+     */
+    @NonNull Set<String> movedWith(@NonNull String id) {
+        Moved move = moved.get(id);
+        return move == null || !remembered(move) ? Set.of() : move.held();
+    }
+
+    private boolean remembered(Moved move) {
+        return move.at().plus(MOVE_REMEMBERED).isAfter(kept.now());
+    }
+
+    /**
+     * Removes an attribute from the session as it is stored now, rather than as the request ends; whether there was a
+     * session to remove it from.
+     */
+    boolean removeNow(@NonNull String id, @NonNull String attribute) {
+        ReentrantLock lock = kept.lock(id);
+        lock.lock();
+        try {
+            Copy now = findById(id);
+            if (now == null) {
+                return false;
+            }
+            now.removeAttribute(attribute);
+            save(now);
+            return true;
         } finally {
             lock.unlock();
         }
