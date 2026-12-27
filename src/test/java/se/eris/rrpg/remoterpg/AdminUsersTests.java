@@ -422,6 +422,18 @@ class AdminUsersTests {
         });
     }
 
+    /** Who may not have a name like an admin's is told so whether or not an admin has it. */
+    @Test
+    void aNameLikeAnAdminsIsRefusedAlikeWhetherOrNotItIsTaken() {
+        String taken = "Admin " + UUID.randomUUID().toString().substring(0, 8);
+        users.setDisplayName(new Actor(null, admin.getId()), admin.getId(), taken);
+
+        for (String name : List.of(taken, taken + "x")) {
+            assertThatThrownBy(() -> rename(false, approved.getId(), name))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+    }
+
     private boolean rename(boolean byAnAdmin, UUID userId, String name) {
         if (byAnAdmin) {
             users.update(asAdmin, userId, new UpdateUserRequest(null, null, name, null));
