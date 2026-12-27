@@ -10,6 +10,13 @@ describe('objectFromYaml', () => {
     return file;
   };
 
+  it('takes no name longer than 100 characters', () => {
+    expect(read(`name: ${'f'.repeat(100)}`).object.name).toBe('f'.repeat(100));
+    const long = read(`name: ${'n'.repeat(101)}`);
+    expect(long.object.name).toBeNull();
+    expect(long.ignored).toEqual([`name ${'n'.repeat(97)}... (a name has at most 100 characters)`]);
+  });
+
   it('reads an object', () => {
     expect(
       read(

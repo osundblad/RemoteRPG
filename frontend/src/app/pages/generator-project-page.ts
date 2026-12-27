@@ -55,6 +55,7 @@ import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { GeneratorFormEditor } from './generator-form-editor';
 import { HitLocationFormEditor } from './hit-location-form-editor';
 import { hitLocationFormText, hitLocationTableFromYaml } from '../core/hit-location-yaml';
+import { MAX_FORM_TEXT } from '../core/library-bodies';
 import { MAX_HIT_LOCATION_NAME } from '../core/hit-table-checks';
 import { onlyRoll } from '../core/hit-tables';
 import { freeSpot } from '../core/hit-figure';
@@ -75,6 +76,9 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
   { id: 'design', label: 'Design' },
   { id: 'raw', label: 'Raw' },
 ];
+
+/** The most labels listed at once; the search finds the others. */
+const MOST_LABELS = 500;
 
 /** The name of the hit location table a form's text holds, trimmed; empty when it holds none. */
 function tableNameIn(text: string): string {
@@ -163,7 +167,7 @@ function tableNameIn(text: string): string {
                 </h2>
               </div>
               <ul class="plain-list label-list" aria-label="Labels">
-                @for (label of shownLabels(); track label.key) {
+                @for (label of shownLabels().slice(0, mostLabels); track label.key) {
                   @let chosen = namesLabel(parsedQuery(), label.name);
                   <li>
                     <button
@@ -183,6 +187,9 @@ function tableNameIn(text: string): string {
                   </li>
                 } @empty {
                   <li class="empty">No label matches.</li>
+                }
+                @if (shownLabels().length > mostLabels) {
+                  <li class="empty">The first {{ mostLabels }}. Search to find the others.</li>
                 }
               </ul>
             </section>
@@ -906,6 +913,16 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly formNames = computed(() => this.forms().map((f) => f.name));
   /** The forms that hold a hit location table rather than text to fill in, listed on their own. */
   protected readonly bodies = computed(() => this.forms().filter((f) => this.isBody(f.name)));
+  /** The names of the tables those forms hold, by form (each text is read once); none for one very long. */
+  private readonly bodyNames = computed(
+    () =>
+      new Map(
+        this.bodies().map((f) => {
+          const text = this.formTexts().get(f.name) ?? '';
+          return [f.name, text.length > MAX_FORM_TEXT ? '' : tableNameIn(text)];
+        }),
+      ),
+  );
   /** The other forms, which are filled in. */
   protected readonly plainForms = computed(() => this.forms().filter((f) => !this.isBody(f.name)));
   protected readonly newBody = signal('');
@@ -1052,6 +1069,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   }
 
   protected readonly namesLabel = namesLabel;
+  protected readonly mostLabels = MOST_LABELS;
 
   /** The open form's name as it will be saved, which says how it keeps its labels. */
   private formKindName(): string {
@@ -1115,7 +1133,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
    * form's without the extension (usually the same, but a form's name cannot differ from another's only in case).
    */
   protected bodyName(name: string): string {
-    return tableNameIn(this.formTexts().get(name) ?? '') || formLabel(name);
+    return this.bodyNames().get(name) || formLabel(name);
   }
 
   /**

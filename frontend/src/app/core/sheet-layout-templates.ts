@@ -5,11 +5,11 @@ import dnd from '../../../../systems/Dungeons & Dragons 5E/sheet layout.yaml' wi
   loader: 'text',
 };
 import runequest from '../../../../systems/RuneQuest/sheet layout.yaml' with { loader: 'text' };
-import { parse } from 'yaml';
 import { RULES_FILE_VERSION } from './campaign-settings-yaml';
 import { SheetLayout, SheetLayouts } from './models';
 import { column, DEFAULT_LAYOUT, part, row } from './sheet-layout';
 import { LayoutFileNames, sheetLayoutFromFile } from './sheet-layout-yaml';
+import { readYamlMap } from './yaml-map';
 
 /**
  * A layout to start from in the sheet designer: for any campaign, or for a game system (with the names of its
@@ -31,18 +31,15 @@ export interface SheetLayoutTemplate {
  */
 export type LayoutFileProblem = 'unreadable' | 'newer' | 'none';
 
-/** A layout or rules file as a map of its keys, or why it has no layouts to take. */
-function readLayoutFile(text: string): Record<string, unknown> | LayoutFileProblem {
-  let file: unknown;
-  try {
-    file = parse(text);
-  } catch {
+/** A layout or rules file as a map of its keys, with the names too long to use, or why it has no layouts to take. */
+function readLayoutFile(
+  text: string,
+): { file: Record<string, unknown>; ignored: string[] } | LayoutFileProblem {
+  const read = readYamlMap(text, '');
+  if (!read.ok) {
     return 'unreadable';
   }
-  if (typeof file !== 'object' || file === null || Array.isArray(file)) {
-    return 'unreadable';
-  }
-  const record = file as Record<string, unknown>;
+  const record = read.file;
   const version = record['version'];
   if (version !== undefined && typeof version !== 'number') {
     return 'unreadable';
@@ -53,7 +50,7 @@ function readLayoutFile(text: string): Record<string, unknown> | LayoutFileProbl
   if (!('sheet layout' in record) && !('sheet panel layout' in record)) {
     return 'none';
   }
-  return record;
+  return { file: record, ignored: read.ignored };
 }
 
 /** Why {@link layoutsFromText} finds no layouts in a file, or null when it finds them. */
@@ -71,10 +68,12 @@ export function layoutsFromText(
   names: LayoutFileNames,
   ignored: string[],
 ): Partial<SheetLayouts> | null {
-  const record = readLayoutFile(text);
-  if (typeof record === 'string') {
+  const read = readLayoutFile(text);
+  if (typeof read === 'string') {
     return null;
   }
+  const record = read.file;
+  ignored.push(...read.ignored);
   return {
     ...('sheet layout' in record
       ? { layout: sheetLayoutFromFile(record['sheet layout'], names, ignored) }

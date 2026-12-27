@@ -9,7 +9,8 @@ import {
   MAX_UNIT_LENGTH,
   SquareScale,
 } from './models/distances';
-import { isRecord, shown, unknownKeys } from './plain-values';
+import { leaveOutUnknown } from './left-out';
+import { isRecord, shown } from './plain-values';
 
 /** The words a settings file writes for how diagonal steps count. */
 const DIAGONAL_WORDS: Record<string, Diagonals> = {
@@ -107,7 +108,7 @@ export function readDistances(value: unknown, ignored: string[]): Distances {
     ignored.push(`distances ${shown(value)}`);
     return DEFAULT_DISTANCES;
   }
-  ignored.push(...unknownKeys(value, DISTANCES_KEYS).map((k) => `distances ${k}`));
+  leaveOutUnknown(ignored, value, DISTANCES_KEYS, 'distances');
   let square = DEFAULT_DISTANCES.square;
   if (value['square'] !== undefined) {
     const read = readSquare(value['square']);

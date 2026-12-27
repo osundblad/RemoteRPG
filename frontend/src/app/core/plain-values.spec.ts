@@ -21,8 +21,12 @@ describe('plain values', () => {
 
   it('cut a long text, never in the middle of a character', () => {
     expect(cut('a'.repeat(200))).toBe('a'.repeat(200));
-    expect(cut('a'.repeat(201))).toBe(`${'a'.repeat(199)}...`);
-    expect(cut(`a${'\u{1f600}'.repeat(150)}`)).toBe(`a${'\u{1f600}'.repeat(99)}...`);
+    expect(cut('a'.repeat(201))).toBe(`${'a'.repeat(197)}...`);
+    for (const text of [`a${'\u{1f600}'.repeat(150)}`, '\u{1f600}'.repeat(150)]) {
+      const once = cut(text);
+      expect(once).toMatch(/^a?(\u{1f600}){97,98}\.\.\.$/u);
+      expect(cut(once)).toBe(once);
+    }
   });
 
   it('name a large map or list, or a long text in one, without writing it all', () => {
@@ -34,8 +38,8 @@ describe('plain values', () => {
     expect(performance.now() - started).toBeLessThan(2000);
     expect(shown({ ap: many })).toBe('{...}');
     expect(shown(Array(49).fill(1))).toBe(`[${Array(49).fill(1).join(',')}]`);
-    expect(shown('a'.repeat(300))).toHaveLength(202);
-    expect(shown(['a'.repeat(300)])).toHaveLength(202);
+    expect(shown('a'.repeat(300))).toHaveLength(200);
+    expect(shown(['a'.repeat(300)])).toHaveLength(200);
   });
 
   it('name a list or map that holds itself', () => {

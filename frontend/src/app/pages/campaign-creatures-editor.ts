@@ -55,7 +55,7 @@ import {
   tableComesText,
 } from '../core/creatures';
 import { downloadBlob, downloadText, safeFileName, sheetFileName } from '../core/download';
-import { cut } from '../core/plain-values';
+import { cutName } from '../core/plain-values';
 import { fileData, GearFileData } from '../core/gear-files';
 import { broughtText, LibraryBody } from '../core/library-bodies';
 import { Creature, HitPoints, SheetInput, Token } from '../core/models';
@@ -1259,10 +1259,14 @@ export class CampaignCreaturesEditor {
    * sight above the table projects' forms): it is the copy that is changed, not the form it came from.
    */
   private copied(name: string, form: NpcForm): void {
-    const bringing = this.bringing([formParts(form.content).form]);
-    this.notices.info(
+    const parts = formParts(form.content);
+    const bringing = this.bringing([parts.form]);
+    this.notices.show(
+      parts.problem || parts.ignored.length ? 'warning' : 'info',
       `Copied as ${name}. Later changes to ${form.label} don't change this copy.` +
-        (bringing ? ` Save keeps it${bringing}.` : ''),
+        (bringing ? ` Save keeps it${bringing}.` : '') +
+        (parts.ignored.length ? ` Left out: ${parts.ignored.join('; ')}.` : '') +
+        (parts.problem ? ` Its size and color could not be read: ${parts.problem}.` : ''),
     );
     afterNextRender(
       () => {
@@ -1576,7 +1580,7 @@ export class CampaignCreaturesEditor {
       const linked = file.formFile ? this.formNamed(file.formFile) : undefined;
       if (file.formFile && !linked) {
         ignored.push(
-          `${file.name}: form ${cut(file.formFile)} (not in the campaign's table projects)`,
+          `${file.name}: form ${cutName(file.formFile)} (not in the campaign's table projects)`,
         );
       }
       const copied = linked ? this.copyOfForm(linked) : null;

@@ -1,4 +1,5 @@
-import { shown, unknownKeys } from './plain-values';
+import { leftOut } from './left-out';
+import { LONGEST_NAME, shown, tooLongName, unknownKeys } from './plain-values';
 import { readYamlMap } from './yaml-map';
 
 /** The smallest size of an object, in squares. */
@@ -47,7 +48,7 @@ export function objectFromYaml(text: string): ObjectFile {
     return read;
   }
   const { file } = read;
-  const ignored = unknownKeys(file, KEYS);
+  const ignored = leftOut([...read.ignored, ...unknownKeys(file, KEYS)]);
   const given = (key: string): unknown => file[key] ?? null;
 
   const textOf = (key: string): string | null => {
@@ -74,7 +75,11 @@ export function objectFromYaml(text: string): ObjectFile {
     return size;
   };
 
-  const name = textOf('name');
+  let name = textOf('name');
+  if (name && name.length > LONGEST_NAME) {
+    ignored.push(`name ${tooLongName(name)}`);
+    name = null;
+  }
   const description = textOf('description');
   const width = sizeOf('width');
   const height = sizeOf('height');
