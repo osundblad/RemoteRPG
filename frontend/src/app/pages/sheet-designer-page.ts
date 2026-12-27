@@ -26,6 +26,7 @@ import {
   Token,
 } from '../core/models';
 import { sameJson } from '../core/same-json';
+import { leftOut } from '../core/left-out';
 import {
   DEFAULT_LAYOUT,
   duplicateNode,
@@ -1258,7 +1259,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected useTemplate(key: string): void {
     const template = this.templates.find((t) => t.key === key);
     if (template) {
-      const ignored: string[] = [];
+      const ignored = leftOut();
       const layouts = template.read(this.fileNames(), ignored);
       this.takeLayouts(layouts, `the template ${template.name}`, ignored);
     }
@@ -1326,7 +1327,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     if (!file) {
       return;
     }
-    const ignored: string[] = [];
+    const ignored = leftOut();
     const text = await file.text();
     const layouts = layoutsFromText(text, this.fileNames(), ignored);
     if (!layouts) {

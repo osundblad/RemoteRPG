@@ -320,7 +320,7 @@ export function sameForm(a: TableForm | null, b: TableForm | null): boolean {
 
 /** The name a form gives on its own line ("name: Orch"), when it is plain text and not rolled. */
 export function rolledName(content: string): string | null {
-  const line = /^name:[ \t]*(.*?)[ \t]*$/m.exec(content)?.[1] ?? '';
+  const line = /^name:(.*)$/m.exec(content)?.[1].trim() ?? '';
   const name = line.replace(/^(["'])(.*)\1$/, '$2').trim();
   return name && !/[$#{}[\]]/.test(name) ? name : null;
 }

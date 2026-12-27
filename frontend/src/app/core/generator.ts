@@ -92,7 +92,10 @@ function formType(name: string, text: string): string | null {
     .split('\n')
     .map((line) => line.trim())
     .find((line) => line && line !== '---' && !line.startsWith('#'));
-  return /^type:\s*["']?([^"']*?)["']?$/.exec(first ?? '')?.[1].trim() ?? null;
+  if (!first?.startsWith('type:')) {
+    return null;
+  }
+  return /^["']?([^"']*)["']?$/.exec(first.slice('type:'.length).trim())?.[1].trim() ?? null;
 }
 
 /** The server rolls a table at most this many times at once. */

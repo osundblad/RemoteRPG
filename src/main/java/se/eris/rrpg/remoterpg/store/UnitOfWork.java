@@ -29,8 +29,9 @@ import java.util.stream.Stream;
  *
  * <p>A transaction that changes a campaign holds its turn ({@code CampaignOrder}) from the first time it reads or
  * changes it until it ends, so what it read stays what is committed. It may change one campaign only (two turns taken
- * in different orders could wait for each other forever); others it reads as committed. A read-only transaction
- * reads what is committed and takes no turn.
+ * in different orders could wait for each other forever); others it reads as committed. When its thread has a
+ * campaign's turn already, as a request has, that is the one it may change. A read-only transaction reads what is
+ * committed and takes no turn.
  */
 final class UnitOfWork implements TransactionSynchronization {
 
@@ -67,7 +68,7 @@ final class UnitOfWork implements TransactionSynchronization {
         if (campaignId.equals(campaign)) {
             return base;
         }
-        if (!readOnly && campaign == null) {
+        if (!readOnly && campaign == null && !state.order().hasAnotherTurnThan(campaignId)) {
             state.order().lock(campaignId);
             locked = true;
             campaign = campaignId;
@@ -77,6 +78,7 @@ final class UnitOfWork implements TransactionSynchronization {
         }
         if (write) {
             throw new IllegalStateException(readOnly ? "A read-only transaction changes campaign " + campaignId
+                    : campaign == null ? "Campaign " + campaignId + " is changed in another one's turn"
                     : "One transaction changes campaign " + campaign + " and " + campaignId);
         }
         return seen.computeIfAbsent(campaignId, id -> Optional.ofNullable(state.store().committed(id))).orElse(null);

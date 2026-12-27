@@ -115,6 +115,13 @@ public class CampaignOrder {
         turns.computeIfPresent(sessionId, (_, kept) -> --kept.users == 0 ? null : kept);
     }
 
+    /** Whether this thread has the turn of a campaign, but not of this one. */
+    boolean hasAnotherTurnThan(UUID sessionId) {
+        Turn turn = turns.get(sessionId);
+        return (turn == null || !turn.lock.isHeldByCurrentThread())
+                && turns.values().stream().anyMatch(other -> other.lock.isHeldByCurrentThread());
+    }
+
     /** How many campaigns have their turn taken or waited for now (for tests: none once everything is done). */
     public int remembered() {
         return turns.size();

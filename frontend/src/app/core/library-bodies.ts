@@ -20,6 +20,22 @@ export interface LibraryBody {
   table: HitLocationTable;
 }
 
+/** The most characters of a form that is read for its table; a full table with comments has a few thousand. */
+export const MAX_FORM_TEXT = 20_000;
+
+/** The table a form holds; null when it holds none, or none that can be taken whole. */
+function tableOf(name: string, content: string): HitLocationTable | null {
+  if (content.length > MAX_FORM_TEXT || !isHitLocationsForm(name, content)) {
+    return null;
+  }
+  try {
+    const read = hitLocationTableFromYaml(content);
+    return read.ok && !read.ignored.length ? read.table : null;
+  } catch {
+    return null; // one form that cannot be read leaves the others as they are
+  }
+}
+
 /**
  * The hit location tables of the projects, in their order and each project's forms' order: those whose text a campaign
  * can take whole (a form that would lose a part of its table when read is left out, as it would be copied wrong).
@@ -29,19 +45,9 @@ export function libraryBodies(projects: readonly CampaignTableProject[]): Librar
     project.name === null
       ? []
       : project.forms.flatMap((form) => {
-          if (!isHitLocationsForm(form.name, form.content)) {
-            return [];
-          }
-          const read = hitLocationTableFromYaml(form.content);
-          return read.ok && !read.ignored.length
-            ? [
-                {
-                  projectId: project.id,
-                  project: project.name!,
-                  form: form.name,
-                  table: read.table,
-                },
-              ]
+          const table = tableOf(form.name, form.content);
+          return table
+            ? [{ projectId: project.id, project: project.name!, form: form.name, table }]
             : [];
         }),
   );

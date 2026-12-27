@@ -1147,6 +1147,13 @@ describe('SheetDesignerPage', () => {
       expect(placedParts(drafts.panel.draft()!)).toEqual(['stats', 'weapons']);
       expect(drafts.full.draft().children[1].id).toBe('description'); // the file has no full layout
 
+      // A long name is cut in what is told of the file.
+      const options = Array.from({ length: 1500 }, (_, i) => `x${i}: 1`).join(', ');
+      await upload(`sheet layout:\n  - ? '${' '.repeat(900)}stats'\n    : {${options}}\n  - hp\n`);
+      const took = root.querySelector('[role=status]')!.textContent!;
+      expect(took).toContain('Left out');
+      expect(took.length).toBeLessThan(1000);
+
       await upload('sheet layout:\n  - row: [weapons, stats]\n  - portrait\n');
       expect(placedParts(drafts.full.draft()).slice(0, 2)).toEqual(['weapons', 'stats']);
       expect(root.querySelector('[role=status]')?.textContent).toContain('sheet layout portrait');

@@ -29,6 +29,7 @@ import {
   statOfPart,
   valueOfPart,
 } from './sheet-layout';
+import { textOf } from './plain-values';
 
 /** The names a layout file may use: its campaign's skill groups and its stats' abbreviations. */
 export interface LayoutFileNames {
@@ -158,7 +159,7 @@ export class LayoutChecks {
     if (Number.isInteger(value) && value >= 1 && value <= MAX_BLOCK_COLUMNS && hasColumns(found)) {
       return value;
     }
-    this.ignored.push(`${name} columns ${String(shown)}`);
+    this.ignored.push(`${name} columns ${textOf(shown)}`);
     return null;
   }
 
@@ -174,7 +175,7 @@ export class LayoutChecks {
     }
     const seen = new Set<string>();
     const order = list
-      .map((a) => String(a).trim())
+      .map((a) => textOf(a).trim())
       .filter((a) => a && !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()));
     return order.length ? order : null;
   }
@@ -192,7 +193,7 @@ export class LayoutChecks {
   /** The display name of a derived value or attribute: some words, within the limit. */
   protected label(value: unknown, found: string, name: string): string | null {
     if (value !== undefined && value !== null && !isNamedValue(found)) {
-      this.ignored.push(`${name} label ${String(value)}`);
+      this.ignored.push(`${name} label ${textOf(value)}`);
       return null;
     }
     return this.shortWords(value, MAX_PART_LABEL, `${name} label`);
@@ -232,7 +233,7 @@ export class LayoutChecks {
     }
     const said = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
     if (!said || said.length > most) {
-      this.ignored.push(`${what} ${String(value)}`);
+      this.ignored.push(`${what} ${textOf(value)}`);
       return null;
     }
     return said;
@@ -246,7 +247,7 @@ export class LayoutChecks {
     if (typeof value === 'string' && values.includes(value)) {
       return value;
     }
-    this.ignored.push(`${what} ${String(value)}`);
+    this.ignored.push(`${what} ${textOf(value)}`);
     return null;
   }
 
@@ -255,7 +256,7 @@ export class LayoutChecks {
     if (Number.isInteger(value) && value >= 1 && value <= MAX_WEIGHT) {
       return value === 1 ? null : value;
     }
-    this.ignored.push(`${name} weight ${String(shown)}`);
+    this.ignored.push(`${name} weight ${textOf(shown)}`);
     return null;
   }
 
@@ -273,7 +274,7 @@ export class LayoutChecks {
           : [MIN_FIXED_WIDTH, MAX_FIXED_WIDTH];
     const px = pixels(value, min, max);
     if (px === null) {
-      this.ignored.push(`${name} ${what} ${String(value)}`);
+      this.ignored.push(`${name} ${what} ${textOf(value)}`);
     }
     return px;
   }

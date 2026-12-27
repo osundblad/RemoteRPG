@@ -29,6 +29,13 @@ describe('form labels', () => {
     expect(formLabels('a.yaml', null)).toEqual([]);
   });
 
+  it('are none when the entry is very long or holds very many maps in maps', () => {
+    expect(formLabels('orc.yaml', `labels: [${'a: '.repeat(66_000)}\nz: 1`)).toEqual([]);
+    expect(formLabels('orc.yaml', `labels: [${'a: '.repeat(3000)}\nz: 1`)).toEqual([]);
+    expect(formLabels('orc.yaml', `labels: [a${', b'.repeat(3000)}]\n`)).toEqual(['a', 'b']);
+    expect(formLabels('orc.yaml', `labels: [a${', b'.repeat(4000)}]\n`)).toEqual([]);
+  });
+
   it('go after the name of a YAML form, keeping every other character', () => {
     const form = 'type: NPC\nname: Orch\n# Svartfolk\ndescription: |\n  En orch.\n';
 
