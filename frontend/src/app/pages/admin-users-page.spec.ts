@@ -15,6 +15,7 @@ import {
 } from '../core/models';
 import { signInWay } from '../../testing/sign-in-ways';
 import { ConfirmService } from '../ui/confirm';
+import { NoticeService } from '../ui/notices';
 import { AdminUsersPage } from './admin-users-page';
 
 const user = (email: string, extra: Partial<AdminUser> = {}): AdminUser => ({
@@ -103,7 +104,7 @@ async function render(
   const root = fixture.nativeElement as HTMLElement;
   const row = (email: string) =>
     [...root.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes(email))!;
-  /** The buttons that change a user, Rename (which every row has) left out. */
+  /** The buttons that change a user, Rename left out. */
   const buttons = (email: string) =>
     [...row(email).querySelectorAll('button')]
       .map((b) => b.textContent?.trim())
@@ -159,7 +160,7 @@ describe('AdminUsersPage', () => {
     ['ADMIN', 'root@example.com', "Superadmins are set in the server's configuration"],
     ['SUPERADMIN', 'root@example.com', "Superadmins are set in the server's configuration"],
     ['ADMIN', 'me@example.com', 'Delete your own account on the home page'],
-    ['ADMIN', 'helper@example.com', 'Only a superadmin can block or delete an admin'],
+    ['ADMIN', 'helper@example.com', 'Only a superadmin can rename, block or delete an admin'],
   ])('shows %s a gray Delete on the row of %s, and why', async (role, email, why) => {
     const { row, buttons } = await render(role);
 
@@ -521,11 +522,47 @@ describe('AdminUsersPage', () => {
     expect(row('new@example.com').textContent).toContain('Approved');
   });
 
-  it('lets an admin rename anyone, themselves and superadmins included', async () => {
-    const { fixture, row, updateUser } = await render('ADMIN');
+  it.each<[ServerRole, string[]]>([
+    ['ADMIN', ['New Person', 'player@example.com', 'me@example.com']],
+    ['SUPERADMIN', ['New Person', 'player@example.com', 'helper@example.com', 'me@example.com']],
+  ])('offers %s to rename only whom they may', async (role, names) => {
+    const { root, row } = await render(role);
+
     expect(
-      row('root@example.com').querySelector('[aria-label="Rename root@example.com"]'),
-    ).not.toBeNull();
+      [...root.querySelectorAll('[aria-label^="Rename "]')].map((b) =>
+        b.getAttribute('aria-label')!.slice('Rename '.length),
+      ),
+    ).toEqual(names);
+    expect(row('root@example.com').querySelector('strong')?.textContent).toBe('root@example.com');
+  });
+
+  it('says why a rename was refused when the user was made an admin meanwhile, as its field goes', async () => {
+    const madeAdmin = users.map((u) => (u.id === 'player@example.com' ? { ...u, admin: true } : u));
+    const adminUsers = vi
+      .fn<() => Observable<AdminUser[]>>()
+      .mockReturnValueOnce(of(users))
+      .mockReturnValue(of(madeAdmin));
+    const { fixture, row, press, updateUser } = await render('ADMIN', users, adminUsers);
+    const message = 'Only a superadmin can rename another admin';
+    updateUser.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 403, error: { message } })),
+    );
+    await press('player@example.com', 'Rename player@example.com');
+
+    row('player@example.com').querySelector('form')!.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(row('player@example.com').querySelector('app-inline-edit')).toBeNull();
+    expect(
+      TestBed.inject(NoticeService)
+        .notices()
+        .map((n) => n.text),
+    ).toEqual([`player@example.com was not renamed. ${message}`]);
+  });
+
+  it('renames a user in the table', async () => {
+    const { fixture, row, updateUser } = await render('ADMIN');
 
     (
       row('player@example.com').querySelector(
