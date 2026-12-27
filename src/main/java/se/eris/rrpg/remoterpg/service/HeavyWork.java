@@ -31,14 +31,14 @@ import java.util.function.Function;
  * there are processors and keep theirs while they calculate, so without a bound a few such requests would keep
  * everybody else's waiting.
  * <p>
- * All users have {@link Processors#ROLLS} places together, and each at most {@link Processors#EACH}, counted by user,
- * however many browsers they use; with one of them, the work takes one of the {@link Processors}, which the sheets'
- * derived values take too. The next free one goes to whoever has had places for the shortest time ({@link
- * SharedPlaces}). A request past that waits, up to {@code rrpg.heavy-work-wait} (10 s unless set), and is then
- * refused with 429 Too Many Requests. It waits for the user's own place first, so that no user has more in the line
- * for everybody's than they may have under way; and no more than {@value #MOST_OF_EACH} of a user's are under way or
- * waiting, as each keeps what it was sent in memory: one more is refused at once. One that waited is checked again
- * to count as it was let in ({@link LetIn}).
+ * All users have {@link Processors#ROLLS} places together, and each at most {@link Processors#ROLLS_EACH}, counted by
+ * user, however many browsers they use; with one of them, the work takes one of the {@link Processors}, which the
+ * sheets' derived values take too. The next free one goes to whoever has had places for the shortest time ({@link
+ * SharedPlaces}). A request past that waits, up to {@code rrpg.heavy-work-wait} (10 s unless set), and is then refused
+ * with 429 Too Many Requests. It waits for the user's own place first, so that no user has more in the line for
+ * everybody's than they may have under way; and no more than {@value #MOST_OF_EACH} of a user's are under way or
+ * waiting, as each keeps what it was sent in memory: one more is refused at once. One that waited is checked again to
+ * count as it was let in ({@link LetIn}).
  * <p>
  * Whoever asks for a place has no transaction, so waits without a connection to the database. Nor should they have a
  * campaign's turn, which its players would wait for too: one that has is refused at once rather than wait.

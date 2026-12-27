@@ -79,9 +79,9 @@ public class TableRefreshes {
     }
 
     /**
-     * Has the sheets of a campaign sent once more, after a rest of its own: those it was given may be older than others
-     * sent before them (see {@link CharacterSheets#refreshForTables}). Only its own, however long its projects go on
-     * changing: the others that link to them are left alone.
+     * Has the sheets of a campaign sent once more, at once unless it rests, and then with rests of its own: those it
+     * was given may be older than others sent before them (see {@link CharacterSheets#refreshForTables}). Only its own,
+     * however long its projects go on changing: the others that link to them are left alone.
      */
     public Consumer<UUID> again(CharacterSheets sheets, Consumer<CharacterSheets.Change> publish) {
         return campaign -> changed(campaign, id -> sheets.refreshCampaign(id, publish, again(sheets, publish)));

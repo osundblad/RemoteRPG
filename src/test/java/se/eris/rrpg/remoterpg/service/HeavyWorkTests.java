@@ -179,7 +179,10 @@ class HeavyWorkTests {
                     .as("still taken").isNull();
             throw new IllegalStateException("Failed");
         })).hasMessage("Failed");
-        assertThat(sheet(one, CIA)).as("given back").isNotNull();
+        Processors.Held next = one.forRoll(BO.owner(), Duration.ZERO);
+        assertThat(next).as("given back").isNotNull();
+        assertThat(sheet(one, CIA)).as("a place of its own again, by the same thread").isNull();
+        one.giveBack(next);
     }
 
     /** Whatever the server has, no user can have all the places, nor all those of the rolls. */

@@ -208,7 +208,7 @@ final class ParsedTables {
     static final Duration LONGEST_WAIT_WITH_TURN = Duration.ofSeconds(1);
 
     /**
-     * Bounds how many projects are read at once, shared by those who ask, each with at most half the places.
+     * Bounds how many projects are read at once, shared by those who ask, nobody with all the places.
      * Every view of a character sheet whose
      * derived values roll on a project too large to keep reads it, so this bounds the processors and the memory that
      * takes.

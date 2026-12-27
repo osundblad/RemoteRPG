@@ -4,6 +4,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.test.util.ReflectionTestUtils;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.generator.TableJson;
@@ -198,6 +199,28 @@ class ParsedTablesTests {
         assertThat(some.kept(asked.getFirst().getId())).isNull();
         assertThat(asked.subList(1, most + 1)).allSatisfy(project ->
                 assertThat(some.kept(project.getId())).isNotNull());
+    }
+
+    /** What a project read again, or grown too large to be kept, took before is not counted any more. */
+    @Test
+    void aProjectThatChangesOftenPushesNoOtherOut() {
+        TableJson table = JsonMapper.builder().build().readValue(
+                "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
+        AtomicInteger length = new AtomicInteger((int) ParsedTables.MAX_PARSED_CHARS);
+        ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("long",
+                "x".repeat(length.get()), null)), _ -> table, changes, () -> wait);
+        GeneratorProject still = project("anna");
+        GeneratorProject changing = project("bo");
+        some.models(still, "anna");
+
+        for (int i = 0; i < 12; i++) {
+            length.set((int) ParsedTables.MAX_PARSED_CHARS + i % 2); // every second time too large to be kept
+            changes.changed(changing.getId());
+            some.models(changing, "bo");
+        }
+
+        assertThat(ReflectionTestUtils.getField(some, "parsedChars")).isEqualTo(ParsedTables.MAX_PARSED_CHARS);
+        assertThat(some.kept(still.getId())).isNotNull();
     }
 
     /** One that changed since is read again: what the others wait for is from before the change. */
