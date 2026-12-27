@@ -33,6 +33,8 @@ class RemovedSitesTests {
     void anIdIsKeptForItsOwnMapOnly_untilItIsTooLate() {
         assertThat(removed.isKeptElsewhere(mapId, siteId)).isFalse();
         assertThat(removed.isKeptElsewhere(UUID.randomUUID(), siteId)).isTrue();
+        assertThat(removed.isKept(mapId, siteId)).isTrue();
+        assertThat(removed.isKept(UUID.randomUUID(), siteId)).isFalse();
 
         when(clock.instant()).thenReturn(START.plus(RemovedSites.KEEP));
         removed.sweep();

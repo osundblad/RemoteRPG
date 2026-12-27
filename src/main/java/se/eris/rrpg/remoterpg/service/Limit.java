@@ -92,6 +92,9 @@ public enum Limit {
             Counted.MAP, "floor", "floors"),
     NOTES_PER_MAP("notesPerMap", 1, BoardValidation.MAX_NOTES_PER_MAP,
             Counted.MAP, "note", "notes"),
+    /** The sites of a travel map. */
+    SITES_PER_MAP("sitesPerMap", 1, TravelMaps.MAX_SITES,
+            Counted.MAP, "site", "sites"),
     DRAWINGS_PER_MAP("drawingsPerMap", 10, BoardValidation.MAX_STROKES_PER_MAP,
             Counted.MAP, "drawing", "drawings"),
     /** The drawings of all players together on a map. */

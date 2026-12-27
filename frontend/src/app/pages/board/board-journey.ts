@@ -7,7 +7,7 @@ import { Encounter, Journey, JourneyCommands } from '../../core/commands/journey
 import { MapCommands } from '../../core/commands/map-commands';
 import { dayTimeText, isNight, MINUTE, timeRunning } from '../../core/game-time';
 import { hexCenter, isHexes } from '../../core/hexes';
-import type { MapState, Token, TravelSuggestion, TravelWay } from '../../core/models';
+import type { MapState, Token, TravelMap, TravelSuggestion, TravelWay } from '../../core/models';
 import type { Point } from '../../core/point';
 import { hexFacts } from '../../travel/hex-facts';
 import { LandGrid } from '../../travel/land-grid';
@@ -102,9 +102,12 @@ export class BoardJourney {
   private readonly travel = this.boardTravel.travel;
   private readonly picked = this.boardTravel.pickedHex;
   private readonly from = computed(() => this.travel()?.party.hex ?? null);
+  /** The travel map but for what changes neither the land nor how long it takes, such as the players' suggestions. */
+  private readonly ground = computed(() => this.travel(), { equal: sameGround });
+  private readonly shape = computed(() => this.store.activeMap()?.gridShape);
   private readonly land = computed(() => {
-    const travel = this.travel();
-    const shape = this.store.activeMap()?.gridShape;
+    const travel = this.ground();
+    const shape = this.shape();
     return travel && isHexes(shape)
       ? new TravelLand(travel, new LandGrid(shape, travel.columns, travel.rows))
       : null;
@@ -512,4 +515,22 @@ function traveledText({ hexes, minutes, to }: Journey): string {
 /** A moment as "Day 4 · 02:20 (night)". */
 function momentText(moment: number): string {
   return dayTimeText(moment) + (isNight(moment) ? ' (night)' : '');
+}
+
+/** Whether ways over the two take as long, so that they need not be looked for again. */
+function sameGround(a: TravelMap | null, b: TravelMap | null): boolean {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.columns === b.columns &&
+      a.rows === b.rows &&
+      a.terrain === b.terrain &&
+      a.vegetation === b.vegetation &&
+      a.altitude === b.altitude &&
+      a.lines === b.lines &&
+      a.explored === b.explored &&
+      a.rules === b.rules &&
+      a.times === b.times)
+  );
 }

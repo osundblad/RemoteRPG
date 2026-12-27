@@ -606,7 +606,8 @@ class LimitsInForceTests {
         void aSitesNameAndTextsAreRefusedPastTheLimit_andOldOnesStay() {
             UUID old = UUID.randomUUID();
             save(old, 1, LONG, TEXT, TEXT);
-            lowerAll();
+            limits.change(Map.of(Limit.TITLE_LENGTH, Limit.TITLE_LENGTH.min(), Limit.NOTE_TEXT_LENGTH,
+                    Limit.NOTE_TEXT_LENGTH.min()));
 
             tooLong(() -> save(UUID.randomUUID(), 2, LONG, "", ""));
             refused(() -> save(UUID.randomUUID(), 2, "Cave", TEXT, ""), HttpStatus.BAD_REQUEST, "at most 100");
@@ -615,6 +616,30 @@ class LimitsInForceTests {
             refused(() -> save(old, 1, LONG, TEXT + "y", TEXT), HttpStatus.BAD_REQUEST, "at most 100");
             refused(() -> save(old, 1, LONG, TEXT, TEXT + "y"), HttpStatus.BAD_REQUEST, "at most 100");
             assertThatCode(() -> save(old, 3, LONG, TEXT, TEXT)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void aFullMapTakesNoMoreSites_butThoseOnItCanBeChangedAndPutBack() {
+            UUID first = UUID.randomUUID();
+            save(first, 1, "Cave", "", "");
+            save(UUID.randomUUID(), 2, "Den", "", "");
+            limits.change(Map.of(Limit.SITES_PER_MAP, 1L));
+
+            refused(() -> save(UUID.randomUUID(), 3, "Lair", "", ""), HttpStatus.BAD_REQUEST,
+                    "This map has 2 sites and can have at most 1 now");
+            assertThatCode(() -> save(first, 4, "Old cave", "", "")).doesNotThrowAnyException();
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(first));
+            assertThatCode(() -> save(first, 4, "Old cave", "", "")).doesNotThrowAnyException();
+        }
+
+        @Test
+        void aSitePutBackFindsNoRoomPastTheMostThereCanBe() {
+            UUID first = UUID.randomUUID();
+            save(first, 0, "Cave", "", "");
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(first));
+            IntStream.rangeClosed(1, TravelMaps.MAX_SITES).forEach(hex -> save(UUID.randomUUID(), hex, "Den", "", ""));
+
+            refused(() -> save(first, 0, "Cave", "", ""), HttpStatus.BAD_REQUEST, "at most 200 sites");
         }
 
         @Test

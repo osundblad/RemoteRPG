@@ -88,7 +88,7 @@ function setup(
   return {
     journey: TestBed.inject(BoardJourney),
     notices: TestBed.inject(NoticeService),
-    ...{ store, commands, pickedHex, mapCommands, tokenService, undo, activeMapId },
+    ...{ store, commands, pickedHex, mapCommands, tokenService, undo, activeMapId, maps },
   };
 }
 
@@ -314,6 +314,22 @@ describe('what the players suggest', () => {
     expect(others).toEqual([]);
     expect(only).toMatchObject({ name: 'Alice', route: { minutes: [120, 120] } });
     expect(journey.ways()).toEqual([{ hexes: [0, 8, 9], color: only.color }]);
+  });
+
+  it('does not have the way to the hex picked looked for again, but a change of the land does', () => {
+    const { journey, pickedHex, maps } = setup();
+    const change = (travel: Partial<TravelMap>) =>
+      maps.update(([first, ...rest]) => [
+        { ...first, travel: { ...(first as { travel: TravelMap }).travel, ...travel } },
+        ...rest,
+      ]);
+    pickedHex.set(3);
+    const route = journey.route();
+    change({ suggestions: [mine] });
+    expect(journey.ways()).toHaveLength(2);
+    expect(journey.route()).toBe(route);
+    change({ terrain: travelMap({ 1: { terrain: LAKE } }).terrain });
+    expect(journey.route()!.hexes).not.toContain(1);
   });
 
   it('is looked at as it was suggested, until another hex is picked', () => {

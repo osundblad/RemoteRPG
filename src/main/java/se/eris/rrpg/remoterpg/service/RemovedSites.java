@@ -63,6 +63,11 @@ class RemovedSites {
         return site == null ? SiteLengths.NONE : site.lengths();
     }
 
+    /** Whether the site was taken off this map, and can be put back. */
+    boolean isKept(UUID mapId, UUID siteId) {
+        return byMap.getOrDefault(mapId, Map.of()).containsKey(siteId);
+    }
+
     /** Whether the id is kept for a site of another map than this. */
     boolean isKeptElsewhere(UUID mapId, UUID siteId) {
         return byMap.entrySet().stream()

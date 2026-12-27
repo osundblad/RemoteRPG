@@ -55,7 +55,7 @@ import java.util.stream.Stream;
 public class TravelMaps {
 
     /** How many sites a map may have. */
-    static final int MAX_SITES = 500;
+    static final int MAX_SITES = 200;
     static final int MAX_PARTY_NAME = 60;
     /** How many hexes a route may have: what a player suggests is sent to everybody, and kept. */
     public static final int MAX_ROUTE = 500;
@@ -381,7 +381,9 @@ public class TravelMaps {
                     || sites.existsById(wanted.id())) {
                 throw Errors.badRequest("Site already exists");
             }
-            if (onMap.size() >= MAX_SITES) {
+            if (!removed.isKept(mapId, wanted.id())) {
+                limits.requireRoom(Limit.SITES_PER_MAP, onMap.size(), 1);
+            } else if (onMap.size() >= MAX_SITES) { // one put back finds room for as long as there can be any
                 throw tooManySites();
             }
             site = new TravelSite(wanted.id(), sessionId, mapId);

@@ -2599,7 +2599,7 @@ so every length keeps its meaning. On a hex map, read hexes wherever this help s
 ![A travel map: the party's marker, the way to a town and the card with how long it takes](help/travel-gm.jpg)
 
 A travel map is a land of hexes that the whole party travels over as **one marker**. The players see the hexes the party
-has explored, and nothing of the rest. Travel maps are being tried out (beta), so they are off until a GM turns on
+has explored, and of the rest only the rivers and roads along their edges, and the hex the party is in. Travel maps are being tried out (beta), so they are off until a GM turns on
 **Travel maps (beta)** under [Tools on the board](#tools-on-the-board-gm). The guide
 [Travel across a land](#/guide/travel-maps) walks through the first one. For a battle or a picture with hexes, use an
 ordinary map with a [hex grid](#hex-maps) instead.
@@ -2649,7 +2649,8 @@ how far it is, and when they arrive if the campaign keeps [in-game time](#in-gam
 and 10 km across a hex to start with. Each terrain, and what grows there, takes a percentage of that: hills take 150%, and
 a forest on hills 150% of 150%.
 
-**Suggesting a way:** the players click a hex and press **Suggest this way**. Everybody sees the way, in the player's color.
+**Suggesting a way:** the players click a hex and press **Suggest this way**. Everybody sees the way, in the player's color, until the party
+moves or two days have passed.
 The GM finds it under **The players suggest**: **Show** brings it up, for the GM to **Travel**. Hexes the players have not
 explored count as plain in it, as nobody has told them more.
 
@@ -2658,13 +2659,15 @@ that map to the players and takes everybody's view to it. PCs who are not on it 
 to the journey**, in **Play**, takes everybody back to the travel map.
 
 **The players** see the explored hexes with their sites, the party, and how long a way takes. The rest is never sent to
-their browsers: not what is in an unexplored hex, not a hidden site, not your own texts, and not the encounters. **Player
+their browsers: not what is in an unexplored hex (but for the rivers and roads it shares with an explored one, and whether
+the party is in it), not a hidden site, not your own texts, and not the encounters. **Player
 view** shows you the map as they see it.
 
 ![The same land as the players see it: only the explored hexes are there](help/travel-player.jpg)
 
 **Rest**, and the party's sheets, are in **Travel** too, under the party: the PCs that players control, on whichever map they
-stand. Map files and campaign downloads take the land and its sites along; a map file leaves out what is explored and
+stand. **Roll for all PCs** rolls for them too. In the Dice log, which everybody reads, a PC that stands only on maps you have
+not shown the players is called by its player, such as "Alice's PC". Map files and campaign downloads take the land and its sites along; a map file leaves out what is explored and
 where the party is.
 
 ### Encounters while traveling (GM)

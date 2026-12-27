@@ -744,13 +744,12 @@ public class BoardMessageController {
         publisher.publish(sessionId, travelMaps.placeParty(actor, sessionId, mapId, cmd));
     }
 
-    /** A player suggests a route, at most as often as they may place an area template, so that nobody floods the table. */
+    /** A player suggests a route, a few at once and then slowly, as every board draws each. */
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/suggest")
     public void suggestRoute(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                              @Payload TravelCommand route, ParticipantPrincipal actor) {
-        if (throttles.template(actor.participantId(), true)) {
-            publisher.publish(sessionId, travelMaps.suggest(actor, sessionId, mapId, route));
-        }
+        throttles.suggested(actor.participantId());
+        publisher.publish(sessionId, travelMaps.suggest(actor, sessionId, mapId, route));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/dismiss")

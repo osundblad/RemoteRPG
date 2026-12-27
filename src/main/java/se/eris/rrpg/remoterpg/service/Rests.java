@@ -64,17 +64,19 @@ public class Rests {
     private final SheetProjection projection;
     private final TokenCache tokenCache;
     private final TimeKeeper time;
+    private final PartyNames names;
     private final Clock clock;
     private final ConcurrentMap<UUID, Deque<Given>> given = new ConcurrentHashMap<>();
 
     @Autowired
     public Rests(CharacterSheetRepository sheets, GameMapRepository maps, SheetCampaigns campaigns,
-                 SheetProjection projection, TokenCache tokenCache, TimeKeeper time) {
-        this(sheets, maps, campaigns, projection, tokenCache, time, Clock.systemUTC());
+                 SheetProjection projection, TokenCache tokenCache, TimeKeeper time, PartyNames names) {
+        this(sheets, maps, campaigns, projection, tokenCache, time, names, Clock.systemUTC());
     }
 
     Rests(CharacterSheetRepository sheets, GameMapRepository maps, SheetCampaigns campaigns,
-          SheetProjection projection, TokenCache tokenCache, TimeKeeper time, Clock clock) {
+          SheetProjection projection, TokenCache tokenCache, TimeKeeper time, PartyNames names, Clock clock) {
+        this.names = names;
         this.sheets = sheets;
         this.maps = maps;
         this.campaigns = campaigns;
@@ -85,8 +87,8 @@ public class Rests {
     }
 
     /**
-     * What a rest did: the rest as the GM gets it, the sheets it changed, the PCs it was for (the Dice log's line
-     * names them), and how it moved the in-game time (null: it did not).
+     * What a rest did: the rest as the GM gets it, the sheets it changed, the PCs it was for as the Dice log's line
+     * names them ({@link PartyNames}), and how it moved the in-game time (null: it did not).
      */
     public record Done(RestDto rest, List<CharacterSheets.Change> changes, List<RollDto.PcRoll> pcs,
                        TimeKeeper.Moved time) {
@@ -121,8 +123,8 @@ public class Rests {
     }
 
     /**
-     * Gives the PCs on a map, or on a travel map the party's (see {@link TokenCache#pcsOn}), one of the campaign's rests, by name (ignoring case): one character once, however
-     * many of its tokens are there.
+     * Gives the PCs on a map, or on a travel map the party's (see {@link TokenCache#pcsOn}), one of the campaign's
+     * rests, by name (ignoring case): one character once, however many of its tokens are there.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 when the campaign has no such rest, the rest
      *                                                                brings nothing back and takes no in-game time, or
@@ -193,8 +195,7 @@ public class Rests {
         keep(sessionId, new Given(id, clock.instant(), Map.copyOf(steps), moved == null ? null : moved.id()));
         RestDto done = new RestDto(id, rest.name(), pcs.stream().map(TokenDto::label).toList(),
                 moved == null ? null : moved.from(), moved == null ? null : moved.to());
-        return new Done(done, changes, pcs.stream().map(t -> new RollDto.PcRoll(t.id(), t.label(), List.of()))
-                .toList(), moved);
+        return new Done(done, changes, names.inLog(map, pcs), moved);
     }
 
     /**

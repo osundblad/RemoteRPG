@@ -113,6 +113,7 @@ export const LIMIT_GROUPS: readonly {
       wallsPerMap: { name: 'Walls on a map', about: 'Doors and windows count too.' },
       floorsPerMap: { name: 'Floors on a map' },
       notesPerMap: { name: 'Notes on a map' },
+      sitesPerMap: { name: 'Sites on a travel map', also: 'towns places land' },
       drawingsPerMap: { name: 'Drawings on a map', also: 'strokes pen' },
       playerDrawingsPerMap: {
         name: "The players' drawings on a map",

@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The campaign's resources (magic points, arrows, Bennies): the GM's list of them and of the rests that bring them
@@ -100,7 +101,8 @@ public class ResourceController {
         Rests.Done done = rests.rest(actor, sessionId, request);
         done.changes().forEach(publisher::publishSheet);
         RestDto rest = done.rest();
-        String text = rest.names().isEmpty() ? rest.rest() : rest.rest() + ": " + String.join(", ", rest.names());
+        String text = done.pcs().isEmpty() ? rest.rest() : rest.rest() + ": "
+                + done.pcs().stream().map(RollDto.PcRoll::name).collect(Collectors.joining(", "));
         roll(sessionId, dice.note(sessionId,
                 new DiceRolls.Noted(rest.undoId(), actor.participantId(), null, false, done.pcs()), null, 0, 0,
                 (_, _) -> text).roll());

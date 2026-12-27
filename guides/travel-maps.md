@@ -12,8 +12,8 @@ Travel maps are in beta: they are being tried out, and may change.
    **Rivers** and **Roads** are at the top.
 3. **Put in the places.** In **Travel**, click a hex and press **+ Site**: a town, a cave, a temple. Give it a name, a text
    for the players and one only for you.
-4. **Start the party.** Click the hex where they begin and press **Start here**. The hexes around it are explored; the rest
-   stays blank for the players. Then show them the map with the eye on its tab.
+4. **Start the party.** Click the hex where they begin and press **Start here**. The players see the explored hexes around
+   it, and rivers and roads beside them. Show them the map with the eye on its tab.
 5. **Travel.** Click where they are going. The card shows the way and how long it takes: press **Travel**, and the land
    opens up as they go. **Halt** stops them on the way.
 

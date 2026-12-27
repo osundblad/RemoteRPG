@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.domain.TravelVegetation;
 import se.eris.rrpg.remoterpg.domain.TravelWay;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.DismissSuggestionCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JourneyDto;
@@ -52,6 +53,7 @@ import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
 import se.eris.rrpg.remoterpg.web.JourneyController;
+import se.eris.rrpg.remoterpg.web.ResourceController;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.io.ByteArrayInputStream;
@@ -92,6 +94,8 @@ class JourneyTests {
     MapService maps;
     @Autowired
     TravelMaps travelMaps;
+    @Autowired
+    ResourceController resourceController;
     @Autowired
     Journeys journeys;
     @Autowired
@@ -561,6 +565,7 @@ class JourneyTests {
 
         @Test
         void isThePcsThePlayersControl_whereverTheyStand() {
+            maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(true));
             token(TokenType.PC, "Tove", player.participantId());
             token(TokenType.PC, "Nobody's", null);
             token(TokenType.NPC, "Wolf", null);
@@ -571,6 +576,43 @@ class JourneyTests {
                     .containsExactly("Tove");
         }
 
+        /** Everybody reads the log: also those who have not been shown the map the PC waits on. */
+        @Test
+        void aPcOnlyOnAHiddenMapIsCalledByItsPlayerInTheLog_andTheGmIsToldItsName() {
+            maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(false));
+            UUID tokenId = token(TokenType.PC, "Prince", player.participantId());
+
+            RollDto roll = dice.roll(gm, sessionId, new RollCommand("d20", false, travelId, true, null, null, null));
+            assertThat(roll.pcs()).singleElement().satisfies(pc -> {
+                assertThat(pc.name()).isEqualTo("Alice's PC");
+                assertThat(pc.tokenId()).isNotNull().isNotEqualTo(tokenId);
+                assertThat(pc.results()).hasSize(1);
+            });
+            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", travelId), gm).names())
+                    .containsExactly("Prince");
+
+            assertThat(dice.visibleTo(player, sessionId, false)).hasSize(2)
+                    .allSatisfy(line -> assertThat(line.toString()).contains("Alice's PC").doesNotContain("Prince")
+                            .doesNotContain(tokenId.toString()));
+        }
+
+        /** Its token on the map they see is the one named, whichever was found first. */
+        @Test
+        void aPcOnAShownMapTooHasItsNameThere() {
+            maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(false));
+            UUID there = token(TokenType.PC, "Prince", player.participantId());
+            UUID shownId = maps.addMap(gm, sessionId, new AddMapCommand("The inn")).mapId();
+            maps.setRevealed(gm, sessionId, shownId, new RevealMapCommand(true));
+            UUID here = tokens.copyTokens(gm, sessionId, shownId, new CopyTokensCommand(List.of(there), 70, 70, null))
+                    .getFirst().token().id();
+
+            assertThat(dice.roll(gm, sessionId, new RollCommand("d20", false, travelId, true, null, null, null)).pcs())
+                    .singleElement().satisfies(pc -> {
+                        assertThat(pc.name()).isEqualTo("Prince");
+                        assertThat(pc.tokenId()).isEqualTo(here);
+                    });
+        }
+
         @Test
         void isNobody_whileNoPlayerHasAPc() {
             refused(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, travelId, true, null, null, null)),
@@ -579,8 +621,9 @@ class JourneyTests {
                     "No player has a PC");
         }
 
-        private void token(TokenType type, String label, UUID owner) {
-            tokens.addToken(gm, sessionId, boardId, Dtos.addToken(type, label, "", 70, 70, "#ffffff", owner, null));
+        private UUID token(TokenType type, String label, UUID owner) {
+            return tokens.addToken(gm, sessionId, boardId, Dtos.addToken(type, label, "", 70, 70, "#ffffff", owner, null))
+                    .token().id();
         }
     }
 
