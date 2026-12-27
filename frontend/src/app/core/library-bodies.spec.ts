@@ -69,7 +69,8 @@ describe('the hit location tables of linked table projects', () => {
   const bodies = libraryBodies(projects);
 
   it("reads a table that repeats its form's label", () => {
-    const content = body('Hus', '*a').replace('\n', '\nlabels: &a Tak\n');
+    const [type, ...table] = body('Hus', '*a').split('\n');
+    const content = [type, 'labels: &a Tak', ...table].join('\n');
     const forms = [{ name: 'Hus.yaml', content }];
     const [read] = libraryBodies([{ id: 'p', name: 'P', tables: [], forms }]);
     expect(read.table.locations[0].name).toBe('Tak');
