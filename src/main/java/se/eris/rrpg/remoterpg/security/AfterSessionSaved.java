@@ -59,7 +59,7 @@ public class AfterSessionSaved extends OncePerRequestFilter {
         }
     }
 
-    /** The request is answered already: one that fails keeps none of the others from being done. */
+    /** The request itself is done: one that fails changes nothing of its answer, and keeps none of the others. */
     private static void runLogged(Runnable action) {
         try {
             action.run();

@@ -355,15 +355,6 @@ public class SessionLogin {
                 .forEach(kept -> session.setAttribute(PREFIX + kept.login().participantId(), kept.madeWith(way)));
     }
 
-    /** The participants of the campaign logins a stored session holds, working or not. */
-    static @NonNull List<UUID> participantsIn(Session session) {
-        return session.getAttributeNames().stream().filter(name -> name.startsWith(PREFIX))
-                .map(name -> session.<Object>getAttribute(name))
-                .filter(Kept.class::isInstance)
-                .map(kept -> ((Kept) kept).login().participantId())
-                .toList();
-    }
-
     /**
      * Every login of the browser that still works, the latest first: its participant still exists, is still the place
      * of the user it was, and is no user who is blocked or has been since (see {@link UserAccess#working}).

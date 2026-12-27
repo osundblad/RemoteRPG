@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.BrowserLogins;
+import se.eris.rrpg.remoterpg.security.SignInSessions;
 import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -29,6 +30,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -63,6 +65,8 @@ class EndedLoginHttpTests {
     RequestsUnderWay underWay;
     @Autowired
     BrowserLogins browserLogins;
+    @Autowired
+    SignInSessions signInSessions;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -243,6 +247,33 @@ class EndedLoginHttpTests {
         assertThat(closedWithin(here, LONG)).as("this browser's").isTrue();
         assertThat(there.isConnected()).as("the other browser's").isTrue();
         there.disconnect();
+    }
+
+    /**
+     * A user blocked or deleted, or one of their ways to sign in removed, is signed out on every browser signed in with
+     * it: the boards that browser had open close, a guest's place's too. One of a place it was logged in to that is
+     * somebody else's by now stays open for them.
+     */
+    @Test
+    void endingAUsersSessionsClosesTheirBrowsersBoards_andNobodyElses() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        JsonNode theirs = join(browser, code, null);
+        JsonNode lost = join(browser, code, null);
+        HttpTestClient holder = new HttpTestClient(port);
+        signIn(holder, UniqueIds.next());
+        join(holder, code, rejoinKey(browser, lost));
+        long id = UniqueIds.next();
+        signIn(browser, id);
+        StompSession board = connect(browser, participantOf(theirs));
+        StompSession others = connect(holder, participantOf(lost));
+
+        signInSessions.endAll(List.of(identities.findByProviderAndSubject(SignInProvider.TELEGRAM,
+                String.valueOf(id)).orElseThrow()));
+
+        assertThat(closedWithin(board, LONG)).as("the guest's place on their browser").isTrue();
+        assertThat(others.isConnected()).as("the place somebody else took over").isTrue();
+        others.disconnect();
     }
 
     /** What a connection is checked against as it opens: the browser's session as it is saved then. */
