@@ -1,7 +1,10 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
+
+import java.util.List;
 
 /**
  * The limits the app's pages know of, each by the key it is sent under ({@link Limits}, {@code GET /api/limits}): what
@@ -45,26 +48,40 @@ public enum Limit {
     PICTURE_NAME_LENGTH("pictureNameLength", 20, ImageService.MAX_NAME_LENGTH),
     LABEL_LENGTH("labelLength", 20, LibraryService.MAX_LABEL_LENGTH),
 
-    MEMBERS_PER_CAMPAIGN("membersPerCampaign", 2, CampaignMembers.MAX_PARTICIPANTS),
-    MAPS_PER_CAMPAIGN("mapsPerCampaign", 1, MapService.MAX_MAPS),
-    HANDOUTS_PER_CAMPAIGN("handoutsPerCampaign", 1, BoardValidation.MAX_HANDOUTS_PER_CAMPAIGN),
-    CLOCKS_PER_CAMPAIGN("clocksPerCampaign", 1, BoardValidation.MAX_CLOCKS_PER_CAMPAIGN),
-    CREATURES_PER_CAMPAIGN("creaturesPerCampaign", 1, CampaignCreatures.MAX_CREATURES),
+    MEMBERS_PER_CAMPAIGN("membersPerCampaign", 2, CampaignMembers.MAX_PARTICIPANTS,
+            Counted.CAMPAIGN, "participant", "participants"),
+    MAPS_PER_CAMPAIGN("mapsPerCampaign", 1, MapService.MAX_MAPS,
+            Counted.CAMPAIGN, "map", "maps"),
+    HANDOUTS_PER_CAMPAIGN("handoutsPerCampaign", 1, BoardValidation.MAX_HANDOUTS_PER_CAMPAIGN,
+            Counted.CAMPAIGN, "handout", "handouts"),
+    CLOCKS_PER_CAMPAIGN("clocksPerCampaign", 1, BoardValidation.MAX_CLOCKS_PER_CAMPAIGN,
+            Counted.CAMPAIGN, "clock", "clocks"),
+    CREATURES_PER_CAMPAIGN("creaturesPerCampaign", 1, CampaignCreatures.MAX_CREATURES,
+            Counted.CAMPAIGN, "creature", "creatures"),
 
     /** How many squares a map is across, and down. */
     MAP_SQUARES("mapSquares", 50, MapService.MAX_SQUARES),
-    TOKENS_PER_MAP("tokensPerMap", 20, BoardValidation.MAX_TOKENS_PER_MAP),
+    TOKENS_PER_MAP("tokensPerMap", 20, BoardValidation.MAX_TOKENS_PER_MAP,
+            Counted.MAP, "token", "tokens"),
     /** The tokens of one player's own on a map. */
-    TOKENS_PER_PLAYER("tokensPerPlayer", 1, BoardValidation.MAX_TOKENS_PER_PLAYER),
-    OBJECTS_PER_MAP("objectsPerMap", 20, BoardValidation.MAX_OBJECTS_PER_MAP),
-    WALLS_PER_MAP("wallsPerMap", 100, BoardValidation.MAX_WALLS_PER_MAP),
-    FLOORS_PER_MAP("floorsPerMap", 1, FloorValues.MAX_FLOORS_PER_MAP),
-    NOTES_PER_MAP("notesPerMap", 1, BoardValidation.MAX_NOTES_PER_MAP),
-    DRAWINGS_PER_MAP("drawingsPerMap", 10, BoardValidation.MAX_STROKES_PER_MAP),
+    TOKENS_PER_PLAYER("tokensPerPlayer", 1, BoardValidation.MAX_TOKENS_PER_PLAYER,
+            Counted.YOU, "token on this map", "tokens on this map"),
+    OBJECTS_PER_MAP("objectsPerMap", 20, BoardValidation.MAX_OBJECTS_PER_MAP,
+            Counted.MAP, "object", "objects"),
+    WALLS_PER_MAP("wallsPerMap", 100, BoardValidation.MAX_WALLS_PER_MAP,
+            Counted.MAP, "wall", "walls"),
+    FLOORS_PER_MAP("floorsPerMap", 1, FloorValues.MAX_FLOORS_PER_MAP,
+            Counted.MAP, "floor", "floors"),
+    NOTES_PER_MAP("notesPerMap", 1, BoardValidation.MAX_NOTES_PER_MAP,
+            Counted.MAP, "note", "notes"),
+    DRAWINGS_PER_MAP("drawingsPerMap", 10, BoardValidation.MAX_STROKES_PER_MAP,
+            Counted.MAP, "drawing", "drawings"),
     /** The drawings of all players together on a map. */
-    PLAYER_DRAWINGS_PER_MAP("playerDrawingsPerMap", 10, BoardValidation.MAX_PLAYER_STROKES_PER_MAP),
+    PLAYER_DRAWINGS_PER_MAP("playerDrawingsPerMap", 10, BoardValidation.MAX_PLAYER_STROKES_PER_MAP,
+            Counted.MAP, "drawing by players", "drawings by players"),
 
-    LABELS_IN_LIBRARY("labelsInLibrary", 1, LibraryService.MAX_LABELS),
+    LABELS_IN_LIBRARY("labelsInLibrary", 1, LibraryService.MAX_LABELS,
+            Counted.LIBRARY, "label", "labels"),
     /** The library's pictures changed at once (labels, trash, restore, delete). */
     LIBRARY_PICTURES_PER_CHANGE("libraryPicturesPerChange", 1, LibraryService.MAX_BATCH),
     LIBRARY_PICTURES_PER_DOWNLOAD("libraryPicturesPerDownload", 1, LibraryService.MAX_DOWNLOAD),
@@ -80,21 +97,49 @@ public enum Limit {
         private static final long MEGABYTE = 1024 * 1024;
     }
 
+    /** Whose things a limit counts, as a refusal begins: "This map has 500 tokens, the most it can have". */
+    enum Counted {
+        MAP("This map", " has ", "it", "it has"),
+        CAMPAIGN("This campaign", " has ", "it", "it has"),
+        LIBRARY("The library", " has ", "it", "it has"),
+        YOU("You", " have ", "you", "you have");
+
+        private final String whose;
+        private final String has;
+        private final String it;
+        private final String itHas;
+
+        Counted(String whose, String has, String it, String itHas) {
+            this.whose = whose;
+            this.has = has;
+            this.it = it;
+            this.itHas = itHas;
+        }
+    }
+
     private final String key;
     private final long min;
     private final long byDefault;
     private final long max;
+    /** Whose things it counts, and what one and several are called; null for one that counts nothing a thing has. */
+    private final @Nullable Counted counted;
+    private final @Nullable String one;
+    private final @Nullable String several;
 
     /** A limit that is the most it can be until it is changed. */
     Limit(String key, long min, long max) {
-        this(key, min, max, max);
+        this(key, min, max, null, null, null);
     }
 
-    Limit(String key, long min, long byDefault, long max) {
+    /** As the one before, on how many of a thing something has. */
+    Limit(String key, long min, long max, @Nullable Counted counted, @Nullable String one, @Nullable String several) {
         this.key = key;
         this.min = min;
-        this.byDefault = byDefault;
+        this.byDefault = max;
         this.max = max;
+        this.counted = counted;
+        this.one = one;
+        this.several = several;
     }
 
     /** What the limit is called in {@code GET /api/limits}. */
@@ -115,5 +160,30 @@ public enum Limit {
     /** The most it can be set to, unless the server is configured otherwise. */
     public long max() {
         return max;
+    }
+
+    /** Whose things it counts, and what one and several are called; empty for one that counts nothing a thing has. */
+    public @NonNull List<String> words() {
+        return counted == null ? List.of() : List.of(counted.whose, one, several);
+    }
+
+    /**
+     * Why {@code more} things find no room beside the {@code present} when there can be {@code most}, for the user;
+     * null when they do. Adding nothing always finds room, also where there is more than can be now. The frontend has
+     * the same sentences ({@code roomProblem} in {@code core/limits.ts}).
+     */
+    @Nullable String noRoom(long present, long more, long most) {
+        if (counted == null) {
+            throw new IllegalStateException(this + " counts nothing");
+        }
+        if (more <= 0 || present + more <= most) {
+            return null;
+        }
+        String has = counted.whose + counted.has + present + " " + (present == 1 ? one : several);
+        if (present == most) {
+            return has + ", the most " + counted.it + " can have";
+        }
+        return has + " and can have at most " + most
+                + (present > most ? " now; those " + counted.itHas + " stay" : ", so " + more + " more are too many");
     }
 }

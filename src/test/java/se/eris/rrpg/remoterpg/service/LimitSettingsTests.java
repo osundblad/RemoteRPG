@@ -44,7 +44,8 @@ class LimitSettingsTests {
 
     @Test
     void aChangeIsInForceAtOnceAndAfterARestart() {
-        assertThat(settings.change(Map.of("tokensPerMap", 100L))).containsExactly(new Change("tokensPerMap", 500, 100));
+        assertThat(settings.change(Map.of("tokensPerMap", 100L), null))
+                .containsExactly(new Change("tokensPerMap", 500, 100));
         assertThat(limits.of(Limit.TOKENS_PER_MAP)).isEqualTo(100);
 
         limits.change(Map.of()); // as the server starts
@@ -55,25 +56,25 @@ class LimitSettingsTests {
 
     @Test
     void onlyThoseThatAreNotTheDefaultAreStored_andNullSetsOneBack() {
-        settings.change(Map.of("tokensPerMap", 100L, "mapsPerCampaign", 7L, "notesPerMap", 200L));
+        settings.change(Map.of("tokensPerMap", 100L, "mapsPerCampaign", 7L, "notesPerMap", 200L), null);
         assertThat(stored()).isEqualTo("{\"mapsPerCampaign\":7,\"tokensPerMap\":100}");
 
         Map<String, Long> back = new HashMap<>();
         back.put("tokensPerMap", null);
 
-        assertThat(settings.change(back)).containsExactly(new Change("tokensPerMap", 100, 500));
+        assertThat(settings.change(back, null)).containsExactly(new Change("tokensPerMap", 100, 500));
         assertThat(stored()).as("the others stay changed").isEqualTo("{\"mapsPerCampaign\":7}");
-        assertThat(settings.change(Map.of("mapsPerCampaign", 7L))).as("no change").isEmpty();
+        assertThat(settings.change(Map.of("mapsPerCampaign", 7L), null)).as("no change").isEmpty();
     }
 
     @Test
     void whatCannotBeSetRefusesTheWholeChange() {
-        refused(() -> settings.change(null), HttpStatus.BAD_REQUEST, "Choose a limit");
-        refused(() -> settings.change(Map.of()), HttpStatus.BAD_REQUEST, "Choose a limit");
-        refused(() -> settings.change(Map.of("tokensPerMap", 100L, "dragons", 1L)), HttpStatus.BAD_REQUEST,
+        refused(() -> settings.change(null, null), HttpStatus.BAD_REQUEST, "Choose a limit");
+        refused(() -> settings.change(Map.of(), null), HttpStatus.BAD_REQUEST, "Choose a limit");
+        refused(() -> settings.change(Map.of("tokensPerMap", 100L, "dragons", 1L), null), HttpStatus.BAD_REQUEST,
                 "no such limit");
-        refused(() -> settings.change(Map.of("tokensPerMap", 501L)), HttpStatus.BAD_REQUEST, "from 20 to 500");
-        refused(() -> settings.change(Map.of("tokensPerMap", 19L)), HttpStatus.BAD_REQUEST, "from 20 to 500");
+        refused(() -> settings.change(Map.of("tokensPerMap", 501L), null), HttpStatus.BAD_REQUEST, "from 20 to 500");
+        refused(() -> settings.change(Map.of("tokensPerMap", 19L), null), HttpStatus.BAD_REQUEST, "from 20 to 500");
 
         assertThat(limits.of(Limit.TOKENS_PER_MAP)).isEqualTo(500);
         assertThat(stored()).isEqualTo("{}");
@@ -91,10 +92,23 @@ class LimitSettingsTests {
 
     @Test
     void withATextThatCannotBeReadTheDefaultsAreInForce() {
-        settings.change(Map.of("tokensPerMap", 100L));
+        settings.change(Map.of("tokensPerMap", 100L), null);
         store("{oops");
         settings.read();
 
         assertThat(limits.of(Limit.TOKENS_PER_MAP)).isEqualTo(500);
+    }
+
+    @Test
+    void nothingIsSavedOverWhatSomebodyElseChangedMeanwhile() {
+        settings.change(Map.of("tokensPerMap", 100L), Map.of("tokensPerMap", 500L));
+
+        refused(() -> settings.change(Map.of("tokensPerMap", 50L, "notesPerMap", 20L),
+                Map.of("tokensPerMap", 500L, "notesPerMap", 200L)), HttpStatus.CONFLICT, "Somebody else");
+        refused(() -> settings.change(Map.of("tokensPerMap", 50L), Map.of()), HttpStatus.CONFLICT, "Somebody else");
+
+        assertThat(settings.change(Map.of("tokensPerMap", 50L, "notesPerMap", 20L),
+                Map.of("tokensPerMap", 100L, "notesPerMap", 200L)))
+                .containsExactlyInAnyOrder(new Change("tokensPerMap", 100, 50), new Change("notesPerMap", 200, 20));
     }
 }

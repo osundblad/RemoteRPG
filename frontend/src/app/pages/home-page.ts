@@ -475,7 +475,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             @if (isAdmin()) {
               <p class="hint admin">
                 <a routerLink="/admin/users">Manage users</a> ·
-                <a routerLink="/admin">{{ allCampaigns() }}</a>
+                <a routerLink="/admin">{{ allCampaigns() }}</a> ·
+                <a routerLink="/admin/limits">Limits</a>
               </p>
             }
           </div>

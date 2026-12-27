@@ -26,8 +26,12 @@ import java.util.UUID;
 @RestController
 public class AdminLimitsController {
 
-    /** The limits to change, by their keys; null sets one back to its default. */
-    public record LimitsChange(@Nullable Map<String, @Nullable Long> values) {
+    /**
+     * The limits to change, by their keys; null sets one back to its default. {@code was} is what the page showed for
+     * each, so that one somebody else changed since is not changed back unseen.
+     */
+    public record LimitsChange(@Nullable Map<String, @Nullable Long> values,
+                               @Nullable Map<String, @Nullable Long> was) {
     }
 
     private final Limits limits;
@@ -56,7 +60,7 @@ public class AdminLimitsController {
         authorization.requireSuperadmin(principal);
         // Looked up before the change, so that none is made without its line
         String by = users.currentUserId(request).map(UUID::toString).orElse("unknown");
-        settings.change(body.values()).forEach(change ->
+        settings.change(body.values(), body.was()).forEach(change ->
                 log.info("Limit {} changed from {} to {} by user {}", change.key(), change.from(), change.to(), by));
         return List.copyOf(limits.all().values());
     }

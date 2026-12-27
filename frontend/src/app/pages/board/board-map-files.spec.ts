@@ -1,3 +1,4 @@
+import { LimitsService } from '../../core/limits';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { MapExportOptions, MapState } from '../../core/models';
@@ -281,6 +282,20 @@ describe('BoardMapFiles', () => {
       expect(pictures.clearMapImage).toHaveBeenLastCalledWith('again');
     });
 
+    it('sends no picture larger than the server takes now', async () => {
+      vi.stubGlobal('fetch', async () => Response.json({ uploadBytes: 2 * 1024 * 1024 }));
+      const { mapFiles, pictures, store } = withPictures();
+      await TestBed.inject(LimitsService).load();
+      vi.unstubAllGlobals();
+
+      await mapFiles.uploadMap(new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'huge.png'));
+
+      expect(store.latestError()?.text).toBe(
+        'Could not upload the map: A file can be at most 2 MB',
+      );
+      expect(pictures.setMapImage).not.toHaveBeenCalled();
+    });
+
     it('offers no Undo for what did not happen, and says why', async () => {
       const { mapFiles, pictures, store, undo } = withPictures();
       pictures.setMapImage.mockRejectedValueOnce(new Error('too large'));
@@ -288,9 +303,7 @@ describe('BoardMapFiles', () => {
       pictures.clearMapImage.mockRejectedValueOnce(new Error('offline'));
 
       await mapFiles.uploadMap(new File(['x'], 'huge.png'));
-      expect(store.latestError()?.text).toBe(
-        'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 100 MB.',
-      );
+      expect(store.latestError()?.text).toBe('Could not upload the map: too large');
       await mapFiles.chooseBackground('img-2');
       expect(store.latestError()?.text).toBe('Could not set the background from the chosen image.');
       await mapFiles.clearBackground();

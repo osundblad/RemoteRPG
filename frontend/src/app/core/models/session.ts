@@ -373,6 +373,8 @@ export interface ServerError {
   rollRefused?: boolean;
   /** The id the client gave that roll; null when it gave none. */
   rollId?: string | null;
+  /** One of the server's limits refused it: the page may know an earlier value of that. */
+  limit?: boolean;
 }
 
 /** A PC, NPC or object added: its id, and where it landed, in board pixels. */

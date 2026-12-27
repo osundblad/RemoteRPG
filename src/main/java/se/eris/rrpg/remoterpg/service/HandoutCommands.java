@@ -283,9 +283,7 @@ public class HandoutCommands {
     }
 
     private void requireRoom(UUID sessionId, long more, long most) {
-        if (more > 0 && handouts.countBySessionId(sessionId) + more > most) {
-            throw Errors.badRequest("Too many handouts");
-        }
+        Limits.requireRoom(Limit.HANDOUTS_PER_CAMPAIGN.noRoom(handouts.countBySessionId(sessionId), more, most), null);
     }
 
     /** The campaign's handout; 400 without an id, 404 when there is none. */

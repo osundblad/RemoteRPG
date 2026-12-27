@@ -140,6 +140,12 @@ export const routes: Routes = [
     canActivate: [requireAdminOrAsk],
   },
   {
+    path: 'admin/limits',
+    loadComponent: () => import('./pages/limits/limits-page').then((m) => m.LimitsPage),
+    canActivate: [requireAdmin],
+    canDeactivate: [unsavedChangesGuard],
+  },
+  {
     path: 'settings',
     loadComponent: () => import('./pages/settings-page').then((m) => m.SettingsPage),
     canActivate: [settingsGuard],

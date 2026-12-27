@@ -123,3 +123,12 @@ export interface BackupStatus {
     message: string | null;
   } | null;
 }
+
+/** One of the server's limits, for admins: the value in force, and what it can be set to. A file's size in bytes. */
+export interface AdminLimit {
+  readonly key: string;
+  readonly current: number;
+  readonly byDefault: number;
+  readonly min: number;
+  readonly max: number;
+}

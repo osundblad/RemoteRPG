@@ -60,7 +60,7 @@ export class CampaignImport {
   private whyNotImported(e: unknown): string {
     const failure = apiError(e);
     if (failure?.tooLarge) {
-      return 'The file is too large to import; the limit is 100 MB.';
+      return `The file is too large to import. ${failure.message ?? ''}`.trim();
     }
     return errorText(
       e,

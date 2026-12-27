@@ -176,9 +176,7 @@ public class ClockCommands {
     }
 
     private void requireRoom(UUID sessionId, long more, long most) {
-        if (more > 0 && clocks.countBySessionId(sessionId) + more > most) {
-            throw Errors.badRequest("Too many clocks");
-        }
+        Limits.requireRoom(Limit.CLOCKS_PER_CAMPAIGN.noRoom(clocks.countBySessionId(sessionId), more, most), null);
     }
 
     /** The clock the command is about; 400 without a command or an id, 404 when there is none. */

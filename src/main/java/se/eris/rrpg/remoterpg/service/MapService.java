@@ -126,18 +126,12 @@ public class MapService {
     }
 
     private void requireRoomForMap(int present) {
-        if (limits.full(Limit.MAPS_PER_CAMPAIGN, present, 1)) {
-            throw tooManyMaps(limits.of(Limit.MAPS_PER_CAMPAIGN));
-        }
+        limits.requireRoom(Limit.MAPS_PER_CAMPAIGN, present, 1);
     }
 
     /** The error for a campaign with more maps than it can have. */
     static RuntimeException tooManyMaps() {
-        return tooManyMaps(MAX_MAPS);
-    }
-
-    private static RuntimeException tooManyMaps(long most) {
-        return Errors.badRequest("A campaign can have at most " + most + " maps");
+        return Errors.badRequest("A campaign can have at most " + MAX_MAPS + " maps");
     }
 
     /**
@@ -494,7 +488,7 @@ public class MapService {
         long height = map.getWorldHeight() + ((long) cmd.top() + cmd.bottom()) * SQUARE;
         // A board already larger (sized from a large picture) may still be made smaller.
         if (tooLarge(width, map.getWorldWidth()) || tooLarge(height, map.getWorldHeight())) {
-            throw Errors.badRequest("The board can be at most " + limits.of(Limit.MAP_SQUARES)
+            throw Errors.overLimit("The board can be at most " + limits.of(Limit.MAP_SQUARES)
                     + " squares wide and high");
         }
         long originX = map.getOriginX() - (long) cmd.left() * SQUARE;
@@ -523,7 +517,7 @@ public class MapService {
         long width = across.count() * SQUARE;
         long height = down.count() * SQUARE;
         if (tooLarge(width, map.getWorldWidth()) || tooLarge(height, map.getWorldHeight())) {
-            throw Errors.badRequest("The picture needs " + across.count() + " by " + down.count()
+            throw Errors.overLimit("The picture needs " + across.count() + " by " + down.count()
                     + " squares; a board can be at most " + limits.of(Limit.MAP_SQUARES) + " by "
                     + limits.of(Limit.MAP_SQUARES)
                     + ". Scale it down first.");

@@ -129,6 +129,7 @@ import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.LimitReachedException;
 import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.RollRefusedException;
 import se.eris.rrpg.remoterpg.service.SheetRolls;
@@ -1240,9 +1241,10 @@ public class BoardMessageController {
     @SendToUser(destinations = "/queue/errors", broadcast = false)
     public @NonNull ErrorMessage onRejected(ResponseStatusException e) {
         if (e instanceof RollRefusedException refused) {
-            return new ErrorMessage(e.getStatusCode().value(), e.getReason(), true, refused.rollId());
+            return new ErrorMessage(e.getStatusCode().value(), e.getReason(), true, refused.rollId(),
+                    LimitReachedException.in(e));
         }
-        return new ErrorMessage(e.getStatusCode().value(), e.getReason());
+        return new ErrorMessage(e.getStatusCode().value(), e.getReason(), false, null, LimitReachedException.in(e));
     }
 
     /** A command that cannot be read or is not valid: the client's mistake, logged only when debugging. */

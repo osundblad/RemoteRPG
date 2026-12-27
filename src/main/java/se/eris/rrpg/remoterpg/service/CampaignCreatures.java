@@ -125,11 +125,8 @@ public class CampaignCreatures {
             library.put(creature.getId(), creature);
             saved.add(creature);
         }
+        limits.requireRoom(Limit.CREATURES_PER_CAMPAIGN, present, library.size() - present);
         requireUniqueNames(library.values());
-        if (limits.full(Limit.CREATURES_PER_CAMPAIGN, present, library.size() - present)) {
-            throw Errors.badRequest("A campaign can hold at most " + limits.of(Limit.CREATURES_PER_CAMPAIGN)
-                    + " creatures");
-        }
         creatures.deleteAllById(removed);
         creatures.saveAll(saved);
         return new Saved(list(sessionId), hitPoints);

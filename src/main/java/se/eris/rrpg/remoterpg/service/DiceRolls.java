@@ -108,7 +108,8 @@ public class DiceRolls {
         }
         long most = limits.of(Limit.DICE_LENGTH);
         if (cmd.notation() != null && cmd.notation().length() > most) {
-            throw refused("Dice must be at most " + most + " characters");
+            throw new RollRefusedException(new LimitReachedException(HttpStatus.BAD_REQUEST,
+                    "Dice must be at most " + most + " characters"));
         }
         DiceNotation dice;
         try {

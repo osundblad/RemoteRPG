@@ -220,7 +220,7 @@ public class LibraryService {
         int count = wanted.size() + wantedSamples.size();
         long most = limits.of(Limit.LIBRARY_PICTURES_PER_DOWNLOAD);
         if (count == 0 || count > most) {
-            throw Errors.badRequest("Download 1 to " + most + " pictures at a time");
+            throw Errors.overLimit("Download 1 to " + most + " pictures at a time");
         }
         Map<UUID, LibraryImageRepository.Sized> found = new LinkedHashMap<>();
         if (!wanted.isEmpty()) {
@@ -347,7 +347,8 @@ public class LibraryService {
         String named = given.isEmpty() ? ImageService.nameFromFilename(file.getOriginalFilename()) : given;
         int[] size = ImageService.dimensions(upload.data());
         LibraryImage image = new LibraryImage(
-                ImageService.shortened(named, limits.of(Limit.PICTURE_NAME_LENGTH)), upload.contentType(), upload.data(),
+                ImageService.shortened(named, limits.of(Limit.PICTURE_NAME_LENGTH)), upload.contentType(),
+                upload.data(),
                 size == null ? null : size[0], size == null ? null : size[1], uploadedBy);
         wanted.forEach(labelId -> image.getLabels().add(label(labelId)));
         return new LibraryUploadedDto(true, describe(library.save(image)), null, wanted, null);
@@ -510,9 +511,9 @@ public class LibraryService {
             throw Errors.conflict("There is already a label called " + named);
         }
         limits.requireLength(Limit.LABEL_LENGTH, "A label's name", named, null);
-        if (limits.full(Limit.LABELS_IN_LIBRARY, labels.count(), 1)) {
-            throw Errors.conflict("The library can have at most " + limits.of(Limit.LABELS_IN_LIBRARY)
-                    + " labels: delete one first");
+        String noRoom = limits.noRoom(Limit.LABELS_IN_LIBRARY, labels.count(), 1);
+        if (noRoom != null) {
+            throw new LimitReachedException(HttpStatus.CONFLICT, noRoom + ". Delete one first");
         }
         return new LibraryLabelDto(labels.save(new LibraryLabel(named)).getId(), named, 0);
     }
@@ -565,10 +566,9 @@ public class LibraryService {
         ImageService.requireSize(data, "The picture"); // it may be from before a limit
         if (!actor.isGm()) {
             if (data.length > limits.of(Limit.PLAYER_PICTURE_BYTES)) {
-                throw Errors.badRequest("Players may use pictures of up to "
+                throw Errors.overLimit("Players may use pictures of up to "
                         + limits.megabytes(Limit.PLAYER_PICTURE_BYTES)
                         + " MB");
-
             }
             imageService.requirePlayerRoom(sessionId, data,
                     "The campaign's images are full; ask the game master to add the picture");
@@ -589,7 +589,7 @@ public class LibraryService {
 
     private void requireBatch(int pictures) {
         if (pictures == 0 || pictures > limits.of(Limit.LIBRARY_PICTURES_PER_CHANGE)) {
-            throw Errors.badRequest("Choose 1 to " + limits.of(Limit.LIBRARY_PICTURES_PER_CHANGE) + " pictures");
+            throw Errors.overLimit("Choose 1 to " + limits.of(Limit.LIBRARY_PICTURES_PER_CHANGE) + " pictures");
         }
     }
 

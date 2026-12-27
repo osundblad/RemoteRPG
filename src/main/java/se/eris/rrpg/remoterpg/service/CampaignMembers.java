@@ -754,10 +754,7 @@ public class CampaignMembers {
     /** Refuses one more participant in a campaign that has as many as it can have now. */
     private void requireRoomFor(UUID sessionId) {
         long present = participants.countBySessionId(sessionId);
-        if (limits.full(Limit.MEMBERS_PER_CAMPAIGN, present, 1)) {
-            throw Errors.badRequest("The campaign has " + present
-                    + " participants, the most it can have; the GM can remove some");
-        }
+        Limits.requireRoom(limits.noRoom(Limit.MEMBERS_PER_CAMPAIGN, present, 1), "The GM can remove some");
     }
 
     /**

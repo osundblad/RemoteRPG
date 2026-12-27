@@ -9,6 +9,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** The limits the pages are told: the code's, but for the sizes of uploads, which the configuration sets. */
@@ -83,9 +84,27 @@ class LimitsTests {
     void whatHoldsMoreThanIsTakenNowIsFullOnlyForMore() {
         limits.change(Map.of(Limit.TOKENS_PER_MAP, 20L));
 
-        assertThat(limits.full(Limit.TOKENS_PER_MAP, 19, 1)).isFalse();
-        assertThat(limits.full(Limit.TOKENS_PER_MAP, 20, 1)).isTrue();
-        assertThat(limits.full(Limit.TOKENS_PER_MAP, 400, 0)).isFalse();
-        assertThat(limits.full(Limit.TOKENS_PER_MAP, 400, -1)).isFalse();
+        assertThat(limits.noRoom(Limit.TOKENS_PER_MAP, 19, 1)).isNull();
+        assertThat(limits.noRoom(Limit.TOKENS_PER_MAP, 400, 0)).isNull();
+        assertThat(limits.noRoom(Limit.TOKENS_PER_MAP, 400, -1)).isNull();
+        assertThat(limits.noRoom(Limit.TOKENS_PER_MAP, 20, 1))
+                .isEqualTo("This map has 20 tokens, the most it can have");
+        assertThat(limits.noRoom(Limit.TOKENS_PER_MAP, 18, 3))
+                .isEqualTo("This map has 18 tokens and can have at most 20, so 3 more are too many");
+        assertThat(limits.noRoom(Limit.TOKENS_PER_MAP, 400, 1))
+                .isEqualTo("This map has 400 tokens and can have at most 20 now; those it has stay");
+        refused(() -> limits.requireRoom(Limit.TOKENS_PER_MAP, 20, 1), HttpStatus.BAD_REQUEST, "the most it can have");
+    }
+
+    @Test
+    void aRefusalSaysWhoseThingsTheyAre() {
+        limits.change(Map.of(Limit.MAPS_PER_CAMPAIGN, 1L, Limit.TOKENS_PER_PLAYER, 2L));
+
+        assertThat(limits.noRoom(Limit.MAPS_PER_CAMPAIGN, 1, 1))
+                .isEqualTo("This campaign has 1 map, the most it can have");
+        assertThat(limits.noRoom(Limit.TOKENS_PER_PLAYER, 5, 1))
+                .isEqualTo("You have 5 tokens on this map and can have at most 2 now; those you have stay");
+        assertThatThrownBy(() -> limits.noRoom(Limit.MAP_NAME_LENGTH, 1, 1))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

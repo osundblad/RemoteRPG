@@ -331,7 +331,7 @@ class LimitsInForceTests {
             note("Second");
             limits.change(Map.of(Limit.NOTES_PER_MAP, 1L));
 
-            refused(() -> note("Third"), HttpStatus.BAD_REQUEST, "Too many notes");
+            refused(() -> note("Third"), HttpStatus.BAD_REQUEST, "notes");
             UUID deleted = UUID.randomUUID();
             notes.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(note, deleted));
             undo.restore(gm, sessionId, new RestoreCommand(deleted));
@@ -345,12 +345,13 @@ class LimitsInForceTests {
             handouts.add(gm, sessionId, new AddHandoutCommand(UUID.randomUUID(), "Letter"));
             clocks.add(gm, sessionId, new AddClockCommand(UUID.randomUUID(), "Alarm", 6, ClockKind.DANGER, false));
 
-            refused(() -> maps.addMap(gm, sessionId, null), HttpStatus.BAD_REQUEST, "at most 1 maps");
+            refused(() -> maps.addMap(gm, sessionId, null), HttpStatus.BAD_REQUEST,
+                    "This campaign has 1 map, the most it can have");
             refused(() -> handouts.add(gm, sessionId, new AddHandoutCommand(UUID.randomUUID(), "Map")),
-                    HttpStatus.BAD_REQUEST, "Too many handouts");
+                    HttpStatus.BAD_REQUEST, "1 handout, the most");
             refused(() -> clocks.add(gm, sessionId,
                     new AddClockCommand(UUID.randomUUID(), "Tide", 6, ClockKind.DANGER, false)),
-                    HttpStatus.BAD_REQUEST, "Too many clocks");
+                    HttpStatus.BAD_REQUEST, "1 clock, the most");
             refused(() -> campaign.join(members, "Bob"), HttpStatus.BAD_REQUEST, "has 2 participants");
         }
 
@@ -365,7 +366,7 @@ class LimitsInForceTests {
                     .doesNotThrowAnyException();
             refused(() -> creatures.update(gm, sessionId, new UpdateCreaturesRequest(List.of(
                     new CreatureDto(null, "Wolf", "", null, null, "#556b2f", null, null)), null)),
-                    HttpStatus.BAD_REQUEST, "at most 1 creatures");
+                    HttpStatus.BAD_REQUEST, "1 creature, the most");
             refused(() -> creatures.update(gm, sessionId, new UpdateCreaturesRequest(List.of(new CreatureDto(null,
                     "Ogre", "z".repeat(1_001), null, null, "#556b2f", null, null)), List.of(saved.id()))),
                     HttpStatus.BAD_REQUEST, "at most 1000 characters");
@@ -389,7 +390,7 @@ class LimitsInForceTests {
             lowerAll();
 
             refused(() -> walls.addWall(gm, sessionId, mapId, Dtos.addWall(5, 100, 5, 160, WallKind.WALL)),
-                    HttpStatus.BAD_REQUEST, "Too many walls");
+                    HttpStatus.BAD_REQUEST, "walls");
         }
     }
 

@@ -1,7 +1,9 @@
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChangeNameDialog } from '../pages/home/change-name-dialog';
-import { BUILT_IN_LIMITS, limitsFrom, LimitsService } from './limits';
+import { BUILT_IN_LIMITS, Limits, limitsFrom, limitsInterceptor, LimitsService } from './limits';
 
 describe('limitsFrom', () => {
   it('takes the limits told, and keeps the built-in ones for the rest', () => {
@@ -75,5 +77,105 @@ describe('LimitsService', () => {
     fixture.detectChanges();
 
     expect(field.maxLength).toBe(30);
+  });
+
+  describe('asked before something is sent', () => {
+    const lowered = async (told: Partial<Limits>) => {
+      const { service } = answering(async () => Response.json(told));
+      await service.load();
+      return service;
+    };
+
+    it('lets a text stay as long as it was, but not grow', async () => {
+      const service = await lowered({ mapNameLength: 20 });
+      const text = (length: number) => 'x'.repeat(length);
+      const problem = 'Map name can be at most 20 characters';
+
+      expect(service.lengthProblem('mapNameLength', 'Map name', text(20))).toBeNull();
+      expect(service.lengthProblem('mapNameLength', 'Map name', text(21))).toBe(problem);
+      expect(service.lengthProblem('mapNameLength', 'Map name', text(30), text(30))).toBeNull();
+      expect(service.lengthProblem('mapNameLength', 'Map name', text(31), text(30))).toBe(problem);
+    });
+
+    it.each([
+      ['tokensPerMap', 19, 1, null],
+      ['tokensPerMap', 400, 0, null],
+      ['tokensPerMap', 400, -1, null],
+      ['tokensPerMap', 20, 1, 'This map has 20 tokens, the most it can have'],
+      [
+        'tokensPerMap',
+        18,
+        3,
+        'This map has 18 tokens and can have at most 20, so 3 more are too many',
+      ],
+      [
+        'tokensPerMap',
+        400,
+        1,
+        'This map has 400 tokens and can have at most 20 now; those it has stay',
+      ],
+      ['mapsPerCampaign', 1, 1, 'This campaign has 1 map, the most it can have'],
+      [
+        'tokensPerPlayer',
+        5,
+        1,
+        'You have 5 tokens on this map and can have at most 2 now; those you have stay',
+      ],
+    ] as const)(
+      'says of %s with %i whether %i more find room',
+      async (limit, present, more, said) => {
+        const service = await lowered({ tokensPerMap: 20, mapsPerCampaign: 1, tokensPerPlayer: 2 });
+        expect(service.roomProblem(limit, present, more)).toBe(said);
+      },
+    );
+
+    it('says how large a file may be', async () => {
+      const service = await lowered({ uploadBytes: 5 * 1024 * 1024 });
+      expect(service.sizeProblem('uploadBytes', 5 * 1024 * 1024)).toBeNull();
+      expect(service.sizeProblem('uploadBytes', 5 * 1024 * 1024 + 1)).toBe(
+        'A file can be at most 5 MB',
+      );
+    });
+  });
+
+  describe('when the server refuses a change', () => {
+    afterEach(() => vi.useRealTimers());
+
+    const refusing = (status: number, limit?: boolean) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(withInterceptors([limitsInterceptor])),
+          provideHttpClientTesting(),
+        ],
+      });
+      const { fetched } = answering(async () => Response.json({}));
+      const request = () => {
+        TestBed.inject(HttpClient)
+          .post('/api/x', {})
+          .subscribe({ error: () => undefined });
+        TestBed.inject(HttpTestingController)
+          .expectOne('/api/x')
+          .flush({ message: 'No', limit }, { status, statusText: 'No' });
+      };
+      return { fetched, request };
+    };
+
+    it.each([400, 409, 413])('asks for the limits again (%i), but not at every one', (status) => {
+      vi.useFakeTimers();
+      const { fetched, request } = refusing(status, true);
+      request();
+      request();
+      expect(fetched).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(5_000);
+      request();
+      expect(fetched).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask when it was about something else', () => {
+      const { fetched, request } = refusing(400);
+      request();
+      expect(fetched).not.toHaveBeenCalled();
+    });
   });
 });

@@ -176,7 +176,7 @@ public class VttImportService {
                 objectRoom - (options.lights() ? VttLights.lamps(file).size() : 0));
         // A map with more walls than are taken now still takes a file that brings none
         if (segments.count() > room && segments.count() + openings.size() > 0) {
-            throw Errors.badRequest("The file has too many walls: a map holds at most "
+            throw Errors.overLimit("The file has too many walls: a map holds at most "
                     + mostWalls
                     + (segments.obstacleWalls() == 0 ? "" : ". Importing it without its obstacles may help"));
         }
@@ -279,7 +279,7 @@ public class VttImportService {
     private int squares(double size) {
         long most = limits.of(Limit.MAP_SQUARES);
         if (!(size > 0) || Math.ceil(size) > most) {
-            throw Errors.badRequest("The file's map is not 1 to " + most + " squares wide and high");
+            throw Errors.overLimit("The file's map is not 1 to " + most + " squares wide and high");
         }
         return (int) Math.ceil(size);
     }

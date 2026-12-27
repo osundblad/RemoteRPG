@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { GuardsCheckEnd, NavigationError, NavigationStart, Router } from '@angular/router';
 import { NoticeService } from '../ui/notices';
+import { LimitsService } from './limits';
 import { AppVersion } from './models';
 import { pathOf } from './path-of';
 import { UnsavedWork } from '../ui/unsaved-work';
@@ -117,6 +118,8 @@ export class PageLoad {
  * {@link VERSION_CHECK_EVERY_MS} while it is in sight. A build it cannot tell (an error page, a script that does not
  * answer yet) is no news; the build it runs again (a deploy taken back) withdraws the news.
  *
+ * The server's limits are asked for at the same times (see {@link LimitsService}).
+ *
  * Once a new version is out, the headers offer Reload and a notice says so, once per version (after the typing, if
  * any). Opening another page loads the new version with it, as does a page whose code failed to load; a page other
  * than the board loads it by itself when it comes back in sight, and the board only after an hour out of sight, both
@@ -130,6 +133,7 @@ export class AppVersionService {
   private readonly notices = inject(NoticeService);
   private readonly unsaved = inject(UnsavedWork);
   private readonly socket = inject(BoardSocketService);
+  private readonly limits = inject(LimitsService);
   private readonly page = inject(PageLoad);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -203,6 +207,7 @@ export class AppVersionService {
     }
     this.checking = true;
     this.lastCheck = now;
+    void this.limits.refresh(); // a limit raised meanwhile would otherwise hold until the page is loaded again
     try {
       const build = await this.servedBuild();
       if (build !== null) {

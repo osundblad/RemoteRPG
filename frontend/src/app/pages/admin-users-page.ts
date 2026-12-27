@@ -81,7 +81,9 @@ const STATUS_LABELS: Record<UserStatus, string> = {
   host: { '(document:visibilitychange)': 'shownOrHidden()' },
   template: `
     <main class="page">
-      <app-page-header heading="Users" [subtitle]="narrow() ? undefined : subtitle" />
+      <app-page-header heading="Users" [subtitle]="narrow() ? undefined : subtitle">
+        <button type="button" (click)="router.navigate(['/admin/limits'])">Limits</button>
+      </app-page-header>
 
       @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
@@ -411,7 +413,7 @@ export class AdminUsersPage implements OnInit {
   protected readonly backupsOpen = signal(false);
   protected readonly mayChange = (user: AdminUser) => this.changeable(user);
 
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
   private readonly phone = viewChild(AdminUsersPhone);
   /** When the tab went out of sight; null while it is shown. */
   private hiddenSince: number | null = null;

@@ -518,7 +518,7 @@ class RoutesHttpTests {
         MockMultipartFile large = new MockMultipartFile("file", "large.zip", "application/zip",
                 new byte[1024 * 1024 + 1]);
         String campaign = "/api/sessions/" + gm.sessionId();
-        limitSettings.change(Map.of("uploadBytes", 1024L * 1024));
+        limitSettings.change(Map.of("uploadBytes", 1024L * 1024), null);
         try {
             for (String held : List.of(campaign + "/images", campaign + "/maps/vtt/import")) {
                 assertThat(uploaded(held, large, gm)).as(held).isEqualTo(413);
@@ -528,7 +528,7 @@ class RoutesHttpTests {
                 assertThat(uploaded(read, large, gm)).as(read).isBetween(200, 404);
             }
         } finally {
-            limitSettings.change(Map.of("uploadBytes", 100L * 1024 * 1024));
+            limitSettings.change(Map.of("uploadBytes", 100L * 1024 * 1024), null);
         }
     }
 

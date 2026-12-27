@@ -837,7 +837,8 @@ export class CampaignCreaturesEditor {
   private readonly bodies = inject(CreatureBodies);
 
   protected readonly board = this.store.board;
-  protected readonly limits = inject(LimitsService).limits;
+  private readonly limitsService = inject(LimitsService);
+  protected readonly limits = this.limitsService.limits;
   protected readonly maxDescription = 2000;
   protected readonly summary = creatureSummary;
   protected readonly rolls = hasDice;
@@ -969,20 +970,35 @@ export class CampaignCreaturesEditor {
   /** Why the list cannot be saved, or null: as the server checks it. */
   protected readonly problem = computed(() => {
     const seen = new Set<string>();
+    const stored = new Map(this.stored().map((c) => [c.id, c]));
     for (const { creature } of this.draft()) {
       const name = creature.name.trim();
-      const problem = nameProblem(name, seen, this.limits().creatureNameLength);
+      const before = stored.get(creature.id);
+      const problem = nameProblem(
+        name,
+        seen,
+        this.limitsService.lengthProblem('creatureNameLength', 'A name', name, before?.name),
+      );
       if (problem) {
         return problem;
       }
-      if (creature.form.length > this.limits().creatureFormLength) {
-        return `${name}: a form has at most ${this.limits().creatureFormLength} characters.`;
+      const tooLong = this.limitsService.lengthProblem(
+        'creatureFormLength',
+        'A form',
+        creature.form,
+        before?.form,
+      );
+      if (tooLong) {
+        return `${name}: ${tooLong}.`;
       }
       seen.add(name.toLowerCase());
     }
-    return this.draft().length > this.limits().creaturesPerCampaign
-      ? `At most ${this.limits().creaturesPerCampaign} creatures.`
-      : null;
+    const present = this.stored().length;
+    return this.limitsService.roomProblem(
+      'creaturesPerCampaign',
+      present,
+      this.draft().length - present,
+    );
   });
 
   /** The NPC forms of the campaign's table projects that the search finds, best first. */
@@ -1244,7 +1260,7 @@ export class CampaignCreaturesEditor {
     const problem = nameProblem(
       name,
       new Set(this.creatures().map((c) => c.name.trim().toLowerCase())),
-      this.limits().creatureNameLength,
+      this.limitsService.lengthProblem('creatureNameLength', 'A name', name),
     );
     if (problem) {
       this.copying.set({ ...copying, problem });
@@ -1670,13 +1686,17 @@ export class CampaignCreaturesEditor {
   }
 }
 
-/** Why a creature can't have the name, as the server checks it ({@code taken}: the other names, in lower case; {@code longest}: the most characters of one). */
-function nameProblem(name: string, taken: ReadonlySet<string>, longest: number): string | null {
+/** Why a creature can't have the name, as the server checks it ({@code taken}: the other names, in lower case; {@code tooLong}: why it is too long, or null). */
+function nameProblem(
+  name: string,
+  taken: ReadonlySet<string>,
+  tooLong: string | null,
+): string | null {
   if (!name) {
     return 'Every creature needs a name.';
   }
-  if (name.length > longest) {
-    return `${name}: a name has at most ${longest} characters.`;
+  if (tooLong) {
+    return `${name}: ${tooLong}.`;
   }
   if (endsInNumber(name)) {
     return `${name}: a creature's name can't end in a number, as the NPCs made from it are numbered.`;

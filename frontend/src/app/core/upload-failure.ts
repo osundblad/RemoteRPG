@@ -13,7 +13,7 @@ export function failure(doing: string, error: unknown): string {
     if (failed.unreachable) {
       reason = 'the server cannot be reached';
     } else if (failed.tooLarge) {
-      reason = 'the file is larger than 100 MB';
+      reason = failed.message ?? 'the file is too large';
     } else {
       reason = failed.message ?? `the server answered ${failed.status}`;
     }

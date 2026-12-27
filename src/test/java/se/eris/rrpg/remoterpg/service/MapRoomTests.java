@@ -57,7 +57,7 @@ class MapRoomTests {
         if (room) {
             assertThatCode(check::run).doesNotThrowAnyException();
         } else {
-            refused(check::run, HttpStatus.BAD_REQUEST, "Too many tokens");
+            refused(check::run, HttpStatus.BAD_REQUEST, "tokens");
         }
     }
 
@@ -67,7 +67,7 @@ class MapRoomTests {
 
         assertThatCode(() -> room.requirePlayerTokenRoom(mapId, player, 1)).doesNotThrowAnyException();
         refused(() -> room.requirePlayerTokenRoom(mapId, player, 2),
-                HttpStatus.BAD_REQUEST, "You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
+                HttpStatus.BAD_REQUEST, "You have 9 tokens on this map and can have at most " + MAX_TOKENS_PER_PLAYER);
     }
 
     @Test
@@ -76,12 +76,13 @@ class MapRoomTests {
         when(walls.countByMapId(mapId)).thenReturn((long) MAX_WALLS_PER_MAP - 2);
         when(notes.countByMapId(mapId)).thenReturn((long) MAX_NOTES_PER_MAP - 1);
 
-        refused(() -> room.requireObjectRoom(mapId, 1), HttpStatus.BAD_REQUEST, "Too many objects");
+        refused(() -> room.requireObjectRoom(mapId, 1), HttpStatus.BAD_REQUEST, "objects, the most it can have");
         assertThatCode(() -> room.requireObjectRoom(mapId, 0)).doesNotThrowAnyException();
         assertThatCode(() -> room.requireWallRoom(mapId, 2)).doesNotThrowAnyException();
-        refused(() -> room.requireWallRoom(mapId, 3), HttpStatus.BAD_REQUEST, "Too many walls");
+        refused(() -> room.requireWallRoom(mapId, 3), HttpStatus.BAD_REQUEST,
+                "This map has 1998 walls and can have at most 2000");
         assertThatCode(() -> room.requireNoteRoom(mapId, 1)).doesNotThrowAnyException();
-        refused(() -> room.requireNoteRoom(mapId, 2), HttpStatus.BAD_REQUEST, "Too many notes");
+        refused(() -> room.requireNoteRoom(mapId, 2), HttpStatus.BAD_REQUEST, "at most 200");
     }
 
     @Test
@@ -91,9 +92,10 @@ class MapRoomTests {
 
         assertThatCode(() -> room.requireStrokeRoom(mapId, 1, 0)).doesNotThrowAnyException();
         refused(() -> room.requireStrokeRoom(mapId, 2, 0),
-                HttpStatus.BAD_REQUEST, "Too many strokes; clear the drawing first");
+                HttpStatus.BAD_REQUEST,
+                "drawings and can have at most 5000, so 2 more are too many. Clear the drawing first");
         refused(() -> room.requireStrokeRoom(mapId, 1, 1),
-                HttpStatus.BAD_REQUEST, "Too many player drawings; clear them first");
+                HttpStatus.BAD_REQUEST, "drawings by players, the most it can have. Clear them first");
         assertThatCode(() -> room.requireStrokeRoom(mapId, -1, -1)).as("fewer than before").doesNotThrowAnyException();
     }
 
@@ -141,8 +143,8 @@ class MapRoomTests {
         MapRoom now = new MapRoom(tokens, objects, walls, notes, strokes, mock(MapFloorRepository.class), lowered);
         when(notes.countByMapId(mapId)).thenReturn(5L);
 
-        refused(() -> now.requireNoteRoom(mapId, 1), HttpStatus.BAD_REQUEST, "Too many notes");
+        refused(() -> now.requireNoteRoom(mapId, 1), HttpStatus.BAD_REQUEST, "5 notes, the most it can have");
         assertThatCode(() -> now.forWhatWasThere().requireNoteRoom(mapId, 195)).doesNotThrowAnyException();
-        refused(() -> now.forWhatWasThere().requireNoteRoom(mapId, 196), HttpStatus.BAD_REQUEST, "Too many notes");
+        refused(() -> now.forWhatWasThere().requireNoteRoom(mapId, 196), HttpStatus.BAD_REQUEST, "at most 200");
     }
 }

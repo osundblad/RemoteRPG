@@ -632,13 +632,13 @@ class VttImportTests {
             wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(10 * i, 10, 10 * i, 60, WallKind.WALL));
         }
         Options keepingWalls = new Options(false, true, null, false, true, true, null);
-        limitSettings.change(Map.of("wallsPerMap", 100L, "mapSquares", 50L));
+        limitSettings.change(Map.of("wallsPerMap", 100L, "mapSquares", 50L), null);
         try {
             refused(vtt(51, 6, 100, picture(), ""), "not 1 to 50 squares");
             Refusals.refused(() -> importMap(vtt(ROOM), keepingWalls), HttpStatus.BAD_REQUEST, "at most 100");
             assertThatCode(() -> importMap(vtt(""), keepingWalls)).doesNotThrowAnyException();
         } finally {
-            limitSettings.change(Map.of("wallsPerMap", 2_000L, "mapSquares", 200L));
+            limitSettings.change(Map.of("wallsPerMap", 2_000L, "mapSquares", 200L), null);
         }
     }
 
@@ -739,7 +739,8 @@ class VttImportTests {
                 maps.addMap(gm, sessionId, new AddMapCommand(null));
             }
 
-            Refusals.refused(() -> importNew("room.dd2vtt", vtt(ROOM)), HttpStatus.BAD_REQUEST, "at most 20 maps");
+            Refusals.refused(() -> importNew("room.dd2vtt", vtt(ROOM)), HttpStatus.BAD_REQUEST,
+                    "20 maps, the most");
             assertThat(allMaps()).hasSize(20);
         }
 

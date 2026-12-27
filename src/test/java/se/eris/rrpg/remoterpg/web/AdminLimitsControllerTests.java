@@ -33,7 +33,8 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 @ExtendWith(OutputCaptureExtension.class)
 class AdminLimitsControllerTests {
 
-    private static final LimitsChange CHANGE = new LimitsChange(Map.of("tokensPerMap", 100L));
+    private static final LimitsChange CHANGE = new LimitsChange(Map.of("tokensPerMap", 100L),
+            Map.of("tokensPerMap", 500L));
 
     private final LimitSettings settings = mock(LimitSettings.class);
     private final UserAccess users = mock(UserAccess.class);
@@ -48,7 +49,8 @@ class AdminLimitsControllerTests {
 
     @BeforeEach
     void changeOne() {
-        when(settings.change(CHANGE.values())).thenReturn(List.of(new LimitSettings.Change("tokensPerMap", 500, 100)));
+        when(settings.change(CHANGE.values(), CHANGE.was()))
+                .thenReturn(List.of(new LimitSettings.Change("tokensPerMap", 500, 100)));
     }
 
     @Test
@@ -77,6 +79,6 @@ class AdminLimitsControllerTests {
         for (TestingAuthenticationToken who : List.of(signedIn("ROLE_ADMIN"), signedIn("ROLE_GM"), signedIn())) {
             refused(() -> controller.change(CHANGE, who, request), HttpStatus.FORBIDDEN, "Only a superadmin");
         }
-        verify(settings, never()).change(any());
+        verify(settings, never()).change(any(), any());
     }
 }

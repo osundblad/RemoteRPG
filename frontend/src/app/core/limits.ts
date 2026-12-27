@@ -1,4 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { HttpInterceptorFn } from '@angular/common/http';
+import { inject, Injectable, signal } from '@angular/core';
+import { tap } from 'rxjs';
+import { apiError } from './api-error';
 
 /**
  * The server's limits as this build knows them, which the pages go by until the server has told its own. They are
@@ -52,6 +55,43 @@ export const BUILT_IN_LIMITS = {
 export type Limits = Readonly<Record<keyof typeof BUILT_IN_LIMITS, number>>;
 
 /**
+ * How a refusal begins for a limit on how many of a thing something has, and what one and several are called. The same
+ * words as at {@code Limit} on the server, one limit to a line: its LimitsInFrontendTests compares them.
+ */
+const COUNTED = {
+  membersPerCampaign: ['This campaign', 'participant', 'participants'],
+  mapsPerCampaign: ['This campaign', 'map', 'maps'],
+  handoutsPerCampaign: ['This campaign', 'handout', 'handouts'],
+  clocksPerCampaign: ['This campaign', 'clock', 'clocks'],
+  creaturesPerCampaign: ['This campaign', 'creature', 'creatures'],
+  tokensPerMap: ['This map', 'token', 'tokens'],
+  tokensPerPlayer: ['You', 'token on this map', 'tokens on this map'],
+  objectsPerMap: ['This map', 'object', 'objects'],
+  wallsPerMap: ['This map', 'wall', 'walls'],
+  floorsPerMap: ['This map', 'floor', 'floors'],
+  notesPerMap: ['This map', 'note', 'notes'],
+  drawingsPerMap: ['This map', 'drawing', 'drawings'],
+  playerDrawingsPerMap: ['This map', 'drawing by players', 'drawings by players'],
+  labelsInLibrary: ['The library', 'label', 'labels'],
+} as const satisfies Partial<Record<keyof Limits, readonly [string, string, string]>>;
+
+/** A limit on how many of a thing something has. */
+export type CountLimit = keyof typeof COUNTED;
+
+/** A limit on how long a text is. */
+export type LengthLimit = Extract<keyof Limits, `${string}Length`>;
+
+/** A limit on how large a file is. */
+export type SizeLimit = Extract<keyof Limits, `${string}Bytes`>;
+
+const MEGABYTE = 1024 * 1024;
+
+/** The whole megabytes in {@code bytes}, as limits are told. */
+export function megabytes(bytes: number): number {
+  return Math.floor(bytes / MEGABYTE);
+}
+
+/**
  * The built-in limits with those the server told in their place. What is no limit is passed over, so a server newer
  * or older than the page, or an answer that is something else, leaves every limit a number to go by.
  */
@@ -70,21 +110,78 @@ export function limitsFrom(answer: unknown): Limits {
   return limits;
 }
 
+/** How long the limits asked for are taken for the server's own, however many changes it refuses meanwhile. */
+const FRESH_MS = 5_000;
+
 /**
  * The server's limits: how long a name may be, how much a map or the image library holds. The app asks for them as it
- * starts; until they come, and when they do not, the built-in ones hold. They are for the pages to show and to keep
- * fields within; the server checks everything it is sent all the same.
+ * starts, when a limit refuses something, and when it looks for a new version ({@link refresh}); until they come, and when they do not, the
+ * built-in ones hold.
+ *
+ * A page asks it what is wrong with a text, a number of things or a file before it sends them: null when nothing is,
+ * else why not, for the user, in the words of the server ({@code Limits}), which checks everything it is sent all the
+ * same.
  */
 @Injectable({ providedIn: 'root' })
 export class LimitsService {
   private readonly told = signal<Limits>(BUILT_IN_LIMITS);
   readonly limits = this.told.asReadonly();
+  private asked = 0;
+
+  /**
+   * Why {@code text} is too long ("{@code what} can be at most 50 characters"), or null. One no longer than
+   * {@code before}, the text it takes the place of, may stay: it was written when more was taken.
+   */
+  lengthProblem(limit: LengthLimit, what: string, text: string, before = ''): string | null {
+    const most = this.limits()[limit];
+    return text.length > most && text.length > before.length
+      ? `${what} can be at most ${most} characters`
+      : null;
+  }
+
+  /**
+   * Why {@code more} things find no room beside the {@code present}, or null. Adding nothing always finds room, also
+   * where there is more than can be now.
+   */
+  roomProblem(limit: CountLimit, present: number, more: number): string | null {
+    const most = this.limits()[limit];
+    if (more <= 0 || present + more <= most) {
+      return null;
+    }
+    const [whose, one, several] = COUNTED[limit];
+    const [it, itHas] = whose === 'You' ? ['you', 'you have'] : ['it', 'it has'];
+    const has = `${whose} ${whose === 'You' ? 'have' : 'has'} ${present} ${present === 1 ? one : several}`;
+    if (present === most) {
+      return `${has}, the most ${it} can have`;
+    }
+    return `${has} and can have at most ${most}${
+      present > most ? ` now; those ${itHas} stay` : `, so ${more} more are too many`
+    }`;
+  }
+
+  /** Why a file of {@code bytes} is too large, or null. */
+  sizeProblem(limit: SizeLimit, bytes: number): string | null {
+    const most = this.limits()[limit];
+    return bytes > most ? `A file can be at most ${megabytes(most)} MB` : null;
+  }
+
+  /**
+   * Asks for the limits again, as they may have changed: one of them refused something the page let through, or it is
+   * time to look whether one was raised, which no refusal tells (see AppVersionService). Not more often than every few
+   * seconds.
+   */
+  async refresh(): Promise<void> {
+    if (Date.now() - this.asked >= FRESH_MS) {
+      await this.load();
+    }
+  }
 
   /**
    * Asks the server for its limits. Without the browser's cookies, as for the notices: they are the same for
    * everybody, and asking keeps no sign-in alive.
    */
   async load(): Promise<void> {
+    this.asked = Date.now();
     try {
       const response = await fetch('/api/limits', { cache: 'no-store', credentials: 'omit' });
       if (response.ok) {
@@ -95,3 +192,17 @@ export class LimitsService {
     }
   }
 }
+
+/** Asks for the limits again when the server says that one of them refused something. */
+export const limitsInterceptor: HttpInterceptorFn = (request, next) => {
+  const limits = inject(LimitsService);
+  return next(request).pipe(
+    tap({
+      error: (e: unknown) => {
+        if (apiError(e)?.limit) {
+          void limits.refresh();
+        }
+      },
+    }),
+  );
+};

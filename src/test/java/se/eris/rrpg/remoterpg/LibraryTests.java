@@ -954,7 +954,8 @@ class LibraryTests {
             libraryLabels.saveAllAndFlush(LongStream.range(libraryLabels.count(), LibraryService.MAX_LABELS)
                     .mapToObj(i -> new LibraryLabel(tag + " " + i)).toList());
 
-            refused(() -> label("one more"), HttpStatus.CONFLICT, "The library can have at most 500 labels");
+            refused(() -> label("one more"), HttpStatus.CONFLICT,
+                    "The library has 500 labels, the most it can have. Delete one first");
 
             library.deleteLabel(last.id());
             libraryLabels.flush();

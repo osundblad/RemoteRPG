@@ -164,7 +164,7 @@ public class ImageService {
             throw Errors.badRequest("Empty file");
         }
         if (file.getSize() > maxBytes) {
-            throw Errors.badRequest(tooLarge);
+            throw Errors.overLimit(tooLarge);
         }
         byte[] data;
         try {

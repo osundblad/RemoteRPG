@@ -74,13 +74,28 @@ public class Limits {
     void requireLength(Limit limit, String what, String text, @Nullable String before) {
         long most = of(limit);
         if (text.length() > most && (before == null || text.length() > before.length())) {
-            throw Errors.badRequest(what + " can be at most " + most + " characters");
+            throw Errors.overLimit(what + " can be at most " + most + " characters");
         }
     }
 
-    /** Whether {@code more} beside the {@code present} go past the limit in force; adding nothing never does. */
-    boolean full(Limit limit, long present, long more) {
-        return more > 0 && present + more > of(limit);
+    /** Why {@code more} find no room beside the {@code present} under the limit in force; null when they do. */
+    @Nullable String noRoom(Limit limit, long present, long more) {
+        return limit.noRoom(present, more, of(limit));
+    }
+
+    /** Refuses {@code more} beside the {@code present} that find no room: see {@link #noRoom}. */
+    void requireRoom(Limit limit, long present, long more) {
+        requireRoom(noRoom(limit, present, more), null);
+    }
+
+    /**
+     * Refuses for the reason {@code noRoom}, unless it is null, followed by what can be done about it ({@code advice},
+     * null for nothing in particular).
+     */
+    static void requireRoom(@Nullable String noRoom, @Nullable String advice) {
+        if (noRoom != null) {
+            throw Errors.overLimit(advice == null ? noRoom : noRoom + ". " + advice);
+        }
     }
 
     /** Puts these in force, the others being the default; each is kept within what it can be set to. */

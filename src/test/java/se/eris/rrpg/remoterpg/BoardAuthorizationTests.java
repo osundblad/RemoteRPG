@@ -265,7 +265,7 @@ class BoardAuthorizationTests {
             tokenCommands.addToken(player, sessionId, mapId, request);
         }
         refused(() -> tokenCommands.addToken(player, sessionId, mapId, request),
-                HttpStatus.BAD_REQUEST, "at most 10 tokens");
+                HttpStatus.BAD_REQUEST, "10 tokens on this map, the most you can have");
         tokenCommands.addToken(otherPlayer, sessionId, mapId, request); // the limit is per player
     }
 

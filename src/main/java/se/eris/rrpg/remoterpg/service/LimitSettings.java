@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -81,26 +82,34 @@ public class LimitSettings implements SmartInitializingSingleton {
      * Changes the limits given, by their keys, leaving the others as they are; null sets one back to its default. All
      * or nothing: 400 for a key there is no limit of, or a value outside what the limit can be set to. Returns those
      * whose value in force became another.
+     * <p>
+     * {@code was} is the value in force the caller last saw of each: 409 when one is another by now, so that nobody
+     * undoes unseen what somebody else has just done. Null when they saw none (a change made without the page).
      */
-    public synchronized @NonNull List<Change> change(@Nullable Map<String, @Nullable Long> wanted) {
+    public synchronized @NonNull List<Change> change(@Nullable Map<String, @Nullable Long> wanted,
+                                                     @Nullable Map<String, @Nullable Long> was) {
         if (wanted == null || wanted.isEmpty()) {
             throw Errors.badRequest("Choose a limit to change");
         }
         Map<Limit, Limits.Values> before = limits.all();
         Map<Limit, Long> values = new EnumMap<>(Limit.class);
-        before.forEach((limit, was) -> values.put(limit, was.current()));
+        before.forEach((limit, now) -> values.put(limit, now.current()));
         wanted.forEach((key, value) -> {
             Limit limit = BY_KEY.get(key);
             if (limit == null) {
                 throw Errors.badRequest("There is no such limit");
             }
-            Limits.Values was = before.get(limit);
-            long to = value == null ? was.byDefault() : value;
-            if (to < was.min() || to > was.max()) {
-                throw Errors.badRequest("The limit %s can be from %d to %d".formatted(key, was.min(), was.max()));
+            Limits.Values now = before.get(limit);
+            long to = value == null ? now.byDefault() : value;
+            if (to < now.min() || to > now.max()) {
+                throw Errors.badRequest("The limit %s can be from %d to %d".formatted(key, now.min(), now.max()));
             }
             values.put(limit, to);
         });
+        if (was != null && wanted.keySet().stream()
+                .anyMatch(key -> !Objects.equals(was.get(key), before.get(BY_KEY.get(key)).current()))) {
+            throw Errors.conflict("Somebody else changed these limits meanwhile, so nothing was saved");
+        }
         values.entrySet().removeIf(value -> before.get(value.getKey()).byDefault() == value.getValue());
 
         Map<String, Long> stored = new TreeMap<>();
