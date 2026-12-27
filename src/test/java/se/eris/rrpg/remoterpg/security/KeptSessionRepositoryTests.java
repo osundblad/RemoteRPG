@@ -539,7 +539,7 @@ class KeptSessionRepositoryTests {
 
             assertThat(database.stored).doesNotContainKey(id);
             assertThat(sessions.findById(id)).isNull();
-            assertThat(sessions.end(id, Set.of(LOGIN, OTHER_LOGIN), true)).isEmpty();
+            assertThat(sessions.end(id, Set.of(LOGIN, OTHER_LOGIN), true)).isNull();
         }
 
         @Test
@@ -658,7 +658,7 @@ class KeptSessionRepositoryTests {
             }
 
             assertThat(sessions.findById(id)).isNull();
-            assertThat(sessions.end(id, Set.of(LOGIN), true)).as("taken along").isEmpty();
+            assertThat(sessions.end(id, Set.of(LOGIN), true)).as("taken along").isNull();
             assertThat(sessions.movedWith(id)).isEmpty();
             underWay.setAttribute(OTHER_LOGIN, "Bo");
             sessions.save(underWay);
@@ -740,7 +740,7 @@ class KeptSessionRepositoryTests {
                 } finally {
                     lock.unlock();
                 }
-                assertThat(held.get(10, TimeUnit.SECONDS)).isEmpty();
+                assertThat(held.get(10, TimeUnit.SECONDS)).isNull();
             }
         }
 
