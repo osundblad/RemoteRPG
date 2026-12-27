@@ -21,6 +21,7 @@ import { ObjectStairsFields } from './object-stairs-fields';
 import { checkedOf, valueOf } from '../../../ui/dom-events';
 import { CARD_CORNER_STYLES, closeOnEscape } from '../card-corner-styles';
 import { ROTATE_SNAP_DEGREES } from '../../pixi/turn-angle';
+import { LimitsService } from '../../../core/limits';
 
 /** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
 export const DARKNESS_OPACITY = 0.6;
@@ -64,13 +65,17 @@ export interface ObjectPictureFile {
       </button>
       <label class="field"
         >Name
-        <input maxlength="50" [value]="o.name" (change)="onName(o, $event)" />
+        <input
+          [attr.maxlength]="limits().objectNameLength"
+          [value]="o.name"
+          (change)="onName(o, $event)"
+        />
       </label>
       <label class="field"
         >Description
         <textarea
           rows="5"
-          maxlength="2000"
+          [attr.maxlength]="limits().descriptionLength"
           [value]="o.description ?? ''"
           (change)="onDescription(o, $event)"
         ></textarea>
@@ -230,6 +235,7 @@ export interface ObjectPictureFile {
   `,
 })
 export class ObjectEditor {
+  protected readonly limits = inject(LimitsService).limits;
   readonly object = input.required<MapObject>();
   /** Every object of the map, for where its stairs lead. */
   readonly objects = input<readonly MapObject[]>([]);

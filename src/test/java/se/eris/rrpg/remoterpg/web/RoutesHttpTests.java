@@ -217,6 +217,7 @@ class RoutesHttpTests {
 
             "GET /api/sessions/invite",
             "GET /api/notices",
+            "GET /api/limits",
             "POST /api/sessions",
             "POST /api/sessions/join",
 
@@ -298,7 +299,7 @@ class RoutesHttpTests {
     /**
      * The routes anybody may use without a login (see SecurityConfig, the sign-in gate being off): creating, importing
      * and joining a campaign, an invite's campaign, the browser's logins and their planned sessions, the calendar feeds
-     * (their secret is in the address), and signing in.
+     * (their secret is in the address), the notices and limits, and signing in.
      */
     private static final Set<String> OPEN = Set.of(
             "POST /api/sessions",
@@ -306,6 +307,7 @@ class RoutesHttpTests {
             "POST /api/sessions/join",
             "GET /api/sessions/invite",
             "GET /api/notices",
+            "GET /api/limits",
             "GET /api/me/logins",
             "GET /api/me/schedules",
             "GET /api/me/trash",
@@ -404,7 +406,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(203).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(204).containsAll(OPEN);
     }
 
     /**

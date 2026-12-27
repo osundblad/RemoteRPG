@@ -76,7 +76,10 @@ describe('LibraryUploader', () => {
 
   it('does not send a picture that is too large, nor create its labels, and says why', async () => {
     const { api, uploader, labels, sent } = setup();
-    const large = { ...picture('a', 'cave'), open: () => Promise.reject(new PictureTooLarge()) };
+    const large = {
+      ...picture('a', 'cave'),
+      open: () => Promise.reject(new PictureTooLarge(20 * 1024 * 1024)),
+    };
 
     await uploader.start([large, picture('b')], labels('cave'));
 

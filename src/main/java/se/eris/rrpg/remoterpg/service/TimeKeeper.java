@@ -164,6 +164,9 @@ public class TimeKeeper {
             if (rest.isBlank()) {
                 throw Errors.badRequest("A rest's length needs the rest's name");
             }
+            if (rest.strip().length() > SheetResources.MAX_REST_NAME) {
+                throw Errors.badRequest("Rest names can be at most " + SheetResources.MAX_REST_NAME + " characters");
+            }
             requireBetween(minutes, 1, MAX_REST_MINUTES, "A rest takes from 1 to %d minutes");
             rests.put(rest.strip(), minutes);
         });

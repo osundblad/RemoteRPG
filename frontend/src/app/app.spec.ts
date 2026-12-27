@@ -1,9 +1,10 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { LIBRARY_TAB } from './core/library-tab';
+import { LimitsService } from './core/limits';
 import { ConfirmService } from './ui/confirm';
 import { NoticeService } from './ui/notices';
 
@@ -11,6 +12,20 @@ import { NoticeService } from './ui/notices';
 class Page {}
 
 describe('App', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks the server for its limits as it starts', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => Response.json(url === '/api/limits' ? { mapSquares: 120 } : [])),
+    );
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+
+    TestBed.createComponent(App);
+
+    await vi.waitFor(() => expect(TestBed.inject(LimitsService).limits().mapSquares).toBe(120));
+  });
+
   describe('in the tab the image library was opened in', () => {
     /** The app in a tab of that name, sent to the address; what the tab is called then. */
     const nameAfter = async (name: string, ...addresses: string[]) => {

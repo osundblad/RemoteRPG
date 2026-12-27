@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
  */
 public final class DiceNotation {
 
-    static final int MAX_LENGTH = 200;
+    /** The longest text of dice to roll. */
+    public static final int MAX_LENGTH = 200;
     /** Dice in one text, all rolls together; the dice that explosions add are not counted. */
     static final int MAX_DICE = 100;
     static final int MAX_SIDES = 1000;

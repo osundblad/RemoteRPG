@@ -1,11 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, input, output, signal } from '@angular/core';
+import { Component, computed, effect, input, output, signal, inject } from '@angular/core';
 import { CampaignPicture } from '../../core/models';
 import { valueOf } from '../../ui/dom-events';
 import { fileSize } from '../../ui/file-size';
 import { Icon } from '../../ui/icon';
 import { RetryingPicture } from '../../ui/retrying-picture';
 import { fileType, isUnused, PICTURE_TYPES, useGroups, whyKept } from './pictures';
+import { LimitsService } from '../../core/limits';
 
 /**
  * The selected picture in the Pictures page's side pane: large, with its name to change (Enter or leaving the field
@@ -23,7 +24,7 @@ import { fileType, isUnused, PICTURE_TYPES, useGroups, whyKept } from './picture
       <input
         #field
         [value]="draft()"
-        maxlength="100"
+        [attr.maxlength]="limits().pictureNameLength"
         (input)="draft.set(valueOf($event))"
         (keydown.enter)="save(field)"
         (keydown.escape)="revert(field)"
@@ -163,6 +164,7 @@ import { fileType, isUnused, PICTURE_TYPES, useGroups, whyKept } from './picture
   `,
 })
 export class PictureDetails {
+  protected readonly limits = inject(LimitsService).limits;
   /** The picture shown. */
   readonly picture = input.required<CampaignPicture>();
   /** The address of its large preview. */

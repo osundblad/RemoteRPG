@@ -16,9 +16,9 @@ import { formatAmount, lengthText } from '../distances';
 import { readNumberField } from '../../core/number-field';
 import { sameJson } from '../../core/same-json';
 import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
+import { LimitsService } from '../../core/limits';
 
 export { SQUARE_PX } from '../board-growth';
-export const MAX_SQUARES = 200;
 /** Grid opacity slider range in percent; the server accepts the same range. */
 export const MIN_OPACITY_PERCENT = 5;
 
@@ -449,6 +449,7 @@ export const MIN_OPACITY_PERCENT = 5;
   `,
 })
 export class MapPanel {
+  private readonly limits = inject(LimitsService).limits;
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
   readonly map = input<MapInfo | null>(null);
@@ -481,7 +482,8 @@ export class MapPanel {
     Math.round((this.map()?.gridOpacity ?? 0.5) * 100),
   );
 
-  protected readonly max = MAX_SQUARES;
+  /** The most squares the board has across, and down. */
+  protected readonly max = computed(() => this.limits().mapSquares);
   protected readonly anchorCells: readonly AnchorCell[] = ANCHOR_CELLS;
   /** The part of the board that stays in place when it grows; the center by default, so it grows on all sides. */
   protected readonly anchor = signal<AnchorCell>(ANCHOR_CELLS[4]);
@@ -546,8 +548,8 @@ export class MapPanel {
     return isHexes(shape) ? squaresForHexes(shape, cells, axis) : cells;
   }
   /** The most squares or hexes the board may have along an axis. */
-  protected readonly maxColumns = computed(() => this.cellsOf(MAX_SQUARES * SQUARE_PX, 'across'));
-  protected readonly maxRows = computed(() => this.cellsOf(MAX_SQUARES * SQUARE_PX, 'down'));
+  protected readonly maxColumns = computed(() => this.cellsOf(this.max() * SQUARE_PX, 'across'));
+  protected readonly maxRows = computed(() => this.cellsOf(this.max() * SQUARE_PX, 'down'));
   protected readonly currentColumns = computed(() =>
     this.cellsOf(this.map()?.worldWidth, 'across'),
   );
@@ -784,8 +786,9 @@ export class MapPanel {
     }
     const columns = squaresOf(m.worldWidth) + growth.left + growth.right;
     const rows = squaresOf(m.worldHeight) + growth.top + growth.bottom;
-    if (columns > MAX_SQUARES || rows > MAX_SQUARES) {
-      this.fitMessage.set(`The content does not fit on ${MAX_SQUARES} by ${MAX_SQUARES} squares.`);
+    const max = this.max();
+    if (columns > max || rows > max) {
+      this.fitMessage.set(`The content does not fit on ${max} by ${max} squares.`);
       return;
     }
     this.fitMessage.set(null);

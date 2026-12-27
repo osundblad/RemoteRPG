@@ -51,6 +51,7 @@ import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { readUploadFiles, UPLOAD_ACCEPT, UploadFiles } from './upload-files';
 import { UploadLabelsDialog } from './upload-labels-dialog';
 import { UploadProgress } from './upload-progress';
+import { LimitsService } from '../core/limits';
 
 /**
  * What to say when a search of the library finds nothing: what was searched for, by name ({@code name}, trimmed) and by
@@ -559,6 +560,7 @@ interface Deleting {
   `,
 })
 export class LibraryBrowser {
+  private readonly limits = inject(LimitsService).limits;
   private readonly libraryApi = inject(LibraryApiService);
   private readonly notices = inject(NoticeService);
   private readonly injector = inject(Injector);
@@ -1043,7 +1045,10 @@ export class LibraryBrowser {
     this.uploads.forget();
     this.error.set(null);
     this.reading.set(true);
-    const [read] = await Promise.all([readUploadFiles(files), this.loadLabels()]);
+    const [read] = await Promise.all([
+      readUploadFiles(files, this.limits().libraryPictureBytes),
+      this.loadLabels(),
+    ]);
     this.reading.set(false);
     if (this.destroyed) {
       return;
@@ -1054,7 +1059,7 @@ export class LibraryBrowser {
     if (!read.pictures.length) {
       return;
     }
-    const labels = offeredLabels(read.pictures, this.allLabels());
+    const labels = offeredLabels(read.pictures, this.allLabels(), this.limits());
     if (labels.offered.length || labels.noRoom.length || labels.tooLong.length) {
       const labeled = read.pictures.filter((p) => p.labels.length).length;
       this.offering.set({ files: read, labeled, labels });

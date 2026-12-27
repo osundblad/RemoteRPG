@@ -13,13 +13,6 @@ import {
 } from './models';
 import { sizeQuery } from './api-urls';
 
-/** The most pictures one download of several takes, as one ZIP archive (the server's limit). */
-export const MAX_DOWNLOAD = 50;
-/** The most labels the library has (the server's limit). */
-export const MAX_LABELS = 500;
-/** The most pictures one change of several takes (the server's limit). */
-export const MAX_BATCH = 500;
-
 /** What else a search of the library looks for, besides a name and labels. */
 export interface LibrarySearchOptions {
   /** Only the pictures with no label (the labels are then not looked at). */
@@ -69,7 +62,7 @@ export class LibraryApiService {
     return `/api/library/images/${imageId}${sizeQuery(size)}`;
   }
 
-  /** Several library images, and samples by their keys, as one ZIP archive to download (at most {@link MAX_DOWNLOAD}). */
+  /** Several library images, and samples by their keys, as one ZIP archive to download (as many as the limits say). */
   libraryDownloadUrl(imageIds: readonly string[], sampleKeys: readonly string[]): string {
     const ids = imageIds.map((id) => `id=${encodeURIComponent(id)}`);
     const samples = sampleKeys.map((key) => `sample=${encodeURIComponent(key)}`);

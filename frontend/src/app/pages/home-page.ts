@@ -75,6 +75,7 @@ import { FeedbackLink } from '../ui/feedback-link';
 import { TeaLink } from '../ui/tea-link';
 import { SiteNotices } from '../core/site-notices';
 import { SiteNoticeCard } from '../site-notices/site-notice-card';
+import { LimitsService } from '../core/limits';
 
 /**
  * Kept in the tab's storage when its account has just been deleted, across the page's loading anew, so the home page
@@ -296,7 +297,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             <input
               #playerNameField
               name="playerName"
-              maxlength="50"
+              [attr.maxlength]="limits().displayNameLength"
               required
               placeholder="The name the others see"
               [value]="playerName()"
@@ -434,7 +435,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                   <input
                     #campaignName
                     name="sessionName"
-                    maxlength="100"
+                    [attr.maxlength]="limits().campaignNameLength"
                     required
                     [value]="sessionName()"
                     (input)="sessionName.set(valueOf($event))"
@@ -445,7 +446,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                     <span>Your name</span>
                     <input
                       name="gmName"
-                      maxlength="50"
+                      [attr.maxlength]="limits().displayNameLength"
                       required
                       [value]="gmName()"
                       (input)="gmName.set(valueOf($event))"
@@ -961,6 +962,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
   `,
 })
 export class HomePage implements OnInit {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly authApi = inject(AuthApiService);
   private readonly adminApi = inject(AdminApiService);
   private readonly store = inject(BoardStore);

@@ -1,10 +1,11 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal, inject } from '@angular/core';
 import { LibraryLabel } from '../core/models';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
 import { matchLabels } from './label-match';
 import { LABEL_LIST_STYLES } from './label-styles';
 import { checkedOf, valueOf } from '../ui/dom-events';
+import { LimitsService } from '../core/limits';
 
 /**
  * Manages the library's labels, however many there are: a search (optionally for unused labels only) lists the labels
@@ -66,7 +67,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
         <input
           name="labelName"
           [attr.aria-label]="'Name of label ' + label.name"
-          maxlength="50"
+          [attr.maxlength]="limits().labelLength"
           [value]="label.name"
           (change)="renamed(label, $event)"
           (keydown.escape)="revert(label, $event)"
@@ -152,6 +153,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
   ],
 })
 export class LabelManager {
+  protected readonly limits = inject(LimitsService).limits;
   /** Every label there is, with how many pictures carry it. */
   readonly labels = input.required<readonly LibraryLabel[]>();
   /** Renames a label, saying whether it worked. */

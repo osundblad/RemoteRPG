@@ -1,5 +1,14 @@
-import { afterNextRender, Component, ElementRef, input, output, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  ElementRef,
+  input,
+  output,
+  viewChild,
+  inject,
+} from '@angular/core';
 import { Modal, ModalActions } from '../../ui/modal';
+import { LimitsService } from '../../core/limits';
 
 /**
  * Changing the signed-in user's name, from the account menu's "Change your name...": a field with their name, Save
@@ -15,7 +24,13 @@ import { Modal, ModalActions } from '../../ui/modal';
       <form (submit)="$event.preventDefault(); submit(field.value)">
         <label class="field">
           <span>The name the others see, in all your campaigns</span>
-          <input #field name="displayName" maxlength="50" required [value]="value()" />
+          <input
+            #field
+            name="displayName"
+            [attr.maxlength]="limits().displayNameLength"
+            required
+            [value]="value()"
+          />
         </label>
         @if (error(); as message) {
           <p class="problem" role="alert">{{ message }}</p>
@@ -39,6 +54,7 @@ import { Modal, ModalActions } from '../../ui/modal';
   `,
 })
 export class ChangeNameDialog {
+  protected readonly limits = inject(LimitsService).limits;
   /** The name now. */
   readonly value = input.required<string>();
   /** While the new name is being saved. */

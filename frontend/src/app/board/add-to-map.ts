@@ -15,9 +15,7 @@ import { objectRect } from './object-footprint';
 import { RecordAdding } from './undo-history';
 import { Arrival, arrivals, Standing } from './pc-arrival';
 import { areaSpots, placementAreas } from './placement-areas';
-
-/** The longest name of a PC, NPC or object. */
-const MAX_NAME = 50;
+import { LimitsService } from '../core/limits';
 
 /** A filled-in form to add: what it makes, its text, and what it is called when the text gives no name. */
 export interface MadeText {
@@ -75,6 +73,7 @@ const LATELY_MS = 10_000;
  */
 @Injectable({ providedIn: 'root' })
 export class AddToMap {
+  private readonly limits = inject(LimitsService).limits;
   private readonly store = inject(BoardStore);
   private readonly tokenCommands = inject(TokenCommands);
   private readonly objectCommands = inject(ObjectCommands);
@@ -196,13 +195,13 @@ export class AddToMap {
     const tokenNames = numberNames(
       tokens.map((t) => ({ name: t.label, asGiven: t.asGiven })),
       [...map.tokens.flatMap((t) => t.label ?? []), ...lately(true)],
-      MAX_NAME,
+      this.limits().tokenNameLength,
     );
     tokens.forEach((t, i) => (t.label = tokenNames[i]));
     const objectNames = numberNames(
       objects.map((o) => ({ name: o.name, asGiven: o.asGiven })),
       [...map.objects.flatMap((o) => o.name ?? []), ...lately(false)],
-      MAX_NAME,
+      this.limits().objectNameLength,
     );
     objects.forEach((o, i) => (o.name = objectNames[i]));
     const add = (token: boolean) => (name: string) =>

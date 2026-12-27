@@ -15,6 +15,7 @@ import { Icon } from '../ui/icon';
 import { LABEL_LIMIT, matchLabels } from './label-match';
 import { LABEL_LIST_STYLES } from './label-styles';
 import { valueOf } from '../ui/dom-events';
+import { LimitsService } from '../core/limits';
 
 /**
  * Chooses library labels: the chosen ones as tags with a × each, a search for the others, and the labels that match it
@@ -57,7 +58,7 @@ import { valueOf } from '../ui/dom-events';
             name="newLabel"
             aria-label="New label"
             placeholder="New label"
-            maxlength="50"
+            [attr.maxlength]="limits().labelLength"
             [value]="query()"
             (input)="typed($event)"
             (keydown.escape)="cancelNew()"
@@ -158,6 +159,7 @@ import { valueOf } from '../ui/dom-events';
   ],
 })
 export class LabelPicker {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly injector = inject(Injector);
   /** Every label there is. */
   readonly labels = input.required<readonly LibraryLabel[]>();

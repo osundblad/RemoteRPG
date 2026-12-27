@@ -2,10 +2,11 @@ import { Component, effect, ElementRef, inject, signal, viewChild } from '@angul
 import { errorText } from '../core/api-error';
 import { CreatureLibrary } from '../core/creature-library';
 import { hasDice } from '../core/creature-form';
-import { creatureNamed, endsInNumber, MAX_CREATURE_NAME } from '../core/creatures';
+import { creatureNamed, endsInNumber } from '../core/creatures';
 import { Modal, ModalActions } from '../ui/modal';
 import { valueOf } from '../ui/dom-events';
 import { CreatureSaving } from './creature-saving';
+import { LimitsService } from '../core/limits';
 
 /**
  * Asks what to do with a creature saved to the library under a name it has already: replace that one, save this one
@@ -37,7 +38,7 @@ import { CreatureSaving } from './creature-saving';
             >Name in the campaign
             <input
               #nameField
-              [attr.maxlength]="maxName"
+              [attr.maxlength]="limits().creatureNameLength"
               [value]="name()"
               (input)="name.set(valueOf($event)); problem.set(null)"
               (keydown.enter)="saveAs()"
@@ -84,7 +85,7 @@ export class CreatureClashDialog {
   protected readonly naming = signal(false);
   protected readonly name = signal('');
   protected readonly problem = signal<string | null>(null);
-  protected readonly maxName = MAX_CREATURE_NAME;
+  protected readonly limits = inject(LimitsService).limits;
   protected readonly valueOf = valueOf;
   protected readonly rolls = hasDice;
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
