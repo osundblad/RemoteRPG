@@ -596,6 +596,57 @@ class JourneyTests {
                             .doesNotContain(tokenId.toString()));
         }
 
+        /** The same for a map of tokens the players were not shown: a roll for its PCs, or a rest there. */
+        @Test
+        void thePcsOfAHiddenMapItselfAreCalledByTheirPlayersToo() {
+            maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(false));
+            UUID prince = token(TokenType.PC, "Prince", player.participantId());
+            UUID nobodys = token(TokenType.PC, "Nobody's", null);
+
+            assertThat(dice.roll(gm, sessionId, new RollCommand("d20", false, boardId, true, null, null, null)).pcs())
+                    .extracting(RollDto.PcRoll::name).containsExactly("A PC", "Alice's PC");
+            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", boardId), gm).names())
+                    .containsExactly("Nobody's", "Prince");
+
+            assertThat(dice.visibleTo(player, sessionId, false)).hasSize(2).allSatisfy(line -> assertThat(line
+                    .toString()).contains("Alice's PC", "A PC").doesNotContain("Prince", "Nobody", prince.toString(),
+                    nobodys.toString()));
+
+            maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(true));
+            assertThat(dice.roll(gm, sessionId, new RollCommand("d20", false, boardId, true, null, null, null)).pcs())
+                    .extracting(RollDto.PcRoll::name).containsExactly("Nobody's", "Prince");
+        }
+
+        /** Each of a character's tokens on the map is rolled for, and the log tells their lines apart. */
+        @Test
+        void aPcTwiceOnAHiddenMap_andOnceWhereThePlayersSeeIt_hasItsNameAndLinesOfItsOwn() {
+            maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(false));
+            UUID there = token(TokenType.PC, "Prince", player.participantId());
+            tokens.copyTokens(gm, sessionId, boardId, new CopyTokensCommand(List.of(there), 140, 70, null));
+            UUID shownId = maps.addMap(gm, sessionId, new AddMapCommand("The inn")).mapId();
+            maps.setRevealed(gm, sessionId, shownId, new RevealMapCommand(true));
+            tokens.copyTokens(gm, sessionId, shownId, new CopyTokensCommand(List.of(there), 70, 70, null));
+
+            List<RollDto.PcRoll> pcs = dice.roll(gm, sessionId, new RollCommand("d20", false, boardId, true, null, null,
+                    null)).pcs();
+            assertThat(pcs).extracting(RollDto.PcRoll::name).containsOnly("Prince");
+            assertThat(pcs).extracting(RollDto.PcRoll::tokenId).doesNotHaveDuplicates().doesNotContain(there);
+        }
+
+        @Test
+        void aRestNamesOnlySoManyInTheLog() {
+            maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(true));
+            for (int i = 0; i < 103; i++) {
+                token(TokenType.PC, "Pc %03d".formatted(i), player.participantId());
+            }
+
+            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", travelId), gm).names()).hasSize(103);
+
+            RollDto line = dice.visibleTo(player, sessionId, false).getLast();
+            assertThat(line.note()).startsWith("Rest: Pc 000, Pc 001").endsWith("Pc 098, Pc 099 and 3 more");
+            assertThat(line.pcs()).hasSize(100);
+        }
+
         /** Its token on the map they see is the one named, whichever was found first. */
         @Test
         void aPcOnAShownMapTooHasItsNameThere() {

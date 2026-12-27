@@ -2,13 +2,13 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.TravelSuggestionDto;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentSkipListMap;
 
 /**
  * The routes the players suggest on the travel maps, one each on a map, from where the party is: gone when it moves, or
- * {@link #KEEP} after they were suggested. Kept in this server's memory only (see "One instance" in CLAUDE.md).
+ * {@link #KEEP} after they were suggested ({@code ws/OldSuggestions}, which tells the boards). Kept in this server's memory only (see "One instance" in CLAUDE.md).
  */
 @Component
 public class TravelSuggestions {
@@ -31,9 +31,17 @@ public class TravelSuggestions {
     private record Suggested(Instant at, TravelSuggestionDto route) {
     }
 
+    /** A map with routes suggested on it, and the campaign it is of. */
+    public record OnMap(UUID sessionId, UUID mapId) {
+    }
+
+    /** The routes suggested on a map of the campaign, by who suggests them. */
+    private record Routes(UUID sessionId, Map<UUID, Suggested> byPlayer) {
+    }
+
     private final Clock clock;
-    /** By map, the routes by who suggests them; a map without any is let go of. */
-    private final ConcurrentMap<UUID, Map<UUID, Suggested>> byMap = new ConcurrentHashMap<>();
+    /** By map; a map without any is let go of. */
+    private final ConcurrentMap<UUID, Routes> byMap = new ConcurrentHashMap<>();
 
     @Autowired
     TravelSuggestions() {
@@ -46,33 +54,34 @@ public class TravelSuggestions {
 
     /** All the routes suggested on the map, always in the same order. */
     @NonNull List<TravelSuggestionDto> on(UUID mapId) {
-        return byMap.getOrDefault(mapId, Map.of()).values().stream().map(Suggested::route).toList();
+        Routes routes = byMap.get(mapId);
+        return routes == null ? List.of() : routes.byPlayer().values().stream().map(Suggested::route).toList();
     }
 
-    /** Suggests a route, in place of the one the player suggested before. */
-    void put(UUID mapId, TravelSuggestionDto suggestion) {
+    /** Suggests a route on a map of the campaign, in place of the one the player suggested before. */
+    void put(UUID sessionId, UUID mapId, TravelSuggestionDto suggestion) {
         byMap.compute(mapId, (_, known) -> {
-            Map<UUID, Suggested> onMap = known == null ? new ConcurrentSkipListMap<>() : known;
-            onMap.put(suggestion.participantId(), new Suggested(clock.instant(), suggestion));
-            return onMap;
+            Routes routes = known == null ? new Routes(sessionId, new ConcurrentSkipListMap<>()) : known;
+            routes.byPlayer().put(suggestion.participantId(), new Suggested(clock.instant(), suggestion));
+            return routes;
         });
     }
 
     /** Takes a participant's route away. Whether there was one. */
     boolean remove(UUID mapId, UUID participantId) {
-        Map<UUID, Suggested> onMap = byMap.get(mapId);
-        return onMap != null && onMap.remove(participantId) != null;
+        Routes routes = byMap.get(mapId);
+        return routes != null && routes.byPlayer().remove(participantId) != null;
     }
 
     /** Takes every route on the map away. Whose they were. */
     @NonNull List<UUID> clear(UUID mapId) {
-        Map<UUID, Suggested> onMap = byMap.remove(mapId);
-        return onMap == null ? List.of() : List.copyOf(onMap.keySet());
+        Routes routes = byMap.remove(mapId);
+        return routes == null ? List.of() : List.copyOf(routes.byPlayer().keySet());
     }
 
     /** Forgets the routes of a participant who left the campaign, on all its maps. */
     void forgetParticipant(UUID participantId) {
-        byMap.values().forEach(onMap -> onMap.remove(participantId));
+        byMap.values().forEach(routes -> routes.byPlayer().remove(participantId));
     }
 
     /** Forgets the routes on deleted maps. */
@@ -80,14 +89,34 @@ public class TravelSuggestions {
         mapIds.forEach(byMap::remove);
     }
 
-    /** Lets go of the routes too old, also of campaigns nobody plays any more, and of maps left without any. */
-    @Scheduled(fixedRate = 60_000)
-    void sweep() {
-        Instant oldest = clock.instant().minus(KEEP);
-        byMap.keySet().forEach(mapId -> byMap.computeIfPresent(mapId, (_, onMap) -> {
-            onMap.values().removeIf(suggested -> suggested.at().isBefore(oldest));
-            return onMap.isEmpty() ? null : onMap;
-        }));
+    /** The maps with a route too old, also of campaigns nobody plays any more, and those left without any. */
+    public @NonNull List<OnMap> withOld() {
+        Instant oldest = oldest();
+        return byMap.entrySet().stream()
+                .filter(map -> map.getValue().byPlayer().isEmpty() || map.getValue().byPlayer().values().stream()
+                        .anyMatch(suggested -> suggested.at().isBefore(oldest)))
+                .map(map -> new OnMap(map.getValue().sessionId(), map.getKey())).toList();
+    }
+
+    /** Lets go of the routes on the map that are too old, and of the map when that leaves none. Whose they were. */
+    public @NonNull List<UUID> removeOld(UUID mapId) {
+        Instant oldest = oldest();
+        List<UUID> whose = new ArrayList<>();
+        byMap.computeIfPresent(mapId, (_, routes) -> {
+            routes.byPlayer().values().removeIf(suggested -> {
+                boolean old = suggested.at().isBefore(oldest);
+                if (old) {
+                    whose.add(suggested.route().participantId());
+                }
+                return old;
+            });
+            return routes.byPlayer().isEmpty() ? null : routes;
+        });
+        return List.copyOf(whose);
+    }
+
+    private Instant oldest() {
+        return clock.instant().minus(KEEP);
     }
 
     /** How many maps are kept, for tests. */
