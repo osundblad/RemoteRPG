@@ -65,6 +65,9 @@ export function parseTableJson(text: string): { table: RandomTable } | { error: 
   if (isRecord(value) && value['name'] === undefined && isRecord(value['table'])) {
     value = value['table'];
   }
+  if (tooDeep(value)) {
+    return { error: 'The table has lists or objects too deep within each other.' };
+  }
   const error = tableShapeError(value, 'The table');
   return error ? { error } : { table: value as RandomTable };
 }
@@ -81,6 +84,23 @@ function json5ErrorText(e: unknown): string | null {
   }
   const detail = (error.message ?? '').replace(/^JSON5: /, '').replace(/ at \d+:\d+$/, '');
   return `Line ${error.lineNumber}, column ${error.columnNumber}: ${detail}`;
+}
+
+/** How many lists and objects may be within each other: a sub-table takes two. */
+const MOST_NESTED = 200;
+
+/** Whether the value holds lists and objects more than {@link MOST_NESTED} deep, whatever they are. */
+function tooDeep(value: unknown): boolean {
+  let level = typeof value === 'object' && value !== null ? [value] : [];
+  for (let depth = 0; level.length; depth++) {
+    if (depth > MOST_NESTED) {
+      return true;
+    }
+    level = level
+      .flatMap((v) => Object.values(v as object) as unknown[])
+      .filter((v) => typeof v === 'object' && v !== null);
+  }
+  return false;
 }
 
 function tableShapeError(value: unknown, what: string): string | null {

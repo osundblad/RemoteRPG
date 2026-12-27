@@ -25,17 +25,20 @@ import se.eris.rrpg.remoterpg.dto.LoginScheduleDto;
 import se.eris.rrpg.remoterpg.dto.PlanSessionRequest;
 import se.eris.rrpg.remoterpg.dto.ScheduleChangeDto;
 import se.eris.rrpg.remoterpg.dto.ScheduleDto;
+import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CalendarFeeds;
 import se.eris.rrpg.remoterpg.service.Memberships;
 import se.eris.rrpg.remoterpg.service.SessionSchedule;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /**
  * Planned sessions and calendar feeds. Everything but the feed itself is asked for as one of the campaigns of the home
@@ -53,14 +56,33 @@ public class ScheduleController {
     private final Memberships memberships;
     private final SessionSchedule schedule;
     private final CalendarFeeds feeds;
+    private final CampaignOrder order;
+    private final LetIn letIn;
 
     public ScheduleController(SessionLogin login, UserAccess users, Memberships memberships, SessionSchedule schedule,
-                              CalendarFeeds feeds) {
+                              CalendarFeeds feeds, CampaignOrder order, LetIn letIn) {
         this.login = login;
         this.users = users;
         this.memberships = memberships;
         this.schedule = schedule;
         this.feeds = feeds;
+        this.order = order;
+        this.letIn = letIn;
+    }
+
+    /**
+     * Makes the change in the campaign's turn, once the request is found to count still: it may have waited for the
+     * turn while its sender was blocked, signed out or lost the place. Discord is not waited for here.
+     */
+    private <T> T inTurn(UUID participantId, HttpServletRequest request, Function<Memberships.Member, T> change) {
+        UUID sessionId = member(participantId, request).sessionId();
+        order.lockOnly(sessionId);
+        try {
+            letIn.require(request);
+            return change.apply(member(participantId, request));
+        } finally {
+            order.unlock(sessionId);
+        }
     }
 
     /** The planned sessions of every campaign of the home page, for its rows. */
@@ -80,7 +102,7 @@ public class ScheduleController {
     public CompletableFuture<ScheduleChangeDto> plan(@PathVariable UUID participantId,
                                                      @Valid @RequestBody PlanSessionRequest body,
                                                      HttpServletRequest request) {
-        return schedule.plan(member(participantId, request), body);
+        return inTurn(participantId, request, gm -> schedule.plan(gm, body));
     }
 
     /** GM: changes a planned session. */
@@ -88,7 +110,7 @@ public class ScheduleController {
     public CompletableFuture<ScheduleChangeDto> change(@PathVariable UUID participantId, @PathVariable UUID plannedId,
                                                        @Valid @RequestBody PlanSessionRequest body,
                                                        HttpServletRequest request) {
-        return schedule.change(member(participantId, request), plannedId, body);
+        return inTurn(participantId, request, gm -> schedule.change(gm, plannedId, body));
     }
 
     /** GM: cancels a planned session. */
@@ -96,7 +118,7 @@ public class ScheduleController {
     public CompletableFuture<ScheduleChangeDto> cancel(@PathVariable UUID participantId, @PathVariable UUID plannedId,
                                                        @RequestParam(defaultValue = "false") boolean post,
                                                        HttpServletRequest request) {
-        return schedule.cancel(member(participantId, request), plannedId, post);
+        return inTurn(participantId, request, gm -> schedule.cancel(gm, plannedId, post));
     }
 
     /** A player can't make a planned session, or can after all. */

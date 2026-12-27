@@ -68,6 +68,25 @@ const campaign = (...names: string[]): HitPoints => ({
 describe('the hit location tables of linked table projects', () => {
   const bodies = libraryBodies(projects);
 
+  it("reads a table that repeats its form's label", () => {
+    const [type, ...table] = body('Hus', '*a').split('\n');
+    const content = [type, 'labels: &a Tak', ...table].join('\n');
+    const forms = [{ name: 'Hus.yaml', content }];
+    const [read] = libraryBodies([{ id: 'p', name: 'P', tables: [], forms }]);
+    expect(read.table.locations[0].name).toBe('Tak');
+  });
+
+  it('reads the other forms beside one that cannot be read or is very long', () => {
+    const forms = [
+      { name: 'odd.yaml', content: body('Odd', '{toString: 1}') },
+      { name: 'long.yaml', content: `${body('Long')}#${' '.repeat(20_000)}` },
+      { name: 'Kentaurer.yaml', content: body('Kentaurer') },
+    ];
+    const names = libraryBodies([{ id: 'p', name: 'P', tables: [], forms }]).map((b) => b.form);
+    expect(names).toContain('Kentaurer.yaml');
+    expect(names).not.toContain('long.yaml');
+  });
+
   it('are the forms that hold one whole, in the projects order, a project gone left out', () => {
     expect(bodies.map((b) => `${b.project}: ${b.form} ${b.table.name}`)).toEqual([
       'Drakar & Demoner: Kentaurer.yaml Kentaurer',

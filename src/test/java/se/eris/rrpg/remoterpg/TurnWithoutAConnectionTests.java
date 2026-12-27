@@ -1,0 +1,205 @@
+package se.eris.rrpg.remoterpg;
+
+import com.zaxxer.hikari.HikariDataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SharedCampaigns;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.security.GeneratorOwner;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.AccountDeletion;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
+import se.eris.rrpg.remoterpg.store.PlayState;
+
+import javax.sql.DataSource;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+/**
+ * Who waits for a campaign's turn has no connection to the database meanwhile: there are few of those, and whoever has
+ * the turn needs one to be done with it. Changing tables, which are no
+ * campaign's, waits for no turn at all.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(properties = "rrpg.store.flush-delay=1h")
+class TurnWithoutAConnectionTests {
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    AccountDeletion deletion;
+    @Autowired
+    GeneratorService generator;
+    @Autowired
+    AppUserRepository users;
+    @Autowired
+    ParticipantRepository participants;
+    @Autowired
+    GameSessionRepository campaigns;
+    @Autowired
+    CampaignOrder order;
+    @Autowired
+    PlayState state;
+    @Autowired
+    PlatformTransactionManager transactions;
+    @Autowired
+    DataSource dataSource;
+
+    private UUID user;
+    private SessionInfo first;
+    private SessionInfo second;
+
+    @BeforeEach
+    void setUp() {
+        AppUser made = new AppUser(null, null, "Olle " + UniqueIds.next());
+        made.setStatus(UserStatus.APPROVED);
+        user = users.save(made).getId();
+        first = sessions.create(new CreateSessionRequest("The River", null), user);
+        second = sessions.create(new CreateSessionRequest("The Cave", null), user);
+    }
+
+    /** Does the work while somebody else has the campaign's turn, which it has to wait for, without a connection. */
+    private void waitsWithoutAConnection(UUID campaign, Runnable work) throws Exception {
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread worker = new Thread(work);
+        worker.setUncaughtExceptionHandler((_, thrown) -> failure.set(thrown));
+        order.lock(campaign);
+        try {
+            worker.start();
+            await().atMost(Duration.ofSeconds(10)).until(() -> waitsForATurn(worker) || !worker.isAlive());
+            assertThat(failure.get()).isNull();
+            assertThat(worker.isAlive()).as("waits for the turn").isTrue();
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(
+                    pool.getHikariPoolMXBean().getActiveConnections()).as("connections in use").isZero());
+            assertThat(waitsForATurn(worker)).as("still waits").isTrue();
+        } finally {
+            order.unlock(campaign);
+        }
+        worker.join(Duration.ofSeconds(10));
+        assertThat(worker.isAlive()).as("done once it had the turn").isFalse();
+        assertThat(failure.get()).isNull();
+    }
+
+    private static boolean waitsForATurn(Thread worker) {
+        return worker.getState() == Thread.State.WAITING && Arrays.stream(worker.getStackTrace())
+                .anyMatch(frame -> frame.getClassName().equals(CampaignOrder.class.getName()));
+    }
+
+    /** In the second campaign of the user's too, after the first had its turn. */
+    @Test
+    void aNewDisplayName() throws Exception {
+        for (SessionInfo campaign : new SessionInfo[] {first, second}) {
+            String name = "Olof " + UniqueIds.next();
+            waitsWithoutAConnection(campaign.sessionId(), () -> members.renameMember(user, name, _ -> {
+            }));
+            for (SessionInfo each : new SessionInfo[] {first, second}) {
+                assertThat(participants.findBySessionIdAndUserId(each.sessionId(), user).orElseThrow()
+                        .getDisplayName()).isEqualTo(name);
+            }
+        }
+    }
+
+    @Test
+    void joining() throws Exception {
+        waitsWithoutAConnection(first.sessionId(),
+                () -> members.join(new JoinSessionRequest(first.joinCode(), "Bob", null), null));
+
+        assertThat(participants.findBySessionIdOrderByCreatedAt(first.sessionId())).hasSize(2);
+    }
+
+    @Test
+    void deletingAnAccount() throws Exception {
+        waitsWithoutAConnection(first.sessionId(), () -> deletion.delete(new Users.Actor(Users.ServerRole.USER, user), user,
+                true, SharedCampaigns.DELETE, _ -> {
+                }, _ -> {
+                }, _ -> {
+                }, _ -> {
+                }));
+
+        assertThat(users.findById(user)).isEmpty();
+        assertThat(campaigns.findById(first.sessionId())).isEmpty();
+    }
+
+    /** A table project says who changed it last, by their name in the campaign: that needs no turn of it. */
+    @Test
+    void tablesAreChangedWhileTheCampaignIsBusy() throws Exception {
+        ParticipantPrincipal gm = new ParticipantPrincipal(first.participantId(), first.sessionId(), Role.GM);
+        String owner = GeneratorOwner.ofUser(user);
+        AtomicReference<GeneratorProjectDto> changed = new AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread worker = new Thread(() -> {
+            UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Loot", null, false)).id();
+            changed.set(generator.update(gm, owner, project, new GeneratorProjectRequest("Treasure", null, false)));
+        });
+        worker.setUncaughtExceptionHandler((_, thrown) -> failure.set(thrown));
+        order.lock(first.sessionId());
+        try {
+            worker.start();
+            worker.join(Duration.ofSeconds(5));
+            assertThat(worker.isAlive()).as("waits for the turn").isFalse();
+        } finally {
+            order.unlock(first.sessionId());
+        }
+
+        assertThat(failure.get()).isNull();
+        assertThat(changed.get().name()).isEqualTo("Treasure");
+        assertThat(changed.get().ownerName()).isEqualTo(users.findById(user).orElseThrow().getDisplayName());
+    }
+
+    /** Whoever has one campaign's turn does not wait for another's: refused at once. */
+    @Test
+    void oneCampaignsTurnAtATime() {
+        order.lock(first.sessionId());
+        try {
+            assertThatThrownBy(() -> state.inCampaignTurn(second.sessionId(), () -> true, _ -> {
+            })).isInstanceOf(IllegalStateException.class);
+            state.inCampaignTurn(first.sessionId(), () -> true, _ -> {
+            });
+        } finally {
+            order.unlock(first.sessionId());
+        }
+    }
+
+    /** Whatever asks the database first in no transaction, and it may ask again afterwards. */
+    @Test
+    void anythingInNoTransactionThatHasAskedTheDatabase() throws Exception {
+        TransactionTemplate none = new TransactionTemplate(transactions);
+        none.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+
+        waitsWithoutAConnection(first.sessionId(), () -> none.executeWithoutResult(_ -> {
+            assertThat(campaigns.existsByJoinCode(first.joinCode())).isTrue();
+            state.inCampaignTurn(first.sessionId(), () -> true, _ -> {
+            });
+            assertThat(campaigns.existsByJoinCode(second.joinCode())).isTrue();
+        }));
+    }
+}

@@ -105,4 +105,30 @@ class TelegramTextsTests {
     void noEmailIsNone() {
         assertThat(TelegramTexts.isPlainEmail(null)).isFalse();
     }
+
+    /** What has no width does not hide that two marks are in a row, which would look like the end of the quotation. */
+    @ParameterizedTest
+    @ValueSource(ints = {0xFFFC, 0xFFFF, 0xFDD0, 0x13441, 0x13442, 0x200C, 0x200D})
+    void whatHasNoWidthPartsNoMarks(int hidden) {
+        String nothing = Character.toString(hidden);
+        assertThat(TelegramTexts.quoted("a'" + nothing + "'b")).isEqualTo("\"a'b\"");
+        assertThat(TelegramTexts.quoted("a\"" + nothing + nothing + "'b")).isEqualTo("\"a'b\"");
+        String nko = Character.toString(0x07F4);
+        String accent = Character.toString(0x07EB);
+        assertThat(TelegramTexts.quoted("a" + nko + accent + nothing + Character.toString(0x07F5) + "b"))
+                .isEqualTo("\"a" + nko + "b\"");
+    }
+
+    @Test
+    void aJoinerBetweenLettersStays() {
+        String persian = Character.toString(0x0645) + Character.toString(0x200C) + Character.toString(0x062E);
+        assertThat(TelegramTexts.quoted(persian)).isEqualTo('"' + persian + '"');
+    }
+
+    /** Letters beyond U+FFFF, two halves each in Java's strings, keep their accents too (Adlam). */
+    @Test
+    void anAccentStaysOverALetterOfTwoHalves() {
+        String name = Character.toString(0x1E900) + Character.toString(0x1E944);
+        assertThat(TelegramTexts.quoted(name)).isEqualTo('"' + name + '"');
+    }
 }

@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.HomeRecapRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -37,6 +38,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -88,6 +90,7 @@ public class SessionSchedule {
     private final HomeRecapRepository recaps;
     /** What a recap is dated by for the players. */
     private final PastSessions pastSessions;
+    private final PlayState state;
     private final Clock clock = Clock.systemUTC();
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
@@ -95,7 +98,8 @@ public class SessionSchedule {
     public SessionSchedule(PlannedSessionRepository planned, ParticipantRepository participants,
                            GameSessionRepository sessions, CampaignDiscord discord, CalendarFeeds feeds,
                            ApplicationEventPublisher events, HomeRecapRepository recaps, PastSessions pastSessions,
-                           Limits limits) {
+                           PlayState state, Limits limits) {
+        this.state = state;
         this.limits = limits;
         this.recaps = recaps;
         this.pastSessions = pastSessions;
@@ -134,15 +138,18 @@ public class SessionSchedule {
         requireGm(gm);
         Instant now = now();
         Plan plan = checked(request, now, null);
-        long ahead = sessionsOf(List.of(gm.sessionId()), now).getOrDefault(gm.sessionId(), List.of()).stream()
-                .filter(session -> !session.canceled())
-                .count();
-        if (ahead >= MAX_AHEAD) {
-            throw badRequest(TOO_MANY);
-        }
-        PlannedSession session = planned.saveAndFlush(new PlannedSession(gm.sessionId(), plan.start(), plan.minutes(),
-                plan.zone(), plan.note(), now));
-        changed(gm.sessionId());
+        PlannedSession session = whileGm(gm, () -> {
+            long ahead = sessionsOf(List.of(gm.sessionId()), now).getOrDefault(gm.sessionId(), List.of()).stream()
+                    .filter(other -> !other.canceled())
+                    .count();
+            if (ahead >= MAX_AHEAD) {
+                throw badRequest(TOO_MANY);
+            }
+            PlannedSession made = planned.saveAndFlush(new PlannedSession(gm.sessionId(), plan.start(),
+                    plan.minutes(), plan.zone(), plan.note(), now));
+            changed(gm.sessionId());
+            return made;
+        });
         return posted(gm, request.post(), () -> DiscordTexts.sessionPlanned(session.getStartsAt(), session.getNote(),
                 discord.publicUrl()));
     }
@@ -152,11 +159,24 @@ public class SessionSchedule {
                                                         PlanSessionRequest request) {
         requireGm(gm);
         Instant now = now();
-        PlannedSession session = ahead(gm, plannedId, now);
-        Plan plan = checked(request, now, session.getNote());
+        Changed done = whileGm(gm, () -> {
+            PlannedSession before = ahead(gm, plannedId, now);
+            return changedTo(gm, before, checked(request, now, before.getNote()), now);
+        });
+        PlannedSession session = done.session();
+        return posted(gm, request.post(), () -> done.from().equals(session.getStartsAt())
+                ? DiscordTexts.sessionPlanned(session.getStartsAt(), session.getNote(), discord.publicUrl())
+                : DiscordTexts.sessionMoved(done.from(), session.getStartsAt(), session.getNote(),
+                        discord.publicUrl()));
+    }
+
+    /** A planned session after a change, and when it started before it. */
+    private record Changed(PlannedSession session, Instant from) {
+    }
+
+    private @NonNull Changed changedTo(Memberships.Member gm, PlannedSession session, Plan plan, Instant now) {
         Instant from = session.getStartsAt();
         boolean retimed = session.retime(plan.start(), plan.minutes(), now);
-        boolean moved = !from.equals(session.getStartsAt());
         boolean renoted = !Objects.equals(session.getNote(), plan.note()) || !session.getTimeZone().equals(plan.zone());
         if (renoted) {
             session.setNote(plan.note());
@@ -167,19 +187,20 @@ public class SessionSchedule {
             planned.saveAndFlush(session);
             changed(gm.sessionId());
         }
-        return posted(gm, request.post(), () -> moved
-                ? DiscordTexts.sessionMoved(from, session.getStartsAt(), session.getNote(), discord.publicUrl())
-                : DiscordTexts.sessionPlanned(session.getStartsAt(), session.getNote(), discord.publicUrl()));
+        return new Changed(session, from);
     }
 
     /** GM: cancels a planned session; posted in Discord when asked, with the next one planned. */
     public CompletableFuture<ScheduleChangeDto> cancel(Memberships.Member gm, UUID plannedId, boolean post) {
         requireGm(gm);
         Instant now = now();
-        PlannedSession session = ahead(gm, plannedId, now);
-        session.cancel(now);
-        planned.saveAndFlush(session);
-        changed(gm.sessionId());
+        PlannedSession session = whileGm(gm, () -> {
+            PlannedSession canceled = ahead(gm, plannedId, now);
+            canceled.cancel(now);
+            planned.saveAndFlush(canceled);
+            changed(gm.sessionId());
+            return canceled;
+        });
         Instant next = sessionsOf(List.of(gm.sessionId()), now).getOrDefault(gm.sessionId(), List.of()).stream()
                 .filter(other -> !other.canceled() && other.getStartsAt().isAfter(session.getStartsAt()))
                 .map(PlannedSession::getStartsAt)
@@ -286,6 +307,21 @@ public class SessionSchedule {
         if (!member.gm()) {
             throw forbidden(GM_ONLY);
         }
+    }
+
+    /**
+     * Makes a GM's change in the campaign's turn, in one transaction, while they still are its GM there: a session
+     * planned or changed as the last GM left would otherwise stand after {@link #callOff}, with nobody to cancel it.
+     */
+    private <T> T whileGm(Memberships.Member gm, Supplier<T> change) {
+        AtomicReference<T> made = new AtomicReference<>();
+        state.inCampaignTurn(gm.sessionId(), () -> {
+            participants.findByIdAndSessionId(gm.participantId(), gm.sessionId())
+                    .filter(now -> now.getRole() == Role.GM)
+                    .orElseThrow(() -> forbidden(GM_ONLY));
+            return change.get();
+        }, made::set);
+        return made.get();
     }
 
     // ---- what the members see ----

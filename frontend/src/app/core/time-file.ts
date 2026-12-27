@@ -1,7 +1,8 @@
 import { durationText, MINUTE, parseDuration } from './game-time';
 import { GameTime } from './models';
+import { leaveOutUnknown } from './left-out';
 import { MAX_REST_NAME } from './models/resources';
-import { isRecord, shown, unknownKeys } from './plain-values';
+import { isRecord, shown } from './plain-values';
 
 /** How long a round, a turn outside fights and each rest take: what a game system's settings file says of the time. */
 export interface TimeLengths {
@@ -72,7 +73,7 @@ export function readTime(value: unknown, ignored: string[]): TimeLengths {
     ignored.push('time');
     return DEFAULT_TIME_LENGTHS;
   }
-  ignored.push(...unknownKeys(value, TIME_KEYS).map((k) => `time ${k}`));
+  leaveOutUnknown(ignored, value, TIME_KEYS, 'time');
   const round = lengthOf(value['round'], 1, 1, MAX_ROUND_SECONDS);
   if (value['round'] !== undefined && round === null) {
     ignored.push(`time round ${shown(value['round'])}`);

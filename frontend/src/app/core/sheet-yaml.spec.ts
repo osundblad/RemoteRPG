@@ -345,6 +345,33 @@ describe('sheet files', () => {
     expect(sheetFromYaml(text)).toMatchObject({ look: { color: '#000000', picture: 'Rat.png' } });
   });
 
+  it('take no name longer than 100 characters', () => {
+    const [fits, long] = ['f'.repeat(100), 'n'.repeat(101)];
+    const file = (name: string) =>
+      sheetFromYaml(`name: ${name}\nskills:\n  ${name}: 40\nhp:\n  table: ${name}\n`);
+    expect(file(fits)).toMatchObject({
+      name: fits,
+      sheet: { skills: { [fits]: 40 }, hp: { table: fits } },
+      ignored: [],
+    });
+    const cut = `${'n'.repeat(97)}... (a name has at most 100 characters)`;
+    const read = file(long);
+    expect(read).toMatchObject({ name: null, ignored: [cut, `name ${cut}`, `table ${cut}`] });
+    expect(read.ok && read.sheet.skills).toEqual({});
+    expect(read.ok && read.sheet.hp.table).toBeFalsy();
+  });
+
+  it('hold no more of the names left out than a message shows, however many and long they are', () => {
+    const long = 'n'.repeat(100);
+    const keys = Array.from({ length: 2000 }, (_, i) => `x${i}${'y'.repeat(94)}`).join(',');
+    for (const text of [`skills: {? ${long} : {${keys}}}`, `gear: {? ${long} : {${keys}}}`]) {
+      const read = sheetFromYaml(text);
+      const ignored = read.ok ? read.ignored : [];
+      expect(ignored).toHaveLength(1001);
+      expect(Math.max(...ignored.map((name) => name.length))).toBeLessThanOrEqual(200);
+    }
+  });
+
   it('refuse a file that uses its aliases too often, instead of throwing', () => {
     // More than the yaml library's 100 alias uses: it parses without errors, then throws when made into values.
     const bomb = `stats: &s { STR: 1 }\nskills: [${Array(101).fill('*s').join(', ')}]\n`;

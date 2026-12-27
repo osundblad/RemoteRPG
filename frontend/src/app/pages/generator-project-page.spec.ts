@@ -590,6 +590,23 @@ describe('GeneratorProjectPage', () => {
           b.textContent?.trim().startsWith(name),
         ) as HTMLButtonElement;
 
+      it('are listed up to 500, and the search finds the others', async () => {
+        const all = Array.from({ length: 501 }, (_, i) => `L${1000 + i}`);
+        const forms = { ...texts.forms, 'orc.yaml': `type: NPC\nlabels: [${all.join(', ')}]\n` };
+        const page = await render(true, {
+          ...lists(),
+          texts: vi.fn(() => of({ ...texts, forms })),
+        });
+        const { root } = page;
+        const items = () => root.querySelectorAll('ul[aria-label="Labels"] li');
+
+        expect(labelList(root)).toHaveLength(500);
+        expect(items()[500].textContent).toBe('The first 500. Search to find the others.');
+        typeIn(page, search(root), 'L1500');
+        expect(labelList(root)).toEqual(['L1500 1']);
+        expect(items()).toHaveLength(1);
+      });
+
       it('are listed with how many carry them, and a click shows only what carries one', async () => {
         const page = await render(true, labeled());
         const { root, fixture } = page;

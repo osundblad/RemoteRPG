@@ -1,26 +1,19 @@
-import {
-  Document,
-  isMap,
-  isNode,
-  isScalar,
-  Pair,
-  parseDocument,
-  Scalar,
-  visit,
-  YAMLMap,
-} from 'yaml';
+import { Document, isMap, isNode, isScalar, Pair, Scalar, visit, YAMLMap } from 'yaml';
 import type { DraftContext, SheetDraft, SkillDraft } from '../board/panels/sheet/sheet-draft';
 import { gearFromInput, gearToInput } from './gear';
 import { gearEntry, gearValues } from './gear-yaml';
 import { tableNamed } from './hit-tables';
 import { CharacterSheet, Gear, HitLocation, HitLocationTable } from './models';
-import { SheetLook, sheetFromYaml } from './sheet-yaml';
+import { LONGEST_NAME, textOf, tooLongName } from './plain-values';
+import { lookOf, SheetLook } from './sheet-yaml';
 import {
+  keyText,
+  readYamlMap,
+  TOO_DEEP,
   WRITTEN_NUMBERS,
   WrittenNumber,
-  yamlErrors,
-  repeatsTooMuch,
-  TOO_MANY_ALIASES,
+  yamlDocument,
+  yamlProblems,
 } from './yaml-map';
 
 /**
@@ -65,6 +58,7 @@ interface Masked {
 }
 
 const PLACEHOLDER = /__rrpg(\d+)__/;
+const USES_PLACEHOLDER = 'The text has __rrpg in it, which the sheet form uses itself.';
 
 /**
  * The form with each {@code ${...}} and {@code $[...]} replaced by a placeholder, or why it can't be: one not ended,
@@ -72,7 +66,7 @@ const PLACEHOLDER = /__rrpg(\d+)__/;
  */
 function mask(text: string): Masked | { problem: string } {
   if (text.includes('__rrpg')) {
-    return { problem: 'The text has __rrpg in it, which the sheet form uses itself.' };
+    return { problem: USES_PLACEHOLDER };
   }
   const tokens: FormToken[] = [];
   let out = '';
@@ -254,17 +248,36 @@ export function formTableName(form: string): string {
   return cell.lock ? '' : cell.text.trim();
 }
 
-function parse(text: string): Document | { problem: string } {
-  const doc: Document = parseDocument(text, {
-    uniqueKeys: false,
-    prettyErrors: false,
-    customTags: (tags) => [...tags, WRITTEN_NUMBERS],
+/** Whether a value or name of the document reads as a placeholder the masked {@code text} does not have there. */
+function writesPlaceholder(doc: Document, text: string): boolean {
+  const all = (of: string) => of.match(/__rrpg\d+__/g)?.join() ?? '';
+  let found = false;
+  visit(doc, {
+    Scalar: (_, node) => {
+      found =
+        typeof node.value === 'string' &&
+        node.value.includes('__rrpg') &&
+        !!node.range &&
+        // The node's own text may have others first, in a comment beside its {@code |}.
+        !all(text.slice(node.range[0], node.range[1])).endsWith(all(node.value));
+      return found ? visit.BREAK : undefined;
+    },
   });
-  if (doc.errors.length) {
-    return { problem: yamlErrors(doc, text)[0] };
+  return found;
+}
+
+/** The form's text as a document whose content is a map, or why it cannot be read. */
+function parse(text: string): Document | { problem: string } {
+  const doc = yamlDocument(text, (tags) => [...tags, WRITTEN_NUMBERS]);
+  if (!doc) {
+    return { problem: TOO_DEEP };
   }
-  if (repeatsTooMuch(doc)) {
-    return { problem: TOO_MANY_ALIASES };
+  const problems = yamlProblems(doc, text);
+  if (problems) {
+    return { problem: problems[0] };
+  }
+  if (writesPlaceholder(doc, text)) {
+    return { problem: USES_PLACEHOLDER };
   }
   if (doc.contents == null || (isScalar(doc.contents) && doc.contents.value == null)) {
     doc.contents = new YAMLMap();
@@ -824,10 +837,6 @@ function locationKey(location: HitLocation): (key: unknown) => boolean {
     (location.number !== null && keyText(key).trim() === String(location.number)) || byName(key);
 }
 
-function keyText(key: unknown): string {
-  return String(isScalar(key) ? key.value : (key ?? ''));
-}
-
 function plainText(node: unknown): string {
   return isScalar(node) && node.value != null ? String(node.value) : '';
 }
@@ -857,17 +866,28 @@ export interface FormParts {
   name: string | null;
   description: string | null;
   look: SheetLook;
-  /** The look's values that cannot be used ({@code size 7}), which the creature does without. */
+  /** The look's values that cannot be used ({@code size 7}) and a name too long, which the creature does without. */
   ignored: string[];
   formFile: string | null;
   problem: string | null;
 }
 
-const OWN_KEYS = ['type', 'name', 'size', 'color', 'picture', 'description', 'form'];
+const LOOK_KEYS = ['size', 'color', 'picture'];
+const OWN_KEYS = ['type', 'name', ...LOOK_KEYS, 'description', 'form'];
 
 export function formParts(text: string): FormParts {
-  const none: FormParts = {
-    form: text,
+  try {
+    return splitForm(text);
+  } catch {
+    // Such as an alias of a name or a description, which are taken out of the form.
+    return { ...wholeForm(text), problem: 'Something in it cannot be read' };
+  }
+}
+
+/** A form as it is, with nothing taken out of it. */
+function wholeForm(form: string): FormParts {
+  return {
+    form,
     name: null,
     description: null,
     look: {},
@@ -875,6 +895,10 @@ export function formParts(text: string): FormParts {
     formFile: null,
     problem: null,
   };
+}
+
+function splitForm(text: string): FormParts {
+  const none = wholeForm(text);
   const masked = mask(text);
   if ('problem' in masked) {
     return { ...none, problem: masked.problem };
@@ -883,23 +907,33 @@ export function formParts(text: string): FormParts {
   if (!(doc instanceof Document)) {
     return { ...none, problem: doc.problem };
   }
-  const read = sheetFromYaml(masked.text);
-  const look = read.ok ? read.look : {};
-  const ignored = read.ok ? read.ignored.filter((i) => /^(size|color|picture)\b/.test(i)) : [];
   const top = doc.contents as YAMLMap;
+  const read = readYamlMap(masked.text, '');
+  const ignored: string[] = [];
+  const look = read.ok ? lookOf(read.file, ignored) : {};
+  if (!read.ok) {
+    // Such as an alias repeated more often than the yaml library takes: the form is kept as it is.
+    const lost = LOOK_KEYS.filter((key) => top.items.some((pair) => keyText(pair.key) === key));
+    ignored.push(...lost.map((key) => `${key} (${read.problems[0]})`));
+  }
   const parts = { ...none, look, ignored };
+  let longName: string | null = null;
   const items = top.items.filter((pair) => {
     const key = keyText(pair.key);
     if (!OWN_KEYS.includes(key)) {
       return true;
     }
     const value = nodeValue(pair.value);
-    const plain = value == null ? '' : String(value);
+    const plain = value == null ? '' : textOf(value);
     if ((key === 'name' || key === 'description') && PLACEHOLDER.test(plain)) {
       return true;
     }
     if (key === 'name') {
-      parts.name = plain.trim() || null;
+      if (plain.trim().length > LONGEST_NAME) {
+        longName ??= plain.trim(); // told once, however often a name is given
+      } else {
+        parts.name = plain.trim() || null;
+      }
     } else if (key === 'description') {
       parts.description = plain.trim() || null;
     } else if (key === 'form') {
@@ -907,6 +941,9 @@ export function formParts(text: string): FormParts {
     }
     return false;
   });
+  if (longName !== null) {
+    ignored.push(`name ${tooLongName(longName)}`);
+  }
   if (items.length === top.items.length) {
     return parts;
   }

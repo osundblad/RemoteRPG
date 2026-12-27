@@ -180,6 +180,13 @@ describe('generator table helpers', () => {
     expect(toTableName('  Enchanted wood: paths ')).toBe('Enchanted_wood_paths');
   });
 
+  it('reads the type of a form with a very long first line at once', () => {
+    const start = performance.now();
+    expect(madeKind('a.yaml', `type:${' '.repeat(100_000)}"NPC"`)).toBe('NPC');
+    expect(isHitLocationsForm('a.yaml', `type:${' '.repeat(100_000)}"a"b`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it('knows form names and sheet forms', () => {
     expect(isFormName('orc.yaml')).toBe(true);
     expect(isFormName('paths')).toBe(false);

@@ -970,4 +970,21 @@ class SessionScheduleTests {
         AppUser user = users.userOf(account).orElseThrow();
         return user.getId();
     }
+
+    /** A change let in before the last GM left is refused after it: nobody would be there to cancel the session. */
+    @Test
+    void aChangeOfAGmWhoHasLeftMeanwhileIsRefused() throws Exception {
+        PlanSessionRequest request = new PlanSessionRequest(friday, 240, STOCKHOLM, "", false);
+        schedule.plan(gm, request).get(5, TimeUnit.SECONDS);
+        UUID session = schedule.of(gm).sessions().getFirst().id();
+        members.removeMember(gm.sessionId(), gm.participantId());
+
+        List<Supplier<CompletableFuture<ScheduleChangeDto>>> changes = List.of(() -> schedule.plan(gm, request),
+                () -> schedule.change(gm, session, request), () -> schedule.cancel(gm, session, false));
+        for (Supplier<CompletableFuture<ScheduleChangeDto>> late : changes) {
+            assertThatThrownBy(late::get).isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining(SessionSchedule.GM_ONLY);
+        }
+        assertThat(schedule.of(alice).sessions()).allMatch(PlannedSessionDto::canceled);
+    }
 }

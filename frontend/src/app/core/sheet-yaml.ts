@@ -1,5 +1,14 @@
 import { Document, isMap, isPair } from 'yaml';
-import { isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
+import { leaveOutUnknown, leftOut } from './left-out';
+import {
+  isRecord,
+  LONGEST_NAME,
+  shown,
+  textOf,
+  tooLongName,
+  unknownKeys,
+  wholeNumberIn,
+} from './plain-values';
 import { attributeValue, holdsNumbers, isAttributeNumber } from './attributes';
 import { gearOfKind, gearToInput } from './gear';
 import { tableNamed, tableOf } from './hit-tables';
@@ -273,10 +282,10 @@ export function sheetFromYaml(text: string): SheetFile {
     return read;
   }
   const file = read.file;
-  const ignored: string[] = unknownKeys(file, KEYS);
+  const ignored = leftOut([...read.ignored, ...unknownKeys(file, KEYS)]);
   let type: TokenType | null = null;
   if (file['type'] !== undefined && file['type'] !== null) {
-    const value = String(file['type']).trim().toUpperCase();
+    const value = textOf(file['type']).trim().toUpperCase();
     if (value === 'PC' || value === 'NPC') {
       type = value;
     } else {
@@ -285,7 +294,11 @@ export function sheetFromYaml(text: string): SheetFile {
   }
   let name: string | null = null;
   if (file['name'] !== undefined && file['name'] !== null) {
-    name = String(file['name']).trim() || null;
+    name = textOf(file['name']).trim() || null;
+    if (name && name.length > LONGEST_NAME) {
+      ignored.push(`name ${tooLongName(name)}`);
+      name = null;
+    }
   }
   const look = lookOf(file, ignored);
   // Left empty, it takes the description away; a file without it keeps the one there is.
@@ -355,10 +368,14 @@ export function sheetFromYaml(text: string): SheetFile {
     if (!isRecord(hp)) {
       ignored.push('hp');
     } else {
-      ignored.push(...unknownKeys(hp, HP_KEYS).map((k) => `hp ${k}`));
+      leaveOutUnknown(ignored, hp, HP_KEYS, 'hp');
       const tableName = hp['table'];
       if (typeof tableName === 'string' && tableName.trim()) {
-        table = tableName.trim();
+        if (tableName.trim().length > LONGEST_NAME) {
+          ignored.push(`table ${tooLongName(tableName.trim())}`);
+        } else {
+          table = tableName.trim();
+        }
       } else if (tableName !== undefined && tableName !== null) {
         ignored.push(`table ${shown(tableName)}`);
       }
@@ -435,7 +452,7 @@ function resourceValues(
       amount(name, entry, name);
       continue;
     }
-    ignored.push(...unknownKeys(entry, RESOURCE_KEYS).map((k) => `${name} ${k}`));
+    leaveOutUnknown(ignored, entry, RESOURCE_KEYS, name);
     amount(name, entry['current'], `${name} current`);
     if ('max' in entry) {
       const max = entry['max'];
@@ -457,7 +474,7 @@ function isResourceValue(value: unknown): value is number {
 }
 
 /** The look of new tokens a sheet file gives: a size there is, a color as #rrggbb or #rrggbbaa, a picture's name. */
-function lookOf(file: Record<string, unknown>, ignored: string[]): SheetLook {
+export function lookOf(file: Record<string, unknown>, ignored: string[]): SheetLook {
   const look: SheetLook = {};
   const size = file['size'];
   if (typeof size === 'number' && (TOKEN_SIZES as readonly number[]).includes(size)) {
@@ -522,7 +539,7 @@ function skillValues(
   for (const [name, entry] of Object.entries(value)) {
     let v = entry;
     if (isRecord(entry)) {
-      ignored.push(...unknownKeys(entry, SKILL_KEYS).map((k) => `${name} ${k}`));
+      leaveOutUnknown(ignored, entry, SKILL_KEYS, name);
       v = entry['value'];
       for (const [key, into] of [
         ['experience', experience],
@@ -579,7 +596,7 @@ function locationValues(
     const number = locationNumber(key);
     let hp = entry;
     if (number !== null && isRecord(entry)) {
-      ignored.push(...unknownKeys(entry, LOCATION_KEYS).map((k) => `location ${number} ${k}`));
+      leaveOutUnknown(ignored, entry, LOCATION_KEYS, `location ${number}`);
       hp = entry['hp'];
       const ap = entry['ap'];
       if (isSheetValue(ap)) {
@@ -621,7 +638,7 @@ export function withoutUnknownNames(
   const numbers = new Set(locations.map((l) => l.number));
   // TODO: remove matching hit locations by name with reading them keyed by name.
   const locationNames = new Set(locations.map((l) => key(l.name)));
-  const ignored: string[] = [];
+  const ignored = leftOut();
   const keep = (
     values: Record<string, number>,
     known: (name: string) => boolean,

@@ -1,6 +1,7 @@
 import { gearFromInput } from './gear';
 import { CampaignStat, Gear, SheetInput } from './models';
-import { cut } from './plain-values';
+import { leftOut } from './left-out';
+import { cutName } from './plain-values';
 import { withoutUnknownNames } from './sheet-yaml';
 import { gearFromYaml } from './gear-yaml';
 import { isYamlName, isZipName } from './file-names';
@@ -10,8 +11,6 @@ import { readZipBytes, roomFor, ZipRoom } from './zip-reader';
 export const MAX_YAML_TEXT = 250_000;
 /** The most pieces read at a time: far more than a campaign or a sheet may have. */
 const MOST_PIECES = 2000;
-/** How many of the things left out are named. */
-const MOST_NAMED = 1000;
 
 /** A file to read gear from: its name and contents. */
 export interface GearFileData {
@@ -61,7 +60,7 @@ export async function readGearFiles(
     onSheet: boolean;
   },
 ): Promise<GearFilesRead> {
-  const result: GearFilesRead = { gear: [], weapons: [], ignored: [], problems: [] };
+  const result: GearFilesRead = { gear: [], weapons: [], ignored: leftOut(), problems: [] };
   // each file or archive entry in order, or why it could not be read
   const texts: { name: string; text: string; problem?: string }[] = [];
   const room = roomFor(files.filter((f) => isZipName(f.name)).map((f) => f.bytes));
@@ -70,30 +69,20 @@ export async function readGearFiles(
       try {
         const entries = await readZip(file.bytes, room);
         for (const [name, text] of entries) {
-          texts.push({ name: `${file.name}: ${name}`, text });
+          texts.push({ name: `${cutName(file.name)}: ${cutName(name)}`, text });
         }
       } catch (e) {
         texts.push({
-          name: file.name,
+          name: cutName(file.name),
           text: '',
           problem: e instanceof Error ? e.message : 'not a ZIP archive',
         });
       }
     } else {
-      texts.push({ name: file.name, text: new TextDecoder().decode(file.bytes) });
+      texts.push({ name: cutName(file.name), text: new TextDecoder().decode(file.bytes) });
     }
   }
   const emptySheet: SheetInput = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
-  // A few files may name very much, as YAML can repeat what it has: it is cut, not spread into a call.
-  const leaveOut = (names: readonly string[]) => {
-    const room = MOST_NAMED - result.ignored.length;
-    if (room > 0) {
-      result.ignored.push(
-        ...names.slice(0, room).map(cut),
-        ...(names.length > room ? ['...'] : []),
-      );
-    }
-  };
   let pieces = 0;
   for (const { name, text, problem } of texts) {
     if (problem) {
@@ -104,9 +93,9 @@ export async function readGearFiles(
       result.problems.push(`${name}: too long for a file of gear`);
       continue;
     }
-    const ignored: string[] = [];
+    const ignored = leftOut();
     const read = gearFromYaml(text, ignored, options.weapons ? 'weapons' : 'gear');
-    leaveOut(ignored);
+    result.ignored.push(...ignored);
     if (!read.ok) {
       result.problems.push(`${name}: ${read.problems.join(', ')}`);
       continue;
@@ -123,7 +112,7 @@ export async function readGearFiles(
       options.stats,
       options.locations,
     );
-    leaveOut(known.ignored);
+    result.ignored.push(...known.ignored);
     result.gear.push(
       ...(known.sheet.gear ?? []).map((g) => gearFromInput(g, options.stats, options.onSheet)),
     );

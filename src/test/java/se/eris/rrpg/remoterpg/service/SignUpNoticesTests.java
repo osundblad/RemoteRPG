@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 
+import java.text.Bidi;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -297,8 +299,8 @@ class SignUpNoticesTests {
             now = now.plus(Duration.ofMinutes(9));
             notices.tellWaiting();
             verify(telegram).send(BOSS_CHAT, "2 new users waiting for approval:"
-                    + "\n- \"Second\" (signed in with Google)"
-                    + "\n- \"Third\" (signed in with Discord, third@example.com)" + LINK);
+                    + "\n- User \"Second\" (signed in with Google)"
+                    + "\n- User \"Third\" (signed in with Discord, third@example.com)" + LINK);
 
             // Told just now: nothing more for ten minutes, however many sign up.
             notices.tellWaiting();
@@ -347,7 +349,7 @@ class SignUpNoticesTests {
             notices.tellWaiting();
 
             verify(telegram).send(eq(BOSS_CHAT), argThat(text -> text.startsWith("13 new users waiting for approval:")
-                    && text.contains("\n- \"Player 10\" (") && !text.contains("Player 11")
+                    && text.contains("\n- User \"Player 10\" (") && !text.contains("Player 11")
                     && text.endsWith("\n- and 3 more" + LINK)));
         }
 
@@ -362,6 +364,20 @@ class SignUpNoticesTests {
             notices.tellWaiting();
 
             verify(telegram, never()).send(any(), any());
+        }
+    }
+
+    /** The bot's word comes first, so that a name written from right to left does not turn its line around. */
+    @Test
+    void eachLineGoesFromLeftToRight() {
+        SignUpNotices notices = new SignUpNotices(mock(AdminChats.class), mock(TelegramMessages.class), "",
+                Duration.ofMinutes(10), Clock.systemUTC());
+        Users.SignedUp signUp = new Users.SignedUp(UUID.randomUUID(), Character.toString(0x05D0) + " b", null,
+                SignInProvider.GOOGLE);
+
+        for (List<Users.SignedUp> told : List.of(List.of(signUp), List.of(signUp, signUp))) {
+            assertThat(notices.text(told).lines())
+                    .allMatch(line -> new Bidi(line, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight());
         }
     }
 }

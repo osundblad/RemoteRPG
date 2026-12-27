@@ -44,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -136,7 +137,7 @@ public class GeneratorService {
         GeneratorProject project = new GeneratorProject(owner, displayName(actor), name);
         project.setDescription(description);
         project.setPublicProject(request.isPublic());
-        // Last, as it holds the user's row: naming the owner above may wait for the campaign's turn
+        // Last, as it holds the user's row
         GeneratorOwner.userOf(owner).ifPresent(users::requireMayReceive);
         return toDto(projects.save(project), owner);
     }
@@ -588,8 +589,13 @@ public class GeneratorService {
         changes.changed(project.getId());
     }
 
+    /**
+     * The actor's name as last saved: asked of the database, as reading it in memory in a transaction that changes
+     * something would wait for the campaign's turn, with this transaction's connection.
+     */
     private String displayName(ParticipantPrincipal actor) {
-        return participants.findById(actor.participantId()).map(Participant::getDisplayName).orElse("Game master");
+        return Optional.ofNullable(participants.findCommitted(Set.of(actor.participantId())).get(actor.participantId()))
+                .map(Participant::getDisplayName).orElse("Game master");
     }
 
     private @NonNull GeneratorProjectDto toDto(GeneratorProject project, String owner) {

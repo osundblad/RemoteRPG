@@ -1,5 +1,6 @@
 import { SheetLayout, SheetLayoutBox, SheetLayoutNode } from './models';
-import { isRecord, unknownKeys, wholeNumberIn } from './plain-values';
+import { leaveOutUnknown } from './left-out';
+import { isRecord, shown, wholeNumberIn } from './plain-values';
 import { fieldOfPart, groupOfPart, MAX_LAYOUT_DEPTH, MAX_LAYOUT_TEXT } from './sheet-layout';
 import {
   ALIGNS,
@@ -187,7 +188,7 @@ class LayoutReader extends LayoutChecks {
       return this.named(entry, {});
     }
     if (!isRecord(entry)) {
-      this.ignored.push(`sheet layout ${JSON.stringify(entry)}`);
+      this.ignored.push(`sheet layout ${shown(entry)}`);
       return null;
     }
     const orientation = BOX_KEYS.find((k) => k in entry);
@@ -232,7 +233,7 @@ class LayoutReader extends LayoutChecks {
     const align = this.choice(record['align'], ALIGNS, `${orientation} align`);
     const wrap = record['wrap'];
     if (wrap !== undefined && typeof wrap !== 'boolean') {
-      this.ignored.push(`${orientation} wrap ${String(wrap)}`);
+      this.ignored.push(`${orientation} wrap ${shown(wrap)}`);
     }
     return {
       id: this.id(),
@@ -289,7 +290,7 @@ class LayoutReader extends LayoutChecks {
         : this.order(Array.isArray(listed) ? listed : null, found, name);
     const hide = options['hide title'];
     if (hide !== undefined && typeof hide !== 'boolean') {
-      this.ignored.push(`${name} hide title ${String(hide)}`);
+      this.ignored.push(`${name} hide title ${shown(hide)}`);
     }
     const label = this.label(options['label'], found, name);
     const valueAlign = this.valueAlign(options['value align'], found, name);
@@ -366,8 +367,6 @@ class LayoutReader extends LayoutChecks {
     known: readonly string[],
     name: string,
   ): void {
-    for (const key of unknownKeys(record, known)) {
-      this.ignored.push(`${name} ${key}`);
-    }
+    leaveOutUnknown(this.ignored, record, known, name);
   }
 }
