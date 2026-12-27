@@ -8,6 +8,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What a request was let in with, checked again once its body has arrived (see AccessControl.md): the sign-in and the
@@ -66,10 +67,25 @@ public class LetIn {
                 .orElse(true);
     }
 
+    /**
+     * As {@link #require(HttpServletRequest)}, for a request about the place its path names, which may be another of the
+     * browser's campaign logins than the one it was let in with: refused too when that one was logged out meanwhile.
+     */
+    public void require(HttpServletRequest request, UUID participantId) {
+        require(request);
+        if (SessionLogin.loggedOut(request, signedInRequests.sessionOf(request), participantId)) {
+            throw notLoggedIn();
+        }
+    }
+
+    private static ResponseStatusException notLoggedIn() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
+    }
+
     /** Refuses, as not logged in, a request that no longer counts as it was let in (see {@link #stillHolds}). */
     public void require(HttpServletRequest request) {
         if (!stillHolds(request)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
+            throw notLoggedIn();
         }
     }
 }

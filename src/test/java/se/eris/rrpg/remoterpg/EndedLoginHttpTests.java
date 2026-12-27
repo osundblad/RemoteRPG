@@ -307,6 +307,38 @@ class EndedLoginHttpTests {
         }
     }
 
+    /**
+     * A join sent with the old cookie just after the sign-in, before the browser had its answer: it would get a session
+     * of its own, whose cookie takes the browser away from the one signed in.
+     */
+    @Test
+    void aJoinWithTheCookieFromJustBeforeASignInIsRefused() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        assertThat(browser.post("/api/auth/telegram/start", "{}").statusCode()).isEqualTo(200);
+        String before = browser.cookie("SESSION");
+        signIn(browser, UniqueIds.next());
+
+        try (HeldJoin late = new HeldJoin(before, code, 1)) {
+            assertThat(late.answer()).startsWith("HTTP/1.1 409").doesNotContain("Set-Cookie: SESSION=");
+        }
+    }
+
+    /** A home page's row names its place in the path: logged out of that one, though let in with another login. */
+    @Test
+    void aHomePageRowsRequestHeldBackSinceBeforeItsLogoutIsRefused() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        String first = participantOf(join(browser, code, null));
+        join(browser, code, null); // the latest, which a request that names none is let in with
+        try (Held held = new Held("PUT", "/api/me/logins/" + first + "/campaign/name", browser.cookie("SESSION"), null,
+                "{\"name\":\"Late\"}", 1)) {
+            end(browser, first, code, End.LOGOUT);
+
+            assertThat(held.answer()).startsWith("HTTP/1.1 401");
+        }
+    }
+
     /** The same request while the browser stays logged in: a sign-in that moves it does not end it. */
     @Test
     void aRequestHeldBackAsTheBrowserIsMovedIsCarriedOut() throws Exception {

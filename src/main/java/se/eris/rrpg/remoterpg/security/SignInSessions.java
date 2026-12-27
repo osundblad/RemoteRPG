@@ -9,6 +9,7 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
+import se.eris.rrpg.remoterpg.store.DatabaseAway;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.ArrayList;
@@ -93,7 +94,11 @@ public class SignInSessions {
             try {
                 kept.deleteEnded();
             } catch (RuntimeException e) {
-                log.debug("Sessions that have ended could not be deleted yet", e);
+                if (DatabaseAway.gaveNoConnection(e)) {
+                    log.debug("Sessions that have ended could not be deleted yet", e);
+                } else {
+                    log.warn("Sessions that have ended could not be deleted, and would be back after a restart", e);
+                }
             }
         }
     }

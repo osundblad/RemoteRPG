@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.security;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -9,12 +10,12 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.MapSession;
-import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionOperations;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
+import java.sql.SQLTransientConnectionException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -163,7 +164,8 @@ class SignInSessionsTests {
         SignInSessions ending = new SignInSessions(kept, new SignedInRequests(), sockets);
         UserIdentity way = way(SignInProvider.TELEGRAM, "1", "a", "b");
         when(sessions.findById(any())).thenAnswer(call -> new MapSession(call.<String>getArgument(0)));
-        RuntimeException away = new CannotCreateTransactionException("No connection");
+        RuntimeException away = new TransientDataAccessResourceException("No connection",
+                new SQLTransientConnectionException("The pool gave none in time")); // as the app's lazy pool fails;
         doThrow(away).when(sessions).deleteById(any());
 
         assertThatThrownBy(() -> ending.endAll(List.of(way))).isSameAs(away);
