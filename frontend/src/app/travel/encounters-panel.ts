@@ -44,7 +44,7 @@ const EXAMPLE_HEXES = 4;
         </p>
         @for (row of rows; track placeOf(row)?.id; let i = $index) {
           <fieldset>
-            <legend class="visually-hidden">Encounter: {{ placeOf(row)?.name }}</legend>
+            <legend class="sr-only">Encounter: {{ placeOf(row)?.name }}</legend>
             <div class="row">
               <select aria-label="Where" (change)="setPlace(i, $event)">
                 @for (place of placesFor(row); track place.id) {
@@ -147,7 +147,7 @@ const EXAMPLE_HEXES = 4;
       min-width: 0;
     }
     .row input {
-      width: 3.6rem;
+      width: 4.6rem;
     }
     .row label,
     .row button {
