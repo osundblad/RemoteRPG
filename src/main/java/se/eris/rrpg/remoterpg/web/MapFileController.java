@@ -84,6 +84,7 @@ public class MapFileController {
      * many were added, and their ids and places (for the GM's undo); everybody gets them as they would one added on the
      * board.
      */
+    @FileImport
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/objects/import",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public @NonNull ObjectsImported importObjects(@PathVariable UUID sessionId, @PathVariable UUID mapId,
@@ -112,6 +113,7 @@ public class MapFileController {
      * likewise for its lights; the map's floors go without {@code keepFloors}, to be put back with {@code undoId}.
      * Returns what was added; everybody gets it as they would changes made on the board.
      */
+    @FileImport
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/vtt/import",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public VttImported importVtt(@PathVariable UUID sessionId, @PathVariable UUID mapId,
@@ -138,6 +140,7 @@ public class MapFileController {
      * #importVtt} makes an empty map; all or nothing. Returns the new map's id and what was added; everybody gets it as
      * they would changes made on the board.
      */
+    @FileImport
     @PostMapping(value = "/sessions/{sessionId}/maps/vtt/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public @NonNull NewVttMap importVttAsNewMap(@PathVariable UUID sessionId,
                                                 @RequestParam("file") MultipartFile file,
@@ -188,6 +191,7 @@ public class MapFileController {
     }
 
     /** GM only: adds the map of an exported file to the campaign, hidden from the players; returns its id. */
+    @FileImport
     @PostMapping(value = "/sessions/{sessionId}/maps/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public @NonNull Map<String, UUID> importMap(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
                                                 ParticipantPrincipal actor) throws IOException {
