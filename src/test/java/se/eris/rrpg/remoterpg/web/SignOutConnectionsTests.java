@@ -40,8 +40,8 @@ import static org.mockito.Mockito.when;
 class SignOutConnectionsTests {
 
     private final UserAccess access = mock(UserAccess.class);
-    private final SessionLogin logins = new SessionLogin(access);
     private final ParticipantSockets sockets = mock(ParticipantSockets.class);
+    private final SessionLogin logins = new SessionLogin(access, sockets);
     private final MockHttpServletRequest browser = new MockHttpServletRequest();
     private final ParticipantPrincipal own = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(),
             Role.PLAYER);
