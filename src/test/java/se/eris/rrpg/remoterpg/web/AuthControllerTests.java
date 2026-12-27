@@ -58,7 +58,7 @@ class AuthControllerTests {
         Users users = mock(Users.class);
         UserAccess access = new UserAccess(users, mock(ParticipantRepository.class));
         SignInLinking linking = new SignInLinking(access);
-        SessionLogin logins = new SessionLogin(access);
+        SessionLogin logins = new SessionLogin(access, mock(ParticipantSockets.class));
         ParticipantSockets sockets = new ParticipantSockets(mock(ConnectionCheck.class), new WaitingFrames(),
                 new ClientFrames());
         return new AuthController(new RrpgAuthProperties(gate, List.of()), access,
