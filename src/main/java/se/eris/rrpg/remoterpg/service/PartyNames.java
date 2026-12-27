@@ -1,9 +1,11 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -20,10 +22,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What the PCs of a roll or a rest are called in the Dice log, which everybody in the campaign reads. They may stand on
- * a map the players were never shown: the map itself, or, for the party of a travel map, any map with PCs of theirs
- * ({@link TokenCache#pcsOn}). A PC that stands only there is called by its player ("Alice's PC", or "A PC" without
- * one), without its token's id, as nobody has been told more.
+ * What the PCs of a roll, a rest or a changed resource are called in the Dice log, which everybody in the campaign
+ * reads. They may stand on a map the players were never shown: the map itself, or, for the party of a travel map, any
+ * map with PCs of theirs ({@link TokenCache#pcsOn}). A PC that stands only there is called by its player ("Alice's PC",
+ * or "A PC" without one), without its token's id, as nobody has been told more.
  */
 @Component
 class PartyNames {
@@ -43,28 +45,44 @@ class PartyNames {
         if (!map.isTravel() && map.isRevealed()) {
             return pcs.stream().map(PartyNames::asItIs).toList();
         }
-        Map<UUID, TokenDto> shown = new HashMap<>();
-        maps.findBySessionIdOrderBySortOrder(map.getSessionId()).stream().filter(GameMap::isRevealed)
-                .flatMap(other -> tokens.onMap(map.getSessionId(), other.getId()).stream())
-                .filter(token -> token.type() == TokenType.PC)
-                .forEach(token -> shown.putIfAbsent(token.characterId(), token));
+        Map<UUID, TokenDto> shown = shown(map.getSessionId());
         // A character with several tokens on a map is rolled for once for each: the id tells the lines apart
         Set<UUID> named = new HashSet<>();
         return pcs.stream()
-                .map(pc -> shown.containsKey(pc.characterId()) ? asItIs(shown.get(pc.characterId())) : byItsPlayer(pc))
+                .map(pc -> shown.containsKey(pc.characterId()) ? asItIs(shown.get(pc.characterId()))
+                        : byItsPlayer(pc.ownerParticipantId()))
                 .map(pc -> named.add(pc.tokenId()) ? pc
                         : new RollDto.PcRoll(UUID.randomUUID(), pc.name(), pc.results()))
                 .sorted(Comparator.comparing(RollDto.PcRoll::name, String.CASE_INSENSITIVE_ORDER))
                 .toList();
     }
 
+    /** The PC whose token it is, for a line about it alone: as {@link #inLog} has it, with no results. */
+    RollDto.@NonNull PcRoll inLog(Token pc) {
+        if (pc.getType() == TokenType.PC && maps.findById(pc.getMapId()).filter(GameMap::isRevealed).isPresent()) {
+            return new RollDto.PcRoll(pc.getId(), pc.getLabel(), List.of());
+        }
+        TokenDto shown = shown(pc.getSessionId()).get(pc.getCharacterId());
+        return shown == null ? byItsPlayer(pc.getOwnerParticipantId()) : asItIs(shown);
+    }
+
+    /** A token of each PC that stands on a map shown to the players, by character. */
+    private Map<UUID, TokenDto> shown(UUID sessionId) {
+        Map<UUID, TokenDto> shown = new HashMap<>();
+        maps.findBySessionIdOrderBySortOrder(sessionId).stream().filter(GameMap::isRevealed)
+                .flatMap(map -> tokens.onMap(sessionId, map.getId()).stream())
+                .filter(token -> token.type() == TokenType.PC)
+                .forEach(token -> shown.putIfAbsent(token.characterId(), token));
+        return shown;
+    }
+
     private static RollDto.PcRoll asItIs(TokenDto pc) {
         return new RollDto.PcRoll(pc.id(), pc.label(), List.of());
     }
 
-    private RollDto.PcRoll byItsPlayer(TokenDto pc) {
-        String name = Optional.ofNullable(pc.ownerParticipantId()).flatMap(participants::findById)
-                .map(Participant::getDisplayName).map(player -> player + "'s PC").orElse("A PC");
+    private RollDto.PcRoll byItsPlayer(@Nullable UUID player) {
+        String name = Optional.ofNullable(player).flatMap(participants::findById)
+                .map(Participant::getDisplayName).map(called -> called + "'s PC").orElse("A PC");
         return new RollDto.PcRoll(UUID.randomUUID(), name, List.of());
     }
 }

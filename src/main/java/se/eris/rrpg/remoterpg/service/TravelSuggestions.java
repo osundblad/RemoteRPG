@@ -19,7 +19,8 @@ import java.util.concurrent.ConcurrentSkipListMap;
 
 /**
  * The routes the players suggest on the travel maps, one each on a map, from where the party is: gone when it moves, or
- * {@link #KEEP} after they were suggested ({@code ws/OldSuggestions}, which tells the boards). Kept in this server's memory only (see "One instance" in CLAUDE.md).
+ * {@link #KEEP} after they were suggested ({@code ws/OldSuggestions}, which tells the boards). Kept in this server's
+ * memory only (see "One instance" in CLAUDE.md).
  */
 @Component
 public class TravelSuggestions {

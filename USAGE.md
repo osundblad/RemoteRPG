@@ -699,8 +699,8 @@ through; a player is told in a notice when someone else changes their PC's.
 **Rest** (GM, in the turn bar above the PC/NPC list, while no fight is going on) gives the PCs on the shown map a rest:
 one rest is a button named as the campaign names it, more a menu that says whom it is for and what each brings back.
 It fills (or empties) what comes back on it, the Dice log says so (_Long rest: Brom, Vasana_; on a map hidden from the
-players, _Long rest: Alice's PC_), its players get a
-notice, and **Undo** takes it back for 30 minutes (until the server restarts). The button shows only while a rest
+players, _Long rest: Alice's PC_), its players get a notice, and **Undo** takes it back for 30 minutes (until the server
+restarts). The button shows only while a rest
 brings something back, or moves the [in-game time](#in-game-time) on. The bundled Dungeons & Dragons 5E file has Inspiration, Hit Dice, death saves and spell slots
 with a short and a long rest that heals; RuneQuest has magic points as many as POW.
 
@@ -2155,7 +2155,8 @@ The server reads the value from the sheet as it shows it now, with the stat's te
 on, and rolls the campaign's [tests](#tests-gm): with the defaults d100 under a skill, or under five times a stat. The
 log names the PC/NPC rather than the one who clicked, says what was rolled (**Dodge 40**, **Sword damage**), and
 shows the dice, what they were compared with and **Success** or **Failure**, with the level reached first, such as
-**Special, Success** or **Fumble, Failure**. A roll from an NPC's sheet is hidden from the players; the GM can show it
+**Special, Success** or **Fumble, Failure**. A PC the players see on no map is called by its player there ("Alice's PC"),
+as in every line of the log about a PC. A roll from an NPC's sheet is hidden from the players; the GM can show it
 to them later with the slashed eye on the roll in the log (**Show to players**).
 
 When the campaign's tests have [difficulties](#tests-gm) or read a modifier, a **right-click** on a stat, skill,

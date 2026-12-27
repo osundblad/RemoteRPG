@@ -41,6 +41,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
 class SheetRollsTests {
 
     @Autowired
+    PartyNames names;
+    @Autowired
     SessionService sessions;
     @Autowired
     CampaignMembers members;
@@ -86,7 +88,7 @@ class SheetRollsTests {
                 "#ff0000", player.participantId(), null)).token().id();
         orc = tokenCommands.addToken(gm, sessionId, made.mapId(), Dtos.addToken(TokenType.NPC, "Orc", null, 105, 35,
                 "#00ff00", null, null)).token().id();
-        rolls = new SheetRolls(tokens, sheets, campaigns, projection, dice, _ -> nextDice.removeFirst());
+        rolls = new SheetRolls(tokens, sheets, campaigns, projection, dice, names, _ -> nextDice.removeFirst());
     }
 
     private RollDto roll(ParticipantPrincipal actor, UUID tokenId, SheetRollCommand.Kind kind, String name,
