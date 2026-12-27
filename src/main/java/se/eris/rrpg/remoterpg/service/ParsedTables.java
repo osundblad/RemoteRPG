@@ -213,7 +213,7 @@ final class ParsedTables {
      * derived values roll on a project too large to keep reads it, so this bounds the processors and the memory that
      * takes.
      */
-    private final SharedPlaces<String> reading = new SharedPlaces<>(HeavyWork.IN_ALL, HeavyWork.IN_ALL / 2);
+    private final SharedPlaces<String> reading = new SharedPlaces<>(Processors.IN_ALL, Processors.EACH);
 
     /** How many wait for their turn to read a project. */
     int waiting() {

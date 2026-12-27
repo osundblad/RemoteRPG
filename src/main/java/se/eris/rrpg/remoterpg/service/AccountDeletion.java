@@ -252,7 +252,9 @@ public class AccountDeletion {
         for (GeneratorProject project : generator.projectsOf(GeneratorOwner.ofUser(userId))) {
             generator.deleteProject(project.getId());
             // The derived values that rolled on its tables say it is gone
-            sheets.refreshForTables(project.getId(), publishSheet);
+            sheets.refreshForTables(project.getId(), publishSheet, () -> {
+                // the project is gone, and its changes with it
+            });
         }
     }
 }

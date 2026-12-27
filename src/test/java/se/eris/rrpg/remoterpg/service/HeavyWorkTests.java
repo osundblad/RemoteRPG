@@ -47,7 +47,12 @@ class HeavyWorkTests {
 
     /** Four at once, two of each user. */
     private HeavyWork heavy(Duration wait) {
-        return new HeavyWork(4, 2, wait, asking -> HeavyWork.keyOf(asking, true, state), hasTurn::get, () -> {
+        return heavy(4, new Processors(4, 2), wait);
+    }
+
+    private HeavyWork heavy(int inAll, Processors processors, Duration wait) {
+        return new HeavyWork(inAll, 2, processors, wait, asking -> HeavyWork.keyOf(asking, true, state),
+                hasTurn::get, () -> {
             checked.incrementAndGet();
             if (signedOut.get()) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
@@ -109,6 +114,45 @@ class HeavyWorkTests {
 
         refused(impatient, ANNA);
         assertThat(impatient.<String, RuntimeException>of(BO, () -> "done")).isEqualTo("done");
+    }
+
+    /**
+     * Rolls and sheets share the processors: one user's are no more than their share together, and the rolls of all
+     * leave a place for a sheet.
+     */
+    @Test
+    void rollsAndSheetsShareTheProcessors() {
+        Processors processors = new Processors(4, 2);
+        HeavyWork rolls = heavy(3, processors, Duration.ofMillis(100));
+        busy(rolls, ANNA, 2);
+        busy(rolls, BO, 1);
+
+        refused(rolls, CIA);
+        assertThat(processors.takeWithin(ANNA.owner(), Duration.ofMillis(20))).as("hers are rolling").isNull();
+        Processors.Held sheet = processors.takeWithin(CIA.owner(), Duration.ZERO);
+        assertThat(sheet).isNotNull();
+        processors.giveBack(sheet);
+
+        Processors one = new Processors(1, 1);
+        HeavyWork roll = heavy(1, one, Duration.ofMillis(100));
+        sheet = one.takeWithin(ANNA.owner(), Duration.ZERO);
+        try {
+            assertThat(CompletableFuture.supplyAsync(() -> {
+                refused(roll, BO);
+                return "refused";
+            }).join()).isEqualTo("refused");
+        } finally {
+            one.giveBack(sheet);
+        }
+        assertThat(roll.<String, RuntimeException>of(BO, () -> {
+            Processors.Held within = one.takeWithin(BO.owner(), Duration.ZERO);
+            assertThat(within).as("it has one already").isNotNull();
+            one.giveBack(within);
+            assertThat(CompletableFuture.supplyAsync(() -> one.takeWithin(CIA.owner(), Duration.ZERO)).join())
+                    .as("still taken").isNull();
+            return "done";
+        })).isEqualTo("done");
+        assertThat(one.takeWithin(CIA.owner(), Duration.ZERO)).as("given back").isNotNull();
     }
 
     /** The same user in another campaign, as from another browser. */

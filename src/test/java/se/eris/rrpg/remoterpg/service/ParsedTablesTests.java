@@ -199,15 +199,15 @@ class ParsedTablesTests {
     void whoReadsAsManyAsOneMayWaitsAndIsRefused_andAnotherIsNot() {
         wait = Duration.ofMillis(50);
         List<CompletableFuture<List<Table>>> all = new ArrayList<>();
-        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+        for (int i = 0; i < Processors.EACH; i++) {
             all.add(asked(project("anna")));
         }
-        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+        await().until(() -> begun.get() == Processors.EACH);
 
         assertTooMany(() -> slow.models(project("anna"), "anna"));
-        assertThat(begun).hasValue(HeavyWork.IN_ALL / 2);
+        assertThat(begun).hasValue(Processors.EACH);
         all.add(asked(project("bo")));
-        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
+        await().until(() -> begun.get() == Processors.EACH + 1);
 
         goOn.countDown();
         assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
@@ -218,16 +218,16 @@ class ParsedTablesTests {
     void readingSomebodyElsesProjectCountsForWhoAsks() {
         wait = Duration.ofMillis(50);
         List<CompletableFuture<List<Table>>> all = new ArrayList<>();
-        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+        for (int i = 0; i < Processors.EACH; i++) {
             GeneratorProject annas = project("anna");
             all.add(CompletableFuture.supplyAsync(() -> slow.models(annas, "bo"),
                     Executors.newVirtualThreadPerTaskExecutor()));
         }
-        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+        await().until(() -> begun.get() == Processors.EACH);
 
         assertTooMany(() -> slow.models(project("anna"), "bo"));
         all.add(asked(project("anna")));
-        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
+        await().until(() -> begun.get() == Processors.EACH + 1);
 
         goOn.countDown();
         assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
@@ -269,10 +269,10 @@ class ParsedTablesTests {
     @Test
     void whoAsksForWhatSomebodyWaitsToReadReadsItThemselves() {
         List<CompletableFuture<List<Table>>> all = new ArrayList<>();
-        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+        for (int i = 0; i < Processors.EACH; i++) {
             all.add(asked(project("anna")));
         }
-        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+        await().until(() -> begun.get() == Processors.EACH);
         GeneratorProject wanted = project("anna");
         CompletableFuture<List<Table>> annas = asked(wanted);
         await().until(() -> slow.waiting() == 1);
@@ -280,7 +280,7 @@ class ParsedTablesTests {
         all.add(CompletableFuture.supplyAsync(() -> slow.models(wanted, "bo"),
                 Executors.newVirtualThreadPerTaskExecutor()));
 
-        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
+        await().until(() -> begun.get() == Processors.EACH + 1);
         goOn.countDown();
         all.add(annas);
         assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());

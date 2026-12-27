@@ -85,7 +85,8 @@ public class GeneratorController {
      * campaign's sent in its turn (see {@link CharacterSheets#refreshForTables}), soon after this request is answered.
      */
     private void tablesChanged(UUID projectId) {
-        refreshes.changed(projectId, changed -> characterSheets.refreshForTables(changed, publisher::publishSheet));
+        refreshes.changed(projectId, changed -> characterSheets.refreshForTables(changed, publisher::publishSheet,
+                () -> tablesChanged(changed)));
     }
 
     /** What the work gives, done with one of the places of {@link HeavyWork}: for game masters, who alone may ask. */

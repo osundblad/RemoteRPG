@@ -59,10 +59,11 @@ public class SheetProjection {
     private final TableProjectChanges changes;
     /** Tells whether the campaign's players wait for what this thread waits for. */
     private final CampaignOrder order;
-    private final KeptDerivedValues kept = new KeptDerivedValues();
+    private final KeptDerivedValues kept;
 
     public SheetProjection(TokenRepository tokens, GeneratorRolls generator, TokenCache tokenCache,
-                           TableProjectChanges changes, CampaignOrder order) {
+                           TableProjectChanges changes, CampaignOrder order, Processors processors) {
+        this.kept = new KeptDerivedValues(processors);
         this.order = order;
         this.changes = changes;
         this.tokenCache = tokenCache;

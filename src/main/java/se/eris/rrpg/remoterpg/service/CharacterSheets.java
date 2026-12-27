@@ -526,15 +526,19 @@ public class CharacterSheets {
      * transaction of its own, which would only hold a connection meanwhile. The values are worked out before the turn
      * is taken, and are kept for it, so that who plays does not wait for them. Several changes of a project in a row
      * are to be refreshed for together ({@link TableRefreshes}).
+     *
+     * @param outdated told when sheets were sent although another of their campaign's projects had changed since they
+     *                 were worked out: they may be older than those sent for that, so the project is to be gone through
+     *                 once more
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish) {
+    public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish, Runnable outdated) {
         List<Change> changes = new ArrayList<>();
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
                 int tries = 1;
-                while (!refreshed(found.getId(), projectId, tries == MOST_TRIES, change -> {
+                while (!refreshed(found.getId(), projectId, tries == MOST_TRIES ? outdated : null, change -> {
                     publish.accept(change);
                     changes.add(change);
                 })) {
@@ -551,9 +555,11 @@ public class CharacterSheets {
     /**
      * Works out a campaign's sheets and then, in its turn, has them published. False, with nothing done in the turn,
      * when another of its projects changed meanwhile: they are to be worked out again, which would keep the players
-     * waiting in the turn. {@code last}: they are published anyway.
+     * waiting in the turn.
+     *
+     * @param outdated given for the last time only: then they are published anyway, and it is told
      */
-    private boolean refreshed(UUID sessionId, UUID projectId, boolean last, Consumer<Change> publish) {
+    private boolean refreshed(UUID sessionId, UUID projectId, @Nullable Runnable outdated, Consumer<Change> publish) {
         AtomicReference<SheetCampaign> before = new AtomicReference<>();
         state.beforeCampaignTurn(sessionId, () -> before.set(workOut(sessionId)));
         AtomicBoolean done = new AtomicBoolean(true);
@@ -562,9 +568,12 @@ public class CharacterSheets {
                 return List.<Change>of(); // deleted meanwhile; the others are gone through
             }
             SheetCampaign now = campaigns.load(sessionId);
-            if (!last && projection.outdated(now, before.get(), projectId)) {
-                done.set(false);
-                return List.<Change>of();
+            if (projection.outdated(now, before.get(), projectId)) {
+                if (outdated == null) {
+                    done.set(false);
+                    return List.<Change>of();
+                }
+                outdated.run();
             }
             SheetCampaign campaign = now.after(before.get());
             return sheets.findBySessionId(sessionId).stream()

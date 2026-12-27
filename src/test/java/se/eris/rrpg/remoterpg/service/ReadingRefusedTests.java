@@ -77,13 +77,13 @@ class ReadingRefusedTests {
             return List.of();
         });
         List<CompletableFuture<?>> all = new ArrayList<>();
-        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+        for (int i = 0; i < Processors.EACH; i++) {
             UUID large = project();
             all.add(CompletableFuture.supplyAsync(
                     () -> rolls.tablesOf(List.of(large), HeavyWork.keyOf(session.getId(), owner)),
                     Executors.newVirtualThreadPerTaskExecutor()));
         }
-        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+        await().until(() -> begun.get() == Processors.EACH);
         UUID wanted = project();
         session.setRules(CampaignRules.DEFAULT.withTablesProjectIds(List.of(wanted)));
         GameSessionRepository sessions = mock(GameSessionRepository.class);

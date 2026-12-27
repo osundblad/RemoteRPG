@@ -59,7 +59,8 @@ class SheetProjectionTests {
     private final TokenCache tokenCache = mock(TokenCache.class);
     private final TableProjectChanges changes = new TableProjectChanges();
     private final CampaignOrder order = mock(CampaignOrder.class);
-    private final SheetProjection projection = new SheetProjection(tokens, generator, tokenCache, changes, order);
+    private final SheetProjection projection = new SheetProjection(tokens, generator, tokenCache, changes, order,
+            new Processors());
     private final UUID project = UUID.randomUUID();
     private final GameSession session = new GameSession("Campaign", "ABCDEF");
 
@@ -357,7 +358,7 @@ class SheetProjectionTests {
                 new DerivedValue("Bonus", "weapons", "$[bonus]"), new DerivedValue("Sum", "stats", "1 + 2"))));
         when(order.hasTurn()).thenReturn(true);
         CountDownLatch goOn = new CountDownLatch(1);
-        CountDownLatch working = new CountDownLatch(HeavyWork.IN_ALL / 2);
+        CountDownLatch working = new CountDownLatch(Processors.EACH);
         List<Table> tables = generator.tablesOf(List.of(project), asker);
         when(generator.tablesOf(List.of(project), asker)).thenAnswer(_ -> {
             working.countDown();
@@ -366,7 +367,7 @@ class SheetProjectionTests {
         });
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             try {
-                for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+                for (int i = 0; i < Processors.EACH; i++) {
                     executor.submit(() -> projection.derivedValues(campaign(), sheet(UUID.randomUUID())));
                 }
                 assertThat(working.await(10, TimeUnit.SECONDS)).isTrue();
@@ -444,14 +445,16 @@ class SheetProjectionTests {
             return null;
         }).when(state).inCampaignTurn(any(), any(), any());
 
-        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"))).hasSize(1);
+        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"),
+                () -> done.add("outdated"))).hasSize(1);
         assertThat(done).containsExactly("read", "turn", "read", "turn", "published");
 
         done.clear();
         changes.changed(project);
         changesToCome.set(100);
-        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"))).hasSize(1);
-        assertThat(done).containsExactly("read", "turn", "read", "turn", "read", "turn", "published");
+        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"),
+                () -> done.add("outdated"))).hasSize(1);
+        assertThat(done).containsExactly("read", "turn", "read", "turn", "read", "turn", "outdated", "published");
     }
 
     /**
@@ -496,6 +499,7 @@ class SheetProjectionTests {
         }).when(state).inCampaignTurn(any(), any(), any());
 
         assertThat(characterSheets.refreshForTables(project, _ -> {
+        }, () -> {
         })).hasSize(1);
         assertThat(read).hasSize(1);
     }
@@ -530,7 +534,8 @@ class SheetProjectionTests {
             return null;
         }).when(state).inCampaignTurn(any(), any(), any());
 
-        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"))).singleElement()
+        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"),
+                () -> done.add("outdated"))).singleElement()
                 .satisfies(change -> assertThat(change.sheet().sheet().values())
                         .extracting(CharacterSheetDto.Value::value).containsExactly("+T4"));
 
