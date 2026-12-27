@@ -8,9 +8,11 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.LetIn;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.HeavyWorkProbe;
@@ -92,10 +94,11 @@ class ArchiveStillMayTests {
 
     @Test
     void aTableProjectMadePrivateIsNotSent() throws Exception {
-        GeneratorUser user = new GeneratorUser(null, "someone");
+        ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
+        GeneratorUser user = new GeneratorUser(gm, "someone");
         GeneratorService generator = mock(GeneratorService.class);
         boolean[] madePrivate = new boolean[1];
-        when(generator.projectName(null, "someone", id)).thenAnswer(_ -> {
+        when(generator.projectName(gm, "someone", id)).thenAnswer(_ -> {
             if (madePrivate[0]) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }

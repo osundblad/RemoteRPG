@@ -35,5 +35,8 @@ public interface GeneratorFormRepository extends JpaRepository<GeneratorForm, UU
     @Query("select f.name from GeneratorForm f where f.projectId = :projectId")
     List<String> findNamesByProjectId(@Param("projectId") UUID projectId);
 
-    long countByProjectId(UUID projectId);
+    /** How many forms each of these projects has; those with none are left out. */
+    @Query("select new se.eris.rrpg.remoterpg.repository.InProject(f.projectId, count(f)) from GeneratorForm f"
+            + " where f.projectId in :projectIds group by f.projectId")
+    List<InProject> countByProjectIds(@Param("projectIds") Collection<UUID> projectIds);
 }

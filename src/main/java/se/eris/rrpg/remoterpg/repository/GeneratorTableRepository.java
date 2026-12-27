@@ -48,5 +48,8 @@ public interface GeneratorTableRepository extends JpaRepository<GeneratorTable, 
     @Query("select t.name from GeneratorTable t where t.projectId = :projectId")
     List<String> findNamesByProjectId(@Param("projectId") UUID projectId);
 
-    long countByProjectId(UUID projectId);
+    /** How many tables each of these projects has; those with none are left out. */
+    @Query("select new se.eris.rrpg.remoterpg.repository.InProject(t.projectId, count(t)) from GeneratorTable t"
+            + " where t.projectId in :projectIds group by t.projectId")
+    List<InProject> countByProjectIds(@Param("projectIds") Collection<UUID> projectIds);
 }

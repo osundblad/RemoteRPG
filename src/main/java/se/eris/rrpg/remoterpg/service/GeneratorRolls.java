@@ -32,6 +32,7 @@ import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.databind.json.JsonMapper;
@@ -72,7 +73,7 @@ public class GeneratorRolls {
 
     public GeneratorRolls(GeneratorProjectRepository projects, GeneratorTableRepository tables,
                           GeneratorFormRepository forms, JsonMapper json, TableProjectChanges changes,
-                          PlayState state) {
+                          PlayState state, CampaignOrder order) {
         this.state = state;
         this.projects = projects;
         this.tables = tables;
@@ -80,7 +81,8 @@ public class GeneratorRolls {
         this.json = json;
         this.evaluator = new BasicEvaluator();
         this.parsed = new ParsedTables(projectId -> state.aside(() -> tables.findStoredByProjectId(projectId)),
-                table -> parse(json, table.name(), table.content()), changes);
+                table -> parse(json, table.name(), table.content()), changes,
+                () -> order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT);
     }
 
     /**
@@ -88,28 +90,35 @@ public class GeneratorRolls {
      */
     public List<String> rollForm(ParticipantPrincipal actor, String owner, UUID projectId, String name,
                                  GeneratorFormRollRequest request) {
-        return fill(readable(actor, owner, projectId), name, request);
+        return fill(readable(actor, owner, projectId), name, request, asker(actor, owner));
     }
 
     /**
      * The form of a project a campaign links to filled in as {@link #rollForm} fills it in, whoever owns the project:
      * linking it gave the campaign's GMs the use of it (see {@link CampaignTables}, which checks the link). 404 when
      * the project is gone.
+     *
+     * @param asker who it counts for (see {@link HeavyWork#keyOf})
      */
-    public List<String> rollLinkedForm(UUID projectId, String name, GeneratorFormRollRequest request) {
+    public List<String> rollLinkedForm(UUID projectId, String name, @Nullable GeneratorFormRollRequest request,
+                                       String asker) {
         // From what is kept read of the project while nothing of it changed: the database is asked the first time.
         List<Table> kept = parsed.kept(projectId);
         if (kept == null) {
             return fill(state.aside(() -> projects.findById(projectId))
-                    .orElseThrow(() -> Errors.notFound("No such project")), name, request);
+                    .orElseThrow(() -> Errors.notFound("No such project")), name, request, asker);
         }
-        return fill(form(projectId, name), name,
-                request, kept);
+        return fill(form(projectId, name), name, request, kept);
     }
 
     /** The project's form filled in {@code times} times, each with rolls of its own; 404 when it has no such form. */
-    private List<String> fill(GeneratorProject project, String name, @Nullable GeneratorFormRollRequest request) {
-        return fill(form(project.getId(), name), name, request, parsed.models(project));
+    private List<String> fill(GeneratorProject project, String name, @Nullable GeneratorFormRollRequest request,
+                              String asker) {
+        return fill(form(project.getId(), name), name, request, parsed.models(project, asker));
+    }
+
+    private static String asker(ParticipantPrincipal actor, @Nullable String owner) {
+        return owner == null ? HeavyWork.keyOf(actor.sessionId(), null) : owner;
     }
 
     private GeneratorForm form(UUID projectId, String name) {
@@ -153,7 +162,7 @@ public class GeneratorRolls {
                     throw Errors.badRequest("Table %s needs fixing in the Raw tab first: %s"
                             .formatted(table.getName(), table.getProblem()));
                 });
-        List<Table> models = parsed.models(project);
+        List<Table> models = parsed.models(project, asker(actor, owner));
         if (models.stream().noneMatch(t -> t.getName().equals(request.table()))) {
             throw Errors.notFound("No table called " + request.table());
         }
@@ -273,7 +282,7 @@ public class GeneratorRolls {
      *
      * @throws IllegalArgumentException when the project is gone or a table cannot be read
      */
-    public List<Table> tablesOf(UUID projectId) {
+    private List<Table> tablesOf(UUID projectId, String asker) {
         List<Table> kept = parsed.kept(projectId);
         if (kept != null) {
             return kept;
@@ -281,7 +290,7 @@ public class GeneratorRolls {
         GeneratorProject project = state.aside(() -> projects.findById(projectId))
                 .orElseThrow(() -> new IllegalArgumentException("The tables project is gone"));
         try {
-            return parsed.models(project);
+            return parsed.models(project, asker);
         } catch (ResponseStatusException e) {
             throw new IllegalArgumentException(e.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS
                     ? DerivedValues.NOT_IN_TIME : e.getReason(), e);
@@ -289,15 +298,16 @@ public class GeneratorRolls {
     }
 
     /**
-     * The tables of the projects to roll on, as {@link #tablesOf(UUID)}: of tables with the same name, the one of the
-     * project first in the list.
+     * The tables of the projects to roll on, as {@link #tablesOf(UUID, String)}: of tables with the same name, the one
+     * of the project first in the list.
      *
+     * @param asker who the reading counts for (see {@link HeavyWork#keyOf})
      * @throws IllegalArgumentException when a project is gone or a table cannot be read
      */
-    public @NonNull List<Table> tablesOf(List<UUID> projectIds) {
+    public @NonNull List<Table> tablesOf(List<UUID> projectIds, String asker) {
         Map<String, Table> byName = new LinkedHashMap<>();
         for (UUID projectId : projectIds) {
-            for (Table table : tablesOf(projectId)) {
+            for (Table table : tablesOf(projectId, asker)) {
                 byName.putIfAbsent(table.getName(), table);
             }
         }

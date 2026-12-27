@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -8,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,8 +29,9 @@ import static se.eris.rrpg.remoterpg.QuickWaits.await;
 class ParsedTablesTests {
 
     private final TableProjectChanges changes = new TableProjectChanges();
+    private volatile Duration wait = Duration.ofSeconds(30);
     private final ParsedTables parsed = new ParsedTables(_ -> List.of(),
-            _ -> mock(TableJson.class), changes);
+            _ -> mock(TableJson.class), changes, () -> wait);
     private final UUID project = UUID.randomUUID();
     private final AtomicInteger reads = new AtomicInteger();
 
@@ -120,10 +123,11 @@ class ParsedTablesTests {
             Thread.currentThread().interrupt();
         }
         return List.of();
-    }, _ -> mock(TableJson.class), changes);
+    }, _ -> mock(TableJson.class), changes, () -> wait);
 
     private CompletableFuture<List<Table>> asked(GeneratorProject project) {
-        return CompletableFuture.supplyAsync(() -> slow.models(project), Executors.newVirtualThreadPerTaskExecutor());
+        return CompletableFuture.supplyAsync(() -> slow.models(project, project.getOwner()),
+                Executors.newVirtualThreadPerTaskExecutor());
     }
 
     @Test
@@ -157,20 +161,61 @@ class ParsedTablesTests {
         assertThat(after.join()).isEmpty();
     }
 
+    /** Half the places each: one who has many large projects does not keep the others from theirs. */
     @Test
-    void onlySoManyProjectsAreReadAtOnce_andOneThatWaitsTooLongIsRefused() {
+    void whoReadsAsManyAsOneMayWaitsAndIsRefused_andAnotherIsNot() {
+        wait = Duration.ofMillis(50);
         List<CompletableFuture<List<Table>>> all = new ArrayList<>();
-        for (int i = 0; i < HeavyWork.IN_ALL; i++) {
+        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
             all.add(asked(project("anna")));
         }
-        await().until(() -> begun.get() == HeavyWork.IN_ALL);
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
 
-        assertThatThrownBy(() -> slow.models(project("bo"))).isInstanceOfSatisfying(ResponseStatusException.class,
-                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        assertTooMany(() -> slow.models(project("anna"), "anna"));
+        assertThat(begun).hasValue(HeavyWork.IN_ALL / 2);
+        all.add(asked(project("bo")));
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
 
-        assertThat(begun).hasValue(HeavyWork.IN_ALL);
         goOn.countDown();
         assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
+    }
+
+    /** It counts for who asks: a public project's owner has as many places as before, whoever rolls on it. */
+    @Test
+    void readingSomebodyElsesProjectCountsForWhoAsks() {
+        wait = Duration.ofMillis(50);
+        List<CompletableFuture<List<Table>>> all = new ArrayList<>();
+        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+            GeneratorProject annas = project("anna");
+            all.add(CompletableFuture.supplyAsync(() -> slow.models(annas, "bo"),
+                    Executors.newVirtualThreadPerTaskExecutor()));
+        }
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+
+        assertTooMany(() -> slow.models(project("anna"), "bo"));
+        all.add(asked(project("anna")));
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
+
+        goOn.countDown();
+        assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
+    }
+
+    @Test
+    void whoJoinsAReadingWaitsNoLongerThanForATurn() {
+        GeneratorProject asked = project("anna");
+        CompletableFuture<List<Table>> first = asked(asked);
+        await().until(() -> begun.get() == 1);
+        wait = Duration.ofMillis(50);
+
+        assertTooMany(() -> slow.models(asked, "bo"));
+
+        goOn.countDown();
+        assertThat(first.join()).isEmpty();
+    }
+
+    private static void assertTooMany(ThrowingCallable ask) {
+        assertThatThrownBy(ask).isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
     }
 
     @Test
@@ -178,11 +223,11 @@ class ParsedTablesTests {
         ParsedTables broken = new ParsedTables(_ -> {
             begun.incrementAndGet();
             throw new IllegalStateException("away");
-        }, _ -> mock(TableJson.class), changes);
+        }, _ -> mock(TableJson.class), changes, () -> wait);
         GeneratorProject asked = project("anna");
 
         for (int i = 1; i <= 2; i++) {
-            assertThatThrownBy(() -> broken.models(asked)).hasMessage("away");
+            assertThatThrownBy(() -> broken.models(asked, "anna")).hasMessage("away");
             assertThat(begun).hasValue(i);
         }
     }

@@ -35,7 +35,9 @@ import java.util.function.Function;
  * browsers they use. The next free one goes to whoever has had places for the shortest time ({@link SharedPlaces}). A
  * request past that waits, up to {@code rrpg.heavy-work-wait} (10 s unless set), and is then refused with 429 Too Many
  * Requests. It waits for the user's own place first, so that no user has more in the line for everybody's than they may
- * have under way. One that waited is checked again to count as it was let in ({@link LetIn}).
+ * have under way; and no more than {@value #MOST_OF_EACH} of a user's are under way or waiting, as each keeps what it
+ * was sent in memory: one more is refused at once. One that waited is checked again to count as it was let in
+ * ({@link LetIn}).
  * <p>
  * Whoever asks for a place has no transaction, so waits without a connection to the database. Nor should they have a
  * campaign's turn, which its players would wait for too: one that has is refused at once rather than wait.
@@ -45,7 +47,9 @@ public class HeavyWork {
 
     /** How many may be under way at once: half the processors, so that the rest are free for play. */
     static final int IN_ALL = Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
-    /** Who the campaigns without an owner count for, together. */
+    /** How many of a user's requests may be under way or waiting. */
+    static final int MOST_OF_EACH = 8;
+    /** The owner of a campaign that has none. */
     private static final UUID NOBODY = new UUID(0, 0);
 
     private final int perUser;
@@ -102,6 +106,9 @@ public class HeavyWork {
         String key = keyOf.apply(asking);
         User user = users.compute(key, (_, known) -> {
             User held = known == null ? new User() : known;
+            if (held.holders == MOST_OF_EACH) {
+                throw tooMany();
+            }
             held.holders++;
             return held;
         });
@@ -167,7 +174,12 @@ public class HeavyWork {
             return "member:" + actor.participantId();
         }
         UUID campaignOwner = state.ownerIfInMemory(actor.sessionId(), NOBODY);
-        return campaignOwner == null ? "campaign:" + actor.sessionId() : GeneratorOwner.ofUser(campaignOwner);
+        return keyOf(actor.sessionId(), NOBODY.equals(campaignOwner) ? null : campaignOwner);
+    }
+
+    /** Who work for a campaign counts for: its owner, or the campaign itself when it has none that is known. */
+    static String keyOf(UUID campaignId, @Nullable UUID ownerUserId) {
+        return ownerUserId == null ? "campaign:" + campaignId : GeneratorOwner.ofUser(ownerUserId);
     }
 
     private static void requireStillLetIn(LetIn letIn) {

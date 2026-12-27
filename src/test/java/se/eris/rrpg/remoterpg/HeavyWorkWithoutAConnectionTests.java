@@ -9,16 +9,20 @@ import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.TableValidator;
@@ -35,6 +39,8 @@ import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.GeneratorServiceProbe;
 import se.eris.rrpg.remoterpg.service.GeneratorUploads;
+import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.KnownPictures;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -59,6 +65,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
@@ -95,6 +102,10 @@ class HeavyWorkWithoutAConnectionTests {
     GeneratorTableRepository tables;
     @Autowired
     PlayState state;
+    @Autowired
+    ImageService images;
+    @Autowired
+    KnownPictures pictures;
     @Autowired
     DataSource dataSource;
 
@@ -312,6 +323,36 @@ class HeavyWorkWithoutAConnectionTests {
     private static byte[] camp(String result) {
         return bytes("{table: {name: '" + (result.equals("cave") ? "cave" : "camp")
                 + "', entries: [{weight: 1, result: '" + result + "', forms: {'band.txt': '1'}}]}}");
+    }
+
+    /** Its picture is not known to be the campaign's yet, so the database is asked, before the tables are read. */
+    @Test
+    void theTablesForAWeaponOfATokenAddedWithAPicture() throws Exception {
+        upload();
+        link("$[one]");
+        UUID mapId = board(snapshots, gm, gm.sessionId()).maps().getFirst().id();
+        UUID picture = images.store(gm, gm.sessionId(), TestImages.png("Orc.png"), ImageType.TOKEN);
+        pictures.deleted(gm.sessionId());
+        upload();
+        SheetInput sheet = Dtos.sheetInput(Map.of(), null, null, null, null, null,
+                List.of(new SheetInput.Gear("Club {Bonus}", true, null, null, null, null, "D6", null, null,
+                        null)), null);
+
+        holdsNoConnectionIn(TableJson.class, () -> tokens.addToken(gm, gm.sessionId(), mapId,
+                new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35, "#ff0000", null, picture, sheet, null)));
+    }
+
+    @Test
+    void theProjectsAreListedWithWhatTheyHave() {
+        generator.createTable(gm, owner, project, "loot");
+        generator.createTable(gm, owner, project, "names");
+        generator.createForm(gm, owner, project, new GeneratorFormRequest("orc.txt", "An orc"));
+        UUID empty = generator.create(gm, owner, new GeneratorProjectRequest("Zebra " + UniqueIds.next(), "", false))
+                .id();
+
+        assertThat(generator.myProjects(gm, owner).projects())
+                .extracting(GeneratorProjectDto::id, GeneratorProjectDto::tableCount, GeneratorProjectDto::formCount)
+                .containsExactly(tuple(project, 2L, 1L), tuple(empty, 0L, 0L));
     }
 
     private void link(String formula) {

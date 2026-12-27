@@ -143,11 +143,25 @@ class HeavyWorkTests {
     @Test
     void whatWaitsForTheUsersOwnPlaceIsNotInTheLineForEverybodys() {
         busy(patient, ANNA, 2);
-        for (int i = 0; i < 10; i++) {
+        for (int i = 2; i < HeavyWork.MOST_OF_EACH; i++) {
             under.add(start(patient, ANNA, () -> "later"));
         }
-        await().until(() -> patient.waiting() == 10);
+        await().until(() -> patient.waiting() == HeavyWork.MOST_OF_EACH - 2);
 
+        assertThat(patient.<String, RuntimeException>of(BO, () -> "done")).isEqualTo("done");
+    }
+
+    /** What waits keeps what it was sent in memory. */
+    @Test
+    void aUserHasOnlySoManyWaiting_andTheOthersCanWait() {
+        busy(patient, ANNA, 2);
+        for (int i = 2; i < HeavyWork.MOST_OF_EACH; i++) {
+            under.add(start(patient, ANNA, () -> "later"));
+        }
+        await().until(() -> patient.waiting() == HeavyWork.MOST_OF_EACH - 2);
+
+        refused(patient, ANNA);
+        assertThat(patient.waiting()).as("at once").isEqualTo(HeavyWork.MOST_OF_EACH - 2);
         assertThat(patient.<String, RuntimeException>of(BO, () -> "done")).isEqualTo("done");
     }
 
@@ -169,9 +183,13 @@ class HeavyWorkTests {
 
         assertThat(HeavyWork.keyOf(new GeneratorUser(guest, null), true, state))
                 .isEqualTo(GeneratorOwner.ofUser(owner));
-        ParticipantPrincipal other = member();
-        assertThat(HeavyWork.keyOf(new GeneratorUser(other, null), true, state))
-                .isEqualTo("campaign:" + other.sessionId());
+        ParticipantPrincipal notInMemory = member();
+        ParticipantPrincipal ownerless = member();
+        when(state.ownerIfInMemory(eq(ownerless.sessionId()), any())).thenAnswer(asked -> asked.getArgument(1));
+        for (ParticipantPrincipal other : List.of(notInMemory, ownerless)) {
+            assertThat(HeavyWork.keyOf(new GeneratorUser(other, null), true, state))
+                    .isEqualTo("campaign:" + other.sessionId());
+        }
     }
 
     /** The campaign's players wait for the turn, and so would for the place. */

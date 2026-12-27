@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.generator.TableValidator;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
+import se.eris.rrpg.remoterpg.repository.InProject;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
@@ -52,6 +53,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -119,9 +121,7 @@ public class GeneratorService {
         if (owner == null) {
             return new GeneratorProjectsDto(false, List.of());
         }
-        return new GeneratorProjectsDto(true, projects.findByOwnerOrderByNameAsc(owner).stream()
-                .map(p -> toDto(p, owner))
-                .toList());
+        return new GeneratorProjectsDto(true, toDtos(projects.findByOwnerOrderByNameAsc(owner), owner));
     }
 
     @Transactional(readOnly = true)
@@ -129,9 +129,7 @@ public class GeneratorService {
                                                            @Nullable String query) {
         Authorization.requireGm(actor);
         String q = LikePatterns.escape(query == null ? "" : query.strip());
-        return projects.searchPublic(owner == null ? "" : owner, q, Limit.of(SEARCH_LIMIT)).stream()
-                .map(p -> toDto(p, owner))
-                .toList();
+        return toDtos(projects.searchPublic(owner == null ? "" : owner, q, Limit.of(SEARCH_LIMIT)), owner);
     }
 
     @Transactional(readOnly = true)
@@ -271,7 +269,8 @@ public class GeneratorService {
                 throw tableExists(newName);
             }
         }
-        String tooMany = tooManyRows(projectId, name, named);
+        Map<String, Instant> tooLarge = new HashMap<>();
+        String tooMany = tooManyRows(projectId, name, named, tooLarge);
         if (tooMany != null) {
             throw Errors.overLimit(tooMany);
         }
@@ -284,6 +283,9 @@ public class GeneratorService {
             // Again, as anything may have changed meanwhile
             GeneratorProject project = owned(actor, owner, projectId);
             GeneratorTable table = findTable(projectId, name);
+            if (changedSince(tooLarge, name, table)) {
+                throw Errors.overLimit(TOO_LARGE_AND_CHANGED);
+            }
             if (!newName.equals(name)) {
                 requireNoTable(projectId, newName);
             }
@@ -488,8 +490,9 @@ public class GeneratorService {
         names.tables().addAll(found.toFix.keySet());
         names.forms().addAll(found.forms.keySet());
         Map<String, String> usable = new LinkedHashMap<>();
+        Map<String, Instant> tooLarge = new HashMap<>();
         found.tables.forEach((name, content) -> {
-            String tooMany = tooManyRows(projectId, name, content);
+            String tooMany = tooManyRows(projectId, name, content, tooLarge);
             if (tooMany != null) {
                 errors.add(name + ": " + tooMany);
                 return;
@@ -511,7 +514,7 @@ public class GeneratorService {
         GeneratorUploadResult result = new GeneratorUploadResult(new ArrayList<>(), new ArrayList<>(),
                 new ArrayList<>(), errors, List.of(), new ArrayList<>());
         change(projectId, () -> {
-            saveUpload(actor, owned(actor, owner, projectId), usable, found, replace, result);
+            saveUpload(actor, owned(actor, owner, projectId), usable, found, tooLarge, replace, result);
             return null;
         });
         return result;
@@ -536,8 +539,12 @@ public class GeneratorService {
      * Why the table has too many rows, or null. One with no more than the project's table of the {@code name}, which it
      * takes the place of, may stay: that was made when more were taken. It is asked for only when it matters, and read
      * without a connection to the database.
+     *
+     * @param tooLarge gets the table's name, and when the one it takes the place of was changed last, when it may stay
+     *                 for that reason: it is to be there still, and unchanged, once this is saved
      */
-    private @Nullable String tooManyRows(UUID projectId, String name, TableJson content) {
+    private @Nullable String tooManyRows(UUID projectId, String name, TableJson content,
+                                         Map<String, Instant> tooLarge) {
         int rows = content.rows();
         long most = limits.of(TABLE_ROWS);
         if (rows <= most) {
@@ -545,17 +552,32 @@ public class GeneratorService {
         }
         GeneratorTable before = state.aside(() -> tables.findByProjectIdAndName(projectId, name).orElse(null));
         TableJson stored = before == null ? null : GeneratorRolls.readTable(json, before);
-        return stored != null && rows <= stored.rows() ? null
-                : "A table can have at most " + most + " rows, counting its sub-tables'";
+        if (stored != null && rows <= stored.rows()) {
+            tooLarge.put(name, before.getUpdatedAt());
+            return null;
+        }
+        return "A table can have at most " + most + " rows, counting its sub-tables'";
+    }
+
+    private static final String TOO_LARGE_AND_CHANGED =
+            "It has more rows than a table can have now, and was changed meanwhile";
+
+    /** Whether the table may be above the limit only as {@code now} was, which is not there, or not as it was. */
+    private static boolean changedSince(Map<String, Instant> tooLarge, String name, @Nullable GeneratorTable now) {
+        Instant then = tooLarge.get(name);
+        return then != null && (now == null || !then.equals(now.getUpdatedAt()));
     }
 
     /**
      * Saves what an upload holds, read and checked before: the tables that can be {@code usable}, those to fix and the
      * forms. One of a name the project has is replaced with {@code replace}, and is a conflict without. What became of
      * each is added to {@code result}.
+     *
+     * @param tooLarge the tables that may stay above the limit of rows (see {@link #tooManyRows})
      */
     private void saveUpload(ParticipantPrincipal actor, GeneratorProject project, Map<String, String> usable,
-                            GeneratorUploads.Found found, boolean replace, GeneratorUploadResult result) {
+                            GeneratorUploads.Found found, Map<String, Instant> tooLarge, boolean replace,
+                            GeneratorUploadResult result) {
         UUID projectId = project.getId();
         // Asked for once, not for each of up to thousands of files; and read only to be replaced
         Names there = namesOf(projectId);
@@ -568,8 +590,14 @@ public class GeneratorService {
             forms.findByProjectIdAndNameIn(projectId, found.forms.keySet())
                     .forEach(f -> oldForms.put(f.getName(), f));
         }
-        usable.forEach((name, content) -> saveUploadedTable(projectId, name, content, null,
-                there.tables().contains(name), oldTables.get(name), result));
+        usable.forEach((name, content) -> {
+            boolean exists = there.tables().contains(name);
+            if ((replace || !exists) && changedSince(tooLarge, name, oldTables.get(name))) {
+                result.errors().add(name + ": " + TOO_LARGE_AND_CHANGED);
+                return;
+            }
+            saveUploadedTable(projectId, name, content, null, exists, oldTables.get(name), result);
+        });
         found.toFix.forEach((name, broken) -> {
             if (saveUploadedTable(projectId, name, broken.text(), broken.problem(), there.tables().contains(name),
                     oldTables.get(name), result)) {
@@ -771,10 +799,24 @@ public class GeneratorService {
     }
 
     private @NonNull GeneratorProjectDto toDto(GeneratorProject project, String owner) {
-        return new GeneratorProjectDto(project.getId(), project.getName(), project.getDescription(),
-                project.isPublicProject(), project.getOwnerName(), project.getOwner().equals(owner),
-                tables.countByProjectId(project.getId()), forms.countByProjectId(project.getId()),
-                project.getUpdatedAt());
+        return toDtos(List.of(project), owner).getFirst();
+    }
+
+    /** The projects with how many tables and forms they have, counted at once for all of them. */
+    private @NonNull List<GeneratorProjectDto> toDtos(List<GeneratorProject> listed, @Nullable String owner) {
+        List<UUID> ids = listed.stream().map(GeneratorProject::getId).toList();
+        Map<UUID, Long> tableCounts = byProject(tables.countByProjectIds(ids));
+        Map<UUID, Long> formCounts = byProject(forms.countByProjectIds(ids));
+        return listed.stream()
+                .map(project -> new GeneratorProjectDto(project.getId(), project.getName(), project.getDescription(),
+                        project.isPublicProject(), project.getOwnerName(), project.getOwner().equals(owner),
+                        tableCounts.getOrDefault(project.getId(), 0L), formCounts.getOrDefault(project.getId(), 0L),
+                        project.getUpdatedAt()))
+                .toList();
+    }
+
+    private static Map<UUID, Long> byProject(List<InProject> counts) {
+        return counts.stream().collect(Collectors.toMap(InProject::projectId, InProject::count));
     }
 
     private static @NonNull GeneratorFormDto toDto(GeneratorForm form, Set<String> tableNames) {

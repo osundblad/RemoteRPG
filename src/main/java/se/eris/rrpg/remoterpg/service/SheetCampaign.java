@@ -35,6 +35,11 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
         this(session, stats, tables, new DerivedBudget());
     }
 
+    /** Who the reading of tables for the campaign counts for. */
+    String asker() {
+        return HeavyWork.keyOf(session.getId(), session.getOwnerUserId());
+    }
+
     /** What every derived value worked out against this campaign shares (see {@link DerivedValues#budget}). */
     RollBudget.Output derivedBudget() {
         return derived.output();

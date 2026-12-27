@@ -128,6 +128,8 @@ class HeavyWorkRoutesTests {
 
         whileBusy(HeavyWorkProbe.OF_EACH, () -> {
             assertForbidden(() -> creatures.roll(ID, null, player));
+            assertForbidden(() -> generator.roll(ID, null, player));
+            assertForbidden(() -> generator.saveTable(ID, "loot", null, player));
             assertForbidden(() -> tables.rollForm(ID, ID, "orc.yaml", null, player));
             assertForbidden(() -> tables.projects(ID, player));
             assertForbidden(() -> creatures.roll(UUID.randomUUID(), null, USER));
