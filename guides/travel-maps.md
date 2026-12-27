@@ -2,6 +2,8 @@
 
 A land of hexes that the party travels over as one, and explores on the way.
 
+Travel maps are in beta: they are being tried out, and may change.
+
 ## Steps
 
 1. **Turn it on.** Press **+** below the icons on the left and pick **Travel maps (beta)**. Then press **+** after the map
@@ -29,5 +31,6 @@ Make a site at the end of the road, give it one of your maps under **Its own map
 
 ## More in the help
 
-- [Travel maps](../USAGE.md#travel-maps): travel times, boats and encounters
+- [Travel maps](../USAGE.md#travel-maps): travel times and boats
+- [Encounters while traveling](../USAGE.md#encounters-while-traveling-gm): what the party may meet
 - [In-game time](../USAGE.md#in-game-time): the hours a journey takes

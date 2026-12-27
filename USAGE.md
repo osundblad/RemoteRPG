@@ -2642,6 +2642,7 @@ how far it is, and when they arrive if the campaign keeps [in-game time](#in-gam
 - When the party is there the time moves, the Dice log says so, and a notice has **Undo**, which takes back the journey, its
   hours and what it explored.
 - The party travels only while the players see the map: until then, use **Place here**.
+- What the party may meet on the way is under [Encounters while traveling](#encounters-while-traveling-gm).
 - **Mark as explored** and **Mark as unexplored**, beside **Travel**, show or hide hexes by hand.
 
 **How long it takes** is under **Travel times** in the **Map** section: 2 hours for a plain hex or one by road, 1 hour by boat
@@ -2651,15 +2652,6 @@ a forest on hills 150% of 150%.
 **Suggesting a way:** the players click a hex and press **Suggest this way**. Everybody sees the way, in the player's color.
 The GM finds it under **The players suggest**: **Show** brings it up, for the GM to **Travel**. Hexes the players have not
 explored count as plain in it, as nobody has told them more.
-
-**Encounters (GM):** under **Encounters** in the **Map** section, say where something may be met (**Anywhere**, a terrain, or
-what grows there), how likely it is in each hex, and which table to roll on, from the
-[table projects](#table-projects-gm) linked to the campaign, or none, to make it up yourself. The whole way is rolled as
-you press **Travel**, before anybody moves, and only the GM is told what is on it:
-
-- **Stop there** takes the party to that hex and stops. You can then take everybody to a map for it.
-- **Ignore it** goes on, as if nothing were there.
-- **Cancel** leaves the party where it is.
 
 **To a map and back (GM):** **Take everyone there**, on the card of a site with a map of its own or after an encounter, shows
 that map to the players and takes everybody's view to it. PCs who are not on it yet can be added from the notice. **Back
@@ -2674,6 +2666,17 @@ view** shows you the map as they see it.
 **Rest**, and the party's sheets, are in **Travel** too, under the party: the PCs that players control, on whichever map they
 stand. Map files and campaign downloads take the land and its sites along; a map file leaves out what is explored and
 where the party is.
+
+### Encounters while traveling (GM)
+
+The party may meet something on its way over a [travel map](#travel-maps). Under **Encounters** in the **Map** section,
+say where something may be met (**Anywhere**, a terrain, or what grows there), how likely it is in each hex, and which
+table to roll on, from the [table projects](#table-projects-gm) linked to the campaign, or none, to make it up yourself.
+The whole way is rolled as you press **Travel**, before anybody moves, and only the GM is told what is on it:
+
+- **Stop there** takes the party to that hex and stops. You can then take everybody to a map for it.
+- **Ignore it** goes on, as if nothing were there.
+- **Cancel** leaves the party where it is.
 
 ## Rejoining
 
