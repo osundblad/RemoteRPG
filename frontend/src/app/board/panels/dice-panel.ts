@@ -1,10 +1,12 @@
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -49,10 +51,31 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     '(window:blur)': 'onBlur()',
   },
   template: `
-    <!-- What came up: a die dropped is struck out, a die that succeeded stands out. -->
-    <ng-template #pieces let-pieces>
+    <!--
+      What came up: a die dropped is struck out, a die that succeeded stands out, and many dice added up are their
+      sum, which a click opens. The key tells the result from every other in the log.
+    -->
+    <ng-template #pieces let-pieces let-key="key">
       @for (piece of pieces; track $index) {
-        <span [class]="piece.mark ?? ''" [attr.title]="markTitle(piece)">{{ piece.text }}</span>
+        @if (piece.dice) {
+          @let open = opened().has(key + '/' + $index);
+          <button
+            type="button"
+            class="many"
+            [attr.aria-expanded]="open"
+            [title]="open ? 'Hide the dice' : 'Show each die'"
+            (click)="toggleDice(key + '/' + $index, $event)"
+          >
+            <app-icon [name]="open ? 'chevron-down' : 'chevron-right'" [size]="12" />{{
+              piece.text
+            }}
+          </button>
+          @if (open) {
+            <span class="each">{{ ' ' + piece.dice }}</span>
+          }
+        } @else {
+          <span [class]="piece.mark ?? ''" [attr.title]="markTitle(piece)">{{ piece.text }}</span>
+        }
       }
     </ng-template>
     <ol #log class="plain-list log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
@@ -153,7 +176,13 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
                   @for (result of pc.results; track $index; let first = $first) {
                     <span class="dice" [class.later]="!first"
                       ><ng-container
-                        *ngTemplateOutlet="pieces; context: { $implicit: describe(result) }"
+                        *ngTemplateOutlet="
+                          pieces;
+                          context: {
+                            $implicit: describe(result),
+                            key: roll.id + '/' + pc.tokenId + '/' + $index,
+                          }
+                        "
                     /></span>
                     <strong
                       class="total"
@@ -172,7 +201,10 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
                 <li class="result">
                   <span class="dice"
                     ><ng-container
-                      *ngTemplateOutlet="pieces; context: { $implicit: describe(result) }"
+                      *ngTemplateOutlet="
+                        pieces;
+                        context: { $implicit: describe(result), key: roll.id + '/' + $index }
+                      "
                   /></span>
                   <strong
                     class="total"
@@ -192,7 +224,10 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
                 }
                 <span class="dice"
                   ><ng-container
-                    *ngTemplateOutlet="pieces; context: { $implicit: describe(result) }"
+                    *ngTemplateOutlet="
+                      pieces;
+                      context: { $implicit: describe(result), key: roll.id + '/' + $index }
+                    "
                 /></span>
                 <strong
                   class="total"
@@ -462,6 +497,27 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
+    /* Many dice added up: reads as text, never parted from its chevron. */
+    .many {
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .many:hover,
+    .many:focus-visible {
+      background: none;
+      color: var(--accent-text);
+      text-decoration: underline dotted;
+    }
+    .many app-icon {
+      margin-right: var(--space-2xs);
+      vertical-align: middle;
+    }
     .total {
       font-size: var(--text-xl);
     }
@@ -534,6 +590,7 @@ export class DicePanel {
   private readonly settings = inject(SettingsService);
   private readonly notices = inject(NoticeService);
   private readonly clock = inject(VIEWER_CLOCK);
+  private readonly injector = inject(Injector);
 
   protected readonly maxRolls = MAX_ROLLS;
   /** Where a session starts in the log: after four hours with no rolls, or a first roll made before today. */
@@ -592,6 +649,8 @@ export class DicePanel {
   private wasFolded = false;
   /** The rolls being animated as just made, until their animation ends. */
   protected readonly fresh = signal<ReadonlySet<string>>(new Set());
+  /** The groups of many dice whose dice the viewer has opened, by the key of their result and their place in it. */
+  protected readonly opened = signal<ReadonlySet<string>>(new Set());
   /** The live rolls known at the last change; null until the panel first sees them. */
   private knownLive: ReadonlySet<string> | null = null;
 
@@ -727,6 +786,26 @@ export class DicePanel {
     return cardDrawn(result) === null ? describeParts(result.parts) : [];
   }
 
+  /** Shows each die of a group of many, or hides them again; shown, they are scrolled into view. */
+  protected toggleDice(key: string, event: Event): void {
+    const shown = !this.opened().has(key);
+    this.opened.update((keys) => {
+      const next = new Set(keys);
+      if (shown) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
+    if (shown) {
+      const line = (event.currentTarget as HTMLElement).closest('.dice');
+      afterNextRender(() => line?.scrollIntoView?.({ block: 'nearest' }), {
+        injector: this.injector,
+      });
+    }
+  }
+
   /** What a marked die means, as its tooltip. */
   protected markTitle(piece: RollPiece): string | null {
     return piece.mark ? MARK_TITLES[piece.mark] : null;
@@ -755,10 +834,17 @@ export function rollTime(at: string, zone: string): string {
   return clockTime(new Date(at), zone);
 }
 
-/** A piece of what came up: text, or one die that was dropped or that succeeded, which shows so. */
+/** The most dice of a group shown one by one; more that are only added up show as their sum until opened. */
+export const MOST_DICE_SHOWN = 10;
+
+/**
+ * A piece of what came up: text, one die that was dropped or that succeeded, which shows so, or a group of many dice
+ * as its sum ("40d6: 143"), with its dice ("[3, 5, ...]") for whoever opens it.
+ */
 export interface RollPiece {
   text: string;
   mark?: 'dropped' | 'success';
+  dice?: string;
 }
 
 /** What a marked die means. */
@@ -774,18 +860,24 @@ const OPERATORS: Readonly<Record<string, string>> = { '<=': '≤', '>=': '≥', 
  * What came up, term by term: dice in brackets, numbers as they are, each part after its name (sent with its colon
  * when it was written with one), a die that exploded with a "!". A sum's terms have their signs ("[2, 5] + 1 sb: [3]"
  * for "2T6+1 sb: +T4"); a formula shows the dice it rolled ("[3, 4]" for "2d6*2"), with its value when the roll has
- * other parts; a test of a sum what it was compared with ("[12] + 5 (17) ≥ 15").
+ * other parts; a test of a sum what it was compared with ("[12] + 5 (17) ≥ 15"). More than
+ * {@link MOST_DICE_SHOWN} dice that are only added up are a piece of their own.
  */
 export function describeParts(parts: readonly RolledPart[]): RollPiece[] {
   const pieces: RollPiece[] = [];
   const add = (text: string, mark?: RollPiece['mark']) => {
     const last = pieces.at(-1);
-    if (!mark && last && !last.mark) {
+    if (!mark && last && !last.mark && !last.dice) {
       last.text += text;
     } else {
       pieces.push(mark ? { text, mark } : { text });
     }
   };
+  const addMany = (term: RolledTerm) =>
+    pieces.push({
+      text: `${term.dice.length}d${term.sides}: ${Math.abs(term.value)}`,
+      dice: `[${term.dice.join(', ')}]`,
+    });
   parts.forEach((part, p) => {
     if (p > 0) {
       add(' ');
@@ -793,7 +885,7 @@ export function describeParts(parts: readonly RolledPart[]): RollPiece[] {
     if (part.label) {
       add(part.terms.length ? `${part.label} ` : part.label);
     }
-    describeTerms(part.terms, !!part.formula, add);
+    describeTerms(part.terms, !!part.formula, add, addMany);
     if (part.formula && parts.length > 1) {
       add(part.terms.length ? ` (${part.total})` : ` ${part.total}`);
     }
@@ -803,7 +895,7 @@ export function describeParts(parts: readonly RolledPart[]): RollPiece[] {
         add(` (${part.total})`);
       }
       add(` ${OPERATORS[compared.operator] ?? compared.operator} `);
-      describeTerms(compared.terms, false, add);
+      describeTerms(compared.terms, false, add, addMany);
       if (compared.terms.length > 1) {
         add(` (${compared.total})`);
       }
@@ -817,6 +909,7 @@ function describeTerms(
   terms: readonly RolledTerm[],
   formula: boolean,
   add: (text: string, mark?: RollPiece['mark']) => void,
+  addMany: (term: RolledTerm) => void,
 ): void {
   terms.forEach((term, i) => {
     if (formula) {
@@ -828,6 +921,10 @@ function describeTerms(
     }
     if (term.sides <= 0) {
       add(String(Math.abs(term.value)));
+      return;
+    }
+    if (onlyAddedUp(term) && term.dice.length > MOST_DICE_SHOWN) {
+      addMany(term);
       return;
     }
     const dropped = new Set(term.dropped ?? []);
@@ -843,4 +940,17 @@ function describeTerms(
     });
     add(']');
   });
+}
+
+/**
+ * Whether the dice were added up and nothing else, so that their sum says it all. Dice counted of which none succeeded
+ * have no successes to tell them by, but do not add up to their value.
+ */
+function onlyAddedUp(term: RolledTerm): boolean {
+  return (
+    !term.dropped?.length &&
+    !term.exploded?.length &&
+    !term.successes?.length &&
+    term.dice.reduce((sum, face) => sum + face, 0) === Math.abs(term.value)
+  );
 }

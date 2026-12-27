@@ -2126,12 +2126,14 @@ dice on their own (`sb:`, with its colon added when it has none). A name of seve
 read as dice or a formula, goes in quotes, and shows as written: `"Three d6:" 3d6` or `'Attack' d20+5`.
 
 The dice are rolled on the server, and the log lists every roll with who rolled it, what they rolled, each die that came
-up and the total, newest at the bottom. The same roll made again within 5 seconds goes under the same heading, with its
-own total. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll secretly: then only the GM and the
-one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for all PCs**: the dice are then rolled
-once for each PC on the shown map, and the log lists the results one PC per line, sorted by name; all PCs together roll
-at most 2,000 dice and numbers at once. When the map is hidden from the players, the log, which they read
-too, calls a PC they see on no other map by its player, such as "Alice's PC".
+up and the total, newest at the bottom. More than 10 dice of a kind rolled together show as their sum (`40d6: 143`);
+click it to see each die. Dice that are dropped, explode or are counted as successes are always shown. The same roll
+made again within 5 seconds goes under the same heading, with its own total. Tick **Hidden from players** (GM) or **Only
+to the GM** (players) to roll secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The
+GM can also tick **Roll for all PCs**: the dice are then rolled once for each PC on the shown map, and the log lists the
+results one PC per line, sorted by name; all PCs together roll at most 2,000 dice and numbers at once. When the map is
+hidden from the players, the log, which they read too, calls a PC they see on no other map by its player, such as
+"Alice's PC".
 
 You can make ten rolls as fast as you like, and then about four a second; after a few seconds without rolling you have
 all ten again. Every kind of roll counts, and **Roll for all PCs** counts as one. To roll several dice in one go, type
