@@ -37,6 +37,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoredJson;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -258,6 +259,16 @@ public class GeneratorService {
             touch(actor, project);
             return new GeneratorTableDto(table.getName(), content, List.of(), table.getUpdatedAt());
         });
+    }
+
+    /** The table a request's JSON holds, counted before it is read; null when it holds none. */
+    public @Nullable TableJson tableIn(byte[] body) {
+        JsonSize.TABLES.require(json, body, "The table");
+        try {
+            return json.readValue(body, TableJson.class);
+        } catch (JacksonException e) {
+            throw Errors.badRequest("Not in the table format: " + e.getOriginalMessage());
+        }
     }
 
     /**

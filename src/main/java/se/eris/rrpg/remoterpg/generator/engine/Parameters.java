@@ -4,10 +4,10 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -39,12 +39,20 @@ public class Parameters {
         if (parameters == null || parameters.isEmpty()) {
             return Set.of();
         }
-        return parameters.stream()
+        return copyOf(parameters.stream()
                 .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(p -> !p.isBlank())
                 .map(Parameter::of)
-                .collect(Collectors.toUnmodifiableSet());
+                .toList());
+    }
+
+    /**
+     * The parameters as a set that does not change. Not one of {@link Set#copyOf}, which takes long for many whose
+     * hashes are the same: whoever makes a table chooses their names.
+     */
+    public static @NonNull Set<Parameter> copyOf(Collection<Parameter> parameters) {
+        return Collections.unmodifiableSet(new HashSet<>(parameters));
     }
 
     private Parameters(Set<Parameter> parameters) {
