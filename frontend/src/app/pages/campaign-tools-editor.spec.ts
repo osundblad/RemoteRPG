@@ -34,6 +34,7 @@ describe('CampaignToolsEditor', () => {
       'Clocks',
       'Sheet',
       'Objects',
+      'Travel maps (beta)',
     ]);
     expect(box('Notes').checked).toBe(true);
     expect(box('Objects').checked).toBe(true);

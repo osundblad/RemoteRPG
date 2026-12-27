@@ -20,12 +20,14 @@ import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.SheetRollCommand;
 import se.eris.rrpg.remoterpg.dto.WeaponDto;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -265,5 +267,20 @@ class CampaignTableSizeTests {
                 CreatureRollDto.failed("Line 1: The tables of the campaign's projects are 1.2 MB together and can be"
                         + " at most 1 MB. Remove a project to roll this"),
                 CreatureRollDto.rolled(List.of("name: Rat")));
+    }
+
+    /** One journey may roll on every project, so they count together though this one is small. */
+    @Test
+    void whatAJourneyMeetsIsNotRolledOnTablesTooLargeTogether() {
+        link(rules, large);
+        assertThat(met()).isEqualTo("+T4");
+        lower();
+
+        assertThatThrownBy(this::met).hasMessage("The tables of the campaign's projects are 1.2 MB together and can be"
+                + " at most 1 MB. Remove a project to roll this");
+    }
+
+    private String met() {
+        return campaignTables.rollTable(gm, sessionId, rules, "bonus", new RollBudget.Output(), new HashMap<>());
     }
 }

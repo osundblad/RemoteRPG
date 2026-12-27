@@ -14,6 +14,7 @@ const TEXTS: Readonly<Record<Exclude<LengthLimit, 'creatureFormLength' | 'diceLe
   objectNameLength: 'Object name',
   floorNameLength: 'Floor name',
   descriptionLength: 'Description',
+  partyNameLength: "The party's name",
   titleLength: 'Note title',
   noteTextLength: 'Note text',
   creatureNameLength: 'Creature names',
@@ -42,6 +43,7 @@ const OTHERS: Readonly<Record<Exclude<LimitKey, CountLimit | keyof typeof TEXTS>
   campaignTableBytes:
     "The tables of a campaign's projects can be at most {n} MB together, and these are {more} MB. Remove a project, or use smaller ones",
   mapSquares: 'The board can be at most {n} squares wide and high',
+  travelMapHexes: 'A travel map can be at most {n} hexes across and down',
   lightsTimesDarkness:
     'This map has {lights} lights and {dark} areas of darkness. Remove some of either to add more',
   libraryPicturesPerChange: 'Choose 1 to {n} pictures',

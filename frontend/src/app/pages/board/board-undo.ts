@@ -18,7 +18,12 @@ import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
-import { Floor, MapState } from '../../core/models';
+import { errorText } from '../../core/api-error';
+import { JourneyCommands } from '../../core/commands/journey-commands';
+import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
+import { Floor, MapState, TravelHexes } from '../../core/models';
+import { unpainted } from '../../travel/land';
+import { siteName } from '../../travel/site-kinds';
 import { NoteCommands } from '../../core/commands/note-commands';
 import { NoticeService } from '../../ui/notices';
 
@@ -43,6 +48,8 @@ export class BoardUndo {
   private readonly tableCommands = inject(TableCommands);
   private readonly tokenCommands = inject(TokenCommands);
   private readonly wallCommands = inject(WallCommands);
+  private readonly journeyCommands = inject(JourneyCommands);
+  private readonly travelCommands = inject(TravelCommands);
   private readonly notices = inject(NoticeService);
 
   private readonly history = new UndoHistory();
@@ -332,6 +339,41 @@ export class BoardUndo {
         this.tokenCommands.setTokenElevation(step.tokenId, step.before, step.mapId);
         return { back: { ...step, before: token.elevation ?? 0 } };
       }
+      case 'land': {
+        if (!map?.travel) {
+          return null;
+        }
+        const now = unpainted(map.travel, step.before);
+        this.travelCommands.paint(step.mapId, step.before);
+        return { back: { kind: 'land', mapId: step.mapId, before: now } };
+      }
+      case 'travel': {
+        const back = this.travelCommands.do(step.mapId, step.step);
+        if (!back) {
+          return null;
+        }
+        const undone = !step.undone;
+        const { told } = step;
+        const again = { back: { ...step, step: back, undone } };
+        if (told) {
+          return {
+            ...again,
+            notice: undone
+              ? { text: `Undone: ${told}`, action: 'Redo' }
+              : { text: told, action: 'Undo' },
+          };
+        }
+        // Undoing a site's adding takes what was typed in it since too: say so, with the way back.
+        return back.does === 'site' && back.site && step.step.does === 'site' && !step.step.site
+          ? { ...again, notice: { text: `${siteName(back.site)} removed`, action: 'Redo' } }
+          : again;
+      }
+      case 'journey':
+        // Not to be redone: the party can be sent the same way again.
+        this.journeyCommands
+          .undo(step.mapId, step.journeyId)
+          .catch((e) => this.store.showError(errorText(e, 'Could not take the journey back.')));
+        return { back: null };
       case 'join':
         return map && map.id === this.store.activeMap()?.id ? this.bring(map, step) : null;
       case 'floor-edit': {
@@ -344,6 +386,35 @@ export class BoardUndo {
         return { back: { kind: 'floor-edit', mapId: step.mapId, floor: now } };
       }
     }
+  }
+
+  /** Paints hexes of a travel map: one step, undone by painting what they were before. */
+  paintLand(mapId: string, hexes: TravelHexes): void {
+    const travel = this.store.board()?.maps.find((m) => m.id === mapId)?.travel;
+    if (travel) {
+      this.history.push({ kind: 'land', mapId, before: unpainted(travel, hexes) });
+      this.travelCommands.paint(mapId, hexes);
+    }
+  }
+
+  /** Does something on a travel map, as one step; {@code told} in a notice with Undo, unless it is left out. */
+  travel(mapId: string, step: TravelStep, told?: string): void {
+    const back = this.travelCommands.do(mapId, step);
+    if (!back) {
+      return;
+    }
+    const undo: UndoStep = { kind: 'travel', mapId, step: back, ...(told ? { told } : {}) };
+    this.history.push(undo);
+    if (told) {
+      this.showNotice({ step: undo, text: told });
+    }
+  }
+
+  /** The party's journey is over: one step, taken back whole by the server; {@code told} in a notice with Undo. */
+  traveled(mapId: string, journeyId: string, told: string): void {
+    const undo: UndoStep = { kind: 'journey', mapId, journeyId };
+    this.history.push(undo);
+    this.showNotice({ step: undo, text: told });
   }
 
   /** Brings PCs from the corner to the party and turns their vision on, telling so with Undo. */

@@ -2,8 +2,8 @@
 //   node generate.mjs <address> pictures [name...]   takes the help's pictures (all, or those named)
 //   node generate.mjs <address> serve [campaign]      opens the campaign to change in the app, then saves it here
 //   node generate.mjs - tidy <folder> [campaign]      saves a campaign (a download unzipped, or edited) here, tidied
-// The campaign is maps (the guides' map campaign, maps/), practice (the guides' practice game, practice/), or The
-// Sunken Keep when none is named.
+// The campaign is maps (the guides' map campaign, maps/), practice (the guides' practice game, practice/), travel
+// (the travel maps', travel/), or The Sunken Keep when none is named.
 // Run from frontend/, whose packages have Playwright.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -28,6 +28,7 @@ import {
   PRACTICE_PICTURES,
   practicePictures,
 } from './practice.mjs';
+import { TRAVEL_PICTURES, travelPictures } from './travel.mjs';
 import { campaignJsonIn, pictureIn, renamedFileOf } from './files.mjs';
 import { writeSizes } from '../../../../frontend/scripts/help-picture-sizes.mjs';
 
@@ -41,8 +42,13 @@ const here = dirname(fileURLToPath(import.meta.url));
  * Start here pictures show no tabs of those maps. Practice game is the small game the other guides build, step by
  * step: a crypt, an inn, a village and a dark cellar, with the same few PCs and NPCs.
  */
-const CAMPAIGNS = { keep: join(here, 'campaign'), maps: join(here, 'maps'), practice: join(here, 'practice') };
-/** The campaign folder a command names (maps, practice), The Sunken Keep's when it names none. */
+const CAMPAIGNS = {
+  keep: join(here, 'campaign'),
+  maps: join(here, 'maps'),
+  practice: join(here, 'practice'),
+  travel: join(here, 'travel'),
+};
+/** The campaign folder a command names (maps, practice, travel), The Sunken Keep's when it names none. */
 const campaignDirOf = (name) => {
   const dir = CAMPAIGNS[name ?? 'keep'];
   if (!dir) throw new Error(`Unknown campaign ${name}: ${Object.keys(CAMPAIGNS).join(', ')}`);
@@ -321,9 +327,12 @@ async function takePictures(browser) {
   if (FIRST_GAME_PICTURES.some(wanted)) {
     await firstGamePictures({ ...tools, enter: enterPractice(GM) });
   }
-  // Only those of the practice game: no need for the other campaigns.
-  const practiceOnes = [...PRACTICE_PICTURES, ...FIRST_GAME_PICTURES];
-  if (names.length === 0 || names.some((name) => !practiceOnes.includes(name))) {
+  if (TRAVEL_PICTURES.some(wanted)) {
+    await travelPictures({ ...tools, enter: (page) => enter(page, CAMPAIGNS.travel, GM) });
+  }
+  // Only those with campaigns of their own: no need for the others.
+  const takenAbove = [...PRACTICE_PICTURES, ...FIRST_GAME_PICTURES, ...TRAVEL_PICTURES];
+  if (names.length === 0 || names.some((name) => !takenAbove.includes(name))) {
     // The GM makes a game of their own first, as a newcomer does: the pictures of making one, and the name the
     // tutorial campaign's GM gets when they import it (the name they have in the game they are in).
     let gm = await (await context(browser)).newPage();

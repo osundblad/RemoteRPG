@@ -34,6 +34,9 @@ class IncomingTextLimitsTests {
                     "UpdateTokenCommand.label")),
             Map.entry("MapService.MAX_NAME_LENGTH", Set.of(
                     "AddMapCommand.name", "RenameMapCommand.name")),
+            Map.entry("TravelMaps: the party's name, the sites' names and texts, and an encounter's table", Set.of(
+                    "PartyLookCommand.name", "TravelEncounter.table", "TravelSiteDto.gmText", "TravelSiteDto.name",
+                    "TravelSiteDto.playerText")),
             Map.entry("FloorValues.MAX_NAME", Set.of(
                     "FloorCommand.name")),
             Map.entry("Stairs.MAX_TAG_LENGTH (StairsTags)", Set.of(

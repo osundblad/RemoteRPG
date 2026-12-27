@@ -75,8 +75,13 @@ public class Limits {
      * {@code before}, the text it takes the place of (null for none), passes: it was written when more was taken.
      */
     void requireLength(Limit limit, String what, String text, @Nullable String before) {
+        requireLength(limit, what, text, before == null ? 0 : before.length());
+    }
+
+    /** As the one before, for a text that takes the place of one of {@code before} characters. */
+    void requireLength(Limit limit, String what, String text, int before) {
         long most = of(limit);
-        if (text.length() > most && (before == null || text.length() > before.length())) {
+        if (text.length() > most && text.length() > before) {
             throw Errors.overLimit(what + " can be at most " + most + " characters");
         }
     }

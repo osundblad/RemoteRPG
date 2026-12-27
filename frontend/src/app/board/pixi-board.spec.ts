@@ -11,7 +11,10 @@ import {
   token,
   wall,
 } from '../../testing/pixi-board';
+import { travelMap, travelSite } from '../../testing/travel-map';
+import { hexCenter } from '../core/hexes';
 import type { AreaTemplate } from '../core/models';
+import { LandGrid } from '../travel/land-grid';
 import type { BoardCallbacks } from './pixi/board-api';
 import { GRID_SIZE, type Viewer } from './pixi/board-context';
 import type { Eraser } from './pixi/eraser';
@@ -685,6 +688,80 @@ describe('PixiBoard', () => {
       expect(callbacks.moveObject).not.toHaveBeenCalled();
       expect(callbacks.moveNote).not.toHaveBeenCalled();
       expect(callbacks.ping).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a travel map', () => {
+    const grid = new LandGrid('HEX_FLAT', 8, 6);
+    const middle = hexCenter('HEX_FLAT', grid.hex(11));
+    async function traveling(tool: Tool = 'select', isGm = true) {
+      const made = await makeBoard();
+      const travel = { ...travelMap(), sites: [travelSite({ hex: 11 })] };
+      made.board.render(renderState({ travel, gridShape: 'HEX_FLAT', isGm }));
+      made.board.setTool(tool);
+      made.naturalSize();
+      const press = (x: number, y: number) =>
+        made.app.stage.emit('pointerdown', pointer(x, y, { target: made.app.stage }));
+      const move = (x: number, y: number) =>
+        made.app.stage.emit('globalpointermove', pointer(x, y));
+      const release = (x: number, y: number) => made.app.stage.emit('pointerup', pointer(x, y));
+      const click = (x: number, y: number) => {
+        press(x, y);
+        release(x, y);
+      };
+      return { ...made, press, move, release, click };
+    }
+
+    it('picks the hex clicked, for a player too, and none beside the map', async () => {
+      const { callbacks, click } = await traveling('select', false);
+      click(middle.x + 10, middle.y);
+      expect(callbacks.pickHex).toHaveBeenLastCalledWith(11);
+      click(799, 599);
+      expect(callbacks.pickHex).toHaveBeenLastCalledWith(null);
+      expect(callbacks.openHex).not.toHaveBeenCalled();
+    });
+
+    it('opens a hex clicked twice in a row, and not one clicked again later', async () => {
+      const { callbacks, click } = await traveling();
+      const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      click(middle.x, middle.y);
+      now.mockReturnValue(3_000);
+      click(middle.x, middle.y);
+      expect(callbacks.openHex).not.toHaveBeenCalled();
+      now.mockReturnValue(3_200);
+      click(middle.x, middle.y);
+      expect(callbacks.openHex).toHaveBeenCalledExactlyOnceWith(11);
+      expect(callbacks.pickHex).toHaveBeenCalledTimes(2);
+    });
+
+    it('picks none when the board is dragged, or a press held still pings', async () => {
+      vi.useFakeTimers();
+      try {
+        const { callbacks, press, move, release } = await traveling();
+        press(middle.x, middle.y);
+        move(middle.x + 60, middle.y);
+        release(middle.x + 60, middle.y);
+        press(middle.x, middle.y);
+        vi.advanceTimersByTime(600);
+        release(middle.x, middle.y);
+        expect(callbacks.ping).toHaveBeenCalledOnce();
+        expect(callbacks.pickHex).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('marks the hexes dragged over, and puts a site in the one clicked', async () => {
+      const { board, callbacks, press, move, release, click } = await traveling('explore');
+      const next = hexCenter('HEX_FLAT', grid.hex(19));
+      press(middle.x, middle.y);
+      move(next.x, next.y);
+      release(next.x, next.y);
+      expect(callbacks.exploreHexes).toHaveBeenCalledExactlyOnceWith('m1', [11, 19], true);
+      board.setTool('site');
+      click(next.x, next.y);
+      expect(callbacks.placeSite).toHaveBeenCalledExactlyOnceWith(19);
+      expect(callbacks.pickHex).not.toHaveBeenCalled();
     });
   });
 

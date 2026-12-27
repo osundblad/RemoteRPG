@@ -14,6 +14,8 @@ import { doorAt, strokeAt, wallAt } from './hit-tests';
 import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
+import { HexTool, isHexTool } from './hex-tool';
+import { LandTool } from './land-tool';
 import { MeasureLayer } from './measure-layer';
 import { Ruler } from './ruler';
 import type { PlatePart } from './plate';
@@ -61,7 +63,12 @@ export type Mode =
   | 'strokeDrag'
   | 'measure'
   | 'template'
+  | 'land'
+  | 'hexes'
   | 'pinch';
+
+/** Two clicks on a hex of a travel map within this long of each other are a double-click. */
+const DOUBLE_CLICK_MS = 400;
 
 /** The pieces of the board the pointer works: its layers and tools, and what draws the pictures over the tokens. */
 export interface PointerParts {
@@ -85,6 +92,10 @@ export interface PointerParts {
   /** The viewer's placing of area templates, and the templates shown. */
   templates: TemplateTool;
   templateLayer: TemplateLayer;
+  /** The GM's paintbrush for a travel map. */
+  land: LandTool;
+  /** The GM's other tools for the hexes of a travel map. */
+  hexes: HexTool;
   /** The signs of stairs, which light up while a token is dragged and under the pointer. */
   stairs: StairsLayer;
   /** The pictures over the tokens follow their objects (see PixiBoard). */
@@ -99,6 +110,10 @@ export interface PointerParts {
  */
 export class BoardPointer {
   /** The GM's right press on an object or a PC/NPC: a menu for it if released before it moves, else just a pan. */
+  /** Where a press on a hex of a travel map began, on the screen, while it may still be a click. */
+  private hexPress: { x: number; y: number } | null = null;
+  /** The hex clicked last, and when, to tell a double-click. */
+  private lastHexClick: { hex: number; at: number } | null = null;
   private menuPress: { kind: 'object' | 'token'; id: string; start: Point } | null = null;
   /** The GM's left press on a locked object: selects it if released before it moves, else just a pan. */
   private lockedPress: { id: string; start: Point } | null = null;
@@ -206,6 +221,10 @@ export class BoardPointer {
       this.parts.strokeDrag.cancel();
       this.mode = 'none';
     }
+    if (this.mode === 'land' || this.mode === 'hexes') {
+      this.parts[this.mode].end();
+      this.mode = 'none';
+    }
     // The ruler key let go of while still measuring: the measure ends where it got to; a template likewise.
     if (this.mode === 'measure') {
       this.parts.ruler.end();
@@ -286,6 +305,9 @@ export class BoardPointer {
     this.lockedPress = null;
     this.groupPressId = null;
     this.boxSelect.cancel();
+    this.parts.land.cancel();
+    this.parts.hexes.cancel();
+    this.hexPress = null;
     this.parts.wallDrag.cancel();
     this.parts.strokeDrag.cancel();
   }
@@ -314,6 +336,9 @@ export class BoardPointer {
         this.mode = 'none';
       } else if (this.mode === 'strokeDrag') {
         this.parts.strokeDrag.cancel();
+        this.mode = 'none';
+      } else if (this.mode === 'land' || this.mode === 'hexes') {
+        this.parts[this.mode].cancel();
         this.mode = 'none';
       } else if (this.mode === 'measure') {
         this.parts.ruler.clear();
@@ -417,6 +442,8 @@ export class BoardPointer {
     if (tool === 'select' && e.button === 0) {
       this.pingHold.start(e);
       this.grabBoard(e);
+      this.hexPress =
+        this.board.state()?.travel && this.mode === 'pan' ? { x: e.global.x, y: e.global.y } : null;
     } else if (panButton) {
       this.startPan(e);
     } else if (e.button === 0 && tool === 'pen' && canDraw) {
@@ -480,6 +507,14 @@ export class BoardPointer {
       });
     } else if (e.button === 0 && isFloorTool(tool) && isGm) {
       this.pressFloor(tool, e);
+    } else if (e.button === 0 && tool === 'land' && isGm) {
+      if (this.parts.land.press(this.view.toBoard(e.global))) {
+        this.mode = 'land';
+      }
+    } else if (e.button === 0 && isHexTool(tool) && isGm) {
+      if (this.parts.hexes.press(this.view.toBoard(e.global))) {
+        this.mode = 'hexes';
+      }
     } else if (e.button === 0 && tool === 'note' && isGm) {
       const p = this.view.toBoard(e.global);
       this.callbacks.placeNote(
@@ -581,6 +616,9 @@ export class BoardPointer {
     if (this.menuPress && movedFrom(this.menuPress.start, e.global)) {
       this.menuPress = null;
     }
+    if (this.hexPress && movedFrom(this.hexPress, e.global)) {
+      this.hexPress = null;
+    }
     if (this.lockedPress && movedFrom(this.lockedPress.start, e.global)) {
       this.lockedPress = null;
     }
@@ -597,6 +635,14 @@ export class BoardPointer {
     this.parts.stairs.hover(
       this.mode === 'none' && tool === 'select' && !onPlate ? { x: onBoard.x, y: onBoard.y } : null,
     );
+    if (tool === 'land' && (this.mode === 'none' || this.mode === 'land')) {
+      this.parts.land.follow(onBoard);
+      return;
+    }
+    if (isHexTool(tool) && (this.mode === 'none' || this.mode === 'hexes')) {
+      this.parts.hexes.follow(onBoard);
+      return;
+    }
     // With the ruler in hand, a dot shows where a measure pressed here would start; none on a plate.
     if (this.mode === 'none' && tool === 'ruler') {
       if (onPlate) {
@@ -705,7 +751,13 @@ export class BoardPointer {
     if (lockedClick && this.objects.has(lockedClick.id)) {
       this.callbacks.selectObject(lockedClick.id);
     }
-    if (this.mode === 'draw') {
+    if (this.hexPress && this.mode === 'pan') {
+      this.clickHex(this.hexPress);
+    }
+    this.hexPress = null;
+    if (this.mode === 'land' || this.mode === 'hexes') {
+      this.parts[this.mode].end();
+    } else if (this.mode === 'draw') {
       this.strokes.finish();
     } else if (this.mode === 'erase') {
       this.eraser.finish();
@@ -746,9 +798,26 @@ export class BoardPointer {
     this.onPlate = null;
     this.eraser.leave();
     this.parts.stairs.hover(null);
+    this.parts.land.leave();
+    this.parts.hexes.leave();
     this.parts.ruler.stopAim();
     this.parts.templates.stopAim();
   };
+
+  /** A click on a hex of a travel map picks it; two in a row on the same one open what is there. */
+  private clickHex(at: { x: number; y: number }): void {
+    const { x, y } = this.view.toBoard(at);
+    const hex = this.parts.hexes.hexUnder({ x, y });
+    const now = performance.now();
+    const again = hex >= 0 && this.lastHexClick?.hex === hex;
+    if (again && now - this.lastHexClick!.at < DOUBLE_CLICK_MS) {
+      this.lastHexClick = null;
+      this.callbacks.openHex(hex);
+      return;
+    }
+    this.lastHexClick = { hex, at: now };
+    this.callbacks.pickHex(hex < 0 ? null : hex);
+  }
 
   /**
    * The GM clicked a door with the move tool: opens or closes it, or reveals a secret one; Ctrl/Cmd+click on a found
@@ -805,7 +874,8 @@ export class BoardPointer {
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
       (isWallTool(tool) && isGm) ||
       (isFloorTool(tool) && tool !== 'floor-edit' && isGm) ||
-      ((tool === 'note' || tool === 'line-up' || tool === 'stairs') && isGm)
+      ((tool === 'note' || tool === 'line-up' || tool === 'stairs' || tool === 'land') && isGm) ||
+      (isHexTool(tool) && isGm)
     ) {
       cursor = 'crosshair';
     } else if ((tool === 'wall-select' && isGm) || (tool === 'line-select' && canDraw)) {
@@ -1093,6 +1163,6 @@ export class BoardPointer {
 }
 
 /** Whether the pointer has clearly moved from where it was pressed, so the press is a pan rather than a click. */
-function movedFrom(start: Point, pointer: Point): boolean {
+function movedFrom(start: Pick<Point, 'x' | 'y'>, pointer: Point): boolean {
   return Math.hypot(pointer.x - start.x, pointer.y - start.y) > PING_HOLD_SLOP_PX;
 }

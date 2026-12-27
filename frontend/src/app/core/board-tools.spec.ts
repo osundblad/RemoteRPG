@@ -15,9 +15,11 @@ describe('board tools', () => {
     expect(FIRST_DEFAULTS).toEqual(['DRAW']);
   });
 
-  it('gives a campaign every tool when the server sends none, as an older one does', () => {
-    expect(campaignTools(undefined)).toEqual(ALL_TOOLS);
-    expect(campaignTools({})).toEqual(ALL_TOOLS);
+  it('gives a campaign every tool but travel maps when the server sends none, as an older one does', () => {
+    const allButTravel = ALL_TOOLS.filter((tool) => tool !== 'TRAVEL');
+    expect(campaignTools(undefined)).toEqual(allButTravel);
+    expect(campaignTools({})).toEqual(allButTravel);
+    expect(hasTool(null, 'TRAVEL')).toBe(false);
     expect(campaignTools({ tools: [] })).toEqual([]);
     expect(hasTool({ tools: ['SHEET'] }, 'SHEET')).toBe(true);
     expect(hasTool({ tools: ['SHEET'] }, 'DRAW')).toBe(false);
@@ -55,5 +57,6 @@ describe('board tools', () => {
         objects: [{}],
       } as unknown as Parameters<typeof mapContentTools>[0]),
     ).toEqual(['WALLS', 'FLOORS', 'NOTES', 'OBJECTS']);
+    expect(mapContentTools({ ...empty, travel: {} })).toEqual(['TRAVEL']);
   });
 });

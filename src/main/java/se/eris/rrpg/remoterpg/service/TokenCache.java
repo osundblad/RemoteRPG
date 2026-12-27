@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +69,19 @@ public class TokenCache {
     /** Every token of the campaign, map by map. */
     public @NonNull List<TokenDto> all(UUID sessionId) {
         return campaign(state.current(sessionId, READS)).byMap().values().stream().flatMap(List::stream).toList();
+    }
+
+    /**
+     * The PCs on a map by name, one token for each character; on a travel map, where none stand, the party: the
+     * campaign's PCs that a player controls, wherever their tokens are.
+     */
+    public @NonNull List<TokenDto> pcsOn(GameMap map) {
+        Set<UUID> characters = new HashSet<>();
+        return (map.isTravel() ? all(map.getSessionId()) : onMap(map.getSessionId(), map.getId())).stream()
+                .filter(t -> t.type() == TokenType.PC && (!map.isTravel() || t.ownerParticipantId() != null))
+                .sorted(Comparator.comparing(TokenDto::label, String.CASE_INSENSITIVE_ORDER))
+                .filter(t -> characters.add(t.characterId()))
+                .toList();
     }
 
     /** A token of a map. */

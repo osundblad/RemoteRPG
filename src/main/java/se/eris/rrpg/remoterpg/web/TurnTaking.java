@@ -20,7 +20,8 @@ enum TurnTaking {
 
     /**
      * Reading (GET, HEAD, OPTIONS) takes no turn. Nor do the rolls that change nothing of the campaign, only answer who
-     * asked: they may take seconds, and wait for a place first ({@link HeavyWork}).
+     * asked: they may take seconds, and wait for a place first ({@link HeavyWork}). What a journey may meet is one: its
+     * line in the Dice log takes the turn once it is rolled ({@link JourneyController}).
      */
     NONE,
     /**
@@ -35,7 +36,7 @@ enum TurnTaking {
     ONCE_UPLOADED;
 
     private static final Pattern ROLLS = Pattern.compile(
-            "/api/sessions/[^/]+/(creatures|tables/[^/]+/forms/[^/]+)/roll");
+            "/api/sessions/[^/]+/((creatures|tables/[^/]+/forms/[^/]+)/roll|maps/[^/]+/journeys/encounters)");
     private static final Set<String> READING = Set.of("GET", "HEAD", "OPTIONS");
 
     static TurnTaking of(HttpServletRequest request) {

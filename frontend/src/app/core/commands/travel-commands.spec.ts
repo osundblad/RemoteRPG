@@ -1,0 +1,143 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { TRAVEL_TIMES, PLAIN_LAND, travelMap, travelSite } from '../../../testing/travel-map';
+import { HILLS } from '../../travel/land-kinds';
+import { hexesOf, Land } from '../../travel/land';
+import { BoardState } from '../board-state';
+import { BoardStore } from '../board.store';
+import { NewTravelMap, TravelMap } from '../models';
+import { TravelCommands } from './travel-commands';
+
+describe('TravelCommands', () => {
+  function setup(fields: Partial<TravelMap> = {}) {
+    const travel = { ...travelMap(), ...fields };
+    let board = {
+      maps: [{ id: 'm1', gridShape: 'HEX_FLAT', travel }],
+    } as unknown as BoardState;
+    const store = {
+      board: () => board,
+      sendThrottled: vi.fn(),
+      flushThrottled: vi.fn(),
+      expectNewMap: vi.fn(),
+      send: vi.fn(),
+      sendToMap: vi.fn(),
+      updateBoard: (change: (state: BoardState) => BoardState) => (board = change(board)),
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: BoardStore, useValue: store }] });
+    return {
+      commands: TestBed.inject(TravelCommands),
+      store,
+      board: () => board,
+      travel: () => board.maps[0].travel!,
+    };
+  }
+
+  it('makes a travel map, to be shown once it is there', () => {
+    const { commands, store } = setup();
+    const travel: NewTravelMap = { columns: 9, rows: 7, shape: 'HEX_POINTY', terrain: 'SEA' };
+    commands.addTravelMap('North', travel);
+    expect(store.expectNewMap).toHaveBeenCalled();
+    expect(store.send).toHaveBeenCalledWith('maps/add', { name: 'North', travel });
+  });
+
+  it('shows what is painted at once, and sends it', () => {
+    const { commands, store, board } = setup();
+    const hexes = hexesOf(new Map([[4, { ...PLAIN_LAND, terrain: HILLS }]]), ['terrain']);
+    commands.paint('m1', hexes);
+    expect(Land.of(board().maps[0].travel!).at(4).terrain).toBe(HILLS);
+    expect(store.sendToMap).toHaveBeenCalledWith('travel/paint', hexes, 'm1');
+  });
+
+  const explored = (travel: TravelMap) =>
+    Array.from({ length: travel.columns * travel.rows }, (_, hex) => hex).filter((hex) =>
+      Land.of(travel).isExplored(hex),
+    );
+
+  it('marks hexes as explored, taking back only those that were not', () => {
+    const { commands, store, travel } = setup();
+    commands.do('m1', { does: 'explore', hexes: [3], explored: true });
+    const back = commands.do('m1', { does: 'explore', hexes: [3, 4], explored: true });
+    expect(explored(travel())).toEqual([3, 4]);
+    expect(store.sendToMap).toHaveBeenLastCalledWith(
+      'travel/explore',
+      { hexes: [4], explored: true },
+      'm1',
+    );
+    expect(back).toEqual({ does: 'explore', hexes: [4], explored: false });
+    commands.do('m1', back!);
+    expect(explored(travel())).toEqual([3]);
+    expect(commands.do('m1', { does: 'explore', hexes: [3], explored: true })).toBeNull();
+  });
+
+  it('places the party, exploring around it, and puts it back with what it explored', () => {
+    const { commands, store, travel } = setup();
+    commands.do('m1', { does: 'explore', hexes: [19], explored: true });
+    const back = commands.do('m1', { does: 'party', hex: 19, unexplore: null });
+    expect(travel().party.hex).toBe(19);
+    expect(explored(travel())).toHaveLength(7);
+    expect(store.sendToMap).toHaveBeenLastCalledWith('travel/party', { hex: 19 }, 'm1');
+
+    expect(back).toMatchObject({ does: 'party', hex: null });
+    const again = commands.do('m1', back!);
+    expect(travel().party.hex).toBeNull();
+    expect(explored(travel())).toEqual([19]);
+    commands.do('m1', again!);
+    expect(travel().party.hex).toBe(19);
+    expect(explored(travel())).toHaveLength(7);
+    expect(commands.do('m1', { does: 'party', hex: 19, unexplore: null })).toBeNull();
+  });
+
+  it('explores as far around the party as the map says', () => {
+    const { commands, travel } = setup({
+      rules: { exploredAround: 0, times: TRAVEL_TIMES, encounters: [] },
+    });
+    commands.do('m1', { does: 'party', hex: 19, unexplore: null });
+    expect(explored(travel())).toEqual([19]);
+    commands.setRules('m1', { exploredAround: 2, times: TRAVEL_TIMES, encounters: [] });
+    commands.do('m1', { does: 'party', hex: 20, unexplore: null });
+    expect(explored(travel()).length).toBeGreaterThan(12);
+  });
+
+  it('adds, moves and removes a site, each with the step back', () => {
+    const { commands, store, travel } = setup();
+    const site = travelSite();
+    const remove = commands.do('m1', { does: 'site', id: site.id, site });
+    expect(travel().sites).toEqual([site]);
+    expect(remove).toEqual({ does: 'site', id: site.id, site: null });
+
+    const back = commands.do('m1', { does: 'site', id: site.id, site: { ...site, hex: 7 } });
+    expect(travel().sites[0].hex).toBe(7);
+    expect(back).toEqual({ does: 'site', id: site.id, site });
+
+    commands.do('m1', remove!);
+    expect(travel().sites).toEqual([]);
+    expect(store.sendToMap).toHaveBeenCalledWith('travel/site/remove', { siteId: site.id }, 'm1');
+    // What was typed last goes before the removal, not after it.
+    const flushed = store.flushThrottled.mock.invocationCallOrder.at(-1)!;
+    expect(flushed).toBeLessThan(store.sendToMap.mock.invocationCallOrder.at(-1)!);
+    expect(commands.do('m1', remove!)).toBeNull();
+  });
+
+  it('sends a site being typed in now and then, shown at once', () => {
+    const { commands, store, travel } = setup();
+    const site = travelSite({ name: 'Weiss' });
+    commands.saveSite('m1', site);
+    expect(travel().sites).toEqual([site]);
+    expect(store.sendThrottled).toHaveBeenCalledWith('travel/site', site, 'm1', {
+      item: 'weis',
+      ms: 400,
+    });
+  });
+
+  it('does nothing on a map that is gone, or is no travel map', () => {
+    const { commands } = setup();
+    expect(commands.do('m2', { does: 'explore', hexes: [1], explored: true })).toBeNull();
+  });
+
+  it('leaves what the party looks like to the server', () => {
+    const { commands, store } = setup();
+    const look = { name: 'The Lucky Few', imageId: 'pic' };
+    commands.setPartyLook('m1', look);
+    expect(store.sendToMap).toHaveBeenCalledWith('travel/party-look', look, 'm1');
+  });
+});

@@ -13,10 +13,12 @@ import { BoardTokens } from './board-tokens';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { BoardStairs } from './board-stairs';
+import { BoardTravel } from './board-travel';
 import { BoardActions } from './board-actions';
 import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardShortcuts } from './board-shortcuts';
 import { BoardUndo } from './board-undo';
+import { travelMap } from '../../../testing/travel-map';
 import { BoardTool } from '../../core/board-tools';
 import { NoticeService } from '../../ui/notices';
 
@@ -88,10 +90,16 @@ describe('BoardShortcuts', () => {
       select: vi.fn(),
       remove: vi.fn(),
     };
-    const toolbar = { arrowKey: vi.fn(() => false), showFloors: vi.fn(), showSection: vi.fn() };
+    const toolbar = {
+      arrowKey: vi.fn(() => false),
+      showFloors: vi.fn(),
+      showSection: vi.fn(),
+      showPaint: vi.fn(),
+    };
     const actions = { centerToken: vi.fn(), centerObject: vi.fn() };
     const lineUp = { state: signal<LineUpState | null>(null), cancel: vi.fn() };
     const stairs = { close: vi.fn(() => false), escape: vi.fn(() => false) };
+    const travel = { escape: vi.fn(() => false) };
     TestBed.configureTestingModule({
       providers: [
         { provide: BoardActions, useValue: actions },
@@ -105,6 +113,7 @@ describe('BoardShortcuts', () => {
         { provide: BoardCommands, useValue: commands },
         { provide: GridLineUp, useValue: lineUp },
         { provide: BoardStairs, useValue: stairs },
+        { provide: BoardTravel, useValue: travel },
       ],
     });
     const canvas = {
@@ -143,6 +152,7 @@ describe('BoardShortcuts', () => {
       shortcuts,
       lineUp,
       stairs,
+      travel,
       store,
       selection,
       commands,
@@ -231,6 +241,39 @@ describe('BoardShortcuts', () => {
     },
   );
 
+  describe('on a travel map', () => {
+    const map = { travel: travelMap() } as Partial<MapState>;
+    const on = { map, tools: ['TRAVEL', 'WALLS', 'FLOORS', 'DRAW'] as BoardTool[] };
+    const press = (shortcuts: BoardShortcuts, letter: string) => {
+      const event = key('keydown', { key: letter });
+      shortcuts.onKeydown(event);
+      return event.defaultPrevented;
+    };
+
+    it('takes up the brush with D and the ruler with its key, and leaves walls, floors and pasting alone', () => {
+      const { shortcuts, toolbar, tool, commands } = setup(on);
+      expect(press(shortcuts, 'd')).toBe(true);
+      expect(toolbar.showPaint).toHaveBeenCalled();
+      expect(press(shortcuts, 'w')).toBe(false);
+      expect(press(shortcuts, 'i')).toBe(false);
+      expect(toolbar.showSection).not.toHaveBeenCalled();
+      expect(toolbar.showFloors).not.toHaveBeenCalled();
+      expect(press(shortcuts, 't')).toBe(true);
+      expect(tool()).toBe('ruler');
+      shortcuts.onKeydown(key('keydown', { key: 'v', ctrlKey: true }));
+      expect(commands.pasteObjects).not.toHaveBeenCalled();
+    });
+
+    it('says with D that travel maps are off, where they are', () => {
+      const { shortcuts, toolbar } = setup({ map, tools: [] });
+      press(shortcuts, 'd');
+      expect(toolbar.showPaint).not.toHaveBeenCalled();
+      expect(TestBed.inject(NoticeService).notices()[0].text).toContain(
+        'Travel maps (beta) is off',
+      );
+    });
+  });
+
   describe('floors', () => {
     const press = (shortcuts: BoardShortcuts, init: KeyboardEventInit) => {
       const event = key('keydown', init);
@@ -267,6 +310,15 @@ describe('BoardShortcuts', () => {
       const { shortcuts, canvas } = setup();
       canvas.deleteFloorCorner.mockReturnValueOnce(true);
       expect(press(shortcuts, { key: which })).toBe(true);
+    });
+
+    it('lets go of the site or the hex in hand on a travel map', () => {
+      const { shortcuts, stairs, travel } = setup();
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      travel.escape.mockReturnValueOnce(true);
+      shortcuts.onKeydown(escape);
+      expect(stairs.escape).toHaveBeenCalledOnce();
+      expect(escape.defaultPrevented).toBe(true);
     });
 
     it('takes the buttons of a token on stairs away first, then lets go of + Stairs', () => {

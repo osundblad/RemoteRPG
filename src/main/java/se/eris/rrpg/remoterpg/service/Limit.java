@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
+import se.eris.rrpg.remoterpg.domain.TravelGrid;
 
 import java.util.List;
 
@@ -32,9 +33,11 @@ public enum Limit {
     FLOOR_NAME_LENGTH("floorNameLength", 20, FloorValues.MAX_NAME),
     /** The description of a token or an object. */
     DESCRIPTION_LENGTH("descriptionLength", 100, BoardValidation.MAX_DESCRIPTION),
-    /** The title of a note or a handout, and the name of a clock. */
+    /** The name of the party on a travel map. */
+    PARTY_NAME_LENGTH("partyNameLength", 20, TravelMaps.MAX_PARTY_NAME),
+    /** The title of a note or a handout, and the name of a clock or of a site on a travel map. */
     TITLE_LENGTH("titleLength", 20, BoardValidation.MAX_NOTE_TITLE),
-    /** Each of the two texts of a note or a handout. */
+    /** Each of the two texts of a note, a handout or a site. */
     NOTE_TEXT_LENGTH("noteTextLength", 100, BoardValidation.MAX_NOTE_TEXT),
     DICE_LENGTH("diceLength", 20, DiceNotation.MAX_LENGTH),
 
@@ -76,6 +79,8 @@ public enum Limit {
 
     /** How many squares a map is across, and down. */
     MAP_SQUARES("mapSquares", 50, MapService.MAX_SQUARES),
+    /** How many hexes a travel map is across, and down. */
+    TRAVEL_MAP_HEXES("travelMapHexes", 20, TravelGrid.MAX_SIDE),
     TOKENS_PER_MAP("tokensPerMap", 20, BoardValidation.MAX_TOKENS_PER_MAP,
             Counted.MAP, "token", "tokens"),
     /** The tokens of one player's own on a map. */
@@ -100,6 +105,9 @@ public enum Limit {
             Counted.MAP, "floor", "floors"),
     NOTES_PER_MAP("notesPerMap", 1, BoardValidation.MAX_NOTES_PER_MAP,
             Counted.MAP, "note", "notes"),
+    /** The sites of a travel map. */
+    SITES_PER_MAP("sitesPerMap", 1, TravelMaps.MAX_SITES,
+            Counted.MAP, "site", "sites"),
     DRAWINGS_PER_MAP("drawingsPerMap", 10, BoardValidation.MAX_STROKES_PER_MAP,
             Counted.MAP, "drawing", "drawings"),
     /** The drawings of all players together on a map. */

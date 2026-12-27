@@ -42,6 +42,10 @@ public class CommandThrottles {
     static final int OFFER_BURST = 5;
     /** and how long it takes, in milliseconds, before one more offer may be made, so that nobody is pestered with them. */
     static final long OFFER_INTERVAL_MS = 30_000;
+    /** How many ways a player may suggest on the travel maps at once, each of which every board draws, */
+    static final int SUGGESTION_BURST = 3;
+    /** and how long it takes, in milliseconds, before one more may be suggested. */
+    static final long SUGGESTION_INTERVAL_MS = 1_000;
     /** How long a participant's last ping or measure is remembered. */
     static final long FORGET_AFTER_MS = 60_000;
 
@@ -61,6 +65,8 @@ public class CommandThrottles {
     private final Pace logged;
     /** The owners' offers of their campaign to a GM. */
     private final Pace offers;
+    /** The ways the players suggest on the travel maps. */
+    private final Pace suggestions;
 
     public CommandThrottles() {
         this(System::currentTimeMillis);
@@ -75,6 +81,7 @@ public class CommandThrottles {
         this.templateEnds = new MinInterval<>(MEASURE_END_INTERVAL_MS, clock);
         this.logged = new Pace(LOGGED_BURST, LOGGED_INTERVAL_MS, clock);
         this.offers = new Pace(OFFER_BURST, OFFER_INTERVAL_MS, clock);
+        this.suggestions = new Pace(SUGGESTION_BURST, SUGGESTION_INTERVAL_MS, clock);
     }
 
     /** Whether the participant's ping goes out: not sooner than {@link #PING_INTERVAL_MS} after the last. */
@@ -134,9 +141,17 @@ public class CommandThrottles {
         }
     }
 
+    /** Refuses with 429 a way the player suggests on a travel map when they suggested too many lately. */
+    public void suggested(UUID participantId) {
+        if (!suggestions.allow(participantId, 1)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many ways at once, so this one was not suggested. Wait a second.");
+        }
+    }
+
     /**
-     * Forgets the times of pings and measures older than a minute, and the rolls, logged commands and offers paid back, so the
-     * maps do not keep an entry for every participant there has ever been. Only the last few seconds matter.
+     * Forgets the times of pings and measures older than a minute, and the rolls, logged commands, offers and suggested
+     * ways paid back, so the maps do not keep an entry for every participant there has ever been. Only the last few seconds matter.
      */
     @Scheduled(fixedRate = FORGET_AFTER_MS)
     public void forget() {
@@ -148,11 +163,12 @@ public class CommandThrottles {
         templateEnds.forgetOlderThan(FORGET_AFTER_MS);
         logged.forget();
         offers.forget();
+        suggestions.forget();
     }
 
     /** How many participants are remembered, for tests. */
     int remembered() {
         return pings.size() + rolls.kept() + measures.size() + measureEnds.size() + templates.size()
-                + templateEnds.size() + logged.kept() + offers.kept();
+                + templateEnds.size() + logged.kept() + offers.kept() + suggestions.kept();
     }
 }

@@ -5,6 +5,7 @@ import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GridShape;
+import se.eris.rrpg.remoterpg.domain.MapKind;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 
 import java.util.UUID;
@@ -16,7 +17,7 @@ import java.util.UUID;
  * says. {@code highestAbove} and {@code deepestBelow} are how far above and below the ground the PCs and NPCs may go
  * on it, in squares. {@code gridShape} is whether its grid is squares or hexes. {@code wallsStopTokens} is whether walls
  * stop the tokens the players drag across them. {@code exploreAlongWay} is whether what a PC sees on its way is explored
- * too, while the fog is worked out by itself.
+ * too, while the fog is worked out by itself. {@code kind} is what the map is for.
  */
 @Builder(toBuilder = true)
 public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
@@ -29,7 +30,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                      int ambientSight, boolean bakedLighting, boolean hatching, String hatchingColor,
                      SquareScale scale, TokenSnap tokenSnap, int highestAbove, int deepestBelow,
                      GridShape gridShape, boolean wallsStopTokens, boolean wallsRouteTokens,
-                     boolean exploreAlongWay) {
+                     boolean exploreAlongWay, MapKind kind) {
 
     public static @NonNull MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
@@ -42,7 +43,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                 m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(),
                 m.getHatchingColor(), m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(),
                 m.getGridShape(), m.isWallsStopTokens(), m.isWallsRouteTokens(),
-                m.isExploreAlongWay());
+                m.isExploreAlongWay(), m.getKind());
     }
 
     /**

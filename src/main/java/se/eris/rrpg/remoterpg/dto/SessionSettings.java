@@ -79,7 +79,7 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         if (time == null) {
             time = GameTime.DEFAULT;
         }
-        tools = BoardTool.setOf(tools, BoardTool.ALL);
+        tools = BoardTool.setOf(tools, BoardTool.WHEN_UNSAID);
     }
 
     /** The settings as the players get them: the in-game time without what it is now while they may not see it. */

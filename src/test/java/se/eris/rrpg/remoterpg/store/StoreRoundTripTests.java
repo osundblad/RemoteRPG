@@ -38,6 +38,10 @@ import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
+import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelSite;
+import se.eris.rrpg.remoterpg.domain.TravelSiteType;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
@@ -165,6 +169,14 @@ class StoreRoundTripTests {
         map.setAmbientLight("#000102");
         map.setBakedLighting(true);
         map.setAmbientSight(40);
+        GameMap inside = new GameMap(id, "Cave", 1, false);
+        TravelSite cave = new TravelSite(UUID.randomUUID(), id, map.getId());
+        cave.setHex(4);
+        cave.setType(TravelSiteType.CAVE);
+        cave.setName("Smugglers' cave");
+        cave.setGmText("Six at night");
+        cave.setHidden(true);
+        cave.setLocalMapId(inside.getId());
         Participant gm = new Participant(id, "GM", Role.GM);
         Participant player = new Participant(id, "Player", Role.PLAYER);
         CampaignState prone = new CampaignState(id, "Prone", "prone", false, true, 0);
@@ -249,6 +261,9 @@ class StoreRoundTripTests {
             state.save(Kinds.NOTE, note);
             state.save(Kinds.HANDOUT, letter);
             state.save(Kinds.FOG_STATE, fog);
+            state.save(Kinds.TRAVEL_MAP, TravelMap.blank(map.getId(), 6, 5, TravelTerrain.PLAIN));
+            state.save(Kinds.GAME_MAP, inside);
+            state.save(Kinds.TRAVEL_SITE, cave);
         });
         assertReadBackAsKept(id);
         assertThat(loader.load(id).get(Kinds.CHARACTER_SHEET, bare.getCharacterId()).row())
@@ -266,10 +281,18 @@ class StoreRoundTripTests {
             state.delete(Kinds.WALL, id, other.getId());
             FogState seen = state.find(Kinds.FOG_STATE, id, map.getId()).orElseThrow();
             seen.setExplored(new byte[]{7, 7, 7});
+            TravelMap land = state.find(Kinds.TRAVEL_MAP, id, map.getId()).orElseThrow();
+            land.getTerrain()[3] = TravelTerrain.HILLS.code();
+            land.setPartyHex(7);
+            land.setPartyImageId(UUID.randomUUID());
+            state.delete(Kinds.GAME_MAP, id, inside.getId()); // the map the cave leads to: cleared
             state.delete(Kinds.PARTICIPANT, id, player.getId()); // the token's owner: cleared
             state.delete(Kinds.HIT_LOCATION, id, leg.getId()); // the sheet's HP there: gone
         });
         assertReadBackAsKept(id);
+        assertThat(state.find(Kinds.TRAVEL_MAP, id, map.getId()).orElseThrow().getTerrain()[3])
+                .isEqualTo(TravelTerrain.HILLS.code());
+        assertThat(state.find(Kinds.TRAVEL_SITE, id, cave.getId()).orElseThrow().getLocalMapId()).isNull();
         Token now = state.find(Kinds.TOKEN, id, hero.getId()).orElseThrow();
         assertThat(now.getOwnerParticipantId()).isNull();
         assertThat(state.find(Kinds.HANDOUT, id, letter.getId()).orElseThrow().getPlayers())
@@ -284,6 +307,8 @@ class StoreRoundTripTests {
         assertThat(state.committed(id).count(Kinds.TOKEN)).isZero();
         assertThat(state.committed(id).count(Kinds.MAP_FLOOR)).isZero();
         assertThat(state.committed(id).count(Kinds.FOG_STATE)).isZero();
+        assertThat(state.committed(id).count(Kinds.TRAVEL_MAP)).isZero();
+        assertThat(state.committed(id).count(Kinds.TRAVEL_SITE)).isZero();
 
         inTransaction(() -> state.delete(Kinds.GAME_SESSION, id, id));
         assertThat(loader.load(id)).isNull();

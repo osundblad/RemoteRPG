@@ -20,6 +20,7 @@ export * from './models/session';
 export * from './models/sheet';
 export * from './models/site-notice';
 export * from './models/table';
+export * from './models/travel';
 
 /**
  * How to import a Universal VTT file (dd2vtt): whether its obstacles come too, as locked objects, whether the

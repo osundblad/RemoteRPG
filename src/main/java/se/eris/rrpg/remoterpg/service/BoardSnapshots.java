@@ -59,6 +59,7 @@ public class BoardSnapshots {
     /** The fights as the players have them: from here too. */
     private final PlayersFights fights;
     private final UnsavedCampaigns unsaved;
+    private final TravelMaps travelMaps;
 
     public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
                           FogService fog, LightService lights,
@@ -66,7 +67,9 @@ public class BoardSnapshots {
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog,
                           HandoutCommands handouts, TableSignals signals, SafetyCards safetyCards,
-                          ClockCommands clocks, PlayersFights fights, UnsavedCampaigns unsaved) {
+                          ClockCommands clocks, PlayersFights fights, UnsavedCampaigns unsaved,
+                          TravelMaps travelMaps) {
+        this.travelMaps = travelMaps;
         this.unsaved = unsaved;
         this.fights = fights;
         this.sessions = sessions;
@@ -230,6 +233,8 @@ public class BoardSnapshots {
                 map.isWallsStopTokens(),
                 map.isWallsRouteTokens(),
                 map.isExploreAlongWay(),
+                map.getKind(),
+                travelMaps.dto(map, seesAll),
                 onMap.stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y(), t.size()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly(), timeHidden,

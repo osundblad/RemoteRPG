@@ -29,6 +29,9 @@ import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
+import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelSite;
+import se.eris.rrpg.remoterpg.domain.TravelSiteType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallCap;
@@ -61,6 +64,8 @@ import se.eris.rrpg.remoterpg.store.Rows.TokenRow;
 import se.eris.rrpg.remoterpg.store.Rows.TokenStateRow;
 import se.eris.rrpg.remoterpg.store.Rows.TokenWeaponRow;
 import se.eris.rrpg.remoterpg.store.Rows.TokenWoundRow;
+import se.eris.rrpg.remoterpg.store.Rows.TravelMapRow;
+import se.eris.rrpg.remoterpg.store.Rows.TravelSiteRow;
 import se.eris.rrpg.remoterpg.store.Rows.WallRow;
 
 import java.time.Instant;
@@ -587,14 +592,52 @@ public final class Kinds {
                 return f;
             });
 
+    /** What is on a travel map; its layers are copied both ways, as the fog's bitmaps are. */
+    public static final Kind<TravelMap> TRAVEL_MAP = new Kind<>("travel map", TravelMap.class,
+            RowTable.of("travel_map", TravelMapRow.class, "map_id"), List.of(), Policy.DELAYED, null, "map_id",
+            TravelMap::getMapId, TravelMap::getMapId, TravelMap::getMapId,
+            t -> Stored.of(new TravelMapRow(t.getMapId(), t.getColumns(), t.getRows(), copy(t.getTerrain()),
+                    copy(t.getVegetation()), copy(t.getAltitude()), copy(t.getLines()), copy(t.getExplored()),
+                    t.getPartyHex(), t.getPartyName(), t.getPartyImageId())),
+            stored -> {
+                TravelMapRow row = (TravelMapRow) stored.row();
+                return new TravelMap(row.mapId(), row.columns(), row.rows(), copy(row.terrain()),
+                        copy(row.vegetation()), copy(row.altitude()), copy(row.lines()), copy(row.explored()),
+                        row.partyHex(), row.partyName(), row.partyImageId());
+            });
+
+    public static final Kind<TravelSite> TRAVEL_SITE = new Kind<>("site", TravelSite.class,
+            RowTable.of("travel_site", TravelSiteRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",
+            TravelSite::getId, TravelSite::getSessionId, TravelSite::getMapId,
+            s -> Stored.of(new TravelSiteRow(s.getId(), s.getSessionId(), s.getMapId(), s.getHex(), s.getType().name(),
+                    s.getName(), s.getPlayerText(), s.getGmText(), s.isHidden(), s.getLocalMapId(),
+                    micros(s.getCreatedAt()))),
+            stored -> {
+                TravelSiteRow row = (TravelSiteRow) stored.row();
+                TravelSite s = new TravelSite();
+                s.setId(row.id());
+                s.setSessionId(row.sessionId());
+                s.setMapId(row.mapId());
+                s.setHex(row.hex());
+                s.setType(TravelSiteType.valueOf(row.type()));
+                s.setName(row.name());
+                s.setPlayerText(row.playerText());
+                s.setGmText(row.gmText());
+                s.setHidden(row.hidden());
+                s.setLocalMapId(row.localMapId());
+                s.setCreatedAt(row.createdAt());
+                return s;
+            });
+
     /** Every kind, a thing's before those of the things that point at it. */
     public static final List<Kind<?>> ALL = List.of(GAME_SESSION, PARTICIPANT, GAME_MAP, CAMPAIGN_STATE,
             CAMPAIGN_SKILL, CAMPAIGN_STAT, CAMPAIGN_GEAR, CAMPAIGN_CREATURE, HIT_LOCATION_TABLE, HIT_LOCATION,
-            CHARACTER_SHEET, TOKEN, WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE, HANDOUT, CLOCK);
+            CHARACTER_SHEET, TOKEN, WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE, TRAVEL_MAP, TRAVEL_SITE,
+            HANDOUT, CLOCK);
 
-    /** The kind whose ids a thing of this kind is known by: the map's for the fog, which is kept per map. */
+    /** The kind whose ids a thing of this kind is known by: the map's for the fog and a travel map's land, kept per map. */
     public static Kind<?> idKind(Kind<?> kind) {
-        return kind == FOG_STATE ? GAME_MAP : kind;
+        return kind == FOG_STATE || kind == TRAVEL_MAP ? GAME_MAP : kind;
     }
 
     /** The kind of an entity class. */

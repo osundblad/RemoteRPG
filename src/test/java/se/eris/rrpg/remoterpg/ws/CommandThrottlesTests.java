@@ -159,6 +159,20 @@ class CommandThrottlesTests {
         refused(() -> throttles.offered(alice), HttpStatus.TOO_MANY_REQUESTS, "Too many offers at once");
     }
 
+    /** Every board draws the ways again with each. */
+    @Test
+    void aPlayerSuggestsAFewWaysAtOnce_thenOneEachInterval() {
+        for (int i = 0; i < CommandThrottles.SUGGESTION_BURST; i++) {
+            throttles.suggested(alice);
+        }
+
+        refused(() -> throttles.suggested(alice), HttpStatus.TOO_MANY_REQUESTS, "Too many ways at once");
+        assertThatCode(() -> throttles.suggested(bob)).doesNotThrowAnyException();
+        now.addAndGet(CommandThrottles.SUGGESTION_INTERVAL_MS);
+        assertThatCode(() -> throttles.suggested(alice)).doesNotThrowAnyException();
+        refused(() -> throttles.suggested(alice), HttpStatus.TOO_MANY_REQUESTS, "Too many ways at once");
+    }
+
     @Test
     void timesOlderThanAMinuteAreForgotten() {
         throttles.ping(alice);
@@ -169,6 +183,7 @@ class CommandThrottlesTests {
         throttles.template(alice, true);
         throttles.logged(alice);
         throttles.offered(alice);
+        throttles.suggested(alice);
         now.addAndGet(CommandThrottles.FORGET_AFTER_MS);
         throttles.ping(bob);
         now.addAndGet(1);

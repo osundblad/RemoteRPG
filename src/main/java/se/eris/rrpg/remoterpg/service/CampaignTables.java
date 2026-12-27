@@ -12,17 +12,22 @@ import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
+import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -120,6 +125,37 @@ public class CampaignTables {
         return results;
     }
 
+    /**
+     * GM: what one roll on a table of a project the campaign links to says, whoever owns the project. What it makes and
+     * the time it takes count on {@code output}. {@code read} holds the tables of the projects read for the same request,
+     * and is given those read now: a large project is kept nowhere else, and reading it takes long.
+     *
+     * @throws IllegalArgumentException when the campaign does not link to the project, or it is gone, has no such table
+     *                                  or cannot be rolled on, or the tables of all the campaign's projects are too
+     *                                  large together, as one request may roll on them all
+     * @throws IllegalStateException    when the table cannot be rolled, or it takes too much
+     * @throws ResponseStatusException  429 when too many projects are being read
+     */
+    @NonNull String rollTable(ParticipantPrincipal actor, UUID sessionId, UUID projectId, String table,
+                              RollBudget.Output output, Map<UUID, List<Table>> read) {
+        Authorization.requireGm(actor, sessionId);
+        GameSession session = sessions.require(sessionId);
+        if (!session.getRules().tablesProjectIds().contains(projectId)) {
+            throw new IllegalArgumentException("the campaign does not link to its table project");
+        }
+        try {
+            rolls.requireRollable(session.getRules().tablesProjectIds());
+        } catch (TablesTooLargeException e) {
+            throw new IllegalArgumentException(e.toRoll(), e);
+        }
+        List<Table> all = read.computeIfAbsent(projectId, id -> tablesOf(List.of(id), session));
+        if (all.stream().noneMatch(one -> one.getName().equals(table))) {
+            throw new IllegalArgumentException("its table project has no such table");
+        }
+        return TableEvaluation.fromTables(RollContext.of(evaluator, Parameters.from(List.of()),
+                VariableContext.newInstance(), output), all).roll(table).string();
+    }
+
     /** The form text filled in {@code times} times, or what is wrong with it; {@code what} names it in a limit's error. */
     private CreatureRollDto fill(String form, int times, LinkedTables tables, RollBudget.Output output, String what) {
         List<String> filled = new ArrayList<>(times);
@@ -157,14 +193,10 @@ public class CampaignTables {
             return new LinkedTables(List.of(), "the campaign links to no table project");
         }
         try {
-            return new LinkedTables(rolls.tablesOf(linked, askerOf(session)), null);
+            return new LinkedTables(tablesOf(linked, session), null);
         } catch (TablesTooLargeException e) {
             return new LinkedTables(List.of(), e.toRoll(), true);
         } catch (IllegalArgumentException e) {
-            if (e.getCause() instanceof ResponseStatusException tooMany
-                    && tooMany.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS) {
-                throw tooMany; // nothing is wrong with the projects: it is to be tried again
-            }
             return new LinkedTables(List.of(), "the campaign's table projects can't be rolled on (" + e.getMessage()
                     + ")");
         }
@@ -187,6 +219,19 @@ public class CampaignTables {
             }
             return unavailable == null ? "No table %s in the campaign's table projects".formatted(table)
                     : "No table %s: %s".formatted(table, unavailable);
+        }
+    }
+
+    /** The projects' tables, read for the campaign; 429 when too many others are being read. */
+    private List<Table> tablesOf(List<UUID> projectIds, GameSession session) {
+        try {
+            return rolls.tablesOf(projectIds, askerOf(session));
+        } catch (IllegalArgumentException e) {
+            if (e.getCause() instanceof ResponseStatusException tooMany
+                    && tooMany.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS) {
+                throw tooMany; // nothing is wrong with the projects: it is to be tried again
+            }
+            throw e;
         }
     }
 

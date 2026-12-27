@@ -13,12 +13,15 @@ campaign can be improved in the app. What is still to do is in [todo.md](todo.md
   (a generated background and a cottage with a roof), the **Cellar** (a dark map, hidden from the players) and
   **River crossing** (the sample background, with sample tokens: the first game guide's, taken in a practice game of its
   own).
+- `travel/`: **Travel maps**, a fourth campaign in the same form: a land with a road, a river and five sites, one of them
+  hidden, and a map for that one. Its pictures are in the guide and the help on travel maps.
 - `campaign/`: the campaign as **Download campaign** makes it, unzipped. `campaign.json` holds its maps, tokens,
   walls, floors, rules and so on; `images/` holds its pictures. Kept unzipped so a change to it is a diff you can
   read.
 - `generate.sh`: starts the app with the campaign and runs `generate.mjs`.
 - `generate.mjs`: what the generator does: the help's pictures, and serving the campaign to change it.
-- `practice.mjs`: the scenes of the practice game's pictures, one after the other, run by `generate.mjs`.
+- `practice.mjs`: the scenes of the practice game's pictures, one after the other, run by `generate.mjs`; `travel.mjs`: the
+  travel maps'.
 
 Both commands need Docker (the server is the tests', on a fresh Postgres of its own) and the frontend's packages
 (`npm ci` in `frontend/`). They use ports 18299 (server) and 4499 (frontend). Building the server recompiles the

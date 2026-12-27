@@ -1,0 +1,689 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.TravelEncounter;
+import se.eris.rrpg.remoterpg.domain.TravelGrid;
+import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelRules;
+import se.eris.rrpg.remoterpg.domain.TravelSite;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
+import se.eris.rrpg.remoterpg.domain.TravelTimes;
+import se.eris.rrpg.remoterpg.domain.TravelVegetation;
+import se.eris.rrpg.remoterpg.domain.TravelWay;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.DismissSuggestionCommand;
+import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
+import se.eris.rrpg.remoterpg.dto.NewTravelMap;
+import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
+import se.eris.rrpg.remoterpg.dto.PlacePartyCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveSiteCommand;
+import se.eris.rrpg.remoterpg.dto.TravelChange;
+import se.eris.rrpg.remoterpg.dto.TravelCommand;
+import se.eris.rrpg.remoterpg.dto.TravelDto;
+import se.eris.rrpg.remoterpg.dto.TravelHexes;
+import se.eris.rrpg.remoterpg.dto.TravelPartyDto;
+import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
+import se.eris.rrpg.remoterpg.dto.TravelSuggestionDto;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
+import se.eris.rrpg.remoterpg.repository.TravelSiteRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+/**
+ * What is on the campaigns' travel maps: the land and its sites, made by the GM, and the party that travels over it. The
+ * players know it hex by hex as they explore it (see {@link TravelKnowledge}).
+ */
+@Service
+@Transactional
+public class TravelMaps {
+
+    /** How many sites a map may have. */
+    static final int MAX_SITES = 200;
+    static final int MAX_PARTY_NAME = 60;
+    /** How many hexes a route may have: what a player suggests is sent to everybody, and kept. */
+    public static final int MAX_ROUTE = 500;
+    private static final int MAX_TABLE_NAME = 100;
+    /** What the players are told of a change that is none of theirs. */
+    private static final TravelChange NOTHING = TravelChange.builder().build();
+
+    private final TravelMapRepository lands;
+    private final TravelSiteRepository sites;
+    private final GameMapRepository maps;
+    private final BoardAccess access;
+    private final TravelSuggestions suggestions;
+    private final RemovedSites removed;
+    private final ParticipantRepository participants;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
+
+    public TravelMaps(TravelMapRepository lands, TravelSiteRepository sites, GameMapRepository maps,
+                      BoardAccess access, TravelSuggestions suggestions, RemovedSites removed,
+                      ParticipantRepository participants, Limits limits) {
+        this.limits = limits;
+        this.lands = lands;
+        this.sites = sites;
+        this.maps = maps;
+        this.access = access;
+        this.suggestions = suggestions;
+        this.removed = removed;
+        this.participants = participants;
+    }
+
+    /** Makes the new map {@code map} a travel map; it is still to be saved, and its land after it. */
+    @NonNull TravelMap blank(GameMap map, NewTravelMap wanted) {
+        if (wanted.shape() == null || wanted.terrain() == null) {
+            throw Errors.badRequest("A travel map needs its hexes' shape and a terrain to begin with");
+        }
+        TravelGrid grid = requireGrid(new TravelGrid(wanted.shape(), wanted.columns(), wanted.rows()));
+        long most = limits.of(Limit.TRAVEL_MAP_HEXES);
+        if (Math.max(grid.columns(), grid.rows()) > most) {
+            throw Errors.overLimit("A travel map can be at most " + most + " hexes across and down");
+        }
+        map.becomeTravelMap(grid);
+        return TravelMap.blank(map.getId(), wanted.columns(), wanted.rows(), wanted.terrain());
+    }
+
+    private static @NonNull TravelGrid requireGrid(TravelGrid grid) {
+        if (!grid.shape().hexes()) {
+            throw Errors.badRequest("A travel map is made of hexes");
+        }
+        if (Math.min(grid.columns(), grid.rows()) < TravelGrid.MIN_SIDE
+                || Math.max(grid.columns(), grid.rows()) > TravelGrid.MAX_SIDE) {
+            throw Errors.badRequest("A travel map is " + TravelGrid.MIN_SIDE + " to " + TravelGrid.MAX_SIDE
+                    + " hexes across and down");
+        }
+        return grid;
+    }
+
+    /** Keeps the land of a map that has been saved. */
+    void add(TravelMap land) {
+        lands.save(land);
+    }
+
+    /** GM only: gives hexes new values, as the brush painted them or as they were before it. */
+    public @NonNull BoardEvent paint(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelHexes painted) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelGrid grid = land.grid(map.getGridShape());
+        requireHexes(grid, painted);
+        List<Integer> hexes = painted.hexes();
+        TravelKnowledge before = TravelKnowledge.of(land, grid, hexes, List.of());
+        for (int i = 0; i < hexes.size(); i++) {
+            int hex = hexes.get(i);
+            if (painted.terrain() != null) {
+                land.getTerrain()[hex] = painted.terrain()[i];
+            }
+            if (painted.vegetation() != null) {
+                land.getVegetation()[hex] = painted.vegetation()[i];
+            }
+            if (painted.altitude() != null) {
+                TravelMap.putAltitude(land.getAltitude(), hex, TravelMap.altitudeAt(painted.altitude(), i));
+            }
+            if (painted.lines() != null) {
+                land.getLines()[hex] = onTheMap(grid, hex, painted.lines()[i]);
+            }
+        }
+        lands.save(land);
+        return changed(mapId, TravelChange.builder().hexes(stored(land, hexes, painted)).build(),
+                TravelKnowledge.of(land, grid, hexes, List.of()).since(before).build());
+    }
+
+    /** GM only: marks hexes as explored by the players, or as not. */
+    public @NonNull BoardEvent explore(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                       ExploreHexesCommand cmd) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelGrid grid = land.grid(map.getGridShape());
+        requireOnMap(grid, cmd.hexes());
+        return explored(land, grid, cmd.hexes(), cmd.explored(), null);
+    }
+
+    /** GM only: puts the party in a hex, which explores what is around it, or takes that back; no time passes. */
+    public @NonNull BoardEvent placeParty(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                          PlacePartyCommand cmd) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        TravelGrid grid = require(mapId).grid(map.getGridShape());
+        boolean takenBack = cmd.unexplore() != null;
+        if (cmd.hex() != null) {
+            requireHex(grid, cmd.hex());
+        } else if (!takenBack) {
+            throw Errors.badRequest("Which hex is missing");
+        }
+        if (takenBack && !cmd.unexplore().isEmpty()) {
+            requireOnMap(grid, cmd.unexplore());
+        }
+        return takenBack ? goBack(map, cmd.hex(), cmd.unexplore()) : goTo(map, cmd.hex());
+    }
+
+    /** The party comes to a hex, which explores what is around it. */
+    @NonNull BoardEvent goTo(GameMap map, int hex) {
+        TravelMap land = require(map.getId());
+        TravelGrid grid = land.grid(map.getGridShape());
+        land.setPartyHex(hex);
+        return explored(land, grid, grid.around(hex, map.getTravelRules().exploredAround()), true, party(land));
+    }
+
+    /** The party is back in a hex (null: nowhere yet), and those it explored since are hidden again. */
+    @NonNull BoardEvent goBack(GameMap map, @Nullable Integer hex, List<Integer> unexplore) {
+        TravelMap land = require(map.getId());
+        land.setPartyHex(hex);
+        return explored(land, land.grid(map.getGridShape()), unexplore, false, party(land));
+    }
+
+    /** The hex the party is in; null for nowhere yet. */
+    @Nullable Integer partyHex(GameMap map) {
+        return require(map.getId()).getPartyHex();
+    }
+
+    /** What the party is called on the map. */
+    String partyName(GameMap map) {
+        return require(map.getId()).getPartyName();
+    }
+
+    /** A route the party can go: from where, the hexes after that one, and how many minutes each of them takes. */
+    record Route(int from, List<Integer> hexes, List<Integer> minutes) {
+    }
+
+    /** The route as the party can go it; refused when it cannot. */
+    @NonNull Route route(GameMap map, TravelCommand wanted) {
+        TravelMap land = require(map.getId());
+        TravelGrid grid = land.grid(map.getGridShape());
+        int from = requireRoute(land, grid, wanted);
+        List<Integer> minutes = new ArrayList<>();
+        int at = from;
+        for (int next : wanted.hexes()) {
+            int takes = map.getTravelRules().times().minutes(land, grid, wanted.way(), at, next);
+            // A boat lands where it comes ashore: it does not go on over land, or from there to other water.
+            boolean ashore = wanted.way() == TravelWay.BOAT && at != from && !land.isWater(at);
+            if (takes < 0 || ashore) {
+                throw Errors.badRequest("The party cannot go that way "
+                        + (wanted.way() == TravelWay.BOAT ? "by boat" : "on foot"));
+            }
+            minutes.add(takes);
+            at = next;
+        }
+        return new Route(from, List.copyOf(wanted.hexes()), minutes);
+    }
+
+    /**
+     * What the party may meet in each hex of the route, in its order; null for a hex with nothing to meet (GM).
+     *
+     * @throws org.springframework.web.server.ResponseStatusException 400 for a route that cannot be gone; 409 on a map
+     *                                                                hidden from the players, where nobody travels
+     */
+    @Transactional(readOnly = true)
+    public @NonNull List<@Nullable TravelEncounter> encountersOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                                                 TravelCommand wanted) {
+        GameMap map = travelable(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelRules rules = map.getTravelRules();
+        List<TravelEncounter> encounters = new ArrayList<>();
+        for (int hex : route(map, wanted).hexes()) {
+            encounters.add(rules.encounterIn(TravelTerrain.of(land.getTerrain()[hex]),
+                    TravelVegetation.values()[land.getVegetation()[hex]]));
+        }
+        return encounters;
+    }
+
+    /** The travel map, for the GM to have the party travel on it; refused while it is hidden from the players. */
+    @NonNull GameMap travelable(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        if (!map.isRevealed()) {
+            throw Errors.conflict("Show the map to the players before the party travels on it");
+        }
+        return map;
+    }
+
+    /**
+     * A player suggests a route from where the party is, in place of the one they suggested before; everybody who sees
+     * the map sees it. Whether the party can go that way is for the GM to find out: refusing it would tell the player
+     * what lies in the hexes they have not explored.
+     */
+    public @NonNull BoardEvent suggest(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelCommand wanted) {
+        GameMap map = access.travelMapFor(actor, sessionId, mapId);
+        if (actor.isGm()) {
+            throw Errors.badRequest("Only players suggest where to go");
+        }
+        // Removed, or the campaign put in the trash, while this waited for the campaign's turn, they would leave a route
+        // nobody takes away.
+        if (participants.findById(actor.participantId()).filter(one -> one.getSessionId().equals(sessionId)).isEmpty()) {
+            throw Errors.forbidden("You are no longer in this campaign");
+        }
+        TravelMap land = require(mapId);
+        requireRoute(land, land.grid(map.getGridShape()), wanted);
+        TravelSuggestionDto route = new TravelSuggestionDto(actor.participantId(), List.copyOf(wanted.hexes()),
+                wanted.way());
+        suggestions.put(mapId, route);
+        TravelChange change = TravelChange.builder().suggestions(List.of(route)).build();
+        return changed(mapId, change, change);
+    }
+
+    /** Takes a suggested route away: a player their own, the GM anybody's. Null when there was none: nothing changed. */
+    public @Nullable BoardEvent dismiss(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                        DismissSuggestionCommand cmd) {
+        access.travelMapFor(actor, sessionId, mapId);
+        UUID whose = cmd.participantId() == null ? actor.participantId() : cmd.participantId();
+        if (!actor.isGm() && !whose.equals(actor.participantId())) {
+            throw Errors.forbidden("You can only remove your own suggestion");
+        }
+        if (!suggestions.remove(mapId, whose)) {
+            return null;
+        }
+        TravelChange change = TravelChange.builder().suggestionsGone(List.of(whose)).build();
+        return changed(mapId, change, change);
+    }
+
+    /** Refuses a route that is empty, is not from hex to hex next to it or begins elsewhere than the party is: where. */
+    private static int requireRoute(TravelMap land, TravelGrid grid, TravelCommand wanted) {
+        Integer from = land.getPartyHex();
+        if (from == null) {
+            throw Errors.badRequest("The party is not on the map yet");
+        }
+        if (wanted.way() == null || wanted.hexes() == null) {
+            throw Errors.badRequest("Where to and how is missing");
+        }
+        if (wanted.hexes().size() > MAX_ROUTE) {
+            throw Errors.badRequest("That is too far at once: at most " + MAX_ROUTE + " hexes");
+        }
+        requireOnMap(grid, wanted.hexes());
+        int at = from;
+        for (int next : wanted.hexes()) {
+            if (next == from || !grid.around(at, 1).contains(next)) {
+                throw Errors.badRequest("The route does not go from the party from hex to hex");
+            }
+            at = next;
+        }
+        return from;
+    }
+
+    /**
+     * Explores the hexes, or hides them again, and keeps the land; {@code party} is told of when it moved too, and then
+     * the routes suggested from where it was are gone.
+     */
+    private @NonNull BoardEvent explored(TravelMap land, TravelGrid grid, List<Integer> hexes, boolean explored,
+                                         @Nullable TravelPartyDto party) {
+        // A river or road belongs to one of the two hexes it lies between: those around may show more, or less.
+        Set<Integer> touched = new LinkedHashSet<>();
+        hexes.stream().filter(hex -> land.isExplored(hex) != explored)
+                .forEach(hex -> touched.addAll(grid.around(hex, 1)));
+        List<TravelSite> onMap = touched.isEmpty() ? List.of() : sites.findByMapIdOrderByCreatedAt(land.getMapId());
+        TravelKnowledge before = TravelKnowledge.of(land, grid, touched, onMap);
+        List<Integer> changed = hexes.stream().filter(hex -> land.setExplored(hex, explored)).toList();
+        lands.save(land);
+        List<Integer> told = changed.isEmpty() ? null : changed;
+        List<UUID> cleared = party == null ? List.of() : suggestions.clear(land.getMapId());
+        List<UUID> left = cleared.isEmpty() ? null : cleared;
+        TravelChange change = TravelChange.builder().explored(explored ? told : null)
+                .unexplored(explored ? null : told).party(party).suggestionsGone(left).build();
+        return changed(land.getMapId(), change, TravelKnowledge.of(land, grid, touched, onMap).since(before)
+                .explored(change.explored()).unexplored(change.unexplored()).party(party)
+                .suggestionsGone(left).build());
+    }
+
+    /** GM only: what the party is called on the map, and its picture there. */
+    public @NonNull BoardEvent setPartyLook(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                            PartyLookCommand cmd) {
+        access.gmTravelMap(actor, sessionId, mapId);
+        access.requireImageOrNone(sessionId, cmd.imageId());
+        TravelMap land = require(mapId);
+        String name = partyName(cmd.name());
+        limits.requireLength(Limit.PARTY_NAME_LENGTH, "The party's name", name, land.getPartyName());
+        land.setPartyName(name);
+        land.setPartyImageId(cmd.imageId());
+        lands.save(land);
+        TravelChange change = TravelChange.builder().party(party(land)).build();
+        return changed(mapId, change, change);
+    }
+
+    /** GM only: what is chosen for the map, of which the players are told how long the hexes take. */
+    public @NonNull BoardEvent setRules(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelRules rules) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        TravelTimes before = map.getTravelRules().times();
+        map.setTravelRules(checked(rules));
+        maps.save(map);
+        TravelTimes times = map.getTravelRules().times();
+        return changed(mapId, TravelChange.builder().rules(map.getTravelRules()).build(),
+                times.equals(before) ? NOTHING : TravelChange.builder().times(times).build());
+    }
+
+    /** GM only: adds a site, or changes the one with its id. The client gives the id, so it can open it at once. */
+    public @NonNull BoardEvent saveSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelSiteDto wanted) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelGrid grid = land.grid(map.getGridShape());
+        if (wanted.id() == null) {
+            throw Errors.badRequest("Site id is required");
+        }
+        List<TravelSite> onMap = sites.findByMapIdOrderByCreatedAt(mapId);
+        TravelSite site = onMap.stream().filter(s -> s.getId().equals(wanted.id())).findFirst().orElse(null);
+        TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), site == null ? List.of() : List.of(site));
+        boolean added = site == null;
+        if (added) {
+            // Looked for again last: one put back meanwhile is let go of only when it is there.
+            if (sites.existsById(wanted.id()) || removed.isKeptElsewhere(mapId, wanted.id())
+                    || sites.existsById(wanted.id())) {
+                throw Errors.badRequest("Site already exists");
+            }
+            if (!removed.isKept(mapId, wanted.id())) {
+                limits.requireRoom(Limit.SITES_PER_MAP, onMap.size(), 1);
+            } else if (onMap.size() >= MAX_SITES) { // one put back finds room for as long as there can be any
+                throw tooManySites();
+            }
+            site = new TravelSite(wanted.id(), sessionId, mapId);
+        }
+        if (onMap.stream().anyMatch(s -> s.getHex() == wanted.hex() && !s.getId().equals(wanted.id()))) {
+            throw Errors.badRequest("There is a site in that hex already");
+        }
+        requireLengths(wanted, added ? removed.lengthsOf(mapId, wanted.id()) : SiteLengths.of(site));
+        fill(site, grid, wanted);
+        // A map deleted in the meantime is none, rather than a reason to lose what was written.
+        site.setLocalMapId(wanted.localMapId() == null || wanted.localMapId().equals(mapId)
+                || maps.findByIdAndSessionId(wanted.localMapId(), sessionId).isEmpty() ? null : wanted.localMapId());
+        sites.save(site);
+        return changed(mapId, TravelChange.builder().sites(List.of(TravelSiteDto.from(site))).build(),
+                TravelKnowledge.of(land, grid, List.of(), List.of(site)).since(before).build());
+    }
+
+    /** GM only: takes a site off the map; saving it again with its id puts it back. */
+    public @NonNull BoardEvent removeSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                          RemoveSiteCommand cmd) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelGrid grid = land.grid(map.getGridShape());
+        TravelSite site = BoardValidation.requireOnMap(sites, cmd.siteId(), mapId, "Site");
+        TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site));
+        removed.keep(mapId, site);
+        sites.delete(site);
+        return changed(mapId, TravelChange.builder().sitesGone(List.of(site.getId())).build(),
+                TravelKnowledge.of(land, grid, List.of(), List.of()).since(before).build());
+    }
+
+    /** The change as the GMs are told of it and as the players are, who hear nothing of one that is nothing to them. */
+    private static @NonNull BoardEvent changed(UUID mapId, TravelChange change, TravelChange players) {
+        return BoardEvent.travelChanged(mapId, change, players.equals(NOTHING) ? null : players);
+    }
+
+    private static @NonNull TravelPartyDto party(TravelMap land) {
+        return new TravelPartyDto(land.getPartyHex(), land.getPartyName(), land.getPartyImageId());
+    }
+
+    /** What of the map goes into a file: all of it but the players' suggestions, which are of the moment. */
+    @Nullable TravelDto forArchive(GameMap map) {
+        TravelDto all = dto(map, true);
+        return all == null ? null : new TravelDto(all.columns(), all.rows(), all.terrain(), all.vegetation(),
+                all.altitude(), all.lines(), all.explored(), all.party(), all.sites(), all.rules(), all.times(), null);
+    }
+
+    /** What is on the map, all of it or as the players know it; null for a map that is not a travel map. */
+    @Transactional(readOnly = true)
+    public @Nullable TravelDto dto(GameMap map, boolean seesAll) {
+        TravelMap land = map.isTravel() ? lands.findById(map.getId()).orElse(null) : null;
+        if (land == null) {
+            return null;
+        }
+        List<TravelSite> onMap = sites.findByMapIdOrderByCreatedAt(map.getId());
+        if (seesAll) {
+            return new TravelDto(land.getColumns(), land.getRows(), land.getTerrain().clone(),
+                    land.getVegetation().clone(), land.getAltitude().clone(), land.getLines().clone(),
+                    land.getExplored().clone(), party(land), onMap.stream().map(TravelSiteDto::from).toList(),
+                    map.getTravelRules(), null, suggestions.on(map.getId()));
+        }
+        TravelGrid grid = land.grid(map.getGridShape());
+        TravelKnowledge known = TravelKnowledge.of(land, grid, List.of(), onMap);
+        TravelHexes hexes = TravelKnowledge.whole(land, grid);
+        return new TravelDto(land.getColumns(), land.getRows(), hexes.terrain(), hexes.vegetation(), hexes.altitude(),
+                hexes.lines(), land.getExplored().clone(), party(land), List.copyOf(known.sites().values()), null,
+                map.getTravelRules().times(), suggestions.on(map.getId()));
+    }
+
+    /**
+     * Makes {@code map} a travel map with the land of an archive, checked as when it is painted. The map is still to be
+     * saved, and the land after it. {@code explored} may be missing (null): then nothing is; so may the party. The party's
+     * picture is {@code partyImageId}, the archive's own having another id here.
+     */
+    static @NonNull TravelMap imported(GameMap map, @Nullable TravelDto from, @Nullable UUID partyImageId) {
+        if (from == null) {
+            throw Errors.badRequest("The travel map \"" + map.getName() + "\" lacks its land");
+        }
+        TravelGrid grid = requireGrid(new TravelGrid(map.getGridShape(), from.columns(), from.rows()));
+        if (from.terrain() == null || from.vegetation() == null || from.altitude() == null || from.lines() == null) {
+            throw Errors.badRequest("The travel map \"" + map.getName() + "\" lacks a part of its land");
+        }
+        requireLayers(grid.size(), from.terrain(), from.vegetation(), from.altitude(), from.lines());
+        byte[] explored = from.explored() == null ? new byte[(grid.size() + 7) / 8] : from.explored();
+        if (explored.length != (grid.size() + 7) / 8) {
+            throw wrongLength();
+        }
+        TravelMap land = new TravelMap(map.getId(), from.columns(), from.rows(), from.terrain(), from.vegetation(),
+                from.altitude(), from.lines(), explored, null, TravelMap.THE_PARTY, partyImageId);
+        if (from.party() != null) {
+            if (from.party().hex() != null) {
+                land.setPartyHex(requireHex(grid, from.party().hex()));
+            }
+            land.setPartyName(partyName(from.party().name()));
+        }
+        for (int hex = 0; hex < grid.size(); hex++) {
+            land.getLines()[hex] = onTheMap(grid, hex, land.getLines()[hex]);
+        }
+        map.becomeTravelMap(grid);
+        map.setTravelRules(from.rules() == null ? TravelRules.DEFAULT : checked(from.rules()));
+        return land;
+    }
+
+    /**
+     * Adds the sites of an archive's travel map to the map {@code land} is of, checked as when they are saved on the
+     * board, without the maps they lead to: {@link #linkSites} adds those when all the maps are there.
+     */
+    void addSites(UUID sessionId, TravelGrid grid, UUID mapId, List<TravelSiteDto> from) {
+        if (from.size() > MAX_SITES) {
+            throw tooManySites();
+        }
+        Set<Integer> taken = new HashSet<>();
+        for (TravelSiteDto wanted : from) {
+            if (wanted == null || !taken.add(wanted.hex())) {
+                throw Errors.badRequest("A site is missing, or there are two in one hex");
+            }
+            TravelSite site = new TravelSite(UUID.randomUUID(), sessionId, mapId);
+            fill(site, grid, wanted);
+            sites.save(site);
+        }
+    }
+
+    /** Has the sites of an archive's map lead to the maps they did there: {@code mapIds} are the new ids by the old. */
+    void linkSites(UUID mapId, List<TravelSiteDto> from, Map<UUID, UUID> mapIds) {
+        Map<Integer, UUID> localMaps = new HashMap<>();
+        from.forEach(site -> {
+            UUID localMap = site.localMapId() == null ? null : mapIds.get(site.localMapId());
+            if (localMap != null && !localMap.equals(mapId)) {
+                localMaps.put(site.hex(), localMap);
+            }
+        });
+        for (TravelSite site : localMaps.isEmpty() ? List.<TravelSite>of() : sites.findByMapIdOrderByCreatedAt(mapId)) {
+            if (localMaps.containsKey(site.getHex())) {
+                site.setLocalMapId(localMaps.get(site.getHex()));
+                sites.save(site);
+            }
+        }
+    }
+
+    /**
+     * Refuses texts longer than is taken now. What the site had {@code before}, or had when it was taken off the map, may
+     * stay as long as it was.
+     */
+    private void requireLengths(TravelSiteDto wanted, SiteLengths before) {
+        limits.requireLength(Limit.TITLE_LENGTH, "A site's name", VisibleText.cleaned(wanted.name()), before.name());
+        limits.requireLength(Limit.NOTE_TEXT_LENGTH, "A site's text", BoardValidation.noteText(wanted.playerText()),
+                before.playerText());
+        limits.requireLength(Limit.NOTE_TEXT_LENGTH, "A site's text", BoardValidation.noteText(wanted.gmText()),
+                before.gmText());
+    }
+
+    /** Gives the site what is wanted of it, checked, but for the map it leads to. */
+    private static void fill(TravelSite site, TravelGrid grid, TravelSiteDto wanted) {
+        if (wanted.type() == null) {
+            throw Errors.badRequest("What kind of site it is is missing");
+        }
+        site.setHex(requireHex(grid, wanted.hex()));
+        site.setType(wanted.type());
+        site.setName(named(wanted.name(), wanted.type().label(), BoardValidation.MAX_NOTE_TITLE, "A site's name"));
+        site.setPlayerText(BoardValidation.noteText(wanted.playerText()));
+        site.setGmText(BoardValidation.noteText(wanted.gmText()));
+        site.setHidden(wanted.hidden());
+    }
+
+    private static String partyName(@Nullable String name) {
+        return named(name, TravelMap.THE_PARTY, MAX_PARTY_NAME, "The party's name");
+    }
+
+    /** The name as people see it ({@link VisibleText}), or {@code otherwise} for none; refused when over {@code most}. */
+    private static String named(@Nullable String name, String otherwise, int most, String what) {
+        String cleaned = VisibleText.cleaned(name);
+        if (cleaned.length() > most) {
+            throw Errors.badRequest(what + " can be at most " + most + " characters");
+        }
+        return cleaned.isEmpty() ? otherwise : cleaned;
+    }
+
+    private static TravelRules checked(TravelRules rules) {
+        if (rules.exploredAround() < 0 || rules.exploredAround() > TravelRules.MAX_EXPLORED_AROUND) {
+            throw Errors.badRequest("At most " + TravelRules.MAX_EXPLORED_AROUND + " hexes around the party are explored");
+        }
+        TravelTimes times = rules.times();
+        requireBetween(times.hexMinutes(), 1, TravelTimes.MAX_MINUTES, "A hex takes from 1 minute to a week");
+        requireBetween(times.waterMinutes(), 1, TravelTimes.MAX_MINUTES, "A hex takes from 1 minute to a week");
+        requireBetween(times.hexKm(), 1, TravelTimes.MAX_KM, "A hex is from 1 to " + TravelTimes.MAX_KM + " km");
+        Stream.concat(times.terrain().values().stream(), times.vegetation().values().stream())
+                .forEach(percent -> requireBetween(percent, TravelTimes.MIN_PERCENT, TravelTimes.MAX_PERCENT,
+                        "A terrain or vegetation takes from a tenth to ten times the time of a plain hex"));
+        requireEncounters(rules.encounters());
+        return rules;
+    }
+
+    private static void requireEncounters(List<TravelEncounter> encounters) {
+        for (int i = 0; i < encounters.size(); i++) {
+            TravelEncounter encounter = encounters.get(i);
+            requireBetween(encounter.percent(), 1, 100, "An encounter is from 1 to 100 percent likely");
+            if (encounter.terrain() != null && encounter.vegetation() != null) {
+                throw Errors.badRequest("An encounter is for a terrain or for what grows there, not both");
+            }
+            // One for each kind of hex, so there are never more than there are kinds.
+            if (encounters.subList(0, i).stream().anyMatch(encounter::samePlace)) {
+                throw Errors.badRequest("There is an encounter for those hexes already");
+            }
+            if ((encounter.projectId() == null) != (encounter.table() == null)) {
+                throw Errors.badRequest("An encounter's table needs its table project");
+            }
+            if (encounter.table() != null && encounter.table().length() > MAX_TABLE_NAME) {
+                throw Errors.badRequest("A table's name is at most " + MAX_TABLE_NAME + " characters");
+            }
+        }
+    }
+
+    private static void requireBetween(int value, int least, int most, String message) {
+        if (value < least || value > most) {
+            throw Errors.badRequest(message);
+        }
+    }
+
+    private static @NonNull RuntimeException tooManySites() {
+        return Errors.badRequest("A travel map has at most " + MAX_SITES + " sites");
+    }
+
+    private static int requireHex(TravelGrid grid, int hex) {
+        if (hex < 0 || hex >= grid.size()) {
+            throw Errors.badRequest("That hex is not on the map");
+        }
+        return hex;
+    }
+
+    private TravelMap require(UUID mapId) {
+        return lands.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
+    }
+
+    private static void requireHexes(TravelGrid grid, TravelHexes painted) {
+        requireOnMap(grid, painted.hexes());
+        requireLayers(painted.hexes().size(), painted.terrain(), painted.vegetation(), painted.altitude(),
+                painted.lines());
+    }
+
+    /** Refuses a list of hexes that is empty, has one twice or one that is not on the map. */
+    private static void requireOnMap(TravelGrid grid, @Nullable List<Integer> hexes) {
+        if (hexes == null || hexes.isEmpty() || hexes.size() > grid.size()) {
+            throw Errors.badRequest("Which hexes is missing");
+        }
+        BitSet given = new BitSet(grid.size());
+        for (Integer hex : hexes) {
+            if (hex == null || hex < 0 || hex >= grid.size() || given.get(hex)) {
+                throw Errors.badRequest("A hex is not on the map, or given twice");
+            }
+            given.set(hex);
+        }
+    }
+
+    /** Refuses layers (null: not given) that do not have a value the map can hold for each of {@code count} hexes. */
+    private static void requireLayers(int count, byte @Nullable [] terrain, byte @Nullable [] vegetation,
+                                      byte @Nullable [] altitude, byte @Nullable [] lines) {
+        if (terrain != null && terrain.length != count || vegetation != null && vegetation.length != count
+                || altitude != null && altitude.length != 2 * count || lines != null && lines.length != count) {
+            throw wrongLength();
+        }
+        for (int i = 0; i < count; i++) {
+            if (terrain != null && !TravelTerrain.known(terrain[i])) {
+                throw Errors.badRequest("Unknown terrain");
+            }
+            if (vegetation != null && !TravelVegetation.known(vegetation[i])) {
+                throw Errors.badRequest("Unknown vegetation");
+            }
+            if (altitude != null) {
+                short meters = TravelMap.altitudeAt(altitude, i);
+                if (meters != TravelMap.USUAL_ALTITUDE && Math.abs(meters) > TravelMap.MAX_ALTITUDE) {
+                    throw Errors.badRequest("A hex is at most " + TravelMap.MAX_ALTITUDE + " m above or below the sea");
+                }
+            }
+        }
+    }
+
+    private static @NonNull RuntimeException wrongLength() {
+        return Errors.badRequest("The hexes and their values do not match");
+    }
+
+    /** The hex's rivers and roads without those that would lead off the map. */
+    private static byte onTheMap(TravelGrid grid, int hex, byte lines) {
+        int kept = 0;
+        for (int direction = 0; direction < TravelGrid.DIRECTIONS.size(); direction++) {
+            if (grid.next(hex, direction) >= 0) {
+                kept |= 0b1001 << direction;
+            }
+        }
+        return (byte) (lines & kept);
+    }
+
+    /** What was painted, as it is stored now: rivers and roads that led off the map are not. */
+    private static @NonNull TravelHexes stored(TravelMap land, List<Integer> hexes, TravelHexes painted) {
+        byte[] lines = null;
+        if (painted.lines() != null) {
+            lines = new byte[hexes.size()];
+            for (int i = 0; i < lines.length; i++) {
+                lines[i] = land.getLines()[hexes.get(i)];
+            }
+        }
+        return new TravelHexes(hexes, painted.terrain(), painted.vegetation(), painted.altitude(), lines);
+    }
+}

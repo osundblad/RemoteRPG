@@ -207,6 +207,7 @@ export function wall(fields: Partial<Wall> & { id: string }): Wall {
 export function renderState(fields: Partial<RenderState> = {}): RenderState {
   return {
     mapId: 'm1',
+    partyImageUrl: null,
     originX: 0,
     originY: 0,
     worldWidth: 1400,
@@ -226,6 +227,7 @@ export function renderState(fields: Partial<RenderState> = {}): RenderState {
     notes: [],
     objects: [],
     floors: [],
+    travel: null,
     fog: null,
     dark: false,
     ambientLight: '#000000',

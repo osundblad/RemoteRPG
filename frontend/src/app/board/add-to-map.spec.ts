@@ -5,6 +5,7 @@ import { provideBoardStore } from '../../testing/board-store';
 import { addingTables, hitPointsWith, projectBodies } from '../../testing/hit-location-bodies';
 import { CreatureLibrary } from '../core/creature-library';
 import { mapObject, token } from '../../testing/pixi-board';
+import { travelMap } from '../../testing/travel-map';
 import { hexAt, hexCenter } from '../core/hexes';
 import { MapState } from '../core/models';
 import { SettingsService } from '../core/settings.service';
@@ -36,6 +37,16 @@ function made(kind: MadeText['kind'], text: string): MadeText {
 describe('AddToMap', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
+
+  it('adds nothing to a travel map, and says why', () => {
+    const { adder, store } = setup({ ...town, travel: travelMap() });
+
+    const added = adder.addBringing([made('NPC', 'name: Orc')]) as AddedToMap;
+
+    expect(addedText(added)).toBe('Nothing was added to Town.');
+    expect(addProblemText(added.problems[0])).toContain('Travel maps hold no PCs');
+    expect(store.addToken).not.toHaveBeenCalled();
+  });
 
   function setup(map: MapState | null = town) {
     const store = { activeMap: signal(map), addToken: vi.fn(), addObject: vi.fn() };

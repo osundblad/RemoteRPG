@@ -1,6 +1,7 @@
 import { Combat, CombatLogLine } from './combat';
 import { SquareScale } from './distances';
 import type { GridShape, TokenSnap } from './session';
+import type { MapKind, TravelMap } from './travel';
 import { ResourceAmount } from './resources';
 import { SheetInput, WeaponType } from './sheet';
 
@@ -405,6 +406,8 @@ export interface MapInfo {
   deepestBelow?: number;
   /** Whether the map's grid is squares or hexes (missing: squares). */
   gridShape?: GridShape;
+  /** What the map is for (missing: a place, as every map from before travel maps). */
+  kind?: MapKind;
   /** The place of the map's tab, lowest leftmost. */
   sortOrder: number;
 }
@@ -522,6 +525,8 @@ export interface OthersDrag {
 
 /** A map with everything on it. */
 export interface MapState extends MapInfo {
+  /** What is on a travel map, which has none of the rest; null or missing for another map. */
+  travel?: TravelMap | null;
   tokens: Token[];
   strokes: Stroke[];
   /** For players only the doors in explored areas. */

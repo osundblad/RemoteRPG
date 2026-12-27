@@ -82,7 +82,7 @@ public class MapFileService {
     /** The map's name, for its file's, once the caller may export it (GM only). */
     @Transactional(readOnly = true)
     public String exportName(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        return access.gmMap(actor, sessionId, mapId).getName();
+        return access.gmAnyMap(actor, sessionId, mapId).getName();
     }
 
     /** A file name for a map called {@code name}. */
@@ -94,7 +94,7 @@ public class MapFileService {
     @Transactional(readOnly = true)
     public void export(ParticipantPrincipal actor, UUID sessionId, UUID mapId, boolean npcs, boolean pcs,
                        OutputStream out) throws IOException {
-        GameMap map = access.gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmAnyMap(actor, sessionId, mapId);
         Map<UUID, String> stateNames = campaignStates.list(sessionId).stream()
                 .collect(Collectors.toMap(CampaignStateDto::id, CampaignStateDto::name));
         MapEntry all = archive.entry(map, stateNames);

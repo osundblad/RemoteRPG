@@ -30,7 +30,10 @@ import {
   WallSegment,
   WallCap,
   WallThickness,
+  TravelHexes,
 } from '../core/models';
+import type { ShownWay } from '../pages/board/board-journey';
+import { Brush } from '../travel/brush';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import type { SketchOptions } from './sketch-options';
 import {
@@ -370,6 +373,23 @@ export class BoardCanvas implements OnDestroy {
   /** How the board is shown, as it was drawn last; null before it is. */
   readonly shownView = this.viewNow.asReadonly();
 
+  /** GM: what the land of a travel map is painted with. */
+  readonly landBrush = input<Brush | null>(null);
+  /** GM: hexes of a travel map were painted, in one stroke. */
+  readonly landPainted = output<{ mapId: string; hexes: TravelHexes }>();
+  /** GM: hexes of a travel map were marked as explored, or as not, in one stroke. */
+  readonly hexesExplored = output<{ mapId: string; hexes: number[]; explored: boolean }>();
+  /** GM: a site is to be put in a hex of a travel map. */
+  readonly sitePlaced = output<number>();
+  /** The hex of a travel map picked, which is outlined; and one was clicked (null: beside the map) or double-clicked. */
+  readonly pickedHex = input<number | null>(null);
+  /** The ways drawn on a travel map: to the hex picked, and those the players suggest. */
+  readonly ways = input<readonly ShownWay[]>([]);
+  readonly hexPicked = output<number | null>();
+  readonly hexOpened = output<number>();
+  /** GM: what a hex has was taken up, to paint with. */
+  readonly landPickedUp = output<Brush>();
+
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private pixi: PixiBoard | null = null;
   private readonly ready = signal(false);
@@ -445,7 +465,8 @@ export class BoardCanvas implements OnDestroy {
         originY: map.originY,
         worldWidth: map.worldWidth,
         worldHeight: map.worldHeight,
-        showGrid: map.showGrid,
+        // The hexes of a travel map have edges of their own.
+        showGrid: map.showGrid && !map.travel,
         hatching: map.hatching ?? false,
         hatchingColor: map.hatchingColor ?? null,
         gridColor: map.gridColor,
@@ -460,6 +481,10 @@ export class BoardCanvas implements OnDestroy {
         notes: map.notes,
         objects: map.objects,
         floors: map.floors ?? NO_FLOORS,
+        travel: map.travel ?? null,
+        partyImageUrl: map.travel?.party.imageId
+          ? imageUrl(map.travel.party.imageId, TOKEN_IMAGE_SIZE)
+          : null,
         // Before the first Update FoW the map has no fog yet: the GM sees all of it dimmed, as unexplored.
         fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? this.unexplored() : null),
         dark: map.dark ?? false,
@@ -560,6 +585,27 @@ export class BoardCanvas implements OnDestroy {
       const tool = this.tool();
       if (this.ready() && this.pixi) {
         this.pixi.setTool(tool);
+      }
+    });
+
+    effect(() => {
+      const brush = this.landBrush();
+      if (this.ready() && this.pixi) {
+        this.pixi.setLandBrush(brush);
+      }
+    });
+
+    effect(() => {
+      const hex = this.pickedHex();
+      if (this.ready() && this.pixi) {
+        this.pixi.setPickedHex(hex);
+      }
+    });
+
+    effect(() => {
+      const ways = this.ways();
+      if (this.ready() && this.pixi) {
+        this.pixi.setWays(ways);
       }
     });
 
@@ -796,6 +842,13 @@ export class BoardCanvas implements OnDestroy {
           this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
         eraseStroke: (id) => this.strokeErased.emit(id),
         eraseAlong: (path, radius) => this.strokePartsErased.emit({ path, radius }),
+        paintLand: (mapId, hexes) => this.landPainted.emit({ mapId, hexes }),
+        pickUpLand: (brush) => this.landPickedUp.emit(brush),
+        exploreHexes: (mapId, hexes, explored) =>
+          this.hexesExplored.emit({ mapId, hexes, explored }),
+        placeSite: (hex) => this.sitePlaced.emit(hex),
+        pickHex: (hex) => this.hexPicked.emit(hex),
+        openHex: (hex) => this.hexOpened.emit(hex),
         selectToken: (id) => this.tokenSelected.emit(id),
         selectObject: (id) => this.objectSelected.emit(id),
         selectWall: (id, add) => this.wallSelected.emit({ id, add }),

@@ -34,14 +34,22 @@ const GM_TOOLS: readonly Tool[] = [
   'floor-fill',
   'floor-edit',
   'note',
+  'land',
+  'explore',
+  'unexplore',
 ];
+
+/** The tools only a travel map has, and those it shares with the other maps. */
+const LAND_TOOLS: readonly Tool[] = ['land', 'explore', 'unexplore'];
+const TRAVEL_TOOLS: readonly Tool[] = ['select', 'ruler', ...LAND_TOOLS];
 
 /** The tools that draw, which a player has only while the GM lets players draw. */
 const DRAW_TOOLS: readonly Tool[] = ['line-select', 'pen', 'line', 'grid-line'];
 
-/** Whether a tool may stay in hand, with what the viewer may do now. */
-export function mayHold(tool: Tool, canDraw: boolean, seesAsGm: boolean): boolean {
-  return (canDraw || !DRAW_TOOLS.includes(tool)) && (seesAsGm || !GM_TOOLS.includes(tool));
+/** Whether a tool may stay in hand, with what the viewer may do now, on a travel map or another. */
+export function mayHold(tool: Tool, canDraw: boolean, seesAsGm: boolean, travel = false): boolean {
+  const onMap = travel ? TRAVEL_TOOLS.includes(tool) : !LAND_TOOLS.includes(tool);
+  return onMap && (canDraw || !DRAW_TOOLS.includes(tool)) && (seesAsGm || !GM_TOOLS.includes(tool));
 }
 
 /** A saturated, mid-lightness random color so each player starts drawing in their own hue (never a dull near-black). */
@@ -88,13 +96,18 @@ export class BoardTools {
 
   /**
    * The tool in hand. A player who is sitting on the pen when the GM switches drawing off goes back to moving tokens,
-   * and so does the GM holding a wall or note tool when switching to the player view.
+   * and so does the GM holding a wall or note tool when switching to the player view, or a tool the map now shown
+   * does not have (a wall tool on a travel map).
    */
-  readonly tool = linkedSignal<{ canDraw: boolean; seesAsGm: boolean }, Tool>({
-    source: () => ({ canDraw: this.canDraw(), seesAsGm: this.store.seesAsGm() }),
-    computation: ({ canDraw, seesAsGm }, previous) => {
+  readonly tool = linkedSignal<{ canDraw: boolean; seesAsGm: boolean; travel: boolean }, Tool>({
+    source: () => ({
+      canDraw: this.canDraw(),
+      seesAsGm: this.store.seesAsGm(),
+      travel: !!this.store.activeMap()?.travel,
+    }),
+    computation: ({ canDraw, seesAsGm, travel }, previous) => {
       const tool = previous?.value ?? 'select';
-      return mayHold(tool, canDraw, seesAsGm) ? tool : 'select';
+      return mayHold(tool, canDraw, seesAsGm, travel) ? tool : 'select';
     },
   });
   readonly penColor = signal(randomDrawColor());

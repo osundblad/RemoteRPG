@@ -289,6 +289,18 @@ the answer does not tell which.
   which a player who tries is told. Players are told which ways of the stairs they see work, never the tags, where
   stairs lead, whether they arrive on hidden ones, or that a tag has no match. Only the one who took them undoes it, a
   player only while the stairs at both ends are where they were and still open to them.
+- **Travel maps:** only the GMs make and paint them, mark hexes as explored or not, make, change and delete sites,
+  name and place the party, send it on a journey, halt it and take it back, and choose how far is explored and how
+  long hexes take. The party travels only on a map the players see; hidden while it travels, the time it took waits
+  until the map is shown. Only the GMs roll for what the party meets on the way, on tables of projects the campaign
+  links to, and only they are told: in the answer to who asked and in a Dice log line the players are not sent; nor
+  are the players sent what may be met, or how likely. Players are sent the hexes explored, and of the others only how
+  many there are, the rivers and roads they share with an explored one (`TravelKnowledge`) and which one the party is
+  in: no land, height or site. A roll for all PCs or a rest there is for the players' PCs on every map, and one that
+  stands only on maps hidden from the players is called by its player in the Dice log (`PartyNames`). They are never sent a hidden site, the GMs' notes on a site, that a site has a map of its own, or how far
+  around the party is explored. They are told how long hexes take, and each may suggest one way for the party on a map
+  they see, drawn for everybody there, and take it away; a GM takes away anybody's. A way over land the players do not
+  know is never refused for what is there, as that would tell them.
 - **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits.
   A GM makes one of them the campaign's picture. The home page lists the campaigns with their pictures, which it is
   in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own

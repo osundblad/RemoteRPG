@@ -81,6 +81,8 @@ public class SessionService {
     private final PlayersFights fights;
     /** What is kept of the fights, forgotten with the campaign's maps. */
     private final CombatTracker combats;
+    private final Journeys journeys;
+    private final TravelSuggestions suggestions;
     /** What drags showed the players, forgotten with the campaign's maps. */
     private final ShownDrags shownDrags;
     private final PlayState state;
@@ -102,8 +104,11 @@ public class SessionService {
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
                           CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
                           ShownDrags shownDrags, Users accounts, DiscordChannels discordChannels,
-                          CombatTracker combats, KnownPictures pictures, Limits limits) {
+                          CombatTracker combats, KnownPictures pictures, Journeys journeys,
+                          TravelSuggestions suggestions, Limits limits) {
         this.limits = limits;
+        this.journeys = journeys;
+        this.suggestions = suggestions;
         this.pictures = pictures;
         this.combats = combats;
         this.accounts = accounts;
@@ -289,6 +294,7 @@ public class SessionService {
             presence.removeSession(sessionId);
             diceRolls.forget(sessionId);
             rests.forget(sessionId);
+            journeys.forget(sessionId);
             time.forget(sessionId);
             safetyCards.forgetCampaign(sessionId);
             undo.forgetCampaign(sessionId);
@@ -296,6 +302,7 @@ public class SessionService {
             approaches.forgetMaps(mapIds);
             fights.forget(mapIds);
             combats.forgetMaps(mapIds);
+            suggestions.forgetMaps(mapIds);
             shownDrags.forget(mapIds);
             discordChannels.forget(sessionId);
             pictures.deleted(sessionId);

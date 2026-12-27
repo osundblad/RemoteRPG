@@ -12,10 +12,17 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
+import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TravelEncounter;
+import se.eris.rrpg.remoterpg.domain.TravelRules;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
+import se.eris.rrpg.remoterpg.domain.TravelTimes;
+import se.eris.rrpg.remoterpg.domain.TravelWay;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
@@ -24,8 +31,12 @@ import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
+import se.eris.rrpg.remoterpg.dto.NewTravelMap;
+import se.eris.rrpg.remoterpg.dto.PlacePartyCommand;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.TravelCommand;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.TableValidator;
@@ -44,9 +55,12 @@ import se.eris.rrpg.remoterpg.service.GeneratorServiceProbe;
 import se.eris.rrpg.remoterpg.service.GeneratorUploads;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.KnownPictures;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.service.TravelEncounters;
+import se.eris.rrpg.remoterpg.service.TravelMaps;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
 
@@ -100,6 +114,12 @@ class HeavyWorkWithoutAConnectionTests {
     GeneratorRolls rolls;
     @Autowired
     CampaignTables campaignTables;
+    @Autowired
+    MapService maps;
+    @Autowired
+    TravelMaps travelMaps;
+    @Autowired
+    TravelEncounters encounters;
     @Autowired
     AppUserRepository users;
     @Autowired
@@ -245,6 +265,22 @@ class HeavyWorkWithoutAConnectionTests {
                 new GeneratorFormRollRequest(3)));
         holdsNoConnectionIn(FormFiller.class, () -> campaignTables.rollForms(gm, gm.sessionId(),
                 new CreatureRollRequest(List.of("name: $[many]"), 5)));
+    }
+
+    @Test
+    void whatThePartyMeetsOnItsWay() throws Exception {
+        upload();
+        link("$[one]");
+        UUID mapId = maps.addMap(gm, gm.sessionId(), new AddMapCommand("The North",
+                new NewTravelMap(10, 10, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+        maps.setRevealed(gm, gm.sessionId(), mapId, new RevealMapCommand(true));
+        travelMaps.placeParty(gm, gm.sessionId(), mapId, new PlacePartyCommand(0, null));
+        travelMaps.setRules(gm, gm.sessionId(), mapId, new TravelRules(1, TravelTimes.DEFAULT,
+                List.of(new TravelEncounter(null, null, 100, project, "many"))));
+
+        holdsNoConnectionIn(TableEvaluation.class, () -> assertThat(encounters.roll(gm, gm.sessionId(), mapId,
+                new TravelCommand(List.of(1), TravelWay.FOOT))).singleElement()
+                .satisfies(met -> assertThat(met.problem()).isNull()));
     }
 
     /** A character's sheet, whose derived values roll on tables that are not kept read. */

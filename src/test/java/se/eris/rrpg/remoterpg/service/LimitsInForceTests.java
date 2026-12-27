@@ -13,9 +13,12 @@ import se.eris.rrpg.remoterpg.TestCampaign;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
+import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TravelSiteType;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddClockCommand;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
@@ -25,17 +28,22 @@ import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.NewTravelMap;
+import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
+import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
 import se.eris.rrpg.remoterpg.dto.UpdateClockCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
@@ -93,6 +101,8 @@ class LimitsInForceTests {
     BoardSnapshots snapshots;
     @Autowired
     MapService maps;
+    @Autowired
+    TravelMaps travelMaps;
     @Autowired
     TokenCommands tokens;
     @Autowired
@@ -542,6 +552,110 @@ class LimitsInForceTests {
 
             refused(() -> library.download(two, List.of(), false), HttpStatus.BAD_REQUEST, "Download 1 to 1 pictures");
             refused(() -> library.trash(two), HttpStatus.BAD_REQUEST, "Choose 1 to 1 pictures");
+        }
+    }
+
+    @Nested
+    class TravelMapsToo {
+
+        private static final String TEXT = "y".repeat(200);
+
+        private UUID travelId;
+
+        @BeforeEach
+        void aLand() {
+            travelId = land(30, 10);
+        }
+
+        private UUID land(int columns, int rows) {
+            return maps.addMap(gm, sessionId, new AddMapCommand("The North",
+                    new NewTravelMap(columns, rows, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+        }
+
+        private void party(String name) {
+            travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand(name, null));
+        }
+
+        private TravelSiteDto save(UUID id, int hex, String name, String playerText, String gmText) {
+            TravelSiteDto site = new TravelSiteDto(id, hex, TravelSiteType.CAVE, name, playerText, gmText, false, null);
+            travelMaps.saveSite(gm, sessionId, travelId, site);
+            return site;
+        }
+
+        @Test
+        void aNewOneIsNoLargerThanTheLimit_andOldOnesStay() {
+            limits.change(Map.of(Limit.TRAVEL_MAP_HEXES, 20L));
+
+            refused(() -> land(21, 10), HttpStatus.BAD_REQUEST, "at most 20 hexes across and down");
+            refused(() -> land(10, 21), HttpStatus.BAD_REQUEST, "at most 20 hexes across and down");
+            assertThatCode(() -> land(20, 20)).doesNotThrowAnyException();
+            assertThatCode(() -> travelMaps.explore(gm, sessionId, travelId,
+                    new ExploreHexesCommand(List.of(299), true))).doesNotThrowAnyException();
+            assertThatCode(() -> maps.renameMap(gm, sessionId, travelId, new RenameMapCommand("The far North")))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void itsNameAndThePartysAreRefusedPastTheLimit_andThePartysOldOneStays() {
+            party(LONG);
+            lowerAll();
+
+            tooLong(() -> maps.renameMap(gm, sessionId, travelId, new RenameMapCommand(LONG)));
+            tooLong(() -> party(LONGER));
+            assertThatCode(() -> party(LONG)).doesNotThrowAnyException();
+            party("The Few");
+            tooLong(() -> party(LONG));
+        }
+
+        @Test
+        void aSitesNameAndTextsAreRefusedPastTheLimit_andOldOnesStay() {
+            UUID old = UUID.randomUUID();
+            save(old, 1, LONG, TEXT, TEXT);
+            limits.change(Map.of(Limit.TITLE_LENGTH, Limit.TITLE_LENGTH.min(), Limit.NOTE_TEXT_LENGTH,
+                    Limit.NOTE_TEXT_LENGTH.min()));
+
+            tooLong(() -> save(UUID.randomUUID(), 2, LONG, "", ""));
+            refused(() -> save(UUID.randomUUID(), 2, "Cave", TEXT, ""), HttpStatus.BAD_REQUEST, "at most 100");
+            refused(() -> save(UUID.randomUUID(), 2, "Cave", "", TEXT), HttpStatus.BAD_REQUEST, "at most 100");
+            tooLong(() -> save(old, 1, LONGER, TEXT, TEXT));
+            refused(() -> save(old, 1, LONG, TEXT + "y", TEXT), HttpStatus.BAD_REQUEST, "at most 100");
+            refused(() -> save(old, 1, LONG, TEXT, TEXT + "y"), HttpStatus.BAD_REQUEST, "at most 100");
+            assertThatCode(() -> save(old, 3, LONG, TEXT, TEXT)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void aFullMapTakesNoMoreSites_butThoseOnItCanBeChangedAndPutBack() {
+            UUID first = UUID.randomUUID();
+            save(first, 1, "Cave", "", "");
+            save(UUID.randomUUID(), 2, "Den", "", "");
+            limits.change(Map.of(Limit.SITES_PER_MAP, 1L));
+
+            refused(() -> save(UUID.randomUUID(), 3, "Lair", "", ""), HttpStatus.BAD_REQUEST,
+                    "This map has 2 sites and can have at most 1 now");
+            assertThatCode(() -> save(first, 4, "Old cave", "", "")).doesNotThrowAnyException();
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(first));
+            assertThatCode(() -> save(first, 4, "Old cave", "", "")).doesNotThrowAnyException();
+        }
+
+        @Test
+        void aSitePutBackFindsNoRoomPastTheMostThereCanBe() {
+            UUID first = UUID.randomUUID();
+            save(first, 0, "Cave", "", "");
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(first));
+            IntStream.rangeClosed(1, TravelMaps.MAX_SITES).forEach(hex -> save(UUID.randomUUID(), hex, "Den", "", ""));
+
+            refused(() -> save(first, 0, "Cave", "", ""), HttpStatus.BAD_REQUEST, "at most 200 sites");
+        }
+
+        @Test
+        void aSiteTakenOffIsPutBackAsLongAsItWas_butNoLonger() {
+            UUID old = UUID.randomUUID();
+            save(old, 1, LONG, TEXT, TEXT);
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(old));
+            lowerAll();
+
+            tooLong(() -> save(old, 1, LONGER, TEXT, TEXT));
+            assertThatCode(() -> save(old, 1, LONG, TEXT, TEXT)).doesNotThrowAnyException();
         }
     }
 

@@ -33,6 +33,23 @@ function pinned() {
 describe('SectionDock', () => {
   afterEach(() => localStorage.clear());
 
+  it('shows the first section there is while neither the one picked nor the fallback is there', () => {
+    localStorage.setItem(keys.pinned, 'false');
+    const travel = signal(false);
+    const dock = new SectionDock<Section>({
+      names: ['Play', 'Draw', 'Walls', 'Notes'],
+      available: () => (travel() ? ['Walls', 'Notes'] : ['Play', 'Draw']),
+      fallback: 'Play',
+      pinnable: 'Play',
+      keys,
+    });
+    dock.pick('Draw');
+    travel.set(true);
+    expect(dock.shown()).toBe('Walls');
+    travel.set(false);
+    expect(dock.shown()).toBe('Draw');
+  });
+
   describe('picking', () => {
     it('shows the fallback at first, the section of an icon picked, and nothing when the shown one is picked', () => {
       const { dock } = unpinned();
