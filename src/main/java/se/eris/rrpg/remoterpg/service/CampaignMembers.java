@@ -211,7 +211,8 @@ public class CampaignMembers {
         return DisplayNames.checked(typed, false);
     }
 
-    private String nameOf(UUID userId) {
+    /** The signed-in user's display name now; a rename of theirs under way is not waited for. */
+    String nameOf(UUID userId) {
         return users.findById(userId).map(AppUser::getDisplayName)
                 .orElseThrow(() -> Errors.notFound("No such user"));
     }

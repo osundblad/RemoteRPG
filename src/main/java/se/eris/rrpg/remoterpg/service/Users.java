@@ -221,8 +221,8 @@ public class Users {
     static final int MOST_ADDED_A_DAY = 5;
 
     /**
-     * How long a new display name waits for a lock, as PostgreSQL writes it: for each it meets, so for several that end
-     * one after the other longer in all.
+     * How long a new display name, and whoever needs the name for a new place in a campaign, waits for a lock, as
+     * PostgreSQL writes it: for each it meets, so for several that end one after the other longer in all.
      */
     private static final String RENAME_WAITS = "2s";
 
@@ -522,9 +522,16 @@ public class Users {
         if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
             throw Errors.forbidden("Only you or an admin can change your name");
         }
+        if (userId.equals(actor.userId())) {
+            oneAtATime(userId);
+        }
+        return renamed(actor, userId, name);
+    }
+
+    /** The user with the new name, for {@link #setDisplayName}, which says what is refused. */
+    private AppUser renamed(Actor actor, UUID userId, String name) {
         boolean own = userId.equals(actor.userId());
         if (own) {
-            oneAtATime(userId);
             // What can be refused without the user is refused before the wait below, which keeps a connection. Whether
             // a name like an admin's is taken is said only to those who may have one, once the user is read
             String asked = DisplayNames.checked(name, true);
@@ -598,7 +605,7 @@ public class Users {
         });
     }
 
-    /** Does part of a rename, refused (429) when it waited too long for a lock. */
+    /** Does what needs a user's row for their name, refused (429) when it waited too long for a lock. */
     private static <T> T waitingShortly(Supplier<T> part) {
         try {
             return part.get();
@@ -713,14 +720,18 @@ public class Users {
         requireAdmin(actor);
         // Locked: two admins changing the user at once change it one after the other, neither change lost
         if (request.displayName() != null) {
-            lockForRename(userId); // as setDisplayName does, before the lesser lock
+            // As setDisplayName does, before the lesser lock
+            if (userId.equals(actor.userId())) {
+                oneAtATime(userId);
+            }
+            lockForRename(userId);
         }
         AppUser user = users.findLockedById(userId).orElseThrow(() -> Errors.notFound("No such user"));
         if (request.status() != null || request.admin() != null) {
             changeStatusOrAdmin(actor, user, request);
         }
         if (request.displayName() != null) {
-            user = setDisplayName(actor, userId, request.displayName());
+            user = renamed(actor, userId, request.displayName());
         }
         return dto(user, identities.findByUserIdIn(List.of(userId)));
     }
@@ -927,10 +938,12 @@ public class Users {
     /**
      * The user's display name for a place in a campaign that is about to become theirs, in the transaction that saves
      * the place; empty when they are gone. Until that transaction ends no new display name of theirs is saved, so a
-     * rename either is over and its name is given here, or finds the place and renames it too.
+     * rename either is over and its name is given here, or finds the place and renames it too. Refused (429) when one
+     * takes longer than {@link #RENAME_WAITS}: whoever waits has the campaign's turn.
      */
     public Optional<String> nameForNewPlace(UUID userId) {
-        return users.holdDisplayName(userId);
+        users.waitForLocksAtMost(RENAME_WAITS);
+        return waitingShortly(() -> users.holdDisplayName(userId));
     }
 
     /**

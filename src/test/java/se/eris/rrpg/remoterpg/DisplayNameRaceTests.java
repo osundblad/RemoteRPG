@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -17,6 +18,7 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -28,10 +30,13 @@ import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.Actor;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
+import se.eris.rrpg.remoterpg.service.VttCampaigns;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +71,8 @@ class DisplayNameRaceTests {
     CampaignMembers members;
     @Autowired
     ArchiveService archives;
+    @Autowired
+    VttCampaigns vttCampaigns;
     @Autowired
     ParticipantRepository participants;
     @Autowired
@@ -215,6 +222,41 @@ class DisplayNameRaceTests {
                 user.getDisplayName(), user.getId()).sessionId())).isEqualTo(newName);
     }
 
+    /** A map file may take long to import: a new name does not wait for all of it, and the campaign gets it. */
+    @Test
+    void whoIsRenamedWhileTheirMapFileIsReadHasTheNewName() {
+        InputStream file = new FilterInputStream(new ByteArrayInputStream(VttCampaignTests.cellar())) {
+            private boolean renamed;
+
+            @Override
+            public int read(byte @NonNull [] into, int from, int most) throws IOException {
+                if (!renamed) {
+                    renamed = true;
+                    inAThread(() -> users.setDisplayName(new Actor(ServerRole.ADMIN, UUID.randomUUID()),
+                            user.getId(), newName)).orTimeout(10, TimeUnit.SECONDS).join();
+                }
+                return super.read(into, from, most);
+            }
+        };
+
+        SessionInfo made = vttCampaigns.create("Cellar.dd2vtt", file, "Typed", user.getId());
+
+        assertThat(made.displayName()).isEqualTo(newName);
+        assertThat(nameIn(made.sessionId())).isEqualTo(newName);
+    }
+
+    /** Whoever joins has the campaign's turn, for which its others wait: not longer than a rename waits. */
+    @Test
+    void whoJoinsDoesNotWaitLongForTheirRename() {
+        CompletableFuture<SessionInfo> joining = whileWaiting(
+                () -> users.setDisplayName(self(user), user.getId(), newName), () -> join(null),
+                () -> LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(3500)));
+
+        assertThatThrownBy(joining::join).cause().isInstanceOfSatisfying(ResponseStatusException.class, refused ->
+                assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        assertThat(join(null).displayName()).as("once the rename is over").isEqualTo(newName);
+    }
+
     /** The other way round: the rename waits for the campaign being made, so it finds the user's place there. */
     @Test
     void aRenameFindsThePlaceInACampaignThatWasBeingMade() {
@@ -253,6 +295,27 @@ class DisplayNameRaceTests {
         assertThat(admins.get().orTimeout(20, TimeUnit.SECONDS).join().getDisplayName()).endsWith(" the king");
         assertThat(users.setDisplayName(self(user), user.getId(), newName + " again").getDisplayName())
                 .as("once the first is over").isEqualTo(newName + " again");
+    }
+
+    /** On the Users page too, where an admin may rename themselves. */
+    @Test
+    void anAdminHasOneChangeOfTheirOwnNameWaitingAtATime() {
+        user.setAdmin(true);
+        UUID id = repository.save(user).getId();
+        Actor themselves = new Actor(ServerRole.ADMIN, id);
+        AtomicReference<CompletableFuture<Object>> more = new AtomicReference<>();
+
+        CompletableFuture<Object> first = whileWaiting(() -> users.requireMayReceive(id),
+                () -> users.update(themselves, id, new UpdateUserRequest(null, null, newName, null)), () -> {
+                    more.set(inAThread(() -> users.update(themselves, id,
+                            new UpdateUserRequest(null, null, newName + " 2", null))));
+                    assertThatThrownBy(() -> more.get().get(1, TimeUnit.SECONDS)).cause()
+                            .isInstanceOfSatisfying(ResponseStatusException.class, refused ->
+                                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+                });
+
+        first.join();
+        assertThat(repository.findById(id).orElseThrow().getDisplayName()).isEqualTo(newName);
     }
 
     /** A change that is refused does not count any more. */

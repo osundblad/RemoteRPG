@@ -357,7 +357,15 @@ public class SessionService {
      * AccessControl.md); null creates it for a guest GM, as without the sign-in gate.
      */
     public SessionInfo create(CreateSessionRequest request, UUID userId) {
-        String gmName = members.nameFor(userId, request.displayName());
+        return withNameNow(createToFill(request, userId), userId);
+    }
+
+    /**
+     * A new campaign as {@link #create} makes it, for who then fills it in the same transaction, which may take a
+     * while, and calls {@link #withNameNow} last.
+     */
+    SessionInfo createToFill(CreateSessionRequest request, @Nullable UUID userId) {
+        String gmName = userId == null ? members.nameFor(null, request.displayName()) : members.nameOf(userId);
         if (userId == null) {
             limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", gmName, null);
         }
@@ -375,6 +383,20 @@ public class SessionService {
         newGm.setUserId(userId);
         Participant gm = participants.save(newGm);
         return info(session, gm);
+    }
+
+    /**
+     * The campaign just made, its game master called what the signed-in user (null: a guest, who keeps the name they
+     * typed) is called now. The last thing done for it, as a new display name of theirs waits from here until the
+     * campaign is saved (see {@link Users#nameForNewPlace}).
+     */
+    SessionInfo withNameNow(SessionInfo made, @Nullable UUID userId) {
+        if (userId == null) {
+            return made;
+        }
+        String name = accounts.nameForNewPlace(userId).orElseThrow(() -> Errors.notFound("No such user"));
+        participants.findById(made.participantId()).orElseThrow().setDisplayName(name);
+        return made.withDisplayName(name);
     }
 
     /**
