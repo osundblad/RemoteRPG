@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EraseAlongCommand;
+import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
@@ -123,6 +124,26 @@ class EraseAlongTests {
             assertThatThrownBy(() -> draw(player, LINE)).hasMessageContaining("This map can have no more drawings")
                     .hasMessageNotContaining("11");
             refused(() -> draw(gm, LINE), HttpStatus.BAD_REQUEST, "This map has 11 drawings");
+        } finally {
+            limitSettings.change(Collections.singletonMap("drawingsPerMap", null), null);
+        }
+    }
+
+    @Test
+    void aPlayerPutsAnErasedDrawingBack_alsoOnAMapThatIsFullMeanwhile() {
+        StrokeDto erased = draw(player, LINE);
+        for (int i = 0; i < 9; i++) {
+            draw(gm, LINE);
+        }
+        limitSettings.change(Map.of("drawingsPerMap", 10L), null);
+        try {
+            UUID undoId = UUID.randomUUID();
+            drawingCommands.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(erased.id(), undoId));
+            draw(gm, LINE);
+
+            undo(player, undoId);
+
+            assertThat(drawings()).hasSize(11).extracting(StrokeDto::id).contains(erased.id());
         } finally {
             limitSettings.change(Collections.singletonMap("drawingsPerMap", null), null);
         }
