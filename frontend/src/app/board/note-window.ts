@@ -7,12 +7,14 @@ import {
   signal,
   untracked,
   viewChild,
+  inject,
 } from '@angular/core';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
 import { FloatingWindow } from '../ui/floating-window';
 import { checkedOf, valueOf } from '../ui/dom-events';
+import { LimitsService } from '../core/limits';
 
 /** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
 export interface NoteEdit {
@@ -47,7 +49,7 @@ export interface NoteEdit {
             <input
               #titleInput
               type="text"
-              maxlength="100"
+              [attr.maxlength]="limits().titleLength"
               [value]="title()"
               (input)="onTitle($event)"
             />
@@ -149,6 +151,7 @@ export interface NoteEdit {
   `,
 })
 export class NoteWindow {
+  protected readonly limits = inject(LimitsService).limits;
   /** How the text may be formatted (Markdown), told as the fields' tooltip rather than in their labels. */
   protected readonly formatting =
     'Formatting: **bold**, *italic*, # heading, - list item, [link](https://...)';

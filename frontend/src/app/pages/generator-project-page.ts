@@ -67,6 +67,7 @@ import { ItemLabels } from './item-labels';
 import { SearchField } from '../ui/search-field';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { valueOf } from '../ui/dom-events';
+import { LimitsService } from '../core/limits';
 
 type TableTab = 'design' | 'raw';
 
@@ -212,7 +213,7 @@ function tableNameIn(text: string): string {
                   type="text"
                   aria-label="New table name"
                   placeholder="Table name"
-                  maxlength="100"
+                  [attr.maxlength]="limits().tableNameLength"
                   [value]="newTable()"
                   (input)="newTable.set(valueOf($event))"
                   (keydown.escape)="stopAdding($event)"
@@ -299,7 +300,7 @@ function tableNameIn(text: string): string {
                   type="text"
                   aria-label="New form name"
                   placeholder="Form name"
-                  maxlength="100"
+                  [attr.maxlength]="limits().tableNameLength"
                   [value]="newForm()"
                   (input)="newForm.set(valueOf($event))"
                   (keydown.escape)="stopAdding($event)"
@@ -442,7 +443,7 @@ function tableNameIn(text: string): string {
                 type="text"
                 class="form-name"
                 aria-label="Form name"
-                maxlength="100"
+                [attr.maxlength]="limits().tableNameLength"
                 [value]="formNameDraft()"
                 (input)="formNameDraft.set(valueOf($event))"
               />
@@ -815,6 +816,7 @@ function tableNameIn(text: string): string {
   ],
 })
 export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(GeneratorApiService);

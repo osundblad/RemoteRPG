@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal, inject } from '@angular/core';
 import {
   displayTableName,
   extrasOf,
@@ -25,6 +25,7 @@ import { RandomTable, TableEntry, TableType } from '../core/generator-models';
 import { Icon } from '../ui/icon';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { valueOf } from '../ui/dom-events';
+import { LimitsService } from '../core/limits';
 
 /**
  * Edits one random table: its name and type, the parameters and attributes of the table itself, its rows (weight, or
@@ -41,7 +42,7 @@ import { valueOf } from '../ui/dom-events';
         <span>{{ root() ? 'Table' : 'Sub-table' }}</span>
         <input
           type="text"
-          maxlength="100"
+          [attr.maxlength]="limits().tableNameLength"
           [attr.aria-label]="root() ? 'Table name' : 'Sub-table name'"
           [value]="shownName()"
           [readOnly]="readOnly()"
@@ -654,6 +655,7 @@ import { valueOf } from '../ui/dom-events';
   `,
 })
 export class GeneratorTableEditor {
+  protected readonly limits = inject(LimitsService).limits;
   readonly table = input.required<RandomTable>();
   /** The table itself rather than one of its sub-tables. */
   readonly root = input(true);

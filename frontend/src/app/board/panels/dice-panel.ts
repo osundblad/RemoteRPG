@@ -27,6 +27,7 @@ import { DescriptionTip } from '../description-tip';
 import { TableRoller } from './table-roller';
 import { isTyping } from '../typing';
 import { checkedOf, valueOf } from '../../ui/dom-events';
+import { LimitsService } from '../../core/limits';
 
 /** The dice offered with one click. */
 export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
@@ -215,7 +216,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
         aria-label="Dice"
         placeholder="2d6+1"
         title="Dice such as 2d6+1, 4d6kh3 (keep the highest 3), d6! (exploding), 5d6cs>=6 (count the sixes) or d20+5 >= 15 (a test). See the help page for more."
-        maxlength="200"
+        [attr.maxlength]="limits().diceLength"
         autocomplete="off"
         spellcheck="false"
         [value]="notation()"
@@ -508,6 +509,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
   `,
 })
 export class DicePanel {
+  protected readonly limits = inject(LimitsService).limits;
   /** The rolls the viewer may see, oldest first. */
   readonly rolls = input.required<readonly Roll[]>();
   /**

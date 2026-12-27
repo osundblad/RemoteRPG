@@ -17,6 +17,7 @@ import { FloatingWindow } from '../ui/floating-window';
 import { Icon } from '../ui/icon';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { ImageSelector } from './image-selector';
+import { LimitsService } from '../core/limits';
 
 /** What the GM's editor sends when anything changes: the handout's update command without its id. */
 export interface HandoutEdit {
@@ -64,7 +65,7 @@ const FLASH_MS = 900;
             <input
               #titleInput
               type="text"
-              maxlength="100"
+              [attr.maxlength]="limits().titleLength"
               [value]="title()"
               (input)="title.set(value($event)); emit()"
             />
@@ -352,6 +353,7 @@ const FLASH_MS = 900;
   `,
 })
 export class HandoutWindow {
+  protected readonly limits = inject(LimitsService).limits;
   /** How the text may be formatted (Markdown), told as the fields' tooltip rather than in their labels. */
   protected readonly formatting =
     'Formatting: **bold**, *italic*, # heading, - list item, [link](https://...)';

@@ -4,10 +4,11 @@ import { SheetCommands } from '../core/commands/sheet-commands';
 import { errorText } from '../core/api-error';
 import { CreatureLibrary } from '../core/creature-library';
 import { formParts } from '../core/creature-form';
-import { creatureNamed, libraryName, MAX_CREATURE_NAME } from '../core/creatures';
+import { creatureNamed, libraryName } from '../core/creatures';
 import { CharacterSheet, Creature, Token } from '../core/models';
 import { sheetToYaml } from '../core/sheet-yaml';
 import { NoticeService } from '../ui/notices';
+import { LimitsService } from '../core/limits';
 
 /** A creature to save under a name the library has already: replace that one, or save it under another name. */
 export interface CreatureClash {
@@ -29,6 +30,7 @@ export class CreatureSaving {
   private readonly library = inject(CreatureLibrary);
   /** What came of a save, told in a notice. */
   private readonly notices = inject(NoticeService);
+  private readonly limits = inject(LimitsService).limits;
 
   /** The creature waiting for an answer about the one of its name, shown as a dialog on the board. */
   readonly clash = signal<CreatureClash | null>(null);
@@ -95,7 +97,7 @@ export class CreatureSaving {
   private creatureOf(token: Token, sheet: CharacterSheet): Creature {
     const board = this.store.board();
     // A token's name may be longer than a creature's: the end is cut off.
-    const name = libraryName(token.label).slice(0, MAX_CREATURE_NAME).trim();
+    const name = libraryName(token.label).slice(0, this.limits().creatureNameLength).trim();
     const fresh: CharacterSheet = {
       ...sheet,
       skills: sheet.skills.map((s) => ({ ...s, experience: 0, heldExperience: null })),

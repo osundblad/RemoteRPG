@@ -130,6 +130,9 @@ public final class BoardValidation {
 
     static final int MAX_WALL_THICKNESS = 80;
 
+    /** The longest name of an object, in characters. */
+    static final int MAX_OBJECT_NAME = 50;
+
     /** The longest token label, in characters. */
     static final int MAX_TOKEN_LABEL = 50;
 
@@ -297,8 +300,8 @@ public final class BoardValidation {
 
     static String objectName(@Nullable String name) {
         String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty() || trimmed.length() > 50) {
-            throw Errors.badRequest("Object name must be 1-50 characters");
+        if (trimmed.isEmpty() || trimmed.length() > MAX_OBJECT_NAME) {
+            throw Errors.badRequest("Object name must be 1-" + MAX_OBJECT_NAME + " characters");
         }
         return trimmed;
     }

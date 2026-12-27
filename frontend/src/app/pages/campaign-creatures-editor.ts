@@ -35,7 +35,6 @@ import {
   formTableName,
   formWithDraft,
   hasDice,
-  MAX_FORM_LENGTH,
 } from '../core/creature-form';
 import { CreatureLibrary } from '../core/creature-library';
 import { formLabels, withFormLabels } from '../core/form-labels';
@@ -51,8 +50,6 @@ import {
   formTitle,
   leftOutText,
   libraryName,
-  MAX_CREATURE_NAME,
-  MAX_CREATURES,
   MissingTable,
   NpcForm,
   tableComesText,
@@ -86,6 +83,7 @@ import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from '../ui/save-run';
 import { SearchField } from '../ui/search-field';
 import { SegmentedControl } from '../ui/segmented-control';
+import { LimitsService } from '../core/limits';
 
 /** A creature in the list being edited: a key that stays while it is edited (new ones have no id yet). */
 interface Row {
@@ -239,7 +237,7 @@ let nextKey = 0;
                 <label class="field"
                   >Name
                   <input
-                    [attr.maxlength]="maxName"
+                    [attr.maxlength]="limits().creatureNameLength"
                     aria-describedby="creature-name-hint"
                     [value]="c.name"
                     (input)="patch(row.key, { name: valueOf($event) })"
@@ -307,7 +305,7 @@ let nextKey = 0;
                     <app-form-text-editor
                       label="Form"
                       describedBy="creature-form-hint"
-                      [maxLength]="maxForm"
+                      [maxLength]="limits().creatureFormLength"
                       [value]="c.form"
                       (valueChange)="patch(row.key, { form: $event })"
                       (roll)="showSample(row)"
@@ -619,7 +617,7 @@ let nextKey = 0;
           <label class="field"
             >Name in the campaign
             <input
-              [attr.maxlength]="maxName"
+              [attr.maxlength]="limits().creatureNameLength"
               [value]="c.name"
               (input)="copying.set({ ...c, name: valueOf($event), problem: null })"
               (keydown.enter)="copyAs()"
@@ -839,8 +837,7 @@ export class CampaignCreaturesEditor {
   private readonly bodies = inject(CreatureBodies);
 
   protected readonly board = this.store.board;
-  protected readonly maxName = MAX_CREATURE_NAME;
-  protected readonly maxForm = MAX_FORM_LENGTH;
+  protected readonly limits = inject(LimitsService).limits;
   protected readonly maxDescription = 2000;
   protected readonly summary = creatureSummary;
   protected readonly rolls = hasDice;
@@ -889,7 +886,9 @@ export class CampaignCreaturesEditor {
     this.stored().map((c) => ({ key: c.id ?? `new-${nextKey++}`, creature: { ...c } })),
   );
   protected readonly creatures = computed(() => this.draft().map((r) => r.creature));
-  protected readonly room = computed(() => MAX_CREATURES - this.draft().length);
+  protected readonly room = computed(
+    () => this.limits().creaturesPerCampaign - this.draft().length,
+  );
 
   /**
    * Shows only the creatures and forms that hold this, as + NPC finds them (see {@link creatureChoices} and
@@ -972,16 +971,18 @@ export class CampaignCreaturesEditor {
     const seen = new Set<string>();
     for (const { creature } of this.draft()) {
       const name = creature.name.trim();
-      const problem = nameProblem(name, seen);
+      const problem = nameProblem(name, seen, this.limits().creatureNameLength);
       if (problem) {
         return problem;
       }
-      if (creature.form.length > MAX_FORM_LENGTH) {
-        return `${name}: a form has at most ${MAX_FORM_LENGTH} characters.`;
+      if (creature.form.length > this.limits().creatureFormLength) {
+        return `${name}: a form has at most ${this.limits().creatureFormLength} characters.`;
       }
       seen.add(name.toLowerCase());
     }
-    return this.draft().length > MAX_CREATURES ? `At most ${MAX_CREATURES} creatures.` : null;
+    return this.draft().length > this.limits().creaturesPerCampaign
+      ? `At most ${this.limits().creaturesPerCampaign} creatures.`
+      : null;
   });
 
   /** The NPC forms of the campaign's table projects that the search finds, best first. */
@@ -1183,7 +1184,7 @@ export class CampaignCreaturesEditor {
    * another name.
    */
   protected copyToCampaign(form: NpcForm): void {
-    const name = libraryName(formTitle(form)).slice(0, MAX_CREATURE_NAME).trim();
+    const name = libraryName(formTitle(form)).slice(0, this.limits().creatureNameLength).trim();
     const existing = creatureNamed(this.creatures(), name);
     if (existing) {
       this.copying.set({ form, existing, naming: false, name, problem: null });
@@ -1243,6 +1244,7 @@ export class CampaignCreaturesEditor {
     const problem = nameProblem(
       name,
       new Set(this.creatures().map((c) => c.name.trim().toLowerCase())),
+      this.limits().creatureNameLength,
     );
     if (problem) {
       this.copying.set({ ...copying, problem });
@@ -1279,7 +1281,7 @@ export class CampaignCreaturesEditor {
   private freeName(name: string): string {
     let free = name;
     while (creatureNamed(this.creatures(), free)) {
-      free = `${free} copy`.slice(0, MAX_CREATURE_NAME);
+      free = `${free} copy`.slice(0, this.limits().creatureNameLength);
     }
     return free;
   }
@@ -1537,7 +1539,7 @@ export class CampaignCreaturesEditor {
     const planned = new Set(this.draft().map((r) => key(r.creature.name)));
     for (const file of incoming) {
       const known = planned.has(key(file.name));
-      if (known ? same === 'keep' : planned.size >= MAX_CREATURES) {
+      if (known ? same === 'keep' : planned.size >= this.limits().creaturesPerCampaign) {
         continue;
       }
       planned.add(key(file.name));
@@ -1566,8 +1568,8 @@ export class CampaignCreaturesEditor {
         kept++;
         continue;
       }
-      if (at < 0 && rows.length >= MAX_CREATURES) {
-        ignored.push(`${file.name} (at most ${MAX_CREATURES} creatures)`);
+      if (at < 0 && rows.length >= this.limits().creaturesPerCampaign) {
+        ignored.push(`${file.name} (at most ${this.limits().creaturesPerCampaign} creatures)`);
         continue;
       }
       const before = at >= 0 ? rows[at].creature : null;
@@ -1668,13 +1670,13 @@ export class CampaignCreaturesEditor {
   }
 }
 
-/** Why a creature can't have the name, as the server checks it ({@code taken}: the other names, in lower case). */
-function nameProblem(name: string, taken: ReadonlySet<string>): string | null {
+/** Why a creature can't have the name, as the server checks it ({@code taken}: the other names, in lower case; {@code longest}: the most characters of one). */
+function nameProblem(name: string, taken: ReadonlySet<string>, longest: number): string | null {
   if (!name) {
     return 'Every creature needs a name.';
   }
-  if (name.length > MAX_CREATURE_NAME) {
-    return `${name}: a name has at most ${MAX_CREATURE_NAME} characters.`;
+  if (name.length > longest) {
+    return `${name}: a name has at most ${longest} characters.`;
   }
   if (endsInNumber(name)) {
     return `${name}: a creature's name can't end in a number, as the NPCs made from it are numbered.`;

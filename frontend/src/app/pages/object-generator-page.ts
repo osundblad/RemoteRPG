@@ -54,6 +54,7 @@ import { PanelResizer } from '../ui/panel-resizer';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { MAX_SET, migrated, Saved, usable } from './object-generator-saved';
+import { LimitsService } from '../core/limits';
 
 /** How many pixels across the big picture of the object is drawn. */
 const PICTURE_PX = 720;
@@ -454,7 +455,7 @@ function load(): Partial<Saved> {
                   </button>
                   <span class="about">
                     <input
-                      maxlength="50"
+                      [attr.maxlength]="limits().objectNameLength"
                       [attr.aria-label]="'Name of ' + item.name"
                       [title]="item.name"
                       [value]="item.name"
@@ -798,6 +799,7 @@ function load(): Partial<Saved> {
   ],
 })
 export class ObjectGeneratorPage {
+  protected readonly limits = inject(LimitsService).limits;
   protected readonly generators = GENERATORS;
   protected readonly maxSet = MAX_SET;
   private readonly renderer = inject(ObjectRenderer);

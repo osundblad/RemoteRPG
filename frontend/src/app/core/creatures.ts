@@ -16,11 +16,6 @@ import {
 } from './models';
 import { sheetFromYaml, sheetTable, withoutUnknownNames } from './sheet-yaml';
 
-/** The longest name a creature may have, as the server allows: room is left for the number of its tokens. */
-export const MAX_CREATURE_NAME = 40;
-/** The most creatures a campaign's library holds, as the server allows. */
-export const MAX_CREATURES = 200;
-
 /** A name ending in a number, as tokens are numbered: "Orc 3". */
 const NUMBERED = /^(.*\S)\s+\d+$/;
 /** A range in a name, as the add form takes several NPCs at once: "Orc [2-5]", "Orc[!1-3]". */

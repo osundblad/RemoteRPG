@@ -6,8 +6,9 @@ import {
   linkedSignal,
   output,
   viewChild,
+  inject,
 } from '@angular/core';
-import { MAX_CAMPAIGN_NAME } from '../core/models';
+import { LimitsService } from '../core/limits';
 import { valueOf } from './dom-events';
 import { Modal, ModalActions } from './modal';
 
@@ -27,7 +28,7 @@ import { Modal, ModalActions } from './modal';
             #field
             name="campaignName"
             autocomplete="off"
-            [maxLength]="maxName"
+            [maxLength]="limits().campaignNameLength"
             [value]="typed()"
             (input)="typed.set(valueOf($event))"
           />
@@ -55,6 +56,7 @@ import { Modal, ModalActions } from './modal';
   `,
 })
 export class RenameCampaignDialog {
+  protected readonly limits = inject(LimitsService).limits;
   /** The name now, which the field starts with. */
   readonly name = input.required<string>();
   /** While the new name is being saved. */
@@ -66,7 +68,6 @@ export class RenameCampaignDialog {
   /** Cancel or Escape. */
   readonly canceled = output<void>();
 
-  protected readonly maxName = MAX_CAMPAIGN_NAME;
   protected readonly valueOf = valueOf;
   protected readonly typed = linkedSignal(() => this.name());
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');

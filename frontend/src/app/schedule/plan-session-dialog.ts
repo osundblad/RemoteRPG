@@ -22,6 +22,7 @@ import {
 import { Modal, ModalActions } from '../ui/modal';
 import { NoticeService } from '../ui/notices';
 import { checkedOf, valueOf } from '../ui/dom-events';
+import { LimitsService } from '../core/limits';
 
 /** The lengths a session may be given, in minutes. */
 export const SESSION_LENGTHS = [60, 90, 120, 150, 180, 210, 240, 300, 360, 480, 600, 720];
@@ -108,7 +109,7 @@ function sameWall(a: WallTime, b: WallTime): boolean {
         <span>Note for the players <span class="optional">(optional)</span></span>
         <input
           name="note"
-          maxlength="200"
+          [attr.maxlength]="limits().sessionNoteLength"
           placeholder="Chapter 3: the crypt"
           [value]="note()"
           (input)="note.set(valueOf($event))"
@@ -221,6 +222,7 @@ function sameWall(a: WallTime, b: WallTime): boolean {
   `,
 })
 export class PlanSessionDialog {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly api = inject(ScheduleApiService);
   private readonly notices = inject(NoticeService);
   private readonly clock = inject(VIEWER_CLOCK);

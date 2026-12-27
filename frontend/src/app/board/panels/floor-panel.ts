@@ -28,6 +28,7 @@ import { moveItem, ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-re
 import { FloorSwatch } from '../floor-swatch';
 import { GRID_SIZE } from '../pixi/board-context';
 import { RetryingPicture } from '../../ui/retrying-picture';
+import { LimitsService } from '../../core/limits';
 
 /** A setting of a floor as a field: in which unit it is shown, and how far it goes. */
 interface LookField {
@@ -205,7 +206,7 @@ const FIELDS: readonly LookField[] = [
                 <input
                   class="rename"
                   aria-label="Floor name"
-                  maxlength="50"
+                  [attr.maxlength]="limits().floorNameLength"
                   [value]="floor.name"
                   #name
                   (keydown.enter)="endRename(floor, name.value)"
@@ -378,6 +379,7 @@ const FIELDS: readonly LookField[] = [
   `,
 })
 export class FloorPanel {
+  protected readonly limits = inject(LimitsService).limits;
   protected readonly floors = inject(BoardFloors);
   protected readonly actions = inject(BoardActions);
 

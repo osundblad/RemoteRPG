@@ -17,6 +17,7 @@ import { Icon } from '../ui/icon';
 import { ClockChanges } from './clock-changes';
 import { clockTitle, mayFillClock } from '../core/clocks';
 import { ClockPie } from './clock-pie';
+import { LimitsService } from '../core/limits';
 
 /** Where this browser keeps whether the GM's last new clock was shown to the players. */
 const SHOWN_KEY = 'rrpg.newClockShown';
@@ -52,7 +53,7 @@ interface ClockForm {
         Name
         <input
           type="text"
-          maxlength="100"
+          [maxlength]="limits().titleLength"
           placeholder="Guards alerted"
           [ngModel]="form().name"
           (ngModelChange)="patch({ name: $event })"
@@ -439,6 +440,7 @@ interface ClockForm {
   `,
 })
 export class ClockList {
+  protected readonly limits = inject(LimitsService).limits;
   /** The campaign's clocks the viewer may see, in the order they were made. */
   readonly clocks = input<readonly Clock[]>([]);
   /** Whether the viewer is the GM: every clock, with the GM's buttons. */
