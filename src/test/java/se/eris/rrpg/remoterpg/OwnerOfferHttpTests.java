@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,6 +26,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.StreamSupport;
 
@@ -51,6 +55,8 @@ class OwnerOfferHttpTests {
     ParticipantRepository participants;
     @Autowired
     PlayState playState;
+    @Autowired
+    CampaignOrder order;
 
     /** Signs in on a new browser as a new, approved user; {@code id} is theirs at Telegram. */
     private HttpTestClient signIn(long id, String name) throws Exception {
@@ -146,6 +152,45 @@ class OwnerOfferHttpTests {
         assertThat(anna.get(export).statusCode()).as("an admin looks at it first").isEqualTo(200);
         assertThat(anna.post(all + "/" + campaign.get("sessionId").asString() + "/enter", "").statusCode())
                 .as("but does not switch to it").isEqualTo(403);
+    }
+
+    /**
+     * A planned session is asked for in its campaign's turn alone: requests in two campaigns, each naming the other's
+     * id for the session, are both answered.
+     */
+    @Test
+    void plannedSessionsOfTwoCampaignsWaitForTheirOwnTurnOnly() throws Exception {
+        HttpTestClient owner = signIn(UniqueIds.next(), "Olle");
+        JsonNode river = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
+        JsonNode cave = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The Cave\"}"));
+        UUID riverId = UUID.fromString(river.get("sessionId").asString());
+        UUID caveId = UUID.fromString(cave.get("sessionId").asString());
+        CompletableFuture<Integer> inRiver;
+        CompletableFuture<Integer> inCave;
+        order.lock(riverId);
+        order.lock(caveId);
+        try {
+            inRiver = cancel(owner, river, caveId);
+            inCave = cancel(owner, cave, riverId);
+            Thread.sleep(500); // both wait for a turn by now
+        } finally {
+            order.unlock(caveId);
+            order.unlock(riverId);
+        }
+
+        assertThat(inRiver.get(10, TimeUnit.SECONDS)).isEqualTo(404);
+        assertThat(inCave.get(10, TimeUnit.SECONDS)).isEqualTo(404);
+    }
+
+    private static CompletableFuture<Integer> cancel(HttpTestClient on, JsonNode campaign, UUID planned) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return on.post("/api/me/logins/" + campaign.get("participantId").asString() + "/schedule/sessions/"
+                        + planned + "/cancel", "").statusCode();
+            } catch (Exception e) {
+                throw new CompletionException(e);
+            }
+        });
     }
 
     /** An admin sets the owner back to pending: they do not switch to their campaign until they are approved again. */

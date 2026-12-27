@@ -197,7 +197,7 @@ public class OwnCampaignController {
                         BiFunction<UUID, HttpServletRequest, Memberships.Member> find,
                         Consumer<Memberships.Member> change) {
         UUID sessionId = find.apply(participantId, request).sessionId();
-        order.lock(sessionId);
+        order.lockOnly(sessionId);
         try {
             letIn.require(request);
             change.accept(find.apply(participantId, request));
