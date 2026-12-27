@@ -91,8 +91,9 @@ All five phases below are built.
   another Unicode version), and a test pins the keys of letters that differ between Unicode versions to the JDK that
   production runs (`DisplayNameKeysTests`). A new user is given the name their sign-in gave, without its emoji (numbered " 2", " 3"... when taken).
   They change it themselves on the home page. On the Users page an admin changes their own and those of users who are
-  no admins, and a superadmin also admins'; a superadmin's is changed by nobody but themselves. Their name in every
-  campaign they are in follows it.
+  no admins, and a superadmin also admins'; a superadmin's is changed by nobody but themselves. A change waits at most
+  2 seconds for another one of the same user, or for something being saved as theirs, and is then refused; so is a
+  user's own when they were blocked meanwhile. Their name in every campaign they are in follows it.
 - A signed-in user is never asked for a name when creating or joining a campaign: their display name is used.
 - A guest types a name when they join; it is tidied the same way, and need not be unique.
 - Names that look like an admin's (admin, administrator, superadmin, moderator, staff, root, system, also disguised

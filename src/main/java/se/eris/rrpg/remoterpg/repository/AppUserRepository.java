@@ -30,10 +30,18 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
      * campaign or a place in one saved as theirs meanwhile waits, and is refused once they are deleted. The lock of
      * {@link #findLockedById} may let those through, as they change nothing of the user. For deleting the user, and for
      * a new display name: the database wants this lock to change a column with a unique index, and whoever had only
-     * the other by then would hold up every change of the user while waiting for this one.
+     * the other by then would hold up every change of the user while waiting for this one. Who waits for this one can
+     * still hold up a change that meets another one of the user ({@link #waitForLocksAtMost}).
      */
     @Query(value = "select id from app_user where id = :id for update", nativeQuery = true)
     Optional<UUID> lockFully(@Param("id") UUID id);
+
+    /**
+     * From here on the transaction under way waits for a row another has locked only for so long (as "2s"), then the
+     * statement fails; gives what was set.
+     */
+    @Query(value = "select set_config('lock_timeout', :time, true)", nativeQuery = true)
+    String waitForLocksAtMost(@Param("time") String time);
 
     /**
      * The user's id, if there is one, their row held until the transaction ends so that they are not deleted before
@@ -59,8 +67,12 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     @Query("select u.id from AppUser u where u.email = :email order by u.lastSignedInAt desc, u.id")
     List<UUID> idsByEmail(@Param("email") String email);
 
-    /** The user whose display name has the key ({@code DisplayNames.key}): whose name shows as one with that key. */
-    Optional<AppUser> findByDisplayNameKey(String displayNameKey);
+    /**
+     * The id of the user whose display name has the key ({@code DisplayNames.key}), whose name shows as one with that
+     * key; the user not read.
+     */
+    @Query("select u.id from AppUser u where u.displayNameKey = :key")
+    Optional<UUID> idByDisplayNameKey(@Param("key") String key);
 
     /** Which of the keys ({@code DisplayNames.key}) users' display names have, read at once. */
     @Query("select u.displayNameKey from AppUser u where u.displayNameKey in :keys")

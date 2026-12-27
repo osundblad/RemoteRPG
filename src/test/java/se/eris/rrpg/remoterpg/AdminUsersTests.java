@@ -361,26 +361,79 @@ class AdminUsersTests {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
     }
 
-    /** A rename that waits for what is being saved as the user's, by themselves or an admin, holds up no block of them. */
+    /**
+     * A rename that waits for what is being saved as the user's holds up no block of them. An admin's is made after it;
+     * the user's own, once they are blocked, is not.
+     */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void aUserIsBlockedAtOnceWhileARenameOfThemWaits(boolean renamedByAnAdmin) throws Exception {
         UUID kim = approved.getId();
+        String before = approved.getDisplayName();
         String name = "Robin " + UUID.randomUUID().toString().substring(0, 8);
 
-        CompletableFuture<Boolean> renaming = whileWaiting(() -> users.requireMayReceive(kim), () -> {
-            if (renamedByAnAdmin) {
-                users.update(asAdmin, kim, new UpdateUserRequest(null, null, name, null));
-            } else {
-                users.setDisplayName(new Actor(null, kim), kim, name);
-            }
-            return true;
-        }, () -> CompletableFuture.runAsync(
-                () -> users.update(asAdmin, kim, Dtos.updateUser(UserStatus.BLOCKED, null)))
-                .orTimeout(10, TimeUnit.SECONDS).join());
+        CompletableFuture<Boolean> renaming = whileWaiting(() -> users.requireMayReceive(kim),
+                () -> rename(renamedByAnAdmin, kim, name),
+                // On a thread of its own: the rename may have the only one of the common pool
+                () -> CompletableFuture.runAsync(
+                        () -> users.update(asAdmin, kim, Dtos.updateUser(UserStatus.BLOCKED, null)),
+                        block -> new Thread(block).start()).orTimeout(10, TimeUnit.SECONDS).join());
 
-        assertThat(renaming.get(10, TimeUnit.SECONDS)).isTrue();
-        assertThat(statusOf(approved)).isEqualTo(UserStatus.BLOCKED);
+        if (renamedByAnAdmin) {
+            assertThat(renaming.get(10, TimeUnit.SECONDS)).isTrue();
+        } else {
+            assertRefused(renaming, HttpStatus.FORBIDDEN);
+        }
+        AppUser after = repository.findById(kim).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(UserStatus.BLOCKED);
+        assertThat(after.getDisplayName()).isEqualTo(renamedByAnAdmin ? name : before);
+    }
+
+    /** A rename does not wait for long, as it keeps a connection meanwhile: it is refused, and can be tried again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aRenameWaitsOnlyShortly(boolean byAnAdmin) {
+        UUID kim = approved.getId();
+        String name = "Robin " + UUID.randomUUID().toString().substring(0, 8);
+        List<CompletableFuture<Boolean>> started = new ArrayList<>();
+
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+            users.requireMayReceive(kim);
+            started.add(CompletableFuture.supplyAsync(() -> rename(byAnAdmin, kim, name)));
+            assertRefused(started.getFirst(), HttpStatus.TOO_MANY_REQUESTS);
+        });
+
+        assertThat(repository.findById(kim).orElseThrow().getDisplayName()).isEqualTo(approved.getDisplayName());
+        assertThat(rename(byAnAdmin, kim, name)).isTrue();
+    }
+
+    /** A name of one's own that is taken, or not allowed for anyone, is refused without waiting for anything. */
+    @Test
+    void anOwnNameThatIsTakenIsRefusedAtOnce() {
+        UUID kim = approved.getId();
+
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+            users.requireMayReceive(kim);
+            // A wait would end in 429
+            assertRefused(CompletableFuture.supplyAsync(() -> rename(false, kim, pending.getDisplayName())),
+                    HttpStatus.CONFLICT);
+            assertRefused(CompletableFuture.supplyAsync(() -> rename(false, kim, "Kim \u2714")),
+                    HttpStatus.BAD_REQUEST);
+        });
+    }
+
+    private boolean rename(boolean byAnAdmin, UUID userId, String name) {
+        if (byAnAdmin) {
+            users.update(asAdmin, userId, new UpdateUserRequest(null, null, name, null));
+        } else {
+            users.setDisplayName(new Actor(null, userId), userId, name);
+        }
+        return true;
+    }
+
+    private static void assertRefused(CompletableFuture<?> work, HttpStatus expected) {
+        assertThatThrownBy(() -> work.get(10, TimeUnit.SECONDS)).cause()
+                .satisfies(e -> assertThat(status(e)).isEqualTo(expected));
     }
 
     /**
