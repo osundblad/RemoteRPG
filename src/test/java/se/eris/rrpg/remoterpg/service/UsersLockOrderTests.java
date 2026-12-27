@@ -33,7 +33,7 @@ class UsersLockOrderTests {
     private final UserIdentityRepository identities = mock(UserIdentityRepository.class);
     private final Users users = new Users(userRows, identities, new RrpgAuthProperties(true, List.of()),
             mock(ApplicationEventPublisher.class),
-            UserDirectory.asking(userRows, identities));
+            UserDirectory.asking(userRows, identities), TestLimits.asBuilt());
     private final UUID low = new UUID(0, 1);
     private final UUID high = new UUID(0, 2);
 

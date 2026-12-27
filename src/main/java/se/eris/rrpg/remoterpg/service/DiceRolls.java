@@ -77,9 +77,12 @@ public class DiceRolls {
     private final TokenCache tokenCache;
     /** Counts the uses of the logs, to tell which was used last. */
     private final AtomicLong uses = new AtomicLong();
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenCache tokenCache,
-                     DiceRollLogRepository kept, Users users) {
+                     DiceRollLogRepository kept, Users users, Limits limits) {
+        this.limits = limits;
         this.tokenCache = tokenCache;
         this.users = users;
         this.participants = participants;
@@ -102,6 +105,10 @@ public class DiceRolls {
         if (DisplayNames.holdsEmoji(cmd.notation())) {
             // A part named in quotes shows under the roller's name, beside the shield an admin's has
             throw refused("What you roll can't have emoji");
+        }
+        long most = limits.of(Limit.DICE_LENGTH);
+        if (cmd.notation() != null && cmd.notation().length() > most) {
+            throw refused("Dice must be at most " + most + " characters");
         }
         DiceNotation dice;
         try {

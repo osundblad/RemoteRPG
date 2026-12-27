@@ -83,7 +83,7 @@ public class UndoService {
         this.tokenCache = tokenCache;
         this.handouts = handouts;
         this.clocks = clocks;
-        this.room = room;
+        this.room = room.forWhatWasThere();
         this.state = state;
         this.access = access;
         this.tokens = tokens;

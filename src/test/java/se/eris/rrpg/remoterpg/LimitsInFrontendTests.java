@@ -36,6 +36,6 @@ class LimitsInFrontendTests {
                 (MatchResult line) -> line.group(1), line -> Long.valueOf(line.group(2).replace("_", ""))));
 
         assertThat(new TreeMap<>(inFrontend)).isEqualTo(Arrays.stream(Limit.values())
-                .collect(Collectors.toMap(Limit::key, Limit::max, (a, _) -> a, TreeMap::new)));
+                .collect(Collectors.toMap(Limit::key, Limit::byDefault, (a, _) -> a, TreeMap::new)));
     }
 }

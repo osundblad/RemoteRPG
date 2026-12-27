@@ -207,9 +207,12 @@ public class Users {
     private final ApplicationEventPublisher events;
     /** Where the questions of every request are answered, from memory when it holds what the database does. */
     private final UserDirectory directory;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public Users(AppUserRepository users, UserIdentityRepository identities, RrpgAuthProperties auth,
-                 ApplicationEventPublisher events, UserDirectory directory) {
+                 ApplicationEventPublisher events, UserDirectory directory, Limits limits) {
+        this.limits = limits;
         this.directory = directory;
         this.users = users;
         this.identities = identities;
@@ -438,14 +441,15 @@ public class Users {
      * 64, then twice as many as the time before, so a sign-in with many "Player n" taken asks once or a few times.
      */
     private String freeDisplayName(@Nullable String base, boolean superadmin) {
-        String name = usableName(base, DisplayNames.MAX_LENGTH, superadmin);
+        int most = Math.toIntExact(limits.of(Limit.DISPLAY_NAME_LENGTH));
+        String name = usableName(base, most, superadmin);
         int from = 1;
         for (int batch = 64; ; batch = Math.min(batch * 2, MOST_NAMES_ASKED)) {
             Map<String, String> byKey = new LinkedHashMap<>();
             for (int n = from; n < from + batch; n++) {
                 String suffix = " " + n;
                 String candidate = n == 1 ? name
-                        : usableName(name, DisplayNames.MAX_LENGTH - suffix.length(), superadmin) + suffix;
+                        : usableName(name, most - suffix.length(), superadmin) + suffix;
                 byKey.putIfAbsent(DisplayNames.key(candidate), candidate);
             }
             Set<String> taken = new HashSet<>(users.takenDisplayNameKeys(byKey.keySet()));
@@ -484,6 +488,7 @@ public class Users {
         }
         AppUser user = user(userId);
         String cleaned = DisplayNames.checked(name, isAdmin(user));
+        limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", cleaned, user.getDisplayName());
         users.findByDisplayNameKey(DisplayNames.key(cleaned))
                 .filter(other -> !other.getId().equals(userId))
                 .ifPresent(other -> {

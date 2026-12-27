@@ -111,6 +111,8 @@ class RoutesHttpTests {
             "DELETE /api/admin/users/{userId}/sign-ins/{wayId}",
             "PATCH /api/admin/users/{userId}",
 
+            "GET /api/admin/limits",
+            "PATCH /api/admin/limits",
             "GET /api/admin/notices",
             "POST /api/admin/notices",
             "PUT /api/admin/notices/{id}",
@@ -401,7 +403,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(199).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(201).containsAll(OPEN);
     }
 
     /**

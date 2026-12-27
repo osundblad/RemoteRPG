@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.LimitSettings;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
@@ -58,11 +59,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -95,6 +98,8 @@ class VttImportTests {
     ImageService images;
     @Autowired
     WallCommands wallCommands;
+    @Autowired
+    LimitSettings limitSettings;
     @Autowired
     TokenCommands tokens;
     @Autowired
@@ -619,6 +624,22 @@ class VttImportTests {
         refused(vtt(",\"line_of_sight\":[[{\"x\":1e9,\"y\":1},{\"x\":2,\"y\":2}]]"), "out of range");
         refused(vtt(200, 6, 5, picture(), ""), "pixels per square");
         refused(vtt(10, 6, 100, TestImages.pngOfSize(20_000, 600), ""), "at most 16384");
+    }
+
+    @Test
+    void holdsAFileToWhatIsTakenNow_butOneWithoutWallsComesOnAMapWithMore() {
+        for (int i = 0; i < 101; i++) {
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(10 * i, 10, 10 * i, 60, WallKind.WALL));
+        }
+        Options keepingWalls = new Options(false, true, null, false, true, true, null);
+        limitSettings.change(Map.of("wallsPerMap", 100L, "mapSquares", 50L));
+        try {
+            refused(vtt(51, 6, 100, picture(), ""), "not 1 to 50 squares");
+            Refusals.refused(() -> importMap(vtt(ROOM), keepingWalls), HttpStatus.BAD_REQUEST, "at most 100");
+            assertThatCode(() -> importMap(vtt(""), keepingWalls)).doesNotThrowAnyException();
+        } finally {
+            limitSettings.change(Map.of("wallsPerMap", 2_000L, "mapSquares", 200L));
+        }
     }
 
     @Test

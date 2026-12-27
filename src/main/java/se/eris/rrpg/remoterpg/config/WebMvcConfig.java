@@ -23,13 +23,15 @@ import se.eris.rrpg.remoterpg.web.BodyArrivedCheck;
 import se.eris.rrpg.remoterpg.web.CampaignPathCheck;
 import se.eris.rrpg.remoterpg.web.GeneratorUserResolver;
 import se.eris.rrpg.remoterpg.web.HttpLoginResolver;
+import se.eris.rrpg.remoterpg.web.UploadSizeCheck;
 import se.eris.rrpg.remoterpg.web.UploadTurnInterceptor;
 
 import java.time.Duration;
 import java.util.List;
 
 /**
- * Refuses a campaign's id in a path not written as one is ({@link CampaignPathCheck}), first; then takes a campaign's
+ * Refuses a campaign's id in a path not written as one is ({@link CampaignPathCheck}), first, then a file larger than
+ * is taken now ({@link UploadSizeCheck}); then takes a campaign's
  * turn for the uploads that change it (see {@link UploadTurnInterceptor}); then checks a request whose body has
  * arrived, that it still counts as it was let in ({@link BodyArrivedCheck}). Gives the controllers the caller's campaign
  * login ({@link HttpLoginResolver}) and who works with table projects ({@link GeneratorUserResolver}) as parameters.
@@ -66,9 +68,11 @@ class WebMvcConfig implements WebMvcConfigurer {
     private final UploadTurnInterceptor uploadTurn;
     private final BodyArrivedCheck bodyArrived;
     private final GeneratorUserResolver generatorUsers;
+    private final UploadSizeCheck uploadSize;
 
     WebMvcConfig(CampaignPathCheck campaignPath, UploadTurnInterceptor uploadTurn, BodyArrivedCheck bodyArrived,
-                 GeneratorUserResolver generatorUsers) {
+                 GeneratorUserResolver generatorUsers, UploadSizeCheck uploadSize) {
+        this.uploadSize = uploadSize;
         this.campaignPath = campaignPath;
         this.uploadTurn = uploadTurn;
         this.bodyArrived = bodyArrived;
@@ -78,6 +82,7 @@ class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(campaignPath).addPathPatterns("/api/**");
+        registry.addInterceptor(uploadSize).addPathPatterns("/api/**");
         registry.addInterceptor(uploadTurn).addPathPatterns("/api/**");
         registry.addInterceptor(bodyArrived).addPathPatterns("/api/**");
     }

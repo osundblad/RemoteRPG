@@ -96,7 +96,7 @@ public class ObjectImportService {
                                StairsTags tags) {
         this.tags = tags;
         this.maps = maps;
-        this.room = room;
+        this.room = room.forWhatWasThere();
         this.objects = objects;
         this.images = images;
         this.walls = walls;

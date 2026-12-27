@@ -83,11 +83,14 @@ public class TokenCommands {
     private final TokenApproaches approaches;
     /** How often a player's token may be stopped by walls. */
     private final WallStopPace pace;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
                          MapRoom room, CombatTracker combats, TimeKeeper time, WallCache walls,
-                         TokenApproaches approaches, WallStopPace pace) {
+                         TokenApproaches approaches, WallStopPace pace, Limits limits) {
+        this.limits = limits;
         this.walls = walls;
         this.approaches = approaches;
         this.pace = pace;
@@ -132,6 +135,7 @@ public class TokenCommands {
             imageId = null;
         }
         String label = tokenLabel(cmd.label());
+        limits.requireLength(Limit.TOKEN_NAME_LENGTH, "Token label", label, null);
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireColor(cmd.color());
@@ -404,6 +408,7 @@ public class TokenCommands {
             throw Errors.forbidden("You can only edit your own token");
         }
         String label = tokenLabel(cmd.label());
+        limits.requireLength(Limit.TOKEN_NAME_LENGTH, "Token label", label, token.getLabel());
         requireColor(cmd.color());
         access.requireImageOrNone(sessionId, cmd.imageId());
         double size = tokenSize(cmd.size(), token.getSize());

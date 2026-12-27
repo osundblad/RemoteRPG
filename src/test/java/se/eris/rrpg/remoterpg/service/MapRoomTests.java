@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,7 +46,8 @@ class MapRoomTests {
     private final WallRepository walls = mock(WallRepository.class);
     private final NoteRepository notes = mock(NoteRepository.class);
     private final StrokeRepository strokes = mock(StrokeRepository.class);
-    private final MapRoom room = new MapRoom(tokens, objects, walls, notes, strokes, mock(MapFloorRepository.class));
+    private final MapRoom room = new MapRoom(tokens, objects, walls, notes, strokes, mock(MapFloorRepository.class),
+            TestLimits.asBuilt());
 
     @ParameterizedTest
     @CsvSource({"0, 1, true", "499, 1, true", "500, 1, false", "498, 3, false", "500, 0, true"})
@@ -130,5 +132,17 @@ class MapRoomTests {
             assertThat(BoardAccess.controls(actor, theirs)).isFalse();
             assertThat(BoardAccess.controls(actor, nobodys)).isFalse();
         }
+    }
+
+    @Test
+    void whatWasThereBeforeALimitWasLoweredHasTheRoomTheCodeHas() {
+        Limits lowered = TestLimits.asBuilt();
+        lowered.change(Map.of(Limit.NOTES_PER_MAP, 5L));
+        MapRoom now = new MapRoom(tokens, objects, walls, notes, strokes, mock(MapFloorRepository.class), lowered);
+        when(notes.countByMapId(mapId)).thenReturn(5L);
+
+        refused(() -> now.requireNoteRoom(mapId, 1), HttpStatus.BAD_REQUEST, "Too many notes");
+        assertThatCode(() -> now.forWhatWasThere().requireNoteRoom(mapId, 195)).doesNotThrowAnyException();
+        refused(() -> now.forWhatWasThere().requireNoteRoom(mapId, 196), HttpStatus.BAD_REQUEST, "Too many notes");
     }
 }

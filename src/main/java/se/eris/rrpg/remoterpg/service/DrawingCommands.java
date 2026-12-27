@@ -249,7 +249,7 @@ public class DrawingCommands {
                 morePlayers += stroke.playerDrawn() ? pieces.size() - 1 : 0;
             }
         }
-        room.requireStrokeRoomToErase(mapId, more, morePlayers);
+        room.forWhatWasThere().requireStrokeRoomToErase(mapId, more, morePlayers);
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
         List<BoardEvent> events = new ArrayList<>();
         left.forEach((id, pieces) -> events.add(replace(strokes.findById(id).orElseThrow(), pieces, undoable)));

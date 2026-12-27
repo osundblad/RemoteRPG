@@ -105,7 +105,8 @@ class IncomingTextLimitsTests {
                     "TableJson.attributes[][]", "TableJson.labels[]", "TableJson.parameters[]", "TableJson.type",
                     "TableJson.value")),
             Map.entry("only looked up among what there is, never kept", Set.of(
-                    "FromSampleRequest.key", "GeneratorRollRequest.table", "Resource.rest", "RestRequest.rest",
+                    "AdminLimitsController.LimitsChange.values[]", "FromSampleRequest.key", "GeneratorRollRequest.table",
+                    "Resource.rest", "RestRequest.rest",
                     "SetExperienceRequest.skill", "SheetRollCommand.difficulty", "SheetRollCommand.name")),
             Map.entry("RequestBodyLimit's small bodies of an open route; signed by Telegram", Set.of(
                     "TelegramSignIn.nonce", "TelegramSignIn.Result.firstName", "TelegramSignIn.Result.hash",

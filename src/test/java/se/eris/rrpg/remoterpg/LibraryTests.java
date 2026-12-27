@@ -357,7 +357,7 @@ class LibraryTests {
         @Test
         void anArchiveOfTheWholeLibraryIsNotTooLarge_unlessOnePictureIs() {
             long half = LibraryPartPlan.MAX_BYTES / 2;
-            LibraryPartPlan plan = new LibraryPartPlan();
+            LibraryPartPlan plan = new LibraryPartPlan(LibraryService.MAX_DOWNLOAD);
             List<UUID> ids = IntStream.range(0, 4).mapToObj(i -> UUID.randomUUID()).toList();
             plan.addPicture(ids.get(0), half);
             plan.addPicture(ids.get(1), half);
@@ -369,7 +369,7 @@ class LibraryTests {
                     new LibraryPartDto(ids.subList(0, 2), List.of(), 2 * half),
                     new LibraryPartDto(ids.subList(2, 3), List.of(), LibraryPartPlan.MAX_BYTES + 1),
                     new LibraryPartDto(ids.subList(3, 4), List.of("cow"), 3));
-            assertThat(new LibraryPartPlan().parts()).isEmpty();
+            assertThat(new LibraryPartPlan(LibraryService.MAX_DOWNLOAD).parts()).isEmpty();
         }
     }
 

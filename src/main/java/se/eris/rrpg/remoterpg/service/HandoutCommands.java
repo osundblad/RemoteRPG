@@ -51,9 +51,13 @@ public class HandoutCommands {
     private final ApplicationEventPublisher events;
     /** What a recap is dated by. */
     private final PastSessions pastSessions;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public HandoutCommands(HandoutRepository handouts, ParticipantRepository participants, BoardAccess access,
-                           UndoStash undo, ApplicationEventPublisher events, PastSessions pastSessions) {
+                           UndoStash undo, ApplicationEventPublisher events, PastSessions pastSessions,
+                           Limits limits) {
+        this.limits = limits;
         this.pastSessions = pastSessions;
         this.handouts = handouts;
         this.participants = participants;
@@ -72,8 +76,10 @@ public class HandoutCommands {
             throw Errors.badRequest("Handout id is required");
         }
         requireNewId(handouts, undo, cmd.id(), "Handout already exists");
-        requireRoom(sessionId, 1);
-        Handout made = new Handout(cmd.id(), sessionId, handoutTitle(cmd.title()));
+        requireRoom(sessionId, 1, limits.of(Limit.HANDOUTS_PER_CAMPAIGN));
+        String title = handoutTitle(cmd.title());
+        limits.requireLength(Limit.TITLE_LENGTH, "Handout title", title, null);
+        Handout made = new Handout(cmd.id(), sessionId, title);
         made.setRecapOf(cmd.recapOf());
         dated(made);
         made.setDiscordPost(cmd.recapOf() != null && cmd.discordPost());
@@ -92,6 +98,9 @@ public class HandoutCommands {
         String title = handoutTitle(cmd.title());
         String playerText = handoutText(cmd.playerText());
         String gmText = handoutText(cmd.gmText());
+        limits.requireLength(Limit.TITLE_LENGTH, "Handout title", title, handout.getTitle());
+        limits.requireLength(Limit.NOTE_TEXT_LENGTH, "Handout text", playerText, handout.getPlayerText());
+        limits.requireLength(Limit.NOTE_TEXT_LENGTH, "Handout text", gmText, handout.getGmText());
         access.requireImageOrNone(sessionId, cmd.imageId());
         List<UUID> players = players(sessionId, cmd.players());
         boolean firstShown = cmd.revealed() && handout.getShownAt() == null;
@@ -174,7 +183,7 @@ public class HandoutCommands {
     List<BoardEvent> putBack(ParticipantPrincipal actor, UUID sessionId, List<Handout> kept) {
         Authorization.requireGm(actor, sessionId);
         List<Handout> back = handouts.stillGone(sessionId, kept);
-        requireRoom(sessionId, back.size());
+        requireRoom(sessionId, back.size(), MAX_HANDOUTS_PER_CAMPAIGN);
         Set<UUID> members = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).collect(Collectors.toSet());
         List<BoardEvent> events = new ArrayList<>();
@@ -273,8 +282,8 @@ public class HandoutCommands {
         return new ArrayList<>(once);
     }
 
-    private void requireRoom(UUID sessionId, long more) {
-        if (more > 0 && handouts.countBySessionId(sessionId) + more > MAX_HANDOUTS_PER_CAMPAIGN) {
+    private void requireRoom(UUID sessionId, long more, long most) {
+        if (more > 0 && handouts.countBySessionId(sessionId) + more > most) {
             throw Errors.badRequest("Too many handouts");
         }
     }

@@ -49,9 +49,12 @@ public class ObjectCommands {
     private final UndoStash undo;
     private final MapRoom room;
     private final StairsTags tags;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public ObjectCommands(BoardAccess access, MapObjectRepository objects, WallRepository walls, FogService fog,
-                          UndoStash undo, DragSnapshots drags, MapRoom room, StairsTags tags) {
+                          UndoStash undo, DragSnapshots drags, MapRoom room, StairsTags tags, Limits limits) {
+        this.limits = limits;
         this.tags = tags;
         this.drags = drags;
         this.room = room;
@@ -69,6 +72,7 @@ public class ObjectCommands {
     public BoardEvent addObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         String name = objectName(cmd.name());
+        limits.requireLength(Limit.OBJECT_NAME_LENGTH, "Object name", name, null);
         // An object without a picture is drawn as a plain shape.
         access.requireImageOrNone(sessionId, cmd.imageId());
         requireCoordinate(cmd.x());
@@ -84,7 +88,9 @@ public class ObjectCommands {
         if (cmd.color() != null) {
             object.setColor(cmd.color().toLowerCase(Locale.ROOT));
         }
-        object.setDescription(description(cmd.description()));
+        String description = description(cmd.description());
+        limits.requireLength(Limit.DESCRIPTION_LENGTH, "Description", description, null);
+        object.setDescription(description);
         object = objects.save(object);
         return BoardEvent.objectAdded(mapId, MapObjectDto.from(object));
     }
@@ -282,6 +288,7 @@ public class ObjectCommands {
         access.gmMap(actor, sessionId, mapId);
         MapObject object = object(mapId, cmd.objectId());
         String name = objectName(cmd.name());
+        limits.requireLength(Limit.OBJECT_NAME_LENGTH, "Object name", name, object.getName());
         access.requireImageOrNone(sessionId, cmd.imageId());
         access.requireImageOrNone(sessionId, cmd.overheadImageId());
         if (cmd.color() != null) {
@@ -320,7 +327,9 @@ public class ObjectCommands {
             object.setColor(cmd.color().toLowerCase(Locale.ROOT));
         }
         if (cmd.description() != null) {
-            object.setDescription(description(cmd.description()));
+            String description = description(cmd.description());
+            limits.requireLength(Limit.DESCRIPTION_LENGTH, "Description", description, object.getDescription());
+            object.setDescription(description);
         }
         if (cmd.opacity() != null) {
             object.setOpacity(opacity(cmd.opacity()));

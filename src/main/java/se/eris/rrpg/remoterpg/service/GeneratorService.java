@@ -47,6 +47,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
+
+import static se.eris.rrpg.remoterpg.service.Limit.PROJECT_DESCRIPTION_LENGTH;
+import static se.eris.rrpg.remoterpg.service.Limit.TABLE_NAME_LENGTH;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -74,10 +77,13 @@ public class GeneratorService {
     private final GeneratorUploads uploads;
     private final Users users;
     private final TableProjectChanges changes;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public GeneratorService(GeneratorProjectRepository projects, GeneratorTableRepository tables,
                             GeneratorFormRepository forms, ParticipantRepository participants, JsonMapper json,
-                            Users users, TableProjectChanges changes) {
+                            Users users, TableProjectChanges changes, Limits limits) {
+        this.limits = limits;
         this.changes = changes;
         this.projects = projects;
         this.tables = tables;
@@ -124,9 +130,11 @@ public class GeneratorService {
             throw Errors.forbidden("Sign in to have table projects of your own");
         }
         String name = request.name().strip();
+        String description = request.description() == null ? "" : request.description().strip();
+        requireLengths(name, null, description, null);
         requireNoProject(owner, name);
         GeneratorProject project = new GeneratorProject(owner, displayName(actor), name);
-        project.setDescription(request.description() == null ? "" : request.description().strip());
+        project.setDescription(description);
         project.setPublicProject(request.isPublic());
         // Last, as it holds the user's row: naming the owner above may wait for the campaign's turn
         GeneratorOwner.userOf(owner).ifPresent(users::requireMayReceive);
@@ -141,11 +149,20 @@ public class GeneratorService {
         if (!name.equalsIgnoreCase(project.getName())) {
             requireNoProject(owner, name);
         }
+        String description = request.description() == null ? "" : request.description().strip();
+        requireLengths(name, project.getName(), description, project.getDescription());
         project.setName(name);
-        project.setDescription(request.description() == null ? "" : request.description().strip());
+        project.setDescription(description);
         project.setPublicProject(request.isPublic());
         touch(actor, project);
         return toDto(project, owner);
+    }
+
+    private void requireLengths(String name, @Nullable String nameBefore, String description,
+                                @Nullable String descriptionBefore) {
+        limits.requireLength(TABLE_NAME_LENGTH, "A project name", name, nameBefore);
+        limits.requireLength(PROJECT_DESCRIPTION_LENGTH, "A project's description", description,
+                descriptionBefore);
     }
 
     @Transactional
@@ -201,6 +218,7 @@ public class GeneratorService {
         TableJson content = new TableJson(trimmed,
                 List.of(new EntryJson(1, null, "", null, null, null, null, null, null)), List.of());
         requireValid(projectId, content, tableNames(projectId));
+        limits.requireLength(TABLE_NAME_LENGTH, "A table name", trimmed, null);
         requireNoTable(projectId, trimmed);
         GeneratorTable table = tables.save(new GeneratorTable(projectId, trimmed, write(content)));
         touch(actor, project);
@@ -224,6 +242,7 @@ public class GeneratorService {
             if (newName.length() > MAX_NAME_LENGTH) {
                 throw Errors.badRequest("A table name has at most %d characters".formatted(MAX_NAME_LENGTH));
             }
+            limits.requireLength(TABLE_NAME_LENGTH, "A table name", newName, name);
             requireNoTable(projectId, newName);
         }
         Set<String> names = tableNames(projectId);
@@ -292,6 +311,7 @@ public class GeneratorService {
                                        GeneratorFormRequest request) {
         GeneratorProject project = owned(actor, owner, projectId);
         String name = formName(request.name());
+        limits.requireLength(TABLE_NAME_LENGTH, "A form name", name, null);
         requireNoForm(projectId, name);
         GeneratorForm form = forms.save(new GeneratorForm(projectId, name, formContent(request.content())));
         touch(actor, project);
@@ -308,6 +328,7 @@ public class GeneratorService {
         GeneratorProject project = owned(actor, owner, projectId);
         GeneratorForm form = findForm(projectId, name);
         String newName = formName(request.name());
+        limits.requireLength(TABLE_NAME_LENGTH, "A form name", newName, name);
         if (!newName.equals(name)) {
             requireNoForm(projectId, newName);
             renameInTables(projectId, name, newName);
