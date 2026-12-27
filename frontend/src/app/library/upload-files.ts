@@ -1,3 +1,4 @@
+import { pictureTooLarge } from '../core/limits';
 import { fileSize } from '../ui/file-size';
 import { ZipEntry, zipEntries, ZipTooLarge } from '../core/zip-reader';
 import { Described, LABEL_FILE, readLabelFile } from './label-file';
@@ -23,7 +24,7 @@ const TYPES = new Map([
 /** A picture larger than the library takes: not sent, as the server would refuse it only once it had it all. */
 export class PictureTooLarge extends Error {
   constructor(maxBytes: number) {
-    super(`Library images may be up to ${fileSize(maxBytes)}.`);
+    super(`${pictureTooLarge(maxBytes)}.`);
   }
 }
 

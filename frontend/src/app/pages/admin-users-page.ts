@@ -31,6 +31,7 @@ import {
 import { ConfirmService } from '../ui/confirm';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
 import { InlineEdit } from '../ui/inline-edit';
+import { Icon } from '../ui/icon';
 import { mediaMatches } from '../ui/media-matches';
 import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
@@ -67,6 +68,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 @Component({
   selector: 'app-admin-users-page',
   imports: [
+    Icon,
     PageHeader,
     DatePipe,
     InlineEdit,
@@ -81,7 +83,11 @@ const STATUS_LABELS: Record<UserStatus, string> = {
   host: { '(document:visibilitychange)': 'shownOrHidden()' },
   template: `
     <main class="page">
-      <app-page-header heading="Users" [subtitle]="narrow() ? undefined : subtitle" />
+      <app-page-header heading="Users" [subtitle]="narrow() ? undefined : subtitle">
+        <button type="button" class="with-icon" (click)="router.navigate(['/admin/limits'])">
+          <app-icon name="limits" [size]="16" /> Limits
+        </button>
+      </app-page-header>
 
       @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
@@ -307,6 +313,11 @@ const STATUS_LABELS: Record<UserStatus, string> = {
   styles: [
     BOXED_TABLE_STYLES,
     `
+      .with-icon {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+      }
       tr.pending td:first-child {
         border-left: 3px solid var(--accent);
       }
@@ -418,7 +429,7 @@ export class AdminUsersPage implements OnInit {
   /** {@link renamable}, for the list on a narrow window. */
   protected readonly mayRename = (user: AdminUser) => this.renamable(user);
 
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
   private readonly phone = viewChild(AdminUsersPhone);
   /** When the tab went out of sight; null while it is shown. */
   private hiddenSince: number | null = null;

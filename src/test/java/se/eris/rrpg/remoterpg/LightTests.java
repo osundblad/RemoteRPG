@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.LightService;
+import se.eris.rrpg.remoterpg.service.LimitSettings;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
@@ -53,7 +54,9 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -71,6 +74,8 @@ class LightTests {
 
     private static final Light TORCH = new Light(3, "#ffcc88", 0.8, true, true);
 
+    @Autowired
+    LimitSettings limitSettings;
     @Autowired
     SessionService sessions;
 
@@ -110,6 +115,98 @@ class LightTests {
         gm = campaign.gm();
         mapId = campaign.mapId();
         player = campaign.player();
+    }
+
+    /** A limit reached already: what is there can be changed, lit and put out, and a party still moves to the map. */
+    @Test
+    void aMapTakesNoMoreLightsThanItCanHave_butThoseItHasGoOnAsBefore() {
+        UUID lamp = lamp(1, 1, TORCH);
+        for (int i = 0; i < 8; i++) {
+            lamp(2 + i, 1, TORCH);
+        }
+        UUID rat = npc(3, 3);
+        light(rat, TORCH);
+        UUID cat = npc(4, 4);
+        UUID plain = lamp(5, 5, null);
+        limitSettings.change(Map.of("lightsPerMap", 10L), null);
+        try {
+            String full = "This map has 10 lights, the most it can have";
+            refused(() -> light(cat, TORCH), HttpStatus.BAD_REQUEST, full);
+            refused(() -> shine(plain, TORCH, null), HttpStatus.BAD_REQUEST, full);
+            refused(() -> objects.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(lamp, null)),
+                    HttpStatus.BAD_REQUEST, full);
+            assertThat(object(plain).light()).isNull();
+
+            light(rat, TORCH.withLit(false));
+            light(rat, TORCH);
+            shine(lamp, new Light(5, "#ffffff", 1, true, true), null);
+            assertThat(object(lamp).light().range()).isEqualTo(5);
+
+            UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+            UUID guide = torchBearer(cave, TokenType.NPC);
+            UUID hero = torchBearer(cave, TokenType.PC);
+            refused(() -> tokens.copyTokens(gm, sessionId, mapId, Dtos.copyTokens(List.of(guide, hero), 70, 70)),
+                    HttpStatus.BAD_REQUEST, full);
+            assertThat(tokens.copyTokens(gm, sessionId, mapId, Dtos.copyTokens(List.of(hero), 70, 70)))
+                    .singleElement().satisfies(event -> assertThat(event.token().light()).isNotNull());
+        } finally {
+            limitSettings.change(Map.of("lightsPerMap", 500L), null);
+        }
+    }
+
+    private UUID torchBearer(UUID map, TokenType type) {
+        UUID id = tokens.addToken(gm, sessionId, map,
+                Dtos.addToken(type, "Bearer", null, 70, 70, "#00ff00", null, null)).token().id();
+        tokens.setLight(gm, sessionId, map, new SetTokenLightCommand(id, TORCH));
+        return id;
+    }
+
+    @Test
+    void objectsFromAFileAreHeldToTheLimitsToo_allOrNone() {
+        for (int i = 0; i < 9; i++) {
+            lamp(1 + i, 1, TORCH);
+        }
+        String light = "\"light\":{\"range\":3,\"color\":\"#ffcc88\",\"intensity\":0.8,\"shadows\":true,\"lit\":true}";
+        String lamp = "{\"name\":\"Lamp\",\"width\":1," + light + "}";
+        String shade = "{\"name\":\"Shade\",\"width\":1,\"visionLimit\":0}";
+        try {
+            limitSettings.change(Map.of("lightsPerMap", 10L), null);
+            refused(() -> importObjects(lamp, lamp), HttpStatus.BAD_REQUEST, "This map has 9 lights and can have at most 10");
+            assertThat(map(gm).objects()).hasSize(9);
+            importObjects(lamp);
+            assertThat(map(gm).objects()).hasSize(10);
+
+            limitSettings.change(Map.of("lightsTimesDarkness", 100L), null);
+            refused(() -> importObjects(Collections.nCopies(11, shade).toArray(String[]::new)), HttpStatus.BAD_REQUEST,
+                    "This map has 10 lights and 0 areas of darkness");
+            importObjects(Collections.nCopies(10, shade).toArray(String[]::new));
+            assertThat(map(gm).objects()).hasSize(20);
+        } finally {
+            limitSettings.change(Map.of("lightsPerMap", 500L, "lightsTimesDarkness", 10_000L), null);
+        }
+    }
+
+    private void importObjects(String... objects) {
+        objectImports.importObjects(gm, sessionId, mapId, "Lamps.objects.zip", new ByteArrayInputStream(
+                ObjectsArchives.of("[" + String.join(",", objects) + "]")), 700, 700, false);
+    }
+
+    @Test
+    void lightsAndDarknessAreLimitedTogetherToo() {
+        for (int i = 0; i < 10; i++) {
+            lamp(1 + i, 1, TORCH);
+            shine(lamp(1 + i, 2, null), null, 1);
+        }
+        UUID plain = lamp(5, 5, null);
+        limitSettings.change(Map.of("lightsTimesDarkness", 100L), null);
+        try {
+            String both = "This map has 10 lights and 10 areas of darkness. Remove some of either to add more";
+            refused(() -> shine(plain, TORCH, null), HttpStatus.BAD_REQUEST, both);
+            refused(() -> shine(plain, null, 1), HttpStatus.BAD_REQUEST, both);
+            assertThat(object(plain).visionLimit()).isNull();
+        } finally {
+            limitSettings.change(Map.of("lightsTimesDarkness", 10_000L), null);
+        }
     }
 
     /** Places are in squares. */

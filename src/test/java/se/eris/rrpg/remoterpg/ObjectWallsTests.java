@@ -431,7 +431,7 @@ class ObjectWallsTests {
 
             assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId,
                     new DuplicateObjectCommand(house.getId(), null)))
-                    .hasMessageContaining("Too many walls");
+                    .hasMessageContaining("walls");
             assertThat(objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId)).hasSize(1);
         }
     }

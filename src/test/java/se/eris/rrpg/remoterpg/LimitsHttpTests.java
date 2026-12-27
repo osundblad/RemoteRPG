@@ -27,6 +27,6 @@ class LimitsHttpTests {
                 .containsExactlyElementsOf(Arrays.stream(Limit.values()).map(Limit::key).toList());
         // Those of uploads too: what Limit says they are unless configured is what the server's configuration says.
         assertThat(Limit.values()).allSatisfy(limit ->
-                assertThat(limits.get(limit.key()).asLong()).as(limit.key()).isEqualTo(limit.max()));
+                assertThat(limits.get(limit.key()).asLong()).as(limit.key()).isEqualTo(limit.byDefault()));
     }
 }

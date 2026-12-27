@@ -12,6 +12,7 @@ describe('apiError', () => {
       field: null,
       unreachable: false,
       tooLarge: false,
+      limit: false,
     });
   });
 
@@ -50,6 +51,7 @@ describe('apiError', () => {
     expect(apiError(new HttpErrorResponse({ status: 404 }))).toMatchObject({
       unreachable: false,
       tooLarge: false,
+      limit: false,
     });
   });
 

@@ -30,8 +30,12 @@ public class NoteCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
     private final MapRoom room;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
-    public NoteCommands(BoardAccess access, NoteRepository notes, UndoStash undo, DragSnapshots drags, MapRoom room) {
+    public NoteCommands(BoardAccess access, NoteRepository notes, UndoStash undo, DragSnapshots drags, MapRoom room,
+                        Limits limits) {
+        this.limits = limits;
         this.drags = drags;
         this.room = room;
         this.access = access;
@@ -49,7 +53,9 @@ public class NoteCommands {
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         room.requireNoteRoom(mapId, 1);
-        Note note = notes.save(new Note(cmd.id(), sessionId, mapId, noteTitle(cmd.title()), cmd.x(), cmd.y()));
+        String title = noteTitle(cmd.title());
+        limits.requireLength(Limit.TITLE_LENGTH, "Note title", title, null);
+        Note note = notes.save(new Note(cmd.id(), sessionId, mapId, title, cmd.x(), cmd.y()));
         return BoardEvent.noteAdded(mapId, NoteDto.from(note));
     }
 
@@ -79,9 +85,15 @@ public class NoteCommands {
         access.gmMap(actor, sessionId, mapId);
         Note note = note(mapId, cmd.noteId());
         boolean playersKnew = note.isRevealed();
-        note.setTitle(noteTitle(cmd.title()));
-        note.setPlayerText(noteText(cmd.playerText()));
-        note.setGmText(noteText(cmd.gmText()));
+        String title = noteTitle(cmd.title());
+        String playerText = noteText(cmd.playerText());
+        String gmText = noteText(cmd.gmText());
+        limits.requireLength(Limit.TITLE_LENGTH, "Note title", title, note.getTitle());
+        limits.requireLength(Limit.NOTE_TEXT_LENGTH, "Note text", playerText, note.getPlayerText());
+        limits.requireLength(Limit.NOTE_TEXT_LENGTH, "Note text", gmText, note.getGmText());
+        note.setTitle(title);
+        note.setPlayerText(playerText);
+        note.setGmText(gmText);
         note.setRevealed(cmd.revealed());
         return BoardEvent.noteUpdated(mapId, NoteDto.from(notes.save(note)), playersKnew);
     }

@@ -117,7 +117,7 @@ class HandoutsTests {
                 add("Letter " + i);
             }
 
-            refused(() -> add("One too many"), HttpStatus.BAD_REQUEST, "Too many handouts");
+            refused(() -> add("One too many"), HttpStatus.BAD_REQUEST, "200 handouts, the most it can have");
         }
 
         @Test

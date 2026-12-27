@@ -6,7 +6,7 @@ import {
   isTableName,
   nextRange,
   parseRange,
-  shareOf,
+  sharesOf,
   withFallback,
   resultProblem,
   storedTableName,
@@ -26,6 +26,9 @@ import { Icon } from '../ui/icon';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { valueOf } from '../ui/dom-events';
 import { LimitsService } from '../core/limits';
+
+/** How many of a table's rows are drawn at a time; a d100 table is on one page. */
+export const ROWS_A_PAGE = 200;
 
 /**
  * Edits one random table: its name and type, the parameters and attributes of the table itself, its rows (weight, or
@@ -158,7 +161,8 @@ import { LimitsService } from '../core/limits';
       </div>
     }
     <ul class="plain-list rows">
-      @for (entry of entries(); track $index; let i = $index) {
+      @for (entry of rowsShown(); track first() + $index) {
+        @let i = first() + $index;
         <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="entries().length">
           <div class="line">
             @if (!readOnly()) {
@@ -445,6 +449,35 @@ import { LimitsService } from '../core/limits';
         <li class="empty">No rows. A table without rows rolls nothing.</li>
       }
     </ul>
+    @if (pages().length > 1) {
+      <div class="pages" role="group" [attr.aria-label]="'Rows of ' + shownName()">
+        <button
+          type="button"
+          class="small"
+          [disabled]="page() === 0"
+          (click)="showPage(page() - 1)"
+        >
+          Previous
+        </button>
+        <label>
+          Rows
+          <select (change)="showPage(+valueOf($event))">
+            @for (rows of pages(); track $index) {
+              <option [value]="$index" [selected]="$index === page()">{{ rows }}</option>
+            }
+          </select>
+          of {{ entries().length.toLocaleString('en-US') }}
+        </label>
+        <button
+          type="button"
+          class="small"
+          [disabled]="page() === pages().length - 1"
+          (click)="showPage(page() + 1)"
+        >
+          Next
+        </button>
+      </div>
+    }
     @if (!readOnly()) {
       <div class="actions">
         <button type="button" class="small" (click)="addEntry()">Add row</button>
@@ -484,6 +517,12 @@ import { LimitsService } from '../core/limits';
     .name input {
       font-weight: 600;
       min-width: 14rem;
+    }
+    .pages {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      margin-bottom: var(--space-sm);
     }
     input.invalid {
       border-color: var(--error-strong);
@@ -665,6 +704,26 @@ export class GeneratorTableEditor {
   readonly changed = output<RandomTable | null>();
 
   protected readonly entries = computed(() => this.table().entries ?? []);
+  /** The page of rows asked for; the last one when there are fewer now. */
+  private readonly asked = signal(0);
+  /** What each page holds: "201-400". */
+  protected readonly pages = computed(() => {
+    const count = this.entries().length;
+    return Array.from(
+      { length: Math.ceil(count / ROWS_A_PAGE) },
+      (_, page) => `${page * ROWS_A_PAGE + 1}-${Math.min(count, (page + 1) * ROWS_A_PAGE)}`,
+    );
+  });
+  protected readonly page = computed(() =>
+    Math.max(0, Math.min(this.asked(), this.pages().length - 1)),
+  );
+  /** The place in the table of the first row shown. */
+  protected readonly first = computed(() => this.page() * ROWS_A_PAGE);
+  /** The rows drawn: a page of them, as a table may have thousands. */
+  protected readonly rowsShown = computed(() =>
+    this.entries().slice(this.first(), this.first() + ROWS_A_PAGE),
+  );
+  private readonly shares = computed(() => sharesOf(this.entries()));
   protected readonly range = computed(() => isRangeTable(this.table()));
   protected readonly subTables = computed(() => this.table().subTables ?? []);
   /** The name as typed may hold spaces; it is checked as it will be saved. */
@@ -684,10 +743,16 @@ export class GeneratorTableEditor {
     () => this.tableExtrasOpen() ?? this.tableExtras() > 0,
   );
 
-  protected readonly reorder = new RowReorder('application/x-rrpg-table-row', (from, to) => {
-    this.expanded.set(new Set());
-    this.emit({ entries: moveItem(this.entries(), from, to) });
-  });
+  protected readonly reorder = new RowReorder(
+    'application/x-rrpg-table-row',
+    (from, to) => {
+      this.expanded.set(new Set());
+      this.emit({ entries: moveItem(this.entries(), from, to) });
+      this.asked.set(Math.floor(to / ROWS_A_PAGE)); // along with a row moved past the page's end
+    },
+    'vertical',
+    () => this.first(),
+  );
 
   protected readonly weightOf = weightOf;
   protected readonly extrasOf = extrasOf;
@@ -699,7 +764,7 @@ export class GeneratorTableEditor {
   protected readonly resultProblem = resultProblem;
 
   protected shareText(index: number): string {
-    const share = shareOf(this.entries(), index);
+    const share = this.shares()[index] ?? null;
     if (share === null) {
       return '-';
     }
@@ -887,11 +952,17 @@ export class GeneratorTableEditor {
     this.setEntry(index, { forms });
   }
 
+  protected showPage(page: number): void {
+    this.asked.set(page);
+  }
+
+  /** Adds a row at the end, and shows it. */
   protected addEntry(): void {
     const entry = this.range()
       ? { range: nextRange(this.entries()), result: '' }
       : { weight: 1, result: '' };
     this.emit({ entries: [...this.entries(), entry] });
+    this.asked.set(Math.floor(this.entries().length / ROWS_A_PAGE));
   }
 
   protected removeEntry(index: number): void {

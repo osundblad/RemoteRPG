@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongConsumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipException;
@@ -68,11 +69,14 @@ public class ImageService {
     private final long playerCampaignLimitBytes;
 
     private final EntityManager entityManager;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public ImageService(StoredImageRepository images, ImageDataRepository imageData, ImageReferences references,
                         UndoStash undo, PlayState state, GameMapRepository maps, GameSessionRepository sessions,
                         @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit,
-                        EntityManager entityManager, KnownPictures known) {
+                        EntityManager entityManager, KnownPictures known, Limits limits) {
+        this.limits = limits;
         this.known = known;
         this.images = images;
         this.imageData = imageData;
@@ -106,8 +110,6 @@ public class ImageService {
      * multipart limit (100 MB), for map backgrounds.
      */
     public static final long MAX_PLAYER_UPLOAD_BYTES = 10L * 1024 * 1024;
-    /** {@link #MAX_PLAYER_UPLOAD_BYTES} in whole megabytes, for messages. */
-    static final long MAX_PLAYER_UPLOAD_MB = DataSize.ofBytes(MAX_PLAYER_UPLOAD_BYTES).toMegabytes();
     /** The longest folder path we keep; also the database column width. */
     private static final int MAX_FOLDER_LENGTH = 255;
 
@@ -133,10 +135,9 @@ public class ImageService {
                        @Nullable String builtin) {
         // Players may upload too, so they can set a picture on their own token.
         Authorization.requireMember(actor, sessionId);
-        Upload upload = actor.isGm() ? readImage(file, Long.MAX_VALUE, null)
-                : readImage(file, MAX_PLAYER_UPLOAD_BYTES,
-                "Players may upload images of up to " + MAX_PLAYER_UPLOAD_MB + " MB");
-        String name = nameFromFilename(file.getOriginalFilename());
+        Upload upload = actor.isGm() ? readImage(file, _ -> { })
+                : readImage(file, size -> limits.requirePictureSize(Limit.PLAYER_PICTURE_BYTES, size));
+        String name = shortened(nameFromFilename(file.getOriginalFilename()), limits.of(Limit.PICTURE_NAME_LENGTH));
         if (!actor.isGm()) {
             requirePlayerRoom(sessionId, upload.data(),
                     "The campaign's images are full; ask the game master to upload the picture");
@@ -154,17 +155,15 @@ public class ImageService {
     }
 
     /**
-     * Reads an uploaded picture, refusing it when it is empty, larger than {@code maxBytes} (with the message
-     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses. What the
-     * file holds besides its picture is left out ({@link PictureOnly}).
+     * Reads an uploaded picture, refusing it when it is empty, of more bytes than {@code checkBytes} lets through
+     * (which throws), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses. What the file holds
+     * besides its picture is left out ({@link PictureOnly}).
      */
-    static @NonNull Upload readImage(MultipartFile file, long maxBytes, String tooLarge) {
+    static @NonNull Upload readImage(MultipartFile file, LongConsumer checkBytes) {
         if (file == null || file.isEmpty()) {
             throw Errors.badRequest("Empty file");
         }
-        if (file.getSize() > maxBytes) {
-            throw Errors.badRequest(tooLarge);
-        }
+        checkBytes.accept(file.getSize());
         byte[] data;
         try {
             data = file.getBytes();
@@ -442,6 +441,7 @@ public class ImageService {
         }
         StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Image not found"));
+        limits.requireLength(Limit.PICTURE_NAME_LENGTH, "Image name", named, image.getName());
         image.setName(named);
         return ImageDto.from(image, imageData.sizeOf(image.getDataId()));
     }
@@ -590,8 +590,12 @@ public class ImageService {
      * are seen; empty when nothing is left.
      */
     static String pictureName(@Nullable String name) {
-        String named = name == null ? "" : trimmed(name);
-        return named.length() > MAX_NAME_LENGTH ? trimmed(cut(named, MAX_NAME_LENGTH)) : named;
+        return shortened(name == null ? "" : trimmed(name), MAX_NAME_LENGTH);
+    }
+
+    /** A picture's name, cut to {@code most} characters as {@link #pictureName} cuts it. */
+    static @NonNull String shortened(String name, long most) {
+        return name.length() > most ? trimmed(cut(name, Math.toIntExact(most))) : name;
     }
 
     /**

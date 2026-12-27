@@ -48,6 +48,16 @@ class TableJsonTests {
     }
 
     @Test
+    void countsItsRowsWithThoseOfItsSubTables() {
+        EntryJson row = new EntryJson(1, null, "x", null, null, null, null, null, null);
+        TableJson inner = new TableJson("inner", List.of(row), List.of());
+        TableJson sub = new TableJson("sub", List.of(row, row), List.of(inner));
+
+        assertThat(new TableJson("t", List.of(row, row, row), Arrays.asList(sub, null)).rows()).isEqualTo(6);
+        assertThat(new TableJson("t", List.of(), List.of()).rows()).isZero();
+    }
+
+    @Test
     void labelsAreReadAndWritten_onlyWhenThereAreSome() {
         JsonMapper json = JsonMapper.builder().build();
         TableJson read = json.readValue("""

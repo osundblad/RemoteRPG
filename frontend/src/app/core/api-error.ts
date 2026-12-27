@@ -10,8 +10,10 @@ export interface ApiError {
   readonly field: string | null;
   /** Whether the server could not be reached: the call never got an answer. */
   readonly unreachable: boolean;
-  /** Whether the server refused an upload as too large (its limit is 100 MB). */
+  /** Whether the server refused an upload as too large (its message says how large one may be). */
   readonly tooLarge: boolean;
+  /** Whether one of the server's limits refused it: the page may know an earlier value of that. */
+  readonly limit: boolean;
 }
 
 /** The failed call behind {@code error}, or null when {@code error} is something else (a failure in the browser). */
@@ -28,6 +30,7 @@ export function apiError(error: unknown): ApiError | null {
     field: typeof field === 'string' && field ? field : null,
     unreachable: error.status === 0,
     tooLarge: error.status === 413,
+    limit: error.error?.limit === true,
   };
 }
 

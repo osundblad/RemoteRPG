@@ -84,11 +84,14 @@ public class CampaignMembers {
     private final CalendarFeedRepository calendarFeeds;
     private final Authorization authorization;
     private final SessionSchedule schedule;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public CampaignMembers(GameSessionRepository sessions, ParticipantRepository participants, TokenRepository tokens,
                            PresenceTracker presence, AppUserRepository users, Users userService,
                            TokenCache tokenCache, PlayState state, CalendarFeedRepository calendarFeeds,
-                           Authorization authorization, SessionSchedule schedule) {
+                           Authorization authorization, SessionSchedule schedule, Limits limits) {
+        this.limits = limits;
         this.authorization = authorization;
         this.schedule = schedule;
         this.sessions = sessions;
@@ -160,6 +163,10 @@ public class CampaignMembers {
                 ? Optional.empty()
                 : participants.findBySessionIdAndUserId(session.getId(), userId);
         Optional<Participant> found = own.or(() -> rejoining(session, request.rejoinKey()));
+        if (userId == null) {
+            limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", name,
+                    found.map(Participant::getDisplayName).orElse(null));
+        }
         boolean takenOver = userId != null && found.filter(returning -> returning.getUserId() == null).isPresent();
         Participant participant = found
                 .map(returning -> {
@@ -749,12 +756,10 @@ public class CampaignMembers {
                 : participants.findBySessionIdAndUserId(session.getId(), session.getOwnerUserId());
     }
 
-    /** Refuses one more participant in a campaign that has {@link #MAX_PARTICIPANTS} already. */
+    /** Refuses one more participant in a campaign that has as many as it can have now. */
     private void requireRoomFor(UUID sessionId) {
-        if (participants.countBySessionId(sessionId) >= MAX_PARTICIPANTS) {
-            throw Errors.badRequest("The campaign has " + MAX_PARTICIPANTS
-                    + " participants, the most it can have; the GM can remove some");
-        }
+        long present = participants.countBySessionId(sessionId);
+        Limits.requireRoom(limits.noRoom(Limit.MEMBERS_PER_CAMPAIGN, present, 1), "The GM can remove some");
     }
 
     /**

@@ -345,7 +345,7 @@ class UndoTests {
                 fresh.add(addPc("New " + i));
             }
 
-            refused(() -> restore(player, undoId), HttpStatus.BAD_REQUEST, "at most");
+            refused(() -> restore(player, undoId), HttpStatus.BAD_REQUEST, "the most you can have");
             assertThat(map().tokens()).hasSize(BoardValidation.MAX_TOKENS_PER_PLAYER);
 
             fresh.forEach(id -> tokenCommands.removeToken(player, sessionId, mapId, Dtos.removeToken(id)));
@@ -381,7 +381,7 @@ class UndoTests {
             drawingCommands.clearMyStrokes(player, sessionId, mapId, undoId);
             drawingCommands.addStroke(player, sessionId, mapId, Dtos.addStroke("#000000", 2, List.of(0.0, 0.0, 5.0, 5.0)));
 
-            refused(() -> restore(player, undoId), HttpStatus.BAD_REQUEST, "Too many player drawings");
+            refused(() -> restore(player, undoId), HttpStatus.BAD_REQUEST, "by players and can have at most 1000");
             assertThat(map().strokes()).hasSize(1);
 
             drawingCommands.clearMyStrokes(player, sessionId, mapId, null);
@@ -398,7 +398,7 @@ class UndoTests {
                 noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Note " + i, 10, i));
             }
 
-            refused(() -> restore(gm, undoId), HttpStatus.BAD_REQUEST, "Too many notes");
+            refused(() -> restore(gm, undoId), HttpStatus.BAD_REQUEST, "notes");
         }
     }
 

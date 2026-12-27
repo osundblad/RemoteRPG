@@ -111,6 +111,10 @@ public final class BoardValidation {
     public static final int MAX_CLOCKS_PER_CAMPAIGN = 100;
 
     static final int MAX_OBJECTS_PER_MAP = 500;
+    /** The most lights a map can have: one with every token and every object. */
+    static final int MAX_LIGHTS_PER_MAP = MAX_TOKENS_PER_MAP + MAX_OBJECTS_PER_MAP;
+    /** The most areas of darkness a map can have: every object. */
+    static final int MAX_DARKNESS_PER_MAP = MAX_OBJECTS_PER_MAP;
 
     static final double MIN_OBJECT_SIZE = 0.1;
 

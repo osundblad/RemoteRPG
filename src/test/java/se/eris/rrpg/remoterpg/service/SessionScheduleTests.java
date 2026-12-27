@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.BrokerMessageRecorder;
@@ -49,6 +50,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
@@ -74,6 +77,8 @@ class SessionScheduleTests {
     Memberships memberships;
     @Autowired
     SessionSchedule schedule;
+    @Autowired
+    Limits limits;
     @Autowired
     CalendarFeeds feeds;
     @Autowired
@@ -232,6 +237,22 @@ class SessionScheduleTests {
 
                 assertThat(gms.payloads()).anySatisfy(payload -> assertThat(payload).contains("SCHEDULE_CHANGED"));
                 assertThat(players.payloads()).anySatisfy(payload -> assertThat(payload).contains("SCHEDULE_CHANGED"));
+            }
+        }
+
+        @Test
+        void aNoteIsNoLongerThanIsTakenNow_butOneFromBeforeStays() {
+            String note = "Bring your dice and a snack";
+            PlannedSessionDto session = done(schedule.plan(gm, at(friday, note, false))).schedule().sessions()
+                    .getFirst();
+            limits.change(Map.of(Limit.SESSION_NOTE_LENGTH, 20L));
+            try {
+                assertThatCode(() -> done(schedule.change(gm, session.id(),
+                        at(friday.plus(Duration.ofDays(1)), note, false)))).doesNotThrowAnyException();
+                refused(() -> schedule.plan(gm, at(friday, note, false)), HttpStatus.BAD_REQUEST,
+                        "A note can be at most 20 characters");
+            } finally {
+                limits.change(Map.of());
             }
         }
 

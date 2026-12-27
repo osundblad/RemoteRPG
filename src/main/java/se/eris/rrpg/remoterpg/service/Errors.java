@@ -32,4 +32,9 @@ final class Errors {
     static @NonNull ResponseStatusException badRequest(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
+
+    /** A bad request that goes past one of the server's limits ({@link Limit}). */
+    static @NonNull ResponseStatusException overLimit(String message) {
+        return new LimitReachedException(HttpStatus.BAD_REQUEST, message);
+    }
 }

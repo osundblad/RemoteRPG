@@ -246,7 +246,8 @@ class CreatureLibraryTests {
             save(IntStream.range(0, CampaignCreatures.MAX_CREATURES).mapToObj(i -> creature("Imp " + (char) ('a' + i / 26)
                     + (char) ('a' + i % 26))).toArray(CreatureDto[]::new));
 
-            refused(() -> save(creature("One too many")), HttpStatus.BAD_REQUEST, "at most 200 creatures");
+            refused(() -> save(creature("One too many")), HttpStatus.BAD_REQUEST,
+                    "200 creatures, the most it can have");
         }
 
         @Test

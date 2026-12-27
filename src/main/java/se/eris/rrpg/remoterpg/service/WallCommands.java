@@ -342,7 +342,7 @@ public class WallCommands {
                 .toList();
         double[] piece = WallPieces.pieceAt(segment, others, cmd.x(), cmd.y());
         List<Segment> left = WallPieces.left(segment, List.of(piece));
-        room.requireWallRoomToErase(mapId, left.size() - 1);
+        room.forWhatWasThere().requireWallRoomToErase(mapId, left.size() - 1);
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
         List<BoardEvent> events = replace(Map.of(wall, left), fog.wallsRemoved(mapId, List.of(wall)), undoable);
         fog.autoRecalculate(mapId);
@@ -384,7 +384,7 @@ public class WallCommands {
             left.put(wall, pieces);
             more += pieces.size() - 1;
         }
-        room.requireWallRoomToErase(mapId, more);
+        room.forWhatWasThere().requireWallRoomToErase(mapId, more);
         if (left.isEmpty()) {
             return List.of();
         }

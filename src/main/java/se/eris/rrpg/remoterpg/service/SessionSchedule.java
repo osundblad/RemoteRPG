@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -91,12 +92,15 @@ public class SessionSchedule {
     private final PastSessions pastSessions;
     private final PlayState state;
     private final Clock clock = Clock.systemUTC();
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public SessionSchedule(PlannedSessionRepository planned, ParticipantRepository participants,
                            GameSessionRepository sessions, CampaignDiscord discord, CalendarFeeds feeds,
                            ApplicationEventPublisher events, HomeRecapRepository recaps, PastSessions pastSessions,
-                           PlayState state) {
+                           PlayState state, Limits limits) {
         this.state = state;
+        this.limits = limits;
         this.recaps = recaps;
         this.pastSessions = pastSessions;
         this.planned = planned;
@@ -133,7 +137,7 @@ public class SessionSchedule {
     public CompletableFuture<ScheduleChangeDto> plan(Memberships.Member gm, PlanSessionRequest request) {
         requireGm(gm);
         Instant now = now();
-        Plan plan = checked(request, now);
+        Plan plan = checked(request, now, null);
         PlannedSession session = whileGm(gm, () -> {
             long ahead = sessionsOf(List.of(gm.sessionId()), now).getOrDefault(gm.sessionId(), List.of()).stream()
                     .filter(other -> !other.canceled())
@@ -155,7 +159,10 @@ public class SessionSchedule {
                                                         PlanSessionRequest request) {
         requireGm(gm);
         Instant now = now();
-        Changed done = whileGm(gm, () -> changedTo(gm, ahead(gm, plannedId, now), checked(request, now), now));
+        Changed done = whileGm(gm, () -> {
+            PlannedSession before = ahead(gm, plannedId, now);
+            return changedTo(gm, before, checked(request, now, before.getNote()), now);
+        });
         PlannedSession session = done.session();
         return posted(gm, request.post(), () -> done.from().equals(session.getStartsAt())
                 ? DiscordTexts.sessionPlanned(session.getStartsAt(), session.getNote(), discord.publicUrl())
@@ -257,7 +264,7 @@ public class SessionSchedule {
     private record Plan(Instant start, int minutes, String zone, String note) {
     }
 
-    private @NonNull Plan checked(PlanSessionRequest request, Instant now) {
+    private @NonNull Plan checked(PlanSessionRequest request, Instant now, @Nullable String noteBefore) {
         if (request.minutes() < MIN_MINUTES || request.minutes() > MAX_MINUTES) {
             throw badRequest("A session lasts from half an hour to 12 hours");
         }
@@ -278,6 +285,7 @@ public class SessionSchedule {
         if (note.length() > MAX_NOTE) {
             throw badRequest("A note is at most " + MAX_NOTE + " characters");
         }
+        limits.requireLength(Limit.SESSION_NOTE_LENGTH, "A note", note, noteBefore);
         return new Plan(start, request.minutes(), zone, note.isEmpty() ? null : note);
     }
 

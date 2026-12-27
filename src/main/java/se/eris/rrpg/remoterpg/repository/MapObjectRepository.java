@@ -4,6 +4,7 @@ import org.springframework.stereotype.Repository;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.Rows.MapObjectRow;
 
 import java.util.Comparator;
 import java.util.List;
@@ -23,6 +24,16 @@ public class MapObjectRepository extends MapPlayRepository<MapObject> {
 
     public List<MapObject> findByMapIdOrderByStackOrderAscCreatedAtAsc(UUID mapId) {
         return onMap(mapId, STACKED);
+    }
+
+    /** How many of the map's objects have a light. */
+    public long countLightsOnMap(UUID mapId) {
+        return countOnMap(mapId, MapObjectRow.class, o -> o.light() != null);
+    }
+
+    /** How many of the map's objects are areas of darkness. */
+    public long countDarknessOnMap(UUID mapId) {
+        return countOnMap(mapId, MapObjectRow.class, o -> o.visionLimit() != null);
     }
 
     /** The highest stack order on the map; 0 with no objects. */

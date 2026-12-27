@@ -15,6 +15,7 @@ import {
   VERSION_CHECK_EVERY_MS,
   versionLine,
 } from './app-version';
+import { LimitsService } from './limits';
 import { BoardSocketService } from './board-socket.service';
 
 @Component({ template: '' })
@@ -132,6 +133,9 @@ describe('AppVersionService', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/limits') {
+          return Response.json({});
+        }
         fetched.push(init?.method === 'HEAD' ? `HEAD ${url}` : url);
         if (url === 'index.html') {
           return served.page === 'down'
@@ -171,6 +175,18 @@ describe('AppVersionService', () => {
 
   const told = () => TestBed.inject(NoticeService).notices();
   const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  it('asks for the limits too, as one raised meanwhile is told by no refusal', async () => {
+    const refresh = vi.spyOn(TestBed.inject(LimitsService), 'refresh').mockResolvedValue();
+    const version = start();
+    refresh.mockClear();
+
+    await version.check(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    await version.check(); // asked just now
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 
   it('tells of a newer build the server names, once its script is there, with Reload', async () => {
     const version = start();

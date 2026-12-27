@@ -97,10 +97,13 @@ public class CharacterSheets {
     private final TokenCache tokenCache;
     /** For changes to several campaigns, one transaction each, in its turn (see {@link #refreshForTables}). */
     private final PlayState state;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
     public CharacterSheets(CharacterSheetRepository sheets, GameSessionRepository sessions, TokenRepository tokens,
                            CampaignGears campaignGears, SheetCampaigns campaigns, SheetProjection projection,
-                           TokenCache tokenCache, PlayState state) {
+                           TokenCache tokenCache, PlayState state, Limits limits) {
+        this.limits = limits;
         this.tokenCache = tokenCache;
         this.state = state;
         this.sheets = sheets;
@@ -156,7 +159,9 @@ public class CharacterSheets {
         remember(sheet, input);
         String before = sheet.getDescription();
         if (input.description() != null) {
-            sheet.setDescription(BoardValidation.description(input.description()));
+            String description = BoardValidation.description(input.description());
+            limits.requireLength(Limit.DESCRIPTION_LENGTH, "Description", description, before);
+            sheet.setDescription(description);
         }
         sheets.save(sheet);
         return projection.change(campaign, token.getCharacterId(), sheet, !before.equals(sheet.getDescription()));
@@ -442,6 +447,7 @@ public class CharacterSheets {
     public String create(ParticipantPrincipal actor, UUID sessionId, UUID characterId, @Nullable SheetInput input,
                          String description) {
         String kept = BoardValidation.description(description);
+        limits.requireLength(Limit.DESCRIPTION_LENGTH, "Description", kept, null);
         if (input == null && kept.isEmpty()) {
             return kept;
         }

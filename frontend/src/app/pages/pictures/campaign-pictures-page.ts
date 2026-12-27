@@ -753,7 +753,7 @@ export class CampaignPicturesPage {
     } catch (e) {
       this.notices.error(
         apiError(e)?.tooLarge
-          ? 'The file is too large to import; the limit is 100 MB.'
+          ? `The file is too large to import. ${errorText(e, '')}`.trim()
           : 'Could not import the images. Choose a ZIP file with PNG, JPEG, GIF or WebP images.',
       );
     } finally {

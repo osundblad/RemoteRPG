@@ -44,8 +44,12 @@ public class CampaignCreatures {
     private final CampaignCreatureRepository creatures;
     private final BoardAccess access;
     private final HitLocations hitLocations;
+    /** What is taken now, on top of the most the code takes. */
+    private final Limits limits;
 
-    public CampaignCreatures(CampaignCreatureRepository creatures, BoardAccess access, HitLocations hitLocations) {
+    public CampaignCreatures(CampaignCreatureRepository creatures, BoardAccess access, HitLocations hitLocations,
+                             Limits limits) {
+        this.limits = limits;
         this.creatures = creatures;
         this.access = access;
         this.hitLocations = hitLocations;
@@ -90,6 +94,7 @@ public class CampaignCreatures {
         for (CampaignCreature creature : creatures.findBySessionId(sessionId)) {
             library.put(creature.getId(), creature);
         }
+        int present = library.size();
         List<UUID> removed = request.removed() == null ? List.of() : request.removed();
         removed.forEach(library::remove);
         List<CampaignCreature> saved = new ArrayList<>();
@@ -106,10 +111,21 @@ public class CampaignCreatures {
                     throw Errors.badRequest("Unknown creature");
                 }
             }
+            String name = creature.getName();
+            String form = creature.getForm();
+            String description = creature.getDescription();
             set(sessionId, creature, dto);
+            limits.requireLength(Limit.CREATURE_NAME_LENGTH, "Creature names", creature.getName(), name);
+            limits.requireLength(Limit.CREATURE_FORM_LENGTH, "The form of " + creature.getName(), creature.getForm(),
+                    form);
+            if (creature.getDescription() != null) {
+                limits.requireLength(Limit.DESCRIPTION_LENGTH, "The description of " + creature.getName(),
+                        creature.getDescription(), description);
+            }
             library.put(creature.getId(), creature);
             saved.add(creature);
         }
+        limits.requireRoom(Limit.CREATURES_PER_CAMPAIGN, present, library.size() - present);
         requireUniqueNames(library.values());
         creatures.deleteAllById(removed);
         creatures.saveAll(saved);
