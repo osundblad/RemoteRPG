@@ -16,6 +16,7 @@ import {
   libraryName,
   npcForms,
   rangeText,
+  rolledName,
   sameForm,
   SpreadContext,
   spreadOf,
@@ -341,6 +342,15 @@ describe('creatures', () => {
   });
 
   describe('rolled from forms', () => {
+    it('reads the name a form gives, on a very long line too', () => {
+      expect(rolledName('type: NPC\nname:\t "Orch"  \n')).toBe('Orch');
+      expect(rolledName('name:\nhp: 1')).toBeNull();
+      const start = performance.now();
+      const gap = ' '.repeat(100_000);
+      expect(rolledName(`name: a${gap}b`)).toBe(`a${gap}b`);
+      expect(performance.now() - start).toBeLessThan(1000);
+    });
+
     const orch = { projectId: 'p1', name: 'orch normal.yaml' };
     const projects: CampaignTableProject[] = [
       {

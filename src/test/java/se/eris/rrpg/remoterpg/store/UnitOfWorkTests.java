@@ -156,6 +156,27 @@ class UnitOfWorkTests {
             assertThat(state.committed(campaign.getId()).group(Kinds.TOKEN, map.getId())).isEmpty();
         }
 
+        /** In a campaign's turn, another is read as committed, first too, and only the one of the turn is changed. */
+        @Test
+        void theCampaignOfTheTurnIsTheOneChanged() {
+            order.lock(other.getId());
+            try {
+                transactions.inTransaction(() -> {
+                    assertThat(state.find(Kinds.TOKEN, campaign.getId(), token.getId())).isPresent();
+                    assertThat(order.remembered()).as("turns taken").isOne();
+                    state.find(Kinds.GAME_SESSION, other.getId(), other.getId()).orElseThrow().setName("Renamed");
+                });
+                assertThatThrownBy(() -> transactions.inTransaction(() -> state.delete(Kinds.TOKEN, campaign.getId(),
+                        token.getId()))).isInstanceOf(IllegalStateException.class);
+            } finally {
+                order.unlock(other.getId());
+            }
+            assertThat(state.find(Kinds.GAME_SESSION, other.getId(), other.getId()).orElseThrow().getName())
+                    .isEqualTo("Renamed");
+            assertThat(committedToken().getX()).isEqualTo(10);
+            assertThat(order.remembered()).isZero();
+        }
+
         @Test
         void aCampaignThereIsNoneOfHasNothing() {
             UUID unknown = UUID.randomUUID();
