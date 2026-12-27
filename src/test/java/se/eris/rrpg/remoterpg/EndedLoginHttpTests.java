@@ -222,41 +222,164 @@ class EndedLoginHttpTests {
         }
     }
 
-    /** A join whose body's last byte is held back: it has the browser's session as it was when it began. */
-    private final class HeldJoin implements AutoCloseable {
+    /** A request whose body's last byte is held back: it has the browser's session as it was when it began. */
+    private class Held implements AutoCloseable {
 
         private final Socket socket;
         private final byte[] body;
 
-        /** @param held how many joins are held back then, this one too */
-        HeldJoin(String session, String code, int held) throws Exception {
+        /** @param held how many requests of the path are held back then, this one too */
+        Held(String method, String path, String session, String participant, String sent, int held) throws Exception {
             socket = new Socket("localhost", port);
-            body = joining(code, null).getBytes(StandardCharsets.UTF_8);
+            body = sent.getBytes(StandardCharsets.UTF_8);
             socket.setSoTimeout(30_000);
             String xsrf = UUID.randomUUID().toString();
             OutputStream out = socket.getOutputStream();
-            out.write(("POST " + JOIN + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: SESSION=" + session
+            out.write((method + " " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: SESSION=" + session
                     + "; XSRF-TOKEN=" + xsrf + "\r\nX-XSRF-TOKEN: " + xsrf
+                    + (participant == null ? "" : "\r\nX-Participant-Id: " + participant)
                     + "\r\nContent-Type: application/json\r\nContent-Length: " + body.length
                     + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.write(body, 0, body.length - 1);
             out.flush();
-            underWay.awaitRead(JOIN, body.length - 1, held);
+            underWay.awaitRead(path, body.length - 1, held);
         }
 
-        /** Sends the rest; the participant joined as. */
-        String finish() throws Exception {
+        /** Sends the rest; the whole answer. */
+        String answer() throws Exception {
             socket.getOutputStream().write(body, body.length - 1, 1);
             socket.getOutputStream().flush();
-            String answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            assertThat(answer).startsWith("HTTP/1.1 200");
-            return participantOf(json.readTree(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)));
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         }
 
         @Override
         public void close() throws IOException {
             socket.close();
         }
+    }
+
+    /**
+     * A join held back. It names a login the browser lacks, so that it is let in with none: one let in with a login is
+     * refused once that is logged out.
+     */
+    private final class HeldJoin extends Held {
+
+        HeldJoin(String session, String code, int held) throws Exception {
+            super("POST", JOIN, session, UUID.randomUUID().toString(), joining(code, null), held);
+        }
+
+        /** Sends the rest; the participant joined as. */
+        String finish() throws Exception {
+            String answer = answer();
+            assertThat(answer).startsWith("HTTP/1.1 200");
+            return participantOf(json.readTree(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)));
+        }
+    }
+
+    /** A join that began before somebody signed in on the browser would take it away from their session. */
+    @Test
+    void aJoinOvertakenByASignInIsRefused_andTheBrowserStaysSignedIn() throws Exception {
+        HttpTestClient browser = new HttpTestClient(port);
+        assertThat(browser.post("/api/auth/telegram/start", "{}").statusCode()).isEqualTo(200);
+        try (HeldJoin held = new HeldJoin(browser.cookie("SESSION"), campaign(), 1)) {
+            signIn(browser, UniqueIds.next());
+
+            assertThat(held.answer()).startsWith("HTTP/1.1 409").doesNotContain("Set-Cookie: SESSION=");
+        }
+    }
+
+    /** A guest's request held back since before they logged out makes them no way back in, moved meanwhile or not. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aRequestHeldBackSinceBeforeTheLogoutIsRefused(boolean moved) throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        JsonNode place = join(browser, code, null);
+        String participant = participantOf(place);
+        try (Held held = new Held("POST", "/api/sessions/" + place.get("sessionId").asString() + "/participants/"
+                + participant + "/rejoin-key", browser.cookie("SESSION"), participant, "{}  ", 1)) {
+            if (moved) {
+                signIn(browser, UniqueIds.next());
+            }
+            end(browser, participant, code, End.LOGOUT);
+
+            assertThat(held.answer()).startsWith("HTTP/1.1 401").doesNotContain("rejoinKey");
+        }
+    }
+
+    /**
+     * A join sent with the old cookie just after the sign-in, before the browser had its answer: it would get a session
+     * of its own, whose cookie takes the browser away from the one signed in.
+     */
+    @Test
+    void aJoinWithTheCookieFromJustBeforeASignInIsRefused() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        assertThat(browser.post("/api/auth/telegram/start", "{}").statusCode()).isEqualTo(200);
+        String before = browser.cookie("SESSION");
+        signIn(browser, UniqueIds.next());
+
+        try (HeldJoin late = new HeldJoin(before, code, 1)) {
+            assertThat(late.answer()).startsWith("HTTP/1.1 409").doesNotContain("Set-Cookie: SESSION=");
+        }
+    }
+
+    /** A home page's row names its place in the path: logged out of that one, though let in with another login. */
+    @Test
+    void aHomePageRowsRequestHeldBackSinceBeforeItsLogoutIsRefused() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        String first = participantOf(join(browser, code, null));
+        join(browser, code, null); // the latest, which a request that names none is let in with
+        try (Held held = new Held("PUT", "/api/me/logins/" + first + "/campaign/name", browser.cookie("SESSION"), null,
+                "{\"name\":\"Late\"}", 1)) {
+            end(browser, first, code, End.LOGOUT);
+
+            assertThat(held.answer()).startsWith("HTTP/1.1 401");
+        }
+    }
+
+    /** The same request while the browser stays logged in: a sign-in that moves it does not end it. */
+    @Test
+    void aRequestHeldBackAsTheBrowserIsMovedIsCarriedOut() throws Exception {
+        HttpTestClient browser = new HttpTestClient(port);
+        JsonNode place = join(browser, campaign(), null);
+        String participant = participantOf(place);
+        try (Held held = new Held("POST", "/api/sessions/" + place.get("sessionId").asString() + "/participants/"
+                + participant + "/rejoin-key", browser.cookie("SESSION"), participant, "{}  ", 1)) {
+            signIn(browser, UniqueIds.next());
+
+            assertThat(held.answer()).startsWith("HTTP/1.1 200").contains("rejoinKey");
+        }
+    }
+
+    /** Signing in once more moves the browser: signing out then reaches the requests from before that too. */
+    @Test
+    void aRequestHeldBackSinceBeforeASecondSignInIsRefusedAfterTheSignOut() throws Exception {
+        long id = UniqueIds.next();
+        HttpTestClient browser = new HttpTestClient(port);
+        signIn(browser, id);
+        try (Held held = new Held("PUT", "/api/me/display-name", browser.cookie("SESSION"), null,
+                "{\"displayName\":\"Late %d\"}".formatted(id), 1)) {
+            signIn(browser, id);
+            end(browser, null, null, End.SIGN_OUT);
+
+            assertThat(held.answer()).startsWith("HTTP/1.1 401");
+        }
+    }
+
+    /** A session ran out under an open board: the next person to join on the browser closes it as they come. */
+    @Test
+    void theBoardOfASessionThatIsGoneClosesAsTheNextPersonJoins() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        StompSession board = connect(browser, participantOf(join(browser, code, null)));
+        sessions.deleteById(new String(Base64.getDecoder().decode(browser.cookie("SESSION")),
+                StandardCharsets.UTF_8));
+
+        join(browser, code, null);
+
+        assertThat(closedWithin(board, LONG)).isTrue();
     }
 
     /**

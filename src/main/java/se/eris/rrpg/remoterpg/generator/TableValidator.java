@@ -29,13 +29,25 @@ public final class TableValidator {
     public record Result(List<String> errors, List<String> warnings) {
     }
 
+    /** How deep sub-tables may nest: far deeper than any table needs, and each level indents the table as text more. */
+    static final int MAX_NESTING = 20;
+    /** The most expressions of one table that are worked out to check them. */
+    static final int MAX_CHECKED = 50_000;
+    /** The most dice those may roll together: each is rolled, and dice that are kept or dropped are sorted too. */
+    static final int MAX_DICE_CHECKED = 1_000_000;
+
     private final Set<String> projectTables;
     private final Set<String> projectForms;
     private final Messages errors = new Messages();
-    private final Messages warnings = new Messages();
+    private final Messages warnings;
     private final Deque<Set<String>> scopes = new ArrayDeque<>();
+    /** How many expressions, and dice, may still be worked out; the first is negative once that was said. */
+    private int expressionsLeft;
+    private int diceLeft = MAX_DICE_CHECKED;
 
-    private TableValidator(Set<String> projectTables, Set<String> projectForms) {
+    private TableValidator(Set<String> projectTables, Set<String> projectForms, int expressions) {
+        this.expressionsLeft = expressions;
+        this.warnings = new Messages(expressions >= 0);
         this.projectTables = projectTables;
         this.projectForms = projectForms;
     }
@@ -45,7 +57,18 @@ public final class TableValidator {
      * @param projectForms  the names of the project's forms, which rows may have filled in
      */
     public static @NonNull Result validate(TableJson table, Set<String> projectTables, Set<String> projectForms) {
-        TableValidator validator = new TableValidator(projectTables, projectForms);
+        return validated(table, new TableValidator(projectTables, projectForms, MAX_CHECKED));
+    }
+
+    /**
+     * Why the table cannot be used, without its warnings: its expressions are not worked out, which only warns, and
+     * takes long for many of them. For the many tables of an upload.
+     */
+    public static @NonNull List<String> errors(TableJson table, Set<String> projectTables, Set<String> projectForms) {
+        return validated(table, new TableValidator(projectTables, projectForms, -1)).errors();
+    }
+
+    private static @NonNull Result validated(TableJson table, TableValidator validator) {
         validator.check(table, table.name() == null ? "" : table.name());
         return new Result(validator.errors.list(), validator.warnings.list());
     }
@@ -87,6 +110,11 @@ public final class TableValidator {
                 checkEntry(table.entries().get(i), where);
             }
         }
+        if (scopes.size() > MAX_NESTING && !table.subTables().isEmpty()) {
+            errors.add("%s: sub-tables may nest at most %d deep".formatted(describe(path), MAX_NESTING));
+            scopes.pop();
+            return;
+        }
         for (TableJson sub : table.subTables()) {
             if (sub != null) {
                 check(sub, Messages.cut(path, 2 * Messages.MAX_NAME) + " > "
@@ -116,7 +144,7 @@ public final class TableValidator {
         } else if (entry.result() != null) {
             for (String ref : new EvaluatableString(entry.result()).getEvaluations()) {
                 if (!resolves(ref)) {
-                    warnings.add("%s: no table called %s".formatted(where, ref));
+                    warnings.add(() -> "%s: no table called %s".formatted(where, ref));
                 }
             }
         }
@@ -162,10 +190,10 @@ public final class TableValidator {
             if (!projectForms.contains(form)) {
                 warnings.add("%s: no form called %s".formatted(where, form));
             }
-            String of = "%s: the number of the form %s".formatted(where, form);
+            String of = "%s: the number of the form %s".formatted(where, Messages.cut(form, Messages.MAX_NAME));
             for (int n : refs(() -> ResultTemplate.refsOf(count))) {
                 if (n < 1 || n > expressionCount) {
-                    warnings.add("%s: there is no expression %d for $%d".formatted(of, n, n));
+                    warnings.add(() -> "%s: there is no expression %d for $%d".formatted(of, n, n));
                 }
             }
             checkExpression(count, of);
@@ -194,9 +222,11 @@ public final class TableValidator {
                 errors.add("%s: attribute %s is null".formatted(where, name));
                 return;
             }
+            String shortName = Messages.cut(name, Messages.MAX_NAME);
             for (int i = 0; i < values.size(); i++) {
                 if (values.get(i) == null) {
-                    errors.add("%s: attribute %s, value %d is null".formatted(where, name, i + 1));
+                    int number = i + 1;
+                    errors.add(() -> "%s: attribute %s, value %d is null".formatted(where, shortName, number));
                 } else {
                     checkRefs(values.get(i), expressionCount, where);
                 }
@@ -263,7 +293,7 @@ public final class TableValidator {
         }
     }
 
-    /** A weight mod's condition {@code ${expression}} reads the roll's variables, which are not known here. */
+    /** A weight mod's condition {@code ${expression}} reads the roll's variables, which are not known here: it is only read, not worked out. */
     private void checkCondition(String key, String where) {
         String expression = WeightMods.conditionExpression(key);
         if (expression.isEmpty()) {
@@ -271,7 +301,7 @@ public final class TableValidator {
             return;
         }
         try {
-            DiceExpression.evaluate(expression, _ -> 1, ValidatingVariableContext.newInstance());
+            DiceExpression.check(expression);
         } catch (RuntimeException e) {
             errors.add("%s: the weight condition %s: %s".formatted(where, key, e.getMessage()));
         }
@@ -298,7 +328,7 @@ public final class TableValidator {
         }
         for (int n : refs(() -> ResultTemplate.refs(text))) {
             if (n < 1 || n > expressionCount) {
-                warnings.add("%s: there is no expression %d for $%d".formatted(where, n, n));
+                warnings.add(() -> "%s: there is no expression %d for $%d".formatted(where, n, n));
             }
         }
         for (ResultTemplate.Part part : parts) {
@@ -326,8 +356,20 @@ public final class TableValidator {
      * rolls ({@code $[name]}, a table name only) as 1, warned of when no table answers to it.
      */
     private void checkExpression(String expression, String where) {
+        if (expressionsLeft < 0) {
+            return;
+        }
+        if (expressionsLeft == 0 || diceLeft <= 0) {
+            warnings.add("%s: not checked, nor what follows: the table has too many expressions or dice".formatted(where));
+            expressionsLeft = -1;
+            return;
+        }
+        expressionsLeft--;
         try {
-            DiceExpression.evaluate(ResultTemplate.replaceRefs(expression, _ -> "1"), _ -> 1,
+            DiceExpression.evaluate(ResultTemplate.replaceRefs(expression, _ -> "1"), _ -> {
+                        diceLeft--;
+                        return 1;
+                    },
                     ValidatingVariableContext.newInstance(), (tag, _) -> {
                         if (!resolves(EvaluatableString.requireTableName(tag))) {
                             warnings.add("%s: no table called %s".formatted(where, tag));

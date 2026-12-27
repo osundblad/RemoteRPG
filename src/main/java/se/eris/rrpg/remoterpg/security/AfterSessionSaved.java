@@ -39,11 +39,17 @@ public class AfterSessionSaved extends OncePerRequestFilter {
      * come through this filter.
      */
     static void run(HttpServletRequest request, Runnable action) {
-        if (request.getAttribute(ATTRIBUTE) instanceof Left left) {
-            left.actions.add(action);
-        } else {
+        if (!later(request, action)) {
             action.run();
         }
+    }
+
+    /**
+     * Does {@code action} once the request's session is saved, or could not be; false, and it is never done, for a
+     * request that did not come through this filter: for what must not be done before that.
+     */
+    static boolean later(HttpServletRequest request, Runnable action) {
+        return request.getAttribute(ATTRIBUTE) instanceof Left left && left.actions.add(action);
     }
 
     @Override

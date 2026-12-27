@@ -161,10 +161,11 @@ public class CampaignMembers {
         // The code as it is now, in the turn: the game master may have made a new one meanwhile
         GameSession session = byJoinCode(request.joinCode()).filter(found -> found.getId().equals(campaign))
                 .orElseThrow(() -> Errors.notFound("No campaign with that invitation code"));
-        String name = nameFor(userId, request.displayName());
         Optional<Participant> own = userId == null
                 ? Optional.empty()
                 : participants.findBySessionIdAndUserId(session.getId(), userId);
+        // A place they have already is one a rename finds; it takes its turn after this
+        String name = own.isPresent() ? nameOf(userId) : nameFor(userId, request.displayName());
         Optional<Participant> found = own.or(() -> rejoining(session, request.rejoinKey()));
         if (userId == null) {
             limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", name,
@@ -200,14 +201,20 @@ public class CampaignMembers {
 
     /**
      * The name someone is shown by in a campaign: a signed-in user's display name (they are not asked for one), or
-     * the name a guest typed, trimmed and not one that looks like an admin's (see AccessControl.md).
+     * the name a guest typed, trimmed and not one that looks like an admin's (see AccessControl.md). For a new place, in
+     * the transaction that saves it ({@link Users#nameForNewPlace}).
      */
     String nameFor(@Nullable UUID userId, String typed) {
         if (userId != null) {
-            return users.findById(userId).map(AppUser::getDisplayName)
-                    .orElseThrow(() -> Errors.notFound("No such user"));
+            return userService.nameForNewPlace(userId).orElseThrow(() -> Errors.notFound("No such user"));
         }
         return DisplayNames.checked(typed, false);
+    }
+
+    /** The signed-in user's display name now; a rename of theirs under way is not waited for. */
+    String nameOf(UUID userId) {
+        return users.findById(userId).map(AppUser::getDisplayName)
+                .orElseThrow(() -> Errors.notFound("No such user"));
     }
 
     /**
@@ -805,11 +812,11 @@ public class CampaignMembers {
         try {
             Optional<AppUser> user = toAdd(sessionId, normalized);
             unknown = user.isEmpty();
-            Participant member = user.map(found -> {
-                Participant added = new Participant(sessionId, found.getDisplayName(), Role.PLAYER);
+            Participant member = user.flatMap(found -> userService.nameForNewPlace(found.getId()).map(name -> {
+                Participant added = new Participant(sessionId, name, Role.PLAYER);
                 added.setUserId(found.getId());
                 return participants.save(added);
-            }).orElseThrow(() -> Errors.notFound("Nobody with that email has signed in here"));
+            })).orElseThrow(() -> Errors.notFound("Nobody with that email has signed in here"));
             return BoardEvent.participantUpdated(participantDto(member, Presence.DISCONNECTED, session));
         } finally {
             if (!unknown) {

@@ -28,6 +28,13 @@ public record SessionInfo(UUID sessionId, String sessionName, String joinCode, U
                           boolean mayLeave, boolean mayArchive, boolean archived, boolean offered,
                           boolean ownerless) {
 
+    /** The same, for a participant called {@code name}. */
+    public @NonNull SessionInfo withDisplayName(String name) {
+        return new SessionInfo(sessionId, sessionName, joinCode, participantId, name, role, rejoinKey, owner,
+                asPlayer, imageId, gmName, mayRename, mayDelete, mayLeave, mayArchive, archived, offered,
+                ownerless);
+    }
+
     /** The same, naming the campaign's game master. */
     public @NonNull SessionInfo withGmName(String name) {
         return new SessionInfo(sessionId, sessionName, joinCode, participantId, displayName, role, rejoinKey, owner,

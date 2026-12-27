@@ -4,17 +4,21 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
+import se.eris.rrpg.remoterpg.store.DatabaseAway;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -35,7 +39,9 @@ import java.util.stream.Collectors;
  *     write that failed every request reads it there, as the database may have made it all the same.</li>
  *     <li>A session without a login or sign-in (anybody can make one) is never kept: its requests read and write it
  *     as before ({@link PassedOn}).</li>
- *     <li>Ending a session deletes it in the database; it is no longer kept from before that.</li>
+ *     <li>Ending a session deletes it in the database; it is no longer kept from before that. One a browser signs out
+ *     of, or that a user's block or deletion ends, has ended before that already, also when the database fails: its row
+ *     is deleted once it can be ({@link #endForGood}). (Only a restart before that would find it there again.)</li>
  *     <li>The sessions of a sign-in are always asked of the database.</li>
  *     <li>A database that cannot be reached is a failure, never "no session": that would log the browser out.</li>
  * </ul>
@@ -51,11 +57,20 @@ public final class KeptSessionRepository<S extends Session>
 
     /** How long what a session held when it was moved is remembered: far longer than a request takes. */
     static final Duration MOVE_REMEMBERED = Duration.ofMinutes(2);
+    /**
+     * How long after a move was answered the browser may still ask with the session before, its request having left
+     * before the answer came. One that does so later never got the answer, and has nothing of the new session.
+     */
+    static final Duration MOVE_ANSWERED = Duration.ofSeconds(30);
     /** The most moves remembered; the oldest go first. */
     static final int MOST_MOVES = 10_000;
 
-    /** The names of what a session's browser took along as it was moved to another, and when that was. */
-    private record Moved(Set<String> taken, Instant at) {
+    /**
+     * A browser moved from one session to another: the names of what it took along, whether by a sign-in, when, the
+     * session it was moved to (null until that is made), and when the request that moved it had ended (null until then).
+     */
+    private record Moved(Set<String> taken, boolean signIn, Instant at, @Nullable String to,
+                         @Nullable Instant answered) {
     }
 
     private final FindByIndexNameSessionRepository<S> sessions;
@@ -65,6 +80,12 @@ public final class KeptSessionRepository<S extends Session>
      * and changed under its own monitor.
      */
     private final Map<String, Moved> moved = new LinkedHashMap<>();
+    /**
+     * The sessions ended for good whose rows are in the database still, as it failed, or is yet to be asked: they are
+     * no sessions any more for anybody here. {@link #deleteEnded} deletes them there.
+     */
+    private final Set<String> ended = ConcurrentHashMap.newKeySet();
+    private final SignedInRequests requests;
     private final NextSessionId ids;
     private final Function<Object, byte[]> write;
     private final Function<byte[], @Nullable Object> read;
@@ -73,9 +94,12 @@ public final class KeptSessionRepository<S extends Session>
      * @param sessions the sessions in the database, which makes its ids with {@code ids}
      * @param write    an attribute as it is stored
      * @param read     an attribute from what is stored; null for what cannot be read
+     * @param requests the requests under way, which are told of a browser that is moved
      */
     public KeptSessionRepository(FindByIndexNameSessionRepository<S> sessions, KeptSessions kept, NextSessionId ids,
-                                 Function<Object, byte[]> write, Function<byte[], @Nullable Object> read) {
+                                 Function<Object, byte[]> write, Function<byte[], @Nullable Object> read,
+                                 SignedInRequests requests) {
+        this.requests = requests;
         this.sessions = sessions;
         this.kept = kept;
         this.ids = ids;
@@ -90,6 +114,9 @@ public final class KeptSessionRepository<S extends Session>
 
     @Override
     public @Nullable Copy findById(@NonNull String id) {
+        if (ended.contains(id)) {
+            return null;
+        }
         KeptSessions.Entry entry = kept.kept(id);
         if (entry != null) {
             return new Kept(entry, kept, ids, read);
@@ -137,6 +164,9 @@ public final class KeptSessionRepository<S extends Session>
         ReentrantLock lock = kept.lock(first);
         lock.lock();
         try {
+            if (ended.contains(first)) {
+                return; // nothing is written of it, as an update of no row
+            }
             kept.changed(first);
             try {
                 sessions.save(session);
@@ -178,7 +208,7 @@ public final class KeptSessionRepository<S extends Session>
                     // So that the database does not find it unused for longer than it was, and ended
                     kept.write(entry, copy.lastAccessed);
                 }
-                S fresh = sessions.findById(id);
+                S fresh = ended.contains(id) ? null : sessions.findById(id);
                 if (fresh == null) {
                     copy.saved(changes); // ended meanwhile: nothing is written of it, as an update of no row
                     return;
@@ -213,8 +243,69 @@ public final class KeptSessionRepository<S extends Session>
         copy.saved(changes);
     }
 
+    /** Deletes the session; one ended for good ({@link #endForGood}) is no session any more, and is left to that. */
     @Override
     public void deleteById(@NonNull String id) {
+        if (!ended.contains(id)) {
+            deleteRow(id);
+        }
+    }
+
+    /**
+     * Ends sessions for good, at once and without the database: they are found no more, and nothing is written of them.
+     * Their rows are to be deleted then ({@link #deleteEnded(Collection)}).
+     */
+    void endHere(@NonNull Collection<String> ids) {
+        // No lock is waited for: who holds one may be waiting for the database. Who is writing one of them now writes
+        // to a row that is deleted then
+        ended.addAll(ids);
+        ids.forEach(kept::changed);
+    }
+
+    /**
+     * Ends the session for good, as its browser signs out: it has ended also when the database fails, which is thrown,
+     * and its row is deleted later then ({@link #deleteEnded()}). Whoever was moving the browser is done after this.
+     */
+    void endForGood(@NonNull String id) {
+        endHere(List.of(id));
+        deleteEnded(List.of(id));
+    }
+
+    /**
+     * Deletes the rows of sessions ended with {@link #endHere}. One that cannot be deleted keeps none of the others,
+     * but a database that gives no connection is not asked for the rest, each of which would wait for one as long; those
+     * left are deleted later ({@link #deleteEnded()}). The first failure is thrown once all is done.
+     */
+    void deleteEnded(@NonNull Collection<String> ids) {
+        RuntimeException first = null;
+        for (String id : ids) {
+            try {
+                deleteRow(id);
+                ended.remove(id);
+            } catch (RuntimeException e) {
+                if (first == null) {
+                    first = e;
+                } else if (first != e) {
+                    first.addSuppressed(e);
+                }
+                if (DatabaseAway.gaveNoConnection(e)) {
+                    break;
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
+    }
+
+    /** Deletes the rows left of sessions that have ended, as the database failed then ({@link SignInSessions}). */
+    void deleteEnded() {
+        if (!ended.isEmpty()) {
+            deleteEnded(List.copyOf(ended));
+        }
+    }
+
+    private void deleteRow(String id) {
         ReentrantLock lock = kept.lock(id);
         lock.lock();
         try {
@@ -233,29 +324,30 @@ public final class KeptSessionRepository<S extends Session>
     }
 
     /**
-     * Ends the session, whose browser is being moved to another; the names of what it held as it ended, none when it
-     * had ended already. Reading and ending it are one step for whoever else writes the session. What of that is taken
-     * along, of the names in {@code taking}, is remembered for a while when it holds a login or a sign-in
-     * ({@link #movedWith}).
+     * Ends the session, whose browser is being moved to another; the names of what it held as it ended, null when it
+     * had ended already: then this is no move of it, and whoever ended it says where its browser went. Reading and
+     * ending it are one step for whoever else writes the session. What of that is taken along, of the names in {@code
+     * taking}, is remembered for a while ({@link #movedWith}), as is whether a sign-in moves it ({@link
+     * #movedBySignIn}). Whoever moves it says where to ({@link #movedTo}), and when that is done ({@link
+     * #moveAnswered}).
      */
-    @NonNull Set<String> end(@NonNull String id, @NonNull Set<String> taking) {
+    @Nullable Set<String> end(@NonNull String id, @NonNull Set<String> taking, boolean signIn) {
         ReentrantLock lock = kept.lock(id);
         lock.lock();
         try {
             Copy now = findById(id);
-            Set<String> held = now == null ? Set.of() : Set.copyOf(now.getAttributeNames());
-            Set<String> taken = held.stream().filter(taking::contains).collect(Collectors.toUnmodifiableSet());
-            boolean tells = SessionLogin.holdsLoginOrSignIn(taken);
-            if (tells) {
-                // Before it ends, so that nobody finds it gone and is not told of the move
-                remember(id, new Moved(taken, kept.now()));
+            if (now == null) {
+                deleteById(id); // a row that has run out, say
+                return null;
             }
+            Set<String> held = Set.copyOf(now.getAttributeNames());
+            Set<String> taken = held.stream().filter(taking::contains).collect(Collectors.toUnmodifiableSet());
+            // Before it ends, so that nobody finds it gone and is not told of the move
+            remember(id, new Moved(taken, signIn, kept.now(), null, null));
             try {
                 deleteById(id);
             } catch (RuntimeException | Error e) {
-                if (tells) {
-                    forget(id); // nobody is moved then; a move before this one is told of still
-                }
+                forget(id); // nobody is moved then
                 throw e;
             }
             return held;
@@ -265,13 +357,95 @@ public final class KeptSessionRepository<S extends Session>
     }
 
     /**
-     * The names of what the session's browser took along when it was moved to another a short while ago, which may hold
-     * it now; none for one that ended otherwise. Whoever finds a session gone is told of the move that ended it.
+     * The names of what the session's browser took along when it was moved to another a moment ago, and has there still;
+     * none for one that ended otherwise. Whoever finds a session gone is told of the move that ended it. While the
+     * request that moves it is under way that is all it takes along, as the new session is saved only as it ends; none
+     * once that request failed to save it, or had its answer long ago ({@link #MOVE_ANSWERED}).
      */
     @NonNull Set<String> movedWith(@NonNull String id) {
+        Moved move = move(id);
+        if (move == null) {
+            return Set.of();
+        }
+        if (move.answered() == null || move.to() == null) {
+            return move.taken();
+        }
+        if (!move.answered().plus(MOVE_ANSWERED).isAfter(kept.now())) {
+            return Set.of();
+        }
+        Set<String> there;
+        try {
+            Copy now = findById(move.to());
+            there = now == null ? movedWith(move.to()) : now.getAttributeNames();
+        } catch (RuntimeException e) {
+            return move.taken(); // not known: nobody is told that it is gone
+        }
+        return move.taken().stream().filter(there::contains).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Whether a sign-in moved the session's browser to another a short while ago, or is doing so. */
+    boolean movedBySignIn(@NonNull String id) {
+        Moved move = move(id);
+        return move != null && move.signIn() && stands(move);
+    }
+
+    /**
+     * Whether a sign-in is moving the session's browser to another, or was answered a moment ago: a request that comes
+     * with the session now left before the browser had that answer.
+     */
+    boolean beingMovedBySignIn(@NonNull String id) {
+        Moved move = move(id);
+        return move != null && move.signIn()
+                && (move.answered() == null || move.answered().plus(MOVE_ANSWERED).isAfter(kept.now()))
+                && stands(move);
+    }
+
+    /**
+     * Whether the move is under way, or its new session was saved, and is there or has been moved on from. One that
+     * could not be saved is no move.
+     */
+    private boolean stands(Moved move) {
+        return move.answered() == null || move.to() == null || saved(move.to());
+    }
+
+    /** Whether there is a session with the id, or its browser has been moved on from it; true when not known. */
+    private boolean saved(String id) {
+        try {
+            return findById(id) != null || move(id) != null;
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /** The browser of the session {@code from} is moved to {@code to}, a session its request has made. */
+    void movedTo(@NonNull String from, @NonNull String to) {
+        requests.moved(from, to);
+        synchronized (moved) {
+            moved.computeIfPresent(from, (_, move) ->
+                    new Moved(move.taken(), move.signIn(), move.at(), to, move.answered()));
+        }
+    }
+
+    /**
+     * The request that moved the session's browser has ended, its new session saved, or not (see {@link #stands}): one
+     * that never made a new session is no move. One that could not be saved ends for good: the request saves it once
+     * more as the answer to that failure is sent, and whoever left in between was told that nothing was left.
+     */
+    void moveAnswered(@NonNull String from) {
+        Moved made = move(from);
+        if (made != null && made.to() != null && !saved(made.to())) {
+            endHere(List.of(made.to()));
+        }
+        synchronized (moved) {
+            moved.computeIfPresent(from, (_, move) -> move.to() == null ? null
+                    : new Moved(move.taken(), move.signIn(), move.at(), move.to(), kept.now()));
+        }
+    }
+
+    private @Nullable Moved move(String id) {
         synchronized (moved) {
             Moved move = moved.get(id);
-            return move == null || !remembered(move) ? Set.of() : move.taken();
+            return move == null || !remembered(move) ? null : move;
         }
     }
 
@@ -315,13 +489,26 @@ public final class KeptSessionRepository<S extends Session>
         }
     }
 
-    /** Asked of the database, which has every session, and each as it is: none of them is kept by this. */
+    /** Whether there is a session with the id that lacks the attribute; false when there is none. */
+    boolean lacks(@NonNull String id, @NonNull String attribute) {
+        Copy now = findById(id);
+        return now != null && !now.getAttributeNames().contains(attribute);
+    }
+
+    /**
+     * Asked of the database, which has every session, and each as it is: none of them is kept by this. One that has
+     * ended here is left out.
+     */
     @Override
     public @NonNull Map<String, Copy> findByIndexNameAndIndexValue(@NonNull String indexName,
                                                                    @NonNull String indexValue) {
         Map<String, Copy> found = new HashMap<>();
         sessions.findByIndexNameAndIndexValue(indexName, indexValue)
-                .forEach((id, session) -> found.put(id, new PassedOn<>(session, id)));
+                .forEach((id, session) -> {
+                    if (!ended.contains(id)) {
+                        found.put(id, new PassedOn<>(session, id));
+                    }
+                });
         return found;
     }
 
@@ -556,7 +743,7 @@ public final class KeptSessionRepository<S extends Session>
 
     /** The same sessions in the database, kept elsewhere: for tests, which decide when what waits is written. */
     KeptSessionRepository<S> keptIn(KeptSessions elsewhere) {
-        return new KeptSessionRepository<>(sessions, elsewhere, ids, write, read);
+        return new KeptSessionRepository<>(sessions, elsewhere, ids, write, read, requests);
     }
 
     /** Whether the copy is of a kept session, for tests. */

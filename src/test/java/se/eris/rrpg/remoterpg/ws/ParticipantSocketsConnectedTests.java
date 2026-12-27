@@ -174,6 +174,8 @@ class ParticipantSocketsConnectedTests {
         WebSocketSession elsewhere = openOn("another", player);
         WebSocketSession otherPlace = openOn("browser", UUID.randomUUID());
         WebSocketSession unsaid = open(player, CAMPAIGN);
+        assertThat(sockets.openLogins()).hasSize(3).contains(new ParticipantSockets.OpenLogin("browser", player),
+                new ParticipantSockets.OpenLogin("another", player));
 
         sockets.closeLogin("browser", player);
         sockets.closeLogin("browser", UUID.randomUUID()); // nobody connected

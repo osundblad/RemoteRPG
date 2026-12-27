@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -266,6 +267,26 @@ class SignInsTests {
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }
+    }
+
+    /** Nothing was saved of a sign-in whose new user's name somebody took meanwhile: it is recorded once more. */
+    @Test
+    void aSignInWhoseNewUsersNameWasJustTakenIsRecordedOnceMore() {
+        when(users.recordAsked(any(), isNull())).thenThrow(Users.NameJustTaken.class)
+                .thenReturn(recorded(Users.ServerRole.PENDING, 0));
+
+        assertThat(signInWithDiscord().getName()).isEqualTo("d-1");
+
+        verify(users, times(2)).recordAsked(any(), isNull());
+    }
+
+    @Test
+    void aSignInIsNotRecordedOverAndOver() {
+        when(users.recordAsked(any(), isNull())).thenThrow(Users.NameJustTaken.class);
+
+        assertThatThrownBy(this::signInWithDiscord).isInstanceOf(Users.NameJustTaken.class);
+
+        verify(users, times(5)).recordAsked(any(), isNull());
     }
 
     @Test

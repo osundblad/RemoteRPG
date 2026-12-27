@@ -137,7 +137,7 @@ class OwnCampaignControllerTests {
             assertThat(CompletableFuture.supplyAsync(() -> order.tryLock(campaign)).join())
                     .as("the turn is free to others").isFalse();
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        }).when(letIn).require(request);
+        }).when(letIn).require(request, place);
 
         assertThatThrownBy(changes().get(change)::run).isInstanceOf(ResponseStatusException.class);
 

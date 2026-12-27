@@ -99,14 +99,6 @@ class IncomingTextLimitsTests {
                     "BackgroundDesignDto.design")),
             Map.entry("GeneratorUploads.MAX_FORM_CHARS", Set.of(
                     "GeneratorFormRequest.content")),
-            Map.entry("GeneratorService.MAX_NAME_LENGTH", Set.of(
-                    "TableJson.name")),
-            Map.entry("a table as large as a request may be (rrpg.max-body), as a table's file is", Set.of(
-                    "EntryJson.attributes[]", "EntryJson.attributes[][]", "EntryJson.expressions[]",
-                    "EntryJson.forms[]", "EntryJson.limits[]", "EntryJson.parameters[]", "EntryJson.range",
-                    "EntryJson.result", "EntryJson.weightMods[]", "TableJson.attributes[]",
-                    "TableJson.attributes[][]", "TableJson.labels[]", "TableJson.parameters[]", "TableJson.type",
-                    "TableJson.value")),
             Map.entry("only looked up among what there is, never kept", Set.of(
                     "AdminLimitsController.LimitsChange.values[]", "AdminLimitsController.LimitsChange.was[]",
                     "FromSampleRequest.key", "GeneratorRollRequest.table",

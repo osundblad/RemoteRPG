@@ -25,7 +25,6 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,7 +33,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.zip.ZipException;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -119,7 +117,13 @@ public class ObjectImportService {
         }
         BoardValidation.requireCoordinate(x);
         BoardValidation.requireCoordinate(y);
-        Archive archive = readArchive(in);
+        return ArchiveFile.with(in, "ZIP archive of objects", OBJECTS_FILE, OBJECTS_FILE, file ->
+                importObjects(sessionId, mapId, archiveName, file, x, y, fromCorner));
+    }
+
+    private List<BoardEvent> importObjects(UUID sessionId, UUID mapId, String archiveName, ArchiveFile file, double x,
+                                           double y, boolean fromCorner) {
+        Archive archive = readArchive(file);
         room.requireObjectRoom(mapId, archive.entries().size());
         room.requireWallRoom(mapId, archive.entries().stream()
                 .mapToLong(o -> o.walls() == null ? 0 : o.walls().size()).sum());
@@ -127,20 +131,19 @@ public class ObjectImportService {
         return place(sessionId, mapId, folder, archive, x, y, fromCorner);
     }
 
-    /** An objects archive as read: the objects {@value #OBJECTS_FILE} lists, and every file in it by its path. */
-    private record Archive(List<ObjectEntry> entries, Map<String, byte[]> files) {
+    /**
+     * An objects archive as read: the objects {@value #OBJECTS_FILE} lists, and the archive, whose pictures are read
+     * one at a time.
+     */
+    private record Archive(List<ObjectEntry> entries, ArchiveFile files) {
     }
 
     /** Reads the archive, refusing one without a list of objects in {@value #OBJECTS_FILE}, or with too many. */
-    private @NonNull Archive readArchive(InputStream in) {
-        Map<String, byte[]> files = read(in);
-        byte[] description = files.get(OBJECTS_FILE);
-        if (description == null) {
-            throw Errors.badRequest("The archive has no " + OBJECTS_FILE + ": it is not an objects archive");
-        }
+    private @NonNull Archive readArchive(ArchiveFile files) {
+        JsonSize.OBJECTS.require(json, files.main(), OBJECTS_FILE);
         ObjectsFile file;
         try {
-            file = json.readValue(description, ObjectsFile.class);
+            file = json.readValue(files.main(), ObjectsFile.class);
         } catch (JacksonException e) {
             throw Errors.badRequest(OBJECTS_FILE + " is not valid: " + e.getOriginalMessage());
         }
@@ -182,11 +185,11 @@ public class ObjectImportService {
             ObjectEntry entry = entries.get(i);
             if (entry.image() != null && !entry.image().isBlank()) {
                 object.setImageId(stored.computeIfAbsent(entry.image(),
-                        path -> storeImage(sessionId, folder, path, archive.files().get(path))));
+                        path -> storeImage(sessionId, folder, path, archive.files().file(path))));
             }
             if (entry.overheadImage() != null && !entry.overheadImage().isBlank()) {
                 object.setOverheadImageId(stored.computeIfAbsent(entry.overheadImage(),
-                        path -> storeImage(sessionId, folder, path, archive.files().get(path))));
+                        path -> storeImage(sessionId, folder, path, archive.files().file(path))));
             }
         }
         List<BoardEvent> events = new ArrayList<>();
@@ -352,23 +355,5 @@ public class ObjectImportService {
             }
         }
         return base.isEmpty() ? "objects" : base;
-    }
-
-    /** Every file in the archive by its path, within the limits of the other archive imports. */
-    private static Map<String, byte[]> read(InputStream in) {
-        Map<String, byte[]> files = new HashMap<>();
-        try {
-            Zips.forEachFile(Zips.open(in), Zips.Limits.ARCHIVE, _ -> true, files::put);
-        } catch (ZipException e) {
-            throw Errors.badRequest("The file is not a valid ZIP archive");
-        } catch (IllegalArgumentException e) {
-            throw Errors.badRequest("The archive has file names that are not UTF-8");
-        } catch (IOException e) {
-            throw Errors.badRequest("Could not read the archive");
-        }
-        if (files.isEmpty()) {
-            throw Errors.badRequest("The file is not a valid ZIP archive");
-        }
-        return files;
     }
 }

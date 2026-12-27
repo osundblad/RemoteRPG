@@ -199,7 +199,7 @@ public class OwnCampaignController {
         UUID sessionId = find.apply(participantId, request).sessionId();
         order.lockOnly(sessionId);
         try {
-            letIn.require(request);
+            letIn.require(request, participantId);
             change.accept(find.apply(participantId, request));
         } finally {
             order.unlock(sessionId);

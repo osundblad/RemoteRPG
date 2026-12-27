@@ -51,4 +51,13 @@ class AfterSessionSavedTests {
 
         assertThat(done).containsExactly("closed");
     }
+
+    /** What must not be done before the session is saved is not done at all where nobody says when that is. */
+    @Test
+    void whatIsOnlyForLaterIsDoneOnceSaved_andNeverOutsideTheFilter() throws Exception {
+        assertThat(AfterSessionSaved.later(request, () -> done.add("never"))).isFalse();
+        handled(() -> assertThat(AfterSessionSaved.later(request, () -> done.add("later"))).isTrue());
+
+        assertThat(done).containsExactly("saved", "later");
+    }
 }

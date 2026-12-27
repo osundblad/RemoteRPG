@@ -88,8 +88,41 @@ class SignedInRequestsTests {
         MockHttpServletRequest request = new MockHttpServletRequest();
         SignedInRequests.Mark mark = requests.started(request, "s1");
 
-        requests.finished("s1", mark);
+        requests.finished(mark);
 
         assertThat(requests.sessionsUnderWay()).isZero();
+    }
+
+    /** A browser moved to a new session: whoever signs out there ends the requests from before the move too. */
+    @Test
+    void aRequestFromBeforeTheBrowserWasMovedEndsWithTheNewSession_andLeavesNothingBehind() {
+        MockHttpServletRequest before = new MockHttpServletRequest();
+        MockHttpServletRequest late = new MockHttpServletRequest();
+        SignedInRequests.Mark first = requests.started(before, "s1");
+
+        requests.moved("s1", "s2");
+        requests.moved("s2", "s3");
+        SignedInRequests.Mark second = requests.started(late, "s1"); // it read its session before the move
+        assertThat(requests.sessionOf(before)).isEqualTo("s3");
+        assertThat(requests.sessionOf(late)).isEqualTo("s3");
+        assertThat(requests.stillSignedIn(before)).as("moved is not ended").isTrue();
+
+        requests.ended("s3");
+        assertThat(requests.stillSignedIn(before)).isFalse();
+        assertThat(requests.stillSignedIn(late)).isFalse();
+
+        requests.finished(first);
+        requests.finished(second);
+        assertThat(requests.sessionsUnderWay()).isZero();
+    }
+
+    @Test
+    void aRequestHandledBeforeTheMoveIsNotUnderWayInTheNewSession() {
+        requests.finished(requests.started(new MockHttpServletRequest(), "s1"));
+
+        requests.moved("s1", "s2");
+
+        assertThat(requests.sessionsUnderWay()).isZero();
+        assertThat(requests.sessionOf(new MockHttpServletRequest())).isNull();
     }
 }

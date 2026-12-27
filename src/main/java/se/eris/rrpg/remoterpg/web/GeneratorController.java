@@ -32,7 +32,6 @@ import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.dto.GeneratorVariableDto;
 import se.eris.rrpg.remoterpg.dto.SampleSetDto;
 import se.eris.rrpg.remoterpg.dto.SampleSetRequest;
-import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -170,11 +169,12 @@ public class GeneratorController {
         return withAPlace(user, () -> rolls.tableVariables(user.actor(), user.owner(), projectId, name));
     }
 
+    /** The table is read once there is a place for that, as it takes many times the memory its JSON does. */
     @PutMapping("/projects/{projectId}/tables/{name}")
     public GeneratorTableDto saveTable(@PathVariable UUID projectId, @PathVariable String name,
-                                       @RequestBody TableJson body, GeneratorUser user) {
-        GeneratorTableDto saved = withAPlace(user,
-                () -> generator.saveTable(user.actor(), user.owner(), projectId, name, body));
+                                       @RequestBody byte[] body, GeneratorUser user) {
+        GeneratorTableDto saved = withAPlace(user, () -> generator.saveTable(user.actor(), user.owner(), projectId, name,
+                generator.tableIn(body)));
         tablesChanged(projectId);
         return saved;
     }

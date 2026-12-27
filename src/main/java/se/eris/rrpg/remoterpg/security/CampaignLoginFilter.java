@@ -106,7 +106,7 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
         try {
             chain.doFilter(request, response);
         } finally {
-            signedInRequests.finished(sessionId, mark);
+            signedInRequests.finished(mark);
         }
     }
 

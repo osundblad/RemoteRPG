@@ -338,7 +338,7 @@ class AdminUsersTests {
         assertThat(signingIn.get(10, TimeUnit.SECONDS)).isEqualTo(ServerRole.USER);
     }
 
-    /** Of two renames of a user at once, by themselves or an admin, the later is made after the earlier, whole. */
+    /** Of two renames of a user at once, by themselves and an admin, the later is made after the earlier, whole. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void aRenameAtTheMomentOfAnotherWaitsForIt_andTheNameIsTheUsersAlone(boolean firstByAnAdmin) throws Exception {
@@ -351,7 +351,7 @@ class AdminUsersTests {
 
         CompletableFuture<AppUser> renaming = whileWaiting(
                 () -> users.setDisplayName(firstByAnAdmin ? asAdmin : self, kim, "Robin " + tag),
-                () -> users.setDisplayName(self, kim, name), () -> {
+                () -> users.setDisplayName(firstByAnAdmin ? self : asAdmin, kim, name), () -> {
                 });
 
         assertThat(renaming.get(10, TimeUnit.SECONDS).getDisplayName()).isEqualTo(name);
