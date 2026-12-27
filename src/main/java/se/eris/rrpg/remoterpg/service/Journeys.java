@@ -204,17 +204,19 @@ public class Journeys {
     /** The journey is over: the time it took passes, and the Dice log tells of it. */
     private void end(GameMap map, Journey journey, List<BoardEvent> events, List<Line> lines) {
         journey.over = clock.instant();
+        // Hidden meanwhile, the map is the GM's again, and so is what the party on it is called now.
+        boolean hidden = !map.isRevealed();
         String traveled = travelMaps.partyName(map) + " traveled "
                 + (journey.hexes == 1 ? "1 hex" : journey.hexes + " hexes");
         TimeKeeper.Moved moved = time.pass(map.getSessionId(), journey.minutes * 60L, true);
         if (moved == null) {
-            lines.add(new Line(journey.id, traveled + ", " + duration(journey.minutes), false));
+            lines.add(new Line(journey.id, traveled + ", " + duration(journey.minutes), hidden));
             return;
         }
         journey.timeId = moved.id();
         journey.to = moved.to();
         events.addAll(moved.events());
-        lines.add(new Line(journey.id, moved.line(traveled), moved.hidden()));
+        lines.add(new Line(journey.id, moved.line(traveled), hidden || moved.hidden()));
     }
 
     /** A while as "2 h 30 min". */
@@ -236,6 +238,8 @@ public class Journeys {
 
     private void keep(UUID sessionId, Journey journey) {
         Deque<Journey> kept = journeys.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
+        Instant oldest = clock.instant().minus(KEEP);
+        kept.removeIf(old -> old.over != null && old.over.isBefore(oldest));
         kept.addLast(journey);
         while (kept.size() > KEPT) {
             kept.removeFirst();

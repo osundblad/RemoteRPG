@@ -37,10 +37,15 @@ public class TravelSuggestions {
         return onMap != null && onMap.remove(participantId) != null;
     }
 
-    /** Takes every route on the map away. Whether there were any. */
-    boolean clear(UUID mapId) {
+    /** Takes every route on the map away. Whose they were. */
+    @NonNull List<UUID> clear(UUID mapId) {
         Map<UUID, TravelSuggestionDto> onMap = byMap.remove(mapId);
-        return onMap != null && !onMap.isEmpty();
+        return onMap == null ? List.of() : List.copyOf(onMap.keySet());
+    }
+
+    /** Forgets the routes of a participant who left the campaign, on all its maps. */
+    void forgetParticipant(UUID participantId) {
+        byMap.values().forEach(onMap -> onMap.remove(participantId));
     }
 
     /** Forgets the routes on deleted maps. */

@@ -254,6 +254,8 @@ class TravelExploringTests {
             assertThat(land(gm).party().imageId()).isEqualTo(other);
 
             assertThat(look(" ", null).travelChange().party().name()).isEqualTo("The party");
+            assertThat(look("The " + (char) 0x202E + "company\n", null).travelChange().party().name())
+                    .as("without what turns the text around").isEqualTo("The company");
         }
 
         @Test

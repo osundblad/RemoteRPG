@@ -159,5 +159,10 @@ it('keeps the times and the suggestions a change brings', () => {
   const before = travelMap();
   const after = Land.changed(before, { times: TRAVEL_TIMES, suggestions });
   expect(after).toMatchObject({ times: TRAVEL_TIMES, suggestions, sites: before.sites });
-  expect(Land.changed(after, { suggestions: [] }).suggestions).toEqual([]);
+
+  const other = { ...suggestions[0], participantId: 'p2' };
+  const anew = { ...suggestions[0], hexes: [1] };
+  const both = Land.changed(Land.changed(after, { suggestions: [other] }), { suggestions: [anew] });
+  expect(both.suggestions).toEqual([other, anew]);
+  expect(Land.changed(both, { suggestionsGone: ['p1'] }).suggestions).toEqual([other]);
 });

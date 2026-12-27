@@ -230,7 +230,7 @@ class MapArchive {
                 map.isWallsRouteTokens(),
                 map.isExploreAlongWay(),
                 map.getKind(),
-                travelMaps.dto(map, true));
+                travelMaps.forArchive(map));
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */

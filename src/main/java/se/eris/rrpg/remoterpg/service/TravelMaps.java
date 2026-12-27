@@ -55,6 +55,8 @@ public class TravelMaps {
     /** How many sites a map may have. */
     static final int MAX_SITES = 500;
     static final int MAX_PARTY_NAME = 60;
+    /** How many hexes a route may have: what a player suggests is sent to everybody, and kept. */
+    public static final int MAX_ROUTE = 500;
     /** What the players are told of a change that is none of theirs. */
     private static final TravelChange NOTHING = TravelChange.builder().build();
 
@@ -216,25 +218,25 @@ public class TravelMaps {
         }
         TravelMap land = require(mapId);
         requireRoute(land, land.grid(map.getGridShape()), wanted);
-        suggestions.put(mapId, new TravelSuggestionDto(actor.participantId(), List.copyOf(wanted.hexes()),
-                wanted.way()));
-        return suggested(mapId);
+        TravelSuggestionDto route = new TravelSuggestionDto(actor.participantId(), List.copyOf(wanted.hexes()),
+                wanted.way());
+        suggestions.put(mapId, route);
+        TravelChange change = TravelChange.builder().suggestions(List.of(route)).build();
+        return changed(mapId, change, change);
     }
 
-    /** Takes a suggested route away: a player their own, the GM anybody's. */
-    public @NonNull BoardEvent dismiss(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
-                                       DismissSuggestionCommand cmd) {
+    /** Takes a suggested route away: a player their own, the GM anybody's. Null when there was none: nothing changed. */
+    public @Nullable BoardEvent dismiss(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                        DismissSuggestionCommand cmd) {
         access.travelMapFor(actor, sessionId, mapId);
         UUID whose = cmd.participantId() == null ? actor.participantId() : cmd.participantId();
         if (!actor.isGm() && !whose.equals(actor.participantId())) {
             throw Errors.forbidden("You can only remove your own suggestion");
         }
-        suggestions.remove(mapId, whose);
-        return suggested(mapId);
-    }
-
-    private BoardEvent suggested(UUID mapId) {
-        TravelChange change = TravelChange.builder().suggestions(suggestions.on(mapId)).build();
+        if (!suggestions.remove(mapId, whose)) {
+            return null;
+        }
+        TravelChange change = TravelChange.builder().suggestionsGone(List.of(whose)).build();
         return changed(mapId, change, change);
     }
 
@@ -246,6 +248,9 @@ public class TravelMaps {
         }
         if (wanted.way() == null || wanted.hexes() == null) {
             throw Errors.badRequest("Where to and how is missing");
+        }
+        if (wanted.hexes().size() > MAX_ROUTE) {
+            throw Errors.badRequest("That is too far at once: at most " + MAX_ROUTE + " hexes");
         }
         requireOnMap(grid, wanted.hexes());
         int at = from;
@@ -273,12 +278,13 @@ public class TravelMaps {
         List<Integer> changed = hexes.stream().filter(hex -> land.setExplored(hex, explored)).toList();
         lands.save(land);
         List<Integer> told = changed.isEmpty() ? null : changed;
-        List<TravelSuggestionDto> left = party != null && suggestions.clear(land.getMapId()) ? List.of() : null;
+        List<UUID> cleared = party == null ? List.of() : suggestions.clear(land.getMapId());
+        List<UUID> left = cleared.isEmpty() ? null : cleared;
         TravelChange change = TravelChange.builder().explored(explored ? told : null)
-                .unexplored(explored ? null : told).party(party).suggestions(left).build();
+                .unexplored(explored ? null : told).party(party).suggestionsGone(left).build();
         return changed(land.getMapId(), change, TravelKnowledge.of(land, grid, touched, onMap).since(before)
                 .explored(change.explored()).unexplored(change.unexplored()).party(party)
-                .suggestions(left).build());
+                .suggestionsGone(left).build());
     }
 
     /** GM only: what the party is called on the map, and its picture there. */
@@ -357,6 +363,13 @@ public class TravelMaps {
 
     private static @NonNull TravelPartyDto party(TravelMap land) {
         return new TravelPartyDto(land.getPartyHex(), land.getPartyName(), land.getPartyImageId());
+    }
+
+    /** What of the map goes into a file: all of it but the players' suggestions, which are of the moment. */
+    @Nullable TravelDto forArchive(GameMap map) {
+        TravelDto all = dto(map, true);
+        return all == null ? null : new TravelDto(all.columns(), all.rows(), all.terrain(), all.vegetation(),
+                all.altitude(), all.lines(), all.explored(), all.party(), all.sites(), all.rules(), all.times(), null);
     }
 
     /** What is on the map, all of it or as the players know it; null for a map that is not a travel map. */
@@ -469,13 +482,13 @@ public class TravelMaps {
         return named(name, TravelMap.THE_PARTY, MAX_PARTY_NAME, "The party's name");
     }
 
-    /** The name without the space around it, or {@code otherwise} for none; refused when longer than {@code most}. */
+    /** The name as people see it ({@link VisibleText}), or {@code otherwise} for none; refused when over {@code most}. */
     private static String named(@Nullable String name, String otherwise, int most, String what) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.length() > most) {
+        String cleaned = VisibleText.cleaned(name);
+        if (cleaned.length() > most) {
             throw Errors.badRequest(what + " is at most " + most + " characters");
         }
-        return trimmed.isEmpty() ? otherwise : trimmed;
+        return cleaned.isEmpty() ? otherwise : cleaned;
     }
 
     private static TravelRules checked(TravelRules rules) {

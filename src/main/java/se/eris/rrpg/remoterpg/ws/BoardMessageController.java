@@ -755,7 +755,10 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/dismiss")
     public void dismissRoute(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                              @Payload DismissSuggestionCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, travelMaps.dismiss(actor, sessionId, mapId, cmd));
+        BoardEvent dismissed = travelMaps.dismiss(actor, sessionId, mapId, cmd);
+        if (dismissed != null) {
+            publisher.publish(sessionId, dismissed);
+        }
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party-look")

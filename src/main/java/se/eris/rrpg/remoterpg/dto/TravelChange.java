@@ -21,7 +21,8 @@ import java.util.UUID;
  * @param sitesGone   the ids of the sites that are gone, for the players also of those they no longer know
  * @param rules       what the GM has chosen for the map; never sent to the players
  * @param times       how long the hexes take to travel, for the players, who are not sent the rules
- * @param suggestions all the routes the players suggest now
+ * @param suggestions     the routes some players suggest now, in place of what each suggested before
+ * @param suggestionsGone the ids of the players who no longer suggest one
  */
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -29,5 +30,6 @@ public record TravelChange(@Nullable TravelHexes hexes, @Nullable List<Integer> 
                            @Nullable List<Integer> unexplored, @Nullable TravelPartyDto party,
                            @Nullable List<TravelSiteDto> sites, @Nullable List<UUID> sitesGone,
                            @Nullable TravelRules rules, @Nullable TravelTimes times,
-                           @Nullable List<TravelSuggestionDto> suggestions) {
+                           @Nullable List<TravelSuggestionDto> suggestions,
+                           @Nullable List<UUID> suggestionsGone) {
 }

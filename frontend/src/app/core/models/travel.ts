@@ -115,8 +115,10 @@ export interface TravelChange {
   sitesGone?: string[];
   rules?: TravelRules;
   times?: TravelTimes;
-  /** All the routes the players suggest now. */
+  /** The routes some players suggest now, in place of what each suggested before. */
   suggestions?: TravelSuggestion[];
+  /** The ids of the players who no longer suggest one. */
+  suggestionsGone?: string[];
 }
 
 /** New values for some hexes of a travel map, by their numbers; a layer left out stays as it is. */

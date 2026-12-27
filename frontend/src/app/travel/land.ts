@@ -77,18 +77,29 @@ export class Land {
         new Land(land.terrain, land.vegetation, land.altitude, land.lines, explored),
       );
     }
-    const { party, sites, sitesGone, rules, times, suggestions } = change;
-    if (!party && !sites && !sitesGone && !rules && !times && !suggestions) {
+    const { party, sites, sitesGone, rules, times, suggestions, suggestionsGone } = change;
+    if (!party && !sites && !sitesGone && !rules && !times && !suggestions && !suggestionsGone) {
       return after;
     }
     const land = Land.of(after);
     const other = new Set([...(sites ?? []).map((site) => site.id), ...(sitesGone ?? [])]);
+    const suggesting = new Set([
+      ...(suggestions ?? []).map((route) => route.participantId),
+      ...(suggestionsGone ?? []),
+    ]);
     after = {
       ...after,
       ...(party ? { party } : {}),
       ...(rules ? { rules } : {}),
       ...(times ? { times } : {}),
-      ...(suggestions ? { suggestions } : {}),
+      ...(suggesting.size
+        ? {
+            suggestions: [
+              ...(after.suggestions ?? []).filter((r) => !suggesting.has(r.participantId)),
+              ...(suggestions ?? []),
+            ],
+          }
+        : {}),
       ...(other.size
         ? { sites: [...after.sites.filter((site) => !other.has(site.id)), ...(sites ?? [])] }
         : {}),

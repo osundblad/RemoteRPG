@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelRules;
 import se.eris.rrpg.remoterpg.domain.TravelTerrain;
 import se.eris.rrpg.remoterpg.domain.TravelTimes;
+import se.eris.rrpg.remoterpg.domain.TravelVegetation;
 import se.eris.rrpg.remoterpg.domain.TravelWay;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -35,6 +36,7 @@ import se.eris.rrpg.remoterpg.dto.TravelDto;
 import se.eris.rrpg.remoterpg.dto.TravelHexes;
 import se.eris.rrpg.remoterpg.dto.TravelSuggestionDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignResources;
@@ -49,9 +51,16 @@ import se.eris.rrpg.remoterpg.service.TravelMaps;
 import se.eris.rrpg.remoterpg.web.JourneyController;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
@@ -96,6 +105,8 @@ class JourneyTests {
     DiceRolls dice;
     @Autowired
     PlayerFilter filter;
+    @Autowired
+    ArchiveService archives;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -209,6 +220,16 @@ class JourneyTests {
         }
 
         @Test
+        void hiddenMeanwhile_itsEndIsTheGmsToRead() {
+            JourneyDto journey = start(9, 10);
+            reveal(false);
+            controller.halt(sessionId, travelId, journey.id(), gm);
+
+            assertThat(log(player)).isEmpty();
+            assertThat(log(gm)).hasSize(1);
+        }
+
+        @Test
         void takesAsLongAsTheMapSays() {
             travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, new TravelTimes(50, null, null,
                     Map.of(), Map.of())));
@@ -309,7 +330,7 @@ class JourneyTests {
 
             assertThat(heard(suggest(16)).suggestions()).as("one each").hasSize(1);
             assertThat(heard(travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(9, null)))
-                    .suggestions()).isEmpty();
+                    .suggestionsGone()).containsExactly(player.participantId());
             assertThat(land(player).suggestions()).isEmpty();
         }
 
@@ -318,9 +339,51 @@ class JourneyTests {
             ParticipantPrincipal bo = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.PLAYER);
             suggest(9);
             refused(() -> dismiss(bo, player.participantId()), HttpStatus.FORBIDDEN, "your own");
-            assertThat(dismiss(player, null).travelChange().suggestions()).isEmpty();
+            assertThat(dismiss(player, null).travelChange().suggestionsGone())
+                    .containsExactly(player.participantId());
+            assertThat(land(gm).suggestions()).isEmpty();
+            assertThat(dismiss(player, null)).as("nothing changed, so nobody is told").isNull();
             suggest(9);
-            assertThat(dismiss(gm, player.participantId()).travelChange().suggestions()).isEmpty();
+            assertThat(dismiss(gm, player.participantId()).travelChange().suggestionsGone())
+                    .containsExactly(player.participantId());
+        }
+
+        /** Else each would send everybody all the others' too. */
+        @Test
+        void anothersIsNotSentAgain() {
+            ParticipantPrincipal bo = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.PLAYER);
+            suggest(9);
+            BoardEvent event = travelMaps.suggest(bo, sessionId, travelId,
+                    new TravelCommand(List.of(16), TravelWay.FOOT));
+            assertThat(event.travelChange().suggestions()).extracting(TravelSuggestionDto::participantId)
+                    .containsExactly(bo.participantId());
+            assertThat(land(gm).suggestions()).hasSize(2);
+        }
+
+        @Test
+        void goesWithThePlayer() {
+            suggest(9);
+            members.removeParticipant(gm, null, sessionId, player.participantId());
+            assertThat(land(gm).suggestions()).isEmpty();
+        }
+
+        @Test
+        void isNotPutInACampaignFile() throws IOException {
+            suggest(9);
+            ByteArrayOutputStream file = new ByteArrayOutputStream();
+            archives.export(sessionId, file);
+            assertThat(contentOf(file)).contains("The March").doesNotContain("suggestions")
+                    .doesNotContain(player.participantId().toString());
+        }
+
+        private static String contentOf(ByteArrayOutputStream file) throws IOException {
+            StringBuilder content = new StringBuilder();
+            try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file.toByteArray()))) {
+                while (zip.getNextEntry() != null) {
+                    content.append(new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+            return content.toString();
         }
 
         /** Refusing it would tell the player what they have not explored. */
@@ -339,6 +402,49 @@ class JourneyTests {
             reveal(false);
             refused(() -> suggest(9), HttpStatus.NOT_FOUND, "Map not found");
             refused(() -> dismiss(player, null), HttpStatus.NOT_FOUND, "Map not found");
+        }
+    }
+
+    /** A route over a map of 30 x 30 hexes, to and fro. */
+    @Nested
+    class AsFarAsCanBe {
+
+        @BeforeEach
+        void aLargerMap() {
+            travelId = maps.addMap(gm, sessionId, new AddMapCommand("The North",
+                    new NewTravelMap(30, 30, GridShape.HEX_POINTY, TravelTerrain.HILLS))).mapId();
+            reveal(true);
+            place(0);
+        }
+
+        @Test
+        void aLongerWayIsRefused_suggestedOrTraveled() {
+            Integer[] tooFar = toAndFro(TravelMaps.MAX_ROUTE + 1);
+            refused(() -> suggest(tooFar), HttpStatus.BAD_REQUEST, "at most 500 hexes");
+            refused(() -> start(tooFar), HttpStatus.BAD_REQUEST, "at most 500 hexes");
+        }
+
+        @Test
+        void theSlowestOfAllTakesNoTimeBack() {
+            byte[] marsh = new byte[30 * 30];
+            Arrays.fill(marsh, TravelVegetation.MARSH.code());
+            travelMaps.paint(gm, sessionId, travelId, new TravelHexes(IntStream.range(0, marsh.length).boxed().toList(),
+                    null, marsh, null, null));
+            travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, new TravelTimes(TravelTimes.MAX_MINUTES,
+                    60, 10, Map.of(TravelTerrain.HILLS, TravelTimes.MAX_PERCENT),
+                    Map.of(TravelVegetation.MARSH, TravelTimes.MAX_PERCENT))));
+
+            JourneyDto journey = start(toAndFro(TravelMaps.MAX_ROUTE));
+            while (!journey.over()) {
+                journey = controller.on(sessionId, travelId, journey.id(), gm);
+            }
+            assertThat(journey.minutes()).as("a hundred weeks a hex")
+                    .isEqualTo(TravelMaps.MAX_ROUTE * TravelTimes.MAX_MINUTES * 100);
+        }
+
+        private static Integer[] toAndFro(int hexes) {
+            return IntStream.rangeClosed(1, hexes).map(i -> i / 30 % 2 == 0 ? i : i / 30 * 30 + 29 - i % 30).boxed()
+                    .toArray(Integer[]::new);
         }
     }
 
