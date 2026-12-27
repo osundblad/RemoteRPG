@@ -80,6 +80,19 @@ export const LIMIT_GROUPS: readonly {
       tokensPerMap: { name: 'Tokens on a map', also: 'PC NPC' },
       tokensPerPlayer: { name: "A player's own tokens on a map" },
       objectsPerMap: { name: 'Objects on a map' },
+      lightsPerMap: {
+        name: 'Lights on a map',
+        about: 'The tokens and objects with a light, lit or not.',
+        also: 'lamps torches',
+      },
+      darknessPerMap: { name: 'Areas of darkness on a map', also: 'dark objects' },
+      lightsTimesDarkness: {
+        name: 'Lights times darkness on a map',
+        about:
+          'The number of lights multiplied by the number of areas of darkness. ' +
+          'At 1,000, a map with 100 lights can have 10 areas.',
+        also: 'lamps torches slow',
+      },
       wallsPerMap: { name: 'Walls on a map', about: 'Doors and windows count too.' },
       floorsPerMap: { name: 'Floors on a map' },
       notesPerMap: { name: 'Notes on a map' },
@@ -126,6 +139,7 @@ export const WITHIN: Readonly<Partial<Record<LimitKey, LimitKey>>> = {
   libraryPictureBytes: 'uploadBytes',
   playerPictureBytes: 'uploadBytes',
   tokensPerPlayer: 'tokensPerMap',
+  darknessPerMap: 'objectsPerMap',
   playerDrawingsPerMap: 'drawingsPerMap',
 };
 

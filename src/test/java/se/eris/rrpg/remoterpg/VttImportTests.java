@@ -388,6 +388,23 @@ class VttImportTests {
     @Nested
     class Lights {
 
+        /** In place of the lights an import before put there, which make room for them. */
+        @Test
+        void areAsManyAsTheMapMayHave_theRestIsLeftOut() {
+            String twelve = String.join(",", Collections.nCopies(12, TORCH));
+            importMap(lit("ff141414", twelve), ALL);
+            limitSettings.change(Map.of("lightsPerMap", 10L), null);
+            try {
+                VttImported imported = importMap(lit("ff141414", twelve), ALL).imported();
+
+                assertThat(imported.lights()).isEqualTo(10);
+                assertThat(imported.lightsLeftOut()).isEqualTo(2);
+                assertThat(map().objects()).hasSize(10);
+            } finally {
+                limitSettings.change(Map.of("lightsPerMap", 500L), null);
+            }
+        }
+
         @Test
         void areHiddenLockedObjectsThatShowNothingButTheirLight() {
             List<BoardEvent> events = importMap(lit("ff141414", TORCH), ALL).events();

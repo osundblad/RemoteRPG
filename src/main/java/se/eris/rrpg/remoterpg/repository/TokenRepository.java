@@ -34,6 +34,11 @@ public class TokenRepository extends MapPlayRepository<Token> {
         return countOnMap(mapId, TokenRow.class, t -> Objects.equals(t.ownerParticipantId(), ownerParticipantId));
     }
 
+    /** How many of the map's tokens have a light, lit or not. */
+    public long countLightsOnMap(UUID mapId) {
+        return countOnMap(mapId, TokenRow.class, t -> t.light() != null);
+    }
+
     public List<Token> findByOwnerParticipantId(UUID ownerParticipantId) {
         UUID campaignId = state.campaignOf(Kinds.PARTICIPANT, ownerParticipantId);
         return sortedWhere(allInCampaign(campaignId), t -> ownerParticipantId.equals(t.getOwnerParticipantId()), MADE);

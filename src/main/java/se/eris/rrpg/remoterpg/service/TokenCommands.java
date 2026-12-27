@@ -518,7 +518,9 @@ public class TokenCommands {
             throw Errors.forbidden("You may not light this token");
         }
         Light before = token.getLight();
-        token.setLight(TimeKeeper.burning(before, BoardValidation.light(cmd.light()), actor.isGm(), now(sessionId)));
+        Light light = BoardValidation.light(cmd.light());
+        room.requireLightRoom(mapId, before == null && light != null ? 1 : 0, 0);
+        token.setLight(TimeKeeper.burning(before, light, actor.isGm(), now(sessionId)));
         return lightChanged(sessionId, token, before);
     }
 

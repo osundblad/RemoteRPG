@@ -37,6 +37,9 @@ export const BUILT_IN_LIMITS = {
   tokensPerMap: 500,
   tokensPerPlayer: 10,
   objectsPerMap: 500,
+  lightsPerMap: 500,
+  darknessPerMap: 500,
+  lightsTimesDarkness: 10_000,
   wallsPerMap: 2_000,
   floorsPerMap: 500,
   notesPerMap: 200,
@@ -67,6 +70,8 @@ const COUNTED = {
   tokensPerMap: ['This map', 'token', 'tokens'],
   tokensPerPlayer: ['You', 'token on this map', 'tokens on this map'],
   objectsPerMap: ['This map', 'object', 'objects'],
+  lightsPerMap: ['This map', 'light', 'lights'],
+  darknessPerMap: ['This map', 'area of darkness', 'areas of darkness'],
   wallsPerMap: ['This map', 'wall', 'walls'],
   floorsPerMap: ['This map', 'floor', 'floors'],
   notesPerMap: ['This map', 'note', 'notes'],
@@ -115,8 +120,8 @@ const FRESH_MS = 5_000;
 
 /**
  * The server's limits: how long a name may be, how much a map or the image library holds. The app asks for them as it
- * starts, when a limit refuses something, and when it looks for a new version ({@link refresh}); until they come, and when they do not, the
- * built-in ones hold.
+ * starts, when a limit refuses something, and when it looks for a new version ({@link refresh}); until they come, and
+ * when they do not, the built-in ones hold.
  *
  * A page asks it what is wrong with a text, a number of things or a file before it sends them: null when nothing is,
  * else why not, for the user, in the words of the server ({@code Limits}), which checks everything it is sent all the

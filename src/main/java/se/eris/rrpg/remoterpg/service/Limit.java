@@ -68,6 +68,17 @@ public enum Limit {
             Counted.YOU, "token on this map", "tokens on this map"),
     OBJECTS_PER_MAP("objectsPerMap", 20, BoardValidation.MAX_OBJECTS_PER_MAP,
             Counted.MAP, "object", "objects"),
+    /** The tokens and objects with a light, lit or not, so that lighting one again is never refused. */
+    LIGHTS_PER_MAP("lightsPerMap", 10, 500, BoardValidation.MAX_LIGHTS_PER_MAP,
+            Counted.MAP, "light", "lights"),
+    DARKNESS_PER_MAP("darknessPerMap", 1, BoardValidation.MAX_DARKNESS_PER_MAP,
+            Counted.MAP, "area of darkness", "areas of darkness"),
+    /**
+     * The number of a map's lights times that of its areas of darkness, which is what working out the light takes: each
+     * light is worked out among all the darkness. 100 of each take some 70 ms on a small map, 500 of each over a second.
+     */
+    LIGHTS_TIMES_DARKNESS("lightsTimesDarkness", 100, 10_000,
+            (long) BoardValidation.MAX_LIGHTS_PER_MAP * BoardValidation.MAX_DARKNESS_PER_MAP, null, null, null),
     WALLS_PER_MAP("wallsPerMap", 100, BoardValidation.MAX_WALLS_PER_MAP,
             Counted.MAP, "wall", "walls"),
     FLOORS_PER_MAP("floorsPerMap", 1, FloorValues.MAX_FLOORS_PER_MAP,
@@ -128,14 +139,20 @@ public enum Limit {
 
     /** A limit that is the most it can be until it is changed. */
     Limit(String key, long min, long max) {
-        this(key, min, max, null, null, null);
+        this(key, min, max, max, null, null, null);
     }
 
     /** As the one before, on how many of a thing something has. */
     Limit(String key, long min, long max, @Nullable Counted counted, @Nullable String one, @Nullable String several) {
+        this(key, min, max, max, counted, one, several);
+    }
+
+    /** As the one before, with a default below the most it can be. */
+    Limit(String key, long min, long byDefault, long max, @Nullable Counted counted, @Nullable String one,
+          @Nullable String several) {
         this.key = key;
         this.min = min;
-        this.byDefault = max;
+        this.byDefault = byDefault;
         this.max = max;
         this.counted = counted;
         this.one = one;

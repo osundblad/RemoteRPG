@@ -119,6 +119,7 @@ public class ObjectCommands {
         }
         requireNewId(objects, undo, cmd.copyId(), "Object already exists");
         room.requireObjectRoom(mapId, 1);
+        room.requireLightRoom(mapId, original.getLight() == null ? 0 : 1, original.isDarkness() ? 1 : 0);
         List<Wall> originalWalls = walls.findByObjectIdOrderByCreatedAt(original.getId());
         room.requireWallRoom(mapId, originalWalls.size());
         double x = cmd.x() == null ? offset(original.getX()) : round(cmd.x());
@@ -298,6 +299,8 @@ public class ObjectCommands {
         double height = cmd.round() ? width : objectSize(cmd.height());
         Integer visionLimit = visionLimit(cmd.visionLimit());
         Light light = visionLimit == null ? objectLight(cmd.light()) : null; // darkness gives no light
+        room.requireLightRoom(mapId, (light == null ? 0 : 1) - (object.getLight() == null ? 0 : 1),
+                (visionLimit == null ? 0 : 1) - (object.isDarkness() ? 1 : 0));
         boolean affectsVision = cmd.blocksVision() || visionLimit != null;
         boolean viewChanged = object.isBlocksVision() != cmd.blocksVision()
                 || !Objects.equals(object.getVisionLimit(), visionLimit)

@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
+import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
@@ -77,6 +78,42 @@ public class MapRoom {
     /** Refuses {@code more} objects on the map past {@link Limit#OBJECTS_PER_MAP}. */
     void requireObjectRoom(UUID mapId, long more) {
         requireRoom(Limit.OBJECTS_PER_MAP, () -> objects.countByMapId(mapId), more, null);
+    }
+
+    /**
+     * Refuses lights ({@code moreLights}) and areas of darkness ({@code moreDarkness}) on the map past the limits of
+     * each, and of the two together ({@link Limit#LIGHTS_TIMES_DARKNESS}); negative for what goes away with it. Not asked
+     * for tokens copied from another map, so that a party with its torches can always move on, nor for what was on the
+     * map before: the limits of tokens and objects hold those to the most there can be.
+     */
+    void requireLightRoom(UUID mapId, int moreLights, int moreDarkness) {
+        if (moreLights <= 0 && moreDarkness <= 0) {
+            return;
+        }
+        long lit = lights(mapId);
+        long dark = objects.countDarknessOnMap(mapId);
+        requireRoom(Limit.LIGHTS_PER_MAP, () -> lit, moreLights, null);
+        requireRoom(Limit.DARKNESS_PER_MAP, () -> dark, moreDarkness, null);
+        long together = (lit + moreLights) * (dark + moreDarkness);
+        if (together > lit * dark && together > most.applyAsLong(Limit.LIGHTS_TIMES_DARKNESS)) {
+            throw Errors.overLimit("This map has " + lit + (lit == 1 ? " light and " : " lights and ") + dark
+                    + (dark == 1 ? " area" : " areas") + " of darkness. Remove some of either to add more");
+        }
+    }
+
+    /** How many lights an import can add to the map once these objects are gone from it. */
+    long lightRoom(UUID mapId, List<MapObject> leaving) {
+        long lit = lights(mapId) - leaving.stream().filter(o -> o.getLight() != null).count();
+        long dark = objects.countDarknessOnMap(mapId) - leaving.stream().filter(MapObject::isDarkness).count();
+        long total = most.applyAsLong(Limit.LIGHTS_PER_MAP);
+        if (dark > 0) {
+            total = Math.min(total, most.applyAsLong(Limit.LIGHTS_TIMES_DARKNESS) / dark);
+        }
+        return Math.max(0, total - lit);
+    }
+
+    private long lights(UUID mapId) {
+        return tokens.countLightsOnMap(mapId) + objects.countLightsOnMap(mapId);
     }
 
     /** Refuses {@code more} walls on the map past {@link Limit#WALLS_PER_MAP}. */

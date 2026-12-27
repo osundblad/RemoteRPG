@@ -20,8 +20,9 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
-import java.util.Optional;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -146,5 +147,35 @@ class MapRoomTests {
         refused(() -> now.requireNoteRoom(mapId, 1), HttpStatus.BAD_REQUEST, "5 notes, the most it can have");
         assertThatCode(() -> now.forWhatWasThere().requireNoteRoom(mapId, 195)).doesNotThrowAnyException();
         refused(() -> now.forWhatWasThere().requireNoteRoom(mapId, 196), HttpStatus.BAD_REQUEST, "at most 200");
+    }
+
+    /** What the map has, what is to come to it, and how a refusal reads, empty for none. */
+    @ParameterizedTest
+    @CsvSource({"499, 0, 1, 0, ''", "500, 0, 1, 0, 'This map has 500 lights, the most it can have'",
+            "0, 500, 0, 1, 'This map has 500 areas of darkness, the most it can have'",
+            "99, 100, 1, 0, ''", "100, 100, 1, 0, 'This map has 100 lights and 100 areas of darkness. Remove some'",
+            "1, 500, 0, 0, ''", "20, 499, 1, 0, 'Remove some of either'",
+            // Over already: what does not make it more passes
+            "400, 400, 0, 0, ''", "400, 0, 1, 0, ''", "400, 400, -1, 1, ''", "400, 400, -1, 0, ''",
+            "400, 200, -1, 1, 'Remove some of either'"})
+    void lightsAndDarkness(long lights, long darkness, int moreLights, int moreDarkness, String refusal) {
+        when(tokens.countLightsOnMap(mapId)).thenReturn(lights / 2);
+        when(objects.countLightsOnMap(mapId)).thenReturn(lights - lights / 2);
+        when(objects.countDarknessOnMap(mapId)).thenReturn(darkness);
+
+        if (refusal.isEmpty()) {
+            assertThatCode(() -> room.requireLightRoom(mapId, moreLights, moreDarkness)).doesNotThrowAnyException();
+        } else {
+            refused(() -> room.requireLightRoom(mapId, moreLights, moreDarkness), HttpStatus.BAD_REQUEST, refusal);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 0, 500", "10, 0, 490", "10, 100, 90", "200, 100, 0", "0, 20, 500"})
+    void anImportAddsAsManyLightsAsThereIsRoomFor(long lights, long darkness, long room) {
+        when(objects.countLightsOnMap(mapId)).thenReturn(lights);
+        when(objects.countDarknessOnMap(mapId)).thenReturn(darkness);
+
+        assertThat(this.room.lightRoom(mapId, List.of())).isEqualTo(room);
     }
 }
