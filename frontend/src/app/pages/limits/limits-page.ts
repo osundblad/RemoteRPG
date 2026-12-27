@@ -213,7 +213,8 @@ interface Row {
             <ul class="plain-list changes" aria-label="Changes not saved">
               @for (row of edited(); track row.key) {
                 <li>
-                  {{ row.name }}: {{ row.current | number }} &rarr; {{ row.text.trim() || '?' }}
+                  {{ row.name }}: {{ row.current | number }} &rarr;
+                  {{ row.value === null ? row.text.trim() || '?' : (row.value | number) }}
                 </li>
               }
             </ul>
@@ -576,7 +577,7 @@ export class LimitsPage implements OnInit {
         value === null
           ? 'Enter a whole number'
           : value < min || value > max
-            ? `It can be from ${min} to ${max}`
+            ? `It can be from ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}`
             : null,
       within:
         outer && most && most.current < limit.current

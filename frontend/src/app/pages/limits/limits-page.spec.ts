@@ -107,6 +107,18 @@ describe('LimitsPage', () => {
     expect(button('Set to default')).toBeUndefined();
   });
 
+  it('writes large numbers with a comma, also those not saved yet, and what is no number as typed', async () => {
+    const { root, type } = await render();
+    const change = () =>
+      root.querySelector('.changes li')!.textContent!.replace(/\s+/g, ' ').trim();
+    await type('noteTextLength', '5000');
+    expect(change()).toMatch(/: 10,000 → 5,000$/);
+    await type('noteTextLength', '20000');
+    expect(root.textContent).toContain('It can be from 1 to 10,000');
+    await type('noteTextLength', '5k');
+    expect(change()).toMatch(/: 10,000 → 5k$/);
+  });
+
   it('lists what will change before it is saved, and sends it with the values it showed', async () => {
     const { root, api, type, press } = await render();
     await type('tokensPerMap', '200');
