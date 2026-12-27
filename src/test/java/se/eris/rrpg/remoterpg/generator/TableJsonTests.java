@@ -13,9 +13,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -194,5 +196,17 @@ class TableJsonTests {
         TableJson table = new TableJson("t", type, names, null, List.of(row), subTables, null);
 
         assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThat(table.toModel().getSubTables()).hasSize(50_000));
+    }
+
+    /** A table may have hundreds of thousands of rows and sub-tables, so those without names share what is empty. */
+    @Test
+    void whatIsEmptyTakesNoMemoryOfItsOwn() {
+        EntryJson empty = new EntryJson(null, null, null, null, null, null, null, null, null);
+        Table table = new TableJson("t", List.of(empty), List.of(new TableJson("sub", List.of(), List.of()))).toModel();
+
+        assertThat(table.getParameters()).isSameAs(Set.of());
+        assertThat(table.getSubTables().get("sub").getSubTables()).isSameAs(Map.of());
+        assertThat(Parameters.copyOf(new HashSet<>())).isSameAs(Set.of());
+        assertThat(Parameters.parse(List.of(" "))).isSameAs(Set.of());
     }
 }

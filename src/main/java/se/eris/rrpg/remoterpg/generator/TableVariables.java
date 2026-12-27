@@ -39,9 +39,12 @@ public final class TableVariables {
     public record Variable(String name, boolean required, boolean text) {
     }
 
-    /** A quoted text, as expressions write it; possessive, so a long one cannot exhaust the matcher's stack. */
+    /**
+     * A quoted text, as expressions write it; possessive, so a long one cannot exhaust the matcher's stack. One that
+     * never ends goes on to the end, so that it is not looked for again from each quote after it.
+     */
     private static final String QUOTED =
-            "'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"";
+            "'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'?+|\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"?+";
     /**
      * A quoted text (group {@code before}: one compared with the variable after it), a variable (with {@code after}:
      * compared with, or falling back to, the text after it) or a table roll. A text is taken whole, so a {@code $} in

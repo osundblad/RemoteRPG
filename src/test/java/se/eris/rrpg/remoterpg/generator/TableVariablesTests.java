@@ -275,4 +275,13 @@ class TableVariablesTests {
         assertThat(of(table).stream().map(v -> v.name() + (v.required() ? "!" : "") + (v.text() ? "\"" : ""))
                 .collect(Collectors.joining(" "))).isEqualTo(expected);
     }
+
+    /** Looked for from every quote to the end, these would take minutes. */
+    @ParameterizedTest
+    @ValueSource(strings = {"'", "\""})
+    void quotesThatNeverEndAreReadOnce(String quote) {
+        TableJson table = weights("t", row("a", "$level + " + (quote + "\\").repeat(300_000)));
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThat(TableVariables.of("t", _ -> table))
+                .extracting(Variable::name).containsExactly("level"));
+    }
 }
