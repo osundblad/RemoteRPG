@@ -299,9 +299,9 @@ public class SheetProjection {
         return campaign.workedOnce(key, () -> keptOrWorkedOut(campaign, sheet, projects, key));
     }
 
-    /** {@code now} with what was worked out against {@code before}, see {@link SheetCampaign#after}. */
-    SheetCampaign after(SheetCampaign now, @Nullable SheetCampaign before, UUID project) {
-        return now.after(before, project, changes::of);
+    /** Whether what was worked out against {@code before} is of no use now (see {@link SheetCampaign#outdates}). */
+    boolean outdated(SheetCampaign now, @Nullable SheetCampaign before, UUID project) {
+        return now.outdates(before, project, changes::of);
     }
 
     private List<CharacterSheetDto.Value> keptOrWorkedOut(SheetCampaign campaign, CharacterSheet sheet,

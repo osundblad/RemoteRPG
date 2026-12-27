@@ -48,6 +48,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -532,23 +533,45 @@ public class CharacterSheets {
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
-                AtomicReference<SheetCampaign> before = new AtomicReference<>();
-                state.beforeCampaignTurn(found.getId(), () -> before.set(workOut(found.getId())));
-                state.inCampaignTurn(found.getId(), () -> {
-                    if (sessions.findById(found.getId()).isEmpty()) {
-                        return List.<Change>of(); // deleted meanwhile; the others are gone through
-                    }
-                    SheetCampaign campaign = projection.after(campaigns.load(found.getId()), before.get(), projectId);
-                    return sheets.findBySessionId(found.getId()).stream()
-                            .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
-                            .toList();
-                }, made -> made.forEach(change -> {
+                int tries = 1;
+                while (!refreshed(found.getId(), projectId, tries == MOST_TRIES, change -> {
                     publish.accept(change);
                     changes.add(change);
-                }));
+                })) {
+                    tries++;
+                }
             }
         }
         return changes;
+    }
+
+    /** How many times a campaign's sheets are worked out for one change when its other projects change meanwhile. */
+    private static final int MOST_TRIES = 3;
+
+    /**
+     * Works out a campaign's sheets and then, in its turn, has them published. False, with nothing done in the turn,
+     * when another of its projects changed meanwhile: they are to be worked out again, which would keep the players
+     * waiting in the turn. {@code last}: they are published anyway.
+     */
+    private boolean refreshed(UUID sessionId, UUID projectId, boolean last, Consumer<Change> publish) {
+        AtomicReference<SheetCampaign> before = new AtomicReference<>();
+        state.beforeCampaignTurn(sessionId, () -> before.set(workOut(sessionId)));
+        AtomicBoolean done = new AtomicBoolean(true);
+        state.inCampaignTurn(sessionId, () -> {
+            if (sessions.findById(sessionId).isEmpty()) {
+                return List.<Change>of(); // deleted meanwhile; the others are gone through
+            }
+            SheetCampaign now = campaigns.load(sessionId);
+            if (!last && projection.outdated(now, before.get(), projectId)) {
+                done.set(false);
+                return List.<Change>of();
+            }
+            SheetCampaign campaign = now.after(before.get());
+            return sheets.findBySessionId(sessionId).stream()
+                    .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
+                    .toList();
+        }, made -> made.forEach(publish));
+        return done.get();
     }
 
     /** Works out the derived values of the campaign's sheets; the campaign with them, null when it is gone. */

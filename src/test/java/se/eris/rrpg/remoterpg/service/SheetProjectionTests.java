@@ -260,7 +260,7 @@ class SheetProjectionTests {
         projection.derivedValues(before, sheet);
         changes.changed(project);
 
-        assertThat(projection.derivedValues(projection.after(campaign(), before, project), sheet))
+        assertThat(projection.derivedValues(campaign().after(before), sheet))
                 .extracting(CharacterSheetDto.Value::value).containsExactly("+T4");
         verify(generator, times(1)).tablesOf(List.of(project), asker);
 
@@ -269,19 +269,21 @@ class SheetProjectionTests {
         clock.addAndGet(1_000);
         CharacterSheet another = sheet(UUID.randomUUID());
         projection.derivedValues(late, another);
-        assertThat(projection.derivedValues(projection.after(campaign(), late, project), another))
+        assertThat(projection.derivedValues(campaign().after(late), another))
                 .as("not in time then, so not now either").extracting(CharacterSheetDto.Value::value)
                 .containsOnlyNulls();
         verify(generator, times(1)).tablesOf(List.of(project), asker);
 
         SheetCampaign now = campaign();
-        assertThat(projection.after(now, null, project)).isSameAs(now);
-        assertThat(projection.after(now, before, UUID.randomUUID())).as("this one changed, refreshed for another")
-                .isSameAs(now);
+        assertThat(now.after(null)).isSameAs(now);
+        assertThat(projection.outdated(now, before, project)).as("sent again for this change").isFalse();
+        assertThat(projection.outdated(now, before, UUID.randomUUID())).as("another changed").isTrue();
+        assertThat(projection.outdated(now, null, project)).isTrue();
         GameSession linkedElsewhere = new GameSession("Other", "code");
         SheetCampaign elsewhere = new SheetCampaign(linkedElsewhere, List.of(),
                 new SheetCampaign.Tables(List.of(), Map.of()));
-        assertThat(projection.after(elsewhere, before, project)).isSameAs(elsewhere);
+        assertThat(elsewhere.after(before)).isSameAs(elsewhere);
+        assertThat(projection.outdated(elsewhere, before, project)).isTrue();
     }
 
     /** Who waits for a place has no tables of their own meanwhile, but goes on with them when others have them. */
@@ -401,6 +403,55 @@ class SheetProjectionTests {
         assertThat(campaign.derivedBudget().timeUp()).isFalse();
         campaign.waiting(Duration.ofSeconds(5), (left, _) -> assertThat(left).isLessThan(Duration.ofSeconds(3)));
         campaign.waiting(Duration.ofSeconds(1), (left, _) -> assertThat(left).isZero());
+    }
+
+    /**
+     * When another of the campaign's projects changes while the sheets are worked out, they are worked out again before
+     * the turn is taken once more, never in it; when that goes on, what there is is sent.
+     */
+    @Test
+    void sheetsAreNotWorkedOutInTheTurn_whenAnotherProjectChangesMeanwhile() {
+        UUID other = UUID.randomUUID();
+        session.setRules(session.getRules().withTablesProjectIds(List.of(project, other)));
+        CharacterSheetRepository sheets = mock(CharacterSheetRepository.class);
+        GameSessionRepository sessions = mock(GameSessionRepository.class);
+        SheetCampaigns campaigns = mock(SheetCampaigns.class);
+        PlayState state = mock(PlayState.class);
+        CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt());
+        UUID characterId = token(UUID.randomUUID()).getCharacterId();
+        when(sessions.findByRulesContaining(project.toString())).thenReturn(List.of(session));
+        when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
+        when(sheets.findBySessionId(session.getId())).thenReturn(List.of(sheet(characterId)));
+        when(campaigns.load(session.getId())).thenAnswer(_ -> campaign());
+        List<Table> tables = generator.tablesOf(List.of(project), asker);
+        List<String> done = new ArrayList<>();
+        AtomicInteger changesToCome = new AtomicInteger(1);
+        when(generator.tablesOf(List.of(project, other), asker)).thenAnswer(_ -> {
+            done.add("read");
+            if (changesToCome.getAndDecrement() > 0) {
+                changes.changed(other);
+            }
+            return tables;
+        });
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(state).beforeCampaignTurn(any(), any());
+        doAnswer(call -> {
+            done.add("turn");
+            call.<Consumer<Object>>getArgument(2).accept(call.<Supplier<?>>getArgument(1).get());
+            return null;
+        }).when(state).inCampaignTurn(any(), any(), any());
+
+        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"))).hasSize(1);
+        assertThat(done).containsExactly("read", "turn", "read", "turn", "published");
+
+        done.clear();
+        changes.changed(project);
+        changesToCome.set(100);
+        assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"))).hasSize(1);
+        assertThat(done).containsExactly("read", "turn", "read", "turn", "read", "turn", "published");
     }
 
     /**

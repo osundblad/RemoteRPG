@@ -24,6 +24,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
 
@@ -91,26 +92,34 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
 
     /**
      * This campaign, read again since {@code before} was, with what was worked out against that and what is left of its
-     * time: so that nothing of it is worked out again in the campaign's turn, even when {@code project} changed
-     * meanwhile (the sheets are then sent again for that change). On its own when the campaign rolls on other projects
-     * now, or another of them changed: the sheets may have been sent for that already.
+     * time: so that nothing of it is worked out again in the campaign's turn, even when a table changed meanwhile. On
+     * its own when the campaign rolls on other projects now.
+     */
+    SheetCampaign after(@Nullable SheetCampaign before) {
+        return before == null || !rollsOnTheSameAs(before) ? this
+                : new SheetCampaign(session, stats, tables, before.derived);
+    }
+
+    /**
+     * Whether what was worked out against {@code before} is of no use for the sheets sent now that {@code project}
+     * changed: the campaign rolls on other projects by now, or another of them changed, for which the sheets may have
+     * been sent already. A change of {@code project} itself does not count, as the sheets are sent again for that.
      *
-     * @param project the tables project the sheets are worked out again for
      * @param changes how many times a project has been changed
      */
-    SheetCampaign after(@Nullable SheetCampaign before, UUID project, ToLongFunction<UUID> changes) {
-        List<UUID> projects = rules().tablesProjectIds();
-        if (before == null || !before.rules().tablesProjectIds().equals(projects)) {
-            return this;
+    boolean outdates(@Nullable SheetCampaign before, UUID project, ToLongFunction<UUID> changes) {
+        if (before == null || !rollsOnTheSameAs(before)) {
+            return true;
         }
+        List<UUID> projects = rules().tablesProjectIds();
         List<Long> now = projects.stream().map(changes::applyAsLong).toList();
         List<Long> then = before.derivedChanges(() -> now);
-        for (int i = 0; i < projects.size(); i++) {
-            if (!projects.get(i).equals(project) && !now.get(i).equals(then.get(i))) {
-                return this;
-            }
-        }
-        return new SheetCampaign(session, stats, tables, before.derived);
+        return IntStream.range(0, projects.size())
+                .anyMatch(i -> !projects.get(i).equals(project) && !now.get(i).equals(then.get(i)));
+    }
+
+    private boolean rollsOnTheSameAs(SheetCampaign other) {
+        return other.rules().tablesProjectIds().equals(rules().tablesProjectIds());
     }
 
     /**
