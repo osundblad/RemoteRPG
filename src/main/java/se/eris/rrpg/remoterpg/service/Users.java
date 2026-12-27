@@ -488,8 +488,10 @@ public class Users {
             throw Errors.forbidden("Only you or an admin can change your name");
         }
         // Locked: of two renames at once the later starts from the name the earlier gave, so that the name and the key
-        // it is compared by, of which only what changed is written, are always of the same rename
-        AppUser user = users.findLockedById(userId).orElseThrow(() -> Errors.notFound("No such user"));
+        // it is compared by, of which only what changed is written, are always of the same rename. Fully at once, so
+        // that one waiting for what is being saved as the user's holds up no block of them meanwhile
+        users.lockFully(userId);
+        AppUser user = user(userId);
         requireMayRename(actor, user);
         String cleaned = DisplayNames.checked(name, isAdmin(user));
         limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", cleaned, user.getDisplayName());
@@ -602,6 +604,9 @@ public class Users {
     public AdminUserDto update(Actor actor, UUID userId, UpdateUserRequest request) {
         requireAdmin(actor);
         // Locked: two admins changing the user at once change it one after the other, neither change lost
+        if (request.displayName() != null) {
+            users.lockFully(userId); // as setDisplayName does, before the lesser lock
+        }
         AppUser user = users.findLockedById(userId).orElseThrow(() -> Errors.notFound("No such user"));
         if (request.status() != null || request.admin() != null) {
             changeStatusOrAdmin(actor, user, request);
@@ -784,7 +789,7 @@ public class Users {
      */
     public boolean delete(UUID userId, DeletionStarted started) {
         // Locked first, so that nothing is saved as theirs between the look at what is left and their end
-        if (users.lockForDeletion(userId).isEmpty()) {
+        if (users.lockFully(userId).isEmpty()) {
             return true;
         }
         AppUser user = user(userId);

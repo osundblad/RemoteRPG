@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
@@ -358,6 +359,28 @@ class AdminUsersTests {
         assertThat(keyCheck.staleKeys()).doesNotContain(kim);
         assertThatThrownBy(() -> users.setDisplayName(new Actor(null, approved.getId()), approved.getId(), name))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    /** A rename that waits for what is being saved as the user's, by themselves or an admin, holds up no block of them. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aUserIsBlockedAtOnceWhileARenameOfThemWaits(boolean renamedByAnAdmin) throws Exception {
+        UUID kim = approved.getId();
+        String name = "Robin " + UUID.randomUUID().toString().substring(0, 8);
+
+        CompletableFuture<Boolean> renaming = whileWaiting(() -> users.requireMayReceive(kim), () -> {
+            if (renamedByAnAdmin) {
+                users.update(asAdmin, kim, new UpdateUserRequest(null, null, name, null));
+            } else {
+                users.setDisplayName(new Actor(null, kim), kim, name);
+            }
+            return true;
+        }, () -> CompletableFuture.runAsync(
+                () -> users.update(asAdmin, kim, Dtos.updateUser(UserStatus.BLOCKED, null)))
+                .orTimeout(10, TimeUnit.SECONDS).join());
+
+        assertThat(renaming.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(statusOf(approved)).isEqualTo(UserStatus.BLOCKED);
     }
 
     /**

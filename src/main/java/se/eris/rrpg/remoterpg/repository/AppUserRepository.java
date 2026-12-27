@@ -28,15 +28,17 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     /**
      * The user's row, if there is one, locked until the transaction ends against everything that refers to it too: a
      * campaign or a place in one saved as theirs meanwhile waits, and is refused once they are deleted. The lock of
-     * {@link #findLockedById} may let those through, as they change nothing of the user.
+     * {@link #findLockedById} may let those through, as they change nothing of the user. For deleting the user, and for
+     * a new display name: the database wants this lock to change a column with a unique index, and whoever had only
+     * the other by then would hold up every change of the user while waiting for this one.
      */
     @Query(value = "select id from app_user where id = :id for update", nativeQuery = true)
-    Optional<UUID> lockForDeletion(@Param("id") UUID id);
+    Optional<UUID> lockFully(@Param("id") UUID id);
 
     /**
      * The user's id, if there is one, their row held until the transaction ends so that they are not deleted before
-     * that ({@link #lockForDeletion} waits). Sign-ins and other changes of the user do not wait for it, nor
-     * it for them.
+     * that ({@link #lockFully} waits, so a new display name does too). Sign-ins and other changes of the user do
+     * not wait for it, nor it for them.
      */
     @Query(value = "select id from app_user where id = :id for key share", nativeQuery = true)
     Optional<UUID> holdFromDeletion(@Param("id") UUID id);
