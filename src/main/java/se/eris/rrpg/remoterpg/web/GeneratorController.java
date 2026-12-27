@@ -86,7 +86,7 @@ public class GeneratorController {
      */
     private void tablesChanged(UUID projectId) {
         refreshes.changed(projectId, changed -> characterSheets.refreshForTables(changed, publisher::publishSheet,
-                () -> tablesChanged(changed)));
+                refreshes.again(characterSheets, publisher::publishSheet)));
     }
 
     /** What the work gives, done with one of the places of {@link HeavyWork}: for game masters, who alone may ask. */

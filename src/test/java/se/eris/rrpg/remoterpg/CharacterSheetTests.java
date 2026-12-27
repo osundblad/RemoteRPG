@@ -611,8 +611,8 @@ class CharacterSheetTests {
 
         generator.upload(gm, owner, project, bonus.apply("+T4"), true);
 
-        assertThat(sheets.refreshForTables(other, _ -> { }, () -> { })).isEmpty();
-        assertThat(sheets.refreshForTables(project, _ -> { }, () -> { })).singleElement().satisfies(change -> {
+        assertThat(sheets.refreshForTables(other, _ -> { }, _ -> { })).isEmpty();
+        assertThat(sheets.refreshForTables(project, _ -> { }, _ -> { })).singleElement().satisfies(change -> {
             assertThat(change.sheet().sheet().values()).extracting(CharacterSheetDto.Value::value)
                     .containsExactly(" sb: +T4");
             assertThat(change.tokens().getFirst().token().weapons()).extracting(WeaponDto::damage)
@@ -695,7 +695,7 @@ class CharacterSheetTests {
         assertThat(reordered.tablesProjectIds()).containsExactly(rules, house);
         assertThat(sheets.get(gm, sessionId, hero).values()).extracting(CharacterSheetDto.Value::value)
                 .containsExactly("rules extra");
-        assertThat(sheets.refreshForTables(house, _ -> { }, () -> { })).hasSize(1);
+        assertThat(sheets.refreshForTables(house, _ -> { }, _ -> { })).hasSize(1);
 
         refused(() -> campaignStats.update(gm, sessionId,
                 Dtos.updateCampaignStats(stats, null, values, List.of(rules, house, rules)), owner),

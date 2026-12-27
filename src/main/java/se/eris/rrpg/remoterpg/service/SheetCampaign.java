@@ -103,11 +103,12 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
     /**
      * Whether what was worked out against {@code before} is of no use for the sheets sent now that {@code project}
      * changed: the campaign rolls on other projects by now, or another of them changed, for which the sheets may have
-     * been sent already. A change of {@code project} itself does not count, as the sheets are sent again for that.
+     * been sent already. A change of {@code project} itself does not count, as the sheets are sent again for that;
+     * null for none.
      *
      * @param changes how many times a project has been changed
      */
-    boolean outdates(@Nullable SheetCampaign before, UUID project, ToLongFunction<UUID> changes) {
+    boolean outdates(@Nullable SheetCampaign before, @Nullable UUID project, ToLongFunction<UUID> changes) {
         if (before == null || !rollsOnTheSameAs(before)) {
             return true;
         }

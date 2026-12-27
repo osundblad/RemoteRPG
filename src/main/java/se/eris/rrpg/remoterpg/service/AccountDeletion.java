@@ -58,6 +58,7 @@ public class AccountDeletion {
     private final CampaignMembers members;
     private final GeneratorService generator;
     private final CharacterSheets sheets;
+    private final TableRefreshes refreshes;
     private final SignInSessions signIns;
     private final PlayState state;
     private final ApplicationEventPublisher events;
@@ -65,7 +66,8 @@ public class AccountDeletion {
     public AccountDeletion(Users users, GameSessionRepository campaigns, ParticipantRepository participants,
                            SessionService sessions, CampaignMembers members, GeneratorService generator,
                            CharacterSheets sheets, SignInSessions signIns, PlayState state,
-                           ApplicationEventPublisher events) {
+                           ApplicationEventPublisher events, TableRefreshes refreshes) {
+        this.refreshes = refreshes;
         this.events = events;
         this.users = users;
         this.campaigns = campaigns;
@@ -252,9 +254,8 @@ public class AccountDeletion {
         for (GeneratorProject project : generator.projectsOf(GeneratorOwner.ofUser(userId))) {
             generator.deleteProject(project.getId());
             // The derived values that rolled on its tables say it is gone
-            sheets.refreshForTables(project.getId(), publishSheet, () -> {
-                // the project is gone, and its changes with it
-            });
+            sheets.refreshForTables(project.getId(), publishSheet,
+                    refreshes.again(sheets, publishSheet));
         }
     }
 }

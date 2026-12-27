@@ -342,14 +342,14 @@ public class GeneratorRolls {
      * of the project first in the list.
      *
      * @param asker who the reading counts for (see {@link HeavyWork#keyOf})
-     * @throws TablesTooLargeException  when they are too large together, before any is read
+     * @throws TablesTooLargeException  when they are too large together, before each is read
      * @throws IllegalArgumentException when a project is gone or a table cannot be read
      */
     public @NonNull List<Table> tablesOf(List<UUID> projectIds, String asker) {
-        requireRollable(projectIds);
         Map<String, Table> byName = new LinkedHashMap<>();
         List<List<Table>> read = new ArrayList<>();
         for (UUID projectId : projectIds) {
+            requireRollable(projectIds); // each time, as one may have grown while the others were read
             List<Table> ofProject = tablesOf(projectId, asker);
             read.add(ofProject);
             for (Table table : ofProject) {

@@ -301,7 +301,7 @@ public class SheetProjection {
     }
 
     /** Whether what was worked out against {@code before} is of no use now (see {@link SheetCampaign#outdates}). */
-    boolean outdated(SheetCampaign now, @Nullable SheetCampaign before, UUID project) {
+    boolean outdated(SheetCampaign now, @Nullable SheetCampaign before, @Nullable UUID project) {
         return now.outdates(before, project, changes::of);
     }
 

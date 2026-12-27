@@ -146,11 +146,11 @@ final class KeptDerivedValues {
         if (found != null) {
             return found;
         }
-        Processors.Held place = places.takeWithin(asker, Duration.ZERO);
+        Processors.Held place = places.forSheet(asker, Duration.ZERO);
         if (place == null) {
             wait.begins();
             try {
-                place = places.takeWithin(asker, most);
+                place = places.forSheet(asker, most);
             } finally {
                 wait.ends();
             }

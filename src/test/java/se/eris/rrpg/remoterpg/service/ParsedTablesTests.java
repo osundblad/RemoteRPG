@@ -11,6 +11,8 @@ import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.stream.IntStream;
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -174,6 +176,28 @@ class ParsedTablesTests {
         assertThat(large.models(asked, "bo")).isNotSameAs(first);
         assertThat(read).hasValue(2);
         assertThat(first).hasSize(1); // used until here
+    }
+
+    /** Those rolled on longest ago are let go of, though a small one stays beside the large; one in use is shared. */
+    @Test
+    void theTablesKeptAreBoundedTogether() {
+        TableJson table = JsonMapper.builder().build().readValue(
+                "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
+        ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("long",
+                "x".repeat((int) ParsedTables.MAX_PARSED_CHARS), null)), _ -> table, changes, () -> wait);
+        int most = (int) (ParsedTables.MAX_PARSED_CHARS_IN_ALL / ParsedTables.MAX_PARSED_CHARS);
+        List<GeneratorProject> asked = IntStream.rangeClosed(0, most).mapToObj(_ -> project("anna")).toList();
+
+        List<WeakReference<List<Table>>> read = asked.stream()
+                .map(project -> new WeakReference<>(some.models(project, "anna"))).toList();
+
+        await().until(() -> {
+            System.gc();
+            return read.getFirst().refersTo(null);
+        });
+        assertThat(some.kept(asked.getFirst().getId())).isNull();
+        assertThat(asked.subList(1, most + 1)).allSatisfy(project ->
+                assertThat(some.kept(project.getId())).isNotNull());
     }
 
     /** One that changed since is read again: what the others wait for is from before the change. */

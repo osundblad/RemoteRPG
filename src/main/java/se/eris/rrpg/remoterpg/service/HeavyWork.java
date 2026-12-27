@@ -53,8 +53,7 @@ public class HeavyWork {
 
     private final int perUser;
     private final Duration wait;
-    /** The places of this work, and then those it shares with the sheets. */
-    private final SharedPlaces<String> places;
+    /** The places, which the sheets take too. */
     private final Processors processors;
     private final Function<GeneratorUser, String> keyOf;
     private final BooleanSupplier hasTurn;
@@ -65,23 +64,22 @@ public class HeavyWork {
     @Autowired
     public HeavyWork(@Value("${rrpg.heavy-work-wait:10s}") Duration wait, CampaignOrder order, PlayState state,
                      RrpgAuthProperties auth, LetIn letIn, Processors processors) {
-        this(Processors.ROLLS, Processors.EACH, processors, wait,
+        this(Processors.ROLLS_EACH, processors, wait,
                 asking -> keyOf(asking, auth.requireSignIn(), state), order::hasTurn, () -> requireStillLetIn(letIn));
     }
 
     /**
-     * @param inAll      how many may be under way at once, each user's at most {@code perUser}
-     * @param processors the places it shares with other work
+     * @param perUser    how many of each user's may be under way at once
+     * @param processors the places
      * @param keyOf      who the work counts for
      * @param hasTurn    whether this thread has a campaign's turn
      * @param stillLetIn refuses a request that no longer counts as it was let in, once it has waited
      */
-    HeavyWork(int inAll, int perUser, Processors processors, Duration wait, Function<GeneratorUser, String> keyOf,
+    HeavyWork(int perUser, Processors processors, Duration wait, Function<GeneratorUser, String> keyOf,
               BooleanSupplier hasTurn, Runnable stillLetIn) {
         this.processors = processors;
         this.perUser = perUser;
         this.wait = wait;
-        this.places = new SharedPlaces<>(inAll);
         this.keyOf = keyOf;
         this.hasTurn = hasTurn;
         this.stillLetIn = stillLetIn;
@@ -123,33 +121,21 @@ public class HeavyWork {
                 throw tooMany();
             }
             try {
-                SharedPlaces.Place place = places.takeWithin(key, Duration.ZERO);
+                Processors.Held place = processors.forRoll(key, Duration.ZERO);
                 if (place == null) {
                     waited = true;
-                    place = places.takeWithin(key, Duration.ofNanos(until - System.nanoTime()));
+                    place = processors.forRoll(key, Duration.ofNanos(until - System.nanoTime()));
                     if (place == null) {
                         throw tooMany();
                     }
                 }
                 try {
-                    Processors.Held processor = processors.takeWithin(key, Duration.ZERO);
-                    if (processor == null) {
-                        waited = true;
-                        processor = processors.takeWithin(key, Duration.ofNanos(until - System.nanoTime()));
-                        if (processor == null) {
-                            throw tooMany();
-                        }
+                    if (waited) {
+                        stillLetIn.run();
                     }
-                    try {
-                        if (waited) {
-                            stillLetIn.run();
-                        }
-                        return work.done();
-                    } finally {
-                        processors.giveBack(processor);
-                    }
+                    return work.done();
                 } finally {
-                    places.giveBack(place);
+                    processors.giveBack(place);
                 }
             } finally {
                 user.own.release();
@@ -216,6 +202,6 @@ public class HeavyWork {
 
     /** How many wait for a place, their own or one of everybody's. */
     int waiting() {
-        return places.waiting() + users.values().stream().mapToInt(user -> user.own.getQueueLength()).sum();
+        return processors.waiting() + users.values().stream().mapToInt(user -> user.own.getQueueLength()).sum();
     }
 }

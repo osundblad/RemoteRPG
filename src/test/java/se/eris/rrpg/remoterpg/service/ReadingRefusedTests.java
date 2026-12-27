@@ -31,6 +31,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -60,6 +62,27 @@ class ReadingRefusedTests {
         when(project.getUpdatedAt()).thenReturn(Instant.EPOCH);
         when(projects.findById(id)).thenReturn(Optional.of(project));
         return id;
+    }
+
+    /** A project that grows while the others are read is not read any more. */
+    @Test
+    void theSizeIsLookedAtBeforeEachProjectIsRead() {
+        when(state.aside(ArgumentMatchers.<Supplier<Object>>any()))
+                .thenAnswer(asked -> asked.<Supplier<?>>getArgument(0).get());
+        TableProjectChanges changes = new TableProjectChanges();
+        GeneratorRolls growing = new GeneratorRolls(projects, tables, mock(GeneratorFormRepository.class),
+                JsonMapper.builder().build(), changes, state, order, TestLimits.asBuilt());
+        UUID first = project();
+        UUID second = project();
+        when(tables.findStoredByProjectId(first)).thenAnswer(_ -> {
+            when(tables.bytesIn(second)).thenReturn(Limit.CAMPAIGN_TABLE_BYTES.byDefault() + 1);
+            changes.changed(second);
+            return List.of();
+        });
+
+        assertThatThrownBy(() -> growing.tablesOf(List.of(first, second), "anna"))
+                .isInstanceOf(TablesTooLargeException.class);
+        verify(tables, never()).findStoredByProjectId(second);
     }
 
     /** A guest's roll and a creature's, while the campaign's owner has as many projects read as one may. */

@@ -446,15 +446,15 @@ class SheetProjectionTests {
         }).when(state).inCampaignTurn(any(), any(), any());
 
         assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"),
-                () -> done.add("outdated"))).hasSize(1);
+                _ -> done.add("outdated"))).hasSize(1);
         assertThat(done).containsExactly("read", "turn", "read", "turn", "published");
 
         done.clear();
         changes.changed(project);
         changesToCome.set(100);
         assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"),
-                () -> done.add("outdated"))).hasSize(1);
-        assertThat(done).containsExactly("read", "turn", "read", "turn", "read", "turn", "outdated", "published");
+                _ -> done.add("outdated"))).hasSize(1);
+        assertThat(done).containsExactly("read", "turn", "read", "turn", "read", "turn", "published", "outdated");
     }
 
     /**
@@ -499,7 +499,7 @@ class SheetProjectionTests {
         }).when(state).inCampaignTurn(any(), any(), any());
 
         assertThat(characterSheets.refreshForTables(project, _ -> {
-        }, () -> {
+        }, _ -> {
         })).hasSize(1);
         assertThat(read).hasSize(1);
     }
@@ -535,7 +535,7 @@ class SheetProjectionTests {
         }).when(state).inCampaignTurn(any(), any(), any());
 
         assertThat(characterSheets.refreshForTables(project, _ -> done.add("published"),
-                () -> done.add("outdated"))).singleElement()
+                _ -> done.add("outdated"))).singleElement()
                 .satisfies(change -> assertThat(change.sheet().sheet().values())
                         .extracting(CharacterSheetDto.Value::value).containsExactly("+T4"));
 

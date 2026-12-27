@@ -35,8 +35,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -95,7 +98,8 @@ class TablesChangedTests {
         UUID hero = tokenCommands.addToken(gm, gm.sessionId(), mapId, Dtos.addToken(TokenType.PC, "Hero", null,
                 35, 35, "#ff0000", null, null)).token().id();
         // Without the sign-in gate every project is the local owner's, as the controller finds it
-        project = generator.create(gm, GeneratorOwner.LOCAL, new GeneratorProjectRequest("Rules", "", false)).id();
+        project = generator.create(gm, GeneratorOwner.LOCAL,
+                new GeneratorProjectRequest("Rules " + UUID.randomUUID(), "", false)).id();
         generator.upload(gm, GeneratorOwner.LOCAL, project, Map.of("bonus.json5", """
                 {table: {name: 'bonus', type: 'range', value: '$value', entries: [{range: '*-*', result: '+1'}]}}"""
                 .getBytes(StandardCharsets.UTF_8)), false);
@@ -128,5 +132,22 @@ class TablesChangedTests {
             assertThat(sent.change().sheet().sheet().values()).extracting(CharacterSheetDto.Value::error)
                     .singleElement().asString().contains("bonus");
         });
+    }
+
+    /** A campaign told to have been sent old sheets is sent them once more, and only that campaign. */
+    @Test
+    void sheetsThatMayBeOldAreSentOnceMore() {
+        CharacterSheets outdated = mock(CharacterSheets.class);
+        doAnswer(invocation -> {
+            invocation.<Consumer<UUID>>getArgument(2).accept(gm.sessionId());
+            return List.of();
+        }).when(outdated).refreshForTables(any(), any(), any());
+        GeneratorController telling = new GeneratorController(generator, rolls, outdated, publisher, samples,
+                mock(ExportDownloads.class), HeavyWorkProbe.heavyWork(Duration.ofSeconds(10)),
+                TableRefreshesProbe.atOnce());
+
+        telling.deleteTable(project, "bonus", new GeneratorUser(gm, GeneratorOwner.LOCAL));
+
+        verify(outdated).refreshCampaign(eq(gm.sessionId()), any(), any());
     }
 }

@@ -41,7 +41,8 @@ class KeptDerivedValuesTests {
         }
     }
 
-    private final KeptDerivedValues kept = new KeptDerivedValues(20_000, 5_000, 10, new Processors(2, 1));
+    private final KeptDerivedValues kept = new KeptDerivedValues(20_000, 5_000, 10,
+            new Processors(2, new SharedPlaces.Bounds(1, 2, 1)));
     private final AtomicInteger worked = new AtomicInteger();
 
     private static KeptDerivedValues.Key key(String who) {

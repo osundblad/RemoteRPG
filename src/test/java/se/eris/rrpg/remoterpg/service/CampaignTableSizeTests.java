@@ -201,7 +201,7 @@ class CampaignTableSizeTests {
         assertThat(values()).containsExactly(new CharacterSheetDto.Value("Bonus", "weapons", null, NOT_WORKED_OUT),
                 new CharacterSheetDto.Value("Double", "stats", "26", null));
         characterSheets.refreshForTables(rules, _ -> {
-        }, () -> {
+        }, _ -> {
         });
         assertThat(damageOnTheToken()).as("kept as it was").containsExactly("1D8+T4");
 
