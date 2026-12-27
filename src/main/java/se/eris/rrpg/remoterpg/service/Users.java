@@ -795,9 +795,10 @@ public class Users {
      */
     @Transactional(readOnly = true)
     public @NonNull List<AdminUserDto> approvedUsers() {
-        List<AppUser> approved = users.findAll().stream().filter(this::isApproved)
+        List<AppUser> all = users.findAll();
+        List<AppUser> approved = directory.read(lookup -> all.stream().filter(user -> isApproved(user, lookup))
                 .sorted(Comparator.comparing(AppUser::getDisplayName, String.CASE_INSENSITIVE_ORDER))
-                .toList();
+                .toList());
         return dtos(approved);
     }
 
@@ -811,7 +812,8 @@ public class Users {
 
     /** Whether the user may have campaigns of their own: approved by an admin, or a superadmin; not one blocked. */
     public boolean mayHost(UUID userId) {
-        return directory.read(lookup -> lookup.user(userId).map(this::isApproved).orElse(false));
+        return directory.read(lookup -> lookup.user(userId)
+                .map(user -> isApproved(user, lookup)).orElse(false));
     }
 
     /**
@@ -820,18 +822,23 @@ public class Users {
      * Nobody waits where nobody signs in. For a caller who has checked that it is the owner who asks.
      */
     public void requireApprovedOwner(@Nullable UUID ownerUserId, String what) {
-        if (ownerWaits(ownerUserId)) {
+        if (approvalNeeded() && ownerUserId != null && !mayHost(ownerUserId)) {
             throw Authorization.waitsForApproval(what);
         }
     }
 
-    /** Whether the owner of a campaign waits for an admin's approval ({@link #requireApprovedOwner}). */
-    boolean ownerWaits(@Nullable UUID ownerUserId) {
-        return auth.requireSignIn() && ownerUserId != null && !mayHost(ownerUserId);
+    /** Whether users need an admin's approval to run games of their own: not where nobody signs in. */
+    boolean approvalNeeded() {
+        return auth.requireSignIn();
     }
 
     private boolean isApproved(AppUser user) {
-        return user.getStatus() == UserStatus.APPROVED || auth.isSuperadmin(user.getEmail());
+        return isApproved(user, directory.stored());
+    }
+
+    /** Approved by an admin, or a superadmin, whichever of their ways to sign in has the superadmin's email. */
+    private boolean isApproved(AppUser user, UserDirectory.Lookup lookup) {
+        return user.getStatus() == UserStatus.APPROVED || isSuperadmin(user, lookup);
     }
 
     /** The user of the id; 404 when there is none. */
