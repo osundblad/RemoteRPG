@@ -31,13 +31,14 @@ import java.util.function.Function;
  * there are processors and keep theirs while they calculate, so without a bound a few such requests would keep
  * everybody else's waiting.
  * <p>
- * All users have {@link #IN_ALL} places together, and each at most half of them, counted by user, however many
- * browsers they use. The next free one goes to whoever has had places for the shortest time ({@link SharedPlaces}). A
- * request past that waits, up to {@code rrpg.heavy-work-wait} (10 s unless set), and is then refused with 429 Too Many
- * Requests. It waits for the user's own place first, so that no user has more in the line for everybody's than they may
- * have under way; and no more than {@value #MOST_OF_EACH} of a user's are under way or waiting, as each keeps what it
- * was sent in memory: one more is refused at once. One that waited is checked again to count as it was let in
- * ({@link LetIn}).
+ * All users have {@link Processors#ROLLS} places together, and each at most {@link Processors#ROLLS_EACH}, counted by
+ * user, however many browsers they use; with one of them, the work takes one of the {@link Processors}, which the
+ * sheets' derived values take too. The next free one goes to whoever has had places for the shortest time ({@link
+ * SharedPlaces}). A request past that waits, up to {@code rrpg.heavy-work-wait} (10 s unless set), and is then refused
+ * with 429 Too Many Requests. It waits for the user's own place first, so that no user has more in the line for
+ * everybody's than they may have under way; and no more than {@value #MOST_OF_EACH} of a user's are under way or
+ * waiting, as each keeps what it was sent in memory: one more is refused at once. One that waited is checked again to
+ * count as it was let in ({@link LetIn}).
  * <p>
  * Whoever asks for a place has no transaction, so waits without a connection to the database. Nor should they have a
  * campaign's turn, which its players would wait for too: one that has is refused at once rather than wait.
@@ -45,8 +46,6 @@ import java.util.function.Function;
 @Component
 public class HeavyWork {
 
-    /** How many may be under way at once: half the processors, so that the rest are free for play. */
-    static final int IN_ALL = Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
     /** How many of a user's requests may be under way or waiting. */
     static final int MOST_OF_EACH = 8;
     /** The owner of a campaign that has none. */
@@ -54,7 +53,8 @@ public class HeavyWork {
 
     private final int perUser;
     private final Duration wait;
-    private final SharedPlaces<String> places;
+    /** The places, which the sheets take too. */
+    private final Processors processors;
     private final Function<GeneratorUser, String> keyOf;
     private final BooleanSupplier hasTurn;
     private final Runnable stillLetIn;
@@ -63,21 +63,23 @@ public class HeavyWork {
 
     @Autowired
     public HeavyWork(@Value("${rrpg.heavy-work-wait:10s}") Duration wait, CampaignOrder order, PlayState state,
-                     RrpgAuthProperties auth, LetIn letIn) {
-        this(IN_ALL, IN_ALL / 2, wait, asking -> keyOf(asking, auth.requireSignIn(), state), order::hasTurn,
-                () -> requireStillLetIn(letIn));
+                     RrpgAuthProperties auth, LetIn letIn, Processors processors) {
+        this(Processors.ROLLS_EACH, processors, wait,
+                asking -> keyOf(asking, auth.requireSignIn(), state), order::hasTurn, () -> requireStillLetIn(letIn));
     }
 
     /**
+     * @param perUser    how many of each user's may be under way at once
+     * @param processors the places
      * @param keyOf      who the work counts for
      * @param hasTurn    whether this thread has a campaign's turn
      * @param stillLetIn refuses a request that no longer counts as it was let in, once it has waited
      */
-    HeavyWork(int inAll, int perUser, Duration wait, Function<GeneratorUser, String> keyOf, BooleanSupplier hasTurn,
-              Runnable stillLetIn) {
+    HeavyWork(int perUser, Processors processors, Duration wait, Function<GeneratorUser, String> keyOf,
+              BooleanSupplier hasTurn, Runnable stillLetIn) {
+        this.processors = processors;
         this.perUser = perUser;
         this.wait = wait;
-        this.places = new SharedPlaces<>(inAll);
         this.keyOf = keyOf;
         this.hasTurn = hasTurn;
         this.stillLetIn = stillLetIn;
@@ -119,10 +121,10 @@ public class HeavyWork {
                 throw tooMany();
             }
             try {
-                SharedPlaces.Place place = places.takeWithin(key, Duration.ZERO);
+                Processors.Held place = processors.forRoll(key, Duration.ZERO);
                 if (place == null) {
                     waited = true;
-                    place = places.takeWithin(key, Duration.ofNanos(until - System.nanoTime()));
+                    place = processors.forRoll(key, Duration.ofNanos(until - System.nanoTime()));
                     if (place == null) {
                         throw tooMany();
                     }
@@ -133,7 +135,7 @@ public class HeavyWork {
                     }
                     return work.done();
                 } finally {
-                    places.giveBack(place);
+                    processors.giveBack(place);
                 }
             } finally {
                 user.own.release();
@@ -200,6 +202,6 @@ public class HeavyWork {
 
     /** How many wait for a place, their own or one of everybody's. */
     int waiting() {
-        return places.waiting() + users.values().stream().mapToInt(user -> user.own.getQueueLength()).sum();
+        return processors.waiting() + users.values().stream().mapToInt(user -> user.own.getQueueLength()).sum();
     }
 }

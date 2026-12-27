@@ -60,6 +60,7 @@ export const BUILT_IN_LIMITS = {
   playerPictureBytes: 10_485_760,
   uploadBytes: 104_857_600,
   projectBytes: 20_971_520,
+  campaignTableBytes: 20_971_520,
 };
 
 /** Every limit by its key; what each one limits is said at {@code Limit} on the server. */
@@ -132,6 +133,11 @@ const MEGABYTE = 1024 * 1024;
 /** The whole megabytes in {@code bytes}, as limits are told. */
 export function megabytes(bytes: number): number {
   return Math.floor(bytes / MEGABYTE);
+}
+
+/** The megabytes in {@code bytes}, rounded up to a tenth: what is above a limit never reads as the limit. */
+export function megabytesUp(bytes: number): number {
+  return Math.ceil((bytes * 10) / MEGABYTE) / 10;
 }
 
 /** What is said of a picture larger than {@code most} bytes, as the server says it. */

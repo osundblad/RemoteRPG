@@ -47,7 +47,16 @@ class HeavyWorkTests {
 
     /** Four at once, two of each user. */
     private HeavyWork heavy(Duration wait) {
-        return new HeavyWork(4, 2, wait, asking -> HeavyWork.keyOf(asking, true, state), hasTurn::get, () -> {
+        return heavy(processors(4, 2, 4, 2), wait);
+    }
+
+    private static Processors processors(int inAll, int each, int rolls, int rollsEach) {
+        return new Processors(inAll, new SharedPlaces.Bounds(each, rolls, rollsEach));
+    }
+
+    private HeavyWork heavy(Processors processors, Duration wait) {
+        return new HeavyWork(2, processors, wait, asking -> HeavyWork.keyOf(asking, true, state),
+                hasTurn::get, () -> {
             checked.incrementAndGet();
             if (signedOut.get()) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
@@ -109,6 +118,79 @@ class HeavyWorkTests {
 
         refused(impatient, ANNA);
         assertThat(impatient.<String, RuntimeException>of(BO, () -> "done")).isEqualTo("done");
+    }
+
+    /** A place for one of the user's sheets, asked for by a thread of its own, as every request has; null for none. */
+    private static Processors.Held sheet(Processors processors, GeneratorUser user) {
+        return CompletableFuture.supplyAsync(() -> processors.forSheet(user.owner(), Duration.ZERO),
+                Executors.newVirtualThreadPerTaskExecutor()).join();
+    }
+
+    /** A roll and a sheet of one user's go on side by side, and leave a place for others. */
+    @Test
+    void rollsAndSheetsShareTheProcessors() {
+        Processors processors = processors(4, 3, 3, 2);
+        HeavyWork rolls = heavy(processors, Duration.ofMillis(100));
+        busy(rolls, ANNA, 2);
+
+        Processors.Held hers = sheet(processors, ANNA);
+        assertThat(hers).as("beside her rolls").isNotNull();
+        assertThat(sheet(processors, ANNA)).as("one more").isNull();
+        assertThat(rolls.<String, RuntimeException>of(BO, () -> "done")).isEqualTo("done");
+        processors.giveBack(hers);
+
+        busy(rolls, BO, 1);
+        refused(rolls, CIA);
+        Processors.Held sheet = sheet(processors, CIA);
+        assertThat(sheet).as("the rolls of all leave it").isNotNull();
+        processors.giveBack(sheet);
+    }
+
+    /** With the places of a server of four processors: who waits holds no place that another could have. */
+    @Test
+    void aRollThatWaitsForItsOwnUsersWorkHoldsNobodyElseUp() {
+        Processors processors = processors(3, 2, 2, 1);
+        HeavyWork rolls = new HeavyWork(1, processors, Duration.ofSeconds(30),
+                asking -> HeavyWork.keyOf(asking, true, state), hasTurn::get, () -> {
+        });
+        Processors.Held one = sheet(processors, ANNA);
+        Processors.Held two = sheet(processors, ANNA);
+        assertThat(two).isNotNull();
+        CompletableFuture<String> hers = start(rolls, ANNA, () -> "rolled");
+        await().until(() -> processors.waiting() == 1);
+
+        assertThat(rolls.<String, RuntimeException>of(BO, () -> "done")).isEqualTo("done");
+        assertThat(hers).isNotDone();
+
+        processors.giveBack(one);
+        assertThat(hers.join()).isEqualTo("rolled");
+        processors.giveBack(two);
+    }
+
+    @Test
+    void noPlaceIsTakenWithinOne_andOneIsGivenBackWhenTheWorkFails() {
+        Processors one = processors(1, 1, 1, 1);
+        HeavyWork roll = heavy(one, Duration.ofMillis(100));
+        assertThatThrownBy(() -> roll.of(BO, () -> {
+            Processors.Held within = one.forSheet(BO.owner(), Duration.ZERO);
+            assertThat(within).as("it has one already").isNotNull();
+            one.giveBack(within);
+            assertThat(sheet(one, CIA))
+                    .as("still taken").isNull();
+            throw new IllegalStateException("Failed");
+        })).hasMessage("Failed");
+        Processors.Held next = one.forRoll(BO.owner(), Duration.ZERO);
+        assertThat(next).as("given back").isNotNull();
+        assertThat(sheet(one, CIA)).as("a place of its own again, by the same thread").isNull();
+        one.giveBack(next);
+    }
+
+    /** Whatever the server has, no user can have all the places, nor all those of the rolls. */
+    @Test
+    void nobodyCanHaveAllThePlaces() {
+        assertThat(Processors.EACH).isLessThan(Processors.IN_ALL);
+        assertThat(Processors.ROLLS_EACH).isLessThan(Processors.ROLLS);
+        assertThat(Processors.ROLLS).isLessThan(Processors.IN_ALL);
     }
 
     /** The same user in another campaign, as from another browser. */

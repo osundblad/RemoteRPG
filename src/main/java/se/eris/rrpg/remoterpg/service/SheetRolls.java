@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.SheetRollCommand;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
@@ -176,7 +177,11 @@ public class SheetRolls {
             throw new IllegalArgumentException(weapon.name() + " has no damage");
         }
         if (DerivedValues.hasReference(damage)) {
-            damage = DerivedValues.fillIn(damage, projection.derivedValues(campaign, sheet));
+            List<CharacterSheetDto.Value> values = projection.derivedValues(campaign, sheet);
+            DerivedValues.referredTo(damage, values, DerivedValues::tooLarge).ifPresent(value -> {
+                throw new IllegalArgumentException(value.error()); // never rolled without what is missing
+            });
+            damage = DerivedValues.fillIn(damage, values);
         }
         DiceNotation.Result rolled = DiceNotation.parse(damage).roll(random);
         String name = DerivedValues.hasReference(weapon.name())

@@ -526,34 +526,53 @@ public class CharacterSheets {
      * transaction of its own, which would only hold a connection meanwhile. The values are worked out before the turn
      * is taken, and are kept for it, so that who plays does not wait for them. Several changes of a project in a row
      * are to be refreshed for together ({@link TableRefreshes}).
+     *
+     * @param outdated told when sheets were sent although another of their campaign's projects had changed since they
+     *                 were worked out: they may be older than those sent for that, so the campaign
+     *                 it is given is to be sent its sheets once more ({@link #refreshCampaign})
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish) {
+    public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish, Consumer<UUID> outdated) {
         List<Change> changes = new ArrayList<>();
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
-                int tries = 1;
-                while (!refreshed(found.getId(), projectId, tries == MOST_TRIES, change -> {
+                refresh(found.getId(), projectId, change -> {
                     publish.accept(change);
                     changes.add(change);
-                })) {
-                    tries++;
-                }
+                }, outdated);
             }
         }
         return changes;
+    }
+
+    /** As {@link #refreshForTables}, for one campaign, whichever of its projects changed. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void refreshCampaign(UUID sessionId, Consumer<Change> publish, Consumer<UUID> outdated) {
+        refresh(sessionId, null, publish, outdated);
+    }
+
+    private void refresh(UUID sessionId, @Nullable UUID projectId, Consumer<Change> publish,
+                         Consumer<UUID> outdated) {
+        for (int tries = 1; tries < MOST_TRIES; tries++) {
+            if (refreshed(sessionId, projectId, false, publish)) {
+                return;
+            }
+        }
+        if (!refreshed(sessionId, projectId, true, publish)) {
+            outdated.accept(sessionId);
+        }
     }
 
     /** How many times a campaign's sheets are worked out for one change when its other projects change meanwhile. */
     private static final int MOST_TRIES = 3;
 
     /**
-     * Works out a campaign's sheets and then, in its turn, has them published. False, with nothing done in the turn,
-     * when another of its projects changed meanwhile: they are to be worked out again, which would keep the players
-     * waiting in the turn. {@code last}: they are published anyway.
+     * Works out a campaign's sheets and then, in its turn, has them published. False when another of its projects than
+     * {@code projectId} changed meanwhile: they are to be worked out again, which would keep the players waiting in the
+     * turn. Nothing is done in the turn then, unless it is the {@code last} time: then they are published anyway.
      */
-    private boolean refreshed(UUID sessionId, UUID projectId, boolean last, Consumer<Change> publish) {
+    private boolean refreshed(UUID sessionId, @Nullable UUID projectId, boolean last, Consumer<Change> publish) {
         AtomicReference<SheetCampaign> before = new AtomicReference<>();
         state.beforeCampaignTurn(sessionId, () -> before.set(workOut(sessionId)));
         AtomicBoolean done = new AtomicBoolean(true);
@@ -562,9 +581,11 @@ public class CharacterSheets {
                 return List.<Change>of(); // deleted meanwhile; the others are gone through
             }
             SheetCampaign now = campaigns.load(sessionId);
-            if (!last && projection.outdated(now, before.get(), projectId)) {
+            if (projection.outdated(now, before.get(), projectId)) {
                 done.set(false);
-                return List.<Change>of();
+                if (!last) {
+                    return List.<Change>of();
+                }
             }
             SheetCampaign campaign = now.after(before.get());
             return sheets.findBySessionId(sessionId).stream()

@@ -658,7 +658,9 @@ campaign archive; the links to the table projects do not (link them again after 
 of the projects sends the sheets, and the weapons their tokens show, again with the new values. A change that works
 out many sheets at once (such as that, or changing the stats) has 2 seconds for all their tables together; the values
 past that show `–` ("Not worked out: the campaign's sheets took too long together"), and those sheets' tokens keep the
-weapons they showed until the sheet changes again.
+weapons they showed until the sheet changes again. The same goes for tables that are too large to roll on
+([Table projects](#table-projects-gm)): "Not worked out: the tables of the campaign's projects are 23.4 MB together and
+can be at most 20 MB. The GM can remove a project".
 
 A derived value whose section is **None** (`section: none`) is shown in no section. It is still worked out: text can use
 it by `{name}` (see below), and a sheet layout that places it on its own shows it. It is left off the sheet, not kept
@@ -714,6 +716,13 @@ Removing a project whose tables creatures roll warns too (`Orch and 2 other crea
 Demoner`), before **Save**. A linked project that its owner deletes stays in the list until it is removed, and its
 forms are no longer offered. The
 links go with neither the campaign settings file nor the campaign archive: link the projects again after importing one.
+
+The projects' tables can be at most 20 MB together (forms do not count), unless the server's admins have set another
+limit; a project that would take them past it is not linked. If linked projects grow past it later, they stay linked and
+everything else can still be changed and saved, but their tables are not rolled on until you remove a project or its
+tables shrink, and the section says so: the derived values that roll a table show `–`, damage that needs one of them is
+refused, and neither creatures whose forms roll a table nor what a journey meets can be rolled. Tokens keep the weapons they show meanwhile. A sheet
+that is open when the server's admins raise the limit may show `–` until it is opened again.
 
 Text on a sheet can use a derived value with `{name}`: a weapon's damage, the name of a skill, weapon or piece of
 gear, or the description. The sheet shows that character's value in its place, worked out each time it is shown, so

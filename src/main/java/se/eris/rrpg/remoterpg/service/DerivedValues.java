@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntUnaryOperator;
@@ -155,24 +156,35 @@ public final class DerivedValues {
         return NOT_IN_TIME.equals(value.error());
     }
 
-    /** Whether the text refers to one of the values that was not worked out in time, see {@link #fillIn}. */
-    public static boolean refersToNotInTime(@Nullable String text, List<CharacterSheetDto.Value> values) {
+    /** Whether it was not worked out as the campaign's tables are too large ({@link TablesTooLargeException}). */
+    static boolean tooLarge(CharacterSheetDto.Value value) {
+        return value.error() != null && TablesTooLargeException.isProblem(value.error());
+    }
+
+    /**
+     * Whether the text refers to one of the values not worked out for a reason that says nothing of the value itself,
+     * the time or the size of the campaign's tables; see {@link #fillIn}.
+     */
+    public static boolean refersToNotWorkedOut(@Nullable String text, List<CharacterSheetDto.Value> values) {
+        return referredTo(text, values, v -> notInTime(v) || tooLarge(v)).isPresent();
+    }
+
+    /** The first of those of the values that the text refers to. */
+    static Optional<CharacterSheetDto.Value> referredTo(@Nullable String text, List<CharacterSheetDto.Value> values,
+                                                        Predicate<CharacterSheetDto.Value> those) {
         if (text == null || text.indexOf('{') < 0) {
-            return false;
+            return Optional.empty();
         }
-        Set<String> late = new HashSet<>();
-        for (CharacterSheetDto.Value v : values) {
-            if (notInTime(v)) {
-                late.add(v.name().strip().toLowerCase(Locale.ROOT));
-            }
-        }
+        Map<String, CharacterSheetDto.Value> byName = new HashMap<>();
+        values.stream().filter(those).forEach(v -> byName.putIfAbsent(v.name().strip().toLowerCase(Locale.ROOT), v));
         Matcher reference = REFERENCE.matcher(text);
-        while (!late.isEmpty() && reference.find()) {
-            if (late.contains(reference.group(1).strip().toLowerCase(Locale.ROOT))) {
-                return true;
+        while (!byName.isEmpty() && reference.find()) {
+            CharacterSheetDto.Value found = byName.get(reference.group(1).strip().toLowerCase(Locale.ROOT));
+            if (found != null) {
+                return Optional.of(found);
             }
         }
-        return false;
+        return Optional.empty();
     }
 
     /** The longest value that takes the place of its {@code {name}}: as much as dice may be, written out. */

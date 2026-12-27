@@ -82,8 +82,9 @@ interface Row {
 
       <p class="hint">
         A lower limit applies at once to what people add or write. Nothing is deleted: what is
-        already over it stays and can be changed, but not grow. Campaign and map files, and Undo,
-        can still go past it, up to the most allowed.
+        already over it stays and can be changed, but not grow (the tables of a campaign's projects
+        stay, but are not rolled on). Campaign and map files, and Undo, can still go past it, up to
+        the most allowed.
         @if (!superadmin()) {
           Only superadmins can change the limits.
         }

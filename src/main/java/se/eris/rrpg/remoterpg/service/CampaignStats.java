@@ -174,7 +174,8 @@ public class CampaignStats {
     /**
      * The names of the tables the derived values may roll on: those of the tables projects, after checking them (at
      * most {@link #MAX_TABLES_PROJECTS}, each listed once, each one the campaign already has or one {@code owner} can
-     * read). Null when there are no projects, so no table may be rolled.
+     * read, their tables no larger together than they may be). Null when there are no projects, so no table may be
+     * rolled.
      */
     private @Nullable Set<String> tableNames(List<UUID> tablesProjects, List<UUID> linked, String owner) {
         if (tablesProjects.size() > MAX_TABLES_PROJECTS) {
@@ -193,6 +194,7 @@ public class CampaignStats {
         if (tablesProjects.isEmpty()) {
             return null;
         }
+        generator.requireLinkable(tablesProjects, linked);
         Set<String> tableNames = new HashSet<>();
         for (UUID project : tablesProjects) {
             tableNames.addAll(generator.tableNamesOf(project));

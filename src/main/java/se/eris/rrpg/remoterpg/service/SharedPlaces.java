@@ -23,7 +23,9 @@ import java.util.function.LongSupplier;
  * long. While somebody waits no other gets a place whose account is above theirs, so nobody falls behind by waiting,
  * and nobody waits without an end: the others' accounts grow past theirs.
  *
- * Nobody has more than so many places at once, if that is given: then a place may stay free while they wait.
+ * Nobody has more than so many places at once, if that is given: then a place may stay free while they wait. Some of
+ * what the places are for may be bounded more, in all and for each ({@link Bounds}): whoever has to wait for such a
+ * place has none meanwhile, and those behind them get theirs.
  *
  * @param <W> who the time is counted for
  */
@@ -34,11 +36,14 @@ final class SharedPlaces<W> {
 
         private final Account account;
         private final Condition given;
+        /** Whether it is one of those bounded more. */
+        private final boolean isBounded;
         /** When it was given, by the {@link #clock}; of no meaning before. */
         private long since;
         private boolean isGiven;
 
-        private Place(Account account, Condition given) {
+        private Place(Account account, Condition given, boolean isBounded) {
+            this.isBounded = isBounded;
             this.account = account;
             this.given = given;
         }
@@ -65,9 +70,17 @@ final class SharedPlaces<W> {
         }
     }
 
+    /**
+     * How many places one may have at once; and of the places bounded more, how many may be taken at once, and how many
+     * by one.
+     */
+    record Bounds(int each, int bounded, int boundedEach) {
+    }
+
     private final LongSupplier clock;
-    /** How many places one may have at once. */
-    private final int mostEach;
+    private final Bounds most;
+    /** How many of the places bounded more are taken. */
+    private int bounded;
     private final ReentrantLock lock = new ReentrantLock();
     private final Map<W, Account> accounts = new HashMap<>();
     /** Those who wait, in the order they came. */
@@ -77,22 +90,26 @@ final class SharedPlaces<W> {
     private long level;
 
     SharedPlaces(int places) {
-        this(places, places, System::nanoTime);
+        this(places, places);
     }
 
     /** {@code mostEach}: how many of the places one may have at once. */
     SharedPlaces(int places, int mostEach) {
-        this(places, mostEach, System::nanoTime);
+        this(places, new Bounds(mostEach, places, mostEach));
+    }
+
+    SharedPlaces(int places, Bounds most) {
+        this(places, most, System::nanoTime);
     }
 
     /** {@code clock}: what tells the time, in nanoseconds. */
     SharedPlaces(int places, LongSupplier clock) {
-        this(places, places, clock);
+        this(places, new Bounds(places, places, places), clock);
     }
 
-    private SharedPlaces(int places, int mostEach, LongSupplier clock) {
+    private SharedPlaces(int places, Bounds most, LongSupplier clock) {
         this.free = places;
-        this.mostEach = mostEach;
+        this.most = most;
         this.clock = clock;
     }
 
@@ -100,7 +117,7 @@ final class SharedPlaces<W> {
     Place take(W who) {
         lock.lock();
         try {
-            Place place = ask(who);
+            Place place = ask(who, false);
             while (!place.isGiven) {
                 place.given.awaitUninterruptibly();
             }
@@ -115,12 +132,17 @@ final class SharedPlaces<W> {
      * while it waits, as it is then still.
      */
     @Nullable Place takeWithin(W who, Duration most) {
+        return takeWithin(who, most, false);
+    }
+
+    /** {@code isBounded}: one of those bounded more. */
+    @Nullable Place takeWithin(W who, Duration most, boolean isBounded) {
         if (Thread.currentThread().isInterrupted()) {
             return null;
         }
         lock.lock();
         try {
-            Place place = ask(who);
+            Place place = ask(who, isBounded);
             long left = most.toNanos();
             try {
                 while (!place.isGiven && left > 0) {
@@ -146,6 +168,7 @@ final class SharedPlaces<W> {
         try {
             place.account.had += clock.getAsLong() - place.since;
             place.account.has.remove(place);
+            bounded -= place.isBounded ? 1 : 0;
             free++;
             give();
             forgetIdle();
@@ -164,16 +187,23 @@ final class SharedPlaces<W> {
         }
     }
 
-    private Place ask(W who) {
+    private Place ask(W who, boolean isBounded) {
         Account account = accounts.computeIfAbsent(who, _ -> new Account());
         if (account.waiting == 0) {
             account.had += Math.max(0, level - account.at(clock.getAsLong()));
         }
-        Place place = new Place(account, lock.newCondition());
+        Place place = new Place(account, lock.newCondition(), isBounded);
         account.waiting++;
         line.add(place);
         give();
         return place;
+    }
+
+    /** Whether the bounds leave room for the place. */
+    private boolean mayHave(Place place) {
+        List<Place> has = place.account.has;
+        return has.size() < most.each() && (!place.isBounded || bounded < most.bounded()
+                && has.stream().filter(taken -> taken.isBounded).count() < most.boundedEach());
     }
 
     /** Gives the free places to those who are to have them. */
@@ -183,7 +213,7 @@ final class SharedPlaces<W> {
             Place next = null;
             long least = 0;
             for (Place place : line) {
-                if (place.account.has.size() >= mostEach) {
+                if (!mayHave(place)) {
                     continue;
                 }
                 long had = place.account.at(now);
@@ -200,6 +230,7 @@ final class SharedPlaces<W> {
             level = Math.max(level, least);
             next.account.waiting--;
             next.account.has.add(next);
+            bounded += next.isBounded ? 1 : 0;
             next.since = now;
             next.isGiven = true;
             next.given.signal();

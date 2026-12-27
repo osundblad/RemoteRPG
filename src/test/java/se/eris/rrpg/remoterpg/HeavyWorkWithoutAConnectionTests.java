@@ -312,6 +312,7 @@ class HeavyWorkWithoutAConnectionTests {
         StoreProbe.forget(state, gm.sessionId());
 
         holdsNoConnectionIn(TableJson.class, () -> assertThat(sheets.refreshForTables(project, _ -> {
+        }, _ -> {
         })).hasSize(1));
     }
 

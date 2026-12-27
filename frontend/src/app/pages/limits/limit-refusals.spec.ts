@@ -24,6 +24,11 @@ describe('refusalOf', () => {
       20,
       "This project's tables and forms can be at most 20 MB together, and this would make them 21.3 MB. Delete some, or put some in another project",
     ],
+    [
+      'campaignTableBytes',
+      20,
+      "The tables of a campaign's projects can be at most 20 MB together, and these are 21.3 MB. Remove a project, or use smaller ones",
+    ],
     ['tokenNameLength', 30, 'Token label can be at most 30 characters'],
     ['partyNameLength', 30, "The party's name can be at most 30 characters"],
     ['travelMapHexes', 40, 'A travel map can be at most 40 hexes across and down'],

@@ -811,7 +811,7 @@ public class GeneratorService {
                         tables.findNamesByProjectId(projectId).stream().sorted().toList(),
                         forms.findByProjectIdOrderByNameAsc(projectId).stream()
                                 .map(f -> new CampaignTablesProjectDto.Form(f.getName(), f.getContent()))
-                                .toList()))
+                                .toList(), tables.bytesIn(projectId)))
                 .orElseGet(() -> CampaignTablesProjectDto.gone(projectId));
     }
 

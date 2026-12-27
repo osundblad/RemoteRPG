@@ -109,9 +109,11 @@ class CampaignTablesTests {
 
             List<CampaignTablesProjectDto> listed = tables.projects(alice, sessionId);
 
-            assertThat(listed).containsExactly(new CampaignTablesProjectDto(extras, "Extras", List.of(), List.of()),
+            assertThat(listed).containsExactly(new CampaignTablesProjectDto(extras, "Extras", List.of(), List.of(), 0),
                     new CampaignTablesProjectDto(monsters, "Monsters", List.of("colour"),
-                            List.of(new Form("notes.txt", "Squeak"), new Form("rat.yaml", RAT))));
+                            List.of(new Form("notes.txt", "Squeak"), new Form("rat.yaml", RAT)),
+                            listed.getLast().tableBytes()));
+            assertThat(listed.getLast().tableBytes()).as("the table, not the forms").isBetween(40L, 200L);
             assertThat(tables.projects(morgan, sessionId)).isEqualTo(listed);
             // The generator itself does not show Alice Morgan's private project.
             refused(() -> generator.forms(alice, aliceOwns, monsters), HttpStatus.NOT_FOUND, "No such project");

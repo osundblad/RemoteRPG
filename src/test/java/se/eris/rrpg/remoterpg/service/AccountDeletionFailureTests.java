@@ -44,7 +44,7 @@ class AccountDeletionFailureTests {
     private final AccountDeletion deletion = new AccountDeletion(users, campaigns, participants,
             mock(SessionService.class), mock(CampaignMembers.class),
             mock(GeneratorService.class), mock(CharacterSheets.class), signIns, state,
-            mock(ApplicationEventPublisher.class));
+            mock(ApplicationEventPublisher.class), TableRefreshesProbe.atOnce());
     private final UUID user = UUID.randomUUID();
     private final Users.Actor actor = new Users.Actor(Users.ServerRole.USER, user);
     private final Users.DeletionStarted started = new Users.DeletionStarted(true, UserStatus.APPROVED, 1, List.of());
