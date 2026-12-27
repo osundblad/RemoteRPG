@@ -461,6 +461,18 @@ export class AdminUsersPage implements OnInit {
         this.startRename(null);
       }
     });
+    // So does the field of a user who is gone, or whom the viewer may not rename any more (made an admin meanwhile).
+    // While they are being changed it waits: a rename being saved closes itself, saying what came of it.
+    effect(() => {
+      const id = this.renaming();
+      if (id === null || this.working().has(id)) {
+        return;
+      }
+      const user = this.users().find((u) => u.id === id);
+      if (!user || !this.renamable(user)) {
+        untracked(() => this.startRename(null));
+      }
+    });
   }
 
   ngOnInit(): Promise<void> {
@@ -492,22 +504,6 @@ export class AdminUsersPage implements OnInit {
     this.users.set([...users].sort((a, b) => place(a) - place(b)));
     this.loadedAt.set(new Date());
     this.stale.set(false);
-    this.endRenameWithoutField();
-  }
-
-  /**
-   * Closes the rename in the table whose user the new list has no field for (made an admin meanwhile, or gone), as it
-   * would hold up loading the users for good; one being saved closes itself, saying what came of it.
-   */
-  private endRenameWithoutField(): void {
-    const id = this.renaming();
-    if (id === null || this.working().has(id)) {
-      return;
-    }
-    const user = this.users().find((u) => u.id === id);
-    if (!user || !this.renamable(user)) {
-      this.startRename(null);
-    }
   }
 
   /**
