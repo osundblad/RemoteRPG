@@ -180,6 +180,12 @@ class KeptDerivedValuesTests {
     }
 
     @Test
+    void halfACharacterIsToldFromAnother() {
+        assertThat(Stream.of(0xD800, 0xD801, 0xFFFD).map(half -> key(String.valueOf((char) (int) half))))
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
     void theKeyHoldsAllThatDecidesTheValues() {
         DerivedValue bonus = new DerivedValue("Bonus", "stats", "$[bonus]");
         UUID a = new UUID(0, 1);

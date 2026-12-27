@@ -6,7 +6,6 @@ import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -73,9 +72,10 @@ final class KeptDerivedValues {
 
         /** With its length first, so that no two lists of texts are the same one after the other. */
         private static void add(MessageDigest digest, String text) {
-            byte[] bytes = text.getBytes(StandardCharsets.UTF_16BE);
-            add(digest, bytes.length);
-            digest.update(bytes);
+            add(digest, text.length());
+            ByteBuffer chars = ByteBuffer.allocate(text.length() * Character.BYTES);
+            chars.asCharBuffer().put(text); // as they are, also half a character
+            digest.update(chars.array());
         }
 
         private static void add(MessageDigest digest, long number) {

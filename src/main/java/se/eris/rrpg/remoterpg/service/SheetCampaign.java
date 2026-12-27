@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
@@ -83,14 +84,33 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
         return derived.workedOnce(key, work);
     }
 
+    /** The tables are let go of, unless others use them, before a wait; they are read again when asked for. */
+    void letGoOfTables() {
+        derived.letGoOfTables();
+    }
+
     /**
      * This campaign, read again since {@code before} was, with what was worked out against that and what is left of its
-     * time: so that nothing of it is worked out again in the campaign's turn, even when a table changed meanwhile (the
-     * sheets are then sent again for that change). On its own when the campaign rolls on other projects now.
+     * time: so that nothing of it is worked out again in the campaign's turn, even when {@code project} changed
+     * meanwhile (the sheets are then sent again for that change). On its own when the campaign rolls on other projects
+     * now, or another of them changed: the sheets may have been sent for that already.
+     *
+     * @param project the tables project the sheets are worked out again for
+     * @param changes how many times a project has been changed
      */
-    SheetCampaign after(@Nullable SheetCampaign before) {
-        return before == null || !before.rules().tablesProjectIds().equals(rules().tablesProjectIds()) ? this
-                : new SheetCampaign(session, stats, tables, before.derived);
+    SheetCampaign after(@Nullable SheetCampaign before, UUID project, ToLongFunction<UUID> changes) {
+        List<UUID> projects = rules().tablesProjectIds();
+        if (before == null || !before.rules().tablesProjectIds().equals(projects)) {
+            return this;
+        }
+        List<Long> now = projects.stream().map(changes::applyAsLong).toList();
+        List<Long> then = before.derivedChanges(() -> now);
+        for (int i = 0; i < projects.size(); i++) {
+            if (!projects.get(i).equals(project) && !now.get(i).equals(then.get(i))) {
+                return this;
+            }
+        }
+        return new SheetCampaign(session, stats, tables, before.derived);
     }
 
     /**
@@ -140,10 +160,7 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
                 @Override
                 public void begins() {
                     from = System.nanoTime();
-                    if (tables != null) {
-                        tablesBefore = new WeakReference<>(tables);
-                        tables = null;
-                    }
+                    letGoOfTables();
                 }
 
                 @Override
@@ -151,6 +168,13 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
                     waited += System.nanoTime() - from;
                 }
             });
+        }
+
+        void letGoOfTables() {
+            if (tables != null) {
+                tablesBefore = new WeakReference<>(tables);
+                tables = null;
+            }
         }
 
         List<CharacterSheetDto.Value> workedOnce(KeptDerivedValues.Key key,

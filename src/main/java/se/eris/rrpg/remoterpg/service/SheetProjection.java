@@ -299,6 +299,11 @@ public class SheetProjection {
         return campaign.workedOnce(key, () -> keptOrWorkedOut(campaign, sheet, projects, key));
     }
 
+    /** {@code now} with what was worked out against {@code before}, see {@link SheetCampaign#after}. */
+    SheetCampaign after(SheetCampaign now, @Nullable SheetCampaign before, UUID project) {
+        return now.after(before, project, changes::of);
+    }
+
     private List<CharacterSheetDto.Value> keptOrWorkedOut(SheetCampaign campaign, CharacterSheet sheet,
                                                           List<UUID> projects, KeptDerivedValues.Key key) {
         Duration most = order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT;

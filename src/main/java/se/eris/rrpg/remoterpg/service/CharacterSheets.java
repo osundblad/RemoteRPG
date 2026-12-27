@@ -535,7 +535,10 @@ public class CharacterSheets {
                 AtomicReference<SheetCampaign> before = new AtomicReference<>();
                 state.beforeCampaignTurn(found.getId(), () -> before.set(workOut(found.getId())));
                 state.inCampaignTurn(found.getId(), () -> {
-                    SheetCampaign campaign = campaigns.load(found.getId()).after(before.get());
+                    if (sessions.findById(found.getId()).isEmpty()) {
+                        return List.<Change>of(); // deleted meanwhile; the others are gone through
+                    }
+                    SheetCampaign campaign = projection.after(campaigns.load(found.getId()), before.get(), projectId);
                     return sheets.findBySessionId(found.getId()).stream()
                             .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
                             .toList();
@@ -555,6 +558,7 @@ public class CharacterSheets {
         }
         SheetCampaign campaign = campaigns.load(sessionId);
         sheets.findBySessionId(sessionId).forEach(sheet -> projection.derivedValues(campaign, sheet));
+        campaign.letGoOfTables(); // the wait for the turn may be long
         return campaign;
     }
 
