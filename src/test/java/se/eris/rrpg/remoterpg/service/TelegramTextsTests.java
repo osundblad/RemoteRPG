@@ -5,9 +5,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class TelegramTextsTests {
 
@@ -117,6 +119,15 @@ class TelegramTextsTests {
         String accent = Character.toString(0x07EB);
         assertThat(TelegramTexts.quoted("a" + nko + accent + nothing + Character.toString(0x07F5) + "b"))
                 .isEqualTo("\"a" + nko + "b\"");
+    }
+
+    /** A long row of characters without width is read once: read again from each of them, this would take minutes. */
+    @Test
+    void aLongRowWithoutWidthIsToldAtOnce() {
+        String row = Character.toString(0x200D).repeat(200_000);
+        assertThat(assertTimeoutPreemptively(Duration.ofSeconds(10), () -> TelegramTexts.quoted("a" + row + "b")))
+                .isEqualTo("\"a" + row + "b\"");
+        assertThat(TelegramTexts.quoted("a'" + row + "b" + row + "'c")).isEqualTo("\"a'b'c\"");
     }
 
     @Test
