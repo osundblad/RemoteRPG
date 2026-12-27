@@ -21,12 +21,14 @@ import se.eris.rrpg.remoterpg.service.BoardValidation;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.LimitSettings;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.UndoService;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +58,8 @@ class EraseAlongTests {
     UndoService undoService;
     @Autowired
     StrokeRepository strokes;
+    @Autowired
+    LimitSettings limitSettings;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -86,6 +90,25 @@ class EraseAlongTests {
 
     private List<BoardEvent> undo(ParticipantPrincipal who, UUID undoId) {
         return undoService.restore(who, sessionId, new RestoreCommand(undoId));
+    }
+
+    /** The pieces are drawings too: a player's are held to the limit in force, a GM's to the most there can be. */
+    @Test
+    void aPlayersPiecesStayWithinTheLimit() {
+        for (int i = 0; i < 10; i++) {
+            draw(player, List.of(0.0, 100.0 * i, 100.0, 100.0 * i));
+        }
+        limitSettings.change(Map.of("playerDrawingsPerMap", 10L), null);
+        try {
+            refused(() -> erase(player, null, 50.0, 0.0), HttpStatus.BAD_REQUEST, "too many pieces");
+            erase(player, null, 0.0, 0.0); // an end: no more pieces than before
+            assertThat(drawings()).hasSize(10);
+
+            erase(gm, null, 50.0, 100.0);
+            assertThat(drawings()).hasSize(11);
+        } finally {
+            limitSettings.change(Collections.singletonMap("playerDrawingsPerMap", null), null);
+        }
     }
 
     @Test

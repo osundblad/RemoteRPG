@@ -140,7 +140,7 @@ public class TokenCommands {
         requireCoordinate(cmd.y());
         requireColor(cmd.color());
         double size = tokenSize(cmd.size(), TokenSize.DEFAULT);
-        room.requireTokenRoom(mapId, 1);
+        room.askedBy(actor).requireTokenRoom(mapId, 1);
         BoardPoint at = landing(snapOf(map), map, cmd.x(), cmd.y(), size);
         Token token = new Token(sessionId, mapId, type, label, at.x(), at.y(), cmd.color(), owner, imageId);
         token.setSize(size);
@@ -209,6 +209,7 @@ public class TokenCommands {
                 .filter(t -> present.add(t.getCharacterId()))
                 .toList();
         room.requireTokenRoom(mapId, sources.size());
+        room.requireLightRoom(mapId, lightsPastTheParty(here, sources), 0);
         TokenSnap snap = snapOf(map);
         double step = spreadStep(sources);
         List<BoardEvent> events = new ArrayList<>();
@@ -236,6 +237,14 @@ public class TokenCommands {
             fog.autoRecalculate(mapId);
         }
         return events;
+    }
+
+    /** How many of the tokens to copy bring a light that the map's limits count: all but a party's own. */
+    private static int lightsPastTheParty(List<TokenDto> here, List<Token> copied) {
+        long lit = copied.stream().filter(t -> t.getLight() != null).count();
+        long litPcs = copied.stream().filter(t -> t.getLight() != null && t.getType() == TokenType.PC).count();
+        long present = here.stream().filter(t -> t.light() != null && t.type() == TokenType.PC).count();
+        return (int) lit - MapRoom.partyLights(present, litPcs);
     }
 
     public BoardEvent moveToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveTokenCommand cmd) {
@@ -519,7 +528,7 @@ public class TokenCommands {
         }
         Light before = token.getLight();
         Light light = BoardValidation.light(cmd.light());
-        room.requireLightRoom(mapId, before == null && light != null ? 1 : 0, 0);
+        room.askedBy(actor).requireLightRoom(mapId, before == null && light != null ? 1 : 0, 0);
         token.setLight(TimeKeeper.burning(before, light, actor.isGm(), now(sessionId)));
         return lightChanged(sessionId, token, before);
     }

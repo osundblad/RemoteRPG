@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.zip.ZipEntry;
 
 import static se.eris.rrpg.remoterpg.service.Limit.PROJECT_DESCRIPTION_LENGTH;
@@ -397,6 +398,9 @@ public class GeneratorService {
         if (!found.undecided.isEmpty()) {
             return new GeneratorUploadResult(List.of(), List.of(), List.of(), errors, found.undecided, List.of());
         }
+        leaveOutLongNames(found.tables, name -> tables.findByProjectIdAndName(projectId, name).isPresent(), errors);
+        leaveOutLongNames(found.toFix, name -> tables.findByProjectIdAndName(projectId, name).isPresent(), errors);
+        leaveOutLongNames(found.forms, name -> forms.findByProjectIdAndName(projectId, name).isPresent(), errors);
         Set<String> names = tableNames(projectId);
         names.addAll(found.tables.keySet());
         names.addAll(found.toFix.keySet());
@@ -449,6 +453,21 @@ public class GeneratorService {
             touch(actor, project);
         }
         return new GeneratorUploadResult(added, replaced, conflicts, errors, List.of(), toFix);
+    }
+
+    /**
+     * Takes away the uploaded tables or forms whose names are longer than the limit in force, saying so in
+     * {@code errors}; not one that is there already, which had its name when longer ones were taken.
+     */
+    private void leaveOutLongNames(Map<String, ?> uploaded, Predicate<String> isThere, List<String> errors) {
+        long most = limits.of(TABLE_NAME_LENGTH);
+        uploaded.keySet().removeIf(name -> {
+            boolean tooLong = name.length() > most && !isThere.test(name);
+            if (tooLong) {
+                errors.add(name + ": The name can be at most " + most + " characters");
+            }
+            return tooLong;
+        });
     }
 
     /**

@@ -96,7 +96,7 @@ public class ObjectImportService {
                                StairsTags tags) {
         this.tags = tags;
         this.maps = maps;
-        this.room = room.forWhatWasThere();
+        this.room = room;
         this.objects = objects;
         this.images = images;
         this.walls = walls;
@@ -169,6 +169,8 @@ public class ObjectImportService {
         for (ObjectEntry entry : entries) {
             placed.add(object(sessionId, mapId, entry, ++stackOrder));
         }
+        room.requireLightRoom(mapId, (int) placed.stream().filter(o -> o.getLight() != null).count(),
+                (int) placed.stream().filter(MapObject::isDarkness).count());
         layOut(placed, x, y, fromCorner);
         List<Wall> objectWalls = new ArrayList<>();
         for (int i = 0; i < placed.size(); i++) {

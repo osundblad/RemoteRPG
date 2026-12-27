@@ -1,10 +1,12 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -27,6 +29,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
@@ -60,6 +63,28 @@ class MapRoomTests {
         } else {
             refused(check::run, HttpStatus.BAD_REQUEST, "tokens");
         }
+    }
+
+    /** Some of what is on the map may be hidden from them. */
+    @Test
+    void aPlayerIsToldThatThereIsNoRoom_notHowMuchThereIs() {
+        when(tokens.countByMapId(mapId)).thenReturn(500L);
+        when(objects.countLightsOnMap(mapId)).thenReturn(500L);
+        MapRoom told = room.askedBy(new ParticipantPrincipal(player, UUID.randomUUID(), Role.PLAYER));
+
+        assertThat(refusal(() -> told.requireTokenRoom(mapId, 1))).isEqualTo("This map can have no more tokens");
+        assertThat(refusal(() -> told.requireLightRoom(mapId, 1, 0))).isEqualTo("This map can have no more lights");
+        when(objects.countLightsOnMap(mapId)).thenReturn(400L);
+        when(objects.countDarknessOnMap(mapId)).thenReturn(100L);
+        assertThat(refusal(() -> told.requireLightRoom(mapId, 1, 0))).isEqualTo("This map can have no more lights");
+        assertThatCode(() -> told.requireTokenRoom(mapId, 0)).doesNotThrowAnyException();
+
+        MapRoom gms = room.askedBy(new ParticipantPrincipal(player, UUID.randomUUID(), Role.GM));
+        assertThat(refusal(() -> gms.requireTokenRoom(mapId, 1))).startsWith("This map has 500 tokens");
+    }
+
+    private static String refusal(ThrowingCallable call) {
+        return catchThrowableOfType(ResponseStatusException.class, call).getReason();
     }
 
     @Test
@@ -168,6 +193,12 @@ class MapRoomTests {
         } else {
             refused(() -> room.requireLightRoom(mapId, moreLights, moreDarkness), HttpStatus.BAD_REQUEST, refusal);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 6, 6", "0, 20, 20", "0, 21, 20", "15, 6, 5", "20, 6, 0", "30, 6, 0", "0, 0, 0"})
+    void aPartysOwnLightsAreLetIn_upToTheMostAPartyHas(long present, long coming, int letIn) {
+        assertThat(MapRoom.partyLights(present, coming)).isEqualTo(letIn);
     }
 
     @ParameterizedTest

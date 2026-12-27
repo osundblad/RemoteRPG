@@ -320,7 +320,7 @@ public class UndoService {
             room.requirePlayerTokenRoom(mapId, actor.participantId(),
                     back.tokens().stream().filter(t -> BoardAccess.controls(actor, t)).count());
         }
-        room.requireTokenRoom(mapId, back.tokens().size());
+        room.askedBy(actor).requireTokenRoom(mapId, back.tokens().size());
         room.requireObjectRoom(mapId, back.objects().size());
         room.requireNoteRoom(mapId, back.notes().size());
         room.requireWallRoom(mapId, back.walls().size() - back.wallPiecesLeft().size());

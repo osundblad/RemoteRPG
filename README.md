@@ -790,7 +790,8 @@ from the link in the Telegram message, the page asks to sign in first and opens 
 The **Limits** page (linked from the same places) shows how long names and texts, how many tokens, maps and other
 things, and how large files may be, each with its default and what it can be set to. Superadmins change them, at once and
 for every campaign: lower one when somebody overdoes something, without a new version. Nothing is deleted by it: what is
-already over a limit stays and can be changed, but not grow, and campaign and map files and Undo can still go past it.
+already over a limit stays and can be changed, but not grow. Campaign and map files, Undo, and a GM's eraser (which
+leaves pieces) can still go past it, and a party of up to 20 PCs with lights can always be copied to another map.
 The server's log says which limit was changed, from what to what, and by which user. **Only changed** there lists those
 that are not the default, to copy.
 

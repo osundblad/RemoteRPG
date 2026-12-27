@@ -54,6 +54,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -142,14 +143,52 @@ class LightTests {
             assertThat(object(lamp).light().range()).isEqualTo(5);
 
             UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
-            UUID bearer = tokens.addToken(gm, sessionId, cave,
-                    Dtos.addToken(TokenType.NPC, "Guide", null, 70, 70, "#00ff00", null, null)).token().id();
-            tokens.setLight(gm, sessionId, cave, new SetTokenLightCommand(bearer, TORCH));
-            assertThat(tokens.copyTokens(gm, sessionId, mapId, Dtos.copyTokens(List.of(bearer), 70, 70)))
+            UUID guide = torchBearer(cave, TokenType.NPC);
+            UUID hero = torchBearer(cave, TokenType.PC);
+            refused(() -> tokens.copyTokens(gm, sessionId, mapId, Dtos.copyTokens(List.of(guide, hero), 70, 70)),
+                    HttpStatus.BAD_REQUEST, full);
+            assertThat(tokens.copyTokens(gm, sessionId, mapId, Dtos.copyTokens(List.of(hero), 70, 70)))
                     .singleElement().satisfies(event -> assertThat(event.token().light()).isNotNull());
         } finally {
             limitSettings.change(Map.of("lightsPerMap", 500L), null);
         }
+    }
+
+    private UUID torchBearer(UUID map, TokenType type) {
+        UUID id = tokens.addToken(gm, sessionId, map,
+                Dtos.addToken(type, "Bearer", null, 70, 70, "#00ff00", null, null)).token().id();
+        tokens.setLight(gm, sessionId, map, new SetTokenLightCommand(id, TORCH));
+        return id;
+    }
+
+    @Test
+    void objectsFromAFileAreHeldToTheLimitsToo_allOrNone() {
+        for (int i = 0; i < 9; i++) {
+            lamp(1 + i, 1, TORCH);
+        }
+        String light = "\"light\":{\"range\":3,\"color\":\"#ffcc88\",\"intensity\":0.8,\"shadows\":true,\"lit\":true}";
+        String lamp = "{\"name\":\"Lamp\",\"width\":1," + light + "}";
+        String shade = "{\"name\":\"Shade\",\"width\":1,\"visionLimit\":0}";
+        try {
+            limitSettings.change(Map.of("lightsPerMap", 10L), null);
+            refused(() -> importObjects(lamp, lamp), HttpStatus.BAD_REQUEST, "This map has 9 lights and can have at most 10");
+            assertThat(map(gm).objects()).hasSize(9);
+            importObjects(lamp);
+            assertThat(map(gm).objects()).hasSize(10);
+
+            limitSettings.change(Map.of("lightsTimesDarkness", 100L), null);
+            refused(() -> importObjects(Collections.nCopies(11, shade).toArray(String[]::new)), HttpStatus.BAD_REQUEST,
+                    "This map has 10 lights and 0 areas of darkness");
+            importObjects(Collections.nCopies(10, shade).toArray(String[]::new));
+            assertThat(map(gm).objects()).hasSize(20);
+        } finally {
+            limitSettings.change(Map.of("lightsPerMap", 500L, "lightsTimesDarkness", 10_000L), null);
+        }
+    }
+
+    private void importObjects(String... objects) {
+        objectImports.importObjects(gm, sessionId, mapId, "Lamps.objects.zip", new ByteArrayInputStream(
+                ObjectsArchives.of("[" + String.join(",", objects) + "]")), 700, 700, false);
     }
 
     @Test

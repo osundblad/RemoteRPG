@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.web;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
@@ -15,7 +17,9 @@ import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.LimitSettings;
 import se.eris.rrpg.remoterpg.service.Limits;
 import se.eris.rrpg.remoterpg.web.AdminLimitsController.LimitsChange;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,8 +37,12 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 @ExtendWith(OutputCaptureExtension.class)
 class AdminLimitsControllerTests {
 
-    private static final LimitsChange CHANGE = new LimitsChange(Map.of("tokensPerMap", 100L),
-            Map.of("tokensPerMap", 500L));
+    private static final LimitsChange CHANGE = read("""
+            {"values": {"tokensPerMap": 100}, "was": {"tokensPerMap": 500}}""");
+
+    private static LimitsChange read(String body) {
+        return JsonMapper.builder().build().readValue(body, LimitsChange.class);
+    }
 
     private final LimitSettings settings = mock(LimitSettings.class);
     private final UserAccess users = mock(UserAccess.class);
@@ -49,7 +57,7 @@ class AdminLimitsControllerTests {
 
     @BeforeEach
     void changeOne() {
-        when(settings.change(CHANGE.values(), CHANGE.was()))
+        when(settings.change(Map.of("tokensPerMap", 100L), Map.of("tokensPerMap", 500L)))
                 .thenReturn(List.of(new LimitSettings.Change("tokensPerMap", 500, 100)));
     }
 
@@ -69,9 +77,32 @@ class AdminLimitsControllerTests {
         UUID by = UUID.randomUUID();
         when(users.currentUserId(request)).thenReturn(Optional.of(by));
 
-        controller.change(CHANGE, signedIn("ROLE_ADMIN", "ROLE_" + RrpgAuthProperties.SUPERADMIN_ROLE), request);
+        controller.change(CHANGE, superadmin(), request);
 
         assertThat(output).contains("Limit tokensPerMap changed from 500 to 100 by user " + by);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"100.9", "100.0", "\"100\"", "\"\"", "\" \"", "true", "[100]", "{}",
+            "99999999999999999999999"})
+    void onlyWholeNumbersAreTaken(String value) {
+        for (String body : List.of("{\"values\": {\"tokensPerMap\": " + value + "}}",
+                "{\"values\": {\"tokensPerMap\": 100}, \"was\": {\"tokensPerMap\": " + value + "}}")) {
+            refused(() -> controller.change(read(body), superadmin(), request), HttpStatus.BAD_REQUEST,
+                    "A limit is a whole number");
+        }
+        verify(settings, never()).change(any(), any());
+    }
+
+    @Test
+    void nullSetsOneBackToItsDefault_andWasMayBeLeftOut() {
+        controller.change(read("{\"values\": {\"tokensPerMap\": null}}"), superadmin(), request);
+
+        verify(settings).change(Collections.singletonMap("tokensPerMap", null), null);
+    }
+
+    private static TestingAuthenticationToken superadmin() {
+        return signedIn("ROLE_ADMIN", "ROLE_" + RrpgAuthProperties.SUPERADMIN_ROLE);
     }
 
     @Test

@@ -77,7 +77,7 @@ public enum Limit {
             Counted.MAP, "area of darkness", "areas of darkness"),
     /**
      * The number of a map's lights times that of its areas of darkness, which is what working out the light takes: each
-     * light is worked out among all the darkness. 100 of each take some 70 ms on a small map, 500 of each over a second.
+     * light is worked out among all the darkness.
      */
     LIGHTS_TIMES_DARKNESS("lightsTimesDarkness", 100, 10_000,
             (long) BoardValidation.MAX_LIGHTS_PER_MAP * BoardValidation.MAX_DARKNESS_PER_MAP, null, null, null),
@@ -195,7 +195,7 @@ public enum Limit {
         if (counted == null) {
             throw new IllegalStateException(this + " counts nothing");
         }
-        if (more <= 0 || present + more <= most) {
+        if (hasRoom(present, more, most)) {
             return null;
         }
         String has = counted.whose + counted.has + present + " " + (present == 1 ? one : several);
@@ -204,5 +204,16 @@ public enum Limit {
         }
         return has + " and can have at most " + most
                 + (present > most ? " now; those " + counted.itHas + " stay" : ", so " + more + " more are too many");
+    }
+
+    /**
+     * As {@link #noRoom}, for a player on a map: without the numbers, which count what is hidden from them too.
+     */
+    @Nullable String noRoomForPlayer(long present, long more, long most) {
+        return hasRoom(present, more, most) ? null : "This map can have no more " + several;
+    }
+
+    private static boolean hasRoom(long present, long more, long most) {
+        return more <= 0 || present + more <= most;
     }
 }

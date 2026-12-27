@@ -372,6 +372,30 @@ class LimitsInForceTests {
                     "towns: A table can have at most 100 rows, counting its sub-tables'");
         }
 
+        @Test
+        void anUploadLeavesOutNamesPastTheLimit_unlessTheyAreThereAlready() {
+            byte[] form = "name: x".getBytes(StandardCharsets.UTF_8);
+            byte[] toFix = ("{\"name\": \"" + LONGER + "\", \"entries\": [{\"weight\": -1, \"result\": \"x\"}]}")
+                    .getBytes(StandardCharsets.UTF_8);
+            limits.change(Map.of());
+            generator.upload(gm, owner, project, Map.of("t.json", file(LONG, 1), LONG + ".yaml", form), false);
+            limits.change(Map.of(Limit.TABLE_NAME_LENGTH, 20L));
+
+            GeneratorUploadResult again = generator.upload(gm, owner, project,
+                    Map.of("t.json", file(LONG, 1), LONG + ".yaml", form), true);
+            assertThat(again.replaced()).containsExactly(LONG, LONG + ".yaml");
+            assertThat(again.errors()).isEmpty();
+
+            for (Map<String, byte[]> files : List.of(Map.of("t.json", file(LONGER, 1)), Map.of("t.json", toFix),
+                    Map.of(LONGER + ".yaml", form))) {
+                GeneratorUploadResult result = generator.upload(gm, owner, project, files, true);
+                assertThat(result.errors()).singleElement().asString()
+                        .startsWith(LONGER).endsWith(": The name can be at most 20 characters");
+                assertThat(result.added()).isEmpty();
+                assertThat(result.toFix()).isEmpty();
+            }
+        }
+
         private static TableJson rows(String name, int count) {
             return new TableJson(name, IntStream.range(0, count)
                     .mapToObj(i -> new EntryJson(1, null, "Row " + i, null, null, null, null, null, null)).toList(),
