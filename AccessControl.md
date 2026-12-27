@@ -23,7 +23,8 @@ All five phases below are built.
   already, and ends the one before, so a copy of its cookie from before holds no sign-in of the next person (not even
   through a request of it still under way); a browser's first campaign login, on a session without a login or
   sign-in, does the same. The session the browser is moved to is always a new one, made by that request, whatever
-  cookies the request has. At a sign-in the browser's open board connections open again with it. The
+  cookies the request has. At a sign-in the browser's open board connections open again with it. A browser keeps its
+  twenty latest campaign logins: one more ends the oldest, and closes its board connections. The
   database keeps a session as JSON of the few kinds it holds (`SessionAttributeJson`: the sign-in without the provider's
   signed token, a sign-in under way, the campaign logins, one-time values), never as Java serialization, so a row
   written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and

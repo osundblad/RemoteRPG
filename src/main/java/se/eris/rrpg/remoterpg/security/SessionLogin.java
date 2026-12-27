@@ -10,6 +10,7 @@ import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -61,7 +62,7 @@ public class SessionLogin {
 
     private static final String HEADER = "X-Participant-Id";
     private static final String PARAM = "participant";
-    /** Logins kept per browser; the oldest goes first. */
+    /** Logins kept per browser; the oldest goes first, and its board connections close. */
     private static final int MAX_LOGINS = 20;
     /** How long a session with a login or sign-in is kept while unused. */
     public static final Duration KEPT_LOGGED_IN = Duration.ofHours(12);
@@ -119,9 +120,11 @@ public class SessionLogin {
     }
 
     private final UserAccess access;
+    private final ParticipantSockets sockets;
 
-    public SessionLogin(UserAccess access) {
+    public SessionLogin(UserAccess access, ParticipantSockets sockets) {
         this.access = access;
+        this.sockets = sockets;
     }
 
     /**
@@ -148,7 +151,13 @@ public class SessionLogin {
                 new Kept(principal, Math.max(System.currentTimeMillis(), latest + 1), letInWith.timesBlocked(),
                         letInWith.userId(), Boolean.TRUE, letInWith.way()));
         logins.stream().sorted(Comparator.comparingLong(Kept::at).reversed()).skip(MAX_LOGINS - 1)
-                .forEach(oldest -> session.removeAttribute(PREFIX + oldest.login().participantId()));
+                .map(oldest -> oldest.login().participantId())
+                .forEach(oldest -> {
+                    session.removeAttribute(PREFIX + oldest);
+                    // The next sign-in or sign-out closes only the connections of the logins still kept. The
+                    // participant's other devices connect again by themselves
+                    sockets.close(oldest, ParticipantSockets.ROLE_CHANGED);
+                });
     }
 
     /**

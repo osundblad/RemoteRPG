@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.serializer.support.SerializationFailedException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
@@ -11,6 +13,7 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,13 +30,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** A browser's campaign logins, kept in its HTTP session. */
 class SessionLoginTests {
 
     private final UserAccess access = mock(UserAccess.class);
-    private final SessionLogin logins = new SessionLogin(access);
+    private final ParticipantSockets sockets = mock(ParticipantSockets.class);
+    private final SessionLogin logins = new SessionLogin(access, sockets);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 
     SessionLoginTests() {
@@ -85,6 +91,29 @@ class SessionLoginTests {
 
         assertThat(logins.all(request)).containsExactly(third, first);
         assertThat(logins.selected(request).map(SessionLogin.Kept::login)).contains(third);
+    }
+
+    /**
+     * A browser keeps twenty logins: one more ends the oldest, whose connections close, a superadmin's switch as any
+     * other. The other logins, and one made again, keep theirs.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void oneLoginMoreThanABrowserKeeps_endsTheOldestWithItsConnections(boolean visiting) {
+        ParticipantPrincipal oldest = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                visiting);
+        logins.login(oldest, request);
+        List<ParticipantPrincipal> later = IntStream.range(0, 19).mapToObj(_ -> login()).toList();
+        later.forEach(login -> logins.login(login, request));
+        logins.login(later.getLast(), request);
+        verifyNoInteractions(sockets);
+
+        ParticipantPrincipal latest = login();
+        logins.login(latest, request);
+
+        assertThat(logins.toSignOut(request)).hasSize(20).contains(latest).containsAll(later).doesNotContain(oldest);
+        verify(sockets).close(oldest.participantId(), ParticipantSockets.ROLE_CHANGED);
+        verifyNoMoreInteractions(sockets);
     }
 
     /**
