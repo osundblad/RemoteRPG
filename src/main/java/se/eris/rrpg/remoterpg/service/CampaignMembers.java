@@ -426,11 +426,12 @@ public class CampaignMembers {
      * link with it, stops working (they stay in the game where they are logged in). Anyone may ask for their own; the
      * owner may ask for a guest's (someone without an account), to send it to them; in a campaign nobody owns any game
      * master may, for a guest who is a player, as nobody else could let them back in. A co-GM of an owned one may not:
-     * the key lets whoever holds it in as the guest until the guest signs in. Someone with an account comes back by
-     * signing in, so nobody else gets their key: it would let a co-GM come back as the owner. A superadmin's switch to
-     * a place ({@link ParticipantPrincipal#visiting}) does not get its key, which is that person's own: making it anew
-     * would end their rejoin link. {@code signedInUserId} is the user signed in on the browser (null for nobody), who
-     * must be the owner (see {@link Authorization#requireOwner}).
+     * the key lets whoever holds it in as the guest until the guest signs in. Nor may an owner who waits for approval
+     * ask for the key of a guest who is a GM, as whoever holds it could invite people. Someone with an account comes
+     * back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner. A superadmin's
+     * switch to a place ({@link ParticipantPrincipal#visiting}) does not get its key, which is that person's own:
+     * making it anew would end their rejoin link. {@code signedInUserId} is the user signed in on the browser (null for
+     * nobody), who must be the owner (see {@link Authorization#requireOwner}).
      */
     public @NonNull RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, @Nullable UUID signedInUserId,
                                                   UUID sessionId, UUID participantId) {
@@ -444,6 +445,9 @@ public class CampaignMembers {
             }
             if (session.getOwnerUserId() != null || participant.getRole() != Role.PLAYER) {
                 requireOwner(actor, signedInUserId, session);
+            }
+            if (participant.getRole() == Role.GM) {
+                requireApprovedIfOwner(actor, signedInUserId, session, "get another game master's rejoin key");
             }
         } else if (actor.visiting()) {
             throw Errors.forbidden("The rejoin key is theirs: only they get it");
@@ -562,9 +566,9 @@ public class CampaignMembers {
 
     /**
      * Owner: makes a participant a GM or a player (see AccessControl.md). Only someone signed in can be a GM, and the
-     * owner stays one. Returns the events to broadcast; the caller ends the participant's connections, so they come
-     * back in their new role. {@code signedInUserId} is the user signed in on the browser (null for nobody): see
-     * {@link Authorization#requireOwner}.
+     * owner stays one. An owner who waits for approval makes no GMs, who could invite people for them. Returns the
+     * events to broadcast; the caller ends the participant's connections, so they come back in their new role. {@code
+     * signedInUserId} is the user signed in on the browser (null for nobody): see {@link Authorization#requireOwner}.
      */
     public List<BoardEvent> setRole(ParticipantPrincipal actor, @Nullable UUID signedInUserId, UUID sessionId,
                                     UUID participantId, Role role) {
@@ -572,6 +576,9 @@ public class CampaignMembers {
         requireOwner(actor, signedInUserId, session);
         if (role == null) {
             throw Errors.badRequest("A role is required");
+        }
+        if (role == Role.GM) {
+            requireApprovedIfOwner(actor, signedInUserId, session, "make somebody a game master");
         }
         Participant member = member(sessionId, participantId);
         if (session.isOwnedBy(member) || member.getId().equals(actor.participantId())) {

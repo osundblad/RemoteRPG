@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
@@ -176,9 +177,9 @@ class OwnerOfferHttpTests {
         assertThat(roleAt(place)).isEqualTo(Role.GM);
     }
 
-    /** An owner set back to pending runs their campaign, but does not delete it, invite anybody new, or offer it. */
+    /** An owner set back to pending runs their campaign, but does not delete or offer it, nor invite or make GMs. */
     @Test
-    void theOwnerDeletesInvitesAndOffersWhileApprovedOnly() throws Exception {
+    void theOwnerDeletesInvitesOffersAndMakesGmsWhileApprovedOnly() throws Exception {
         long ownerId = UniqueIds.next();
         long annaId = UniqueIds.next();
         long bobId = UniqueIds.next();
@@ -194,6 +195,9 @@ class OwnerOfferHttpTests {
         UUID annasPlace = UUID.fromString(HttpTestClient.json(anna.post("/api/sessions/join",
                 "{\"joinCode\":\"" + campaign.get("joinCode").asString() + "\"}")).get("participantId").asString());
         members.setRole(ownersPlace, userOf(ownerId), sessionId, annasPlace, Role.GM);
+        UUID carlsPlace = UUID.fromString(HttpTestClient.json(signIn(UniqueIds.next(), "Carl").post(
+                "/api/sessions/join", "{\"joinCode\":\"" + campaign.get("joinCode").asString() + "\"}"))
+                .get("participantId").asString());
         String own = "/api/me/logins/" + place + "/campaign";
         String session = "/api/sessions/" + sessionId;
         String addBob = "{\"email\":\"" + bobsEmail + "\"}";
@@ -213,6 +217,9 @@ class OwnerOfferHttpTests {
         assertThatThrownBy(() -> members.offerOwnership(ownersPlace, userOf(ownerId), sessionId, annasPlace))
                 .hasMessageContaining(WAITS);
         members.withdrawOffer(ownersPlace, userOf(ownerId), sessionId);
+        assertThatThrownBy(() -> members.setRole(ownersPlace, userOf(ownerId), sessionId, carlsPlace, Role.GM))
+                .hasMessageContaining(WAITS);
+        assertThat(roleAt(carlsPlace)).isEqualTo(Role.PLAYER);
         assertThatThrownBy(() -> members.offerOwnership(ownersPlace, userOf(ownerId), sessionId, annasPlace))
                 .hasMessageContaining(WAITS);
         assertThat(owner.get(own + "/export").statusCode()).as("the download stays theirs").isEqualTo(200);
@@ -222,6 +229,12 @@ class OwnerOfferHttpTests {
 
         status(ownerId, UserStatus.APPROVED);
         assertThat(owner.post(session + "/join-code", "").statusCode()).isEqualTo(200);
+        members.setRole(ownersPlace, userOf(ownerId), sessionId, carlsPlace, Role.GM);
+        assertThat(roleAt(carlsPlace)).isEqualTo(Role.GM);
+        status(ownerId, UserStatus.PENDING);
+        members.setRole(ownersPlace, userOf(ownerId), sessionId, carlsPlace, Role.PLAYER);
+        assertThat(roleAt(carlsPlace)).as("taking the role away needs no approval").isEqualTo(Role.PLAYER);
+        status(ownerId, UserStatus.APPROVED);
         members.offerOwnership(ownersPlace, userOf(ownerId), sessionId, annasPlace);
         assertThat(owner.get(own + "/deletion").statusCode()).isEqualTo(200);
         assertThat(owner.send("DELETE", own, null).statusCode()).isEqualTo(200);
@@ -268,6 +281,33 @@ class OwnerOfferHttpTests {
         assertThat(HttpTestClient.json(anna.get("/api/me/logins")).size()).isEqualTo(shared.equals("LEAVE") ? 1 : 0);
     }
 
+    /** A guest who is a GM, as in a campaign from before accounts: whoever holds their key could invite people. */
+    @Test
+    void theOwnerGetsTheRejoinKeyOfAGuestGameMasterWhileApprovedOnly() throws Exception {
+        long ownerId = UniqueIds.next();
+        HttpTestClient owner = signIn(ownerId, "Olle");
+        JsonNode campaign = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
+        String joinAs = "{\"joinCode\":\"" + campaign.get("joinCode").asString() + "\",\"displayName\":\"%s\"}";
+        String places = "/api/sessions/" + campaign.get("sessionId").asString() + "/participants/";
+        HttpTestClient guests = new HttpTestClient(port);
+        String player = HttpTestClient.json(guests.post("/api/sessions/join", joinAs.formatted("Pia")))
+                .get("participantId").asString();
+        String gm = HttpTestClient.json(guests.post("/api/sessions/join", joinAs.formatted("Gus")))
+                .get("participantId").asString();
+        playState.inNewTransaction(() -> {
+            Participant guest = participants.findById(UUID.fromString(gm)).orElseThrow();
+            guest.setRole(Role.GM);
+            participants.save(guest);
+        });
+
+        status(ownerId, UserStatus.PENDING);
+        waits(owner.post(places + gm + "/rejoin-key", ""));
+        assertThat(owner.post(places + player + "/rejoin-key", "").statusCode()).as("a player's").isEqualTo(200);
+
+        status(ownerId, UserStatus.APPROVED);
+        assertThat(owner.post(places + gm + "/rejoin-key", "").statusCode()).isEqualTo(200);
+    }
+
     /** A superadmin who switched to the campaign is not held to its owner's approval. */
     @Test
     void aSuperadminOnAVisitInvitesPeopleWhileTheOwnerWaits() throws Exception {
@@ -283,8 +323,17 @@ class OwnerOfferHttpTests {
             assertThat(admin.post("/api/admin/sessions/" + id + "/enter", "").statusCode()).isEqualTo(200);
             admin.participant(campaign.get("participantId").asString());
 
-            assertThat(admin.post("/api/sessions/" + id + "/join-code", "").statusCode()).isEqualTo(200);
+            HttpResponse<String> made = admin.post("/api/sessions/" + id + "/join-code", "");
+            assertThat(made.statusCode()).isEqualTo(200);
+            String code = HttpTestClient.json(made).get("joinCode").asString();
             assertThat(owner.post("/api/sessions/" + id + "/join-code", "").statusCode()).isEqualTo(403);
+            UUID carlsPlace = UUID.fromString(HttpTestClient.json(signIn(UniqueIds.next(), "Carl").post(
+                    "/api/sessions/join", "{\"joinCode\":\"" + code + "\"}")).get("participantId").asString());
+            ParticipantPrincipal visit = new ParticipantPrincipal(
+                    UUID.fromString(campaign.get("participantId").asString()), UUID.fromString(id),
+                    Role.GM, false, true);
+            members.setRole(visit, userOf(adminId), UUID.fromString(id), carlsPlace, Role.GM);
+            assertThat(roleAt(carlsPlace)).isEqualTo(Role.GM);
         } finally {
             email(adminId, null);
         }
