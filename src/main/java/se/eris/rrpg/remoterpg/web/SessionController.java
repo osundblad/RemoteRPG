@@ -100,11 +100,12 @@ public class SessionController {
         CampaignMembers.JoinResult joined = joinThrottle.guard(httpRequest, () -> members.join(request, userId,
                 made -> publisher.publish(made.info().sessionId(), BoardEvent.participantJoined(made.participant()))));
         SessionInfo info = joined.info();
-        logIn(info, httpRequest);
         if (joined.takenOver()) {
-            // The place was a guest's until now: its connections from then (as its logins) work no more
+            // The place was a guest's until now: its connections from then (as its logins) work no more. Closed first,
+            // so that they are also when this browser cannot be logged in
             sockets.close(info.participantId(), ParticipantSockets.ROLE_CHANGED);
         }
+        logIn(info, httpRequest);
         return info;
     }
 
@@ -216,14 +217,13 @@ public class SessionController {
     }
 
     /**
-     * Logs the tab's campaign login out; the browser's other campaigns stay logged in. One that lets the browser in
+     * Logs the tab's campaign login out, and closes the browser's connections as that participant; the browser's other
+     * campaigns stay logged in, and the participant's other devices connected. One that lets the browser in
      * nowhere now goes too, as it could again: to a campaign in the trash, which may be restored.
      */
     @PostMapping("/logout")
-    public void logout(Optional<ParticipantPrincipal> actor, HttpServletRequest request) {
+    public void logout(HttpServletRequest request) {
         login.named(request).ifPresent(participantId -> login.logout(participantId, request));
-        // The tab's connection ends with its login; the participant's other devices reconnect by themselves
-        actor.ifPresent(working -> sockets.close(working.participantId(), ParticipantSockets.ROLE_CHANGED));
     }
 
     /**

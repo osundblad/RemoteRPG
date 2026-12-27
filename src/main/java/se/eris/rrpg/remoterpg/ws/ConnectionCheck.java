@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.security.BrowserLogins;
 import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
@@ -57,7 +58,12 @@ public class ConnectionCheck {
          * other logins may (see {@link se.eris.rrpg.remoterpg.security.UserAccess}); or it is a superadmin's switch
          * that counts no more.
          */
-        ENDED
+        ENDED,
+        /**
+         * The browser has logged out of the campaign, or its HTTP session has ended or been replaced by a sign-in's,
+         * since the connection's handshake read it. Found only as a connection opens.
+         */
+        LOGGED_OUT
     }
 
     /**
@@ -73,18 +79,20 @@ public class ConnectionCheck {
 
     private final UserAccess users;
     private final VisitsEnded visitsEnded;
+    private final BrowserLogins logins;
     private final Clock clock;
     private final ConcurrentMap<UUID, Known> known = new ConcurrentHashMap<>();
     private final ConcurrentMap<Users.Account, Superadmin> superadmins = new ConcurrentHashMap<>();
 
     @Autowired
-    public ConnectionCheck(UserAccess users, VisitsEnded visitsEnded) {
-        this(users, visitsEnded, Clock.systemUTC());
+    public ConnectionCheck(UserAccess users, VisitsEnded visitsEnded, BrowserLogins logins) {
+        this(users, visitsEnded, logins, Clock.systemUTC());
     }
 
-    ConnectionCheck(UserAccess users, VisitsEnded visitsEnded, Clock clock) {
+    ConnectionCheck(UserAccess users, VisitsEnded visitsEnded, BrowserLogins logins, Clock clock) {
         this.users = users;
         this.visitsEnded = visitsEnded;
+        this.logins = logins;
         this.clock = clock;
     }
 
@@ -119,13 +127,19 @@ public class ConnectionCheck {
 
     /**
      * The verdict on a connection as it opens, found now and not remembered: what its first command finds is looked up
-     * for it, as for any connection, not taken from this.
+     * for it, as for any connection, not taken from this. The browser must still be logged in as well: whoever ends a
+     * login closes its connections once the session is saved without it, so one counted in too late for that finds the
+     * login gone here ({@link ParticipantSockets} asks once it is counted in).
      */
     public Verdict opening(Principal user) {
-        return Principals.find(user)
-                .map(login -> login.visiting() && !visitHolds(user, false) ? Verdict.ENDED
-                        : verdict(login, Principals.keptWithOf(user), lookUp(login.participantId())))
-                .orElse(Verdict.HOLDS);
+        ParticipantPrincipal login = Principals.find(user).orElse(null);
+        if (login == null) {
+            return Verdict.HOLDS;
+        }
+        Verdict verdict = login.visiting() && !visitHolds(user, false) ? Verdict.ENDED
+                : verdict(login, Principals.keptWithOf(user), lookUp(login.participantId()));
+        return verdict == Verdict.HOLDS && !logins.holds(Principals.httpSessionOf(user), login.participantId())
+                ? Verdict.LOGGED_OUT : verdict;
     }
 
     /**
