@@ -193,13 +193,13 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
 
     /**
      * Checks the login again once the connection is counted in as the participant's: its handshake checked it, but a
-     * block, removal or change of role made since closed the participant's connections before this one was among
+     * block, removal, change of role or logout made since closed the participant's connections before this one was among
      * them. Null when it holds; else the connection is taken out again, and the status to close it with.
      */
     private CloseStatus stillHolds(UUID participantId, WebSocketSession session) {
         CloseStatus refusal = switch (check.opening(session.getPrincipal())) {
             case HOLDS -> null;
-            case DEMOTED -> ROLE_CHANGED;
+            case DEMOTED, LOGGED_OUT -> ROLE_CHANGED;
             case GONE, ENDED -> REMOVED;
         };
         if (refusal != null) {
@@ -309,6 +309,30 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         }
         for (WebSocketSession session : sessions) {
             close(participantId, session, status);
+        }
+    }
+
+    /**
+     * Closes the participant's open connections that were opened with the HTTP session, whose campaign login of them has
+     * ended: the app asks who it is now. Those on their other devices stay.
+     */
+    public void closeLogin(String httpSessionId, UUID participantId) {
+        closeOpenedWith(httpSessionId, participantId, open.getOrDefault(participantId, Set.of()));
+    }
+
+    /**
+     * Closes every open connection that was opened with the HTTP session, in every campaign: the browser signed out, or
+     * somebody signed in on it. The app asks who it is now, and connects again if it is somebody.
+     */
+    public void closeBrowser(String httpSessionId) {
+        open.forEach((participantId, sessions) -> closeOpenedWith(httpSessionId, participantId, sessions));
+    }
+
+    private void closeOpenedWith(String httpSessionId, UUID participantId, Set<WebSocketSession> sessions) {
+        for (WebSocketSession session : sessions) {
+            if (httpSessionId.equals(Principals.httpSessionOf(session.getPrincipal()))) {
+                close(participantId, session, ROLE_CHANGED);
+            }
         }
     }
 

@@ -25,8 +25,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -112,6 +114,20 @@ class SessionControllerLoginTests {
         joins(new CampaignMembers.JoinResult(joined, null, true));
 
         controller.join(new JoinSessionRequest("CODE", "Pat", "key"), request);
+
+        verify(sockets).close(joined.participantId(), ParticipantSockets.ROLE_CHANGED);
+    }
+
+    /** Also when the browser cannot be logged in then: a guest's old connections do not go on hearing the place. */
+    @Test
+    void aTakenOverPlacesConnectionsCloseAlsoWhenTheLoginFails() {
+        signedIn(0);
+        SessionInfo joined = info(Role.PLAYER);
+        joins(new CampaignMembers.JoinResult(joined, null, true));
+        doThrow(new IllegalStateException("The database is away")).when(login).login(any(), eq(request), any());
+
+        assertThatThrownBy(() -> controller.join(new JoinSessionRequest("CODE", "Pat", "key"), request))
+                .isInstanceOf(IllegalStateException.class);
 
         verify(sockets).close(joined.participantId(), ParticipantSockets.ROLE_CHANGED);
     }

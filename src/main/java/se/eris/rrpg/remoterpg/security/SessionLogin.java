@@ -150,17 +150,48 @@ public class SessionLogin {
         session.setAttribute(PREFIX + principal.participantId(),
                 new Kept(principal, Math.max(System.currentTimeMillis(), latest + 1), letInWith.timesBlocked(),
                         letInWith.userId(), Boolean.TRUE, letInWith.way()));
-        List<Kept> oldest = logins.stream().sorted(Comparator.comparingLong(Kept::at).reversed())
-                .skip(MAX_LOGINS - 1).toList();
-        if (oldest.isEmpty()) {
+        logins.stream().sorted(Comparator.comparingLong(Kept::at).reversed()).skip(MAX_LOGINS - 1)
+                .forEach(oldest -> end(oldest.login().participantId(), session, request));
+    }
+
+    /**
+     * Ends the browser's login of the participant, whether or not it works, and closes the connections opened with it
+     * once the session is saved without it ({@link AfterSessionSaved}). Only this browser's: the participant's others
+     * stay open, on their other devices, or somebody else's when the place is theirs by now.
+     */
+    private void end(UUID participantId, HttpSession session, HttpServletRequest request) {
+        String browser = session.getId();
+        session.removeAttribute(PREFIX + participantId);
+        AfterSessionSaved.run(request, () -> sockets.closeLogin(browser, participantId));
+    }
+
+    /**
+     * Closes every board connection of the browser once the request has ended, for them to open again as the browser
+     * is logged in and signed in then. Called before the browser is moved to a new session, by whose id they are known.
+     */
+    void reopenConnections(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            String browser = session.getId();
+            AfterSessionSaved.run(request, () -> sockets.closeBrowser(browser));
+        }
+    }
+
+    /**
+     * Ends the browser's session, with its sign-in and every campaign login, and closes the connections opened with
+     * it; also when the session could not be ended, as the app then opens them again.
+     */
+    public void signOut(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
             return;
         }
-        oldest.forEach(kept -> session.removeAttribute(PREFIX + kept.login().participantId()));
-        // The next sign-in or sign-out closes only the connections of the logins still kept. The participant's other
-        // devices connect again by themselves. Of a login that no longer works, the place may be somebody else's now:
-        // theirs stay open, and its own were closed as it stopped working
-        working(oldest, access::working).forEach(participantId ->
-                sockets.close(participantId, ParticipantSockets.ROLE_CHANGED));
+        String browser = session.getId();
+        try {
+            session.invalidate(); // ended in the database at once, not as the request ends
+        } finally {
+            sockets.closeBrowser(browser);
+        }
     }
 
     /**
@@ -282,31 +313,31 @@ public class SessionLogin {
     }
 
     /**
-     * Logs one participant out. The HTTP session stays, with the browser's sign-in (Google, Discord or Telegram) if it
-     * has one, also when this was its last login: only signing out ends it (see AccessControl.md).
+     * Logs one participant out, and closes this browser's connections as them. The HTTP session stays, with the
+     * browser's sign-in (Google, Discord or Telegram) if it has one, also when this was its last login: only signing
+     * out ends it (see AccessControl.md).
      */
     public void logout(UUID participantId, HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null) {
-            return;
+        if (session != null) {
+            end(participantId, session, request);
         }
-        session.removeAttribute(PREFIX + participantId);
     }
 
     /**
      * Ends the logins that a superadmin's switches to campaigns made, as somebody signs in on the browser, whoever they
-     * are: the places they were to.
+     * are; whether there were any. Their connections close with the browser's others ({@link #reopenConnections}).
      */
-    @NonNull List<UUID> endVisits(HttpServletRequest request) {
+    boolean endVisits(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session == null) {
-            return List.of();
+            return false;
         }
         List<UUID> visited = marked(stored(session), request).stream().map(Kept::login)
                 .filter(ParticipantPrincipal::visiting)
                 .map(ParticipantPrincipal::participantId).toList();
         visited.forEach(participantId -> session.removeAttribute(PREFIX + participantId));
-        return visited;
+        return !visited.isEmpty();
     }
 
     /**
@@ -338,30 +369,19 @@ public class SessionLogin {
      * of the user it was, and is no user who is blocked or has been since (see {@link UserAccess#working}).
      */
     public @NonNull List<ParticipantPrincipal> all(HttpServletRequest request) {
-        return those(request, access::working, true);
-    }
-
-    /**
-     * {@link #all}, with the logins of a superadmin's switches whoever is signed in now: those whose connections close
-     * as the browser signs out, some of which may have been opened while a superadmin was.
-     */
-    public @NonNull List<ParticipantPrincipal> toSignOut(HttpServletRequest request) {
-        return those(request, access::working, false);
+        return those(request, access::working);
     }
 
     /** The browser's logins to campaigns in the trash, which let it in nowhere but would once they are restored. */
     public @NonNull List<ParticipantPrincipal> inTrash(HttpServletRequest request) {
-        return those(request, access::workingInTrash, true);
+        return those(request, access::workingInTrash);
     }
 
     private @NonNull List<ParticipantPrincipal> those(HttpServletRequest request,
-                                                      Function<Map<UUID, UserAccess.KeptWith>, Set<UUID>> which,
-                                                      boolean visitsOnlyForASuperadmin) {
+                                                      Function<Map<UUID, UserAccess.KeptWith>, Set<UUID>> which) {
         HttpSession session = request.getSession(false);
-        List<Kept> logins = session == null ? List.of() : marked(stored(session), request);
-        if (visitsOnlyForASuperadmin) {
-            logins = withoutVisits(logins, request);
-        }
+        List<Kept> logins = session == null ? List.of()
+                : withoutVisits(marked(stored(session), request), request);
         if (logins.isEmpty()) {
             return List.of();
         }

@@ -1,0 +1,266 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.messaging.simp.stomp.StompHeaders;
+import org.springframework.messaging.simp.stomp.StompSession;
+import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.messaging.WebSocketStompClient;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+import se.eris.rrpg.remoterpg.security.BrowserLogins;
+import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.OutputStream;
+import java.net.Socket;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegram;
+
+/**
+ * A campaign login that ends on a browser takes every board connection opened with it there along, also one that opens
+ * at that moment, and none of another browser's.
+ */
+@SignInRequiredTest
+class EndedLoginHttpTests {
+
+    private static final String JOIN = "/api/sessions/join";
+    private static final int KEPT = 20;
+    private static final Duration LONG = Duration.ofSeconds(10);
+
+    /** How a login ends. */
+    enum End {
+        LOGOUT, OLDEST, SIGN_OUT, SIGN_IN
+    }
+
+    @LocalServerPort
+    int port;
+    @Autowired
+    AppUserRepository users;
+    @Autowired
+    UserIdentityRepository identities;
+    @Autowired
+    RequestsUnderWay underWay;
+    @Autowired
+    BrowserLogins browserLogins;
+
+    private final ObjectMapper json = new ObjectMapper();
+
+    private void signIn(HttpTestClient browser, long id) throws Exception {
+        String nonce = json.readTree(browser.post("/api/auth/telegram/start", "{}").body()).get("nonce").asString();
+        assertThat(browser.post("/api/auth/telegram", json.writeValueAsString(Map.of("nonce", nonce, "result",
+                signedByTelegram("123456:test-secret", Instant.now(), id, "Hanna")))).statusCode()).isEqualTo(200);
+    }
+
+    /** The invitation code of a new campaign. */
+    private String campaign() throws Exception {
+        HttpTestClient host = new HttpTestClient(port);
+        long id = UniqueIds.next();
+        signIn(host, id);
+        AppUser user = identities.findByProviderAndSubject(SignInProvider.TELEGRAM, String.valueOf(id))
+                .flatMap(identity -> users.findById(identity.getUserId())).orElseThrow();
+        user.setStatus(UserStatus.APPROVED);
+        users.save(user);
+        HttpResponse<String> made = host.post("/api/sessions", "{\"sessionName\":\"Ended logins\"}");
+        assertThat(made.statusCode()).isEqualTo(200);
+        return HttpTestClient.json(made).get("joinCode").asString();
+    }
+
+    private String joining(String code, String key) {
+        Map<String, String> body = new HashMap<>(Map.of("joinCode", code, "displayName", "Pat"));
+        if (key != null) {
+            body.put("rejoinKey", key);
+        }
+        return json.writeValueAsString(body);
+    }
+
+    private JsonNode join(HttpTestClient browser, String code, String key) throws Exception {
+        HttpResponse<String> joined = browser.post(JOIN, joining(code, key));
+        assertThat(joined.statusCode()).as(joined.body()).isEqualTo(200);
+        return HttpTestClient.json(joined);
+    }
+
+    private static String participantOf(JsonNode place) {
+        return place.get("participantId").asString();
+    }
+
+    private static String rejoinKey(HttpTestClient browser, JsonNode place) throws Exception {
+        browser.participant(participantOf(place));
+        HttpResponse<String> key = browser.post("/api/sessions/" + place.get("sessionId").asString()
+                + "/participants/" + participantOf(place) + "/rejoin-key", "{}");
+        browser.participant(null);
+        return HttpTestClient.json(key).get("rejoinKey").asString();
+    }
+
+    private StompSession connect(HttpTestClient browser, String participant) throws Exception {
+        WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+        headers.add("Cookie", browser.cookieHeader());
+        return new WebSocketStompClient(new StandardWebSocketClient())
+                .connectAsync("ws://localhost:" + port + "/ws?participant=" + participant, headers,
+                        new StompHeaders(), new StompSessionHandlerAdapter() {
+                        }).get(30, TimeUnit.SECONDS);
+    }
+
+    private static boolean closedWithin(StompSession socket, Duration time) throws InterruptedException {
+        long start = System.nanoTime();
+        while (socket.isConnected() && System.nanoTime() - start < time.toNanos()) {
+            Thread.sleep(10);
+        }
+        return !socket.isConnected();
+    }
+
+    /** Ends the browser's login of the participant, its oldest. */
+    private void end(HttpTestClient browser, String participant, String code, End how) throws Exception {
+        switch (how) {
+            case LOGOUT -> {
+                browser.participant(participant);
+                assertThat(browser.post("/api/logout", "{}").statusCode()).isEqualTo(200);
+                browser.participant(null);
+            }
+            case OLDEST -> join(browser, code, null);
+            case SIGN_OUT -> assertThat(browser.post("/api/auth/sign-out", "{}").statusCode()).isEqualTo(200);
+            case SIGN_IN -> signIn(browser, UniqueIds.next());
+        }
+    }
+
+    /**
+     * A client that connects again the moment its connection is closed, with the cookies it had, is refused or closed
+     * too. Several rounds: closed before the session was saved, most of them would stay.
+     */
+    @ParameterizedTest
+    @EnumSource
+    void aConnectionOpenedAsTheLoginEndsDoesNotStay(End how) throws Exception {
+        for (int round = 0; round < 6; round++) {
+            String code = campaign(); // one of its own: a campaign holds a hundred participants
+            HttpTestClient browser = new HttpTestClient(port);
+            String place = participantOf(join(browser, code, null));
+            for (int login = 1; how == End.OLDEST && login < KEPT; login++) {
+                join(browser, code, null);
+            }
+            String cookies = browser.cookieHeader();
+            StompSession board = connect(browser, place);
+            CompletableFuture<StompSession> again = new CompletableFuture<>();
+            Thread.ofVirtual().start(() -> {
+                try {
+                    while (board.isConnected()) {
+                        Thread.onSpinWait();
+                    }
+                    WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+                    headers.add("Cookie", cookies);
+                    again.complete(new WebSocketStompClient(new StandardWebSocketClient())
+                            .connectAsync("ws://localhost:" + port + "/ws?participant=" + place, headers,
+                                    new StompHeaders(), new StompSessionHandlerAdapter() {
+                                    }).get(10, TimeUnit.SECONDS));
+                } catch (Exception refused) {
+                    again.complete(null);
+                }
+            });
+
+            end(browser, place, code, how);
+
+            assertThat(closedWithin(board, LONG)).as("the board, round " + round).isTrue();
+            StompSession late = again.get(20, TimeUnit.SECONDS);
+            assertThat(late == null || closedWithin(late, Duration.ofSeconds(2)))
+                    .as("the one opened as it closed, round " + round).isTrue();
+        }
+    }
+
+    /**
+     * A request held back by its body has the session as it was when it began: a guest's login, dead since the
+     * browser's user took the place over. It ends the place's new login all the same, whose board closes with it.
+     */
+    @Test
+    void theBoardOfANewerLoginThatAHeldRequestEndsClosesToo() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        JsonNode place = join(browser, code, null);
+        String key = rejoinKey(browser, place);
+        for (int login = 1; login < KEPT; login++) {
+            join(browser, code, null);
+        }
+        signIn(browser, UniqueIds.next());
+        byte[] body = joining(campaign(), null).getBytes(StandardCharsets.UTF_8);
+        try (Socket held = new Socket("localhost", port)) {
+            held.setSoTimeout(30_000);
+            String xsrf = UUID.randomUUID().toString();
+            OutputStream out = held.getOutputStream();
+            out.write(("POST " + JOIN + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: SESSION="
+                    + browser.cookie("SESSION") + "; XSRF-TOKEN=" + xsrf + "\r\nX-XSRF-TOKEN: " + xsrf
+                    + "\r\nContent-Type: application/json\r\nContent-Length: " + body.length
+                    + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.write(body, 0, body.length - 1);
+            out.flush();
+            underWay.awaitRead(JOIN, body.length - 1, 1);
+            assertThat(participantOf(join(browser, code, key))).as("taken over").isEqualTo(participantOf(place));
+            StompSession board = connect(browser, participantOf(place));
+
+            out.write(body, body.length - 1, 1);
+            out.flush();
+            assertThat(new String(held.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                    .startsWith("HTTP/1.1 200");
+
+            assertThat(closedWithin(board, LONG)).as("the board of the login that ended").isTrue();
+        }
+    }
+
+    /** The same place's login on another browser is another login: its board stays open, however the first one ends. */
+    @ParameterizedTest
+    @EnumSource
+    void anotherBrowsersBoardOfThePlaceStaysOpen(End how) throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        JsonNode place = join(browser, code, null);
+        HttpTestClient another = new HttpTestClient(port);
+        assertThat(participantOf(join(another, code, rejoinKey(browser, place)))).isEqualTo(participantOf(place));
+        for (int login = 1; how == End.OLDEST && login < KEPT; login++) {
+            join(browser, code, null);
+        }
+        StompSession here = connect(browser, participantOf(place));
+        StompSession there = connect(another, participantOf(place));
+
+        end(browser, participantOf(place), code, how);
+
+        assertThat(closedWithin(here, LONG)).as("this browser's").isTrue();
+        assertThat(there.isConnected()).as("the other browser's").isTrue();
+        there.disconnect();
+    }
+
+    /** What a connection is checked against as it opens: the browser's session as it is saved then. */
+    @Test
+    void aBrowserHoldsItsLoginsUntilTheyEnd() throws Exception {
+        String code = campaign();
+        HttpTestClient browser = new HttpTestClient(port);
+        UUID left = UUID.fromString(participantOf(join(browser, code, null)));
+        UUID kept = UUID.fromString(participantOf(join(browser, code, null)));
+        String session = new String(Base64.getDecoder().decode(browser.cookie("SESSION")), StandardCharsets.UTF_8);
+        assertThat(browserLogins.holds(session, left)).isTrue();
+
+        end(browser, left.toString(), code, End.LOGOUT);
+        assertThat(browserLogins.holds(session, left)).as("logged out").isFalse();
+        assertThat(browserLogins.holds(session, kept)).as("the other login").isTrue();
+
+        end(browser, kept.toString(), code, End.SIGN_OUT);
+        assertThat(browserLogins.holds(session, kept)).as("signed out").isFalse();
+        assertThat(browserLogins.holds(null, kept)).as("no browser's").isTrue();
+    }
+}

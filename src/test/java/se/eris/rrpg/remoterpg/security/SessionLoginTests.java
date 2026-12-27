@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.serializer.support.SerializationFailedException;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -22,10 +23,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -111,21 +114,65 @@ class SessionLoginTests {
         ParticipantPrincipal latest = login();
         logins.login(latest, request);
 
-        assertThat(logins.toSignOut(request)).hasSize(20).contains(latest).containsAll(later).doesNotContain(oldest);
-        verify(sockets).close(oldest.participantId(), ParticipantSockets.ROLE_CHANGED);
+        assertThat(logins.keptWith(request, oldest.participantId())).as("the oldest").isEmpty();
+        assertThat(Stream.concat(later.stream(), Stream.of(latest)))
+                .allSatisfy(login -> assertThat(logins.keptWith(request, login.participantId())).isPresent());
+        verify(sockets).closeLogin(request.getSession().getId(), oldest.participantId());
         verifyNoMoreInteractions(sockets);
     }
 
-    /** The place of an oldest login that no longer works may be somebody else's by now: their connections stay open. */
+    /**
+     * An oldest login that no longer works, by the request's own copy of the session, closes this browser's
+     * connections as the place too: the session may hold a newer login of it by now, which ends as well. Whether it
+     * works is not asked, so a database that fails then leaves none open.
+     */
     @Test
-    void anOldestLoginThatNoLongerWorks_endsWithoutClosingThePlacesConnections() {
+    void anOldestLoginThatNoLongerWorks_closesThisBrowsersConnectionsWithoutAskingTheDatabase() {
         ParticipantPrincipal oldest = login();
         logins.login(oldest, request, new UserAccess.KeptWith(null, Users.NEVER_COUNTS));
+        doThrow(new IllegalStateException("The database is away")).when(access).working(any());
 
         IntStream.range(0, 20).forEach(_ -> logins.login(login(), request));
 
         assertThat(logins.keptWith(request, oldest.participantId())).as("the login has ended").isEmpty();
-        verifyNoInteractions(sockets);
+        verify(sockets).closeLogin(request.getSession().getId(), oldest.participantId());
+        verifyNoMoreInteractions(sockets);
+    }
+
+    /** Logging out closes this browser's connections as the participant, and only once the session is saved. */
+    @Test
+    void loggingOutClosesTheLoginsConnectionsOnceTheSessionIsSaved() throws Exception {
+        ParticipantPrincipal place = login();
+        logins.login(place, request);
+
+        new AfterSessionSaved().doFilter(request, new MockHttpServletResponse(), (_, _) -> {
+            logins.logout(place.participantId(), request);
+            verifyNoInteractions(sockets);
+        });
+
+        verify(sockets).closeLogin(request.getSession().getId(), place.participantId());
+        verifyNoMoreInteractions(sockets);
+    }
+
+    /** Signing out ends the session first; when that fails, the connections close all the same. */
+    @Test
+    void signingOutClosesTheBrowsersConnections_alsoWhenTheSessionCannotBeEnded() {
+        String browser = request.getSession(true).getId();
+        logins.signOut(request);
+        assertThat(request.getSession(false)).isNull();
+        verify(sockets).closeBrowser(browser);
+        logins.signOut(request); // nobody there any more
+        verifyNoMoreInteractions(sockets);
+
+        MockHttpSession stuck = new MockHttpSession() {
+            @Override
+            public void invalidate() {
+                throw new IllegalStateException("The database is away");
+            }
+        };
+        request.setSession(stuck);
+        assertThatThrownBy(() -> logins.signOut(request)).isInstanceOf(IllegalStateException.class);
+        verify(sockets).closeBrowser(stuck.getId());
     }
 
     /**
@@ -155,7 +202,7 @@ class SessionLoginTests {
 
     /**
      * A login of a superadmin's switch to a campaign works only while a superadmin is signed in on the browser, and is
-     * passed over for a request that names none; its connections close as the browser signs out all the same.
+     * passed over for a request that names none.
      */
     @Test
     void aSwitchsLoginIsListedOnlyWhileASuperadminIsSignedIn() {
@@ -170,7 +217,6 @@ class SessionLoginTests {
         assertThat(logins.all(request)).containsExactly(own);
         assertThat(logins.inTrash(request)).containsExactly(own);
         assertThat(logins.selected(request).map(SessionLogin.Kept::login)).contains(own);
-        assertThat(logins.toSignOut(request)).containsExactly(visit, own);
 
         when(access.superadmin(request)).thenReturn(true);
         assertThat(logins.all(request)).containsExactly(visit, own);
@@ -210,8 +256,10 @@ class SessionLoginTests {
         request.addHeader("X-Participant-Id", unmarked.participantId().toString());
         assertThat(logins.selected(request).map(SessionLogin.Kept::login).map(ParticipantPrincipal::visiting))
                 .contains(true);
-        assertThat(logins.endVisits(request)).containsExactly(unmarked.participantId());
+        assertThat(logins.endVisits(request)).isTrue();
         assertThat(logins.keptWith(request, unmarked.participantId())).isEmpty();
+        assertThat(logins.keptWith(request, usersPlace.participantId())).as("no switch's").isPresent();
+        assertThat(logins.keptWith(request, markedOwn.participantId())).as("no switch's").isPresent();
     }
 
     /** A login kept now says for sure whether a switch made it, so it is what it says whoever is signed in. */

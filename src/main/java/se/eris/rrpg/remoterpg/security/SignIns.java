@@ -22,12 +22,10 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.service.Users;
-import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Records a sign-in, whichever way it comes (Google, Discord or Telegram), and turns away a blocked user: a new user
@@ -72,15 +70,12 @@ public class SignIns {
     private final Users users;
     private final SignInLinking linking;
     private final SessionLogin logins;
-    private final ParticipantSockets sockets;
     private final VisitsEnded visitsEnded;
 
-    public SignIns(Users users, SignInLinking linking, SessionLogin logins, ParticipantSockets sockets,
-                   VisitsEnded visitsEnded) {
+    public SignIns(Users users, SignInLinking linking, SessionLogin logins, VisitsEnded visitsEnded) {
         this.users = users;
         this.linking = linking;
         this.logins = logins;
-        this.sockets = sockets;
         this.visitsEnded = visitsEnded;
     }
 
@@ -123,19 +118,16 @@ public class SignIns {
         if (request != null) {
             // Before the new sign-in is kept: a switch that says nothing of being one is ended while the superadmin
             // before is still signed in (see SessionLogin)
-            List<UUID> visited = logins.endVisits(request);
-            if (!visited.isEmpty()) {
+            if (logins.endVisits(request)) {
                 // A request or a connection that read the session before this copy of it is written counts no more
                 visitsEnded.ended(request.getSession(true).getId());
             }
-            visited.forEach(participantId -> sockets.close(participantId, ParticipantSockets.ROLE_CHANGED));
             // Kept with the sign-in, which counts only until its user is blocked next (see UserAccess)
             UserAccess.keepSignIn(request.getSession(true), account, recorded.timesBlocked());
             logins.madeWith(request, recorded.userId(), recorded.way());
             // The browser's open connections were let in with whoever was signed in before, which the owner's rights
             // go by: they open again, with this sign-in
-            logins.toSignOut(request).forEach(login ->
-                    sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
+            logins.reopenConnections(request);
         }
     }
 
