@@ -17,6 +17,8 @@ final class FloorValues {
     static final int MAX_FLOORS_PER_MAP = 500;
     /** The most corners of all floors on a map together, which is what drawing and fogging them costs. */
     static final int MAX_CORNERS_PER_MAP = 20_000;
+    /** The longest name of a floor, in characters. */
+    static final int MAX_NAME = 50;
     static final int MIN_CORNERS = 3;
     static final int MAX_CORNERS = 200;
     static final double MIN_TILE_SQUARES = 0.25;
@@ -56,8 +58,8 @@ final class FloorValues {
 
     private static String name(@Nullable String name) {
         String trimmed = name == null ? "" : name.strip();
-        if (trimmed.isEmpty() || trimmed.length() > 50) {
-            throw Errors.badRequest("Floor name must be 1-50 characters");
+        if (trimmed.isEmpty() || trimmed.length() > MAX_NAME) {
+            throw Errors.badRequest("Floor name must be 1-" + MAX_NAME + " characters");
         }
         return trimmed;
     }

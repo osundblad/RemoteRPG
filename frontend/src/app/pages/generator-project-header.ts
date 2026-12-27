@@ -17,6 +17,7 @@ import { moveFocusWithEdit } from '../ui/inline-edit';
 import { BACK_TO_BOARD, BackLink, PageHeader } from '../ui/page-header';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { checkedOf, valueOf } from '../ui/dom-events';
+import { LimitsService } from '../core/limits';
 
 /**
  * The header bar of a random table project: its name and description, whether others can use it or whose it is,
@@ -44,7 +45,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
             #projectNameField
             type="text"
             aria-label="Project name"
-            maxlength="100"
+            [attr.maxlength]="limits().tableNameLength"
             required
             [value]="editName()"
             (input)="editName.set(valueOf($event))"
@@ -54,7 +55,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
             class="wide"
             aria-label="Project description"
             placeholder="Description"
-            maxlength="2000"
+            [attr.maxlength]="limits().projectDescriptionLength"
             [value]="editDescription()"
             (input)="editDescription.set(valueOf($event))"
           />
@@ -126,6 +127,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
   `,
 })
 export class GeneratorProjectHeader {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly api = inject(GeneratorApiService);
 
   /** The project, null until it is loaded; changed here when its name, description or Public are saved. */

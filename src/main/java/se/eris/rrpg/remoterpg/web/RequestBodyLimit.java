@@ -62,7 +62,7 @@ public class RequestBodyLimit extends OncePerRequestFilter {
     private static final Set<String> OPEN_PATHS =
             Set.of("/api/sessions", "/api/sessions/join", "/api/sessions/invite", "/api/me/logins",
                     "/api/me/trash", "/api/logout", "/api/me/schedules", "/api/calendar.ics",
-                    "/api/notices");
+                    "/api/notices", "/api/limits");
     /** Restoring a campaign from the trash, downloading it or deleting it for good, by the place in it; open too. */
     private static final Pattern OPEN_TRASH =
             Pattern.compile("/api/me/logins/[^/]+/campaign/(restore|for-good|trash-export)");

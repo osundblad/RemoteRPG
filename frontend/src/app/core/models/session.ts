@@ -68,9 +68,6 @@ export interface OwnerOffer {
   needsApproval: boolean;
 }
 
-/** The longest campaign name the server accepts. */
-export const MAX_CAMPAIGN_NAME = 100;
-
 /** A deleted campaign in the trash, for whoever may delete it: until it goes for good, it can be restored. */
 export interface TrashedCampaign {
   /** The caller's place in it. */

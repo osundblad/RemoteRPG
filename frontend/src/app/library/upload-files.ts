@@ -8,8 +8,6 @@ export const UPLOAD_ACCEPT =
 
 /** The largest ZIP file read, and the most its pictures may unpack to: more than any the server makes (500 MB). */
 const MAX_ZIP_BYTES = 510 * 1024 * 1024;
-/** The largest picture the library takes (the server's limit). */
-const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 const MAX_LABEL_FILE_BYTES = 5 * 1024 * 1024;
 /** The most files of a ZIP file that are looked at, as on the server. */
 const MAX_ZIP_FILES = 2000;
@@ -24,8 +22,8 @@ const TYPES = new Map([
 
 /** A picture larger than the library takes: not sent, as the server would refuse it only once it had it all. */
 export class PictureTooLarge extends Error {
-  constructor() {
-    super(`Library images may be up to ${fileSize(MAX_PICTURE_BYTES)}.`);
+  constructor(maxBytes: number) {
+    super(`Library images may be up to ${fileSize(maxBytes)}.`);
   }
 }
 
@@ -94,8 +92,14 @@ class OpenZips {
   }
 }
 
-/** Reads what the files chosen hold: the pictures, those of ZIP files too, with the names and labels they came with. */
-export async function readUploadFiles(files: readonly File[]): Promise<UploadFiles> {
+/**
+ * Reads what the files chosen hold: the pictures, those of ZIP files too, with the names and labels they came with. One
+ * of more than {@code maxPicture} bytes, the most the library takes, is refused when its turn comes.
+ */
+export async function readUploadFiles(
+  files: readonly File[],
+  maxPicture: number,
+): Promise<UploadFiles> {
   const zips = new OpenZips();
   const pictures: UploadPicture[] = [];
   const problems: string[] = [];
@@ -114,7 +118,7 @@ export async function readUploadFiles(files: readonly File[]): Promise<UploadFil
   for (const file of files) {
     if (isZip(file)) {
       try {
-        const held = await readZip(file, zips);
+        const held = await readZip(file, zips, maxPicture);
         pictures.push(...held.pictures);
         zipped.pictures += held.pictures.length;
         zipped.bytes += held.bytes;
@@ -131,8 +135,8 @@ export async function readUploadFiles(files: readonly File[]): Promise<UploadFil
         name: described?.name ?? null,
         labels: described?.labels ?? [],
         open: () =>
-          file.size > MAX_PICTURE_BYTES
-            ? Promise.reject(new PictureTooLarge())
+          file.size > maxPicture
+            ? Promise.reject(new PictureTooLarge(maxPicture))
             : Promise.resolve(file),
       });
     }
@@ -144,6 +148,7 @@ export async function readUploadFiles(files: readonly File[]): Promise<UploadFil
 async function readZip(
   file: File,
   zips: OpenZips,
+  maxPicture: number,
 ): Promise<{ pictures: UploadPicture[]; bytes: number; others: number }> {
   if (file.size > MAX_ZIP_BYTES) {
     throw new ZipTooLarge(`${file.name} is larger than ${fileSize(MAX_ZIP_BYTES)}.`);
@@ -173,7 +178,7 @@ async function readZip(
   // The sizes the ZIP file gives: a picture is not unpacked past its own. One too large for the library never is.
   const bytes = found
     .map((e) => e.entry.size)
-    .filter((size) => size <= MAX_PICTURE_BYTES)
+    .filter((size) => size <= maxPicture)
     .reduce((sum, size) => sum + size, 0);
   if (bytes > MAX_ZIP_BYTES) {
     throw new ZipTooLarge(
@@ -190,6 +195,7 @@ async function readZip(
         at,
         name,
         entry.size,
+        maxPicture,
         labels.get(folderOf(name))?.get(baseName(name)),
       ),
     ),
@@ -206,6 +212,7 @@ function zippedPicture(
   at: number,
   path: string,
   size: number,
+  maxPicture: number,
   described: Described | undefined,
 ): UploadPicture {
   return {
@@ -213,8 +220,8 @@ function zippedPicture(
     name: described?.name ?? null,
     labels: described?.labels ?? [],
     open: async () => {
-      if (size > MAX_PICTURE_BYTES) {
-        throw new PictureTooLarge();
+      if (size > maxPicture) {
+        throw new PictureTooLarge(maxPicture);
       }
       const bytes = await (await zips.of(file))[at].read({ left: size });
       return new File([bytes], baseName(path), { type: typeOf(path) });

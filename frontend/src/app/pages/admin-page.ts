@@ -21,7 +21,6 @@ import { BoardStore } from '../core/board.store';
 import {
   AdminSession,
   CampaignDeletionPreview,
-  MAX_CAMPAIGN_NAME,
   NewOwnerChoice,
   NewOwnerChoices,
   quoted,
@@ -36,6 +35,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
 import { NewOwnerDialog, signsIn } from './new-owner-dialog';
 import { ImportedCampaign } from './imported-campaign';
 import { AdminTrash } from './admin-trash';
+import { LimitsService } from '../core/limits';
 
 /**
  * The admins' overview of every campaign stored by this installation, to rename, give to another owner, export, import
@@ -123,7 +123,7 @@ import { AdminTrash } from './admin-trash';
                     <app-inline-edit
                       buttonText="Rename"
                       required
-                      [maxLength]="maxName"
+                      [maxLength]="limits().campaignNameLength"
                       [label]="'New name for ' + session.name"
                       [triggerLabel]="'Rename ' + session.name"
                       [value]="session.name"
@@ -380,7 +380,7 @@ export class AdminPage implements OnInit {
   /** Why it could not be renamed, shown under the name being typed. */
   protected readonly nameError = signal<string | null>(null);
   protected readonly savingName = signal(false);
-  protected readonly maxName = MAX_CAMPAIGN_NAME;
+  protected readonly limits = inject(LimitsService).limits;
   /** The campaign to get another owner, in its dialog, with who it can be given to; null while none is. */
   protected readonly newOwner = signal<{
     session: AdminSession;

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_LABELS } from '../core/library-api.service';
+import { BUILT_IN_LIMITS } from '../core/limits';
 import { offeredLabels } from './offered-labels';
 import { UploadPicture } from './upload-files';
+
+/** Room for three labels in the library. */
+const LIMITS = { ...BUILT_IN_LIMITS, labelsInLibrary: 3 };
 
 const picture = (...labels: string[]): UploadPicture => ({
   title: 'x',
@@ -21,6 +24,7 @@ describe('offeredLabels', () => {
     const { offered } = offeredLabels(
       [picture('goblin', 'Cave'), picture('GOBLIN', 'goblin'), picture()],
       has(1, 'Goblin'),
+      LIMITS,
     );
 
     expect(offered).toEqual([
@@ -32,7 +36,7 @@ describe('offeredLabels', () => {
   it('leaves out labels that are too long', () => {
     const long = 'x'.repeat(51);
 
-    const labels = offeredLabels([picture(long, 'x'.repeat(50))], []);
+    const labels = offeredLabels([picture(long, 'x'.repeat(50))], [], LIMITS);
 
     expect(labels.tooLong).toEqual([long]);
     expect(labels.offered.map((l) => l.name)).toEqual(['x'.repeat(50)]);
@@ -41,18 +45,19 @@ describe('offeredLabels', () => {
   it('sorts out very many in a moment', () => {
     const long = Array.from({ length: 100_000 }, (_, i) => `${i} ${'x'.repeat(60)}`);
 
-    expect(offeredLabels([picture(...long)], []).tooLong).toHaveLength(long.length);
+    expect(offeredLabels([picture(...long)], [], LIMITS).tooLong).toHaveLength(long.length);
   });
 
   it('keeps the most used of the new ones when there is not room for all', () => {
     const labels = offeredLabels(
       [picture('rare', 'common', 'label 0'), picture('common')],
-      has(MAX_LABELS - 1),
+      has(2),
+      LIMITS,
     );
 
     expect(labels.room).toBe(1);
     expect(labels.noRoom).toEqual(['rare']);
     expect(labels.offered.map((l) => l.name)).toEqual(['common', 'label 0']);
-    expect(offeredLabels([picture('common')], has(MAX_LABELS)).noRoom).toEqual(['common']);
+    expect(offeredLabels([picture('common')], has(3), LIMITS).noRoom).toEqual(['common']);
   });
 });

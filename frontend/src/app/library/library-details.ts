@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, output, viewChild } from '@angular/core';
-import { LibraryApiService, MAX_DOWNLOAD } from '../core/library-api.service';
+import { LibraryApiService } from '../core/library-api.service';
 import { LibraryLabel } from '../core/models';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
@@ -15,6 +15,7 @@ import {
   typeName,
 } from './library-selection';
 import { pictureUrl, ShownPicture, splitSamples } from './shown-picture';
+import { LimitsService } from '../core/limits';
 
 /** How many of the selected pictures the panel shows as small pictures; the rest are counted. */
 const STRIP_LIMIT = 12;
@@ -65,7 +66,7 @@ const STRIP_LIMIT = 12;
               class="name-field"
               name="libraryPictureName"
               [attr.aria-label]="'Name of ' + image.name"
-              maxlength="100"
+              [attr.maxlength]="limits().pictureNameLength"
               [value]="image.name"
               (change)="rename(image, $event)"
             />
@@ -167,16 +168,20 @@ const STRIP_LIMIT = 12;
               <app-icon name="export" [size]="16" /> Download {{ countText() }}
             </button>
             <span class="hint">Needs an approved account; download them one at a time.</span>
-          } @else if (images().length <= maxDownload) {
+          } @else if (images().length <= limits().libraryPicturesPerDownload) {
             <a class="button" [href]="zipUrl()" download>
               <app-icon name="export" [size]="16" /> Download {{ countText() }}
             </a>
             <span class="hint">A ZIP file, with their labels.</span>
           } @else {
-            <button type="button" disabled [title]="'At most ' + maxDownload + ' at a time'">
+            <button
+              type="button"
+              disabled
+              [title]="'At most ' + limits().libraryPicturesPerDownload + ' at a time'"
+            >
               <app-icon name="export" [size]="16" /> Download {{ countText() }}
             </button>
-            <span class="hint">At most {{ maxDownload }} at a time.</span>
+            <span class="hint">At most {{ limits().libraryPicturesPerDownload }} at a time.</span>
           }
           @if (editing() && !trash() && own()) {
             <button type="button" class="danger" (click)="deleteRequested.emit()">
@@ -307,6 +312,7 @@ const STRIP_LIMIT = 12;
   `,
 })
 export class LibraryDetails {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly libraryApi = inject(LibraryApiService);
   /** The pictures selected, in the order shown. */
   readonly images = input.required<readonly ShownPicture[]>();
@@ -340,7 +346,6 @@ export class LibraryDetails {
   /** Delete the selected pictures in the trash for good, once asked. */
   readonly deleteForGoodRequested = output<void>();
 
-  protected readonly maxDownload = MAX_DOWNLOAD;
   protected readonly typeName = typeName;
   protected readonly sizeText = sizeText;
   protected readonly dayText = dayText;

@@ -61,7 +61,10 @@ import java.util.zip.ZipOutputStream;
 public class GeneratorService {
 
     private static final int SEARCH_LIMIT = 50;
-    private static final int MAX_NAME_LENGTH = 100;
+    /** The longest name of a project, a table or a form. */
+    public static final int MAX_NAME_LENGTH = 100;
+    /** The longest description of a project. */
+    public static final int MAX_DESCRIPTION_LENGTH = 2_000;
 
     private final GeneratorProjectRepository projects;
     private final GeneratorTableRepository tables;

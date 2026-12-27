@@ -69,7 +69,9 @@ public class LibraryService {
     public static final int PAGE_SIZE = 60;
     /** The folder a campaign's copies of library images are put in. */
     static final String COPY_FOLDER = "Library";
-    private static final int MAX_LABEL_LENGTH = 50;
+    static final int MAX_LABEL_LENGTH = 50;
+    /** The setting for the largest picture the library takes, with what it is unless set. */
+    static final String MAX_UPLOAD = "${rrpg.library.max-upload:20MB}";
     /** The most labels the library has: every one is sent with the samples and the list of labels, not in pages. */
     public static final int MAX_LABELS = 500;
     /** The most pictures one change of several (labels, trash, restore, delete) takes. */
@@ -93,7 +95,7 @@ public class LibraryService {
 
     public LibraryService(LibraryImageRepository library, LibraryLabelRepository labels, StoredImageRepository images,
                           ImageService imageService, SamplePictures samples, LibraryTurns turns,
-                          @Value("${rrpg.library.max-upload:20MB}") DataSize maxUpload) {
+                          @Value(MAX_UPLOAD) DataSize maxUpload) {
         this.library = library;
         this.labels = labels;
         this.images = images;

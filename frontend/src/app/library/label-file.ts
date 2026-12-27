@@ -1,4 +1,4 @@
-import { MAX_LABELS } from '../core/library-api.service';
+import { BUILT_IN_LIMITS } from '../core/limits';
 
 /**
  * The file in a ZIP file of library pictures that tells their names in the library and their labels, as the server
@@ -8,13 +8,11 @@ import { MAX_LABELS } from '../core/library-api.service';
 
 /** What the file is called in the ZIP file. */
 export const LABEL_FILE = 'library-labels.json';
-/** The longest name of a label (the server's limit). */
-export const MAX_LABEL_LENGTH = 50;
 
 const FORMAT = 'remoterpg-library-1';
 /** The most pictures the file is read for, and labels of all of them together; the server's have 50 pictures. */
 const MAX_PICTURES = 2000;
-const MAX_LABELS_READ = 50 * MAX_LABELS;
+const MAX_LABELS_READ = 50 * BUILT_IN_LIMITS.labelsInLibrary;
 /** How long a name or a label is read: as the longest name in the library, and longer than a label may be. */
 const MAX_TEXT = 100;
 
@@ -70,7 +68,7 @@ export function readLabelFile(text: string): Map<string, Described> | null {
       continue;
     }
     const said: unknown[] = Array.isArray(picture['labels']) ? picture['labels'] : [];
-    const read = said.slice(0, Math.min(room, MAX_LABELS));
+    const read = said.slice(0, Math.min(room, BUILT_IN_LIMITS.labelsInLibrary));
     room -= read.length;
     described.set(picture['file'], {
       name: clean(picture['name']) || null,

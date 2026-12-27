@@ -29,8 +29,8 @@ import { VttImportDialog } from '../vtt-import-dialog';
 import { MAX_IMAGE_OFFSET, MAX_SCALE_PERCENT, MIN_SCALE_PERCENT } from '../line-up';
 import { fittedBoard, mismatchOf, mismatchWords, PictureOnBoard, shrinks } from '../picture-fit';
 import { leftOffWords } from '../pixi/off-board';
-import { MAX_SQUARES } from './map-panel';
 import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
+import { LimitsService } from '../../core/limits';
 
 /**
  * GM: the background of the map being shown, first in the Map section: its picture (uploaded, from the campaign's or
@@ -199,7 +199,7 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
                 <input
                   type="number"
                   min="0.5"
-                  [max]="max"
+                  [max]="max()"
                   step="0.5"
                   [attr.aria-label]="'Image width in ' + cells()"
                   [title]="
@@ -465,6 +465,7 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
   `,
 })
 export class MapBackgroundPanel {
+  private readonly limits = inject(LimitsService).limits;
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
   readonly map = input<MapInfo | null>(null);
@@ -505,7 +506,7 @@ export class MapBackgroundPanel {
   });
 
   /** The most squares wide the picture may be made. */
-  protected readonly max = MAX_SQUARES;
+  protected readonly max = computed(() => this.limits().mapSquares);
   protected readonly maxOffset = MAX_IMAGE_OFFSET;
   /** Set while an offset field has focus, so offsets echoed back by the server do not overwrite what is typed. */
   protected typing = false;
@@ -612,11 +613,12 @@ export class MapBackgroundPanel {
     const larger =
       fitted.right - fitted.left > board.right - board.left ||
       fitted.bottom - fitted.top > board.bottom - board.top;
-    if ((columns > MAX_SQUARES || rows > MAX_SQUARES) && larger) {
+    const max = this.max();
+    if ((columns > max || rows > max) && larger) {
       return {
         words:
           `${mismatchWords(mismatch)} The picture needs ${columns} by ${rows} squares; a board can be at most ` +
-          `${MAX_SQUARES} by ${MAX_SQUARES}. Scale it down first.`,
+          `${max} by ${max}. Scale it down first.`,
         possible: false,
       };
     }

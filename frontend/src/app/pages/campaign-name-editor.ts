@@ -1,6 +1,6 @@
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
-import { MAX_CAMPAIGN_NAME } from '../core/models';
+import { LimitsService } from '../core/limits';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from '../ui/save-run';
@@ -16,7 +16,7 @@ import { valueOf } from '../ui/dom-events';
       <input
         type="text"
         aria-label="Campaign name"
-        [maxLength]="maxName"
+        [maxLength]="limits().campaignNameLength"
         [value]="draft()"
         (input)="edit($event)"
         (keydown.enter)="dirty() && !problem() && save()"
@@ -58,10 +58,9 @@ import { valueOf } from '../ui/dom-events';
   `,
 })
 export class CampaignNameEditor {
+  protected readonly limits = inject(LimitsService).limits;
   private readonly board = inject(BoardStore);
   private readonly campaignCommands = inject(CampaignCommands);
-
-  protected readonly maxName = MAX_CAMPAIGN_NAME;
 
   private readonly stored = computed(
     () => this.board.board()?.sessionName ?? this.board.me()?.sessionName ?? '',

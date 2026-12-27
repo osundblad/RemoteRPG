@@ -2,6 +2,7 @@ import { Component, DestroyRef, DOCUMENT, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AppVersionService } from './core/app-version';
 import { BoardStore } from './core/board.store';
+import { LimitsService } from './core/limits';
 import { keepLibraryTabForLibrary } from './core/library-tab';
 import { PageScroll } from './core/page-scroll';
 import { SafetyCardHost } from './board/safety-card-notices';
@@ -14,6 +15,7 @@ import { NoticeHost } from './ui/notices';
  * just done that any page tells through the NoticeService, with the campaign's safety cards above them on every page
  * but the board (which shows them itself). The browser's context menu is kept shut but where it helps (see
  * guardBrowserMenu), and a new version of the app is watched for (see AppVersionService).
+ * The server is asked for its limits (see LimitsService).
  * Pages open at their top (see PageScroll), and the tab the image library was opened in is its own only while it shows
  * it (see keepLibraryTabForLibrary).
  */
@@ -39,6 +41,7 @@ export class App {
     inject(DestroyRef).onDestroy(guardBrowserMenu(inject(DOCUMENT)));
     inject(AppVersionService).start();
     inject(PageScroll).start();
+    void inject(LimitsService).load();
     keepLibraryTabForLibrary();
   }
 }
