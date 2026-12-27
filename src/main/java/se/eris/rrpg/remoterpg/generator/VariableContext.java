@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.generator;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -57,6 +58,11 @@ public class VariableContext {
             return Optional.of(value);
         }
         return parent == null ? Optional.empty() : parent.get(variable);
+    }
+
+    /** This scope's own variables by name, without its parent's; what is set later is not in it. */
+    public @NonNull Map<String, Object> own() {
+        return Collections.unmodifiableMap(new HashMap<>(variables));
     }
 
     @Override

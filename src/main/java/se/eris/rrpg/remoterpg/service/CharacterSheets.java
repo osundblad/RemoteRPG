@@ -48,6 +48,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -521,7 +523,9 @@ public class CharacterSheets {
      * in. Each change is given to {@code publish}, and all of them returned. Each campaign in a transaction of its
      * own, in its turn, which it holds until its changes have been published: one transaction changes one campaign
      * (see {@code CampaignStore}), and the campaign's events go out in the order of its changes. So it runs in no
-     * transaction of its own, which would only hold a connection meanwhile.
+     * transaction of its own, which would only hold a connection meanwhile. The values are worked out before the turn
+     * is taken, and are kept for it, so that who plays does not wait for them. Several changes of a project in a row
+     * are to be refreshed for together ({@link TableRefreshes}).
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish) {
@@ -529,18 +533,56 @@ public class CharacterSheets {
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
-                state.inCampaignTurn(found.getId(), () -> {
-                    SheetCampaign campaign = campaigns.load(found.getId());
-                    return sheets.findBySessionId(found.getId()).stream()
-                            .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
-                            .toList();
-                }, made -> made.forEach(change -> {
+                int tries = 1;
+                while (!refreshed(found.getId(), projectId, tries == MOST_TRIES, change -> {
                     publish.accept(change);
                     changes.add(change);
-                }));
+                })) {
+                    tries++;
+                }
             }
         }
         return changes;
+    }
+
+    /** How many times a campaign's sheets are worked out for one change when its other projects change meanwhile. */
+    private static final int MOST_TRIES = 3;
+
+    /**
+     * Works out a campaign's sheets and then, in its turn, has them published. False, with nothing done in the turn,
+     * when another of its projects changed meanwhile: they are to be worked out again, which would keep the players
+     * waiting in the turn. {@code last}: they are published anyway.
+     */
+    private boolean refreshed(UUID sessionId, UUID projectId, boolean last, Consumer<Change> publish) {
+        AtomicReference<SheetCampaign> before = new AtomicReference<>();
+        state.beforeCampaignTurn(sessionId, () -> before.set(workOut(sessionId)));
+        AtomicBoolean done = new AtomicBoolean(true);
+        state.inCampaignTurn(sessionId, () -> {
+            if (sessions.findById(sessionId).isEmpty()) {
+                return List.<Change>of(); // deleted meanwhile; the others are gone through
+            }
+            SheetCampaign now = campaigns.load(sessionId);
+            if (!last && projection.outdated(now, before.get(), projectId)) {
+                done.set(false);
+                return List.<Change>of();
+            }
+            SheetCampaign campaign = now.after(before.get());
+            return sheets.findBySessionId(sessionId).stream()
+                    .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
+                    .toList();
+        }, made -> made.forEach(publish));
+        return done.get();
+    }
+
+    /** Works out the derived values of the campaign's sheets; the campaign with them, null when it is gone. */
+    private @Nullable SheetCampaign workOut(UUID sessionId) {
+        if (sessions.findById(sessionId).isEmpty()) {
+            return null;
+        }
+        SheetCampaign campaign = campaigns.load(sessionId);
+        sheets.findBySessionId(sessionId).forEach(sheet -> projection.derivedValues(campaign, sheet));
+        campaign.letGoOfTables(); // the wait for the turn may be long
+        return campaign;
     }
 
     /** Puts the wounds of every character in the campaign on its tokens again, e.g. after hit point settings changed. */

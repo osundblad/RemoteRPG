@@ -13,6 +13,8 @@ public interface GeneratorProjectRepository extends JpaRepository<GeneratorProje
 
     List<GeneratorProject> findByOwnerOrderByNameAsc(String owner);
 
+    long countByOwner(String owner);
+
     boolean existsByOwnerAndNameIgnoreCase(String owner, String name);
 
     /**

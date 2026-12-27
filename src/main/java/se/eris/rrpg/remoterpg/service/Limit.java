@@ -46,6 +46,16 @@ public enum Limit {
     PROJECT_DESCRIPTION_LENGTH("projectDescriptionLength", 100, GeneratorService.MAX_DESCRIPTION_LENGTH),
     /** The rows of a random table, with those of its sub-tables. */
     TABLE_ROWS("tableRows", 100, 2_000, GeneratorService.MAX_ROWS, null, null, null),
+    PROJECTS_PER_USER("projectsPerUser", 1, 100, 1_000,
+            Counted.YOU, "table project", "table projects"),
+    TABLES_PER_PROJECT("tablesPerProject", 200, 1_000, 5_000,
+            Counted.PROJECT, "table", "tables"),
+    /** Hit location tables are kept as forms, so they are counted, and named, with them. */
+    FORMS_PER_PROJECT("formsPerProject", 200, 1_000, 5_000,
+            Counted.PROJECT, "form or hit location table", "forms and hit location tables"),
+    /** The bytes of a table project's tables and forms together: what a roll, a search or a download reads. */
+    PROJECT_BYTES("projectBytes", Limit.Size.MEGABYTE, 20 * Limit.Size.MEGABYTE, 50 * Limit.Size.MEGABYTE,
+            null, null, null),
 
     PICTURE_NAME_LENGTH("pictureNameLength", 20, ImageService.MAX_NAME_LENGTH),
     LABEL_LENGTH("labelLength", 20, LibraryService.MAX_LABEL_LENGTH),
@@ -115,6 +125,7 @@ public enum Limit {
         MAP("This map", " has ", "it", "it has"),
         CAMPAIGN("This campaign", " has ", "it", "it has"),
         LIBRARY("The library", " has ", "it", "it has"),
+        PROJECT("This project", " has ", "it", "it has"),
         YOU("You", " have ", "you", "you have");
 
         private final String whose;

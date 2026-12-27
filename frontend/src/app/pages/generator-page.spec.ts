@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { GeneratorProject } from '../core/generator-models';
 import { GeneratorApiService } from '../core/generator-api.service';
@@ -85,7 +86,63 @@ describe('GeneratorPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/generator', 'p3']);
   });
 
+  it('says beside the form why no more projects can be created', async () => {
+    const { root, api, fixture } = await render(
+      true,
+      Array.from({ length: 100 }, (_, i) => ({ ...wood, id: `p${i}`, name: `Wood ${i}` })),
+    );
+    const submit = async (name: string) => {
+      const field = root.querySelector('input[aria-label="New project name"]') as HTMLInputElement;
+      field.value = name;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      (root.querySelector('form.create') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return root.querySelector('form.create + .problem')?.textContent;
+    };
+
+    expect(await submit('Loot')).toBe(
+      'You have 100 table projects, the most you can have. Delete one first',
+    );
+    expect(api.createProject).not.toHaveBeenCalled();
+  });
+
+  it('says beside the form why the server refused a new project', async () => {
+    const { root, api, fixture } = await render();
+    api.createProject.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'Not now' } })),
+    );
+    const field = root.querySelector('input[aria-label="New project name"]') as HTMLInputElement;
+    field.value = 'Loot';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (root.querySelector('form.create') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.querySelector('form.create + .problem')?.textContent).toBe('Not now');
+  });
+
   describe('with no projects of my own', () => {
+    it('stays with why the sample tables could not be added, the project in the list', async () => {
+      const { root, api, navigate, fixture } = await render(true, []);
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      api.addSamples.mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'Too many' } })),
+      );
+      api.myProjects.mockReturnValue(of({ canOwn: true, projects: [wood] }));
+
+      root.querySelector<HTMLButtonElement>('.samples button')!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+
+      expect(root.querySelector('.problem')?.textContent).toBe('Too many');
+      expect(root.querySelector('ul.projects button.name')?.textContent?.trim()).toBe(wood.name);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
     it('offers the sample tables, and starts a project from them', async () => {
       const { root, api, navigate, fixture } = await render(true, []);
       await new Promise((resolve) => setTimeout(resolve));

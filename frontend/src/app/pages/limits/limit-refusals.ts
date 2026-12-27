@@ -29,6 +29,7 @@ const ADVICE: Readonly<Partial<Record<CountLimit, string>>> = {
   drawingsPerMap: 'Clear the drawing first',
   playerDrawingsPerMap: 'Clear them first',
   labelsInLibrary: 'Delete one first',
+  projectsPerUser: 'Delete one first',
 };
 
 /** The refusals worded in their own way, with {n} for the limit. The server's own words up to the first brace. */
@@ -36,6 +37,8 @@ const OTHERS: Readonly<Record<Exclude<LimitKey, CountLimit | keyof typeof TEXTS>
   creatureFormLength: 'The form of {creature} can be at most {n} characters',
   diceLength: 'Dice must be at most {n} characters',
   tableRows: "A table can have at most {n} rows, counting its sub-tables'",
+  projectBytes:
+    "This project's tables and forms can be at most {n} MB together, and this would make them {more} MB. Delete some, or put some in another project",
   mapSquares: 'The board can be at most {n} squares wide and high',
   lightsTimesDarkness:
     'This map has {lights} lights and {dark} areas of darkness. Remove some of either to add more',
@@ -62,6 +65,7 @@ export function refusalOf(key: LimitKey, most: number): string {
   return OTHERS[key as keyof typeof OTHERS]
     .replace('{n}', String(most))
     .replace('{creature}', 'Troll')
+    .replace('{more}', `${most + 1}.3`)
     .replace('{lights}', String(Math.floor(most / dark)))
     .replace('{dark}', String(dark));
 }

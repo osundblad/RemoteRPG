@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TableRefreshesProbe;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.StoreProbe;
@@ -85,7 +86,8 @@ class TablesChangedTests {
             return null;
         }).when(publisher).publishSheet(any());
         controller = new GeneratorController(generator, rolls, sheets, publisher, samples,
-                mock(ExportDownloads.class), HeavyWorkProbe.heavyWork(Duration.ofSeconds(10)));
+                mock(ExportDownloads.class), HeavyWorkProbe.heavyWork(Duration.ofSeconds(10)),
+                TableRefreshesProbe.atOnce());
 
         SessionInfo info = sessions.create(new CreateSessionRequest("Tables", "GM"), null);
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);

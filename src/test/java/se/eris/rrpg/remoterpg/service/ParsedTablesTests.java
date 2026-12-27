@@ -8,6 +8,8 @@ import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
+import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -143,6 +145,35 @@ class ParsedTablesTests {
 
         assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
         assertThat(begun).hasValue(1);
+    }
+
+    /**
+     * A project too large to be kept is shared by those who roll on it at the same time, so that many at once do not
+     * each have a copy in memory; a change of it is read for whoever asks next.
+     */
+    @Test
+    void aProjectTooLargeToKeepIsSharedWhileItIsUsed() {
+        AtomicInteger read = new AtomicInteger();
+        TableJson table = mock(TableJson.class);
+        when(table.toModel()).thenAnswer(_ -> JsonMapper.builder().build()
+                .readValue("{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class).toModel());
+        ParsedTables large = new ParsedTables(_ -> {
+            read.incrementAndGet();
+            return List.of(new GeneratorTableRepository.Stored("long",
+                    "x".repeat((int) ParsedTables.MAX_PARSED_CHARS + 1), null));
+        }, _ -> table, changes, () -> wait);
+        GeneratorProject asked = project("anna");
+
+        List<Table> first = large.models(asked, "anna");
+        assertThat(large.models(asked, "bo")).isSameAs(first);
+        assertThat(large.kept(asked.getId())).isSameAs(first);
+        assertThat(read).hasValue(1);
+
+        changes.changed(asked.getId());
+        assertThat(large.kept(asked.getId())).isNull();
+        assertThat(large.models(asked, "bo")).isNotSameAs(first);
+        assertThat(read).hasValue(2);
+        assertThat(first).hasSize(1); // used until here
     }
 
     /** One that changed since is read again: what the others wait for is from before the change. */

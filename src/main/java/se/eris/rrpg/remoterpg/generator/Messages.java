@@ -10,7 +10,7 @@ import java.util.List;
  * {@link #MAX_LENGTH} characters, and how many more there were. A message quotes what is wrong, and a table may have
  * very many rows with the same fault, so without a limit they could be many times as large as the table itself.
  */
-final class Messages {
+public final class Messages {
 
     static final int MOST = 50;
     static final int MAX_LENGTH = 500;
@@ -39,7 +39,7 @@ final class Messages {
     }
 
     /** The text, or its beginning with an ellipsis when it is longer than {@code most} characters. */
-    static @NonNull String cut(String text, int most) {
+    public static @NonNull String cut(String text, int most) {
         if (text.length() <= most) {
             return text;
         }
