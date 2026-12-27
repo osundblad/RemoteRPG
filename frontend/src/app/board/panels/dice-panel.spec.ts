@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Roll, RollResult } from '../../core/models';
+import { Roll, RolledTerm, RollResult } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { NoticeService } from '../../ui/notices';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
@@ -20,6 +20,17 @@ function die(sides: number, face: number): RollResult {
     ],
     total: face,
   };
+}
+
+/** So many dice of the given sides, each of which came up {@code face}, added up. */
+function many(count: number, sides: number, face: number): RolledTerm {
+  return { sign: 1, count, sides, dice: Array(count).fill(face), value: count * face };
+}
+
+/** A result of one unnamed part with these terms. */
+function sum(...terms: RolledTerm[]): RollResult {
+  const total = terms.reduce((all, term) => all + term.value, 0);
+  return { parts: [{ label: null, terms, total }], total };
 }
 
 function roll(overrides: Partial<Roll> = {}): Roll {
@@ -207,6 +218,61 @@ describe('DicePanel', () => {
     const total = item.querySelector('.total')!;
     expect(total.textContent?.trim()).toBe('Success');
     expect(total.classList).toContain('success');
+  });
+
+  describe('many dice', () => {
+    const twos = `[${Array(11).fill(2).join(', ')}]`;
+    const buttons = (el: HTMLElement) => [
+      ...el.querySelectorAll<HTMLButtonElement>('.dice button'),
+    ];
+    const dice = (el: HTMLElement) =>
+      [...el.querySelectorAll('.dice')].map((d) => d.textContent?.replace(/\s+/g, ' ').trim());
+
+    it('are their sum until clicked, and again after another click', () => {
+      const { fixture, el } = setup([roll({ results: [sum(many(3, 6, 4), many(11, 4, 2))] })]);
+      expect(dice(el)).toEqual(['[4, 4, 4] + 11d4: 22']);
+      const [button] = buttons(el);
+      expect(button.textContent?.trim()).toBe('11d4: 22');
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(button.title).toBe('Show each die');
+      const into = vi.fn();
+      el.querySelector('.dice')!.scrollIntoView = into;
+
+      button.click();
+      fixture.detectChanges();
+      expect(dice(el)).toEqual([`[4, 4, 4] + 11d4: 22 ${twos}`]);
+      expect(buttons(el)[0]).toBe(button); // the same button, so the focus stays on it
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(button.title).toBe('Hide the dice');
+      expect(into).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+
+      button.click();
+      fixture.detectChanges();
+      expect(dice(el)).toEqual(['[4, 4, 4] + 11d4: 22']);
+      expect(into).toHaveBeenCalledOnce();
+    });
+
+    it('open one group at a time, which stays open when others roll', () => {
+      const first = roll({ results: [sum(many(11, 4, 2), many(11, 4, 2)), sum(many(11, 4, 2))] });
+      const { fixture, el } = setup([first]);
+      buttons(el)[1].click();
+      fixture.detectChanges();
+      const opened = [`11d4: 22 + 11d4: 22 ${twos}`, '11d4: 22'];
+      expect(dice(el)).toEqual(opened);
+
+      const next = roll({ id: 'r2', results: [sum(many(11, 4, 2))] });
+      fixture.componentRef.setInput('rolls', [first, next]);
+      fixture.detectChanges();
+      expect(dice(el)).toEqual([...opened, '11d4: 22']);
+    });
+
+    it('open for one PC alone in a roll for all PCs', () => {
+      const pc = (tokenId: string) => ({ tokenId, name: tokenId, results: [sum(many(11, 4, 2))] });
+      const { fixture, el } = setup([roll({ results: [], pcs: [pc('ada'), pc('lina')] })]);
+      buttons(el)[1].click();
+      fixture.detectChanges();
+      expect(dice(el)).toEqual(['11d4: 22', `11d4: 22 ${twos}`]);
+    });
   });
 
   it('says what a roll was for before what was rolled, when it says', () => {
@@ -862,5 +928,39 @@ describe('describeParts', () => {
         },
       ]),
     ).toBe('[3] < [9] - 1 (8)');
+  });
+
+  describe('of more than ten dice', () => {
+    const texts = (...terms: RolledTerm[]) => shown(sum(...terms).parts);
+    const listed = (count: number, face: number) => `[${Array(count).fill(face).join(', ')}]`;
+
+    it('gives their sum, with the dice beside it, and ten one by one', () => {
+      expect(texts(many(10, 6, 3))).toBe(listed(10, 3));
+      expect(describeParts(sum(many(11, 6, 3)).parts)).toEqual([
+        { text: '11d6: 33', dice: listed(11, 3) },
+      ]);
+    });
+
+    it('goes by each group, a subtracted one without its sign, and keeps what follows', () => {
+      const subtracted = { ...many(12, 4, 2), sign: -1, value: -24 };
+      const five = { sign: 1, count: 0, sides: 0, dice: [], value: 5 };
+      expect(texts(many(20, 6, 1), subtracted, many(2, 8, 7), five)).toBe(
+        '20d6: 20 - 12d4: 24 + [7, 7] + 5',
+      );
+    });
+
+    it('does so in a formula and on both sides of a test', () => {
+      const part = { label: null, terms: [many(11, 6, 3)], total: 16 };
+      expect(shown([{ ...part, formula: true }])).toBe('11d6: 33');
+      const compared = { operator: '>=', terms: [many(12, 6, 2)], total: 24 };
+      expect(shown([{ ...part, total: 33, compared }])).toBe('11d6: 33 ≥ 12d6: 24');
+    });
+
+    it('shows each die when some were dropped, exploded or counted, also when none succeeded', () => {
+      expect(texts({ ...many(12, 6, 3), value: 33, dropped: [0] })).toContain('[~3~, 3');
+      expect(texts({ ...many(12, 6, 3), exploded: [0] })).toContain('[3!, 3');
+      expect(texts({ ...many(12, 6, 6), value: 12, successes: [0] })).toContain('[*6*, 6');
+      expect(texts({ ...many(12, 6, 3), value: 0 })).toBe(listed(12, 3));
+    });
   });
 });
