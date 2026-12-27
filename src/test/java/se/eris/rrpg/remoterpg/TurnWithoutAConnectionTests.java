@@ -61,6 +61,8 @@ class TurnWithoutAConnectionTests {
     @Autowired
     AppUserRepository users;
     @Autowired
+    Users accounts;
+    @Autowired
     ParticipantRepository participants;
     @Autowired
     GameSessionRepository campaigns;
@@ -88,6 +90,12 @@ class TurnWithoutAConnectionTests {
 
     /** Does the work while somebody else has the campaign's turn, which it has to wait for, without a connection. */
     private void waitsWithoutAConnection(UUID campaign, Runnable work) throws Exception {
+        waitsWithoutAConnection(campaign, work, () -> {
+        });
+    }
+
+    /** The same, with something else done while the work waits. */
+    private void waitsWithoutAConnection(UUID campaign, Runnable work, Runnable meanwhile) throws Exception {
         HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread worker = new Thread(work);
@@ -100,6 +108,7 @@ class TurnWithoutAConnectionTests {
             assertThat(worker.isAlive()).as("waits for the turn").isTrue();
             await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(
                     pool.getHikariPoolMXBean().getActiveConnections()).as("connections in use").isZero());
+            meanwhile.run();
             assertThat(waitsForATurn(worker)).as("still waits").isTrue();
         } finally {
             order.unlock(campaign);
@@ -119,12 +128,30 @@ class TurnWithoutAConnectionTests {
     void aNewDisplayName() throws Exception {
         for (SessionInfo campaign : new SessionInfo[] {first, second}) {
             String name = "Olof " + UniqueIds.next();
-            waitsWithoutAConnection(campaign.sessionId(), () -> members.renameMember(user, name, _ -> {
+            accounts.setDisplayName(new Users.Actor(null, user), user, name);
+            waitsWithoutAConnection(campaign.sessionId(), () -> members.renameMember(user, _ -> {
             }));
             for (SessionInfo each : new SessionInfo[] {first, second}) {
                 assertThat(participants.findBySessionIdAndUserId(each.sessionId(), user).orElseThrow()
                         .getDisplayName()).isEqualTo(name);
             }
+        }
+    }
+
+    /** A rename that waits for a campaign's turn while the account is renamed once more gives it the later name. */
+    @Test
+    void aNewerDisplayNameSavedWhileARenameWaits() throws Exception {
+        Users.Actor self = new Users.Actor(null, user);
+        for (SessionInfo campaign : new SessionInfo[] {first, second}) {
+            String newer = "Olga " + UniqueIds.next();
+            accounts.setDisplayName(self, user, "Olof " + UniqueIds.next());
+
+            waitsWithoutAConnection(campaign.sessionId(), () -> members.renameMember(user, _ -> {
+            }), () -> accounts.setDisplayName(self, user, newer));
+
+            // The other campaign may have had its turn before, with the name of then
+            assertThat(participants.findBySessionIdAndUserId(campaign.sessionId(), user).orElseThrow()
+                    .getDisplayName()).isEqualTo(newer);
         }
     }
 

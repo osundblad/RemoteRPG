@@ -5,8 +5,11 @@ import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
@@ -30,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -199,6 +203,12 @@ public class Users {
      * server send as many as they like, not by deleting their account and signing up again either.
      */
     static final int MOST_ADDED_A_DAY = 5;
+
+    /**
+     * How long a new display name waits for a lock, as PostgreSQL writes it: for each it meets, so for several that end
+     * one after the other longer in all.
+     */
+    private static final String RENAME_WAITS = "2s";
 
     private final MissLimit added = new MissLimit(MOST_ADDED_A_DAY, Duration.ofDays(1), System::currentTimeMillis);
     private final AppUserRepository users;
@@ -480,24 +490,63 @@ public class Users {
      * Changes the name the user is shown by (see AccessControl.md): the user themselves, an admin for users who are no
      * admins, or a superadmin for those and admins; nobody else changes a superadmin's. Tidied
      * ({@link DisplayNames#tidied}); 409 when someone else has one with the same key (one that shows the same, ignoring
-     * case); 400 when it looks like an admin's and the user is not an admin. The caller renames the user's participants
-     * in their campaigns.
+     * case); 400 when it looks like an admin's and the user is not an admin; 403 for a blocked user's own change; 429
+     * when the user is being changed, or something saved as theirs, and that takes longer than {@link #RENAME_WAITS}. The caller
+     * renames the user's participants in their campaigns.
      */
     public AppUser setDisplayName(Actor actor, UUID userId, String name) {
         if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
             throw Errors.forbidden("Only you or an admin can change your name");
         }
+        boolean own = userId.equals(actor.userId());
+        if (own) {
+            // What can be refused without the user is refused before the wait below, which keeps a connection. Whether
+            // a name like an admin's is taken is said only to those who may have one, once the user is read
+            String asked = DisplayNames.checked(name, true);
+            if (!DisplayNames.looksLikeAdmin(asked)) {
+                requireFree(asked, userId);
+            }
+        }
+        // Locked: of two renames at once the later starts from the name the earlier gave, so that the name and the key
+        // it is compared by, of which only what changed is written, are always of the same rename
+        lockForRename(userId);
         AppUser user = user(userId);
+        if (own && isBlocked(user)) {
+            throw Errors.forbidden("This account is blocked"); // while the rename waited
+        }
         requireMayRename(actor, user);
         String cleaned = DisplayNames.checked(name, isAdmin(user));
         limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", cleaned, user.getDisplayName());
-        users.findByDisplayNameKey(DisplayNames.key(cleaned))
-                .filter(other -> !other.getId().equals(userId))
-                .ifPresent(other -> {
-                    throw Errors.conflict("Someone is called " + cleaned + " already");
-                });
+        requireFree(cleaned, userId);
         user.setDisplayName(cleaned);
-        return users.saveAndFlush(user);
+        return waitingShortly(() -> users.saveAndFlush(user));
+    }
+
+    /** Refuses (409) a name that shows the same as another user's. */
+    private void requireFree(String cleaned, UUID userId) {
+        if (users.idByDisplayNameKey(DisplayNames.key(cleaned)).filter(other -> !other.equals(userId)).isPresent()) {
+            throw Errors.conflict("Someone is called " + cleaned + " already");
+        }
+    }
+
+    /**
+     * Locks the user for a new display name until the transaction ends. Fully at once, so that a rename that waits for
+     * what is being saved as the user's does not have the lesser lock meanwhile, for which a block of them would wait;
+     * and only for {@link #RENAME_WAITS}, as whoever waits keeps a database connection.
+     */
+    private void lockForRename(UUID userId) {
+        users.waitForLocksAtMost(RENAME_WAITS);
+        waitingShortly(() -> users.lockFully(userId));
+    }
+
+    /** Does part of a rename, refused (429) when it waited too long for a lock. */
+    private static <T> T waitingShortly(Supplier<T> part) {
+        try {
+            return part.get();
+        } catch (PessimisticLockingFailureException e) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "The account is being changed just now; try again in a moment", e);
+        }
     }
 
     /** Refuses unless it is the user themselves, or no superadmin and, unless a superadmin asks, no admin either. */
@@ -600,6 +649,9 @@ public class Users {
     public AdminUserDto update(Actor actor, UUID userId, UpdateUserRequest request) {
         requireAdmin(actor);
         // Locked: two admins changing the user at once change it one after the other, neither change lost
+        if (request.displayName() != null) {
+            lockForRename(userId); // as setDisplayName does, before the lesser lock
+        }
         AppUser user = users.findLockedById(userId).orElseThrow(() -> Errors.notFound("No such user"));
         if (request.status() != null || request.admin() != null) {
             changeStatusOrAdmin(actor, user, request);
@@ -782,7 +834,7 @@ public class Users {
      */
     public boolean delete(UUID userId, DeletionStarted started) {
         // Locked first, so that nothing is saved as theirs between the look at what is left and their end
-        if (users.lockForDeletion(userId).isEmpty()) {
+        if (users.lockFully(userId).isEmpty()) {
             return true;
         }
         AppUser user = user(userId);

@@ -187,7 +187,7 @@ public class SessionController {
         // Their own name: no role is needed for that, only for renaming someone else
         AppUser renamed = userService.setDisplayName(new Users.Actor(null, me.getId()), me.getId(),
                 body.displayName());
-        members.renameMember(renamed.getId(), renamed.getDisplayName(), publisher::publish);
+        members.renameMember(renamed.getId(), publisher::publish);
         return Map.of("displayName", renamed.getDisplayName());
     }
 

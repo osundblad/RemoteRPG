@@ -5,19 +5,20 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Transactions without a database: Spring's own handling of them (synchronizations, read-only, propagation), so the
- * store's units of work run as in the server. Counts the commits and rollbacks.
+ * store's units of work run as in the server, of several threads at once too. Counts the commits and rollbacks.
  */
 final class FakeTransactions extends AbstractPlatformTransactionManager {
 
-    int commits;
-    int rollbacks;
+    final AtomicInteger commits = new AtomicInteger();
+    final AtomicInteger rollbacks = new AtomicInteger();
     /** How long each transaction could take, in seconds; -1 for as long as it needs. */
-    final List<Integer> timeouts = new ArrayList<>();
+    final List<Integer> timeouts = new CopyOnWriteArrayList<>();
     /** Whether this thread is in a transaction. */
     private final ThreadLocal<Boolean> active = ThreadLocal.withInitial(() -> false);
 
@@ -44,12 +45,12 @@ final class FakeTransactions extends AbstractPlatformTransactionManager {
 
     @Override
     protected void doCommit(DefaultTransactionStatus status) {
-        commits++;
+        commits.incrementAndGet();
     }
 
     @Override
     protected void doRollback(DefaultTransactionStatus status) {
-        rollbacks++;
+        rollbacks.incrementAndGet();
     }
 
     @Override
