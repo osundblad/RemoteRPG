@@ -778,8 +778,9 @@ Campaign page (its images, the download and the import; an approved user can imp
 
 Admins and superadmins need not be in any campaign to use this page: the home page links to it (**All campaigns**)
 once they are signed in. With the gate on, they also have a **Users** page (linked from the home page and the All
-campaigns page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make
-and unmake admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account.
+campaigns page): new users wait there for approval, and admins approve, block, unblock and rename them. Superadmins also
+make, unmake and rename admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account,
+but for their own name.
 
 On a phone or a tablet (any window up to 1100 pixels wide) the Users page shows a card for each new user, with
 **Approve** and **Block**, and the others in a list below, where a tap on a name shows what can be done. An approved

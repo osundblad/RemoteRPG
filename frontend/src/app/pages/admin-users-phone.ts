@@ -146,42 +146,46 @@ export interface UserChoice {
                   {{ methods(user) }}. Last signed in
                   {{ user.lastSignedInAt | date: 'yyyy-MM-dd HH:mm' }}
                 </p>
-                <div class="actions">
-                  <ng-container *ngTemplateOutlet="renameButton; context: { $implicit: user }" />
-                  @if (changeable()(user)) {
-                    @let blocked = user.status === 'BLOCKED';
-                    <button
-                      type="button"
-                      [disabled]="working().has(user.id)"
-                      [attr.aria-label]="(blocked ? 'Unblock ' : 'Block ') + user.displayName"
-                      (click)="ask(blocked ? 'unblock' : 'block', user)"
-                    >
-                      {{ blocked ? 'Unblock' : 'Block' }}
-                    </button>
-                    @if (user.methods.length > 1) {
-                      <button
-                        type="button"
-                        [attr.aria-label]="'Change how ' + user.displayName + ' signs in'"
-                        (click)="ask('ways', user)"
-                      >
-                        Ways to sign in...
-                      </button>
-                    }
-                    @if (superadmin() && user.status === 'APPROVED') {
+                @if (renamable()(user)) {
+                  <div class="actions">
+                    <ng-container *ngTemplateOutlet="renameButton; context: { $implicit: user }" />
+                    @if (changeable()(user)) {
+                      @let blocked = user.status === 'BLOCKED';
                       <button
                         type="button"
                         [disabled]="working().has(user.id)"
-                        [attr.aria-label]="
-                          (user.admin ? 'Unmake admin ' : 'Make admin ') + user.displayName
-                        "
-                        (click)="ask(user.admin ? 'unmake-admin' : 'make-admin', user)"
+                        [attr.aria-label]="(blocked ? 'Unblock ' : 'Block ') + user.displayName"
+                        (click)="ask(blocked ? 'unblock' : 'block', user)"
                       >
-                        {{ user.admin ? 'Unmake admin' : 'Make admin' }}
+                        {{ blocked ? 'Unblock' : 'Block' }}
                       </button>
+                      @if (user.methods.length > 1) {
+                        <button
+                          type="button"
+                          [attr.aria-label]="'Change how ' + user.displayName + ' signs in'"
+                          (click)="ask('ways', user)"
+                        >
+                          Ways to sign in...
+                        </button>
+                      }
+                      @if (superadmin() && user.status === 'APPROVED') {
+                        <button
+                          type="button"
+                          [disabled]="working().has(user.id)"
+                          [attr.aria-label]="
+                            (user.admin ? 'Unmake admin ' : 'Make admin ') + user.displayName
+                          "
+                          (click)="ask(user.admin ? 'unmake-admin' : 'make-admin', user)"
+                        >
+                          {{ user.admin ? 'Unmake admin' : 'Make admin' }}
+                        </button>
+                      }
+                      <ng-container
+                        *ngTemplateOutlet="deleteButton; context: { $implicit: user }"
+                      />
                     }
-                    <ng-container *ngTemplateOutlet="deleteButton; context: { $implicit: user }" />
-                  }
-                </div>
+                  </div>
+                }
                 @if (whyFixed(user); as why) {
                   <p class="muted">{{ why }}</p>
                 }
@@ -353,6 +357,8 @@ export class AdminUsersPhone {
   readonly problems = input.required<ReadonlyMap<string, string>>();
   /** Whether the viewer may change the user. */
   readonly changeable = input.required<(user: AdminUser) => boolean>();
+  /** Whether the viewer may rename the user: themselves, and whomever they may change. */
+  readonly renamable = input.required<(user: AdminUser) => boolean>();
   /** Whether the viewer is a superadmin, who makes and unmakes admins. */
   readonly superadmin = input.required<boolean>();
   /** The viewer's own user id. */
@@ -435,7 +441,7 @@ export class AdminUsersPhone {
     return user.admin ? 'Admin' : null;
   }
 
-  /** Why nothing but the name of the user can be changed here; null when more can, or while the viewer is unknown. */
+  /** Why nothing of the user, or only their own name, can be changed here; null when more can, or while the viewer is unknown. */
   protected whyFixed(user: AdminUser): string | null {
     const viewer = this.viewerId();
     if (user.superadmin) {
@@ -446,7 +452,7 @@ export class AdminUsersPhone {
     }
     return user.id === viewer
       ? 'Delete your own account on the home page.'
-      : 'Only a superadmin can block or delete an admin.';
+      : 'Only a superadmin can rename, block or delete an admin.';
   }
 
   protected unfold(user: AdminUser): void {

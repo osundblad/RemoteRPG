@@ -184,7 +184,7 @@ class DevSignInTests {
 
     /**
      * Only blocking a user signs them out: changing anything else of a user whose status is stored as blocked leaves
-     * their browsers be, as for a superadmin, whom nothing stored blocks (an admin renames them here).
+     * their browsers be, as for a superadmin, whom nothing stored blocks (they rename themselves here).
      */
     @Test
     void onlyBlockingSignsAUserOut_notChangingTheNameOfOneStoredAsBlocked() throws Exception {
@@ -195,10 +195,8 @@ class DevSignInTests {
         String name = stored.getDisplayName();
         stored.setStatus(UserStatus.BLOCKED);
         users.save(stored);
-        HttpTestClient admin = new HttpTestClient(port);
-        signIn(admin, "admin");
         try {
-            assertThat(admin.send("PATCH", "/api/admin/users/" + sigrid, "{\"displayName\":\"Sigrid Renamed\"}")
+            assertThat(browser.send("PATCH", "/api/admin/users/" + sigrid, "{\"displayName\":\"Sigrid Renamed\"}")
                     .statusCode()).isEqualTo(200);
             assertThat(status().get("role").asString()).as("still signed in").isEqualTo("SUPERADMIN");
         } finally {

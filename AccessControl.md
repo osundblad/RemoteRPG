@@ -86,8 +86,9 @@ All five phases below are built.
   still what the user's name makes, and logs a warning with the count and the user ids when some are not (a JDK with
   another Unicode version), and a test pins the keys of letters that differ between Unicode versions to the JDK that
   production runs (`DisplayNameKeysTests`). A new user is given the name their sign-in gave, without its emoji (numbered " 2", " 3"... when taken).
-  They change it themselves on the home page; admins and superadmins change anyone's on the Users page. Their name in
-  every campaign they are in follows it.
+  They change it themselves on the home page. On the Users page an admin changes their own and those of users who are
+  no admins, and a superadmin also admins'; a superadmin's is changed by nobody but themselves. Their name in every
+  campaign they are in follows it.
 - A signed-in user is never asked for a name when creating or joining a campaign: their display name is used.
 - A guest types a name when they join; it is tidied the same way, and need not be unique.
 - Names that look like an admin's (admin, administrator, superadmin, moderator, staff, root, system, also disguised
@@ -106,8 +107,8 @@ All five phases below are built.
 
 | Role          | Who                                                                                                   | Can                                                                                                     |
 |---------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins and delete their accounts; switch to and download any campaign; choose where the database backups go and back up now (Users page); change the server's limits, such as how many tokens a map holds (each within what the app allows; the log says who changed what) |
-| admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users (approving or unblocking from a list that is out of date is refused); put up the notices on the home page (everybody reads them, signed in or not); see the server's limits and what each can be set to; see every campaign; rename campaigns; transfer a campaign's ownership; delete campaigns; download those without an owner |
+| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins, rename them and delete their accounts; switch to and download any campaign; choose where the database backups go and back up now (Users page); change the server's limits, such as how many tokens a map holds (each within what the app allows; the log says who changed what) |
+| admin         | Users a superadmin made admin                                                                         | Approve, block, unblock, rename and delete users who are no admins (approving or unblocking from a list that is out of date is refused); put up the notices on the home page (everybody reads them, signed in or not); see the server's limits and what each can be set to; see every campaign; rename campaigns; transfer a campaign's ownership; delete campaigns; download those without an owner |
 | approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects; see which version the server runs (home page's account menu and the feedback page; no secret, as the app's files and source are public) |
 | pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; run one as a GM its owner made them; run the campaigns they own from before an admin set them back to pending, with [less rights](#an-owner-who-waits-for-approval) |
 | blocked user  | Blocked by an admin                                                                                   | Nothing: every sign-in and campaign login of theirs ends at once, on every browser, for good            |

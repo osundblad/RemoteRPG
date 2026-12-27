@@ -477,16 +477,18 @@ public class Users {
     }
 
     /**
-     * Changes the name the user is shown by (see AccessControl.md): the user themselves, or an admin or superadmin
-     * for anyone. Tidied ({@link DisplayNames#tidied}); 409 when someone else has one with the same key (one that shows
-     * the same, ignoring case); 400 when it looks like an admin's and the user is not an admin. The caller renames the
-     * user's participants in their campaigns.
+     * Changes the name the user is shown by (see AccessControl.md): the user themselves, an admin for users who are no
+     * admins, or a superadmin for those and admins; nobody else changes a superadmin's. Tidied
+     * ({@link DisplayNames#tidied}); 409 when someone else has one with the same key (one that shows the same, ignoring
+     * case); 400 when it looks like an admin's and the user is not an admin. The caller renames the user's participants
+     * in their campaigns.
      */
     public AppUser setDisplayName(Actor actor, UUID userId, String name) {
         if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
             throw Errors.forbidden("Only you or an admin can change your name");
         }
         AppUser user = user(userId);
+        requireMayRename(actor, user);
         String cleaned = DisplayNames.checked(name, isAdmin(user));
         limits.requireLength(Limit.DISPLAY_NAME_LENGTH, "Name", cleaned, user.getDisplayName());
         users.findByDisplayNameKey(DisplayNames.key(cleaned))
@@ -496,6 +498,19 @@ public class Users {
                 });
         user.setDisplayName(cleaned);
         return users.saveAndFlush(user);
+    }
+
+    /** Refuses unless it is the user themselves, or no superadmin and, unless a superadmin asks, no admin either. */
+    private void requireMayRename(Actor actor, AppUser user) {
+        if (user.getId().equals(actor.userId())) {
+            return;
+        }
+        if (isSuperadmin(user)) {
+            throw Errors.forbidden("Only a superadmin themselves can change their name");
+        }
+        if (user.isAdmin() && actor.role() != ServerRole.SUPERADMIN) {
+            throw Errors.forbidden("Only a superadmin can rename another admin");
+        }
     }
 
     /** Whether the user with this id (none: a guest) is an admin now. */
@@ -578,8 +593,9 @@ public class Users {
     /**
      * Changes a user's status, admin flag or display name (see AccessControl.md). Admins approve, block and unblock
      * users; only a superadmin changes an admin, or makes or unmakes admins. Nobody changes a superadmin's status (they
-     * are named in the configuration) or their own, so nobody can lock themselves out. Admins rename anyone. Takes
-     * effect on the user's next request. A status chosen from a list that was out of date is refused (409).
+     * are named in the configuration) or their own, so nobody can lock themselves out. Who renames whom, see
+     * {@link #setDisplayName}. Takes effect on the user's next request. A status chosen from a list that was out of
+     * date is refused (409).
      */
     public AdminUserDto update(Actor actor, UUID userId, UpdateUserRequest request) {
         requireAdmin(actor);
@@ -589,7 +605,6 @@ public class Users {
             changeStatusOrAdmin(actor, user, request);
         }
         if (request.displayName() != null) {
-            // Admins and superadmins rename anyone, other admins, superadmins and themselves included.
             user = setDisplayName(actor, userId, request.displayName());
         }
         return dto(user, identities.findByUserIdIn(List.of(userId)));
