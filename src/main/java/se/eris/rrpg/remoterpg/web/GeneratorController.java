@@ -187,12 +187,12 @@ public class GeneratorController {
     @PostMapping("/projects/{projectId}/forms")
     public GeneratorFormDto createForm(@PathVariable UUID projectId, @Valid @RequestBody GeneratorFormRequest body,
                                        GeneratorUser user) {
-        return generator.createForm(user.actor(), user.owner(), projectId, body);
+        return heavy.of(user, () -> generator.createForm(user.actor(), user.owner(), projectId, body));
     }
 
     @GetMapping("/projects/{projectId}/forms/{name}")
     public GeneratorFormDto form(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
-        return generator.form(user.actor(), user.owner(), projectId, name);
+        return heavy.of(user, () -> generator.form(user.actor(), user.owner(), projectId, name));
     }
 
     @PutMapping("/projects/{projectId}/forms/{name}")

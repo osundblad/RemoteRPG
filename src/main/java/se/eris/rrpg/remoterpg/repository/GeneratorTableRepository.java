@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,6 +38,8 @@ public interface GeneratorTableRepository extends JpaRepository<GeneratorTable, 
     List<Listed> findListedByProjectId(@Param("projectId") UUID projectId);
 
     Optional<GeneratorTable> findByProjectIdAndName(UUID projectId, String name);
+
+    List<GeneratorTable> findByProjectIdAndNameIn(UUID projectId, Collection<String> names);
 
     /** Whether the project has a table of that name, without reading it. */
     boolean existsByProjectIdAndName(UUID projectId, String name);

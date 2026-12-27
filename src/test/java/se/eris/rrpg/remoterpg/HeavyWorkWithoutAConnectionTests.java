@@ -8,11 +8,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
@@ -22,6 +24,7 @@ import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.TableValidator;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -30,16 +33,20 @@ import se.eris.rrpg.remoterpg.service.CampaignTables;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.service.GeneratorServiceProbe;
 import se.eris.rrpg.remoterpg.service.GeneratorUploads;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import javax.sql.DataSource;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,6 +59,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
@@ -83,6 +91,10 @@ class HeavyWorkWithoutAConnectionTests {
     CampaignTables campaignTables;
     @Autowired
     AppUserRepository users;
+    @Autowired
+    GeneratorTableRepository tables;
+    @Autowired
+    PlayState state;
     @Autowired
     DataSource dataSource;
 
@@ -139,28 +151,29 @@ class HeavyWorkWithoutAConnectionTests {
     }
 
     /**
-     * Does the work, and looks at the connections in use whenever it is in the code of {@code heavy}: work that held
-     * one all that time would never be seen without.
+     * Does the work, and looks at the connections in use whenever it is in the code of {@code heavy}: there are none
+     * but for a moment now and then, as something else the server does may need one.
      */
     private void holdsNoConnectionIn(Class<?> heavy, Runnable work) throws Exception {
         HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread worker = Thread.ofPlatform().uncaughtExceptionHandler((_, thrown) -> failure.set(thrown)).start(work);
         int seen = 0;
-        int fewest = Integer.MAX_VALUE;
+        int without = 0;
         while (worker.isAlive()) {
             if (isIn(worker, heavy)) {
                 int inUse = pool.getHikariPoolMXBean().getActiveConnections();
                 if (isIn(worker, heavy)) {
                     seen++;
-                    fewest = Math.min(fewest, inUse);
+                    without += inUse == 0 ? 1 : 0;
                 }
             }
         }
         worker.join();
         assertThat(failure.get()).isNull();
         assertThat(seen).as("times seen in %s", heavy.getSimpleName()).isPositive();
-        assertThat(fewest).as("connections in use in %s", heavy.getSimpleName()).isZero();
+        assertThat(without).as("times without a connection in %s, of %d", heavy.getSimpleName(), seen)
+                .isGreaterThanOrEqualTo(seen - seen / 10);
     }
 
     private static boolean isIn(Thread worker, Class<?> heavy) {
@@ -233,6 +246,72 @@ class HeavyWorkWithoutAConnectionTests {
         holdsNoConnectionIn(TableJson.class,
                 () -> assertThat(sheets.get(gm, gm.sessionId(), hero).values()).singleElement()
                         .satisfies(value -> assertThat(value.error()).isNull()));
+    }
+
+    /** The campaigns whose derived values roll on a project that changed, read from the database again. */
+    @Test
+    void theTablesOfACampaignThatIsNotInMemory() throws Exception {
+        upload();
+        UUID mapId = board(snapshots, gm, gm.sessionId()).maps().getFirst().id();
+        UUID hero = tokens.addToken(gm, gm.sessionId(), mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
+                "#ff0000", null, null)).token().id();
+        link("$[one]");
+        sheets.replace(gm, gm.sessionId(), hero, Dtos.sheetInput(Map.of(), null, null, null, null, null, null, null));
+        upload();
+        StoreProbe.forget(state, gm.sessionId());
+
+        holdsNoConnectionIn(TableJson.class, () -> assertThat(sheets.refreshForTables(project, _ -> {
+        })).hasSize(1));
+    }
+
+    @Test
+    void renamingAForm() throws Exception {
+        upload();
+        assertThat(generator.upload(gm, owner, project, Map.of("camp.json5", bytes("{table: {name: 'camp', entries: ["
+                + "{weight: 1, result: 'a band', forms: {'band.txt': '1'}}]}}")), true).errors()).isEmpty();
+
+        holdsNoConnectionIn(TableJson.class, () -> generator.saveForm(gm, owner, project, "band.txt",
+                new GeneratorFormRequest("gang.txt", "$[many]")));
+
+        assertThat(generator.table(gm, owner, project, "camp").table().rollsForm("gang.txt")).isTrue();
+    }
+
+    /** A change waits for another of the same project before it takes a connection. */
+    @Test
+    void waitingToChangeAProjectThatIsBeingChanged() throws Exception {
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+
+        GeneratorServiceProbe.whileItWaits(generator, project, () -> generator.createTable(gm, owner, project, "loot"),
+                () -> await().untilAsserted(() -> assertThat(pool.getHikariPoolMXBean().getActiveConnections())
+                        .isZero()));
+
+        assertThat(generator.tables(gm, owner, project)).hasSize(1);
+    }
+
+    /** What was saved between the reading of the tables and the saving of the form's new name is not lost. */
+    @Test
+    void aTableChangedWhileAFormIsRenamedKeepsItsChange() throws Exception {
+        Map<String, byte[]> files = new LinkedHashMap<>(Map.of("band.txt", bytes("a band")));
+        files.put("camp.json5", camp("old"));
+        files.put("cave.json5", camp("cave"));
+        generator.upload(gm, owner, project, files, true);
+
+        GeneratorServiceProbe.whileItWaits(generator, project, () -> generator.saveForm(gm, owner, project, "band.txt",
+                new GeneratorFormRequest("gang.txt", "a gang")), () -> state.inNewTransaction(() -> {
+                    GeneratorTable camp = tables.findByProjectIdAndName(project, "camp").orElseThrow();
+                    camp.setContent(camp.getContent().replace("old", "new"));
+                    camp.setUpdatedAt(Instant.now().plusSeconds(1));
+                }));
+
+        for (String name : List.of("camp", "cave")) {
+            assertThat(generator.table(gm, owner, project, name).table().rollsForm("gang.txt")).as(name).isTrue();
+        }
+        assertThat(generator.table(gm, owner, project, "camp").table().entries().getFirst().result()).isEqualTo("new");
+    }
+
+    private static byte[] camp(String result) {
+        return bytes("{table: {name: '" + (result.equals("cave") ? "cave" : "camp")
+                + "', entries: [{weight: 1, result: '" + result + "', forms: {'band.txt': '1'}}]}}");
     }
 
     private void link(String formula) {

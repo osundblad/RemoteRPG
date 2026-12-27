@@ -6,6 +6,7 @@ import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +25,8 @@ public interface GeneratorFormRepository extends JpaRepository<GeneratorForm, UU
     List<Listed> findListedByProjectId(@Param("projectId") UUID projectId);
 
     Optional<GeneratorForm> findByProjectIdAndName(UUID projectId, String name);
+
+    List<GeneratorForm> findByProjectIdAndNameIn(UUID projectId, Collection<String> names);
 
     /** Whether the project has a form of that name, without reading it. */
     boolean existsByProjectIdAndName(UUID projectId, String name);

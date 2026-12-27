@@ -5,15 +5,25 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
+import se.eris.rrpg.remoterpg.security.LetIn;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /**
  * Bounds how much of the work that may take seconds is under way at once: reading and checking uploaded tables,
@@ -22,32 +32,51 @@ import java.util.concurrent.TimeUnit;
  * everybody else's waiting.
  * <p>
  * All users have {@link #IN_ALL} places together, and each at most half of them, counted by user, however many
- * browsers they use. A request past that waits, up to {@code rrpg.heavy-work-wait} (10 s unless set), and is then
- * refused with 429 Too Many Requests. It waits for the user's own place first, so that no user has more in the line for
- * everybody's than they may have under way. Whoever asks for a place has no transaction, so waits without a connection
- * to the database.
+ * browsers they use. The next free one goes to whoever has had places for the shortest time ({@link SharedPlaces}). A
+ * request past that waits, up to {@code rrpg.heavy-work-wait} (10 s unless set), and is then refused with 429 Too Many
+ * Requests. It waits for the user's own place first, so that no user has more in the line for everybody's than they may
+ * have under way. One that waited is checked again to count as it was let in ({@link LetIn}).
+ * <p>
+ * Whoever asks for a place has no transaction, so waits without a connection to the database. Nor should they have a
+ * campaign's turn, which its players would wait for too: one that has is refused at once rather than wait.
  */
 @Component
 public class HeavyWork {
 
     /** How many may be under way at once: half the processors, so that the rest are free for play. */
     static final int IN_ALL = Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
+    /** Who the campaigns without an owner count for, together. */
+    private static final UUID NOBODY = new UUID(0, 0);
 
     private final int perUser;
     private final Duration wait;
-    private final Semaphore places;
-    /** Those with work under way or waiting, by {@link #keyOf}; one is forgotten once they have none. */
+    private final SharedPlaces<String> places;
+    private final Function<GeneratorUser, String> keyOf;
+    private final BooleanSupplier hasTurn;
+    private final Runnable stillLetIn;
+    /** Those with work under way or waiting, by their key; one is forgotten once they have none. */
     private final Map<String, User> users = new ConcurrentHashMap<>();
 
     @Autowired
-    public HeavyWork(@Value("${rrpg.heavy-work-wait:10s}") Duration wait) {
-        this(IN_ALL, IN_ALL / 2, wait);
+    public HeavyWork(@Value("${rrpg.heavy-work-wait:10s}") Duration wait, CampaignOrder order, PlayState state,
+                     RrpgAuthProperties auth, LetIn letIn) {
+        this(IN_ALL, IN_ALL / 2, wait, asking -> keyOf(asking, auth.requireSignIn(), state), order::hasTurn,
+                () -> requireStillLetIn(letIn));
     }
 
-    HeavyWork(int inAll, int perUser, Duration wait) {
+    /**
+     * @param keyOf      who the work counts for
+     * @param hasTurn    whether this thread has a campaign's turn
+     * @param stillLetIn refuses a request that no longer counts as it was let in, once it has waited
+     */
+    HeavyWork(int inAll, int perUser, Duration wait, Function<GeneratorUser, String> keyOf, BooleanSupplier hasTurn,
+              Runnable stillLetIn) {
         this.perUser = perUser;
         this.wait = wait;
-        this.places = new Semaphore(inAll, true);
+        this.places = new SharedPlaces<>(inAll);
+        this.keyOf = keyOf;
+        this.hasTurn = hasTurn;
+        this.stillLetIn = stillLetIn;
     }
 
     /** Work that gives something, and may fail with {@code E}. */
@@ -66,24 +95,38 @@ public class HeavyWork {
     /**
      * What {@code work} gives, done with a place. It must not ask for another place, nor be asked for in a transaction.
      *
-     * @throws ResponseStatusException 429 when none came in time; the work is not begun then
+     * @throws ResponseStatusException 429 when none came in time, 401 when the request does not count any more once it
+     *                                 has waited; the work is not begun then
      */
     public <T extends @Nullable Object, E extends Exception> T of(GeneratorUser asking, Work<T, E> work) throws E {
-        String key = keyOf(asking);
+        String key = keyOf.apply(asking);
         User user = users.compute(key, (_, known) -> {
             User held = known == null ? new User() : known;
             held.holders++;
             return held;
         });
-        long until = System.nanoTime() + wait.toNanos();
+        long until = System.nanoTime() + (hasTurn.getAsBoolean() ? 0 : wait.toNanos());
         try {
-            take(user.own, until);
+            boolean waited = !takeOwn(user, 0);
+            if (waited && !takeOwn(user, until - System.nanoTime())) {
+                throw tooMany();
+            }
             try {
-                take(places, until);
+                SharedPlaces.Place place = places.takeWithin(key, Duration.ZERO);
+                if (place == null) {
+                    waited = true;
+                    place = places.takeWithin(key, Duration.ofNanos(until - System.nanoTime()));
+                    if (place == null) {
+                        throw tooMany();
+                    }
+                }
                 try {
+                    if (waited) {
+                        stillLetIn.run();
+                    }
                     return work.done();
                 } finally {
-                    places.release();
+                    places.giveBack(place);
                 }
             } finally {
                 user.own.release();
@@ -93,27 +136,44 @@ public class HeavyWork {
         }
     }
 
-    private static void take(Semaphore from, long until) {
+    /** Takes one of the user's own places within so many nanoseconds, in turn; false when none came. */
+    private static boolean takeOwn(User user, long most) {
         try {
-            if (from.tryAcquire(Math.max(0, until - System.nanoTime()), TimeUnit.NANOSECONDS)) {
-                return;
-            }
+            return user.own.tryAcquire(Math.max(0, most), TimeUnit.NANOSECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            return false;
         }
-        throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+    }
+
+    private static ResponseStatusException tooMany() {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                 "Too many rolls and uploads under way; try again in a moment");
     }
 
     /**
-     * Who the work counts for: the signed-in user. Without the sign-in gate, where everybody is the same owner, or for
-     * one who may own no projects, the member of the campaign they are logged in to.
+     * Who the work counts for: the signed-in user. A game master who may own no projects (a guest, or one still waiting
+     * for approval) counts for whoever owns the campaign they are logged in to, or somebody could have as many shares
+     * as they have guests. Without the sign-in gate, where everybody is the same owner, each member counts for
+     * themselves.
      */
-    private static String keyOf(GeneratorUser asking) {
+    static String keyOf(GeneratorUser asking, boolean signIn, PlayState state) {
         String owner = asking.owner();
-        return owner == null || owner.equals(GeneratorOwner.LOCAL)
-                ? "member:" + (asking.actor() == null ? "" : asking.actor().participantId())
-                : owner;
+        if (owner != null && !owner.equals(GeneratorOwner.LOCAL)) {
+            return owner;
+        }
+        ParticipantPrincipal actor = asking.actor();
+        if (!signIn) {
+            return "member:" + actor.participantId();
+        }
+        UUID campaignOwner = state.ownerIfInMemory(actor.sessionId(), NOBODY);
+        return campaignOwner == null ? "campaign:" + actor.sessionId() : GeneratorOwner.ofUser(campaignOwner);
+    }
+
+    private static void requireStillLetIn(LetIn letIn) {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes request) {
+            letIn.require(request.getRequest());
+        }
     }
 
     /** How many users have work under way or waiting. */
@@ -123,6 +183,6 @@ public class HeavyWork {
 
     /** How many wait for a place, their own or one of everybody's. */
     int waiting() {
-        return places.getQueueLength() + users.values().stream().mapToInt(user -> user.own.getQueueLength()).sum();
+        return places.waiting() + users.values().stream().mapToInt(user -> user.own.getQueueLength()).sum();
     }
 }

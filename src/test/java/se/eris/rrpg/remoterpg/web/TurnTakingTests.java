@@ -75,4 +75,12 @@ class TurnTakingTests {
 
         assertThat(TurnTaking.mayChange(signedIn(campaign, role), campaign, users)).isFalse();
     }
+
+    /** They change nothing and may take seconds, for which the campaign's players would wait. */
+    @ParameterizedTest
+    @CsvSource({"creatures/roll, NONE", "tables/7/forms/orc.yaml/roll, NONE", "creatures, ONCE_THE_BODY_IS_READ",
+            "tokens/7/roll, ONCE_THE_BODY_IS_READ", "creatures/roll/more, ONCE_THE_BODY_IS_READ"})
+    void theRollsThatChangeNothingTakeNoTurn(String path, TurnTaking taking) {
+        assertThat(TurnTaking.of(new MockHttpServletRequest("POST", "/api/sessions/x/" + path))).isEqualTo(taking);
+    }
 }

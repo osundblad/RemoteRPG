@@ -440,4 +440,17 @@ class TableValidatorTests {
             assertThat(checked.warnings()).containsExactlyElementsOf(warnings);
         }
     }
+
+    /** The messages of very many rows with a fault do not grow to many times the table. */
+    @Test
+    void whatIsWrongWithATableHasABound() {
+        TableJson sub = new TableJson("n".repeat(100_000), Collections.nCopies(2_000, null), List.of());
+        TableJson table = new TableJson("loot", List.of(), List.of(sub));
+
+        List<String> errors = TableValidator.validate(table, Set.of(), Set.of()).errors();
+
+        assertThat(errors).hasSizeLessThanOrEqualTo(51).last().asString().matches("and \\d+ more");
+        assertThat(errors.getFirst()).startsWith("loot > nnn").endsWith("row 1 is null");
+        assertThat(String.join("", errors).length()).isLessThan(51 * 501);
+    }
 }

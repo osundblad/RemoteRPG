@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,6 +18,7 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.HeavyWork;
+import se.eris.rrpg.remoterpg.service.HeavyWorkProbe;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
@@ -41,7 +43,7 @@ class HeavyWorkRoutesTests {
             new ParticipantPrincipal(UUID.randomUUID(), ID, Role.GM), GeneratorOwner.ofUser(UUID.randomUUID()));
 
     /** Refuses at once who finds no place. */
-    private final HeavyWork heavy = new HeavyWork(Duration.ZERO);
+    private final HeavyWork heavy = HeavyWorkProbe.heavyWork(Duration.ZERO);
     private final ExportDownloads exports = mock(ExportDownloads.class);
     private final GeneratorService projects = mock(GeneratorService.class);
     private final GeneratorController generator = new GeneratorController(projects,
@@ -52,8 +54,8 @@ class HeavyWorkRoutesTests {
             mock(CampaignTables.class), mock(BoardEventPublisher.class), heavy);
 
     private enum Route {
-        SAMPLES, TABLE, VARIABLES, SAVE_TABLE, TEXTS, SAVE_FORM, ROLL_FORM, ROLL, UPLOAD, DOWNLOAD, CAMPAIGN_PROJECTS,
-        CAMPAIGN_FORM, CREATURES
+        SAMPLES, TABLE, VARIABLES, SAVE_TABLE, TEXTS, FORM, CREATE_FORM, SAVE_FORM, ROLL_FORM, ROLL, UPLOAD, DOWNLOAD,
+        CAMPAIGN_PROJECTS, CAMPAIGN_FORM, CREATURES
     }
 
     @BeforeEach
@@ -72,6 +74,8 @@ class HeavyWorkRoutesTests {
             case VARIABLES -> generator.tableVariables(ID, "loot", USER);
             case SAVE_TABLE -> generator.saveTable(ID, "loot", null, USER);
             case TEXTS -> generator.texts(ID, USER);
+            case FORM -> generator.form(ID, "orc.yaml", USER);
+            case CREATE_FORM -> generator.createForm(ID, null, USER);
             case SAVE_FORM -> generator.saveForm(ID, "orc.yaml", null, USER);
             case ROLL_FORM -> generator.rollForm(ID, "orc.yaml", null, USER);
             case ROLL -> generator.roll(ID, null, USER);
@@ -95,16 +99,12 @@ class HeavyWorkRoutesTests {
         });
     }
 
-    private static int most() {
-        return Math.max(2, Runtime.getRuntime().availableProcessors() / 2) / 2;
-    }
-
     @ParameterizedTest
     @EnumSource
     void whatMayTakeLongIsRefusedWhileTheUserHasEnoughUnderWay(Route route) throws Exception {
         assertThatCode(() -> ask(route)).doesNotThrowAnyException();
 
-        whileBusy(most(), () -> assertThatThrownBy(() -> ask(route))
+        whileBusy(HeavyWorkProbe.OF_EACH, () -> assertThatThrownBy(() -> ask(route))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode())
                                 .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)));
@@ -112,11 +112,30 @@ class HeavyWorkRoutesTests {
 
     @Test
     void theListsAreGivenAllTheSame() throws Exception {
-        whileBusy(most(), () -> assertThatCode(() -> {
+        whileBusy(HeavyWorkProbe.OF_EACH, () -> assertThatCode(() -> {
             generator.myProjects(USER);
             generator.project(ID, USER);
             generator.tables(ID, USER);
             generator.forms(ID, USER);
         }).doesNotThrowAnyException());
+    }
+
+    /** Who may not roll in the campaign is told so, and does not wait first. */
+    @Test
+    void aPlayerIsRefusedBeforeAnyWait() throws Exception {
+        GeneratorUser player = new GeneratorUser(new ParticipantPrincipal(UUID.randomUUID(), ID, Role.PLAYER),
+                USER.owner());
+
+        whileBusy(HeavyWorkProbe.OF_EACH, () -> {
+            assertForbidden(() -> creatures.roll(ID, null, player));
+            assertForbidden(() -> tables.rollForm(ID, ID, "orc.yaml", null, player));
+            assertForbidden(() -> tables.projects(ID, player));
+            assertForbidden(() -> creatures.roll(UUID.randomUUID(), null, USER));
+        });
+    }
+
+    private static void assertForbidden(ThrowingCallable ask) {
+        assertThatThrownBy(ask).isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 }

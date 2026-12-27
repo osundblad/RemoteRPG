@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
 import se.eris.rrpg.remoterpg.service.HeavyWork;
@@ -31,17 +32,19 @@ public class CampaignTablesController {
     /** GM: the linked projects, in the campaign's order, with the names of their tables and their forms. */
     @GetMapping
     public List<CampaignTablesProjectDto> projects(@PathVariable UUID sessionId, GeneratorUser user) {
+        Authorization.requireGm(user.actor(), sessionId); // before it waits for a place
         return heavy.of(user, () -> tables.projects(user.actor(), sessionId));
     }
 
     /**
-     * GM: a form of a linked project filled in {@code times} times, as the generator fills it in. Rolling is bounded in
-     * time (see RollBudget), so it may take the campaign's turn as every change made over HTTP does.
+     * GM: a form of a linked project filled in {@code times} times, as the generator fills it in. It changes
+     * nothing, so it takes no turn of the campaign's ({@link TurnTaking}).
      */
     @PostMapping("/{projectId}/forms/{name}/roll")
     public List<String> rollForm(@PathVariable UUID sessionId, @PathVariable UUID projectId, @PathVariable String name,
                                  @RequestBody(required = false) GeneratorFormRollRequest body,
                                  GeneratorUser user) {
+        Authorization.requireGm(user.actor(), sessionId); // before it waits for a place
         return heavy.of(user, () -> tables.rollForm(user.actor(), sessionId, projectId, name, body));
     }
 }

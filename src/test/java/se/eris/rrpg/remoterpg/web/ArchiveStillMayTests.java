@@ -13,7 +13,7 @@ import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
-import se.eris.rrpg.remoterpg.service.HeavyWork;
+import se.eris.rrpg.remoterpg.service.HeavyWorkProbe;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignTrash;
@@ -105,7 +105,7 @@ class ArchiveStillMayTests {
                 .download(any(), eq("someone"), eq(id), any());
         GeneratorController controller = new GeneratorController(generator, mock(GeneratorRolls.class),
                 mock(CharacterSheets.class), mock(BoardEventPublisher.class), mock(SampleTables.class), downloads(),
-                new HeavyWork(Duration.ofSeconds(10)));
+                HeavyWorkProbe.heavyWork(Duration.ofSeconds(10)));
 
         assertThatThrownBy(() -> controller.download(id, user, request, response))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

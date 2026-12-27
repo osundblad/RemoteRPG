@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
@@ -282,7 +283,8 @@ public class GeneratorRolls {
         try {
             return parsed.models(project);
         } catch (ResponseStatusException e) {
-            throw new IllegalArgumentException(e.getReason(), e);
+            throw new IllegalArgumentException(e.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS
+                    ? DerivedValues.NOT_IN_TIME : e.getReason(), e);
         }
     }
 

@@ -2,12 +2,15 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -15,7 +18,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -100,18 +105,38 @@ final class ParsedTables {
      * {@value #PARSED_PROJECTS} projects rolled on last. The tables do not change once read, so rolls share them.
      */
     List<Table> models(GeneratorProject project) {
-        List<Table> kept = current(project, changes.of(project.getId()));
+        // Before the tables are read: a change that commits meanwhile makes what is read here not current.
+        long count = changes.of(project.getId());
+        List<Table> kept = current(project, count);
         if (kept != null) {
             return kept;
         }
-        reading.acquireUninterruptibly();
+        ReadingKey key = new ReadingKey(project.getId(), count);
+        CompletableFuture<List<Table>> mine = new CompletableFuture<>();
+        CompletableFuture<List<Table>> others = underWay.putIfAbsent(key, mine);
+        if (others != null) {
+            return joined(others);
+        }
         try {
-            // Before the tables are read: a change that commits meanwhile makes what is read here not current.
-            long count = changes.of(project.getId());
-            List<Table> readMeanwhile = current(project, count);
-            if (readMeanwhile != null) {
-                return readMeanwhile;
-            }
+            List<Table> models = read(project, count);
+            mine.complete(models);
+            return models;
+        } catch (RuntimeException | Error e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            underWay.remove(key);
+        }
+    }
+
+    /** Reads the project's tables, in turn with other projects, and keeps them unless they are too large. */
+    private List<Table> read(GeneratorProject project, long count) {
+        SharedPlaces.Place place = reading.takeWithin(project.getOwner(), LONGEST_WAIT);
+        if (place == null) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many tables are being read; try again in a moment");
+        }
+        try {
             Read read = parse(project.getId());
             if (read.characters() <= MAX_PARSED_CHARS) {
                 synchronized (parsed) {
@@ -120,9 +145,38 @@ final class ParsedTables {
             }
             return read.models();
         } finally {
-            reading.release();
+            reading.giveBack(place);
         }
     }
+
+    /** What another request reads, or what it failed with. */
+    private static List<Table> joined(CompletableFuture<List<Table>> others) {
+        try {
+            return others.join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw e;
+        }
+    }
+
+    /** A project as it was when it had been changed {@code changes} times. */
+    private record ReadingKey(UUID projectId, long changes) {
+    }
+
+    /** The projects being read now: who asks for one of them meanwhile gets what comes of that. */
+    private final Map<ReadingKey, CompletableFuture<List<Table>>> underWay = new ConcurrentHashMap<>();
+
+    /** How long a project waits to be read: longer than others take, unless very much is asked for. */
+    static final Duration LONGEST_WAIT = Duration.ofSeconds(5);
+
+    /**
+     * Bounds how many projects are read at once, shared by those who own them. Every view of a character sheet whose
+     * derived values roll on a project too large to keep reads it, so this bounds the processors and the memory that
+     * takes.
+     */
+    private final SharedPlaces<String> reading = new SharedPlaces<>(HeavyWork.IN_ALL);
 
     /** The project's tables as kept read, when it had been changed {@code count} times and is as it was then. */
     private @Nullable List<Table> current(GeneratorProject project, long count) {
@@ -133,12 +187,6 @@ final class ParsedTables {
         return kept != null && kept.changes() == count && kept.updatedAt().equals(project.getUpdatedAt())
                 ? kept.models() : null;
     }
-
-    /**
-     * How many projects are read at once; more wait. Every view of a character sheet whose derived values roll on a
-     * project too large to keep reads it, so this bounds the processors and the memory that takes.
-     */
-    private final Semaphore reading = new Semaphore(HeavyWork.IN_ALL, true);
 
     /**
      * The tables of a project as read when it had been changed {@code changes} times and was last changed at

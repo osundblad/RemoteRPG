@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -18,9 +19,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
 /** So much heavy work is under way at once, and of each user half of it; more waits, and is refused after a while. */
@@ -30,11 +36,24 @@ class HeavyWorkTests {
     private static final GeneratorUser BO = user();
     private static final GeneratorUser CIA = user();
 
-    /** Four at once, two of each user. */
-    private final HeavyWork impatient = new HeavyWork(4, 2, Duration.ofMillis(100));
-    private final HeavyWork patient = new HeavyWork(4, 2, Duration.ofSeconds(30));
+    private final PlayState state = mock(PlayState.class);
+    private final AtomicBoolean hasTurn = new AtomicBoolean();
+    private final AtomicInteger checked = new AtomicInteger();
+    private final AtomicBoolean signedOut = new AtomicBoolean();
+    private final HeavyWork impatient = heavy(Duration.ofMillis(100));
+    private final HeavyWork patient = heavy(Duration.ofSeconds(30));
     private final CountDownLatch leave = new CountDownLatch(1);
     private final List<CompletableFuture<String>> under = new ArrayList<>();
+
+    /** Four at once, two of each user. */
+    private HeavyWork heavy(Duration wait) {
+        return new HeavyWork(4, 2, wait, asking -> HeavyWork.keyOf(asking, true, state), hasTurn::get, () -> {
+            checked.incrementAndGet();
+            if (signedOut.get()) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
+            }
+        });
+    }
 
     @AfterEach
     void letTheHeldWorkEnd() {
@@ -135,14 +154,49 @@ class HeavyWorkTests {
     /** Where nobody signs in everybody is the one owner, and yet not one person. */
     @Test
     void withoutTheSignInGateEachMemberCountsForThemselves() {
-        GeneratorUser local = new GeneratorUser(member(), GeneratorOwner.LOCAL);
-        busy(impatient, local, 2);
+        ParticipantPrincipal member = member();
 
-        refused(impatient, local);
-        assertThat(impatient.<String, RuntimeException>of(new GeneratorUser(member(), GeneratorOwner.LOCAL),
-                () -> "done")).isEqualTo("done");
-        assertThat(impatient.<String, RuntimeException>of(new GeneratorUser(member(), null), () -> "done"))
-                .isEqualTo("done");
+        assertThat(HeavyWork.keyOf(new GeneratorUser(member, GeneratorOwner.LOCAL), false, state))
+                .isEqualTo("member:" + member.participantId());
+    }
+
+    /** Or somebody would have a share for each guest they made a game master. */
+    @Test
+    void aGameMasterWithoutProjectsCountsForTheOwnerOfTheCampaign() {
+        UUID owner = UUID.randomUUID();
+        ParticipantPrincipal guest = member();
+        when(state.ownerIfInMemory(eq(guest.sessionId()), any())).thenReturn(owner);
+
+        assertThat(HeavyWork.keyOf(new GeneratorUser(guest, null), true, state))
+                .isEqualTo(GeneratorOwner.ofUser(owner));
+        ParticipantPrincipal other = member();
+        assertThat(HeavyWork.keyOf(new GeneratorUser(other, null), true, state))
+                .isEqualTo("campaign:" + other.sessionId());
+    }
+
+    /** The campaign's players wait for the turn, and so would for the place. */
+    @Test
+    void whoHasACampaignsTurnIsRefusedRatherThanWait() {
+        busy(patient, ANNA, 2);
+        hasTurn.set(true);
+
+        refused(patient, ANNA);
+        assertThat(patient.<String, RuntimeException>of(BO, () -> "done")).as("without a wait").isEqualTo("done");
+    }
+
+    @Test
+    void whoSignedOutWhileWaitingIsRefused_andTheirPlaceIsFreeAgain() {
+        busy(patient, ANNA, 2);
+        CompletableFuture<String> third = start(patient, ANNA, () -> "done");
+        await().until(() -> patient.waiting() == 1);
+        assertThat(checked).as("those that did not wait are not checked").hasValue(0);
+        signedOut.set(true);
+
+        leave.countDown();
+
+        assertThatThrownBy(third::join).rootCause().hasMessageContaining("Not logged in");
+        assertThat(patient.<String, RuntimeException>of(ANNA, () -> "done")).isEqualTo("done");
+        await().until(() -> patient.users() == 0);
     }
 
     @Test

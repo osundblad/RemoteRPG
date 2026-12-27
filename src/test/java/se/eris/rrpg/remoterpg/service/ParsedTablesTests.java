@@ -1,16 +1,27 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
+import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.generator.TableJson;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
 /** The forms kept read: which are, and for how long. */
 class ParsedTablesTests {
@@ -88,5 +99,91 @@ class ParsedTablesTests {
         }
 
         assertThat(readsOf(another, "rat.txt", 10)).isZero();
+    }
+
+    private static GeneratorProject project(String owner) {
+        GeneratorProject project = mock(GeneratorProject.class);
+        when(project.getId()).thenReturn(UUID.randomUUID());
+        when(project.getOwner()).thenReturn(owner);
+        when(project.getUpdatedAt()).thenReturn(Instant.EPOCH);
+        return project;
+    }
+
+    /** Reads a project's tables as slowly as the test likes, and counts how often. */
+    private final CountDownLatch goOn = new CountDownLatch(1);
+    private final AtomicInteger begun = new AtomicInteger();
+    private final ParsedTables slow = new ParsedTables(_ -> {
+        begun.incrementAndGet();
+        try {
+            goOn.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return List.of();
+    }, _ -> mock(TableJson.class), changes);
+
+    private CompletableFuture<List<Table>> asked(GeneratorProject project) {
+        return CompletableFuture.supplyAsync(() -> slow.models(project), Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    @Test
+    void thoseWhoAskForAProjectWhileItIsReadShareTheReading() {
+        GeneratorProject asked = project("anna");
+        List<CompletableFuture<List<Table>>> all = new ArrayList<>(List.of(asked(asked)));
+        await().until(() -> begun.get() == 1);
+        for (int i = 0; i < 20; i++) {
+            all.add(asked(asked));
+        }
+
+        goOn.countDown();
+
+        assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
+        assertThat(begun).hasValue(1);
+    }
+
+    /** One that changed since is read again: what the others wait for is from before the change. */
+    @Test
+    void aProjectThatChangedWhileItIsReadIsReadAgain() {
+        GeneratorProject asked = project("anna");
+        CompletableFuture<List<Table>> before = asked(asked);
+        await().until(() -> begun.get() == 1);
+        changes.changed(asked.getId());
+
+        CompletableFuture<List<Table>> after = asked(asked);
+
+        await().until(() -> begun.get() == 2);
+        goOn.countDown();
+        assertThat(before.join()).isEmpty();
+        assertThat(after.join()).isEmpty();
+    }
+
+    @Test
+    void onlySoManyProjectsAreReadAtOnce_andOneThatWaitsTooLongIsRefused() {
+        List<CompletableFuture<List<Table>>> all = new ArrayList<>();
+        for (int i = 0; i < HeavyWork.IN_ALL; i++) {
+            all.add(asked(project("anna")));
+        }
+        await().until(() -> begun.get() == HeavyWork.IN_ALL);
+
+        assertThatThrownBy(() -> slow.models(project("bo"))).isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+
+        assertThat(begun).hasValue(HeavyWork.IN_ALL);
+        goOn.countDown();
+        assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
+    }
+
+    @Test
+    void aProjectThatCannotBeReadIsReadAgainTheNextTime() {
+        ParsedTables broken = new ParsedTables(_ -> {
+            begun.incrementAndGet();
+            throw new IllegalStateException("away");
+        }, _ -> mock(TableJson.class), changes);
+        GeneratorProject asked = project("anna");
+
+        for (int i = 1; i <= 2; i++) {
+            assertThatThrownBy(() -> broken.models(asked)).hasMessage("away");
+            assertThat(begun).hasValue(i);
+        }
     }
 }
