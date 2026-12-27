@@ -51,6 +51,9 @@ public final class Zips {
     /** Counts what is unpacked of files that are not used, of one archive or of all of an upload. */
     static final class PassedOver {
 
+        /** The most bytes passed over before they are counted. */
+        private static final int PIECE = 64 * 1024;
+
         /** How many bytes more may be; negative once there were too many. */
         private long left;
 
@@ -70,7 +73,8 @@ public final class Zips {
          */
         private boolean restOf(ZipInputStream zip) throws IOException {
             while (left >= 0) {
-                long now = zip.skip(left + 1);
+                // A piece at a time, so that what a damaged file unpacks to before it fails is counted too
+                long now = zip.skip(Math.min(left + 1, PIECE));
                 if (now <= 0) {
                     return true;
                 }

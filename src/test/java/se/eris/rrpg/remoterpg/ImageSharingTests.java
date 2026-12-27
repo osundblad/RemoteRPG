@@ -1,12 +1,17 @@
 package se.eris.rrpg.remoterpg;
 
+import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
+import org.hibernate.engine.spi.EntityKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
@@ -53,6 +58,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -80,6 +86,10 @@ class ImageSharingTests {
     BoardSnapshots snapshots;
     @Autowired
     ImageService images;
+    @Autowired
+    EntityManager entityManager;
+    @Autowired
+    TransactionTemplate transactions;
     @Autowired
     ImageDataRepository imageData;
     @Autowired
@@ -252,6 +262,30 @@ class ImageSharingTests {
             assertThat(again.existing()).isEqualTo(1);
             assertThat(again.skipped()).isZero();
             assertThat(images.list(sessionId)).hasSize(1);
+        }
+
+        /** There may be thousands of those, and each picture of an import is looked for. */
+        @Test
+        void thePicturesOfTheSameBytesUnderOtherNamesAreNotRead() throws IOException {
+            for (int i = 0; i < 5; i++) {
+                images.importLibrary(sessionId, zip("Goblin " + i + ".png", picture(1)), ImageType.TOKEN);
+            }
+
+            transactions.executeWithoutResult(_ -> {
+                assertThat(images.importLibrary(sessionId, zipped("Orc.png", picture(1)), ImageType.TOKEN).images())
+                        .hasSize(1);
+                assertThat(entityManager.unwrap(Session.class).getStatistics().getEntityKeys())
+                        .noneMatch(key -> StoredImage.class.getName().equals(((EntityKey) key).getEntityName()));
+            });
+            assertThat(images.list(sessionId)).hasSize(6);
+        }
+
+        private static ByteArrayInputStream zipped(String path, byte[] data) {
+            try {
+                return zip(path, data);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
 
         /** A real picture, of random pixels, so the library (which reads its size) takes it and no other is the same. */

@@ -170,6 +170,7 @@ public class MapFileService {
     }
 
     private MapFile parse(ArchiveFile file) {
+        JsonSize.CAMPAIGN.require(json5, file.main(), file.mainName());
         MapFile read;
         try {
             read = json5.readValue(file.main(), MapFile.class);
