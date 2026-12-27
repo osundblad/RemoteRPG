@@ -25,6 +25,7 @@ export const BUILT_IN_LIMITS = {
   creatureFormLength: 20_000,
   tableNameLength: 100,
   projectDescriptionLength: 2_000,
+  tableRows: 2_000,
   pictureNameLength: 100,
   labelLength: 50,
   // How many

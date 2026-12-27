@@ -84,7 +84,7 @@ class LimitsInFrontendTests {
         assertThat(lists.get("TEXTS")).hasSize(15).allSatisfy((key, words) -> assertThat(server)
                 .containsPattern("\\b" + constant(key) + ", \"" + Pattern.quote(words) + "\""));
         assertThat(lists.get("ADVICE")).hasSize(4).allSatisfy((_, words) -> assertThat(server).contains(words + '"'));
-        assertThat(lists.get("OTHERS")).hasSize(9).allSatisfy((_, words) -> assertThat(server)
+        assertThat(lists.get("OTHERS")).hasSize(10).allSatisfy((_, words) -> assertThat(server)
                 .contains('"' + words.substring(0, words.indexOf('{'))));
     }
 

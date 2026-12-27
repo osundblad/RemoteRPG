@@ -171,13 +171,13 @@ export function weightOf(entry: TableEntry): number {
 }
 
 /**
- * The entry's share of the table's total weight, in percent, or null when the table weighs nothing or the entry is
+ * Each entry's share of the table's total weight, in percent, or null when the table weighs nothing or the entry is
  * its fallback row, which is not drawn.
  */
-export function shareOf(entries: readonly TableEntry[], index: number): number | null {
+export function sharesOf(entries: readonly TableEntry[]): (number | null)[] {
   const drawn = (e: TableEntry) => (e.fallback ? 0 : Math.max(0, weightOf(e)));
   const total = entries.reduce((sum, e) => sum + drawn(e), 0);
-  return total > 0 && !entries[index].fallback ? (drawn(entries[index]) * 100) / total : null;
+  return entries.map((e) => (total > 0 && !e.fallback ? (drawn(e) * 100) / total : null));
 }
 
 /**

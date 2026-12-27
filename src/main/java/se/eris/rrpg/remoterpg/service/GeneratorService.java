@@ -51,6 +51,7 @@ import java.util.zip.ZipEntry;
 
 import static se.eris.rrpg.remoterpg.service.Limit.PROJECT_DESCRIPTION_LENGTH;
 import static se.eris.rrpg.remoterpg.service.Limit.TABLE_NAME_LENGTH;
+import static se.eris.rrpg.remoterpg.service.Limit.TABLE_ROWS;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -68,6 +69,8 @@ public class GeneratorService {
     public static final int MAX_NAME_LENGTH = 100;
     /** The longest description of a project. */
     public static final int MAX_DESCRIPTION_LENGTH = 2_000;
+    /** The most rows of a table, with those of its sub-tables. */
+    static final int MAX_ROWS = 10_000;
 
     private final GeneratorProjectRepository projects;
     private final GeneratorTableRepository tables;
@@ -246,6 +249,10 @@ public class GeneratorService {
             limits.requireLength(TABLE_NAME_LENGTH, "A table name", newName, name);
             requireNoTable(projectId, newName);
         }
+        String tooMany = tooManyRows(named, table);
+        if (tooMany != null) {
+            throw Errors.overLimit(tooMany);
+        }
         Set<String> names = tableNames(projectId);
         names.remove(name);
         names.add(newName);
@@ -400,6 +407,11 @@ public class GeneratorService {
         List<String> conflicts = new ArrayList<>();
         List<String> toFix = new ArrayList<>();
         found.tables.forEach((name, content) -> {
+            String tooMany = tooManyRows(content, tables.findByProjectIdAndName(projectId, name).orElse(null));
+            if (tooMany != null) {
+                errors.add(name + ": " + tooMany);
+                return;
+            }
             TableValidator.Result result = TableValidator.validate(content, names, formNames);
             if (!result.errors().isEmpty()) {
                 // Kept as it was uploaded, so it can be fixed in the Raw tab, when it is not too large to keep.
@@ -437,6 +449,21 @@ public class GeneratorService {
             touch(actor, project);
         }
         return new GeneratorUploadResult(added, replaced, conflicts, errors, List.of(), toFix);
+    }
+
+    /**
+     * Why the table has too many rows, or null. One with no more than {@code before}, the table it takes the place of,
+     * may stay: it was made when more were taken.
+     */
+    private @Nullable String tooManyRows(TableJson content, @Nullable GeneratorTable before) {
+        int rows = content.rows();
+        long most = limits.of(TABLE_ROWS);
+        if (rows <= most) {
+            return null;
+        }
+        TableJson stored = before == null ? null : GeneratorRolls.readTable(json, before);
+        return stored != null && rows <= stored.rows() ? null
+                : "A table can have at most " + most + " rows, counting its sub-tables'";
     }
 
     /**

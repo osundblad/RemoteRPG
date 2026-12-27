@@ -136,6 +136,11 @@ public record TableJson(String name,
         }
     }
 
+    /** How many rows the table has, with those of its sub-tables. */
+    public int rows() {
+        return entries.size() + subTables.stream().mapToInt(sub -> sub == null ? 0 : sub.rows()).sum();
+    }
+
     /** Whether a row of the table, or of one of its sub-tables, has the form filled in. */
     public boolean rollsForm(String form) {
         return entries.stream().anyMatch(e -> e != null && e.forms() != null && e.forms().containsKey(form))

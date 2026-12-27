@@ -1181,6 +1181,9 @@ export class CampaignCreaturesEditor {
 
   /** Adds a table project's sample to the campaign's creatures, with its values, without dice; Save keeps it. */
   protected keepSample(sample: Sample, form: NpcForm): void {
+    if (this.tooLongToCopy(form, sample.text)) {
+      return;
+    }
     const parts = formParts(sample.text);
     this.addRow({
       ...this.blank(),
@@ -1200,6 +1203,9 @@ export class CampaignCreaturesEditor {
    * another name.
    */
   protected copyToCampaign(form: NpcForm): void {
+    if (this.tooLongToCopy(form, form.content)) {
+      return;
+    }
     const name = libraryName(formTitle(form)).slice(0, this.limits().creatureNameLength).trim();
     const existing = creatureNamed(this.creatures(), name);
     if (existing) {
@@ -1207,6 +1213,21 @@ export class CampaignCreaturesEditor {
       return;
     }
     this.addCopy(form, name);
+  }
+
+  /**
+   * Whether a table project's form, or what it rolled, is longer than a creature's can be, and says so: it is not read
+   * then, which takes long for a very long one. The name and the description may come on top, as they are taken out.
+   */
+  private tooLongToCopy(form: NpcForm, text: string): boolean {
+    const { creatureFormLength, creatureNameLength, descriptionLength } = this.limits();
+    if (text.length <= creatureFormLength + creatureNameLength + descriptionLength) {
+      return false;
+    }
+    this.notices.error(
+      `Could not copy it. The form of ${formTitle(form)} can be at most ${creatureFormLength} characters.`,
+    );
+    return true;
   }
 
   private copyOfForm(form: NpcForm): Pick<Creature, 'form' | 'description' | 'source'> & {

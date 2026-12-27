@@ -44,6 +44,8 @@ public enum Limit {
     /** The name of a table project, a table or a form. */
     TABLE_NAME_LENGTH("tableNameLength", 20, GeneratorService.MAX_NAME_LENGTH),
     PROJECT_DESCRIPTION_LENGTH("projectDescriptionLength", 100, GeneratorService.MAX_DESCRIPTION_LENGTH),
+    /** The rows of a random table, with those of its sub-tables. */
+    TABLE_ROWS("tableRows", 100, 2_000, GeneratorService.MAX_ROWS, null, null, null),
 
     PICTURE_NAME_LENGTH("pictureNameLength", 20, ImageService.MAX_NAME_LENGTH),
     LABEL_LENGTH("labelLength", 20, LibraryService.MAX_LABEL_LENGTH),

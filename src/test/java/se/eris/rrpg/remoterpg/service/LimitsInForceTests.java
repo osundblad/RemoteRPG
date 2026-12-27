@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
@@ -38,6 +39,8 @@ import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
+import se.eris.rrpg.remoterpg.generator.EntryJson;
+import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -45,6 +48,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -319,6 +324,64 @@ class LimitsInForceTests {
             tooLong(() -> generator.createForm(gm, owner, project, new GeneratorFormRequest(LONGER, "")));
             refused(() -> generator.create(gm, owner, new GeneratorProjectRequest("Coast", "y".repeat(200), false)),
                     HttpStatus.BAD_REQUEST, "at most 100 characters");
+        }
+    }
+
+    @Nested
+    class TableRows {
+
+        private final String owner = UUID.randomUUID() + "@example.com";
+        private UUID project;
+
+        @BeforeEach
+        void aTableOf150Rows() {
+            project = generator.create(gm, owner, new GeneratorProjectRequest("Coast", "", false)).id();
+            generator.createTable(gm, owner, project, "ships");
+            generator.saveTable(gm, owner, project, "ships", rows("ships", 150));
+            lowerAll();
+        }
+
+        @Test
+        void aTableTakesNoMoreThanTheLimit_itsSubTablesCounted() {
+            generator.createTable(gm, owner, project, "towns");
+
+            assertThatCode(() -> generator.saveTable(gm, owner, project, "towns", rows("towns", 100)))
+                    .doesNotThrowAnyException();
+            TableJson withSub = new TableJson("towns", rows("towns", 100).entries(), List.of(rows("sub", 1)));
+            refused(() -> generator.saveTable(gm, owner, project, "towns", withSub), HttpStatus.BAD_REQUEST,
+                    "A table can have at most 100 rows, counting its sub-tables'");
+        }
+
+        @Test
+        void oneThatHasMoreCanBeChanged_butNotGrow() {
+            assertThatCode(() -> generator.saveTable(gm, owner, project, "ships", rows("ships", 149)))
+                    .doesNotThrowAnyException();
+            refused(() -> generator.saveTable(gm, owner, project, "ships", rows("ships", 150)),
+                    HttpStatus.BAD_REQUEST, "at most 100 rows");
+        }
+
+        @Test
+        void anUploadLeavesOutATableWithMore_unlessItReplacesOneAsLarge() {
+            GeneratorUploadResult result = generator.upload(gm, owner, project, Map.of(
+                    "towns.json", file("towns", 101), "roads.json", file("roads", 100),
+                    "ships.json", file("ships", 150)), true);
+
+            assertThat(result.added()).containsExactly("roads");
+            assertThat(result.replaced()).containsExactly("ships");
+            assertThat(result.errors()).containsExactly(
+                    "towns: A table can have at most 100 rows, counting its sub-tables'");
+        }
+
+        private static TableJson rows(String name, int count) {
+            return new TableJson(name, IntStream.range(0, count)
+                    .mapToObj(i -> new EntryJson(1, null, "Row " + i, null, null, null, null, null, null)).toList(),
+                    List.of());
+        }
+
+        private static byte[] file(String name, int count) {
+            return ("{\"name\": \"" + name + "\", \"entries\": ["
+                    + String.join(",", Collections.nCopies(count, "{\"result\": \"x\"}")) + "]}")
+                    .getBytes(StandardCharsets.UTF_8);
         }
     }
 

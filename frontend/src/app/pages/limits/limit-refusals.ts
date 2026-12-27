@@ -35,6 +35,7 @@ const ADVICE: Readonly<Partial<Record<CountLimit, string>>> = {
 const OTHERS: Readonly<Record<Exclude<LimitKey, CountLimit | keyof typeof TEXTS>, string>> = {
   creatureFormLength: 'The form of {creature} can be at most {n} characters',
   diceLength: 'Dice must be at most {n} characters',
+  tableRows: "A table can have at most {n} rows, counting its sub-tables'",
   mapSquares: 'The board can be at most {n} squares wide and high',
   lightsTimesDarkness:
     'This map has {lights} lights and {dark} areas of darkness. Remove some of either to add more',
