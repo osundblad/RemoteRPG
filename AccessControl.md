@@ -182,12 +182,13 @@ the answer does not tell which.
 - **Joining:** the invitation code adds the joiner as a player: a signed-in user becomes a member they can come back to;
   a guest gets a rejoin key. The GM can also add an existing user directly (by email); the owner does so, and makes a
   new code, only while signed in as themselves. At most 10 emails that nobody here has are tried in an hour, for each
-  campaign and for each user. An invitation code stays valid until a GM regenerates it, which stops new joins with the
-  old one. Before joining, anybody with the code may ask for the campaign's name (the page an invite link opens shows
-  it), and nothing else; a wrong code counts against guessing just as a wrong join does. The code goes in the request's
-  body or as its `code` parameter, never in its path, so the server's access log leaves it out. Wrong codes are limited
-  per browser, per address and for the whole server (`JoinThrottle`); a signed-in user meets only their own limit, so
-  nobody can stop their joins by filling the server's.
+  campaign and for each user: the one signed in, or with nobody signed in the one whose place it is. An invitation code
+  stays valid until a GM regenerates it, which stops new joins with the old one. Before joining, anybody with the code
+  may ask for the campaign's name (the page an invite link opens shows it), and nothing else; a wrong code counts
+  against guessing just as a wrong join does. The code goes in the request's body or as its `code` parameter, never in
+  its path, so the server's access log leaves it out. Wrong codes are limited per browser, per address and for the whole
+  server (`JoinThrottle`); a signed-in user meets only their own limit, so nobody can stop their joins by filling the
+  server's.
 - **Rejoin keys:** everyone may get their own (but not a superadmin's switch to somebody's place: that key is the
   person's own); only the owner, signed in as themselves, may get a guest's,
   player or game master (in a campaign without an owner any GM may get a player's; without the sign-in gate any GM, both), to send them a rejoin link: a co-GM may not, as the key lets whoever holds it in as the guest

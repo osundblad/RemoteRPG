@@ -779,9 +779,7 @@ public class CampaignMembers {
         String normalized = Users.normalized(email);
         // Before the user is looked up: a full campaign answers the same whoever has the email
         requireRoomFor(sessionId);
-        // Whoever asks: the user signed in, or the one whose place it is
-        Set<UUID> askedBy = Stream.of(Optional.of(sessionId), Optional.ofNullable(signedInUserId),
-                        participants.findById(actor.participantId()).map(Participant::getUserId))
+        Set<UUID> askedBy = Stream.of(Optional.of(sessionId), asking(actor, signedInUserId))
                 .flatMap(Optional::stream).collect(Collectors.toSet());
         if (askedBy.stream().anyMatch(unknownEmails::exhausted)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
@@ -805,6 +803,17 @@ public class CampaignMembers {
         Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
         member.setUserId(user.getId());
         return BoardEvent.participantUpdated(participantDto(participants.save(member), Presence.DISCONNECTED, session));
+    }
+
+    /**
+     * The user who asks: the one signed in on the browser, or with nobody signed in the one whose place it is. Not the
+     * latter for anybody else in their place, a superadmin on a visit too, who would use up their tries.
+     */
+    private Optional<UUID> asking(ParticipantPrincipal actor, @Nullable UUID signedInUserId) {
+        if (signedInUserId != null || actor.visiting()) {
+            return Optional.ofNullable(signedInUserId);
+        }
+        return participants.findById(actor.participantId()).map(Participant::getUserId);
     }
 
     /**

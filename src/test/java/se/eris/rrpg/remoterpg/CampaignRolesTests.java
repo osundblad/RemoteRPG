@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -193,6 +195,29 @@ class CampaignRolesTests {
         }
         ParticipantPrincipal others = principal(sessions.create(new CreateSessionRequest("Hers", "Alice"), aliceUser));
         assertThat(members.addMember(others, aliceUser, others.sessionId(), daves).participant().account()).isTrue();
+    }
+
+    /** Neither somebody else signed in on a GM's browser nor a superadmin on a visit uses up that GM's own tries. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void whoTriesEmailsInAnothersPlaceLeavesThemTheirTries(boolean visiting) {
+        user("dave");
+        members.setRole(owner, ownerUser, campaign.sessionId(), alice.participantId(), Role.GM);
+        ParticipantPrincipal hers = new ParticipantPrincipal(alice.participantId(), campaign.sessionId(), Role.GM,
+                false, visiting);
+        UUID other = user("other");
+        for (int i = 0; i < CampaignMembers.MAX_UNKNOWN_EMAILS; i++) {
+            String email = "nobody" + i + "-" + tag + "@example.com";
+            assertThatThrownBy(() -> members.addMember(hers, other, campaign.sessionId(), email))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+
+        String daves = "dave-" + tag + "@example.com";
+        ParticipantPrincipal next = principal(sessions.create(new CreateSessionRequest("Hers", "Alice"), aliceUser));
+        assertThat(members.addMember(next, aliceUser, next.sessionId(), daves).participant().account()).isTrue();
+        ParticipantPrincipal others = principal(sessions.create(new CreateSessionRequest("Next", "Other"), other));
+        assertThatThrownBy(() -> members.addMember(others, other, others.sessionId(), daves))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
     }
 
     @Test
