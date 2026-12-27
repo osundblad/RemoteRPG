@@ -61,6 +61,8 @@ class TurnWithoutAConnectionTests {
     @Autowired
     AppUserRepository users;
     @Autowired
+    Users accounts;
+    @Autowired
     ParticipantRepository participants;
     @Autowired
     GameSessionRepository campaigns;
@@ -119,7 +121,8 @@ class TurnWithoutAConnectionTests {
     void aNewDisplayName() throws Exception {
         for (SessionInfo campaign : new SessionInfo[] {first, second}) {
             String name = "Olof " + UniqueIds.next();
-            waitsWithoutAConnection(campaign.sessionId(), () -> members.renameMember(user, name, _ -> {
+            accounts.setDisplayName(new Users.Actor(null, user), user, name);
+            waitsWithoutAConnection(campaign.sessionId(), () -> members.renameMember(user, _ -> {
             }));
             for (SessionInfo each : new SessionInfo[] {first, second}) {
                 assertThat(participants.findBySessionIdAndUserId(each.sessionId(), user).orElseThrow()

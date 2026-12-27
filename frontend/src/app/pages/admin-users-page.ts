@@ -492,6 +492,22 @@ export class AdminUsersPage implements OnInit {
     this.users.set([...users].sort((a, b) => place(a) - place(b)));
     this.loadedAt.set(new Date());
     this.stale.set(false);
+    this.endRenameWithoutField();
+  }
+
+  /**
+   * Closes the rename in the table whose user the new list has no field for (made an admin meanwhile, or gone), as it
+   * would hold up loading the users for good; one being saved closes itself, saying what came of it.
+   */
+  private endRenameWithoutField(): void {
+    const id = this.renaming();
+    if (id === null || this.working().has(id)) {
+      return;
+    }
+    const user = this.users().find((u) => u.id === id);
+    if (!user || !this.renamable(user)) {
+      this.startRename(null);
+    }
   }
 
   /**
@@ -650,13 +666,15 @@ export class AdminUsersPage implements OnInit {
   private async saveName(user: AdminUser, name: string, close: () => void): Promise<void> {
     const rename = this.renames;
     this.renameError.set(null);
+    let failure: string | null = null;
     const saved = await this.update(user, { displayName: name }, (message, unsure) => {
+      failure = unsure
+        ? `Renaming ${this.label(user)}: ${message}`
+        : `${this.label(user)} was not renamed. ${message}`;
       if (rename === this.renames) {
         this.renameError.set(message);
-      } else if (unsure) {
-        this.notices.error(`Renaming ${this.label(user)}: ${message}`);
       } else {
-        this.notices.error(`${this.label(user)} was not renamed. ${message}`);
+        this.notices.error(failure);
       }
     });
     if (rename !== this.renames) {
@@ -667,10 +685,9 @@ export class AdminUsersPage implements OnInit {
       close();
     } else if (!this.renamable(now)) {
       // Made an admin meanwhile: the field is gone from their row, and with it the reason shown there
-      const why = this.renameError();
       close();
-      if (why) {
-        this.notices.error(`${this.label(user)} was not renamed. ${why}`);
+      if (failure) {
+        this.notices.error(failure);
       }
     }
   }

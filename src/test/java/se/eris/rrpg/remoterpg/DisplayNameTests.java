@@ -320,7 +320,7 @@ class DisplayNameTests {
         String name = "Strider " + tag();
         users.setDisplayName(self(player), player.getId(), name);
         List<Boolean> inTurn = new ArrayList<>();
-        var changes = members.renameMember(player.getId(), name,
+        var changes = members.renameMember(player.getId(),
                 change -> inTurn.add(StoreProbe.turnTaken(order, change.sessionId())));
 
         assertThat(inTurn).containsExactly(true);
@@ -331,6 +331,23 @@ class DisplayNameTests {
             assertThat(change.event().participant().displayName()).isEqualTo(name);
         });
         assertThat(participants.findById(joined.participantId()).orElseThrow().getDisplayName()).isEqualTo(name);
+    }
+
+    /** An admin's rename whose campaigns come after the user's own: they get the name saved last, not the admin's. */
+    @Test
+    void aRenameThatReachesTheCampaignsLateGivesThemTheNameTheAccountHasNow() {
+        AppUser user = signIn("Peregrin " + tag());
+        SessionInfo campaign = sessions.create(new CreateSessionRequest("Late", null), user.getId());
+        String own = "Pippin " + tag();
+        users.update(new Actor(ServerRole.ADMIN, null), user.getId(),
+                new UpdateUserRequest(null, null, "Took " + tag(), null));
+        users.setDisplayName(self(user), user.getId(), own);
+
+        var late = members.renameMember(user.getId(), _ -> { });
+
+        assertThat(late).singleElement().satisfies(change ->
+                assertThat(change.event().participant().displayName()).isEqualTo(own));
+        assertThat(participants.findById(campaign.participantId()).orElseThrow().getDisplayName()).isEqualTo(own);
     }
 
     @Test
