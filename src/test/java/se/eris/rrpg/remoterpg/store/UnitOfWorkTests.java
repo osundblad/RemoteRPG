@@ -381,7 +381,7 @@ class UnitOfWorkTests {
             found.setLabel("Renamed");
             state.save(Kinds.TOKEN, found);
             assertThat(committedToken().getLabel()).isEqualTo("Renamed");
-            assertThat(transactions.commits).isEqualTo(1);
+            assertThat(transactions.commits).hasValue(1);
         }
 
         @Test
