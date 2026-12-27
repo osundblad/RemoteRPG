@@ -195,23 +195,37 @@ public class SessionLogin {
         if (browser == null) {
             return true;
         }
+        KeptSessionRepository<?> kept = keptSessions(request);
         try {
-            KeptSessionRepository<?> kept = keptSessions(request);
-            if (kept != null) {
-                if (session != null) {
-                    kept.deleteById(browser);
-                }
-                if (holdsLoginOrSignIn(kept.movedWith(browser))) {
-                    return false; // without invalidating the session, which would take the new one's cookie away
-                }
-            }
             if (session != null) {
-                session.invalidate(); // ended in the database at once, not as the request ends
+                invalidate(session, kept);
             }
-            return true;
         } finally {
             sockets.closeBrowser(browser);
         }
+        return !tookAlong(kept, browser);
+    }
+
+    /**
+     * Ends the session in the database at once, not as the request ends, and takes the browser's cookie away, also when
+     * the database fails; but not the cookie of the new session a sign-in at this moment moved the browser to.
+     */
+    private static void invalidate(HttpSession session, @Nullable KeptSessionRepository<?> kept) {
+        String id = session.getId();
+        try {
+            if (kept != null) {
+                kept.deleteById(id); // waits for a sign-in that is moving the browser
+            }
+        } finally {
+            if (!tookAlong(kept, id)) {
+                session.invalidate();
+            }
+        }
+    }
+
+    /** Whether the browser of the session was moved to another just now, with a campaign login or a sign-in. */
+    private static boolean tookAlong(@Nullable KeptSessionRepository<?> kept, String browser) {
+        return kept != null && holdsLoginOrSignIn(kept.movedWith(browser));
     }
 
     /** The sessions the request's is from; null where they are not kept in memory, and no move is remembered. */
@@ -378,8 +392,13 @@ public class SessionLogin {
         }
         sockets.closeBrowser(browser);
         KeptSessionRepository<?> kept = keptSessions(request);
+        if (kept == null) {
+            return true;
+        }
         String name = nameIn(request);
-        return kept == null || name == null || !kept.movedWith(browser).contains(PREFIX + name);
+        Set<String> taken = kept.movedWith(browser);
+        return name == null ? taken.stream().noneMatch(attribute -> attribute.startsWith(PREFIX))
+                : participantId(name).filter(participantId -> taken.contains(PREFIX + participantId)).isEmpty();
     }
 
     /**
@@ -492,15 +511,18 @@ public class SessionLogin {
         if (named == null) {
             return latestWorking(marked(stored(session), request), request);
         }
-        UUID participantId;
+        return participantId(named).flatMap(participantId -> marked(stored(session), request).stream()
+                .filter(kept -> kept.login().participantId().equals(participantId))
+                .findFirst());
+    }
+
+    /** The id as it was sent; empty for one that is none. */
+    private static Optional<UUID> participantId(String sent) {
         try {
-            participantId = UUID.fromString(named);
+            return Optional.of(UUID.fromString(sent));
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
-        return marked(stored(session), request).stream()
-                .filter(kept -> kept.login().participantId().equals(participantId))
-                .findFirst();
     }
 
     /** The participant's id the request names its login by, as it was sent; null when it names none. */

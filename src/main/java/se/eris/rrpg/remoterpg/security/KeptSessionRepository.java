@@ -10,12 +10,11 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -52,6 +51,8 @@ public final class KeptSessionRepository<S extends Session>
 
     /** How long what a session held when it was moved is remembered: far longer than a request takes. */
     static final Duration MOVE_REMEMBERED = Duration.ofMinutes(2);
+    /** The most moves remembered; the oldest go first. */
+    static final int MOST_MOVES = 10_000;
 
     /** The names of what a session's browser took along as it was moved to another, and when that was. */
     private record Moved(Set<String> taken, Instant at) {
@@ -59,8 +60,11 @@ public final class KeptSessionRepository<S extends Session>
 
     private final FindByIndexNameSessionRepository<S> sessions;
     private final KeptSessions kept;
-    /** The sessions ended lately by moving their browser to another ({@link #end}), by their ids. */
-    private final ConcurrentMap<String, Moved> moved = new ConcurrentHashMap<>();
+    /**
+     * The sessions ended lately by moving their browser to another ({@link #end}), by their ids, the oldest first; read
+     * and changed under its own monitor.
+     */
+    private final Map<String, Moved> moved = new LinkedHashMap<>();
     private final NextSessionId ids;
     private final Function<Object, byte[]> write;
     private final Function<byte[], @Nullable Object> read;
@@ -241,15 +245,17 @@ public final class KeptSessionRepository<S extends Session>
             Copy now = findById(id);
             Set<String> held = now == null ? Set.of() : Set.copyOf(now.getAttributeNames());
             Set<String> taken = held.stream().filter(taking::contains).collect(Collectors.toUnmodifiableSet());
-            if (SessionLogin.holdsLoginOrSignIn(taken)) {
-                moved.values().removeIf(before -> !remembered(before));
+            boolean tells = SessionLogin.holdsLoginOrSignIn(taken);
+            if (tells) {
                 // Before it ends, so that nobody finds it gone and is not told of the move
-                moved.put(id, new Moved(taken, kept.now()));
+                remember(id, new Moved(taken, kept.now()));
             }
             try {
                 deleteById(id);
             } catch (RuntimeException | Error e) {
-                moved.remove(id); // nobody is moved then
+                if (tells) {
+                    forget(id); // nobody is moved then; a move before this one is told of still
+                }
                 throw e;
             }
             return held;
@@ -263,8 +269,26 @@ public final class KeptSessionRepository<S extends Session>
      * it now; none for one that ended otherwise. Whoever finds a session gone is told of the move that ended it.
      */
     @NonNull Set<String> movedWith(@NonNull String id) {
-        Moved move = moved.get(id);
-        return move == null || !remembered(move) ? Set.of() : move.taken();
+        synchronized (moved) {
+            Moved move = moved.get(id);
+            return move == null || !remembered(move) ? Set.of() : move.taken();
+        }
+    }
+
+    private void remember(String id, Moved move) {
+        synchronized (moved) {
+            moved.put(id, move);
+            Iterator<Moved> oldest = moved.values().iterator();
+            while (oldest.hasNext() && (!remembered(oldest.next()) || moved.size() > MOST_MOVES)) {
+                oldest.remove();
+            }
+        }
+    }
+
+    private void forget(String id) {
+        synchronized (moved) {
+            moved.remove(id);
+        }
     }
 
     private boolean remembered(Moved move) {

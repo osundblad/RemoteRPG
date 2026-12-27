@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.messaging.simp.stomp.StompHeaders;
@@ -27,6 +28,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -275,6 +279,31 @@ class EndedLoginHttpTests {
                 assertThat(closedWithin(board, LONG)).isTrue();
             }
         }
+    }
+
+    /**
+     * A logout or a sign-out that comes with the cookie from before a sign-in on the browser, as one sent at the same
+     * moment does: the sign-in took the login along, so it is refused, and the browser's new cookie stays.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/logout", "/api/auth/sign-out"})
+    void leavingWithTheCookieFromBeforeASignInIsRefused(String path) throws Exception {
+        HttpTestClient browser = new HttpTestClient(port);
+        String place = participantOf(join(browser, campaign(), null));
+        String before = browser.cookie("SESSION");
+        signIn(browser, UniqueIds.next());
+
+        String xsrf = UUID.randomUUID().toString();
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            HttpResponse<String> answer = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                    .header("Cookie", "SESSION=" + before + "; XSRF-TOKEN=" + xsrf).header("X-XSRF-TOKEN", xsrf)
+                    .header("X-Participant-Id", place).POST(HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertThat(answer.statusCode()).as(answer.body()).isEqualTo(409);
+            assertThat(answer.headers().allValues("Set-Cookie")).noneMatch(cookie -> cookie.startsWith("SESSION="));
+        }
+        connect(browser, place).disconnect(); // logged in still, as told
     }
 
     /** A session may run out while a board opened with it stays: leaving the browser closes that one too. */

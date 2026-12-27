@@ -64,6 +64,7 @@ class KeptSessionRepositoryTests {
         private final List<String> asked = new ArrayList<>();
         private final NextSessionId ids;
         private @Nullable RuntimeException failure;
+        private @Nullable RuntimeException failingDeletes;
 
         InDatabase(NextSessionId ids) {
             this.ids = ids;
@@ -107,6 +108,9 @@ class KeptSessionRepositoryTests {
         @Override
         public void deleteById(String id) {
             ask("delete " + id);
+            if (failingDeletes != null) {
+                throw failingDeletes;
+            }
             stored.remove(id);
         }
 
@@ -563,6 +567,31 @@ class KeptSessionRepositoryTests {
             assertThatThrownBy(() -> sessions.end(id, Set.of(LOGIN, OTHER_LOGIN))).isSameAs(database.failure);
 
             assertThat(sessions.movedWith(id)).isEmpty();
+        }
+
+        @Test
+        void aMoveIsStillToldOf_afterAnotherOfTheSessionFailed() {
+            String id = loggedIn();
+            sessions.end(id, Set.of(LOGIN));
+            database.failingDeletes = new IllegalStateException("The database is away");
+
+            assertThatThrownBy(() -> sessions.end(id, Set.of(LOGIN))).isSameAs(database.failingDeletes);
+
+            assertThat(sessions.movedWith(id)).containsExactly(LOGIN);
+        }
+
+        @Test
+        void onlySoManyMovesAreRemembered_theLatest() {
+            String oldest = loggedIn();
+            sessions.end(oldest, Set.of(LOGIN));
+            String next = loggedIn();
+            sessions.end(next, Set.of(LOGIN));
+            for (int more = 2; more <= KeptSessionRepository.MOST_MOVES; more++) {
+                sessions.end(loggedIn(), Set.of(LOGIN));
+            }
+
+            assertThat(sessions.movedWith(oldest)).isEmpty();
+            assertThat(sessions.movedWith(next)).containsExactly(LOGIN);
         }
 
         @Test

@@ -9,25 +9,35 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.session.MapSession;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.web.http.SessionRepositoryFilter;
+import org.springframework.transaction.support.TransactionOperations;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.Role;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * A sign-in, and a browser's first campaign login, move the browser to a new session in the database
@@ -210,9 +220,13 @@ class SignInSessionMoveTests {
                 });
 
         assertThat(sessions.findById(idIn(signedIn)).getAttributeNames()).contains(SessionLogin.PREFIX + place);
-        assertThat(asAnswered(before, asking -> logins.logout(naming(place, asking))))
+        assertThat(asAnswered(before, asking -> logins.logout(naming(place.toString(), asking))))
                 .as("a logout that comes with the cookie before").isFalse();
-        assertThat(asAnswered(before, asking -> logins.logout(naming(UUID.randomUUID(), asking))))
+        assertThat(asAnswered(before, asking -> logins.logout(naming(place.toString().toUpperCase(Locale.ROOT),
+                asking)))).as("one that spells it otherwise").isFalse();
+        assertThat(asAnswered(before, logins::logout)).as("one that names none: the latest").isFalse();
+        assertThat(asAnswered(before, asking -> logins.logout(naming("nobody", asking)))).isTrue();
+        assertThat(asAnswered(before, asking -> logins.logout(naming(UUID.randomUUID().toString(), asking))))
                 .as("one of a login it did not take along").isTrue();
         assertThat(asAnswered(before, logins::signOut)).as("a sign-out that does").isFalse();
         assertThat(asAnswered(idIn(signedIn), logins::signOut)).as("with the new one").isTrue();
@@ -274,12 +288,36 @@ class SignInSessionMoveTests {
         assertThat(sessions.findById(id)).isNull();
     }
 
+    /** The database fails: the session may stay there, but the browser loses its cookie, for whoever comes next. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aSignOutTheDatabaseFailsAtTakesTheCookieAwayToo() throws Exception {
+        FindByIndexNameSessionRepository<MapSession> database = mock(FindByIndexNameSessionRepository.class);
+        MapSession stored = new MapSession(UUID.randomUUID().toString());
+        stored.setAttribute(SessionLogin.PREFIX + UUID.randomUUID(), "a login");
+        when(database.findById(stored.getId())).thenReturn(stored);
+        RuntimeException away = new IllegalStateException("The database is away");
+        doThrow(away).when(database).deleteById(stored.getId());
+        KeptSessions kept = new KeptSessions(mock(JdbcOperations.class), TransactionOperations.withoutTransaction(),
+                true, 10, Duration.ofSeconds(30), Clock.systemUTC());
+        KeptSessionRepository<MapSession> failing = new KeptSessionRepository<>(database, kept, new NextSessionId(),
+                value -> value.toString().getBytes(StandardCharsets.UTF_8),
+                bytes -> new String(bytes, StandardCharsets.UTF_8));
+        MockHttpServletResponse out = new MockHttpServletResponse();
+
+        new SessionRepositoryFilter<>(failing).doFilter(withSession(stored.getId()), out, (request, _) ->
+                assertThatThrownBy(() -> logins.signOut((HttpServletRequest) request)).isSameAs(away));
+
+        assertThat(out.getCookie("SESSION")).isNotNull()
+                .satisfies(cookie -> assertThat(cookie.getMaxAge()).isZero());
+    }
+
     /** The request, naming the participant whose login it is about. */
-    private static HttpServletRequest naming(UUID place, HttpServletRequest request) {
+    private static HttpServletRequest naming(String place, HttpServletRequest request) {
         return new HttpServletRequestWrapper(request) {
             @Override
             public String getHeader(String name) {
-                return name.equals("X-Participant-Id") ? place.toString() : super.getHeader(name);
+                return name.equals("X-Participant-Id") ? place : super.getHeader(name);
             }
         };
     }
