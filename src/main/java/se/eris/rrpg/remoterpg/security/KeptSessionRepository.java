@@ -386,7 +386,7 @@ public final class KeptSessionRepository<S extends Session>
     /** Whether a sign-in moved the session's browser to another a short while ago, or is doing so. */
     boolean movedBySignIn(@NonNull String id) {
         Moved move = move(id);
-        return move != null && move.signIn();
+        return move != null && move.signIn() && stands(move);
     }
 
     /**
@@ -396,7 +396,23 @@ public final class KeptSessionRepository<S extends Session>
     boolean beingMovedBySignIn(@NonNull String id) {
         Moved move = move(id);
         return move != null && move.signIn()
-                && (move.answered() == null || move.answered().plus(MOVE_ANSWERED).isAfter(kept.now()));
+                && (move.answered() == null || move.answered().plus(MOVE_ANSWERED).isAfter(kept.now()))
+                && stands(move);
+    }
+
+    /**
+     * Whether the move is under way, or its new session was saved, and is there or has been moved on from. One that
+     * could not be saved is no move, but may yet be saved, as the request's answer to the failure is sent.
+     */
+    private boolean stands(Moved move) {
+        if (move.answered() == null || move.to() == null) {
+            return true;
+        }
+        try {
+            return findById(move.to()) != null || move(move.to()) != null;
+        } catch (RuntimeException e) {
+            return true; // not known
+        }
     }
 
     /** The browser of the session {@code from} is moved to {@code to}, a session its request has made. */
@@ -409,27 +425,13 @@ public final class KeptSessionRepository<S extends Session>
     }
 
     /**
-     * The request that moved the session's browser has ended, its new session saved, or not: one that could not be saved
-     * is no move.
+     * The request that moved the session's browser has ended, its new session saved, or not (see {@link #stands}): one
+     * that never made a new session is no move.
      */
     void moveAnswered(@NonNull String from) {
-        Moved move = move(from);
-        if (move == null) {
-            return;
-        }
-        boolean saved;
-        try {
-            saved = move.to() != null && (findById(move.to()) != null || move(move.to()) != null);
-        } catch (RuntimeException e) {
-            saved = true; // not known
-        }
-        if (!saved) {
-            forget(from);
-            return;
-        }
         synchronized (moved) {
-            moved.computeIfPresent(from, (_, now) ->
-                    new Moved(now.taken(), now.signIn(), now.at(), now.to(), kept.now()));
+            moved.computeIfPresent(from, (_, move) -> move.to() == null ? null
+                    : new Moved(move.taken(), move.signIn(), move.at(), move.to(), kept.now()));
         }
     }
 

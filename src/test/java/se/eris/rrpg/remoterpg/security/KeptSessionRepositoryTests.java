@@ -610,6 +610,25 @@ class KeptSessionRepositoryTests {
             assertThat(sessions.movedBySignIn(before)).isFalse();
         }
 
+        /** The database refuses the new session once, and takes it as the answer to that failure is sent. */
+        @Test
+        void aMoveWhoseSessionIsSavedAfterAllIsToldOf() {
+            String before = loggedIn();
+            sessions.end(before, Set.of(LOGIN), true);
+            sessions.movedTo(before, "late");
+            sessions.moveAnswered(before);
+            assertThat(sessions.movedWith(before)).as("not saved").isEmpty();
+            assertThat(sessions.beingMovedBySignIn(before)).as("not saved").isFalse();
+
+            MapSession late = new MapSession("late");
+            late.setAttribute(LOGIN, "Ann");
+            database.save(late);
+
+            assertThat(sessions.movedWith(before)).containsExactly(LOGIN);
+            assertThat(sessions.movedBySignIn(before)).isTrue();
+            assertThat(sessions.beingMovedBySignIn(before)).isTrue();
+        }
+
         @Test
         void whetherTheDatabaseFailsOrNot_nobodyIsToldThatWhatWasTakenIsGone() {
             String before = loggedIn();
@@ -621,6 +640,7 @@ class KeptSessionRepositoryTests {
             sessions.moveAnswered(before);
 
             assertThat(sessions.movedWith(before)).containsExactly(LOGIN);
+            assertThat(sessions.movedBySignIn(before)).isTrue();
         }
 
         @Test
