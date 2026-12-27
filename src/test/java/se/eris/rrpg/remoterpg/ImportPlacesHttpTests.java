@@ -106,7 +106,7 @@ class ImportPlacesHttpTests {
             assertThat(second).isNotDone();
         }
         assertThat(second.get(20, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-        // Its place was given back
+        assertThat(places.users()).as("places kept").isZero();
         assertThat(imported(browser, "/api/admin/sessions/import").get(20, TimeUnit.SECONDS).statusCode())
                 .isEqualTo(200);
     }

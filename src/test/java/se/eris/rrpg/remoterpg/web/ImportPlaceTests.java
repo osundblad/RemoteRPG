@@ -3,26 +3,32 @@ package se.eris.rrpg.remoterpg.web;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.http.server.ServletServerHttpRequest;
+import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.server.ResponseStatusException;
-import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ImportPlaces;
-import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static se.eris.rrpg.remoterpg.QuickWaits.await;
@@ -32,8 +38,7 @@ class ImportPlaceTests {
 
     private static final String NEW_CAMPAIGN = "/api/admin/sessions/import";
 
-    private final RrpgAuthProperties auth = mock(RrpgAuthProperties.class);
-    private final PlayState state = mock(PlayState.class);
+    private final SessionService sessions = mock(SessionService.class);
     private final GeneratorOwner owners = mock(GeneratorOwner.class);
     private final ImportPlaceInterceptor impatient = interceptor(2, Duration.ofMillis(50));
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -51,15 +56,13 @@ class ImportPlaceTests {
     }
 
     @BeforeEach
-    void withTheSignInGate() throws NoSuchMethodException {
+    void findTheHandlers() throws NoSuchMethodException {
         importing = new HandlerMethod(new Handlers(), "imports");
         other = new HandlerMethod(new Handlers(), "other");
-        when(auth.requireSignIn()).thenReturn(true);
-        when(state.ownerIfInMemory(any(), any())).thenAnswer(asked -> asked.getArgument(1));
     }
 
     private ImportPlaceInterceptor interceptor(int atOnce, Duration wait) {
-        return new ImportPlaceInterceptor(new ImportPlaces(atOnce, wait, auth, state), owners);
+        return new ImportPlaceInterceptor(new ImportPlaces(atOnce, wait), owners, sessions);
     }
 
     /** An import of a new campaign, from a browser signed in by the user. */
@@ -139,21 +142,87 @@ class ImportPlaceTests {
         assertRefused(by(ann));
     }
 
-    /** Or somebody could import as many at once as they have guests. */
+    /** Or somebody could import as many at once as they have guests, or keep the owner from importing. */
     @Test
-    void aGameMasterWithoutAnAccountCountsForTheCampaignsOwner() {
+    void theGuestsOfOneOwnerCountAsOne_besideTheOwner() {
         UUID ann = UUID.randomUUID();
-        UUID campaign = UUID.randomUUID();
-        when(state.ownerIfInMemory(eq(campaign), any())).thenReturn(ann);
-        begin(by(ann));
+        MockHttpServletRequest first = into(UUID.randomUUID(), Role.GM);
+        MockHttpServletRequest second = into(UUID.randomUUID(), Role.GM);
+        when(sessions.ownerOf(any())).thenReturn(ann);
+        begin(first);
 
-        assertRefused(into(campaign, Role.GM));
+        assertRefused(second);
+        begin(by(ann));
+    }
+
+    @Test
+    void theGuestsOfCampaignsWithoutAnOwnerCountAsOne() {
         begin(into(UUID.randomUUID(), Role.GM));
+
+        assertRefused(into(UUID.randomUUID(), Role.GM));
+    }
+
+    /** A client that reads slowly keeps no place. */
+    @Test
+    void thePlaceIsGivenBackBeforeTheAnswerIsSent() {
+        UUID ann = UUID.randomUUID();
+        MockHttpServletRequest first = by(ann);
+        begin(first);
+        impatient.beforeBodyWrite("answer", importing.getReturnType(), MediaType.APPLICATION_JSON,
+                JacksonJsonHttpMessageConverter.class, new ServletServerHttpRequest(first),
+                new ServletServerHttpResponse(response));
+
+        begin(by(ann));
+        end(first); // given back already
+        assertRefused(by(ann));
+    }
+
+    /** Each keeps the file it was sent. */
+    @Test
+    void noMoreOfAUsersWaitThanSoMany() {
+        ImportPlaces places = new ImportPlaces(4, Duration.ofSeconds(20));
+        List<CompletableFuture<ImportPlaces.Held>> waiting = new ArrayList<>();
+        try (ImportPlaces.Held _ = places.take("ann")) {
+            for (int i = 1; i < 8; i++) {
+                waiting.add(CompletableFuture.supplyAsync(() -> places.take("ann"),
+                        task -> Thread.ofVirtual().start(task)));
+            }
+            await().until(() -> places.waiting() == 7);
+            assertThatThrownBy(() -> places.take("ann")).isInstanceOf(ResponseStatusException.class);
+            places.take("bo").close();
+        }
+        await().until(() -> {
+            waiting.stream().filter(CompletableFuture::isDone).forEach(done -> done.join().close());
+            return places.users() == 0;
+        });
+    }
+
+    /** Or a few of them could keep everybody's places while they wait for one busy campaign. */
+    @Test
+    void anImportGivesItsPlaceBackWhenTheCampaignStaysBusy() throws Exception {
+        UUID campaign = UUID.randomUUID();
+        CampaignOrder order = new CampaignOrder();
+        UploadTurnInterceptor turn =
+                new UploadTurnInterceptor(order, mock(UserAccess.class), Duration.ofMillis(50));
+        MockHttpServletRequest map = into(campaign, Role.GM);
+        map.setContentType("multipart/form-data; boundary=x");
+        order.lock(campaign);
+        try {
+            CompletableFuture<Void> refused = CompletableFuture.runAsync(() -> assertThatThrownBy(() ->
+                    turn.preHandle(map, response, importing)).isInstanceOfSatisfying(ResponseStatusException.class,
+                    e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS)),
+                    task -> Thread.ofVirtual().start(task));
+            assertThat(refused).succeedsWithin(Duration.ofSeconds(10));
+        } finally {
+            order.unlock(campaign);
+        }
+        assertThat(turn.preHandle(map, response, importing)).isTrue();
+        turn.afterCompletion(map, response, importing, null);
+        assertThat(order.remembered()).isZero();
     }
 
     @Test
     void withoutTheSignInGateEachBrowserCountsForItself() {
-        when(auth.requireSignIn()).thenReturn(false);
         MockHttpSession browser = new MockHttpSession();
         MockHttpServletRequest first = new MockHttpServletRequest("POST", NEW_CAMPAIGN);
         MockHttpServletRequest again = new MockHttpServletRequest("POST", NEW_CAMPAIGN);
@@ -194,7 +263,7 @@ class ImportPlaceTests {
 
     @Test
     void oneThatWaitedGetsThePlaceGivenBack() {
-        ImportPlaces places = new ImportPlaces(2, Duration.ofSeconds(20), auth, state);
+        ImportPlaces places = new ImportPlaces(2, Duration.ofSeconds(20));
         ImportPlaces.Held first = places.take("ann");
         CompletableFuture<ImportPlaces.Held> second = CompletableFuture.supplyAsync(() -> places.take("ann"),
                 task -> Thread.ofVirtual().start(task));
