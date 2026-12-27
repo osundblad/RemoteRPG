@@ -106,12 +106,13 @@ for (const to of [3000, 20000, 60000]) {
   test(`a reload finds the place again among pictures that come late, ${to} px down the help`, async ({
     page,
   }) => {
-    const inWindow = () =>
-      page.evaluate(() => {
-        const texts = [...document.querySelectorAll('article.guide :is(h2, h3, p, li)')];
-        const text = texts.find((t) => t.getBoundingClientRect().top >= 100)!;
-        return `${text.textContent} at ${Math.round(text.getBoundingClientRect().top)}`;
-      });
+    /** Where the texts of the help are in the window, in the order of the page. */
+    const tops = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('article.guide :is(h2, h3, p, li)')].map(
+          (text) => text.getBoundingClientRect().top,
+        ),
+      );
     await page.goto('/#/help');
     await expect(page.getByRole('heading', { name: 'RemoteRPG help' })).toBeVisible();
     // As a reader gets there, past every picture above
@@ -123,7 +124,8 @@ for (const to of [3000, 20000, 60000]) {
     await page.evaluate((top) => window.scrollTo(0, top), to);
     await expectScrolledTo(page, to);
     await page.waitForLoadState('networkidle');
-    const text = await inWindow();
+    const before = await tops();
+    const read = before.findIndex((top) => top >= 100);
 
     await page.route(/\.(webp|png|jpe?g|svg)$/, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -132,8 +134,15 @@ for (const to of [3000, 20000, 60000]) {
     await page.reload();
     await page.waitForLoadState('networkidle');
 
-    await expectScrolledTo(page, to);
-    expect(await inWindow()).toBe(text);
+    // Chromium on Linux may lay the texts out anew as the page goes, and the place noted then is up to a pixel off,
+    // which the app takes for the same place too (core/page-scroll.ts)
+    const off = async () => Math.abs((await page.evaluate(() => window.scrollY)) - to);
+    await expect.poll(off).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(300);
+    expect(await off()).toBeLessThanOrEqual(1);
+    const after = await tops();
+    expect(after).toHaveLength(before.length);
+    expect(Math.abs(after[read] - before[read])).toBeLessThan(2);
   });
 }
 
