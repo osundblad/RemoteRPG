@@ -1,6 +1,7 @@
-import { Document, isScalar, isSeq, parseDocument } from 'yaml';
+import { Document, isScalar, isSeq } from 'yaml';
 import { isYamlName } from './file-names';
 import { tidyLabels } from './labels';
+import { yamlDocument } from './yaml-map';
 
 /**
  * Where a form keeps its labels, which say what it is (Svartfolk, Människor), as the server finds them
@@ -12,6 +13,8 @@ import { tidyLabels } from './labels';
 
 /** The first line of the entry: the key at the start of a line, then its value or nothing. */
 const ENTRY = /^labels[ \t]*:(?:[ \t].*)?$/;
+/** The most characters of an entry that is read. */
+const MAX_ENTRY = 10_000;
 /** A line of a front matter's ends. */
 const FENCE = /^---[ \t]*$/;
 
@@ -125,7 +128,7 @@ const READ_LIMIT = 2000;
 
 /**
  * The labels the form carries ({@link labelsBlock}): a list, or one label on its own; trimmed and once each whatever
- * their case. None when it has none, or its entry is not YAML.
+ * their case. None when it has none, or its entry is not YAML or longer than any form's.
  */
 export function formLabels(name: string, text: string | null | undefined): readonly string[] {
   if (!text?.includes('labels')) {
@@ -146,11 +149,11 @@ export function formLabels(name: string, text: string | null | undefined): reado
 
 function readLabels(name: string, text: string): readonly string[] {
   const block = labelsBlock(name, text);
-  if (!block) {
+  if (!block || block.entryEnd - block.entryStart > MAX_ENTRY) {
     return [];
   }
-  const doc = parseDocument(text.slice(block.entryStart, block.entryEnd));
-  if (doc.errors.length) {
+  const doc = yamlDocument(text.slice(block.entryStart, block.entryEnd));
+  if (!doc || doc.errors.length) {
     return [];
   }
   const value = doc.get('labels', true);

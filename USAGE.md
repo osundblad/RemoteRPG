@@ -967,7 +967,8 @@ and **Add weapon**, **Upload gear** and **Upload weapons** read files: YAML file
 at once. A piece with a name the library already has replaces it, so uploading an edited file again updates the library;
 the rest are added. Stats and hit locations the campaign does not have are left out, and the notice says what was. A
 file may be 250,000 characters long, a ZIP archive may hold 2000 YAML files, and all archives together 20 MB of YAML
-once unpacked; one that holds more is not read. At most 2000 pieces are read at a time.
+once unpacked; one that holds more is not read. At most 2000 pieces are read at a time. A name in a
+file has at most 100 characters; what has a longer one is left out.
 Nothing is kept until **Save**. The search box above the lists shows only the pieces whose name, damage or skill has
 the text in it.
 
@@ -1066,7 +1067,8 @@ normal.yaml"`) gets a copy of that form, found by name in the campaign's table p
 every creature as such a ZIP archive, to upload again here or in another campaign. In a Drakar & Demoner campaign
 **Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the campaign does not have yet).
 A sheet file may be 250,000 characters long, a ZIP archive may hold 2000 sheet files and pictures, and all archives
-together 20 MB of YAML and 510 MB of pictures once unpacked; one that holds more is not read.
+together 20 MB of YAML and 510 MB of pictures once unpacked; one that holds more is not read. A name in a file has at
+most 100 characters; what has a longer one is left out.
 Nothing is kept until **Save**; Save sends only what changed, so a creature saved from the board meanwhile stays.
 
 **From table projects** lists the NPC forms of the campaign's table projects (or says how to get some). **Copy to
@@ -2640,7 +2642,8 @@ campaign. The players never see them.
   (Halvalv is both Människor and Älvfolk), and a label is the same whatever its case. When some carry labels, the
   **Labels** list above the tables shows them with how many carry each. A word in the search finds a label as it finds
   a name, by its beginning too (`människa` finds Människor: the 14 human races and cultures, each with `Label:
-Människor` under it, then dvärg and rese, whose text has the word), and the list keeps only the labels it finds.
+Människor` under it, then dvärg and rese, whose text has the word), and the list keeps only the labels it finds
+  (it shows 500 at most).
   Click a label to show only what carries it: the search gets `label:Människor` and the label is marked; click it again
   to take it out. `label:` can be typed too (`label:"two words"` for a label with a space); with several, all must be
   carried, and the other words search among what they leave (`label:människa halv` finds Halvalv, Halvlängdsman and
@@ -2705,8 +2708,9 @@ color: "#8b4513"
   kräldjur...). **New** beside the heading starts one on a D20, with Total HP placed; it opens in the middle, to edit
   with its figure (**Design**) or as text (**Text**), and **Save**, **Revert**, **Download** and **Delete** work as for
   forms. Renaming the table renames its file. Its file is YAML whose first line is `type: Hit locations`, then the
-  table, as a table's **Download** in a campaign writes it; **Upload** takes it. GMs who view a public project see the
-  figure but cannot change it.
+  table, as a table's **Download** in a campaign writes it; **Upload** takes it. Campaigns are
+  offered the tables of files of up to 20,000 characters. GMs who view a public project see the figure but cannot
+  change it.
 
 ### The table format
 

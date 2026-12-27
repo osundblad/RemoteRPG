@@ -90,7 +90,7 @@ describe('readGearFiles', () => {
   });
 
   it('names the first thousand things left out, also when a file repeats its own', async () => {
-    const ap = Array.from({ length: 900 }, (_, i) => `${i + 6}: 1`).join(', ');
+    const ap = Array.from({ length: 150 }, (_, i) => `${i + 6}: 1`).join(', ');
     const repeats = Array.from({ length: 98 }, (_, i) => `b${i}: *a\n`).join('');
     const read = await readGearFiles(
       [
@@ -101,7 +101,7 @@ describe('readGearFiles', () => {
     );
     expect(read.weapons).toHaveLength(100);
     expect(read.ignored).toHaveLength(1001);
-    expect(read.ignored.slice(-2)).toEqual(['b0 location 105', '...']);
+    expect(read.ignored.slice(-2)).toEqual(['b5 location 105', '...']);
   });
 
   it('cuts long names of what is left out, and names a few of the errors of a file', async () => {
@@ -112,7 +112,7 @@ describe('readGearFiles', () => {
       ],
       options,
     );
-    expect(read.ignored).toEqual([`${'😀'.repeat(99)}...`]);
+    expect(read.ignored).toEqual([`${'😀'.repeat(48)}... (a name has at most 100 characters)`]);
     expect(read.problems).toHaveLength(1);
     expect(read.problems[0].split(', ')).not.toHaveLength(50);
     expect(read.problems[0].length).toBeLessThan(1100);
@@ -124,7 +124,9 @@ describe('readGearFiles', () => {
       options,
     );
     expect(read.weapons.map((w) => w.name)).toEqual(['Axe']);
-    expect(read.ignored).toEqual(['Whip [...]']);
+    expect(read.problems).toEqual([
+      'a.yaml: The file repeats with an alias (*name) what has aliases itself.',
+    ]);
   });
 
   it('refuses a text longer than gear takes, whether or not it is in an archive', async () => {

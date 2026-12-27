@@ -4,7 +4,8 @@ import { libraryName } from '../../core/creatures';
 import { safeFileName } from '../../core/download';
 import { isYamlName, isZipName } from '../../core/file-names';
 import { GearFileData, MAX_YAML_TEXT } from '../../core/gear-files';
-import { cut } from '../../core/plain-values';
+import { leftOut } from '../../core/left-out';
+import { cutName } from '../../core/plain-values';
 import { readZipBytes, roomFor } from '../../core/zip-reader';
 import { CampaignSkill, Creature } from '../../core/models';
 import { zip, ZipFile } from '../../objects/zip-writer';
@@ -79,7 +80,7 @@ function pictureType(name: string): string | null {
 export async function readCreatureFiles(
   files: readonly GearFileData[],
 ): Promise<CreatureFilesRead> {
-  const result: CreatureFilesRead = { creatures: [], ignored: [], problems: [] };
+  const result: CreatureFilesRead = { creatures: [], ignored: leftOut(), problems: [] };
   const utf8 = new TextDecoder();
   const room = roomFor(files.filter((f) => isZipName(f.name)).map((f) => f.bytes));
   for (const file of files) {
@@ -93,21 +94,33 @@ export async function readCreatureFiles(
         );
       } catch (e) {
         result.problems.push(
-          `${file.name}: ${e instanceof Error ? e.message : 'not a ZIP archive'}`,
+          `${cutName(file.name)}: ${e instanceof Error ? e.message : 'not a ZIP archive'}`,
         );
         continue;
       }
       for (const [path, bytes] of entries) {
         if (isYamlName(path)) {
-          readOne(`${file.name}: ${path}`, stem(path), utf8.decode(bytes), result, (picture) =>
-            pictureIn(entries, path, picture),
+          readOne(
+            `${cutName(file.name)}: ${cutName(path)}`,
+            stem(path),
+            utf8.decode(bytes),
+            result,
+            (picture) => pictureIn(entries, path, picture),
           );
         }
       }
     } else if (isYamlName(file.name)) {
-      readOne(file.name, stem(file.name), utf8.decode(file.bytes), result, () => undefined);
+      readOne(
+        cutName(file.name),
+        stem(file.name),
+        utf8.decode(file.bytes),
+        result,
+        () => undefined,
+      );
     } else {
-      result.problems.push(`${file.name}: not a sheet file (YAML) or a ZIP archive of them`);
+      result.problems.push(
+        `${cutName(file.name)}: not a sheet file (YAML) or a ZIP archive of them`,
+      );
     }
   }
   return result;
@@ -146,19 +159,12 @@ function readOne(
     result.problems.push(`${label}: too long for a creature`);
     return;
   }
-  let parts: ReturnType<typeof formParts>;
-  try {
-    parts = formParts(text);
-  } catch {
-    // Such as an alias of a name, a look or a description, which are taken out of the form.
-    result.problems.push(`${label}: could not be read`);
-    return;
-  }
+  const parts = formParts(text);
   if (parts.problem) {
     result.problems.push(`${label}: ${parts.problem}`);
     return;
   }
-  const name = libraryName(parts.name ?? fallbackName);
+  const name = cutName(libraryName(parts.name ?? fallbackName));
   let picture: CreaturePicture | null = null;
   if (parts.look.picture) {
     const found = findPicture(parts.look.picture);
@@ -166,7 +172,7 @@ function readOne(
       picture = found;
     } else {
       result.ignored.push(
-        `${name}: picture ${cut(parts.look.picture)} (${found === null ? 'not a PNG, JPEG, GIF or WebP' : 'not beside it'})`,
+        `${name}: picture ${cutName(parts.look.picture)} (${found === null ? 'not a PNG, JPEG, GIF or WebP' : 'not beside it'})`,
       );
     }
   }

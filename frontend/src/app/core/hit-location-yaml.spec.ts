@@ -104,6 +104,13 @@ describe('a hit location table as a form of a table project', () => {
   });
 
   it('keeps nothing from a text that is not YAML', () => {
+    let nested = 'x';
+    for (let i = 0; i < 60; i++) {
+      nested = `{? ${nested} : 1}`;
+    }
+    expect(hitLocationFormText(read(kentaur), `? ${nested}\n: 1\n`)).toBe(
+      hitLocationFormText(read(kentaur)),
+    );
     const text = hitLocationFormText(read(kentaur), 'a: [');
     expect(text.startsWith('type: Hit locations\nKentaurer:\n')).toBe(true);
   });

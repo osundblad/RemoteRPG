@@ -100,6 +100,13 @@ describe('sheet layout templates', () => {
       Object.keys(layoutsFromText('stats:\n  STR: Strength\nsheet layout:\n  - hp\n', names, [])!),
     ).toEqual(['layout']);
     expect(layoutsFromText('stats:\n  STR: Strength\n', names, [])).toBeNull();
+    const ignored: string[] = [];
+    layoutsFromText(
+      `sheet layout:\n  - ? "stats${' '.repeat(200)}"\n    : {x: 1}\n  - hp\n`,
+      names,
+      ignored,
+    );
+    expect(ignored[0]).toBe('stats (a name has at most 100 characters)');
     expect(layoutsFromText('- a list', names, [])).toBeNull();
     expect(layoutsFromText(': not yaml: [', names, [])).toBeNull();
   });
