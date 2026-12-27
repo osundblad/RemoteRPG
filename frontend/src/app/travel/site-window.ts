@@ -2,12 +2,14 @@ import {
   Component,
   effect,
   ElementRef,
+  inject,
   input,
   output,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
+import { LimitsService } from '../core/limits';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { TravelSite } from '../core/models';
 import type { SiteEdit } from '../pages/board/board-travel';
@@ -40,7 +42,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
             <input
               #nameInput
               type="text"
-              maxlength="100"
+              [attr.maxlength]="limits().titleLength"
               [placeholder]="kindOf(site().type).name"
               [value]="name()"
               (input)="name.set(valueOf($event)); changed.emit({ name: name() })"
@@ -73,7 +75,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
             <span>Text for players</span>
             <textarea
               rows="4"
-              maxlength="10000"
+              [attr.maxlength]="limits().noteTextLength"
               [title]="formatting"
               [value]="playerText()"
               (input)="playerText.set(valueOf($event)); changed.emit({ playerText: playerText() })"
@@ -83,7 +85,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
             <span>Only for you (GM)</span>
             <textarea
               rows="4"
-              maxlength="10000"
+              [attr.maxlength]="limits().noteTextLength"
               [title]="formatting"
               [value]="gmText()"
               (input)="gmText.set(valueOf($event)); changed.emit({ gmText: gmText() })"
@@ -235,6 +237,7 @@ export class SiteWindow {
   protected readonly kinds = SITE_KINDS;
   protected readonly kindOf = siteKind;
   protected readonly nameOf = siteName;
+  protected readonly limits = inject(LimitsService).limits;
   protected readonly valueOf = valueOf;
   protected readonly checkedOf = checkedOf;
 

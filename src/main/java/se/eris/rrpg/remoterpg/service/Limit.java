@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
+import se.eris.rrpg.remoterpg.domain.TravelGrid;
 
 /**
  * The limits the app's pages know of, each by the key it is sent under ({@link Limits}, {@code GET /api/limits}): what
@@ -24,9 +25,11 @@ public enum Limit {
     FLOOR_NAME_LENGTH("floorNameLength", FloorValues.MAX_NAME),
     /** The description of a token or an object. */
     DESCRIPTION_LENGTH("descriptionLength", BoardValidation.MAX_DESCRIPTION),
-    /** The title of a note or a handout, and the name of a clock. */
+    /** The name of the party on a travel map. */
+    PARTY_NAME_LENGTH("partyNameLength", TravelMaps.MAX_PARTY_NAME),
+    /** The title of a note or a handout, and the name of a clock or of a site on a travel map. */
     TITLE_LENGTH("titleLength", BoardValidation.MAX_NOTE_TITLE),
-    /** Each of the two texts of a note or a handout. */
+    /** Each of the two texts of a note, a handout or a site. */
     NOTE_TEXT_LENGTH("noteTextLength", BoardValidation.MAX_NOTE_TEXT),
     DICE_LENGTH("diceLength", DiceNotation.MAX_LENGTH),
 
@@ -48,6 +51,8 @@ public enum Limit {
 
     /** How many squares a map is across, and down. */
     MAP_SQUARES("mapSquares", MapService.MAX_SQUARES),
+    /** How many hexes a travel map is across, and down. */
+    TRAVEL_MAP_HEXES("travelMapHexes", TravelGrid.MAX_SIDE),
     TOKENS_PER_MAP("tokensPerMap", BoardValidation.MAX_TOKENS_PER_MAP),
     /** The tokens of one player's own on a map. */
     TOKENS_PER_PLAYER("tokensPerPlayer", BoardValidation.MAX_TOKENS_PER_PLAYER),

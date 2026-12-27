@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TRAVEL_TIMES, travelMap, travelSite } from '../../testing/travel-map';
 import { BoardStore } from '../core/board.store';
 import { CampaignApiService } from '../core/campaign-api.service';
+import { BUILT_IN_LIMITS, LimitsService } from '../core/limits';
 import type {
   CampaignTableProject,
   Token,
@@ -21,6 +22,7 @@ import { HexCard } from './hex-card';
 import { hexFacts } from './hex-facts';
 import { JourneyBar } from './journey-bar';
 import { MetBar } from './met-bar';
+import { NewTravelMapDialog } from './new-travel-map-dialog';
 import { PartyPanel } from './party-panel';
 import { SiteList } from './site-list';
 import { SiteWindow } from './site-window';
@@ -347,6 +349,26 @@ describe('PartyPanel', () => {
     name.value = 'The Few';
     name.dispatchEvent(new Event('change'));
     expect(travel.setPartyLook).toHaveBeenCalledWith({ name: 'The Few' });
+  });
+});
+
+describe('the lengths and sizes the server takes', () => {
+  it('bound the party’s name and how large a map may be', () => {
+    TestBed.overrideProvider(LimitsService, {
+      useValue: {
+        limits: signal({ ...BUILT_IN_LIMITS, partyNameLength: 7, travelMapHexes: 40 }),
+      },
+    });
+    const { show } = setup();
+    expect(show(PartyPanel).host.querySelector('input[maxlength="7"]')).not.toBeNull();
+    const { host, button, fixture } = show(NewTravelMapDialog);
+    const columns = host.querySelector<HTMLInputElement>('input[name="columns"]')!;
+    expect(columns.max).toBe('40');
+    expect(host.textContent).toContain('5 to 40 each way');
+    columns.value = '41';
+    columns.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(button('Make map')!.disabled).toBe(true);
   });
 });
 

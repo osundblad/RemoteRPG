@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { ImageSelector } from '../board/image-selector';
 import { MAP_FOLDS_KEY, SheetSection } from '../board/panels/sheet-section';
+import { LimitsService } from '../core/limits';
 import { BoardActions } from '../pages/board/board-actions';
 import { BoardTravel } from '../pages/board/board-travel';
 import { valueOf } from '../ui/dom-events';
@@ -32,7 +33,7 @@ import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
           <span>Name (players see it)</span>
           <input
             type="text"
-            maxlength="60"
+            [attr.maxlength]="limits().partyNameLength"
             [value]="map.party.name"
             (change)="travel.setPartyLook({ name: valueOf($event) })"
           />
@@ -60,6 +61,7 @@ import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 export class PartyPanel {
   protected readonly travel = inject(BoardTravel);
   protected readonly actions = inject(BoardActions);
+  protected readonly limits = inject(LimitsService).limits;
   protected readonly foldsKey = MAP_FOLDS_KEY;
   protected readonly valueOf = valueOf;
   protected readonly distances: readonly SegmentOption<number>[] = [0, 1, 2, 3, 4, 5].map(

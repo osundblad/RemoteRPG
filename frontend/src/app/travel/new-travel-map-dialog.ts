@@ -1,13 +1,13 @@
-import { Component, computed, output, signal } from '@angular/core';
+import { Component, computed, inject, output, signal } from '@angular/core';
 import { HexShape } from '../core/hexes';
+import { LimitsService } from '../core/limits';
 import { NewTravelMap } from '../core/models';
 import { valueOf } from '../ui/dom-events';
 import { Modal, ModalActions } from '../ui/modal';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 
-/** How few and how many hexes a travel map may be across and down, as the server has it. */
+/** How few hexes a travel map may be across and down, as the server has it. */
 const MIN_SIDE = 5;
-const MAX_SIDE = 100;
 
 /** Asks for the name and size of a new travel map, and how its hexes lie: those are not changed afterwards. */
 @Component({
@@ -24,7 +24,7 @@ const MAX_SIDE = 100;
         <input
           type="text"
           name="travelMapName"
-          maxlength="50"
+          [attr.maxlength]="limits().mapNameLength"
           placeholder="The northern lands"
           [value]="name()"
           (input)="name.set(valueOf($event))"
@@ -37,7 +37,7 @@ const MAX_SIDE = 100;
             type="number"
             name="columns"
             [min]="min"
-            [max]="max"
+            [max]="limits().travelMapHexes"
             [value]="columns()"
             (input)="columns.set(+valueOf($event))"
           />
@@ -48,14 +48,14 @@ const MAX_SIDE = 100;
             type="number"
             name="rows"
             [min]="min"
-            [max]="max"
+            [max]="limits().travelMapHexes"
             [value]="rows()"
             (input)="rows.set(+valueOf($event))"
           />
         </label>
       </div>
       <p class="hint" [class.error]="!sized()">
-        {{ min }} to {{ max }} each way. The size cannot be changed later.
+        {{ min }} to {{ limits().travelMapHexes }} each way. The size cannot be changed later.
       </p>
       <div class="field">
         <span>Hexes</span>
@@ -107,7 +107,7 @@ export class NewTravelMapDialog {
   readonly canceled = output<void>();
 
   protected readonly min = MIN_SIDE;
-  protected readonly max = MAX_SIDE;
+  protected readonly limits = inject(LimitsService).limits;
   protected readonly valueOf = valueOf;
   protected readonly name = signal('');
   protected readonly columns = signal(30);
@@ -116,7 +116,7 @@ export class NewTravelMapDialog {
   protected readonly terrain = signal<NewTravelMap['terrain']>('PLAIN');
   protected readonly sized = computed(() =>
     [this.columns(), this.rows()].every(
-      (side) => Number.isInteger(side) && side >= MIN_SIDE && side <= MAX_SIDE,
+      (side) => Number.isInteger(side) && side >= MIN_SIDE && side <= this.limits().travelMapHexes,
     ),
   );
 
