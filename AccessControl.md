@@ -182,8 +182,9 @@ the answer does not tell which.
 - **Joining:** the invitation code adds the joiner as a player: a signed-in user becomes a member they can come back to;
   a guest gets a rejoin key. The GM can also add an existing user directly (by email); the owner does so, and makes a
   new code, only while signed in as themselves. At most 10 emails that nobody here has are tried in an hour, for each
-  campaign and for each user: the one signed in, or with nobody signed in the one whose place it is. An invitation code
-  stays valid until a GM regenerates it, which stops new joins with the old one. Before joining, anybody with the code
+  campaign and for each user: the one signed in, or with nobody signed in the one whose place it is (all guests in one
+  owner's campaigns count as one). An invitation code stays valid until a GM regenerates it, which stops new joins with
+  the old one. Before joining, anybody with the code
   may ask for the campaign's name (the page an invite link opens shows it), and nothing else; a wrong code counts
   against guessing just as a wrong join does. The code goes in the request's body or as its `code` parameter, never in
   its path, so the server's access log leaves it out. Wrong codes are limited per browser, per address and for the whole

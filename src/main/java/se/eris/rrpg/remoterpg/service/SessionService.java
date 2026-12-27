@@ -451,15 +451,16 @@ public class SessionService {
     }
 
     /**
-     * Whether the caller owns the campaign, or (for a campaign nobody owns) is one of its GMs; not a superadmin who
-     * switched to such a place.
+     * Whether the caller owns the campaign, or (for a campaign nobody owns) is one of its GMs, as the campaign is now;
+     * not a superadmin who switched to such a place.
      */
     @Transactional(readOnly = true)
     public boolean ownsOrRuns(ParticipantPrincipal actor, UUID sessionId) {
         return actor.isGm() && !actor.visiting() && actor.sessionId().equals(sessionId) && sessions.findById(sessionId)
-                .map(session -> session.getOwnerUserId() == null || participants.findById(actor.participantId())
-                        .map(session::isOwnedBy).orElse(false))
-                .orElse(false);
+                .flatMap(session -> participants.findByIdAndSessionId(actor.participantId(), sessionId)
+                        .filter(asking -> session.getOwnerUserId() == null ? asking.getRole() == Role.GM
+                                : session.isOwnedBy(asking)))
+                .isPresent();
     }
 
     @Transactional(readOnly = true)
