@@ -262,15 +262,16 @@ public class CampaignMembers {
     }
 
     /**
-     * Gives the user's participants in every campaign their new display name, and gives {@code publish} the event each
-     * campaign's players get, so they see the name change at once; returns those events. Each campaign in a
-     * transaction of its own, in its turn, which it holds until its event has been published: one transaction changes
-     * one campaign (see {@code CampaignStore}), and the campaign's events go out in the order of its changes. So it
-     * runs in no transaction of its own, which would only hold a connection meanwhile.
+     * Gives the user's participants in every campaign the display name their account has now, and gives
+     * {@code publish} the event each campaign's players get, so they see the name change at once; returns those events.
+     * The name is read in each campaign's turn, so that of two renames at once the one saved last stays. Each campaign
+     * in a transaction of its own, in its turn, which it holds until its event has been published: one transaction
+     * changes one campaign (see {@code CampaignStore}), and the campaign's events go out in the order of its changes.
+     * So it runs in no transaction of its own, which would only hold a connection meanwhile.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<CampaignEvent> renameMember(UUID userId, String displayName, Consumer<CampaignEvent> publish) {
-        return changeMember(userId, displayName, publish);
+    public List<CampaignEvent> renameMember(UUID userId, Consumer<CampaignEvent> publish) {
+        return changeMember(userId, true, publish);
     }
 
     /**
@@ -280,16 +281,15 @@ public class CampaignMembers {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<CampaignEvent> refreshMember(UUID userId, Consumer<CampaignEvent> publish) {
-        return changeMember(userId, null, publish);
+        return changeMember(userId, false, publish);
     }
 
-    /** The user's participants given the display name (null: as they are) and published, one campaign at a time. */
-    private List<CampaignEvent> changeMember(UUID userId, @Nullable String displayName,
-                                             Consumer<CampaignEvent> publish) {
+    /** The user's participants, given their account's name if asked, and published, one campaign at a time. */
+    private List<CampaignEvent> changeMember(UUID userId, boolean rename, Consumer<CampaignEvent> publish) {
         List<CampaignEvent> events = new ArrayList<>();
         for (Participant member : participants.findAlsoInTrashByUserId(userId)) {
-            state.inCampaignTurn(member.getSessionId(), () -> rename(member, displayName),
-                    renamed -> renamed.ifPresent(event -> {
+            state.inCampaignTurn(member.getSessionId(), () -> changed(member, userId, rename),
+                    changed -> changed.ifPresent(event -> {
                         publish.accept(event);
                         events.add(event);
                     }));
@@ -298,14 +298,14 @@ public class CampaignMembers {
     }
 
     /**
-     * Gives the participant, as they are now, the display name (null: keeps theirs); empty when they or their campaign
-     * are gone.
+     * The participant as they are now, given the name the user's account has now if asked; empty when they or their
+     * campaign are gone.
      */
-    private Optional<CampaignEvent> rename(Participant member, @Nullable String displayName) {
+    private Optional<CampaignEvent> changed(Participant member, UUID userId, boolean rename) {
         return participants.findByIdAndSessionId(member.getId(), member.getSessionId())
                 .flatMap(participant -> sessions.findAlsoInTrash(participant.getSessionId()).map(session -> {
-                    if (displayName != null) {
-                        participant.setDisplayName(displayName);
+                    if (rename) {
+                        userService.displayNameOf(userId).ifPresent(participant::setDisplayName);
                     }
                     return new CampaignEvent(session.getId(), updated(participant, session));
                 }));
