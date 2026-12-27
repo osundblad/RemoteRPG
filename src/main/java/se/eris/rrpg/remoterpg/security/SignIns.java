@@ -67,6 +67,9 @@ public class SignIns {
         return CHANGES_NOTHING.contains(refused.getError().getErrorCode());
     }
 
+    /** How many times a sign-in is recorded at most, each time the new user's name was taken at the same moment. */
+    private static final int MOST_TRIES = 5;
+
     private final Users users;
     private final SignInLinking linking;
     private final SessionLogin logins;
@@ -99,7 +102,7 @@ public class SignIns {
         Users.Account account = UserAccess.accountOf(provider, user);
         Users.Recorded recorded;
         try {
-            recorded = users.recordAsked(account, asked);
+            recorded = recorded(account, asked);
         } catch (Users.AnotherAccount taken) {
             throw new OAuth2AuthenticationException(new OAuth2Error(taken.again() ? DIFFERENT : TAKEN,
                     provider.name(), null), taken);
@@ -128,6 +131,19 @@ public class SignIns {
             // The browser's open connections were let in with whoever was signed in before, which the owner's rights
             // go by: they open again, with this sign-in
             logins.reopenConnections(request);
+        }
+    }
+
+    /** Records the sign-in, once more when the name of the user it makes was taken at the same moment. */
+    private Users.Recorded recorded(Users.Account account, Users.@Nullable AskedFor asked) {
+        for (int left = MOST_TRIES - 1; ; left--) {
+            try {
+                return users.recordAsked(account, asked);
+            } catch (Users.NameJustTaken taken) {
+                if (left == 0) {
+                    throw taken;
+                }
+            }
         }
     }
 

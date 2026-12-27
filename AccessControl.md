@@ -99,7 +99,10 @@ All five phases below are built.
   They change it themselves on the home page. On the Users page an admin changes their own and those of users who are
   no admins, and a superadmin also admins'; a superadmin's is changed by nobody but themselves. A change waits 2
   seconds at most for each other one of the same user, and for each thing being saved as theirs, and is then refused;
-  so is a user's own when they were blocked meanwhile. Their name in every campaign they are in follows it.
+  so is a user's own when they were blocked meanwhile, and one sent while another of their own waits. Their name in
+  every campaign they are in follows it, also in one they come into at the same moment (who comes into one waits as
+  long at most for a change under way). Of two users who take one name at once the later is told that it is taken, and
+  a new user is given the next number.
 - A signed-in user is never asked for a name when creating or joining a campaign: their display name is used.
 - A guest types a name when they join; it is tidied the same way, and need not be unique.
 - Names that look like an admin's (admin, administrator, superadmin, moderator, staff, root, system, also disguised

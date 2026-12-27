@@ -351,7 +351,7 @@ public class ArchiveService {
 
     /**
      * A new campaign from an archive, with a game master called {@code gmName}; a signed-in {@code userId} owns it and
-     * is that GM. For a caller who has checked who may import.
+     * is that GM, under their display name. For a caller who has checked who may import.
      */
     public SessionInfo importArchive(InputStream in, String gmName, UUID userId) {
         return ArchiveFile.with(in, "campaign archive", CAMPAIGN_FILE, CAMPAIGN_FILE_JSON5,
@@ -388,7 +388,7 @@ public class ArchiveService {
         importMaps(sessionId, archive, imageIds, characterIds, descriptions, states);
         importSheets(sessionId, archive, characterIds, descriptions);
         characterSheets.refreshWounds(sessionId);
-        return SessionService.info(session, gm);
+        return sessionService.withNameNow(SessionService.info(session, gm), userId);
     }
 
     /**

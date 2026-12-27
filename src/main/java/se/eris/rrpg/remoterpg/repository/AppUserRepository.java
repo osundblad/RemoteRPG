@@ -52,6 +52,13 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     Optional<UUID> holdFromDeletion(@Param("id") UUID id);
 
     /**
+     * The user's display name, if there is one, as the last rename that has ended left it, their row held as
+     * {@link #holdFromDeletion} does: a new display name waits until the transaction ends.
+     */
+    @Query(value = "select display_name from app_user where id = :id for key share", nativeQuery = true)
+    Optional<String> holdDisplayName(@Param("id") UUID id);
+
+    /**
      * Whether the user owns a campaign (in the trash or not), has a place in one or has a table project, in the
      * database: campaigns' owners and members are written there in the transaction that changes them.
      */
