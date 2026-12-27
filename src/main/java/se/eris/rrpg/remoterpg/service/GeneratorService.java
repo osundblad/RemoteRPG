@@ -58,6 +58,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import java.util.stream.Stream;
 
 import static se.eris.rrpg.remoterpg.service.Limit.FORMS_PER_PROJECT;
 import static se.eris.rrpg.remoterpg.service.Limit.PROJECTS_PER_USER;
@@ -231,8 +232,10 @@ public class GeneratorService {
         }
         TableJson content = parse(table);
         Names names = state.aside(() -> namesOf(projectId));
-        return new GeneratorTableDto(table.getName(), content,
-                TableValidator.validate(content, names.tables(), names.forms()).warnings(), table.getUpdatedAt());
+        TableValidator.Result result = TableValidator.validate(content, names.tables(), names.forms());
+        // A table saved before a rule there is now may break it, which is to be known before it is changed
+        List<String> said = Stream.concat(result.errors().stream(), result.warnings().stream()).toList();
+        return new GeneratorTableDto(table.getName(), content, said, table.getUpdatedAt());
     }
 
     /**
@@ -515,7 +518,7 @@ public class GeneratorService {
         names.forms().addAll(found.forms.keySet());
         Map<String, String> usable = new LinkedHashMap<>();
         Map<String, Instant> tooLarge = new HashMap<>();
-        Kept kept = new Kept(replace);
+        Kept kept = new Kept(replace, state.aside(() -> bytesIn(projectId)));
         found.tables.forEach((name, content) -> {
             String tooMany = tooManyRows(projectId, name, content, tooLarge);
             if (tooMany != null) {
@@ -526,9 +529,10 @@ public class GeneratorService {
             if (!wrong.isEmpty()) {
                 // Kept as it was uploaded, so it can be fixed in the Raw tab, when it is not too large to keep.
                 String text = uploads.textToFix(content);
-                String problem = String.join("; ", wrong);
+                String problem = cut(String.join("; ", wrong), MAX_PROBLEM);
                 if (text != null) {
                     kept.add(text);
+                    kept.add(problem);
                     found.toFix.put(name, new GeneratorUploads.ToFix(text, problem));
                 } else {
                     errors.add(name + ": " + listed(problem) + "; too large to keep");
@@ -706,15 +710,20 @@ public class GeneratorService {
      */
     private final class Kept {
         private final boolean replace;
+        /** What the project holds already: one above its limit may be given as much again, in place of it. */
+        private final long present;
         private long bytes;
 
-        private Kept(boolean replace) {
+        private Kept(boolean replace, long present) {
             this.replace = replace;
+            this.present = present;
         }
 
         private void add(String text) {
             bytes += sizeOf(text);
-            requireSize(nothingSaved(replace), 0, bytes);
+            if (bytes > present) {
+                requireSize(nothingSaved(replace), 0, bytes);
+            }
         }
     }
 

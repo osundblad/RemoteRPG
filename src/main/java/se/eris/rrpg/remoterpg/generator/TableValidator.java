@@ -39,7 +39,7 @@ public final class TableValidator {
     private final Set<String> projectTables;
     private final Set<String> projectForms;
     private final Messages errors = new Messages();
-    private final Messages warnings = new Messages();
+    private final Messages warnings;
     private final Deque<Set<String>> scopes = new ArrayDeque<>();
     /** How many expressions, and dice, may still be worked out; the first is negative once that was said. */
     private int expressionsLeft;
@@ -47,6 +47,7 @@ public final class TableValidator {
 
     private TableValidator(Set<String> projectTables, Set<String> projectForms, int expressions) {
         this.expressionsLeft = expressions;
+        this.warnings = new Messages(expressions >= 0);
         this.projectTables = projectTables;
         this.projectForms = projectForms;
     }
@@ -143,7 +144,7 @@ public final class TableValidator {
         } else if (entry.result() != null) {
             for (String ref : new EvaluatableString(entry.result()).getEvaluations()) {
                 if (!resolves(ref)) {
-                    warnings.add("%s: no table called %s".formatted(where, ref));
+                    warnings.add(() -> "%s: no table called %s".formatted(where, ref));
                 }
             }
         }
@@ -189,10 +190,10 @@ public final class TableValidator {
             if (!projectForms.contains(form)) {
                 warnings.add("%s: no form called %s".formatted(where, form));
             }
-            String of = "%s: the number of the form %s".formatted(where, form);
+            String of = "%s: the number of the form %s".formatted(where, Messages.cut(form, Messages.MAX_NAME));
             for (int n : refs(() -> ResultTemplate.refsOf(count))) {
                 if (n < 1 || n > expressionCount) {
-                    warnings.add("%s: there is no expression %d for $%d".formatted(of, n, n));
+                    warnings.add(() -> "%s: there is no expression %d for $%d".formatted(of, n, n));
                 }
             }
             checkExpression(count, of);
@@ -290,7 +291,7 @@ public final class TableValidator {
         }
     }
 
-    /** A weight mod's condition {@code ${expression}} reads the roll's variables, which are not known here. */
+    /** A weight mod's condition {@code ${expression}} reads the roll's variables, which are not known here: it is only read, not worked out. */
     private void checkCondition(String key, String where) {
         String expression = WeightMods.conditionExpression(key);
         if (expression.isEmpty()) {
@@ -298,7 +299,7 @@ public final class TableValidator {
             return;
         }
         try {
-            DiceExpression.evaluate(expression, _ -> 1, ValidatingVariableContext.newInstance());
+            DiceExpression.check(expression);
         } catch (RuntimeException e) {
             errors.add("%s: the weight condition %s: %s".formatted(where, key, e.getMessage()));
         }
@@ -325,7 +326,7 @@ public final class TableValidator {
         }
         for (int n : refs(() -> ResultTemplate.refs(text))) {
             if (n < 1 || n > expressionCount) {
-                warnings.add("%s: there is no expression %d for $%d".formatted(where, n, n));
+                warnings.add(() -> "%s: there is no expression %d for $%d".formatted(where, n, n));
             }
         }
         for (ResultTemplate.Part part : parts) {

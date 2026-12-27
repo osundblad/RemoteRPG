@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.generator.TableVariables.Variable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,10 +18,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** The variables a table reads when it is rolled, to be told before rolling it. */
 class TableVariablesTests {
@@ -69,6 +72,16 @@ class TableVariablesTests {
         Map<String, TableJson> project = Arrays.stream(tables)
                 .collect(Collectors.toMap(TableJson::name, Function.identity()));
         return TableVariables.of(tables[0].name(), project::get);
+    }
+
+    /** Looked for one by one, these would be compared two billion times. */
+    @Test
+    void theSubTablesOfAWideTableAreFoundByName() {
+        TableJson[] subs = IntStream.range(0, 50_000).mapToObj(i -> weights("s" + i, row("$[s" + (i + 1) + "] ${$v}")))
+                .toArray(TableJson[]::new);
+        TableJson wide = with(weights("wide", row("$[s49999]".repeat(40_000))), subs);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThat(of(wide)).extracting(Variable::name)
+                .containsExactly("v"));
     }
 
     @Nested

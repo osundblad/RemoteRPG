@@ -83,6 +83,20 @@ class GeneratorMemoryTests {
         assertThat(allocated() - before).isLessThan(1_200_000_000);
     }
 
+    /** What is wrong with a table may be many times as long as the table. */
+    @Test
+    void whatIsWrongWithTheTablesCountsToo() {
+        byte[] file = ("{\"entries\":[],\"attributes\":{\"" + "a".repeat(460) + "\":[" + "null,".repeat(49) + "null]}}")
+                .getBytes(StandardCharsets.UTF_8);
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        for (int i = 0; i < 9_000; i++) {
+            files.put("Table" + i + ".json", file);
+        }
+
+        assertThatThrownBy(() -> generator.upload(gm, owner, project, files, false))
+                .hasMessageContaining("20 MB together");
+    }
+
     @Test
     void aTableIsDownloadedWithoutBeingWrittenInMemoryFirst() throws IOException {
         String subTables = IntStream.range(0, 60_000).mapToObj(i -> "{\"name\":\"n" + i + "\"}")
