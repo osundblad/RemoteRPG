@@ -1,11 +1,14 @@
 package se.eris.rrpg.remoterpg;
 
 import com.zaxxer.hikari.HikariDataSource;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
@@ -65,6 +68,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -353,6 +357,30 @@ class HeavyWorkWithoutAConnectionTests {
         assertThat(generator.myProjects(gm, owner).projects())
                 .extracting(GeneratorProjectDto::id, GeneratorProjectDto::tableCount, GeneratorProjectDto::formCount)
                 .containsExactly(tuple(project, 2L, 1L), tuple(empty, 0L, 0L));
+    }
+
+    /** Who may not change a project does not stand in line with those who may. */
+    @Test
+    void whoMayNotChangeTheProjectIsRefusedWithoutWaiting() throws Exception {
+        generator.createForm(gm, owner, project, new GeneratorFormRequest("orc.txt", "An orc"));
+        generator.update(gm, owner, project, new GeneratorProjectRequest("Mine", "", true));
+        GeneratorProjectRequest renamed = new GeneratorProjectRequest("Theirs", "", true);
+        ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), gm.sessionId(), Role.PLAYER);
+        String other = GeneratorOwner.ofUser(UUID.randomUUID());
+
+        GeneratorServiceProbe.whileItWaits(generator, project, () -> generator.createTable(gm, owner, project, "loot"),
+                () -> {
+                    assertForbidden(() -> generator.update(gm, other, project, renamed));
+                    assertForbidden(() -> generator.delete(gm, other, project));
+                    assertForbidden(() -> generator.createTable(gm, other, project, "mine"));
+                    assertForbidden(() -> generator.deleteTable(player, owner, project, "loot"));
+                    assertForbidden(() -> generator.deleteForm(player, owner, project, "orc.txt"));
+                });
+    }
+
+    private static void assertForbidden(ThrowingCallable ask) {
+        assertThatThrownBy(ask).isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     private void link(String formula) {

@@ -157,7 +157,7 @@ public class GeneratorService {
 
     public GeneratorProjectDto update(ParticipantPrincipal actor, String owner, UUID projectId,
                                       GeneratorProjectRequest request) {
-        return change(projectId, () -> {
+        return change(actor, owner, projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
             String name = request.name().strip();
             if (!name.equalsIgnoreCase(project.getName())) {
@@ -181,7 +181,7 @@ public class GeneratorService {
     }
 
     public void delete(ParticipantPrincipal actor, String owner, UUID projectId) {
-        change(projectId, () -> {
+        change(actor, owner, projectId, () -> {
             projects.delete(owned(actor, owner, projectId));
             changes.changed(projectId);
             return null;
@@ -231,7 +231,7 @@ public class GeneratorService {
      */
     public @NonNull GeneratorTableDto createTable(ParticipantPrincipal actor, String owner, UUID projectId,
                                                   String name) {
-        return change(projectId, () -> {
+        return change(actor, owner, projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
             String trimmed = TableJson.tableName(name);
             TableJson content = new TableJson(trimmed,
@@ -279,7 +279,7 @@ public class GeneratorService {
         List<String> warnings = requireValid(named, names);
         String text = write(named);
         Instant now = Instant.now();
-        change(projectId, () -> {
+        change(actor, owner, projectId, () -> {
             // Again, as anything may have changed meanwhile
             GeneratorProject project = owned(actor, owner, projectId);
             GeneratorTable table = findTable(projectId, name);
@@ -300,7 +300,7 @@ public class GeneratorService {
     }
 
     public void deleteTable(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
-        change(projectId, () -> {
+        change(actor, owner, projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
             GeneratorTable table = findTable(projectId, name);
             tables.delete(table);
@@ -359,7 +359,7 @@ public class GeneratorService {
         String name = formName(request.name());
         limits.requireLength(TABLE_NAME_LENGTH, "A form name", name, null);
         String content = formContent(request.content());
-        GeneratorForm saved = change(projectId, () -> {
+        GeneratorForm saved = change(actor, owner, projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
             requireNoForm(projectId, name);
             GeneratorForm form = forms.save(new GeneratorForm(projectId, name, content));
@@ -385,7 +385,7 @@ public class GeneratorService {
             return renamed ? tables.findByProjectIdOrderByNameAsc(projectId) : List.of();
         });
         Map<String, String> rolling = renamed ? withFormRenamed(before, name, newName) : Map.of();
-        GeneratorForm saved = change(projectId, () -> {
+        GeneratorForm saved = change(actor, owner, projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
             GeneratorForm form = findForm(projectId, name);
             if (renamed) {
@@ -443,7 +443,7 @@ public class GeneratorService {
     }
 
     public void deleteForm(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
-        change(projectId, () -> {
+        change(actor, owner, projectId, () -> {
             GeneratorProject project = owned(actor, owner, projectId);
             forms.delete(findForm(projectId, name));
             touch(actor, project);
@@ -513,7 +513,7 @@ public class GeneratorService {
         });
         GeneratorUploadResult result = new GeneratorUploadResult(new ArrayList<>(), new ArrayList<>(),
                 new ArrayList<>(), errors, List.of(), new ArrayList<>());
-        change(projectId, () -> {
+        change(actor, owner, projectId, () -> {
             saveUpload(actor, owned(actor, owner, projectId), usable, found, tooLarge, replace, result);
             return null;
         });
@@ -738,9 +738,14 @@ public class GeneratorService {
 
     /**
      * Changes the project in a transaction of its own, one change of a project at a time: the others wait here, without
-     * a connection to the database, where they would each hold one while they waited for its row there.
+     * a connection to the database, where they would each hold one while they waited for its row there. Who may not
+     * change it is refused before that, so does not stand in its owner's way; {@code work} is to look again.
      */
-    private <T extends @Nullable Object> T change(UUID projectId, Supplier<T> work) {
+    private <T extends @Nullable Object> T change(ParticipantPrincipal actor, String owner, UUID projectId,
+                                                  Supplier<T> work) {
+        state.aside(() -> {
+            owned(actor, owner, projectId);
+        });
         changing.lock(projectId);
         try {
             return state.inNewTransaction(work);

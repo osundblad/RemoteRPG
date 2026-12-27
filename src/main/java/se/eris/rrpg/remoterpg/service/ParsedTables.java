@@ -123,29 +123,35 @@ final class ParsedTables {
             return kept;
         }
         ReadingKey key = new ReadingKey(project.getId(), count);
-        CompletableFuture<List<Table>> mine = new CompletableFuture<>();
-        CompletableFuture<List<Table>> others = underWay.putIfAbsent(key, mine);
+        long until = System.nanoTime() + wait.get().toNanos();
+        CompletableFuture<List<Table>> others = underWay.get(key);
         if (others != null) {
-            return joined(others, wait.get());
+            return joined(others, until);
         }
-        try {
-            List<Table> models = read(project, count, asker);
-            mine.complete(models);
-            return models;
-        } catch (RuntimeException | Error e) {
-            mine.completeExceptionally(e);
-            throw e;
-        } finally {
-            underWay.remove(key);
-        }
-    }
-
-    /** Reads the project's tables, in turn with other projects, and keeps them unless they are too large. */
-    private List<Table> read(GeneratorProject project, long count, String asker) {
-        SharedPlaces.Place place = reading.takeWithin(asker, wait.get());
+        // Before the reading is there for others to join, or they would wait, and be refused, for this one's place.
+        SharedPlaces.Place place = reading.takeWithin(asker, Duration.ofNanos(until - System.nanoTime()));
         if (place == null) {
             throw tooMany();
         }
+        try {
+            kept = current(project, count);
+            if (kept != null) {
+                return kept;
+            }
+            CompletableFuture<List<Table>> mine = new CompletableFuture<>();
+            others = underWay.putIfAbsent(key, mine);
+            if (others == null) {
+                return read(project, count, key, mine);
+            }
+        } finally {
+            reading.giveBack(place);
+        }
+        return joined(others, until);
+    }
+
+    /** Reads the project's tables for {@code mine}, which others wait for, and keeps them unless they are too large. */
+    private List<Table> read(GeneratorProject project, long count, ReadingKey key,
+                             CompletableFuture<List<Table>> mine) {
         try {
             Read read = parse(project.getId());
             if (read.characters() <= MAX_PARSED_CHARS) {
@@ -153,9 +159,13 @@ final class ParsedTables {
                     parsed.put(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models()));
                 }
             }
+            mine.complete(read.models());
             return read.models();
+        } catch (RuntimeException | Error e) {
+            mine.completeExceptionally(e);
+            throw e;
         } finally {
-            reading.giveBack(place);
+            underWay.remove(key);
         }
     }
 
@@ -165,9 +175,9 @@ final class ParsedTables {
     }
 
     /** What another request reads, or what it failed with; not waited for longer than for a turn to read. */
-    private static List<Table> joined(CompletableFuture<List<Table>> others, Duration most) {
+    private static List<Table> joined(CompletableFuture<List<Table>> others, long until) {
         try {
-            return others.get(most.toNanos(), TimeUnit.NANOSECONDS);
+            return others.get(until - System.nanoTime(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
             throw tooMany();
         } catch (InterruptedException e) {
@@ -200,6 +210,11 @@ final class ParsedTables {
      * takes.
      */
     private final SharedPlaces<String> reading = new SharedPlaces<>(HeavyWork.IN_ALL, HeavyWork.IN_ALL / 2);
+
+    /** How many wait for their turn to read a project. */
+    int waiting() {
+        return reading.waiting();
+    }
 
     /** The project's tables as kept read, when it had been changed {@code count} times and is as it was then. */
     private @Nullable List<Table> current(GeneratorProject project, long count) {

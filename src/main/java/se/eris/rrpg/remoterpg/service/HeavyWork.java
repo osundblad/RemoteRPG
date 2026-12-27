@@ -173,6 +173,11 @@ public class HeavyWork {
         if (!signIn) {
             return "member:" + actor.participantId();
         }
+        return campaignKeyOf(actor, state);
+    }
+
+    /** Who work for the campaign the member is logged in to counts for. */
+    static String campaignKeyOf(ParticipantPrincipal actor, PlayState state) {
         UUID campaignOwner = state.ownerIfInMemory(actor.sessionId(), NOBODY);
         return keyOf(actor.sessionId(), NOBODY.equals(campaignOwner) ? null : campaignOwner);
     }

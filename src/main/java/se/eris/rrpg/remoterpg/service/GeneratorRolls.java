@@ -31,6 +31,7 @@ import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
+import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -117,8 +118,9 @@ public class GeneratorRolls {
         return fill(form(project.getId(), name), name, request, parsed.models(project, asker));
     }
 
-    private static String asker(ParticipantPrincipal actor, @Nullable String owner) {
-        return owner == null ? HeavyWork.keyOf(actor.sessionId(), null) : owner;
+    /** As {@link HeavyWork} counts, but by campaign where nobody signs in, as the sheets of a campaign count too. */
+    private String asker(ParticipantPrincipal actor, @Nullable String owner) {
+        return owner == null || owner.equals(GeneratorOwner.LOCAL) ? HeavyWork.campaignKeyOf(actor, state) : owner;
     }
 
     private GeneratorForm form(UUID projectId, String name) {

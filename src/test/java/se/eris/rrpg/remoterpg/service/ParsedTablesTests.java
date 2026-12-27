@@ -231,4 +231,25 @@ class ParsedTablesTests {
             assertThat(begun).hasValue(i);
         }
     }
+
+    /** One who has their share of the places waits for them alone: nobody waits, or is refused, together with them. */
+    @Test
+    void whoAsksForWhatSomebodyWaitsToReadReadsItThemselves() {
+        List<CompletableFuture<List<Table>>> all = new ArrayList<>();
+        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+            all.add(asked(project("anna")));
+        }
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+        GeneratorProject wanted = project("anna");
+        CompletableFuture<List<Table>> annas = asked(wanted);
+        await().until(() -> slow.waiting() == 1);
+
+        all.add(CompletableFuture.supplyAsync(() -> slow.models(wanted, "bo"),
+                Executors.newVirtualThreadPerTaskExecutor()));
+
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
+        goOn.countDown();
+        all.add(annas);
+        assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
+    }
 }

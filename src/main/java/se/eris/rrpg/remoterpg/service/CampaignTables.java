@@ -2,8 +2,10 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
@@ -156,6 +158,10 @@ public class CampaignTables {
         try {
             return new LinkedTables(rolls.tablesOf(linked, askerOf(session)), null);
         } catch (IllegalArgumentException e) {
+            if (e.getCause() instanceof ResponseStatusException tooMany
+                    && tooMany.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS) {
+                throw tooMany; // nothing is wrong with the projects: it is to be tried again
+            }
             return new LinkedTables(List.of(), "the campaign's table projects can't be rolled on (" + e.getMessage()
                     + ")");
         }
