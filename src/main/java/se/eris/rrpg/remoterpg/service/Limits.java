@@ -43,9 +43,12 @@ public class Limits {
         return changed.getOrDefault(limit, byDefault(limit));
     }
 
-    /** The value in force of a limit in bytes, in megabytes for a message. */
-    long megabytes(Limit limit) {
-        return DataSize.ofBytes(of(limit)).toMegabytes();
+    /** Refuses a picture of more {@code bytes} than the limit in force: "A picture can be at most N MB". */
+    void requirePictureSize(Limit limit, long bytes) {
+        long most = of(limit);
+        if (bytes > most) {
+            throw Errors.overLimit("A picture can be at most " + DataSize.ofBytes(most).toMegabytes() + " MB");
+        }
     }
 
     /** The four values of each, in the order they are listed. */

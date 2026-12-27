@@ -405,7 +405,7 @@ class LimitsInForceTests {
             lowerAll();
 
             refused(() -> images.store(campaign.player(), sessionId, large, ImageType.TOKEN), HttpStatus.BAD_REQUEST,
-                    "up to 1 MB");
+                    "A picture can be at most 1 MB");
         }
 
         @Test

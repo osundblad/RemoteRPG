@@ -180,7 +180,7 @@ class LibraryTests {
 
             refused(() -> library.upload(text, null, List.of(), null), HttpStatus.BAD_REQUEST, "Only PNG, JPEG");
             refused(() -> library.upload(big, null, List.of(), null), HttpStatus.BAD_REQUEST,
-                    "Library images may be up to 1 MB");
+                    "A picture can be at most 1 MB");
         }
 
         @Test
@@ -1112,6 +1112,16 @@ class LibraryTests {
             assertThat(library.copyToCampaign(player, campaign.sessionId(), lion.id(), ImageType.TOKEN)).isNotNull();
             assertThatThrownBy(() -> library.copyToCampaign(player, campaign.sessionId(), lion.id(), ImageType.OBJECT))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+
+        @Test
+        void isAtMostThePlayersLimitForAPlayer_theGmPutsInALargerOne() {
+            LibraryImage large = libraryImages.save(new LibraryImage(tag + " large", "image/png",
+                    TestImages.pngOfLength((int) ImageService.MAX_PLAYER_UPLOAD_BYTES + 1, 1), 1, 1, null));
+
+            refused(() -> library.copyToCampaign(player, campaign.sessionId(), large.getId(),
+                    ImageType.TOKEN), HttpStatus.BAD_REQUEST, "A picture can be at most 10 MB");
+            assertThat(library.copyToCampaign(gm, campaign.sessionId(), large.getId(), ImageType.TOKEN)).isNotNull();
         }
 
         /** One the library has from before a limit is not handed on. */

@@ -11,7 +11,7 @@ describe('refusalOf', () => {
     ['labelsInLibrary', 9, 'The library has 9 labels, the most it can have. Delete one first'],
     ['tokenNameLength', 30, 'Token label can be at most 30 characters'],
     ['creatureFormLength', 1000, 'The form of Troll can be at most 1000 characters'],
-    ['playerPictureBytes', 5, 'Players may upload images of up to 5 MB'],
+    ['playerPictureBytes', 5, 'A picture can be at most 5 MB'],
     [
       'lightsTimesDarkness',
       1000,

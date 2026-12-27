@@ -116,7 +116,9 @@ describe('LimitsPage', () => {
       'This map has 200 tokens, the most it can have',
     );
     await type('playerPictureBytes', '5');
-    expect(row('playerPictureBytes')!.querySelector('q')!.textContent).toContain('up to 5 MB');
+    expect(row('playerPictureBytes')!.querySelector('q')!.textContent).toBe(
+      'A picture can be at most 5 MB',
+    );
 
     await type('tokensPerMap', '9999'); // cannot be saved
     expect(row('tokensPerMap')!.querySelector('q')).toBeNull();

@@ -41,8 +41,8 @@ const OTHERS: Readonly<Record<Exclude<LimitKey, CountLimit | keyof typeof TEXTS>
   libraryPicturesPerChange: 'Choose 1 to {n} pictures',
   libraryPicturesPerDownload: 'Download 1 to {n} pictures at a time',
   uploadBytes: 'A file can be at most {n} MB',
-  libraryPictureBytes: 'Library images may be up to {n} MB',
-  playerPictureBytes: 'Players may upload images of up to {n} MB',
+  libraryPictureBytes: 'A picture can be at most {n} MB',
+  playerPictureBytes: 'A picture can be at most {n} MB',
 };
 
 /**

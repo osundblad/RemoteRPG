@@ -122,6 +122,11 @@ export function megabytes(bytes: number): number {
   return Math.floor(bytes / MEGABYTE);
 }
 
+/** What is said of a picture larger than {@code most} bytes, as the server says it. */
+export function pictureTooLarge(most: number): string {
+  return `A picture can be at most ${megabytes(most)} MB`;
+}
+
 /**
  * The built-in limits with those the server told in their place. What is no limit is passed over, so a server newer
  * or older than the page, or an answer that is something else, leaves every limit a number to go by.

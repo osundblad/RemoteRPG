@@ -330,8 +330,8 @@ public class LibraryService {
     public @NonNull LibraryUploadedDto upload(MultipartFile file, String name, @Nullable Collection<UUID> labelIds,
                                            UUID uploadedBy) {
         turns.take(); // before the file is read: who waits keeps no picture in memory
-        ImageService.Upload upload = ImageService.readImage(file, limits.of(Limit.LIBRARY_PICTURE_BYTES),
-                "Library images may be up to " + limits.megabytes(Limit.LIBRARY_PICTURE_BYTES) + " MB");
+        ImageService.Upload upload = ImageService.readImage(file,
+                size -> limits.requirePictureSize(Limit.LIBRARY_PICTURE_BYTES, size));
         List<UUID> wanted = labelIds == null ? List.of()
                 : labelIds.stream().distinct().map(id -> label(id).getId()).toList();
         byte[] sha256 = ImageData.sha256(upload.data());
@@ -565,11 +565,7 @@ public class LibraryService {
         byte[] data = PictureOnly.of(source.getData());
         ImageService.requireSize(data, "The picture"); // it may be from before a limit
         if (!actor.isGm()) {
-            if (data.length > limits.of(Limit.PLAYER_PICTURE_BYTES)) {
-                throw Errors.overLimit("Players may use pictures of up to "
-                        + limits.megabytes(Limit.PLAYER_PICTURE_BYTES)
-                        + " MB");
-            }
+            limits.requirePictureSize(Limit.PLAYER_PICTURE_BYTES, data.length);
             imageService.requirePlayerRoom(sessionId, data,
                     "The campaign's images are full; ask the game master to add the picture");
         }

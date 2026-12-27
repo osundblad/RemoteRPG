@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongConsumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipException;
@@ -134,9 +135,8 @@ public class ImageService {
                        @Nullable String builtin) {
         // Players may upload too, so they can set a picture on their own token.
         Authorization.requireMember(actor, sessionId);
-        Upload upload = actor.isGm() ? readImage(file, Long.MAX_VALUE, null)
-                : readImage(file, limits.of(Limit.PLAYER_PICTURE_BYTES),
-                "Players may upload images of up to " + limits.megabytes(Limit.PLAYER_PICTURE_BYTES) + " MB");
+        Upload upload = actor.isGm() ? readImage(file, _ -> { })
+                : readImage(file, size -> limits.requirePictureSize(Limit.PLAYER_PICTURE_BYTES, size));
         String name = shortened(nameFromFilename(file.getOriginalFilename()), limits.of(Limit.PICTURE_NAME_LENGTH));
         if (!actor.isGm()) {
             requirePlayerRoom(sessionId, upload.data(),
@@ -155,17 +155,15 @@ public class ImageService {
     }
 
     /**
-     * Reads an uploaded picture, refusing it when it is empty, larger than {@code maxBytes} (with the message
-     * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses. What the
-     * file holds besides its picture is left out ({@link PictureOnly}).
+     * Reads an uploaded picture, refusing it when it is empty, of more bytes than {@code checkBytes} lets through
+     * (which throws), not a PNG, JPEG, GIF or WebP picture, or one {@link #requireSize} refuses. What the file holds
+     * besides its picture is left out ({@link PictureOnly}).
      */
-    static @NonNull Upload readImage(MultipartFile file, long maxBytes, String tooLarge) {
+    static @NonNull Upload readImage(MultipartFile file, LongConsumer checkBytes) {
         if (file == null || file.isEmpty()) {
             throw Errors.badRequest("Empty file");
         }
-        if (file.getSize() > maxBytes) {
-            throw Errors.overLimit(tooLarge);
-        }
+        checkBytes.accept(file.getSize());
         byte[] data;
         try {
             data = file.getBytes();
