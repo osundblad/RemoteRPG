@@ -138,7 +138,7 @@ final class ArchiveFile implements AutoCloseable {
                     }
                     mainName = entry.getName();
                 } else {
-                    files.put(entry.getName(), entry);
+                    files.put(entry.getName().replace('\\', '/'), entry);
                 }
             }
             if (mainName == null) {
@@ -177,7 +177,7 @@ final class ArchiveFile implements AutoCloseable {
         return main;
     }
 
-    /** The file of that name in the archive, unpacked; null when there is none. */
+    /** The file of that name (its path, with forward slashes) in the archive, unpacked; null when there is none. */
     byte @Nullable [] file(@Nullable String name) {
         ZipEntry entry = name == null ? null : files.get(name);
         if (entry == null) {

@@ -32,7 +32,7 @@ public record SheetData(Map<String, String> fields, List<SkillValue> skills, Lis
         skills = skills == null ? List.of() : List.copyOf(skills);
         gear = gear == null ? List.of() : List.copyOf(gear);
         description = description == null ? "" : description;
-        resources = resources == null ? Map.of() : Map.copyOf(resources);
+        resources = Copies.of(resources);
     }
 
     /** Without resources. */

@@ -8,6 +8,7 @@ import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.transaction.support.TransactionOperations;
 import se.eris.rrpg.remoterpg.security.KeptSessionRepository;
 import se.eris.rrpg.remoterpg.security.KeptSessions;
+import se.eris.rrpg.remoterpg.security.SignedInRequests;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -24,7 +25,10 @@ class HttpSessionConfigTests {
         @SuppressWarnings("unchecked")
         ObjectProvider<KeptSessions> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(kept);
-        return HttpSessionConfig.sessionsKeptInMemory(provider);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<SignedInRequests> requests = mock(ObjectProvider.class);
+        when(requests.getObject()).thenReturn(new SignedInRequests());
+        return HttpSessionConfig.sessionsKeptInMemory(provider, requests);
     }
 
     @Test

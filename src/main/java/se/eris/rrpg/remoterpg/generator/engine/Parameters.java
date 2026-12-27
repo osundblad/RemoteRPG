@@ -4,10 +4,10 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -15,6 +15,9 @@ import java.util.stream.Stream;
  * entries rolled after them.
  */
 public class Parameters {
+
+    /** So few names that it does not matter whether their hashes are the same. */
+    public static final int FEW = 16;
 
     private final Set<Parameter> parameters;
 
@@ -39,12 +42,24 @@ public class Parameters {
         if (parameters == null || parameters.isEmpty()) {
             return Set.of();
         }
-        return parameters.stream()
+        return copyOf(parameters.stream()
                 .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(p -> !p.isBlank())
                 .map(Parameter::of)
-                .collect(Collectors.toUnmodifiableSet());
+                .toList());
+    }
+
+    /**
+     * The parameters as a set that does not change. Only a few are one of {@link Set#copyOf}, which takes the least
+     * memory (every row of a table has a set, most of them empty) but long for many whose hashes are the same: whoever
+     * makes a table chooses their names.
+     */
+    public static @NonNull Set<Parameter> copyOf(Collection<Parameter> parameters) {
+        if (parameters.size() <= FEW) {
+            return Set.copyOf(parameters);
+        }
+        return Collections.unmodifiableSet(new HashSet<>(parameters));
     }
 
     private Parameters(Set<Parameter> parameters) {

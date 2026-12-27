@@ -52,8 +52,8 @@ public record GameTime(Boolean kept, Long now, Boolean playersSee, Integer round
         kept = Boolean.TRUE.equals(kept);
         playersSee = playersSee == null || playersSee;
         roundSeconds = roundSeconds == null ? DEFAULT_ROUND_SECONDS : roundSeconds;
-        restMinutes = restMinutes == null ? Map.of() : Map.copyOf(restMinutes);
-        waiting = waiting == null ? Map.of() : Map.copyOf(waiting);
+        restMinutes = Copies.of(restMinutes);
+        waiting = Copies.of(waiting);
     }
 
     /** The time with {@code seconds} waiting for the map to be shown; 0 for none. */

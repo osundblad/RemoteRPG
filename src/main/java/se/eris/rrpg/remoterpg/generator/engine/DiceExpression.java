@@ -184,6 +184,24 @@ public final class DiceExpression {
     }
 
     /**
+     * Only checks an expression {@link #evaluate} would work out, as a branch not taken is checked: it rolls no dice
+     * and reads no variable, and fails only on what is wrong whatever they are.
+     *
+     * @throws IllegalArgumentException when it is wrong
+     */
+    public static void check(String expression) {
+        if (expression.isBlank()) {
+            throw new IllegalArgumentException("Empty expression");
+        }
+        Matcher assignment = EvaluatableString.ASSIGNMENT.matcher(expression);
+        int from = assignment.lookingAt() ? assignment.end() : 0;
+        int end = checkPart(expression, from).end();
+        if (!expression.substring(end).isBlank()) {
+            throw new IllegalArgumentException("Unexpected '%s'".formatted(expression.substring(end).strip().charAt(0)));
+        }
+    }
+
+    /**
      * Evaluates the expression that starts at {@code from} in {@code text}, which ends where the text no longer goes
      * on with it: in {@code d20+1 d6} after {@code d20+1}, and in {@code 1T6+1 sb: +T4} before {@code sb}. Variables
      * and tables cannot be read. What follows is for the caller to read.

@@ -54,7 +54,7 @@ public class VttCampaigns {
 
     /** The new campaign, made from the file {@code filename} that {@code in} holds; its game master is the caller. */
     public SessionInfo create(String filename, InputStream in, String gmName, UUID userId) {
-        SessionInfo info = sessions.create(new CreateSessionRequest(campaignName(filename), gmName), userId);
+        SessionInfo info = sessions.createToFill(new CreateSessionRequest(campaignName(filename), gmName), userId);
         UUID sessionId = info.sessionId();
         UUID mapId = maps.findBySessionIdOrderBySortOrder(sessionId).getFirst().getId();
         ParticipantPrincipal gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
@@ -65,7 +65,7 @@ public class VttCampaigns {
         } catch (ResponseStatusException e) {
             throw e.getReason() != null && NOT_A_MAP.contains(e.getReason()) ? Errors.badRequest(NEITHER) : e;
         }
-        return info;
+        return sessions.withNameNow(info, userId);
     }
 
     /** The tools what a file put on a map needs: Walls for its walls, doors and windows, Objects for its obstacles. */

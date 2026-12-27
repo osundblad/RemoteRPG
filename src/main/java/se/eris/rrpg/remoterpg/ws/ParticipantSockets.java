@@ -328,6 +328,22 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         open.forEach((participantId, sessions) -> closeOpenedWith(httpSessionId, participantId, sessions));
     }
 
+    /** A campaign login that board connections are open with: the HTTP session's, of the participant. */
+    public record OpenLogin(String httpSessionId, UUID participantId) {
+    }
+
+    /** The campaign logins that board connections are open with now. */
+    @NonNull Set<OpenLogin> openLogins() {
+        Set<OpenLogin> logins = new HashSet<>();
+        open.forEach((participantId, sessions) -> sessions.forEach(session -> {
+            String browser = Principals.httpSessionOf(session.getPrincipal());
+            if (browser != null) {
+                logins.add(new OpenLogin(browser, participantId));
+            }
+        }));
+        return logins;
+    }
+
     private void closeOpenedWith(String httpSessionId, UUID participantId, Set<WebSocketSession> sessions) {
         for (WebSocketSession session : sessions) {
             if (httpSessionId.equals(Principals.httpSessionOf(session.getPrincipal()))) {

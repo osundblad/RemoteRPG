@@ -5,8 +5,10 @@ import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +36,8 @@ public sealed abstract class Table permits WeightTable, RangeTable {
         this.attributes = attributes;
         Map<String, Table> byName = new HashMap<>();
         subTables.forEach(table -> addSubTable(byName, table));
-        this.subTables = Map.copyOf(byName);
+        // Map.copyOf takes the least memory, but long for many names whose hashes are the same
+        this.subTables = byName.size() <= Parameters.FEW ? Map.copyOf(byName) : Collections.unmodifiableMap(byName);
     }
 
     abstract EvaluatedTableEntry roll(RollContext context);

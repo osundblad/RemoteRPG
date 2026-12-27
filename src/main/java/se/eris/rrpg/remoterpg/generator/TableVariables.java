@@ -39,9 +39,12 @@ public final class TableVariables {
     public record Variable(String name, boolean required, boolean text) {
     }
 
-    /** A quoted text, as expressions write it; possessive, so a long one cannot exhaust the matcher's stack. */
+    /**
+     * A quoted text, as expressions write it; possessive, so a long one cannot exhaust the matcher's stack. One that
+     * never ends goes on to the end, so that it is not looked for again from each quote after it.
+     */
     private static final String QUOTED =
-            "'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"";
+            "'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'?+|\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"?+";
     /**
      * A quoted text (group {@code before}: one compared with the variable after it), a variable (with {@code after}:
      * compared with, or falling back to, the text after it) or a table roll. A text is taken whole, so a {@code $} in
@@ -55,19 +58,10 @@ public final class TableVariables {
 
     /** A table, and the sub-tables its {@code $[name]} finds: its own, then those of the tables around it. */
     private record Scope(Scope around, TableJson table) {
-
-        /** The table of that name here, with its own scope; null when it is one of the project's, if any. */
-        @Nullable Scope find(String name) {
-            for (Scope scope = this; scope != null; scope = scope.around()) {
-                for (TableJson sub : scope.table().subTables()) {
-                    if (sub != null && name.equals(sub.name())) {
-                        return new Scope(scope, sub);
-                    }
-                }
-            }
-            return null;
-        }
     }
+
+    /** The sub-tables of each table looked in, by name, the first of each. */
+    private final Map<TableJson, Map<String, TableJson>> subTables = new IdentityHashMap<>();
 
     private final Function<String, TableJson> projectTables;
     /** The project's tables by name, each asked for once (null: there is none), so that each is looked at once. */
@@ -215,9 +209,30 @@ public final class TableVariables {
         read.merge(variable, text, Boolean::logicalOr);
     }
 
+    /** The table of that name in the scope, with its own; null when it is one of the project's, if any. */
+    private @Nullable Scope find(String name, Scope from) {
+        for (Scope scope = from; scope != null; scope = scope.around()) {
+            TableJson sub = subTables.computeIfAbsent(scope.table(), TableVariables::byName).get(name);
+            if (sub != null) {
+                return new Scope(scope, sub);
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, TableJson> byName(TableJson table) {
+        Map<String, TableJson> byName = new HashMap<>();
+        for (TableJson sub : table.subTables()) {
+            if (sub != null && sub.name() != null) {
+                byName.putIfAbsent(sub.name(), sub);
+            }
+        }
+        return byName;
+    }
+
     /** The table a row rolls is looked at too. */
     private void follow(String name, Scope scope) {
-        Scope found = scope.find(name);
+        Scope found = find(name, scope);
         if (found != null) {
             waiting.add(found);
             return;

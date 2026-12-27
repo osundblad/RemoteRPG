@@ -149,6 +149,7 @@ class KeptSessionRepositoryTests {
     private final NextSessionId ids = new NextSessionId();
     private final InDatabase database = new InDatabase(ids);
     private final KeptSessions kept = keeping(3);
+    private final SignedInRequests requests = new SignedInRequests();
     private final KeptSessionRepository<MapSession> sessions = front(kept);
 
     private KeptSessions keeping(int most) {
@@ -163,7 +164,7 @@ class KeptSessionRepositoryTests {
     private KeptSessionRepository<MapSession> front(KeptSessions keptIn) {
         return new KeptSessionRepository<>(database, keptIn, ids,
                 value -> value.toString().getBytes(StandardCharsets.UTF_8),
-                bytes -> new String(bytes, StandardCharsets.UTF_8));
+                bytes -> new String(bytes, StandardCharsets.UTF_8), requests);
     }
 
     /** A session as stored after a campaign login; its id. Nothing of it is kept, and nothing counts as asked. */
@@ -500,7 +501,7 @@ class KeptSessionRepositoryTests {
         void aRequestsOwnObjectsAreNotAnotherRequests() {
             KeptSessionRepository<MapSession> lists = new KeptSessionRepository<>(database, kept, ids,
                     value -> value.toString().getBytes(StandardCharsets.UTF_8),
-                    bytes -> new ArrayList<>(List.of(new String(bytes, StandardCharsets.UTF_8))));
+                    bytes -> new ArrayList<>(List.of(new String(bytes, StandardCharsets.UTF_8))), requests);
             String id = loggedIn();
 
             List<String> one = lists.findById(id).getAttribute(LOGIN);
@@ -534,22 +535,22 @@ class KeptSessionRepositoryTests {
             another.removeAttribute(LOGIN);
             sessions.save(another);
 
-            assertThat(sessions.end(id, Set.of(LOGIN, OTHER_LOGIN))).containsExactly(OTHER_LOGIN);
+            assertThat(sessions.end(id, Set.of(LOGIN, OTHER_LOGIN), true)).containsExactly(OTHER_LOGIN);
 
             assertThat(database.stored).doesNotContainKey(id);
             assertThat(sessions.findById(id)).isNull();
-            assertThat(sessions.end(id, Set.of(LOGIN, OTHER_LOGIN))).isEmpty();
+            assertThat(sessions.end(id, Set.of(LOGIN, OTHER_LOGIN), true)).isNull();
         }
 
         @Test
         void whatAMovedSessionHeldIsRememberedForAWhile_andNotOfOneThatEndedOtherwise() {
             String moved = loggedIn();
             String ended = loggedIn();
-            sessions.end(moved, Set.of(LOGIN));
+            sessions.end(moved, Set.of(LOGIN), true);
             sessions.deleteById(ended);
-            sessions.end(ended, Set.of(LOGIN));
+            sessions.end(ended, Set.of(LOGIN), true);
             String leftBehind = loggedIn();
-            sessions.end(leftBehind, Set.of(OTHER_LOGIN));
+            sessions.end(leftBehind, Set.of(OTHER_LOGIN), true);
 
             assertThat(sessions.movedWith(moved)).containsExactly(LOGIN);
             assertThat(sessions.movedWith(ended)).isEmpty();
@@ -558,13 +559,145 @@ class KeptSessionRepositoryTests {
             assertThat(sessions.movedWith(moved)).as("later").isEmpty();
         }
 
+        /** Once the move is answered, what the browser took along is told of while its new session has it. */
+        @Test
+        void anAnsweredMoveIsToldOfWhileTheNewSessionHoldsWhatWasTaken_andForAMoment() {
+            String before = loggedIn();
+            sessions.end(before, Set.of(LOGIN), true);
+            String after = loggedIn();
+            sessions.movedTo(before, after);
+            assertThat(sessions.movedWith(before)).as("under way").containsExactly(LOGIN);
+
+            sessions.moveAnswered(before);
+            assertThat(sessions.movedWith(before)).containsExactly(LOGIN);
+            sessions.end(after, Set.of(LOGIN), true);
+            assertThat(sessions.movedWith(before)).as("moved on").containsExactly(LOGIN);
+            String last = loggedIn();
+            sessions.movedTo(after, last);
+            sessions.moveAnswered(after);
+            assertThat(sessions.movedWith(before)).as("moved on, and answered").containsExactly(LOGIN);
+
+            assertThat(sessions.removeNow(last, LOGIN)).isTrue();
+            assertThat(sessions.movedWith(before)).as("logged out there").isEmpty();
+        }
+
+        @Test
+        void aMoveAnsweredAWhileAgoRefusesNobody_whoNeverGotTheAnswer() {
+            String before = loggedIn();
+            sessions.end(before, Set.of(LOGIN), true);
+            sessions.movedTo(before, loggedIn());
+            sessions.moveAnswered(before);
+
+            now.updateAndGet(at -> at.plus(KeptSessionRepository.MOVE_ANSWERED));
+
+            assertThat(sessions.movedWith(before)).isEmpty();
+            assertThat(sessions.movedBySignIn(before)).as("for a request held back since before").isTrue();
+        }
+
+        /** The sign-in failed as its session was saved, or before it had one: nobody was moved. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void aMoveWhoseSessionWasNeverSavedIsNone(boolean made) {
+            String before = loggedIn();
+            sessions.end(before, Set.of(LOGIN), true);
+            if (made) {
+                sessions.movedTo(before, "never saved");
+            }
+
+            sessions.moveAnswered(before);
+
+            assertThat(sessions.movedWith(before)).isEmpty();
+            assertThat(sessions.movedBySignIn(before)).isFalse();
+        }
+
+        /**
+         * The database refuses the new session once, and would take it as the answer to that failure is sent: whoever
+         * left in between was told that nothing was left, so nothing is.
+         */
+        @Test
+        void aNewSessionThatCouldNotBeSavedAsItsMoveWasAnsweredIsNeverSaved() {
+            String before = loggedIn();
+            sessions.end(before, Set.of(LOGIN), true);
+            KeptSessionRepository.Copy late = sessions.createSession();
+            late.setAttribute(LOGIN, "Ann");
+            sessions.movedTo(before, late.getId());
+            sessions.moveAnswered(before);
+            assertThat(sessions.movedWith(before)).isEmpty();
+            assertThat(sessions.beingMovedBySignIn(before)).isFalse();
+
+            sessions.save(late);
+
+            assertThat(database.stored).doesNotContainKey(late.getId());
+            assertThat(sessions.findById(late.getId())).isNull();
+            assertThat(sessions.movedWith(before)).isEmpty();
+        }
+
+        @Test
+        void whetherTheDatabaseFailsOrNot_nobodyIsToldThatWhatWasTakenIsGone() {
+            String before = loggedIn();
+            sessions.end(before, Set.of(LOGIN), true);
+            String after = loggedIn();
+            sessions.movedTo(before, after);
+            database.failure = new IllegalStateException("The database is away");
+
+            sessions.moveAnswered(before);
+
+            assertThat(sessions.movedWith(before)).containsExactly(LOGIN);
+            assertThat(sessions.movedBySignIn(before)).isTrue();
+        }
+
+        @Test
+        void aFirstLoginsMoveIsNoSignIns() {
+            String before = stored("nonce", "1");
+            sessions.end(before, Set.of("nonce"), false);
+
+            assertThat(sessions.movedBySignIn(before)).isFalse();
+            assertThat(sessions.movedWith(before)).containsExactly("nonce");
+        }
+
+        @Test
+        void aSessionLacksALoginThatWasLoggedOut_andOneThatIsGoneLacksNothing() {
+            String id = loggedIn();
+            assertThat(sessions.lacks(id, LOGIN)).isFalse();
+            sessions.removeNow(id, LOGIN);
+            assertThat(sessions.lacks(id, LOGIN)).isTrue();
+            sessions.deleteById(id);
+            assertThat(sessions.lacks(id, LOGIN)).isFalse();
+        }
+
+        /** Somebody writes the session, or one of its stripe, and waits for the database: it has ended all the same. */
+        @Test
+        void aSessionEndsHereWithoutWaitingForWhoWritesIt_andNoMoveTakesAnythingAlongThen() throws Exception {
+            String id = loggedIn();
+            KeptSessionRepository.Copy underWay = sessions.findById(id);
+            ReentrantLock lock = kept.lock(id);
+            try (ExecutorService threads = Executors.newSingleThreadExecutor()) {
+                lock.lock();
+                try {
+                    threads.submit(() -> sessions.endHere(List.of(id))).get(10, TimeUnit.SECONDS);
+                } finally {
+                    lock.unlock();
+                }
+            }
+
+            assertThat(sessions.findById(id)).isNull();
+            assertThat(sessions.end(id, Set.of(LOGIN), true)).as("taken along").isNull();
+            assertThat(sessions.movedWith(id)).isEmpty();
+            underWay.setAttribute(OTHER_LOGIN, "Bo");
+            sessions.save(underWay);
+            assertThat(database.stored.get(id).getAttributeNames()).as("not written to").containsExactly(LOGIN);
+
+            sessions.deleteEnded();
+            assertThat(database.stored).doesNotContainKey(id);
+        }
+
         @Test
         void aSessionThatCouldNotBeEndedIsNotMoved() {
             String id = loggedIn();
             sessions.findById(id); // kept, so that only the end asks the database
             database.failure = new IllegalStateException("The database is away");
 
-            assertThatThrownBy(() -> sessions.end(id, Set.of(LOGIN, OTHER_LOGIN))).isSameAs(database.failure);
+            assertThatThrownBy(() -> sessions.end(id, Set.of(LOGIN, OTHER_LOGIN), true)).isSameAs(database.failure);
 
             assertThat(sessions.movedWith(id)).isEmpty();
         }
@@ -572,10 +705,10 @@ class KeptSessionRepositoryTests {
         @Test
         void aMoveIsStillToldOf_afterAnotherOfTheSessionFailed() {
             String id = loggedIn();
-            sessions.end(id, Set.of(LOGIN));
+            sessions.end(id, Set.of(LOGIN), true);
             database.failingDeletes = new IllegalStateException("The database is away");
 
-            assertThatThrownBy(() -> sessions.end(id, Set.of(LOGIN))).isSameAs(database.failingDeletes);
+            assertThatThrownBy(() -> sessions.end(id, Set.of(LOGIN), true)).isSameAs(database.failingDeletes);
 
             assertThat(sessions.movedWith(id)).containsExactly(LOGIN);
         }
@@ -583,11 +716,11 @@ class KeptSessionRepositoryTests {
         @Test
         void onlySoManyMovesAreRemembered_theLatest() {
             String oldest = loggedIn();
-            sessions.end(oldest, Set.of(LOGIN));
+            sessions.end(oldest, Set.of(LOGIN), true);
             String next = loggedIn();
-            sessions.end(next, Set.of(LOGIN));
+            sessions.end(next, Set.of(LOGIN), true);
             for (int more = 2; more <= KeptSessionRepository.MOST_MOVES; more++) {
-                sessions.end(loggedIn(), Set.of(LOGIN));
+                sessions.end(loggedIn(), Set.of(LOGIN), true);
             }
 
             assertThat(sessions.movedWith(oldest)).isEmpty();
@@ -623,14 +756,14 @@ class KeptSessionRepositoryTests {
                 try {
                     held = threads.submit(() -> {
                         waiting.set(Thread.currentThread());
-                        return sessions.end(id, Set.of(LOGIN, OTHER_LOGIN));
+                        return sessions.end(id, Set.of(LOGIN, OTHER_LOGIN), true);
                     });
                     await().until(() -> waiting.get() != null && lock.hasQueuedThread(waiting.get()));
                     sessions.deleteById(id);
                 } finally {
                     lock.unlock();
                 }
-                assertThat(held.get(10, TimeUnit.SECONDS)).isEmpty();
+                assertThat(held.get(10, TimeUnit.SECONDS)).isNull();
             }
         }
 
@@ -805,7 +938,7 @@ class KeptSessionRepositoryTests {
         };
         KeptSessionRepository<MapSession> writing = new KeptSessionRepository<>(slow, watched, ids,
                 value -> value.toString().getBytes(StandardCharsets.UTF_8),
-                bytes -> new String(bytes, StandardCharsets.UTF_8));
+                bytes -> new String(bytes, StandardCharsets.UTF_8), requests);
         KeptSessionRepository.Copy copy = writing.findById(id);
         copy.setAttribute(OTHER_LOGIN, "Bo");
 

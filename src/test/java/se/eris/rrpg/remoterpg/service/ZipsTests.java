@@ -277,6 +277,55 @@ class ZipsTests {
             Zips.forEachFile(archive("c", "ccccc", "d", "d"), limits, passedOver, _ -> true, noting);
             assertThat(problems).containsExactly("c too large", "too large unpacked");
         }
+
+        /** It is unpacked before it is found out. */
+        @Test
+        void whatADamagedFileUnpacksToIsCounted() throws IOException {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+                zip.putNextEntry(new ZipEntry("passed-over"));
+                zip.write(new byte[300_000]);
+                zip.closeEntry();
+            }
+            byte[] damaged = bytes.toByteArray();
+            // The checksum follows the data, after the signature "PK" 7 8
+            for (int i = 0; i < damaged.length - 4; i++) {
+                if (damaged[i] == 'P' && damaged[i + 1] == 'K' && damaged[i + 2] == 7 && damaged[i + 3] == 8) {
+                    damaged[i + 4] ^= 1;
+                }
+            }
+            List<String> problems = new ArrayList<>();
+            Zips.FileUse noting = new Zips.FileUse() {
+                @Override
+                public void use(String path, byte[] data) {
+                    problems.add("used " + path);
+                }
+
+                @Override
+                public void tooLargeUnpacked() {
+                    problems.add("too large unpacked");
+                }
+            };
+            Zips.PassedOver passedOver = new Zips.PassedOver(400_000);
+            Zips.Limits limits = new Zips.Limits(10, 4, 100);
+            assertThatThrownBy(() -> Zips.forEachFile(Zips.open(new ByteArrayInputStream(damaged)), limits, passedOver,
+                    _ -> false, noting)).isInstanceOf(ZipException.class);
+            assertThat(problems).isEmpty();
+
+            Zips.forEachFile(Zips.open(new ByteArrayInputStream(zipOf(new byte[300_000]))), limits, passedOver,
+                    _ -> false, noting);
+            assertThat(problems).containsExactly("too large unpacked");
+        }
+
+        private static byte[] zipOf(byte[] data) throws IOException {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+                zip.putNextEntry(new ZipEntry("passed-over"));
+                zip.write(data);
+                zip.closeEntry();
+            }
+            return bytes.toByteArray();
+        }
     }
 }
 

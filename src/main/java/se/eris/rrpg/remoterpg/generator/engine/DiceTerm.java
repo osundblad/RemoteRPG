@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -190,10 +191,12 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
             faces.add(face);
         }
         List<Integer> dropped = dropped(faces);
+        BitSet out = new BitSet(faces.size());
+        dropped.forEach(out::set);
         List<Integer> successes = new ArrayList<>();
         int value = 0;
         for (int i = 0; i < faces.size(); i++) {
-            if (dropped.contains(i)) {
+            if (out.get(i)) {
                 continue;
             }
             if (counts == null) {

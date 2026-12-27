@@ -8,6 +8,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What a request was let in with, checked again once its body has arrived (see AccessControl.md): the sign-in and the
@@ -48,7 +49,7 @@ public class LetIn {
     /**
      * Whether the request still counts as it was let in: its sign-in as the same user with at least the same role, and
      * not ended meanwhile on its browser ({@link SignedInRequests}), its campaign login as the same place, a game
-     * master's still one, and a superadmin's switch not ended by a sign-in on the browser since ({@link VisitsEnded}).
+     * master's still one, not logged out meanwhile ({@link SessionLogin#loggedOut}), and a superadmin's switch not ended by a sign-in on the browser since ({@link VisitsEnded}).
      * True for a request {@link CampaignLoginFilter} did
      * not let in (a sign-in's own paths), as nothing was kept to check.
      */
@@ -60,14 +61,32 @@ public class LetIn {
                 && login.map(Login.class::cast)
                 .map(then -> CampaignLoginFilter.current(users, visitsEnded, then.kept(), request)
                         .filter(now -> then.as().role() != Role.GM || now.role() == Role.GM)
+                        .filter(now -> !SessionLogin.loggedOut(request, signedInRequests.sessionOf(request),
+                                now.participantId()))
                         .isPresent())
                 .orElse(true);
+    }
+
+    /**
+     * As {@link #require(HttpServletRequest)}, for a request about the place its path names, which may be another of
+     * the browser's campaign logins than the one it was let in with: refused too when that one was logged out
+     * meanwhile.
+     */
+    public void require(HttpServletRequest request, UUID participantId) {
+        require(request);
+        if (SessionLogin.loggedOut(request, signedInRequests.sessionOf(request), participantId)) {
+            throw notLoggedIn();
+        }
+    }
+
+    private static ResponseStatusException notLoggedIn() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
     }
 
     /** Refuses, as not logged in, a request that no longer counts as it was let in (see {@link #stillHolds}). */
     public void require(HttpServletRequest request) {
         if (!stillHolds(request)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
+            throw notLoggedIn();
         }
     }
 }

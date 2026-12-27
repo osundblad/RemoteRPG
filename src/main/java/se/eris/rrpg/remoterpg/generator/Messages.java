@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * What a check says is wrong with a table or a form: the first {@link #MOST} messages, each at most
@@ -19,8 +20,33 @@ public final class Messages {
 
     private final List<String> first = new ArrayList<>();
     private int more;
+    private final boolean kept;
+
+    Messages() {
+        this(true);
+    }
+
+    /** @param kept false for messages nobody reads: they are not even written */
+    Messages(boolean kept) {
+        this.kept = kept;
+    }
+
+    /** As {@link #add(String)}, of a message written only when it is among those kept. */
+    void add(Supplier<String> message) {
+        if (!kept) {
+            return;
+        }
+        if (first.size() < MOST) {
+            add(message.get());
+        } else {
+            more++;
+        }
+    }
 
     void add(String message) {
+        if (!kept) {
+            return;
+        }
         if (first.size() < MOST) {
             first.add(cut(message, MAX_LENGTH));
         } else {

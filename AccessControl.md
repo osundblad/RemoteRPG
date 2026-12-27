@@ -30,7 +30,10 @@ All five phases below are built.
   account or a removed way to sign in does the same on every browser signed in with it, also on the others when one of
   them could not be signed out (the database failing). A logout or a sign-out at the very moment somebody signs in on the
   browser either ends what it was to end, or is refused (409), as the sign-in took it along (not with
-  `rrpg.sessions.in-memory=false`, where either may be lost). The
+  `rrpg.sessions.in-memory=false`, where either may be lost). A campaign login asked for on the session from before a
+  sign-in is refused too (409), rather than taking the browser away from who has signed in. A board connection whose
+  login is gone from its session without anybody ending it (the session ran out) is closed within some two minutes
+  (`LoginsEnded`), or as somebody next logs in to a campaign or signs in with that session's cookie. The
   database keeps a session as JSON of the few kinds it holds (`SessionAttributeJson`: the sign-in without the provider's
   signed token, a sign-in under way, the campaign logins, one-time values), never as Java serialization, so a row
   written some other way cannot make the server build objects it names; one that is not such JSON reads as none, and
@@ -96,7 +99,10 @@ All five phases below are built.
   They change it themselves on the home page. On the Users page an admin changes their own and those of users who are
   no admins, and a superadmin also admins'; a superadmin's is changed by nobody but themselves. A change waits 2
   seconds at most for each other one of the same user, and for each thing being saved as theirs, and is then refused;
-  so is a user's own when they were blocked meanwhile. Their name in every campaign they are in follows it.
+  so is a user's own when they were blocked meanwhile, and one sent while another of their own waits. Their name in
+  every campaign they are in follows it, also in one they come into at the same moment (who comes into one waits as
+  long at most for a change under way). Of two users who take one name at once the later is told that it is taken, and
+  a new user is given the next number.
 - A signed-in user is never asked for a name when creating or joining a campaign: their display name is used.
 - A guest types a name when they join; it is tidied the same way, and need not be unique.
 - Names that look like an admin's (admin, administrator, superadmin, moderator, staff, root, system, also disguised
@@ -320,10 +326,13 @@ the answer does not tell which.
   login's game master role; a game master's place taken away).
 - **Imports** (a campaign, a map, objects or pictures from a file): an approved user has one under way at a time,
   however many browsers they use, whichever campaign it is into. The game masters who are none (guests, and those
-  waiting for approval) of all of one owner's campaigns have one together, beside the owner's own, and so have those
-  of all campaigns without an owner; without the sign-in gate, each browser has one. There are four in all on the
-  server. One more waits up to ten seconds, without holding up the campaign, and is then refused, as is a ninth of the
-  same login at once (`ImportPlaces`).
+  waiting for approval) of all of one owner's campaigns have one together, beside the owner's own, and so have those of
+  all campaigns without an owner; without the sign-in gate, each browser has one. There are four in all on the server.
+  One more waits up to ten seconds, without holding up the campaign, and is then refused, as is a ninth of the same
+  user, or of the same guest's login, at once (`ImportPlaces`). What a file's JSON holds is counted before anything is
+  made of it, and one that holds far more than the app writes is refused (`JsonSize`), as are the table files of one
+  upload together (which is also refused as soon as its tables are more than a project may hold); the pictures of an
+  archive are read one at a time.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at once
   as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20 minutes or
@@ -375,11 +384,12 @@ the answer does not tell which.
   immediately, not when the sign-in expires. A request is checked as it arrives and again once its body has arrived
   or it has waited for its caller's other requests (`LetIn`, `BodyArrivedCheck`), which may be long after: one whose
   sign-in is no longer the same user's with at least the same role, or whose campaign login is no longer the same
-  place (a game master's still one), is refused as not logged in. A role gained meanwhile changes nothing, as the
-  request has the roles it was let in with. A change of a campaign is checked again in the campaign's turn: the turn is
-  taken as the request's body is read (`TurnTaking`), and for a change from the home page's row, whose path does not
-  name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests and
-  WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
+  place (a game master's still one) or was logged out meanwhile (not seen with `rrpg.sessions.in-memory=false`, nor is
+  a sign-out after a sign-in moved the browser), is refused as not logged in. A role gained meanwhile changes nothing,
+  as the request has the roles it was let in with. A change of a campaign is checked again in the campaign's turn: the
+  turn is taken as the request's body is read (`TurnTaking`), and for a change from the home page's row, whose path
+  does not name the campaign, by its handler (`OwnCampaignController.inTurn`). "On every request" means HTTP requests
+  and WebSocket messages: an open connection is checked on each message it sends (`ConnectionCheck`), and closed when
   something about its participant changes. The check goes by the users as the database holds them: the server keeps
   them read in memory (`UserDirectory`), asks the database while a change of a user is under way, and reads that user
   again when it has ended (a minute later when it did not end committed, as the database may have it all the same), so
@@ -391,7 +401,9 @@ the answer does not tell which.
   reads none. What a session holds is in the database before it counts: a sign-in, a login, a logout and the end of a
   session are written as their request ends, which fails when they cannot be, and the session is read again by the
   next request (by every request for a minute, when such a write failed). So while the database is away nobody new
-  gets in, and a browser that tried to log out is refused until it is back. Only when a session was last used waits to
+  gets in, and a browser that tried to log out is refused until it is back. A session that a sign-out, a block or a
+  deleted account ends has ended in memory before the database is asked: when that fails the browser is out all the
+  same, and the row is deleted once it can be (unless the server restarts first, which would find the session again). Only when a session was last used waits to
   be written (`rrpg.store.flush-delay`): after a crash one may run out that much earlier, never later. A session
   without a login or sign-in, which anybody can make, is never kept, and the sessions of a sign-in (to end them all)
   are always asked of the database.

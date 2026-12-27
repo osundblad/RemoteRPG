@@ -8,7 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -20,23 +22,33 @@ import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.transaction.support.TransactionOperations;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLTransientConnectionException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -298,11 +310,7 @@ class SignInSessionMoveTests {
         when(database.findById(stored.getId())).thenReturn(stored);
         RuntimeException away = new IllegalStateException("The database is away");
         doThrow(away).when(database).deleteById(stored.getId());
-        KeptSessions kept = new KeptSessions(mock(JdbcOperations.class), TransactionOperations.withoutTransaction(),
-                true, 10, Duration.ofSeconds(30), Clock.systemUTC());
-        KeptSessionRepository<MapSession> failing = new KeptSessionRepository<>(database, kept, new NextSessionId(),
-                value -> value.toString().getBytes(StandardCharsets.UTF_8),
-                bytes -> new String(bytes, StandardCharsets.UTF_8));
+        KeptSessionRepository<MapSession> failing = keptInFrontOf(database);
         MockHttpServletResponse out = new MockHttpServletResponse();
 
         new SessionRepositoryFilter<>(failing).doFilter(withSession(stored.getId()), out, (request, _) ->
@@ -310,6 +318,18 @@ class SignInSessionMoveTests {
 
         assertThat(out.getCookie("SESSION")).isNotNull()
                 .satisfies(cookie -> assertThat(cookie.getMaxAge()).isZero());
+        verify(database).deleteById(stored.getId()); // once: each try may wait for a connection
+        assertThat(failing.findById(stored.getId())).as("ended here all the same").isNull();
+    }
+
+    /** The sessions kept in memory in front of these. */
+    private static KeptSessionRepository<MapSession> keptInFrontOf(
+            FindByIndexNameSessionRepository<MapSession> database) {
+        KeptSessions kept = new KeptSessions(mock(JdbcOperations.class), TransactionOperations.withoutTransaction(),
+                true, 10, Duration.ofSeconds(30), Clock.systemUTC());
+        return new KeptSessionRepository<>(database, kept, new NextSessionId(),
+                value -> value.toString().getBytes(StandardCharsets.UTF_8),
+                bytes -> new String(bytes, StandardCharsets.UTF_8), new SignedInRequests());
     }
 
     /** The request, naming the participant whose login it is about. */
@@ -347,10 +367,137 @@ class SignInSessionMoveTests {
 
     /** Somebody signs in on the browser of the session, in a request of its own. */
     private void signInOn(String id, MockHttpServletResponse response) throws IOException, ServletException {
-        new SessionRepositoryFilter<>(sessions).doFilter(withSession(id), response, (request, _) -> {
-            SessionLogin.prepareForSignIn((HttpServletRequest) request);
-            ((HttpServletRequest) request).getSession().setAttribute("signedIn", "Ann");
+        new AfterSessionSaved().doFilter(withSession(id), response, (outer, answer) ->
+                new SessionRepositoryFilter<>(sessions).doFilter(outer, answer, (request, _) -> {
+                    SessionLogin.prepareForSignIn((HttpServletRequest) request);
+                    ((HttpServletRequest) request).getSession().setAttribute("signedIn", "Ann");
+                }));
+    }
+
+    /**
+     * Two sign-ins at once: the first took the campaign login along, and the second, which found the session ended,
+     * does not take the place of where that went. Whoever leaves with the old cookie is not told that it is done.
+     */
+    @Test
+    void aSecondSignInAtTheSameMomentDoesNotHideWhereTheFirstWent() throws Exception {
+        UUID place = UUID.randomUUID();
+        String id = sessionWithLogin(place);
+        MockHttpServletResponse first = new MockHttpServletResponse();
+        MockHttpServletResponse second = new MockHttpServletResponse();
+        new AfterSessionSaved().doFilter(withSession(id), second, (outer, answer) ->
+                new SessionRepositoryFilter<>(sessions).doFilter(outer, answer, (request, _) -> {
+                    HttpServletRequest signIn = (HttpServletRequest) request;
+                    assertThat(signIn.getSession(false)).isNotNull();
+                    signInOn(id, first);
+                    SessionLogin.prepareForSignIn(signIn);
+                    assertThat(asAnswered(id, leaving -> logins.logout(naming(place.toString(), leaving))))
+                            .as("under way").isFalse();
+                }));
+
+        String login = SessionLogin.PREFIX + place;
+        assertThat(sessions.findById(idIn(first)).getAttributeNames()).contains(login);
+        assertThat(sessions.findById(idIn(second)).getAttributeNames()).doesNotContain(login);
+        assertThat(asAnswered(id, leaving -> logins.logout(naming(place.toString(), leaving)))).as("logged out")
+                .isFalse();
+        assertThat(asAnswered(id, logins::signOut)).as("signed out").isFalse();
+    }
+
+    /** The boards close before the database is asked to delete the session, which may take long. */
+    @Test
+    void aSignOutClosesTheBoardsBeforeTheDatabaseIsAsked() throws Exception {
+        MapSession stored = new MapSession(UUID.randomUUID().toString());
+        stored.setAttribute(SessionLogin.PREFIX + UUID.randomUUID(), "a login");
+        FindByIndexNameSessionRepository<MapSession> database = mock();
+        when(database.findById(stored.getId())).thenReturn(stored);
+
+        ParticipantSockets sockets = mock();
+        SessionLogin leaving = new SessionLogin(mock(), sockets);
+
+        new SessionRepositoryFilter<>(keptInFrontOf(database)).doFilter(withSession(stored.getId()),
+                new MockHttpServletResponse(), (request, _) ->
+                        assertThat(leaving.signOut((HttpServletRequest) request)).isTrue());
+
+        InOrder order = inOrder(sockets, database);
+        order.verify(sockets).closeBrowser(stored.getId());
+        order.verify(database, atLeastOnce()).deleteById(stored.getId());
+    }
+
+    /** A sign-in between the check and the login: the join gets no session of its own, nor a cookie for one. */
+    @Test
+    void aSignInJustBeforeAFirstLoginIsMadeRefusesIt_andTheNewCookieStays() throws Exception {
+        String id = savedSession(sessions);
+        MockHttpServletResponse signedIn = new MockHttpServletResponse();
+        MockHttpServletResponse refused = new MockHttpServletResponse();
+        new SessionRepositoryFilter<>(sessions).doFilter(withSession(id), refused, (request, _) -> {
+            HttpServletRequest join = (HttpServletRequest) request;
+            logins.requireNotMoved(join);
+            assertThat(join.getSession(false)).isNotNull();
+            Session another = sessions.findById(id); // another tab logs in there first, which the sign-in takes along
+            another.setAttribute(SessionLogin.PREFIX + UUID.randomUUID(), "a login");
+            savedAgain(sessions, another);
+            signInOn(id, signedIn);
+            assertThatThrownBy(() -> SessionLogin.prepareForLogin(join)).hasMessageContaining("409");
         });
+
+        assertThat(refused.getCookie("SESSION")).isNull();
+        assertThat(asAnswered(id, logins::signOut)).as("signed out: the sign-in's move is still told of").isFalse();
+        assertThat(sessions.findById(idIn(signedIn)).getAttributeNames()).contains("signedIn");
+    }
+
+    /** The logout is tried again as the request ends when its write failed, but not when that was a wait in vain. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aLogoutThatCouldNotBeSavedIsTriedOnceMore_unlessThereWasNoConnection(boolean noConnection) throws Exception {
+        UUID place = UUID.randomUUID();
+        String login = SessionLogin.PREFIX + place;
+        MapSession stored = new MapSession(UUID.randomUUID().toString());
+        stored.setAttribute(login, "a login");
+        AtomicReference<RuntimeException> failure = new AtomicReference<>();
+        AtomicInteger saves = new AtomicInteger();
+        FindByIndexNameSessionRepository<MapSession> database = mock();
+        when(database.findById(stored.getId())).thenAnswer(_ -> new MapSession(stored));
+        doAnswer(call -> {
+            saves.incrementAndGet();
+            if (failure.get() != null) {
+                throw failure.get();
+            }
+            call.<MapSession>getArgument(0).getAttributeNames().forEach(name ->
+                    assertThat(name).isNotEqualTo(login));
+            stored.removeAttribute(login);
+            return null;
+        }).when(database).save(any());
+        KeptSessionRepository<MapSession> failing = keptInFrontOf(database);
+        RuntimeException away = noConnection ? new TransientDataAccessResourceException("No connection",
+                new SQLTransientConnectionException("None in time")) : new IllegalStateException("The write failed");
+        failure.set(away);
+
+        new SessionRepositoryFilter<>(failing).doFilter(withSession(stored.getId()), new MockHttpServletResponse(),
+                (request, _) -> {
+                    assertThatThrownBy(() -> logins.logout(place, (HttpServletRequest) request)).isSameAs(away);
+                    failure.set(null);
+                });
+
+        assertThat(saves).hasValue(noConnection ? 1 : 2);
+        assertThat(stored.getAttributeNames().contains(login)).isEqualTo(noConnection);
+    }
+
+    /** A request that would log in to a campaign on a session a sign-in has moved is refused; any other is not. */
+    @Test
+    void aFirstLoginOvertakenByASignInIsRefused() throws Exception {
+        for (boolean overtaken : List.of(true, false)) {
+            String id = savedSession(sessions);
+            new SessionRepositoryFilter<>(sessions).doFilter(withSession(id), new MockHttpServletResponse(),
+                    (request, _) -> {
+                        HttpServletRequest join = (HttpServletRequest) request;
+                        assertThat(join.getSession(false)).isNotNull();
+                        if (overtaken) {
+                            signInOn(id, new MockHttpServletResponse());
+                            assertThatThrownBy(() -> logins.requireNotMoved(join)).hasMessageContaining("409");
+                        } else {
+                            logins.requireNotMoved(join);
+                        }
+                    });
+        }
     }
 
     /** What a request of the browser of the session, of its own, is answered. */
