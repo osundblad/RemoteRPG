@@ -642,6 +642,32 @@ class KeptSessionRepositoryTests {
             assertThat(sessions.lacks(id, LOGIN)).isFalse();
         }
 
+        /** Somebody writes the session, or one of its stripe, and waits for the database: it has ended all the same. */
+        @Test
+        void aSessionEndsHereWithoutWaitingForWhoWritesIt_andNoMoveTakesAnythingAlongThen() throws Exception {
+            String id = loggedIn();
+            KeptSessionRepository.Copy underWay = sessions.findById(id);
+            ReentrantLock lock = kept.lock(id);
+            try (ExecutorService threads = Executors.newSingleThreadExecutor()) {
+                lock.lock();
+                try {
+                    threads.submit(() -> sessions.endHere(List.of(id))).get(10, TimeUnit.SECONDS);
+                } finally {
+                    lock.unlock();
+                }
+            }
+
+            assertThat(sessions.findById(id)).isNull();
+            assertThat(sessions.end(id, Set.of(LOGIN), true)).as("taken along").isEmpty();
+            assertThat(sessions.movedWith(id)).isEmpty();
+            underWay.setAttribute(OTHER_LOGIN, "Bo");
+            sessions.save(underWay);
+            assertThat(database.stored.get(id).getAttributeNames()).as("not written to").containsExactly(LOGIN);
+
+            sessions.deleteEnded();
+            assertThat(database.stored).doesNotContainKey(id);
+        }
+
         @Test
         void aSessionThatCouldNotBeEndedIsNotMoved() {
             String id = loggedIn();

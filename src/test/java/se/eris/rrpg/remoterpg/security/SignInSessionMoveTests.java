@@ -380,12 +380,15 @@ class SignInSessionMoveTests {
             HttpServletRequest join = (HttpServletRequest) request;
             logins.requireNotMoved(join);
             assertThat(join.getSession(false)).isNotNull();
+            Session another = sessions.findById(id); // another tab logs in there first, which the sign-in takes along
+            another.setAttribute(SessionLogin.PREFIX + UUID.randomUUID(), "a login");
+            savedAgain(sessions, another);
             signInOn(id, signedIn);
             assertThatThrownBy(() -> SessionLogin.prepareForLogin(join)).hasMessageContaining("409");
         });
 
         assertThat(refused.getCookie("SESSION")).isNull();
-        assertThat(asAnswered(id, logins::signOut)).as("the move is told of still, to where it went").isTrue();
+        assertThat(asAnswered(id, logins::signOut)).as("signed out: the sign-in's move is still told of").isFalse();
         assertThat(sessions.findById(idIn(signedIn)).getAttributeNames()).contains("signedIn");
     }
 
