@@ -4,6 +4,7 @@ import {
   FORMULA_LOCK,
   formParts,
   formSheet,
+  formTableName,
   FormContext,
   FormSheet,
   formWithDraft,
@@ -139,6 +140,24 @@ describe('creature forms', () => {
       const { draft } = read('');
       expect(draft.stats).toEqual({ sty: '', fys: '', sto: '', kar: '' });
       expect(draft.skills).toEqual([]);
+    });
+
+    it('tells that a text of very many lists in lists cannot be read', () => {
+      const form = `${'- '.repeat(100_000)}\nz: 1`;
+      expect(formSheet(form, context).ok).toBe(false);
+      expect(formTableName(form)).toBe('');
+    });
+
+    it('refuses its own placeholders, also written with escapes', () => {
+      const problem = 'The text has __rrpg in it, which the sheet form uses itself.';
+      for (const text of ['__rrpg0__', '"\\x5f_rrpg9__"', '"\\x5f_rrpg0__ ${3T6}"']) {
+        for (const form of [`stats:\n  STY: ${text}\n`, `skills:\n  ${text}: 1\n`]) {
+          expect(formSheet(form, context)).toEqual({ ok: false, problem });
+        }
+        expect(formTableName(`hp:\n  table: ${text}\n`)).toBe('');
+      }
+      expect(formSheet('stats:\n  STY: "\\x41 ${3T6}"\n', context).ok).toBe(true);
+      expect(formSheet('description: | # ${a}\n  A ${b}\n', context).ok).toBe(true);
     });
 
     it('say why a form cannot be shown', () => {
@@ -296,6 +315,18 @@ describe('creature forms', () => {
   });
 
   describe('parts of a sheet file', () => {
+    it('tells of a look that cannot be used however much else the file has, or why it was not read', () => {
+      const unknown = Array.from({ length: 1100 }, (_, n) => `x${n}: 1\n`).join('');
+      expect(formParts(`${unknown}size: 7\n`).ignored).toEqual(['size 7']);
+
+      const skills = Array.from({ length: 150 }, (_, n) => `  s${n}: *a\n`).join('');
+      const repeats = formParts(`size: 2\nstats: {STY: &a 1}\nskills:\n${skills}`);
+      expect(repeats).toMatchObject({ problem: null, look: {} });
+      expect(repeats.ignored).toEqual([
+        'size (The file uses its aliases (*name) too often to be read.)',
+      ]);
+    });
+
     it('take out the name, look and description, keeping the rest as written', () => {
       const parts = formParts(
         'type: NPC\nname: Orch 3\nsize: 2\ncolor: "#556B2F"\npicture: orch.png\ndescription: Grön\n' +
@@ -320,6 +351,8 @@ describe('creature forms', () => {
     it('read a line with very many rolls about as fast as as many lines', () => {
       const started = performance.now();
       expect(formParts(`a: ${'${}'.repeat(80_000)}`).problem).toBeNull();
+      const long = 'n'.repeat(101);
+      expect(formParts(`name: ${long}\nname: ${long}\nstats: {}\n`).ignored).toHaveLength(1);
       expect(formParts(`a: ${'$[]'.repeat(80_000)}`).problem).toBeNull();
       expect(formParts(`weapons:\n  $[a]${' #'.repeat(120_000)}\rx`)).toBeDefined();
       expect(formParts(`a: ${'}'.repeat(100_000)}`).problem).toMatch(/ at line 1, column \d+$/);

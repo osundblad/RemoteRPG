@@ -9,7 +9,8 @@ import {
   Resource,
   Rest,
 } from './models';
-import { flag, isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
+import { leaveOutUnknown } from './left-out';
+import { flag, isRecord, shown, wholeNumberIn } from './plain-values';
 
 const RESOURCE_KEYS = ['max', 'for', 'rest', 'counts up', 'everyone sees it'];
 const REST_KEYS = ['heals'];
@@ -88,7 +89,7 @@ export function readRests(value: unknown, ignored: string[]): Rest[] {
       continue;
     }
     const fields = entry ?? {};
-    ignored.push(...unknownKeys(fields, REST_KEYS).map((k) => `rest ${name} ${k}`));
+    leaveOutUnknown(ignored, fields, REST_KEYS, `rest ${name}`);
     names.add(name.toLowerCase());
     rests.push({ name, heals: flag(fields, 'heals', false, `rest ${name}`, ignored) });
   }
@@ -136,7 +137,7 @@ export function readResources(
       ignored.push(what);
       continue;
     }
-    ignored.push(...unknownKeys(fields, RESOURCE_KEYS).map((k) => `${what} ${k}`));
+    leaveOutUnknown(ignored, fields, RESOURCE_KEYS, what);
     names.add(name.toLowerCase());
     resources.push({
       id: null,

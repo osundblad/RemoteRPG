@@ -881,6 +881,22 @@ describe('CampaignCreaturesEditor', () => {
       ]);
     });
 
+    it.each([
+      ['type: NPC\nsize: 7\nstats: {}\n', ' Left out: size 7.'],
+      [
+        'type: NPC\nsize: 2\nstats: {[a]: 1}\n',
+        ' Its size and color could not be read: A map or list is given as a name at line 3, column 9.',
+      ],
+    ])('tells what of a form was not copied: %j', async (content, left) => {
+      const made = await create([orc, wolf], stats, null, hitPoints, {
+        projects: [{ ...projects[0], forms: [{ name: 'orch normal.yaml', content }] }],
+        rolls: orch,
+      });
+      await copyForm(made, 'orch normal');
+      expect(told()).toMatch(/^warning: Copied as /);
+      expect(told()).toContain(left);
+    });
+
     it("keeps the form's labels on what is added from it, copied or rolled", async () => {
       const labeled: CampaignTableProject[] = [
         {

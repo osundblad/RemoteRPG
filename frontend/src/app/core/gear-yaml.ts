@@ -1,5 +1,6 @@
 import { Document, isMap, isPair } from 'yaml';
-import { isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
+import { leaveOutUnknown } from './left-out';
+import { isRecord, shown, wholeNumberIn } from './plain-values';
 import {
   gearOfKind,
   gearToInput,
@@ -77,6 +78,7 @@ export function gearFromYaml(
     return read;
   }
   const file = read.file;
+  ignored.push(...read.ignored);
   const listed = 'gear' in file || 'weapons' in file;
   const gear = gearValues(listed ? file['gear'] : bare === 'gear' ? file : undefined, ignored);
   const weapons = gearValues(
@@ -116,7 +118,7 @@ export function gearValues(value: unknown, ignored: string[], weapons = false): 
       continue;
     }
     const e = entry ?? {};
-    ignored.push(...unknownKeys(e, keys).map((k) => `${name} ${k}`));
+    leaveOutUnknown(ignored, e, keys, name);
     const gear: GearInput = { name: name.trim() };
     if (weapons) {
       const damage = e['damage'];
