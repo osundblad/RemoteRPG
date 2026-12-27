@@ -19,6 +19,7 @@ class TravelSuggestionsTests {
 
     private static final Instant START = Instant.parse("2026-12-27T18:00:00Z");
 
+    private final UUID sessionId = UUID.randomUUID();
     private final UUID mapId = UUID.randomUUID();
     private final Clock clock = mock(Clock.class);
     private final TravelSuggestions suggestions = new TravelSuggestions(clock);
@@ -28,31 +29,44 @@ class TravelSuggestionsTests {
     @BeforeEach
     void setUp() {
         when(clock.instant()).thenReturn(START);
-        suggestions.put(mapId, alices);
+        suggestions.put(sessionId, mapId, alices);
     }
 
     @Test
-    void oneTooOldIsForgotten_alsoWhereNobodyPlays() {
+    void oneTooOldIsLetGoOf_andWhoseItWasIsTold() {
         when(clock.instant()).thenReturn(START.plus(TravelSuggestions.KEEP));
-        suggestions.put(mapId, bos);
-        suggestions.sweep();
-        assertThat(suggestions.on(mapId)).as("just in time").containsExactlyInAnyOrder(alices, bos);
+        suggestions.put(sessionId, mapId, bos);
+        assertThat(suggestions.withOld()).as("just in time").isEmpty();
+        assertThat(suggestions.removeOld(mapId)).isEmpty();
 
         when(clock.instant()).thenReturn(START.plus(TravelSuggestions.KEEP).plusSeconds(1));
-        suggestions.sweep();
+        assertThat(suggestions.withOld()).containsExactly(new TravelSuggestions.OnMap(sessionId, mapId));
+        assertThat(suggestions.removeOld(mapId)).containsExactly(alices.participantId());
         assertThat(suggestions.on(mapId)).containsExactly(bos);
 
         when(clock.instant()).thenReturn(START.plus(TravelSuggestions.KEEP.multipliedBy(3)));
-        suggestions.sweep();
+        assertThat(suggestions.removeOld(mapId)).containsExactly(bos.participantId());
         assertThat(suggestions.maps()).isZero();
+        assertThat(suggestions.removeOld(mapId)).isEmpty();
+    }
+
+    /** What was found old may have been suggested anew before its campaign's turn came. */
+    @Test
+    void oneSuggestedAnewMeanwhileStays() {
+        when(clock.instant()).thenReturn(START.plus(TravelSuggestions.KEEP).plusSeconds(1));
+        assertThat(suggestions.withOld()).hasSize(1);
+        suggestions.put(sessionId, mapId, alices);
+
+        assertThat(suggestions.removeOld(mapId)).isEmpty();
+        assertThat(suggestions.on(mapId)).containsExactly(alices);
     }
 
     @Test
     void aMapLeftWithoutAnyIsForgotten() {
         suggestions.remove(mapId, alices.participantId());
 
-        suggestions.sweep();
-
+        assertThat(suggestions.withOld()).containsExactly(new TravelSuggestions.OnMap(sessionId, mapId));
+        assertThat(suggestions.removeOld(mapId)).isEmpty();
         assertThat(suggestions.maps()).isZero();
     }
 }
