@@ -2,7 +2,7 @@ import { formatDate } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
@@ -534,6 +534,136 @@ describe('AdminUsersPage', () => {
       ),
     ).toEqual(names);
     expect(row('root@example.com').querySelector('strong')?.textContent).toBe('root@example.com');
+  });
+
+  it('says that a rename is uncertain when its answer is lost and the user was made an admin meanwhile', async () => {
+    const madeAdmin = users.map((u) => (u.id === 'player@example.com' ? { ...u, admin: true } : u));
+    const adminUsers = vi
+      .fn<() => Observable<AdminUser[]>>()
+      .mockReturnValueOnce(of(users))
+      .mockReturnValue(of(madeAdmin));
+    const { row, press, updateUser } = await render('ADMIN', users, adminUsers);
+    updateUser.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+    await press('player@example.com', 'Rename player@example.com');
+    const form = row('player@example.com').querySelector('form')!;
+    form.querySelector('input')!.value = 'Pip';
+
+    form.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const told = TestBed.inject(NoticeService)
+      .notices()
+      .map((n) => n.text);
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatch(/^Renaming player@example\.com: .*not certain whether/);
+  });
+
+  it.each([
+    [
+      'made an admin',
+      users.map((u) => (u.id === 'player@example.com' ? { ...u, admin: true } : u)),
+    ],
+    ['deleted', users.filter((u) => u.id !== 'player@example.com')],
+  ])('ends an open rename when a new list has its user %s', async (_, list) => {
+    const adminUsers = vi
+      .fn<() => Observable<AdminUser[]>>()
+      .mockReturnValueOnce(of(users))
+      .mockReturnValueOnce(of(list))
+      .mockReturnValue(of(users));
+    const { fixture, row, press, updateUser } = await render('ADMIN', users, adminUsers);
+    updateUser.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+    await press('player@example.com', 'Rename player@example.com');
+    expect(row('player@example.com').querySelector('form')).not.toBeNull();
+
+    await press('new@example.com', 'Approve New Person');
+    // The user as before in the next list: the field would show again, had the rename stayed open
+    await press('new@example.com', 'Approve New Person');
+    fixture.detectChanges();
+
+    expect(adminUsers).toHaveBeenCalledTimes(3);
+    expect(row('player@example.com').querySelector('form')).toBeNull();
+  });
+
+  it.each([
+    [
+      'made an admin',
+      403,
+      users.map((u) => (u.id === 'player@example.com' ? { ...u, admin: true } : u)),
+    ],
+    ['deleted', 404, users.filter((u) => u.id !== 'player@example.com')],
+  ])(
+    'ends an open rename when another change of its user finds them %s',
+    async (_, status, list) => {
+      const adminUsers = vi
+        .fn<() => Observable<AdminUser[]>>()
+        .mockReturnValueOnce(of(users))
+        .mockReturnValueOnce(of(list))
+        .mockReturnValue(of(users));
+      const { row, press, updateUser } = await render('ADMIN', users, adminUsers);
+      updateUser.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status })));
+      updateUser.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+      await press('player@example.com', 'Rename player@example.com');
+
+      await press('player@example.com', 'Block player@example.com');
+      // The user as before in the next list: the field would show again, had the rename stayed open
+      await press('new@example.com', 'Approve New Person');
+
+      expect(adminUsers).toHaveBeenCalledTimes(3);
+      expect(row('player@example.com').querySelector('form')).toBeNull();
+    },
+  );
+
+  it('ends an open rename when its user is deleted', async () => {
+    const { fixture, root, row, press, updateUser, deleteUser } = await render('ADMIN');
+    updateUser.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+    await press('player@example.com', 'Rename player@example.com');
+
+    await press('player@example.com', 'Delete player@example.com');
+    const field = root.querySelector<HTMLInputElement>('input[name="confirmName"]')!;
+    field.value = 'player@example.com';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    [...root.querySelectorAll<HTMLButtonElement>('app-delete-account-dialog button')]
+      .find((b) => b.textContent?.trim() === 'Delete account')!
+      .click();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(deleteUser).toHaveBeenCalledTimes(1);
+    expect(row('player@example.com')).toBeUndefined();
+    // The user is in the next list all the same: the field would show again, had the rename stayed open
+    await press('new@example.com', 'Approve New Person');
+
+    expect(row('player@example.com').querySelector('form')).toBeNull();
+  });
+
+  it('ends a rename opened again while the canceled one was being saved, once its user is an admin', async () => {
+    const madeAdmin = users.map((u) => (u.id === 'player@example.com' ? { ...u, admin: true } : u));
+    const adminUsers = vi
+      .fn<() => Observable<AdminUser[]>>()
+      .mockReturnValueOnce(of(users))
+      .mockReturnValueOnce(of(madeAdmin))
+      .mockReturnValue(of(users));
+    const { fixture, row, press, updateUser } = await render('ADMIN', users, adminUsers);
+    const answer = new Subject<AdminUser>();
+    updateUser.mockReturnValueOnce(answer);
+    updateUser.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+    await press('player@example.com', 'Rename player@example.com');
+    const form = row('player@example.com').querySelector('form')!;
+    form.querySelector('input')!.value = 'Pip';
+    form.requestSubmit();
+    [...form.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click();
+    fixture.detectChanges();
+    await press('player@example.com', 'Rename player@example.com');
+    expect(row('player@example.com').querySelector('form')).not.toBeNull();
+
+    answer.error(new HttpErrorResponse({ status: 403 }));
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    // The user as before in the next list: the field would show again, had the rename stayed open
+    await press('new@example.com', 'Approve New Person');
+
+    expect(adminUsers).toHaveBeenCalledTimes(3);
+    expect(row('player@example.com').querySelector('form')).toBeNull();
   });
 
   it('says why a rename was refused when the user was made an admin meanwhile, as its field goes', async () => {

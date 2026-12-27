@@ -121,7 +121,7 @@ class DelayedWritesTests {
         assertThat(((Rows.TokenRow) batch.getFirst().now().row()).x()).isEqualTo(2);
         assertThat(batch.getFirst().childrenChanged()).isTrue(); // the first change's states are written too
         assertThat(delayed.hasUnwritten(campaign)).isFalse();
-        assertThat(transactions.commits).isEqualTo(1);
+        assertThat(transactions.commits).hasValue(1);
     }
 
     @Test
@@ -140,7 +140,7 @@ class DelayedWritesTests {
         now.addAndGet(5_000);
         delayed.tick();
         assertThat(delayed.hasUnwritten(campaign)).isTrue();
-        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(transactions.rollbacks).hasValue(1);
 
         delayed.changed(campaign, List.of(moved(2, false)));
         delayed.tick(); // not yet: it waits a little before trying again
@@ -181,7 +181,7 @@ class DelayedWritesTests {
         assertThat(delayed.writeNow(campaign)).isFalse();
         assertThat(delayed.unwritten()).isEqualTo(1);
         assertThat(tried(3).getLast()).extracting(Change::id).containsExactly(token.getId());
-        assertThat(transactions.commits).as("the rest, in one transaction").isEqualTo(1);
+        assertThat(transactions.commits).as("the rest, in one transaction").hasValue(1);
         assertThat(delayed.failing(DelayedWrites.ISOLATE_AFTER + 1)).isEqualTo(1); // the bad one still counts
 
         delayed.writeNow(campaign);
@@ -736,7 +736,7 @@ class DelayedWritesTests {
 
         assertThat(tried(2)).extracting(List::size).containsExactly(2, 1);
         assertThat(delayed.unwritten()).isEqualTo(2);
-        assertThat(transactions.commits).isZero();
+        assertThat(transactions.commits).hasValue(0);
     }
 
     /** Each try takes as long as the wait for a connection: one for every campaign would outlast the time to stop in. */
@@ -832,7 +832,7 @@ class DelayedWritesTests {
             answered.countDown();
             hangs.join();
         }
-        assertThat(transactions.commits).as("the file does not name that save: it could not be put back").isZero();
+        assertThat(transactions.commits).as("the file does not name that save: it could not be put back").hasValue(0);
         assertThat(delayed.hasUnwritten(campaign)).isTrue();
     }
 
@@ -923,7 +923,7 @@ class DelayedWritesTests {
         assertThat(written(1).getFirst()).hasSize(1_000);
         assertThat(tried(2)).as("the second save, and the commit, which tries its own only").extracting(List::size)
                 .containsExactly(ids.size(), 1);
-        assertThat(transactions.rollbacks).isZero();
+        assertThat(transactions.rollbacks).hasValue(0);
         assertThat(output.getAll().lines().filter(line -> line.contains(" ERROR ") || line.startsWith("\tat ")))
                 .singleElement().asString().contains(ids.size() + " changes of campaign " + campaign);
 
@@ -1339,7 +1339,7 @@ class DelayedWritesTests {
         assertThat(sent(21).stream().flatMap(List::stream)).containsExactlyElementsOf(
                 IntStream.range(0, count).mapToObj(DelayedWritesTests::line).toList());
         written(1);
-        assertThat(transactions.commits).isEqualTo(3);
+        assertThat(transactions.commits).hasValue(3);
         assertThat(delayed.unwritten()).isZero();
     }
 
