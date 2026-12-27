@@ -387,7 +387,7 @@ public class SessionLogin {
             }
         } finally {
             if (kept != null) {
-                AfterSessionSaved.run(request, () -> kept.moveAnswered(from));
+                AfterSessionSaved.later(request, () -> kept.moveAnswered(from)); // else it counts as under way
             }
         }
     }

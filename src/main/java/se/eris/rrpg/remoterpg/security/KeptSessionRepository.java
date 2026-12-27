@@ -402,16 +402,18 @@ public final class KeptSessionRepository<S extends Session>
 
     /**
      * Whether the move is under way, or its new session was saved, and is there or has been moved on from. One that
-     * could not be saved is no move, but may yet be saved, as the request's answer to the failure is sent.
+     * could not be saved is no move.
      */
     private boolean stands(Moved move) {
-        if (move.answered() == null || move.to() == null) {
-            return true;
-        }
+        return move.answered() == null || move.to() == null || saved(move.to());
+    }
+
+    /** Whether there is a session with the id, or its browser has been moved on from it; true when not known. */
+    private boolean saved(String id) {
         try {
-            return findById(move.to()) != null || move(move.to()) != null;
+            return findById(id) != null || move(id) != null;
         } catch (RuntimeException e) {
-            return true; // not known
+            return true;
         }
     }
 
@@ -426,9 +428,14 @@ public final class KeptSessionRepository<S extends Session>
 
     /**
      * The request that moved the session's browser has ended, its new session saved, or not (see {@link #stands}): one
-     * that never made a new session is no move.
+     * that never made a new session is no move. One that could not be saved ends for good: the request saves it once
+     * more as the answer to that failure is sent, and whoever left in between was told that nothing was left.
      */
     void moveAnswered(@NonNull String from) {
+        Moved made = move(from);
+        if (made != null && made.to() != null && !saved(made.to())) {
+            endHere(List.of(made.to()));
+        }
         synchronized (moved) {
             moved.computeIfPresent(from, (_, move) -> move.to() == null ? null
                     : new Moved(move.taken(), move.signIn(), move.at(), move.to(), kept.now()));
