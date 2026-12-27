@@ -8,7 +8,7 @@ import { BUILT_IN_LIMITS } from '../../core/limits';
 import { AdminLimit, ServerRole } from '../../core/models';
 import { ConfirmService } from '../../ui/confirm';
 import { NoticeService } from '../../ui/notices';
-import { LimitKey } from './limit-texts';
+import { LIMIT_GROUPS, LimitKey } from './limit-texts';
 import { LIMIT_FOLDS_KEY, LimitsPage } from './limits-page';
 
 const MB = 1024 * 1024;
@@ -149,6 +149,13 @@ describe('LimitsPage', () => {
 
       expect(group(root, 'On a map').open).toBe(true);
       expect(group(root, 'Files').open).toBe(false);
+    });
+
+    it('has an icon of its own for each group', async () => {
+      const { root } = await render();
+      const icons = [...root.querySelectorAll('summary app-icon svg')].map((svg) => svg.innerHTML);
+      expect(icons).toHaveLength(LIMIT_GROUPS.length);
+      expect(new Set(icons).size).toBe(LIMIT_GROUPS.length);
     });
 
     it('says at the heading what is folded away', async () => {

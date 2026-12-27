@@ -1,4 +1,5 @@
 import { Limits } from '../../core/limits';
+import { IconName } from '../../ui/icons';
 
 /** What the Limits page calls a limit. */
 export interface LimitText {
@@ -14,10 +15,12 @@ export type LimitKey = keyof Limits;
 /** The limits in the groups the page shows them in, each group's in the order they are shown. */
 export const LIMIT_GROUPS: readonly {
   readonly name: string;
+  readonly icon: IconName;
   readonly limits: Readonly<Partial<Record<LimitKey, LimitText>>>;
 }[] = [
   {
     name: 'Names and texts',
+    icon: 'text',
     limits: {
       displayNameLength: {
         name: "A person's name",
@@ -57,6 +60,7 @@ export const LIMIT_GROUPS: readonly {
   },
   {
     name: 'In a campaign',
+    icon: 'people',
     limits: {
       membersPerCampaign: {
         name: 'People in a campaign',
@@ -71,6 +75,7 @@ export const LIMIT_GROUPS: readonly {
   },
   {
     name: 'On a map',
+    icon: 'map',
     limits: {
       mapSquares: {
         name: "A map's width and height",
@@ -106,6 +111,7 @@ export const LIMIT_GROUPS: readonly {
   },
   {
     name: 'Image library',
+    icon: 'image',
     limits: {
       labelsInLibrary: { name: 'Labels in the library' },
       libraryPicturesPerChange: {
@@ -117,6 +123,7 @@ export const LIMIT_GROUPS: readonly {
   },
   {
     name: 'Files',
+    icon: 'import',
     limits: {
       uploadBytes: {
         name: 'Any file uploaded',

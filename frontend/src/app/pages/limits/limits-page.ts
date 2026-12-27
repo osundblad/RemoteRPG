@@ -18,6 +18,7 @@ import { BUILT_IN_LIMITS, LimitsService } from '../../core/limits';
 import { AdminLimit } from '../../core/models';
 import { ConfirmService } from '../../ui/confirm';
 import { CopyButton } from '../../ui/copy-button';
+import { Icon } from '../../ui/icon';
 import { mediaMatches } from '../../ui/media-matches';
 import { NoticeService } from '../../ui/notices';
 import { PageHeader } from '../../ui/page-header';
@@ -64,11 +65,12 @@ interface Row {
  */
 @Component({
   selector: 'app-limits-page',
-  imports: [CopyButton, DecimalPipe, PageHeader, SaveBar, SearchField],
+  imports: [CopyButton, DecimalPipe, Icon, PageHeader, SaveBar, SearchField],
   providers: [UnsavedDrafts],
   template: `
     <main class="page">
       <app-page-header heading="Limits" [subtitle]="narrow() ? undefined : subtitle">
+        <app-icon pageHeaderTitle class="limits-icon" name="limits" [size]="32" />
         <button type="button" (click)="router.navigate(['/admin/users'])">Users</button>
         @if (!narrow()) {
           <button type="button" (click)="router.navigate(['/admin'])">All campaigns</button>
@@ -121,6 +123,7 @@ interface Row {
             (toggle)="fold(group.name, $event)"
           >
             <summary>
+              <app-icon [name]="group.icon" />
               <h2>{{ group.name }}</h2>
               <span class="hint">{{ group.said }}</span>
             </summary>
@@ -239,6 +242,10 @@ interface Row {
     </main>
   `,
   styles: `
+    .limits-icon {
+      align-self: center;
+      color: var(--accent);
+    }
     .find {
       display: flex;
       flex-wrap: wrap;
@@ -253,6 +260,11 @@ interface Row {
     summary {
       padding: var(--space-sm) 0 var(--space-xs);
       cursor: pointer;
+    }
+    summary app-icon {
+      margin-right: var(--space-sm);
+      color: var(--muted);
+      vertical-align: -0.2em;
     }
     summary h2 {
       display: inline;
@@ -402,7 +414,7 @@ export class LimitsPage implements OnInit {
     );
     return LIMIT_GROUPS.map((group) => {
       const rows = found.filter((row) => row.key in group.limits);
-      return { name: group.name, rows, said: summary(rows) };
+      return { name: group.name, icon: group.icon, rows, said: summary(rows) };
     }).filter((group) => group.rows.length);
   });
   /** Whether only some limits are shown, those looked for: then none is folded away. */
