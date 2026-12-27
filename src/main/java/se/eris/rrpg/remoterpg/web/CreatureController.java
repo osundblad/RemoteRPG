@@ -11,9 +11,12 @@ import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
+import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
+import se.eris.rrpg.remoterpg.service.HeavyWork;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.util.List;
@@ -27,8 +30,11 @@ public class CreatureController {
     private final CampaignCreatures creatures;
     private final CampaignTables tables;
     private final BoardEventPublisher publisher;
+    private final HeavyWork heavy;
 
-    public CreatureController(CampaignCreatures creatures, CampaignTables tables, BoardEventPublisher publisher) {
+    public CreatureController(CampaignCreatures creatures, CampaignTables tables, BoardEventPublisher publisher,
+                              HeavyWork heavy) {
+        this.heavy = heavy;
         this.creatures = creatures;
         this.tables = tables;
         this.publisher = publisher;
@@ -56,13 +62,14 @@ public class CreatureController {
 
     /**
      * GM: form texts filled in on the campaign's linked table projects, each as many times as asked, or what is wrong
-     * with one (see {@link CampaignTables#rollForms}). Rolling is bounded in time (see RollBudget), so it may take the
-     * campaign's turn as every change made over HTTP does.
+     * with one (see {@link CampaignTables#rollForms}). It changes nothing, so it takes no turn of the
+     * campaign's ({@link TurnTaking}).
      */
     @PostMapping("/sessions/{sessionId}/creatures/roll")
     public List<CreatureRollDto> roll(@PathVariable UUID sessionId,
                                       @RequestBody(required = false) CreatureRollRequest request,
-                                      ParticipantPrincipal actor) {
-        return tables.rollForms(actor, sessionId, request);
+                                      GeneratorUser user) {
+        Authorization.requireGm(user.actor(), sessionId); // before it waits for a place
+        return heavy.of(user, () -> tables.rollForms(user.actor(), sessionId, request));
     }
 }

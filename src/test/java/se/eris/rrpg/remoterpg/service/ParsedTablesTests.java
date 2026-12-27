@@ -1,23 +1,37 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
+import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.generator.TableJson;
-import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
 /** The forms kept read: which are, and for how long. */
 class ParsedTablesTests {
 
     private final TableProjectChanges changes = new TableProjectChanges();
-    private final ParsedTables parsed = new ParsedTables(mock(GeneratorTableRepository.class),
-            _ -> mock(TableJson.class), changes);
+    private volatile Duration wait = Duration.ofSeconds(30);
+    private final ParsedTables parsed = new ParsedTables(_ -> List.of(),
+            _ -> mock(TableJson.class), changes, () -> wait);
     private final UUID project = UUID.randomUUID();
     private final AtomicInteger reads = new AtomicInteger();
 
@@ -88,5 +102,156 @@ class ParsedTablesTests {
         }
 
         assertThat(readsOf(another, "rat.txt", 10)).isZero();
+    }
+
+    private static GeneratorProject project(String owner) {
+        GeneratorProject project = mock(GeneratorProject.class);
+        when(project.getId()).thenReturn(UUID.randomUUID());
+        when(project.getOwner()).thenReturn(owner);
+        when(project.getUpdatedAt()).thenReturn(Instant.EPOCH);
+        return project;
+    }
+
+    /** Reads a project's tables as slowly as the test likes, and counts how often. */
+    private final CountDownLatch goOn = new CountDownLatch(1);
+    private final AtomicInteger begun = new AtomicInteger();
+    private final ParsedTables slow = new ParsedTables(_ -> {
+        begun.incrementAndGet();
+        try {
+            goOn.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return List.of();
+    }, _ -> mock(TableJson.class), changes, () -> wait);
+
+    private CompletableFuture<List<Table>> asked(GeneratorProject project) {
+        return CompletableFuture.supplyAsync(() -> slow.models(project, project.getOwner()),
+                Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    @Test
+    void thoseWhoAskForAProjectWhileItIsReadShareTheReading() {
+        GeneratorProject asked = project("anna");
+        List<CompletableFuture<List<Table>>> all = new ArrayList<>(List.of(asked(asked)));
+        await().until(() -> begun.get() == 1);
+        for (int i = 0; i < 20; i++) {
+            all.add(asked(asked));
+        }
+
+        goOn.countDown();
+
+        assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
+        assertThat(begun).hasValue(1);
+    }
+
+    /** One that changed since is read again: what the others wait for is from before the change. */
+    @Test
+    void aProjectThatChangedWhileItIsReadIsReadAgain() {
+        GeneratorProject asked = project("anna");
+        CompletableFuture<List<Table>> before = asked(asked);
+        await().until(() -> begun.get() == 1);
+        changes.changed(asked.getId());
+
+        // Another, as few processors leave each only one place
+        CompletableFuture<List<Table>> after = CompletableFuture.supplyAsync(() -> slow.models(asked, "bo"),
+                Executors.newVirtualThreadPerTaskExecutor());
+
+        await().until(() -> begun.get() == 2);
+        goOn.countDown();
+        assertThat(before.join()).isEmpty();
+        assertThat(after.join()).isEmpty();
+    }
+
+    /** Half the places each: one who has many large projects does not keep the others from theirs. */
+    @Test
+    void whoReadsAsManyAsOneMayWaitsAndIsRefused_andAnotherIsNot() {
+        wait = Duration.ofMillis(50);
+        List<CompletableFuture<List<Table>>> all = new ArrayList<>();
+        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+            all.add(asked(project("anna")));
+        }
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+
+        assertTooMany(() -> slow.models(project("anna"), "anna"));
+        assertThat(begun).hasValue(HeavyWork.IN_ALL / 2);
+        all.add(asked(project("bo")));
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
+
+        goOn.countDown();
+        assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
+    }
+
+    /** It counts for who asks: a public project's owner has as many places as before, whoever rolls on it. */
+    @Test
+    void readingSomebodyElsesProjectCountsForWhoAsks() {
+        wait = Duration.ofMillis(50);
+        List<CompletableFuture<List<Table>>> all = new ArrayList<>();
+        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+            GeneratorProject annas = project("anna");
+            all.add(CompletableFuture.supplyAsync(() -> slow.models(annas, "bo"),
+                    Executors.newVirtualThreadPerTaskExecutor()));
+        }
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+
+        assertTooMany(() -> slow.models(project("anna"), "bo"));
+        all.add(asked(project("anna")));
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
+
+        goOn.countDown();
+        assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
+    }
+
+    @Test
+    void whoJoinsAReadingWaitsNoLongerThanForATurn() {
+        GeneratorProject asked = project("anna");
+        CompletableFuture<List<Table>> first = asked(asked);
+        await().until(() -> begun.get() == 1);
+        wait = Duration.ofMillis(50);
+
+        assertTooMany(() -> slow.models(asked, "bo"));
+
+        goOn.countDown();
+        assertThat(first.join()).isEmpty();
+    }
+
+    private static void assertTooMany(ThrowingCallable ask) {
+        assertThatThrownBy(ask).isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+    }
+
+    @Test
+    void aProjectThatCannotBeReadIsReadAgainTheNextTime() {
+        ParsedTables broken = new ParsedTables(_ -> {
+            begun.incrementAndGet();
+            throw new IllegalStateException("away");
+        }, _ -> mock(TableJson.class), changes, () -> wait);
+        GeneratorProject asked = project("anna");
+
+        for (int i = 1; i <= 2; i++) {
+            assertThatThrownBy(() -> broken.models(asked, "anna")).hasMessage("away");
+            assertThat(begun).hasValue(i);
+        }
+    }
+
+    /** One who has their share of the places waits for them alone: nobody waits, or is refused, together with them. */
+    @Test
+    void whoAsksForWhatSomebodyWaitsToReadReadsItThemselves() {
+        List<CompletableFuture<List<Table>>> all = new ArrayList<>();
+        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+            all.add(asked(project("anna")));
+        }
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+        GeneratorProject wanted = project("anna");
+        CompletableFuture<List<Table>> annas = asked(wanted);
+        await().until(() -> slow.waiting() == 1);
+
+        all.add(CompletableFuture.supplyAsync(() -> slow.models(wanted, "bo"),
+                Executors.newVirtualThreadPerTaskExecutor()));
+
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2 + 1);
+        goOn.countDown();
+        all.add(annas);
+        assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
     }
 }

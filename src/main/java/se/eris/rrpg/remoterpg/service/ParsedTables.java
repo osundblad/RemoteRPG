@@ -2,12 +2,15 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -15,20 +18,31 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** The tables of the projects rolled on lately, read and kept until a project changes (see {@link #models}). */
 final class ParsedTables {
 
-    private final GeneratorTableRepository tables;
+    /** The project's tables as stored; asked without keeping a connection while they are read. */
+    private final Function<UUID, List<GeneratorTableRepository.Stored>> stored;
     /** Reads a stored table. */
     private final Function<GeneratorTableRepository.Stored, TableJson> read;
     private final TableProjectChanges changes;
 
-    ParsedTables(GeneratorTableRepository tables, Function<GeneratorTableRepository.Stored, TableJson> read,
-                 TableProjectChanges changes) {
-        this.tables = tables;
+    /** How long who asks may wait now for a project to be read. */
+    private final Supplier<Duration> wait;
+
+    ParsedTables(Function<UUID, List<GeneratorTableRepository.Stored>> stored,
+                 Function<GeneratorTableRepository.Stored, TableJson> read, TableProjectChanges changes,
+                 Supplier<Duration> wait) {
+        this.wait = wait;
+        this.stored = stored;
         this.read = read;
         this.changes = changes;
     }
@@ -96,24 +110,120 @@ final class ParsedTables {
      * until the project changes (every change to its tables marks it and is counted, see
      * {@code GeneratorService.touch}), for the
      * {@value #PARSED_PROJECTS} projects rolled on last. The tables do not change once read, so rolls share them.
+     *
+     * @param asker who the reading counts for ({@link HeavyWork#keyOf}): not the project's owner, as anybody may roll
+     *              on a public one
+     * @throws ResponseStatusException 429 when too many others are being read
      */
-    List<Table> models(GeneratorProject project) {
+    List<Table> models(GeneratorProject project, String asker) {
         // Before the tables are read: a change that commits meanwhile makes what is read here not current.
         long count = changes.of(project.getId());
+        List<Table> kept = current(project, count);
+        if (kept != null) {
+            return kept;
+        }
+        ReadingKey key = new ReadingKey(project.getId(), count);
+        long until = System.nanoTime() + wait.get().toNanos();
+        CompletableFuture<List<Table>> others = underWay.get(key);
+        if (others != null) {
+            return joined(others, until);
+        }
+        // Before the reading is there for others to join, or they would wait, and be refused, for this one's place.
+        SharedPlaces.Place place = reading.takeWithin(asker, Duration.ofNanos(until - System.nanoTime()));
+        if (place == null) {
+            throw tooMany();
+        }
+        try {
+            kept = current(project, count);
+            if (kept != null) {
+                return kept;
+            }
+            CompletableFuture<List<Table>> mine = new CompletableFuture<>();
+            others = underWay.putIfAbsent(key, mine);
+            if (others == null) {
+                return read(project, count, key, mine);
+            }
+        } finally {
+            reading.giveBack(place);
+        }
+        return joined(others, until);
+    }
+
+    /** Reads the project's tables for {@code mine}, which others wait for, and keeps them unless they are too large. */
+    private List<Table> read(GeneratorProject project, long count, ReadingKey key,
+                             CompletableFuture<List<Table>> mine) {
+        try {
+            Read read = parse(project.getId());
+            if (read.characters() <= MAX_PARSED_CHARS) {
+                synchronized (parsed) {
+                    parsed.put(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models()));
+                }
+            }
+            mine.complete(read.models());
+            return read.models();
+        } catch (RuntimeException | Error e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            underWay.remove(key);
+        }
+    }
+
+    private static ResponseStatusException tooMany() {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                "Too many tables are being read; try again in a moment");
+    }
+
+    /** What another request reads, or what it failed with; not waited for longer than for a turn to read. */
+    private static List<Table> joined(CompletableFuture<List<Table>> others, long until) {
+        try {
+            return others.get(until - System.nanoTime(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            throw tooMany();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw tooMany();
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw new IllegalStateException(e.getCause());
+        }
+    }
+
+    /** A project as it was when it had been changed {@code changes} times. */
+    private record ReadingKey(UUID projectId, long changes) {
+    }
+
+    /** The projects being read now: who asks for one of them meanwhile gets what comes of that. */
+    private final Map<ReadingKey, CompletableFuture<List<Table>>> underWay = new ConcurrentHashMap<>();
+
+    /** How long a project waits to be read: longer than others take, unless very much is asked for. */
+    static final Duration LONGEST_WAIT = Duration.ofSeconds(5);
+    /** The same for who has a campaign's turn, which its players wait for meanwhile. */
+    static final Duration LONGEST_WAIT_WITH_TURN = Duration.ofSeconds(1);
+
+    /**
+     * Bounds how many projects are read at once, shared by those who ask, each with at most half the places.
+     * Every view of a character sheet whose
+     * derived values roll on a project too large to keep reads it, so this bounds the processors and the memory that
+     * takes.
+     */
+    private final SharedPlaces<String> reading = new SharedPlaces<>(HeavyWork.IN_ALL, HeavyWork.IN_ALL / 2);
+
+    /** How many wait for their turn to read a project. */
+    int waiting() {
+        return reading.waiting();
+    }
+
+    /** The project's tables as kept read, when it had been changed {@code count} times and is as it was then. */
+    private @Nullable List<Table> current(GeneratorProject project, long count) {
         Parsed kept;
         synchronized (parsed) {
             kept = parsed.get(project.getId());
         }
-        if (kept != null && kept.changes() == count && kept.updatedAt().equals(project.getUpdatedAt())) {
-            return kept.models();
-        }
-        Read read = parse(project.getId());
-        if (read.characters() <= MAX_PARSED_CHARS) {
-            synchronized (parsed) {
-                parsed.put(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models()));
-            }
-        }
-        return read.models();
+        return kept != null && kept.changes() == count && kept.updatedAt().equals(project.getUpdatedAt())
+                ? kept.models() : null;
     }
 
     /**
@@ -144,7 +254,7 @@ final class ParsedTables {
     private @NonNull Read parse(UUID projectId) {
         List<Table> models = new ArrayList<>();
         long characters = 0;
-        for (GeneratorTableRepository.Stored table : tables.findStoredByProjectId(projectId)) {
+        for (GeneratorTableRepository.Stored table : stored.apply(projectId)) {
             characters += table.content() == null ? 0 : table.content().length();
             if (table.problem() != null) {
                 continue; // still to be fixed; rolling it says so

@@ -26,6 +26,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -109,7 +111,8 @@ public final class FormFiller {
                                        BiFunction<String, VariableContext, String> expressions) {
         VariableContext context = VariableContext.newInstance();
         List<Part> parts = FormParser.parse(form).parts();
-        Map<String, List<String>> parameters = rollParameters(parts, null);
+        Map<String, List<String>> parameters = rollParameters(parts, _ -> {
+        });
         Map<String, RollResult> rolls = new HashMap<>();
         // What the filled-in form holds so far: its literal text and each part filled in, counted as it is made, so a
         // form of many long tags or expressions stops before it makes them all.
@@ -324,8 +327,9 @@ public final class FormFiller {
      */
     public static List<String> validate(String text, Set<String> tables) {
         Parsed parsed = FormParser.parse(text);
-        List<String> warnings = new ArrayList<>(parsed.problems());
-        rollParameters(parsed.parts(), warnings);
+        Messages warnings = new Messages();
+        parsed.problems().forEach(warnings::add);
+        rollParameters(parsed.parts(), warnings::add);
         Set<String> unknown = new LinkedHashSet<>();
         ValidatingVariableContext validatingContext = ValidatingVariableContext.newInstance();
         for (Part part : parsed.parts()) {
@@ -352,14 +356,16 @@ public final class FormFiller {
         }
         unknown.forEach(name -> warnings.add("There is no table called " + name));
         validatingContext.missingVariables().forEach(name -> warnings.add("There is no variable named " + name));
-        return warnings;
+        return warnings.list();
     }
 
     /**
-     * The parameters of each roll, from its first tag with any; later tags with others are warned about.
+     * The parameters of each roll, from its first tag with any; {@code warn} is told of later tags with others.
      */
-    private static Map<String, List<String>> rollParameters(List<Part> parts, @Nullable List<String> warnings) {
+    private static Map<String, List<String>> rollParameters(List<Part> parts, Consumer<String> warn) {
         Map<String, List<String>> parameters = new HashMap<>();
+        // Made once for each roll, as very many tags may be compared with a first one of very many parameters
+        Map<String, Set<String>> firsts = new HashMap<>();
         for (Part part : parts) {
             if (!(part instanceof Tag tag)) {
                 continue;
@@ -367,10 +373,13 @@ public final class FormFiller {
             List<String> first = parameters.get(tag.key());
             if (first == null || first.isEmpty()) {
                 parameters.put(tag.key(), tag.parameters());
-            } else if (!tag.parameters().isEmpty() && !new LinkedHashSet<>(tag.parameters())
-                    .equals(new LinkedHashSet<>(first)) && warnings != null) {
-                warnings.add("%s: the roll %s already has the parameters %s"
-                        .formatted(tag.raw(), tag.key(), String.join(", ", first)));
+                firsts.put(tag.key(), new LinkedHashSet<>(tag.parameters()));
+            } else if (!tag.parameters().isEmpty()
+                    && !firsts.get(tag.key()).equals(new LinkedHashSet<>(tag.parameters()))) {
+                warn.accept("%s: the roll %s already has the parameters %s".formatted(
+                        Messages.cut(tag.raw(), Messages.MAX_NAME), Messages.cut(tag.key(), Messages.MAX_NAME),
+                        first.stream().limit(10).map(p -> Messages.cut(p, Messages.MAX_NAME))
+                                .collect(Collectors.joining(", ")) + (first.size() > 10 ? ", ..." : "")));
             }
         }
         return parameters;

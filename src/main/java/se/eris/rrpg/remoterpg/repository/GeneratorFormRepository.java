@@ -5,6 +5,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,7 +15,18 @@ public interface GeneratorFormRepository extends JpaRepository<GeneratorForm, UU
 
     List<GeneratorForm> findByProjectIdOrderByNameAsc(UUID projectId);
 
+    /** A form without its content, for the list of them. */
+    record Listed(String name, Instant updatedAt) {
+    }
+
+    /** The project's forms by name, without reading their content. */
+    @Query("select new se.eris.rrpg.remoterpg.repository.GeneratorFormRepository$Listed(f.name, f.updatedAt)"
+            + " from GeneratorForm f where f.projectId = :projectId order by f.name")
+    List<Listed> findListedByProjectId(@Param("projectId") UUID projectId);
+
     Optional<GeneratorForm> findByProjectIdAndName(UUID projectId, String name);
+
+    List<GeneratorForm> findByProjectIdAndNameIn(UUID projectId, Collection<String> names);
 
     /** Whether the project has a form of that name, without reading it. */
     boolean existsByProjectIdAndName(UUID projectId, String name);
@@ -22,5 +35,8 @@ public interface GeneratorFormRepository extends JpaRepository<GeneratorForm, UU
     @Query("select f.name from GeneratorForm f where f.projectId = :projectId")
     List<String> findNamesByProjectId(@Param("projectId") UUID projectId);
 
-    long countByProjectId(UUID projectId);
+    /** How many forms each of these projects has; those with none are left out. */
+    @Query("select new se.eris.rrpg.remoterpg.repository.InProject(f.projectId, count(f)) from GeneratorForm f"
+            + " where f.projectId in :projectIds group by f.projectId")
+    List<InProject> countByProjectIds(@Param("projectIds") Collection<UUID> projectIds);
 }

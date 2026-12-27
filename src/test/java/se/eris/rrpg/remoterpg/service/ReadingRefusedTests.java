@@ -1,0 +1,109 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GeneratorProject;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
+import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
+import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
+import se.eris.rrpg.remoterpg.store.PlayState;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
+
+/** Whose share of the places for reading projects a roll takes, and what one that gets none is told. */
+class ReadingRefusedTests {
+
+    private final UUID owner = UUID.randomUUID();
+    private final GameSession session = new GameSession("The River", "ABCDEF");
+    private final ParticipantPrincipal guest = new ParticipantPrincipal(UUID.randomUUID(), session.getId(), Role.GM);
+    private final GeneratorProjectRepository projects = mock(GeneratorProjectRepository.class);
+    private final GeneratorTableRepository tables = mock(GeneratorTableRepository.class);
+    private final PlayState state = mock(PlayState.class);
+    private final CampaignOrder order = new CampaignOrder();
+    private final GeneratorRolls rolls = new GeneratorRolls(projects, tables, mock(GeneratorFormRepository.class),
+            JsonMapper.builder().build(), new TableProjectChanges(), state, order);
+
+    private UUID project() {
+        GeneratorProject project = mock(GeneratorProject.class);
+        UUID id = UUID.randomUUID();
+        when(project.getId()).thenReturn(id);
+        when(project.isPublicProject()).thenReturn(true);
+        when(project.getUpdatedAt()).thenReturn(Instant.EPOCH);
+        when(projects.findById(id)).thenReturn(Optional.of(project));
+        return id;
+    }
+
+    /** A guest's roll and a creature's, while the campaign's owner has as many projects read as one may. */
+    @Test
+    void theCampaignsRollsCountForItsOwner_andAreToldToTryAgain() {
+        session.setOwnerUserId(owner);
+        when(state.aside(ArgumentMatchers.<Supplier<Object>>any()))
+                .thenAnswer(asked -> asked.<Supplier<?>>getArgument(0).get());
+        when(state.ownerIfInMemory(eq(session.getId()), any())).thenReturn(owner);
+        CountDownLatch goOn = new CountDownLatch(1);
+        AtomicInteger begun = new AtomicInteger();
+        when(tables.findStoredByProjectId(any())).thenAnswer(_ -> {
+            begun.incrementAndGet();
+            goOn.await();
+            return List.of();
+        });
+        List<CompletableFuture<?>> all = new ArrayList<>();
+        for (int i = 0; i < HeavyWork.IN_ALL / 2; i++) {
+            UUID large = project();
+            all.add(CompletableFuture.supplyAsync(
+                    () -> rolls.tablesOf(List.of(large), HeavyWork.keyOf(session.getId(), owner)),
+                    Executors.newVirtualThreadPerTaskExecutor()));
+        }
+        await().until(() -> begun.get() == HeavyWork.IN_ALL / 2);
+        UUID wanted = project();
+        session.setRules(CampaignRules.DEFAULT.withTablesProjectIds(List.of(wanted)));
+        GameSessionRepository sessions = mock(GameSessionRepository.class);
+        when(sessions.require(session.getId())).thenReturn(session);
+        CampaignTables campaign = new CampaignTables(sessions, mock(GeneratorService.class), rolls);
+
+        order.lock(session.getId()); // so that they wait only briefly
+        try {
+            assertTooMany(() -> rolls.roll(guest, null, wanted, new GeneratorRollRequest("loot", 1, null, null)));
+            assertTooMany(() -> campaign.rollForms(guest, session.getId(),
+                    new CreatureRollRequest(List.of("An orc"), 1)));
+        } finally {
+            order.unlock(session.getId());
+            goOn.countDown();
+        }
+        all.forEach(CompletableFuture::join);
+    }
+
+    private static void assertTooMany(ThrowingCallable ask) {
+        assertThatThrownBy(ask).isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+    }
+}

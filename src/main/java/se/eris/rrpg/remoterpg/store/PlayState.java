@@ -307,6 +307,11 @@ public class PlayState {
         newTransaction.executeWithoutResult(_ -> work.run());
     }
 
+    /** {@link #inNewTransaction(Runnable)}, for work that gives something. */
+    public <T> T inNewTransaction(Supplier<T> work) {
+        return newTransaction.execute(_ -> work.get());
+    }
+
     /**
      * Asks the database something in a transaction of its own, whose connection goes back at once: for a change that
      * goes on to wait for something else than the database (a thread that works out what is in view, see {@code
@@ -328,12 +333,15 @@ public class PlayState {
      * Runs {@code work} in a transaction of its own in the campaign's turn, and gives what it made to {@code then} once
      * it has committed, still in that turn: for a change to one of several campaigns, whose events (sent by
      * {@code then}) go out in the order of the campaign's changes (see {@link CampaignOrder}). The caller holds no
-     * other campaign's turn (refused at once when it does). It waits for the turn without a connection to the database.
+     * other campaign's turn (refused at once when it does). It waits for the turn without a connection to the database,
+     * and reads the campaign, when it is not in memory, before the transaction begins, which would keep the connection.
      */
     public <T> void inCampaignTurn(UUID campaignId, Supplier<T> work, Consumer<T> then) {
         giveBackConnection();
         order.lockOnly(campaignId);
         try {
+            store.committed(campaignId);
+            giveBackConnection();
             then.accept(newTransaction.execute(_ -> work.get()));
         } finally {
             order.unlock(campaignId);

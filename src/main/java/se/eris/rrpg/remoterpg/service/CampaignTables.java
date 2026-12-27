@@ -2,9 +2,11 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
@@ -63,16 +65,17 @@ public class CampaignTables {
     /**
      * GM: the form of a project the campaign links to, filled in as many times as asked (1 to 100), each with rolls of
      * its own, as the generator's own roll of the form fills it in and refuses it. 404 when the campaign does not link
-     * to the project, or the project or the form is gone. No transaction is held while the form is filled in.
+     * to the project, or the project or the form is gone. It has no transaction, so that
+     * no connection to the database is held while the form is filled in.
      */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<String> rollForm(ParticipantPrincipal actor, UUID sessionId, UUID projectId, String name,
                                  GeneratorFormRollRequest request) {
         Authorization.requireGm(actor, sessionId);
-        if (!linked(sessionId).contains(projectId)) {
+        GameSession session = sessions.require(sessionId);
+        if (!session.getRules().tablesProjectIds().contains(projectId)) {
             throw Errors.notFound("The campaign does not link to that table project");
         }
-        return rolls.rollLinkedForm(projectId, name, request);
+        return rolls.rollLinkedForm(projectId, name, request, askerOf(session));
     }
 
     /**
@@ -81,10 +84,9 @@ public class CampaignTables {
      * the project first in the campaign's list, as the derived values roll them). A text that cannot be filled in gets
      * what is wrong with it, said with the line of the tag or expression that failed when there is one, and the others
      * are filled in all the same; only the request's own limits, its time and what it makes in all
-     * ({@link RollBudget.Output}, shared by all its texts), refuse it whole. No transaction is held while the texts are
-     * filled in.
+     * ({@link RollBudget.Output}, shared by all its texts), refuse it whole. It has no transaction, so that no
+     * connection to the database is held while the texts are filled in.
      */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<CreatureRollDto> rollForms(ParticipantPrincipal actor, UUID sessionId,
                                            @Nullable CreatureRollRequest request) {
         Authorization.requireGm(actor, sessionId);
@@ -107,7 +109,7 @@ public class CampaignTables {
                 throw Errors.badRequest("A form has at most %d characters".formatted(CampaignCreatures.MAX_FORM_LENGTH));
             }
         }
-        LinkedTables tables = linkedTables(linked(sessionId));
+        LinkedTables tables = linkedTables(sessions.require(sessionId));
         // Every tag of every text, each time it is filled in, draws on one budget: a request has a bound however it is
         // made.
         RollBudget.Output output = new RollBudget.Output();
@@ -148,13 +150,18 @@ public class CampaignTables {
      * The tables of the linked projects, to fill in forms with; none when the campaign links to none, or they cannot
      * be read (a project is gone, or a table needs fixing), which {@code unavailable} then says.
      */
-    private @NonNull LinkedTables linkedTables(List<UUID> linked) {
+    private @NonNull LinkedTables linkedTables(GameSession session) {
+        List<UUID> linked = session.getRules().tablesProjectIds();
         if (linked.isEmpty()) {
             return new LinkedTables(List.of(), "the campaign links to no table project");
         }
         try {
-            return new LinkedTables(rolls.tablesOf(linked), null);
+            return new LinkedTables(rolls.tablesOf(linked, askerOf(session)), null);
         } catch (IllegalArgumentException e) {
+            if (e.getCause() instanceof ResponseStatusException tooMany
+                    && tooMany.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS) {
+                throw tooMany; // nothing is wrong with the projects: it is to be tried again
+            }
             return new LinkedTables(List.of(), "the campaign's table projects can't be rolled on (" + e.getMessage()
                     + ")");
         }
@@ -168,6 +175,10 @@ public class CampaignTables {
             return unavailable == null ? "No table %s in the campaign's table projects".formatted(table)
                     : "No table %s: %s".formatted(table, unavailable);
         }
+    }
+
+    private static String askerOf(GameSession session) {
+        return HeavyWork.keyOf(session.getId(), session.getOwnerUserId());
     }
 
     private List<UUID> linked(UUID sessionId) {

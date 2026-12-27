@@ -280,7 +280,7 @@ public class SheetProjection {
                     if (projects.isEmpty()) {
                         throw new IllegalArgumentException("The campaign has no tables project");
                     }
-                    return generator.tablesOf(projects);
+                    return generator.tablesOf(projects, campaign.asker());
                 }), campaign.derivedBudget());
     }
 }

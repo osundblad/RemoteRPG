@@ -251,7 +251,7 @@ class GeneratorEditingTests {
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
                     .hasMessageContaining("Table ports cannot be read");
             // A campaign rolling on the project is told the same, which its derived values report rather than fail on
-            assertThatThrownBy(() -> rolls.tablesOf(project))
+            assertThatThrownBy(() -> rolls.tablesOf(List.of(project), alice))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Table ports cannot be read");
         }

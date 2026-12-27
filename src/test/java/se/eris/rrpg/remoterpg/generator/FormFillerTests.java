@@ -347,12 +347,14 @@ class FormFillerTests {
     void eachProblemSaysItsOwnLine_evenInALongFormFullOfThem() {
         String form = "$[]\n".repeat(50_000); // 200,000 characters, a broken roll on each line
 
-        List<String> problems = FormFiller.validate(form, Set.of());
+        List<String> problems = FormParser.parse(form).problems();
 
         assertThat(problems).hasSize(50_000);
         assertThat(problems.getFirst()).startsWith("Line 1: $[] is not a roll");
         assertThat(problems.get(1)).startsWith("Line 2: ");
         assertThat(problems.getLast()).startsWith("Line 50000: ");
+        assertThat(FormFiller.validate(form, Set.of())).as("the first of them, and how many more").hasSize(51)
+                .startsWith(problems.getFirst(), problems.get(1)).endsWith("and 49950 more");
     }
 
     /**
@@ -533,5 +535,16 @@ class FormFillerTests {
         assertThat(fill(full + "${$nope}")).hasSize(FormFiller.MAX_OUTPUT_LENGTH);
         assertThatThrownBy(() -> fill(full + "x${$nope}"))
                 .hasMessage("The filled-in form is longer than " + FormFiller.MAX_OUTPUT_LENGTH + " characters");
+    }
+
+    /** The warnings of very many tags do not each repeat a very long one. */
+    @Test
+    void whatIsWrongWithAFormHasABound() {
+        String form = "$[loot " + "x".repeat(50_000) + "]" + " $[loot b]".repeat(10_000);
+
+        List<String> warnings = FormFiller.validate(form, Set.of("loot"));
+
+        assertThat(warnings).hasSizeLessThanOrEqualTo(51).last().asString().matches("and \\d+ more");
+        assertThat(String.join("", warnings).length()).isLessThan(51 * 501);
     }
 }

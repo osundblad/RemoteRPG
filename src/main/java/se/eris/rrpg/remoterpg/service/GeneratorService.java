@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
@@ -27,10 +28,13 @@ import se.eris.rrpg.remoterpg.generator.TableValidator;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
+import se.eris.rrpg.remoterpg.repository.InProject;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -39,6 +43,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,13 +52,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static se.eris.rrpg.remoterpg.service.Limit.PROJECT_DESCRIPTION_LENGTH;
 import static se.eris.rrpg.remoterpg.service.Limit.TABLE_NAME_LENGTH;
 import static se.eris.rrpg.remoterpg.service.Limit.TABLE_ROWS;
-import java.util.zip.ZipOutputStream;
 
 /**
  * The game masters' random table projects, apart from campaigns. {@code owner} is the caller's signed-in user (or the
@@ -61,6 +67,9 @@ import java.util.zip.ZipOutputStream;
  * projects only. What a caller asks for needs a game master; changes need the project's owner, reading the owner or a
  * public project. The one method without a caller (a project deleted by the server) says so. Rolling on the
  * projects' tables is {@link GeneratorRolls}'.
+ * <p>
+ * What may take long, reading and checking tables, is done outside a transaction, so that no connection to the database
+ * is held meanwhile: such a method has no transaction of its own, but asks and saves in short ones ({@link PlayState}).
  */
 @Service
 public class GeneratorService {
@@ -84,11 +93,15 @@ public class GeneratorService {
     private final TableProjectChanges changes;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
+    private final PlayState state;
+    /** Whose turn it is to change each project (by its id, see {@link #change}). */
+    private final CampaignOrder changing = new CampaignOrder();
 
     public GeneratorService(GeneratorProjectRepository projects, GeneratorTableRepository tables,
                             GeneratorFormRepository forms, ParticipantRepository participants, JsonMapper json,
-                            Users users, TableProjectChanges changes, Limits limits) {
+                            Users users, TableProjectChanges changes, PlayState state, Limits limits) {
         this.limits = limits;
+        this.state = state;
         this.changes = changes;
         this.projects = projects;
         this.tables = tables;
@@ -108,9 +121,7 @@ public class GeneratorService {
         if (owner == null) {
             return new GeneratorProjectsDto(false, List.of());
         }
-        return new GeneratorProjectsDto(true, projects.findByOwnerOrderByNameAsc(owner).stream()
-                .map(p -> toDto(p, owner))
-                .toList());
+        return new GeneratorProjectsDto(true, toDtos(projects.findByOwnerOrderByNameAsc(owner), owner));
     }
 
     @Transactional(readOnly = true)
@@ -118,9 +129,7 @@ public class GeneratorService {
                                                            @Nullable String query) {
         Authorization.requireGm(actor);
         String q = LikePatterns.escape(query == null ? "" : query.strip());
-        return projects.searchPublic(owner == null ? "" : owner, q, Limit.of(SEARCH_LIMIT)).stream()
-                .map(p -> toDto(p, owner))
-                .toList();
+        return toDtos(projects.searchPublic(owner == null ? "" : owner, q, Limit.of(SEARCH_LIMIT)), owner);
     }
 
     @Transactional(readOnly = true)
@@ -146,21 +155,22 @@ public class GeneratorService {
         return toDto(projects.save(project), owner);
     }
 
-    @Transactional
     public GeneratorProjectDto update(ParticipantPrincipal actor, String owner, UUID projectId,
                                       GeneratorProjectRequest request) {
-        GeneratorProject project = owned(actor, owner, projectId);
-        String name = request.name().strip();
-        if (!name.equalsIgnoreCase(project.getName())) {
-            requireNoProject(owner, name);
-        }
-        String description = request.description() == null ? "" : request.description().strip();
-        requireLengths(name, project.getName(), description, project.getDescription());
-        project.setName(name);
-        project.setDescription(description);
-        project.setPublicProject(request.isPublic());
-        touch(actor, project);
-        return toDto(project, owner);
+        return change(actor, owner, projectId, () -> {
+            GeneratorProject project = owned(actor, owner, projectId);
+            String name = request.name().strip();
+            if (!name.equalsIgnoreCase(project.getName())) {
+                requireNoProject(owner, name);
+            }
+            String description = request.description() == null ? "" : request.description().strip();
+            requireLengths(name, project.getName(), description, project.getDescription());
+            project.setName(name);
+            project.setDescription(description);
+            project.setPublicProject(request.isPublic());
+            touch(actor, project);
+            return toDto(project, owner);
+        });
     }
 
     private void requireLengths(String name, @Nullable String nameBefore, String description,
@@ -170,10 +180,12 @@ public class GeneratorService {
                 descriptionBefore);
     }
 
-    @Transactional
     public void delete(ParticipantPrincipal actor, String owner, UUID projectId) {
-        projects.delete(owned(actor, owner, projectId));
-        changes.changed(projectId);
+        change(actor, owner, projectId, () -> {
+            projects.delete(owned(actor, owner, projectId));
+            changes.changed(projectId);
+            return null;
+        });
     }
 
     /** The owner's projects, by name: for deleting them with their owner's account ({@link AccountDeletion}). */
@@ -194,50 +206,55 @@ public class GeneratorService {
     @Transactional(readOnly = true)
     public @NonNull List<GeneratorTableSummaryDto> tables(ParticipantPrincipal actor, String owner, UUID projectId) {
         readable(actor, owner, projectId);
-        return tables.findByProjectIdOrderByNameAsc(projectId).stream()
-                .map(t -> new GeneratorTableSummaryDto(t.getName(), t.getUpdatedAt(), t.getProblem()))
+        return tables.findListedByProjectId(projectId).stream()
+                .map(t -> new GeneratorTableSummaryDto(t.name(), t.updatedAt(), t.problem()))
                 .toList();
     }
 
-    @Transactional(readOnly = true)
     public @NonNull GeneratorTableDto table(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
-        readable(actor, owner, projectId);
-        GeneratorTable table = findTable(projectId, name);
+        GeneratorTable table = state.aside(() -> {
+            readable(actor, owner, projectId);
+            return findTable(projectId, name);
+        });
         if (table.getProblem() != null) {
             return new GeneratorTableDto(table.getName(), null, List.of(), table.getUpdatedAt(), table.getContent(),
                     table.getProblem());
         }
         TableJson content = parse(table);
+        Names names = state.aside(() -> namesOf(projectId));
         return new GeneratorTableDto(table.getName(), content,
-                TableValidator.validate(content, tableNames(projectId), formNames(projectId)).warnings(), table.getUpdatedAt());
+                TableValidator.validate(content, names.tables(), names.forms()).warnings(), table.getUpdatedAt());
     }
 
     /**
      * A new table with one empty row.
      */
-    @Transactional
     public @NonNull GeneratorTableDto createTable(ParticipantPrincipal actor, String owner, UUID projectId,
                                                   String name) {
-        GeneratorProject project = owned(actor, owner, projectId);
-        String trimmed = TableJson.tableName(name);
-        TableJson content = new TableJson(trimmed,
-                List.of(new EntryJson(1, null, "", null, null, null, null, null, null)), List.of());
-        requireValid(projectId, content, tableNames(projectId));
-        limits.requireLength(TABLE_NAME_LENGTH, "A table name", trimmed, null);
-        requireNoTable(projectId, trimmed);
-        GeneratorTable table = tables.save(new GeneratorTable(projectId, trimmed, write(content)));
-        touch(actor, project);
-        return new GeneratorTableDto(table.getName(), content, List.of(), table.getUpdatedAt());
+        return change(actor, owner, projectId, () -> {
+            GeneratorProject project = owned(actor, owner, projectId);
+            String trimmed = TableJson.tableName(name);
+            TableJson content = new TableJson(trimmed,
+                    List.of(new EntryJson(1, null, "", null, null, null, null, null, null)), List.of());
+            requireValid(content, namesOf(projectId));
+            limits.requireLength(TABLE_NAME_LENGTH, "A table name", trimmed, null);
+            requireNoTable(projectId, trimmed);
+            GeneratorTable table = tables.save(new GeneratorTable(projectId, trimmed, write(content)));
+            touch(actor, project);
+            return new GeneratorTableDto(table.getName(), content, List.of(), table.getUpdatedAt());
+        });
     }
 
     /**
      * Saves the table under {@code name}; a different name in the content renames it.
      */
-    @Transactional
     public @NonNull GeneratorTableDto saveTable(ParticipantPrincipal actor, String owner, UUID projectId, String name,
                                                 TableJson content) {
-        GeneratorProject project = owned(actor, owner, projectId);
-        GeneratorTable table = findTable(projectId, name);
+        Names names = state.aside(() -> {
+            owned(actor, owner, projectId);
+            findTable(projectId, name);
+            return namesOf(projectId);
+        });
         if (content == null) {
             throw Errors.badRequest("No table");
         }
@@ -248,30 +265,48 @@ public class GeneratorService {
                 throw Errors.badRequest("A table name has at most %d characters".formatted(MAX_NAME_LENGTH));
             }
             limits.requireLength(TABLE_NAME_LENGTH, "A table name", newName, name);
-            requireNoTable(projectId, newName);
+            if (names.tables().contains(newName)) {
+                throw tableExists(newName);
+            }
         }
-        String tooMany = tooManyRows(named, table);
+        Map<String, Instant> tooLarge = new HashMap<>();
+        String tooMany = tooManyRows(projectId, name, named, tooLarge);
         if (tooMany != null) {
             throw Errors.overLimit(tooMany);
         }
-        Set<String> names = tableNames(projectId);
-        names.remove(name);
-        names.add(newName);
-        List<String> warnings = requireValid(projectId, named, names);
-        table.setName(newName);
-        table.setContent(write(named));
-        table.setProblem(null);
-        table.setUpdatedAt(Instant.now());
-        touch(actor, project);
-        return new GeneratorTableDto(newName, named, warnings, table.getUpdatedAt());
+        names.tables().remove(name);
+        names.tables().add(newName);
+        List<String> warnings = requireValid(named, names);
+        String text = write(named);
+        Instant now = Instant.now();
+        change(actor, owner, projectId, () -> {
+            // Again, as anything may have changed meanwhile
+            GeneratorProject project = owned(actor, owner, projectId);
+            GeneratorTable table = findTable(projectId, name);
+            if (changedSince(tooLarge, name, table)) {
+                throw Errors.overLimit(TOO_LARGE_AND_CHANGED);
+            }
+            if (!newName.equals(name)) {
+                requireNoTable(projectId, newName);
+            }
+            table.setName(newName);
+            table.setContent(text);
+            table.setProblem(null);
+            table.setUpdatedAt(now);
+            touch(actor, project);
+            return null;
+        });
+        return new GeneratorTableDto(newName, named, warnings, now);
     }
 
-    @Transactional
     public void deleteTable(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
-        GeneratorProject project = owned(actor, owner, projectId);
-        GeneratorTable table = findTable(projectId, name);
-        tables.delete(table);
-        touch(actor, project);
+        change(actor, owner, projectId, () -> {
+            GeneratorProject project = owned(actor, owner, projectId);
+            GeneratorTable table = findTable(projectId, name);
+            tables.delete(table);
+            touch(actor, project);
+            return null;
+        });
     }
 
     // ---- forms
@@ -279,8 +314,8 @@ public class GeneratorService {
     @Transactional(readOnly = true)
     public @NonNull List<GeneratorFormSummaryDto> forms(ParticipantPrincipal actor, String owner, UUID projectId) {
         readable(actor, owner, projectId);
-        return forms.findByProjectIdOrderByNameAsc(projectId).stream()
-                .map(f -> new GeneratorFormSummaryDto(f.getName(), f.getUpdatedAt()))
+        return forms.findListedByProjectId(projectId).stream()
+                .map(f -> new GeneratorFormSummaryDto(f.name(), f.updatedAt()))
                 .toList();
     }
 
@@ -289,12 +324,11 @@ public class GeneratorService {
      * lines} (one that cannot be read, kept to be fixed or saved before it was checked: the text it was stored with)
      * and a form's own text.
      */
-    @Transactional(readOnly = true)
     public @NonNull GeneratorSearchTextsDto texts(ParticipantPrincipal actor, String owner, UUID projectId) {
-        readable(actor, owner, projectId);
+        Contents contents = contents(actor, owner, projectId);
         Map<String, String> tableTexts = new LinkedHashMap<>();
         Map<String, List<String>> tableLabels = new LinkedHashMap<>();
-        for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
+        for (GeneratorTable table : contents.tables()) {
             TableJson content = GeneratorRolls.readTable(json, table);
             tableTexts.put(table.getName(),
                     content == null ? table.getContent() : String.join("\n", content.searchLines()));
@@ -303,75 +337,124 @@ public class GeneratorService {
             }
         }
         Map<String, String> formTexts = new LinkedHashMap<>();
-        for (GeneratorForm form : forms.findByProjectIdOrderByNameAsc(projectId)) {
+        for (GeneratorForm form : contents.forms()) {
             formTexts.put(form.getName(), form.getContent());
         }
         return new GeneratorSearchTextsDto(tableTexts, formTexts, tableLabels);
     }
 
-    @Transactional(readOnly = true)
     public GeneratorFormDto form(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
-        readable(actor, owner, projectId);
-        return toDto(findForm(projectId, name));
+        GeneratorForm form = state.aside(() -> {
+            readable(actor, owner, projectId);
+            return findForm(projectId, name);
+        });
+        return toDto(form, state.aside(() -> tableNames(projectId)));
     }
 
-    @Transactional
     public GeneratorFormDto createForm(ParticipantPrincipal actor, String owner, UUID projectId,
                                        GeneratorFormRequest request) {
-        GeneratorProject project = owned(actor, owner, projectId);
+        state.aside(() -> {
+            owned(actor, owner, projectId);
+        });
         String name = formName(request.name());
         limits.requireLength(TABLE_NAME_LENGTH, "A form name", name, null);
-        requireNoForm(projectId, name);
-        GeneratorForm form = forms.save(new GeneratorForm(projectId, name, formContent(request.content())));
-        touch(actor, project);
-        return toDto(form);
+        String content = formContent(request.content());
+        GeneratorForm saved = change(actor, owner, projectId, () -> {
+            GeneratorProject project = owned(actor, owner, projectId);
+            requireNoForm(projectId, name);
+            GeneratorForm form = forms.save(new GeneratorForm(projectId, name, content));
+            touch(actor, project);
+            return form;
+        });
+        return toDto(saved, state.aside(() -> tableNames(projectId)));
     }
 
     /**
      * Saves the form called {@code name}; another name in the request renames it, also in the rows of the project's
      * tables that have it filled in.
      */
-    @Transactional
     public GeneratorFormDto saveForm(ParticipantPrincipal actor, String owner, UUID projectId, String name,
                                      GeneratorFormRequest request) {
-        GeneratorProject project = owned(actor, owner, projectId);
-        GeneratorForm form = findForm(projectId, name);
         String newName = formName(request.name());
         limits.requireLength(TABLE_NAME_LENGTH, "A form name", newName, name);
-        if (!newName.equals(name)) {
-            requireNoForm(projectId, newName);
-            renameInTables(projectId, name, newName);
-        }
-        form.setName(newName);
-        form.setContent(formContent(request.content()));
-        form.setUpdatedAt(Instant.now());
-        touch(actor, project);
-        return toDto(form);
+        String content = formContent(request.content());
+        boolean renamed = !newName.equals(name);
+        List<GeneratorTable> before = state.aside(() -> {
+            owned(actor, owner, projectId);
+            findForm(projectId, name);
+            return renamed ? tables.findByProjectIdOrderByNameAsc(projectId) : List.of();
+        });
+        Map<String, String> rolling = renamed ? withFormRenamed(before, name, newName) : Map.of();
+        GeneratorForm saved = change(actor, owner, projectId, () -> {
+            GeneratorProject project = owned(actor, owner, projectId);
+            GeneratorForm form = findForm(projectId, name);
+            if (renamed) {
+                requireNoForm(projectId, newName);
+                renameInTables(projectId, name, newName, before, rolling);
+            }
+            form.setName(newName);
+            form.setContent(content);
+            form.setUpdatedAt(Instant.now());
+            touch(actor, project);
+            return form;
+        });
+        return toDto(saved, state.aside(() -> tableNames(projectId)));
     }
 
-    /** The form's new name in the rows that have it filled in; a table that cannot be read is left as it is. */
-    private void renameInTables(UUID projectId, String from, String to) {
-        for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
+    /**
+     * The new content of those of the tables whose rows have the form filled in, by the table's name; a table that
+     * cannot be read is left as it is.
+     */
+    private Map<String, String> withFormRenamed(List<GeneratorTable> all, String from, String to) {
+        Map<String, String> renamed = new HashMap<>();
+        for (GeneratorTable table : all) {
             TableJson content = GeneratorRolls.readTable(json, table);
             if (content != null && content.rollsForm(from)) {
-                table.setContent(write(content.withFormRenamed(from, to)));
+                renamed.put(table.getName(), write(content.withFormRenamed(from, to)));
+            }
+        }
+        return renamed;
+    }
+
+    /**
+     * The form's new name in the rows that have it filled in: as worked out from the tables {@code before}, and worked
+     * out here for those changed since.
+     */
+    private void renameInTables(UUID projectId, String from, String to, List<GeneratorTable> before,
+                                Map<String, String> rolling) {
+        Map<String, Instant> readAt = new HashMap<>();
+        before.forEach(table -> readAt.put(table.getName(), table.getUpdatedAt()));
+        Set<String> changed = new HashSet<>();
+        Set<String> toLookAt = new HashSet<>(rolling.keySet());
+        for (GeneratorTableRepository.Listed now : tables.findListedByProjectId(projectId)) {
+            if (!now.updatedAt().equals(readAt.get(now.name()))) {
+                changed.add(now.name());
+                toLookAt.add(now.name());
+            }
+        }
+        for (GeneratorTable table : tables.findByProjectIdAndNameIn(projectId, toLookAt)) {
+            String renamed = !changed.contains(table.getName()) ? rolling.get(table.getName())
+                    : withFormRenamed(List.of(table), from, to).get(table.getName());
+            if (renamed != null) {
+                table.setContent(renamed);
                 table.setUpdatedAt(Instant.now());
             }
         }
     }
 
-    @Transactional
     public void deleteForm(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
-        GeneratorProject project = owned(actor, owner, projectId);
-        forms.delete(findForm(projectId, name));
-        touch(actor, project);
+        change(actor, owner, projectId, () -> {
+            GeneratorProject project = owned(actor, owner, projectId);
+            forms.delete(findForm(projectId, name));
+            touch(actor, project);
+            return null;
+        });
     }
 
     /** What a .json or .json5 file that is not clearly a table is, as the uploader says; SKIP leaves it out. */
     public enum FileKind { TABLE, FORM, SKIP }
 
     /** {@link #upload(ParticipantPrincipal, String, UUID, Map, boolean, Map)} with no file's kind given. */
-    @Transactional
     public GeneratorUploadResult upload(ParticipantPrincipal actor, String owner, UUID projectId,
                                         Map<String, byte[]> files, boolean replace) {
         return upload(actor, owner, projectId, files, replace, Map.of());
@@ -388,35 +471,33 @@ public class GeneratorService {
      * A table that cannot be used (it does not parse, has no entries, or breaks the format's rules) is still added,
      * as uploaded and with why, to be fixed in the Raw tab.
      */
-    @Transactional
     public @NonNull GeneratorUploadResult upload(ParticipantPrincipal actor, String owner, UUID projectId,
                                                  Map<String, byte[]> files, boolean replace,
                                                  Map<String, FileKind> kinds) {
-        GeneratorProject project = owned(actor, owner, projectId);
+        state.aside(() -> {
+            owned(actor, owner, projectId);
+        });
         List<String> errors = new ArrayList<>();
         GeneratorUploads.Found found = uploads.read(files, kinds, errors);
         if (!found.undecided.isEmpty()) {
             return new GeneratorUploadResult(List.of(), List.of(), List.of(), errors, found.undecided, List.of());
         }
-        leaveOutLongNames(found.tables, name -> tables.findByProjectIdAndName(projectId, name).isPresent(), errors);
-        leaveOutLongNames(found.toFix, name -> tables.findByProjectIdAndName(projectId, name).isPresent(), errors);
-        leaveOutLongNames(found.forms, name -> forms.findByProjectIdAndName(projectId, name).isPresent(), errors);
-        Set<String> names = tableNames(projectId);
-        names.addAll(found.tables.keySet());
-        names.addAll(found.toFix.keySet());
-        Set<String> formNames = formNames(projectId);
-        formNames.addAll(found.forms.keySet());
-        List<String> added = new ArrayList<>();
-        List<String> replaced = new ArrayList<>();
-        List<String> conflicts = new ArrayList<>();
-        List<String> toFix = new ArrayList<>();
+        Names names = state.aside(() -> namesOf(projectId));
+        leaveOutLongNames(found.tables, names.tables(), errors);
+        leaveOutLongNames(found.toFix, names.tables(), errors);
+        leaveOutLongNames(found.forms, names.forms(), errors);
+        names.tables().addAll(found.tables.keySet());
+        names.tables().addAll(found.toFix.keySet());
+        names.forms().addAll(found.forms.keySet());
+        Map<String, String> usable = new LinkedHashMap<>();
+        Map<String, Instant> tooLarge = new HashMap<>();
         found.tables.forEach((name, content) -> {
-            String tooMany = tooManyRows(content, tables.findByProjectIdAndName(projectId, name).orElse(null));
+            String tooMany = tooManyRows(projectId, name, content, tooLarge);
             if (tooMany != null) {
                 errors.add(name + ": " + tooMany);
                 return;
             }
-            TableValidator.Result result = TableValidator.validate(content, names, formNames);
+            TableValidator.Result result = TableValidator.validate(content, names.tables(), names.forms());
             if (!result.errors().isEmpty()) {
                 // Kept as it was uploaded, so it can be fixed in the Raw tab, when it is not too large to keep.
                 String text = json.writerWithDefaultPrettyPrinter().writeValueAsString(content);
@@ -428,41 +509,25 @@ public class GeneratorService {
                 }
                 return;
             }
-            saveUploadedTable(projectId, name, write(content), null, replace, added, replaced, conflicts);
+            usable.put(name, write(content));
         });
-        found.toFix.forEach((name, broken) -> {
-            if (saveUploadedTable(projectId, name, broken.text(), broken.problem(), replace, added, replaced,
-                    conflicts)) {
-                toFix.add(name + ": " + broken.problem());
-            }
+        GeneratorUploadResult result = new GeneratorUploadResult(new ArrayList<>(), new ArrayList<>(),
+                new ArrayList<>(), errors, List.of(), new ArrayList<>());
+        change(actor, owner, projectId, () -> {
+            saveUpload(actor, owned(actor, owner, projectId), usable, found, tooLarge, replace, result);
+            return null;
         });
-        found.forms.forEach((name, content) -> {
-            GeneratorForm existing = forms.findByProjectIdAndName(projectId, name).orElse(null);
-            if (existing == null) {
-                forms.save(new GeneratorForm(projectId, name, content));
-                added.add(name);
-            } else if (replace) {
-                existing.setContent(content);
-                existing.setUpdatedAt(Instant.now());
-                replaced.add(name);
-            } else {
-                conflicts.add(name);
-            }
-        });
-        if (!added.isEmpty() || !replaced.isEmpty()) {
-            touch(actor, project);
-        }
-        return new GeneratorUploadResult(added, replaced, conflicts, errors, List.of(), toFix);
+        return result;
     }
 
     /**
      * Takes away the uploaded tables or forms whose names are longer than the limit in force, saying so in
-     * {@code errors}; not one that is there already, which had its name when longer ones were taken.
+     * {@code errors}; not one of those {@code there} already, which had its name when longer ones were taken.
      */
-    private void leaveOutLongNames(Map<String, ?> uploaded, Predicate<String> isThere, List<String> errors) {
+    private void leaveOutLongNames(Map<String, ?> uploaded, Set<String> there, List<String> errors) {
         long most = limits.of(TABLE_NAME_LENGTH);
         uploaded.keySet().removeIf(name -> {
-            boolean tooLong = name.length() > most && !isThere.test(name);
+            boolean tooLong = name.length() > most && !there.contains(name);
             if (tooLong) {
                 errors.add(name + ": The name can be at most " + most + " characters");
             }
@@ -471,54 +536,126 @@ public class GeneratorService {
     }
 
     /**
-     * Why the table has too many rows, or null. One with no more than {@code before}, the table it takes the place of,
-     * may stay: it was made when more were taken.
+     * Why the table has too many rows, or null. One with no more than the project's table of the {@code name}, which it
+     * takes the place of, may stay: that was made when more were taken. It is asked for only when it matters, and read
+     * without a connection to the database.
+     *
+     * @param tooLarge gets the table's name, and when the one it takes the place of was changed last, when it may stay
+     *                 for that reason: it is to be there still, and unchanged, once this is saved
      */
-    private @Nullable String tooManyRows(TableJson content, @Nullable GeneratorTable before) {
+    private @Nullable String tooManyRows(UUID projectId, String name, TableJson content,
+                                         Map<String, Instant> tooLarge) {
         int rows = content.rows();
         long most = limits.of(TABLE_ROWS);
         if (rows <= most) {
             return null;
         }
+        GeneratorTable before = state.aside(() -> tables.findByProjectIdAndName(projectId, name).orElse(null));
         TableJson stored = before == null ? null : GeneratorRolls.readTable(json, before);
-        return stored != null && rows <= stored.rows() ? null
-                : "A table can have at most " + most + " rows, counting its sub-tables'";
+        if (stored != null && rows <= stored.rows()) {
+            tooLarge.put(name, before.getUpdatedAt());
+            return null;
+        }
+        return "A table can have at most " + most + " rows, counting its sub-tables'";
+    }
+
+    private static final String TOO_LARGE_AND_CHANGED =
+            "It has more rows than a table can have now, and was changed meanwhile";
+
+    /** Whether the table may be above the limit only as {@code now} was, which is not there, or not as it was. */
+    private static boolean changedSince(Map<String, Instant> tooLarge, String name, @Nullable GeneratorTable now) {
+        Instant then = tooLarge.get(name);
+        return then != null && (now == null || !then.equals(now.getUpdatedAt()));
     }
 
     /**
-     * Adds an uploaded table, or replaces the one of the same name with {@code replace}; otherwise it is a conflict.
-     * Returns whether it was saved.
+     * Saves what an upload holds, read and checked before: the tables that can be {@code usable}, those to fix and the
+     * forms. One of a name the project has is replaced with {@code replace}, and is a conflict without. What became of
+     * each is added to {@code result}.
+     *
+     * @param tooLarge the tables that may stay above the limit of rows (see {@link #tooManyRows})
      */
-    private boolean saveUploadedTable(UUID projectId, String name, String content, String problem, boolean replace,
-                                      List<String> added, List<String> replaced, List<String> conflicts) {
-        GeneratorTable existing = tables.findByProjectIdAndName(projectId, name).orElse(null);
-        if (existing == null) {
+    private void saveUpload(ParticipantPrincipal actor, GeneratorProject project, Map<String, String> usable,
+                            GeneratorUploads.Found found, Map<String, Instant> tooLarge, boolean replace,
+                            GeneratorUploadResult result) {
+        UUID projectId = project.getId();
+        // Asked for once, not for each of up to thousands of files; and read only to be replaced
+        Names there = namesOf(projectId);
+        Map<String, GeneratorTable> oldTables = new HashMap<>();
+        Map<String, GeneratorForm> oldForms = new HashMap<>();
+        if (replace) {
+            Set<String> tableNames = new HashSet<>(usable.keySet());
+            tableNames.addAll(found.toFix.keySet());
+            tables.findByProjectIdAndNameIn(projectId, tableNames).forEach(t -> oldTables.put(t.getName(), t));
+            forms.findByProjectIdAndNameIn(projectId, found.forms.keySet())
+                    .forEach(f -> oldForms.put(f.getName(), f));
+        }
+        usable.forEach((name, content) -> {
+            boolean exists = there.tables().contains(name);
+            if ((replace || !exists) && changedSince(tooLarge, name, oldTables.get(name))) {
+                result.errors().add(name + ": " + TOO_LARGE_AND_CHANGED);
+                return;
+            }
+            saveUploadedTable(projectId, name, content, null, exists, oldTables.get(name), result);
+        });
+        found.toFix.forEach((name, broken) -> {
+            if (saveUploadedTable(projectId, name, broken.text(), broken.problem(), there.tables().contains(name),
+                    oldTables.get(name), result)) {
+                result.toFix().add(name + ": " + broken.problem());
+            }
+        });
+        found.forms.forEach((name, content) -> {
+            if (!there.forms().contains(name)) {
+                forms.save(new GeneratorForm(projectId, name, content));
+                result.added().add(name);
+            } else if (oldForms.get(name) != null) {
+                GeneratorForm existing = oldForms.get(name);
+                existing.setContent(content);
+                existing.setUpdatedAt(Instant.now());
+                result.replaced().add(name);
+            } else {
+                result.conflicts().add(name);
+            }
+        });
+        if (!result.added().isEmpty() || !result.replaced().isEmpty()) {
+            touch(actor, project);
+        }
+    }
+
+    /**
+     * Saves an uploaded table, as {@link #saveUpload} says; returns whether it was saved.
+     *
+     * @param existing the table it replaces; null for none, or when it may not ({@code exists})
+     */
+    private boolean saveUploadedTable(UUID projectId, String name, String content, @Nullable String problem,
+                                      boolean exists, @Nullable GeneratorTable existing,
+                                      GeneratorUploadResult result) {
+        if (!exists) {
             GeneratorTable table = new GeneratorTable(projectId, name, content);
             table.setProblem(problem);
             tables.save(table);
-            added.add(name);
+            result.added().add(name);
             return true;
         }
-        if (replace) {
+        if (existing != null) {
             existing.setContent(content);
             existing.setProblem(problem);
             existing.setUpdatedAt(Instant.now());
-            replaced.add(name);
+            result.replaced().add(name);
             return true;
         }
-        conflicts.add(name);
+        result.conflicts().add(name);
         return false;
     }
 
     /**
      * Writes every table of the project as a magic-item table file in a ZIP, and its forms in a forms folder.
      */
-    @Transactional(readOnly = true)
     public void download(ParticipantPrincipal actor, String owner, UUID projectId, OutputStream out)
             throws IOException {
-        readable(actor, owner, projectId);
+        Contents contents = contents(actor, owner, projectId);
         ZipOutputStream zip = new ZipOutputStream(out);
-        for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
+        for (GeneratorTable table : contents.tables()) {
             if (table.getProblem() != null) {
                 // as it was uploaded, to be fixed; JSON5 reads any of it that is JSON as well
                 zip.putNextEntry(new ZipEntry(table.getName() + ".json5"));
@@ -529,7 +666,7 @@ public class GeneratorService {
             }
             zip.closeEntry();
         }
-        for (GeneratorForm form : forms.findByProjectIdOrderByNameAsc(projectId)) {
+        for (GeneratorForm form : contents.forms()) {
             zip.putNextEntry(new ZipEntry(GeneratorUploads.FORMS_FOLDER + entryName(form.getName())));
             zip.write(form.getContent().getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
@@ -599,6 +736,24 @@ public class GeneratorService {
         });
     }
 
+    /**
+     * Changes the project in a transaction of its own, one change of a project at a time: the others wait here, without
+     * a connection to the database, where they would each hold one while they waited for its row there. Who may not
+     * change it is refused before that, so does not stand in its owner's way; {@code work} is to look again.
+     */
+    private <T extends @Nullable Object> T change(ParticipantPrincipal actor, String owner, UUID projectId,
+                                                  Supplier<T> work) {
+        state.aside(() -> {
+            owned(actor, owner, projectId);
+        });
+        changing.lock(projectId);
+        try {
+            return state.inNewTransaction(work);
+        } finally {
+            changing.unlock(projectId);
+        }
+    }
+
     private GeneratorProject owned(ParticipantPrincipal actor, String owner, UUID projectId) {
         GeneratorProject project = readable(actor, owner, projectId);
         if (!project.getOwner().equals(owner)) {
@@ -617,8 +772,12 @@ public class GeneratorService {
     /** Refuses a table name the project has already. */
     private void requireNoTable(UUID projectId, String name) {
         if (tables.existsByProjectIdAndName(projectId, name)) {
-            throw Errors.badRequest("There is already a table called " + name);
+            throw tableExists(name);
         }
+    }
+
+    private static ResponseStatusException tableExists(String name) {
+        return Errors.badRequest("There is already a table called " + name);
     }
 
     /** Refuses a form name the project has already. */
@@ -645,15 +804,29 @@ public class GeneratorService {
     }
 
     private @NonNull GeneratorProjectDto toDto(GeneratorProject project, String owner) {
-        return new GeneratorProjectDto(project.getId(), project.getName(), project.getDescription(),
-                project.isPublicProject(), project.getOwnerName(), project.getOwner().equals(owner),
-                tables.countByProjectId(project.getId()), forms.countByProjectId(project.getId()),
-                project.getUpdatedAt());
+        return toDtos(List.of(project), owner).getFirst();
     }
 
-    private @NonNull GeneratorFormDto toDto(GeneratorForm form) {
+    /** The projects with how many tables and forms they have, counted at once for all of them. */
+    private @NonNull List<GeneratorProjectDto> toDtos(List<GeneratorProject> listed, @Nullable String owner) {
+        List<UUID> ids = listed.stream().map(GeneratorProject::getId).toList();
+        Map<UUID, Long> tableCounts = byProject(tables.countByProjectIds(ids));
+        Map<UUID, Long> formCounts = byProject(forms.countByProjectIds(ids));
+        return listed.stream()
+                .map(project -> new GeneratorProjectDto(project.getId(), project.getName(), project.getDescription(),
+                        project.isPublicProject(), project.getOwnerName(), project.getOwner().equals(owner),
+                        tableCounts.getOrDefault(project.getId(), 0L), formCounts.getOrDefault(project.getId(), 0L),
+                        project.getUpdatedAt()))
+                .toList();
+    }
+
+    private static Map<UUID, Long> byProject(List<InProject> counts) {
+        return counts.stream().collect(Collectors.toMap(InProject::projectId, InProject::count));
+    }
+
+    private static @NonNull GeneratorFormDto toDto(GeneratorForm form, Set<String> tableNames) {
         return new GeneratorFormDto(form.getName(), form.getContent(),
-                FormFiller.validate(form.getContent(), tableNames(form.getProjectId())), form.getUpdatedAt());
+                FormFiller.validate(form.getContent(), tableNames), form.getUpdatedAt());
     }
 
     /** The project's table of the name; 404 when it has none. */
@@ -721,8 +894,29 @@ public class GeneratorService {
         return new HashSet<>(forms.findNamesByProjectId(projectId));
     }
 
-    private List<String> requireValid(UUID projectId, TableJson content, Set<String> projectTables) {
-        TableValidator.Result result = TableValidator.validate(content, projectTables, formNames(projectId));
+    /** The names of a project's tables and forms, to change as the caller likes. */
+    private record Names(Set<String> tables, Set<String> forms) {
+    }
+
+    private Names namesOf(UUID projectId) {
+        return new Names(tableNames(projectId), formNames(projectId));
+    }
+
+    /** All that a project holds, by name. */
+    private record Contents(List<GeneratorTable> tables, List<GeneratorForm> forms) {
+    }
+
+    /** All that a project the actor may read holds, to be read once the database has given it. */
+    private Contents contents(ParticipantPrincipal actor, String owner, UUID projectId) {
+        return state.aside(() -> {
+            readable(actor, owner, projectId);
+            return new Contents(tables.findByProjectIdOrderByNameAsc(projectId),
+                    forms.findByProjectIdOrderByNameAsc(projectId));
+        });
+    }
+
+    private static List<String> requireValid(TableJson content, Names names) {
+        TableValidator.Result result = TableValidator.validate(content, names.tables(), names.forms());
         if (!result.errors().isEmpty()) {
             throw Errors.badRequest(String.join("\n", result.errors()));
         }

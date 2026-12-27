@@ -302,4 +302,18 @@ class SharedPlacesTests {
 
         assertThat(places.accounts()).isZero();
     }
+
+    /** Then a place is free although somebody waits: it is kept for the others. */
+    @Test
+    void whoHasAsManyAsOneMayWaits_andAnotherDoesNot() {
+        SharedPlaces<UUID> four = new SharedPlaces<>(4, 2);
+        SharedPlaces.Place first = four.take(BUSY);
+        four.take(BUSY);
+
+        assertThat(four.takeWithin(BUSY, Duration.ofMillis(20))).isNull();
+        assertThat(four.takeWithin(RARE, Duration.ZERO)).isNotNull();
+
+        four.giveBack(first);
+        assertThat(four.takeWithin(BUSY, Duration.ZERO)).isNotNull();
+    }
 }

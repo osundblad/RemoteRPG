@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.TestCampaign;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
+import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -27,6 +28,7 @@ import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
@@ -41,19 +43,23 @@ import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.generator.EntryJson;
 import se.eris.rrpg.remoterpg.generator.TableJson;
+import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
 
@@ -110,6 +116,10 @@ class LimitsInForceTests {
     FloorCommands floors;
     @Autowired
     Users users;
+    @Autowired
+    GeneratorTableRepository tables;
+    @Autowired
+    PlayState state;
 
     private TestCampaign campaign;
     private ParticipantPrincipal gm;
@@ -370,6 +380,31 @@ class LimitsInForceTests {
             assertThat(result.replaced()).containsExactly("ships");
             assertThat(result.errors()).containsExactly(
                     "towns: A table can have at most 100 rows, counting its sub-tables'");
+        }
+
+        /** What may stay for the sake of the table it replaces may not once that is another, or gone. */
+        @Test
+        void oneAsLargeIsLeftOut_whenTheTableItReplacesIsChangedMeanwhile() throws Exception {
+            AtomicReference<GeneratorUploadResult> result = new AtomicReference<>();
+            GeneratorServiceProbe.whileItWaits(generator, project, () -> result.set(generator.upload(gm, owner, project,
+                    Map.of("ships.json", file("ships", 150)), true)), () -> renamed("ships", "boats"));
+
+            assertThat(result.get().errors()).singleElement().asString().startsWith("ships: It has more rows");
+            assertThat(generator.tables(gm, owner, project)).extracting(GeneratorTableSummaryDto::name)
+                    .containsExactly("boats");
+
+            GeneratorServiceProbe.whileItWaits(generator, project,
+                    () -> refused(() -> generator.saveTable(gm, owner, project, "boats", rows("boats", 150)),
+                            HttpStatus.BAD_REQUEST, "was changed meanwhile"), () -> renamed("boats", "boats"));
+        }
+
+        /** As another request changes it, which has the project's turn. */
+        private void renamed(String from, String to) {
+            state.inNewTransaction(() -> {
+                GeneratorTable table = tables.findByProjectIdAndName(project, from).orElseThrow();
+                table.setName(to);
+                table.setUpdatedAt(Instant.now().plusSeconds(1));
+            });
         }
 
         @Test
