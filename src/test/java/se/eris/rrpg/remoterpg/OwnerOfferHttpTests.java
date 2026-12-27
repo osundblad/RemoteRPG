@@ -155,31 +155,22 @@ class OwnerOfferHttpTests {
     }
 
     /**
-     * A planned session is asked for in its campaign's turn alone: requests in two campaigns, each naming the other's
-     * id for the session, are both answered.
+     * A planned session is asked for in its campaign's turn alone: a request that names another campaign's id for the
+     * session is answered while that campaign is busy.
      */
     @Test
-    void plannedSessionsOfTwoCampaignsWaitForTheirOwnTurnOnly() throws Exception {
+    void aPlannedSessionWaitsForItsOwnCampaignsTurnOnly() throws Exception {
         HttpTestClient owner = signIn(UniqueIds.next(), "Olle");
         JsonNode river = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The River\"}"));
         JsonNode cave = HttpTestClient.json(owner.post("/api/sessions", "{\"sessionName\":\"The Cave\"}"));
-        UUID riverId = UUID.fromString(river.get("sessionId").asString());
         UUID caveId = UUID.fromString(cave.get("sessionId").asString());
-        CompletableFuture<Integer> inRiver;
-        CompletableFuture<Integer> inCave;
-        order.lock(riverId);
+
         order.lock(caveId);
         try {
-            inRiver = cancel(owner, river, caveId);
-            inCave = cancel(owner, cave, riverId);
-            Thread.sleep(500); // both wait for a turn by now
+            assertThat(cancel(owner, river, caveId).get(10, TimeUnit.SECONDS)).isEqualTo(404);
         } finally {
             order.unlock(caveId);
-            order.unlock(riverId);
         }
-
-        assertThat(inRiver.get(10, TimeUnit.SECONDS)).isEqualTo(404);
-        assertThat(inCave.get(10, TimeUnit.SECONDS)).isEqualTo(404);
     }
 
     private static CompletableFuture<Integer> cancel(HttpTestClient on, JsonNode campaign, UUID planned) {

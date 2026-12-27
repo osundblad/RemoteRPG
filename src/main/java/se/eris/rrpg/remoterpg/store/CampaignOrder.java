@@ -55,8 +55,7 @@ public class CampaignOrder {
      * what the other waits for would never go on.
      */
     public void lockOnly(UUID sessionId) {
-        if (turns.entrySet().stream().anyMatch(turn -> !turn.getKey().equals(sessionId)
-                && turn.getValue().lock.isHeldByCurrentThread())) {
+        if (hasAnotherTurnThan(sessionId)) {
             throw new IllegalStateException("Has another campaign's turn while it asks for that of " + sessionId);
         }
         lock(sessionId);
