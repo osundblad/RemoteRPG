@@ -319,12 +319,13 @@ the answer does not tell which.
   login's game master role; a game master's place taken away).
 - **Imports** (a campaign, a map, objects or pictures from a file): an approved user has one under way at a time,
   however many browsers they use, whichever campaign it is into. The game masters who are none (guests, and those
-  waiting for approval) of all of one owner's campaigns have one together, beside the owner's own, and so have those
-  of all campaigns without an owner; without the sign-in gate, each browser has one. There are four in all on the
-  server. One more waits up to ten seconds, without holding up the campaign, and is then refused, as is a ninth of the
-  same user, or of the same guest's login, at once (`ImportPlaces`). What a file's JSON holds is counted before
-  anything is made of it, and one that holds far more than the app writes is refused (`JsonSize`), as are the table
-  files of one upload together; the pictures of an archive are read one at a time.
+  waiting for approval) of all of one owner's campaigns have one together, beside the owner's own, and so have those of
+  all campaigns without an owner; without the sign-in gate, each browser has one. There are four in all on the server.
+  One more waits up to ten seconds, without holding up the campaign, and is then refused, as is a ninth of the same
+  user, or of the same guest's login, at once (`ImportPlaces`). What a file's JSON holds is counted before anything is
+  made of it, and one that holds far more than the app writes is refused (`JsonSize`), as are the table files of one
+  upload together (which is also refused as soon as its tables are more than a project may hold); the pictures of an
+  archive are read one at a time.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at once
   as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20 minutes or

@@ -1,10 +1,12 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import se.eris.rrpg.remoterpg.generator.TableJson;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -83,5 +85,42 @@ class GeneratorUploadsTests {
         assertThat(errors).filteredOn(e -> e.startsWith("form ")).hasSize(10);
         assertThat(errors).last().isEqualTo(
                 "two.zip: larger than 50 MB unpacked, with the other ZIP files; the rest was not read");
+    }
+
+    @Test
+    void numbersInATableCountAsTheTextsTheyAreReadAs() {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        for (int i = 1; i <= 4; i++) {
+            files.put("Table" + i + ".json", ("{\"entries\":[{\"parameters\":[" + "1,".repeat(1_600_000) + "1]}]}")
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+
+        GeneratorUploads.Found found = read(files);
+
+        assertThat(found.tables).containsOnlyKeys("Table1", "Table2", "Table3");
+        assertThat(errors).containsExactly("Table4.json" + TOO_MUCH);
+    }
+
+    @Test
+    void aTableToFixIsWrittenAsLongAsItMayBeKept() {
+        TableJson small = read(Map.of("Small.json", table(3))).tables.get("Small");
+        assertThat(uploads.textToFix(small)).isEqualTo(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(small));
+    }
+
+    /** Indented, this one would be hundreds of megabytes: writing it whole would take seconds and that much memory. */
+    @Test
+    void aDeepTableToFixIsNotWrittenFurtherThanItMayBeKept() {
+        String deep = "{\"entries\":[{}],\"subTables\":[".repeat(100)
+                + new String(table(200_000), StandardCharsets.UTF_8) + "]}".repeat(100);
+        TableJson table = read(Map.of("Deep.json", deep.getBytes(StandardCharsets.UTF_8))).tables.get("Deep");
+        assertThat(table).isNotNull();
+
+        long before = allocated();
+        assertThat(uploads.textToFix(table)).isNull();
+        assertThat(allocated() - before).isLessThan(20_000_000);
+    }
+
+    private static long allocated() {
+        return ((com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean()).getCurrentThreadAllocatedBytes();
     }
 }

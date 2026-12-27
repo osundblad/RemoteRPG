@@ -16,7 +16,7 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 class JsonSizeTests {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final JsonSize SMALL = new JsonSize(3, 20);
+    private static final JsonSize SMALL = new JsonSize(3, 20, 1);
 
     private static void require(JsonMapper mapper, String json) {
         SMALL.require(mapper, json.getBytes(StandardCharsets.UTF_8), "a.json");
@@ -34,6 +34,14 @@ class JsonSizeTests {
             "[{},{},{} and then no JSON"})
     void moreIsRefused(String json) {
         refused(() -> require(JSON, json), HttpStatus.BAD_REQUEST, "a.json holds too much");
+    }
+
+    @Test
+    void aNumberReadAsATextCountsAsOne() {
+        JsonSize texts = new JsonSize(3, 20, 2);
+        assertThat(new JsonSize.Room(texts).takes(JSON, "[1,2,3,4,5,6,7,8]".getBytes(StandardCharsets.UTF_8))).isTrue();
+        assertThat(new JsonSize.Room(texts).takes(JSON, "[1,2,3,4,5,6,7,8,9]".getBytes(StandardCharsets.UTF_8)))
+                .isFalse();
     }
 
     @Test

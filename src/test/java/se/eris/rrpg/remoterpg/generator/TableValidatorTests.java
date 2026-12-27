@@ -453,4 +453,34 @@ class TableValidatorTests {
         assertThat(errors.getFirst()).startsWith("loot > nnn").endsWith("row 1 is null");
         assertThat(String.join("", errors).length()).isLessThan(51 * 501);
     }
+
+    /** A table with so many sub-tables, each within the one before. */
+    private static TableJson nested(int levels) {
+        TableJson table = new TableJson("t", List.of(row("a")), List.of());
+        for (int i = 0; i < levels; i++) {
+            table = new TableJson("t", List.of(row("a")), List.of(table));
+        }
+        return table;
+    }
+
+    @Test
+    void subTablesMayNestSoDeepAndNoDeeper() {
+        assertThat(validate(nested(20)).errors()).isEmpty();
+        assertThat(validate(nested(21)).errors()).singleElement().asString().contains("sub-tables may nest at most 20 deep");
+    }
+
+    /** What the expressions of a table would roll is worked out so far only, however short they are written. */
+    @ParameterizedTest
+    @ValueSource(strings = {"${1000d6kh1}", "${d6}"})
+    void tooManyExpressionsAreNotAllChecked(String expression) {
+        List<String> warnings = validate(weight(row(expression.repeat(50_001)), row("${d(6}"))).warnings();
+        assertThat(warnings).singleElement().asString().contains("row 1").contains("not checked, nor what follows");
+    }
+
+    @Test
+    void theErrorsAloneAreThoseThatKeepTheTableFromUse() {
+        TableJson table = weight(row("${d(6}"), new EntryJson(-1, null, "a", null, null, null, null, null, null));
+        assertThat(validate(table).warnings()).isNotEmpty();
+        assertThat(TableValidator.errors(table, Set.of(), Set.of())).isEqualTo(validate(table).errors()).hasSize(1);
+    }
 }
