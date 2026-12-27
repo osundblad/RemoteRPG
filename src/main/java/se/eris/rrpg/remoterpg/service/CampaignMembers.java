@@ -448,6 +448,8 @@ public class CampaignMembers {
             }
             if (session.getOwnerUserId() != null || participant.getRole() != Role.PLAYER) {
                 requireOwner(actor, signedInUserId, session);
+            } else {
+                requireGmNow(actor, session);
             }
             if (participant.getRole() == Role.GM) {
                 requireApprovedIfOwner(actor, signedInUserId, session, "get another game master's rejoin key");
@@ -782,7 +784,7 @@ public class CampaignMembers {
         requireRoomFor(sessionId);
         Set<UUID> askedBy = Stream.of(Optional.of(sessionId), asking(actor, signedInUserId, session))
                 .flatMap(Optional::stream).collect(Collectors.toSet());
-        // Counted before the user is looked up, as the user may ask in several campaigns at once
+        // Counted before the user is looked up, and given back when there is one
         if (!unknownEmails.take(askedBy)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many emails nobody here has; try again in an hour");
@@ -864,9 +866,15 @@ public class CampaignMembers {
         UUID actorUserId = session.getOwnerUserId() == null ? null
                 : participants.findById(actor.participantId()).map(Participant::getUserId).orElse(null);
         authorization.requireOwner(actor, session.getId(), session.getOwnerUserId(), actorUserId, signedInUserId);
-        if (authorization.gmsOwn(session.getOwnerUserId())
-                && participants.findByIdAndSessionId(actor.participantId(), session.getId())
-                        .filter(asking -> asking.getRole() == Role.GM).isEmpty()) {
+        if (authorization.gmsOwn(session.getOwnerUserId())) {
+            requireGmNow(actor, session);
+        }
+    }
+
+    /** Requires that the place the actor asks from is a game master's in the campaign as it is in its turn. */
+    private void requireGmNow(ParticipantPrincipal actor, GameSession session) {
+        if (participants.findByIdAndSessionId(actor.participantId(), session.getId())
+                .filter(asking -> asking.getRole() == Role.GM).isEmpty()) {
             throw Errors.forbidden("Only the game master can do that");
         }
     }

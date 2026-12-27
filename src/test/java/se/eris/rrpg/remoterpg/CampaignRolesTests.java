@@ -280,6 +280,8 @@ class CampaignRolesTests {
                 members.join(new JoinSessionRequest(made.joinCode(), "Second", null), null).info());
         members.setRole(first, null, first.sessionId(), second.participantId(), Role.GM);
         ParticipantPrincipal secondGm = asGm(second);
+        UUID player = members.join(new JoinSessionRequest(made.joinCode(), "Pat", null), null).info().participantId();
+        assertThat(sessions.ownsOrRuns(secondGm, first.sessionId())).isTrue();
 
         if (removed) {
             members.removeParticipant(first, null, first.sessionId(), second.participantId());
@@ -291,6 +293,11 @@ class CampaignRolesTests {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> members.removeParticipant(secondGm, null, first.sessionId(), first.participantId()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> members.rejoinKeyOf(secondGm, null, first.sessionId(), player))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(sessions.ownsOrRuns(secondGm, first.sessionId())).as("may delete the campaign").isFalse();
+        assertThat(sessions.ownsOrRuns(first, first.sessionId())).isTrue();
+        assertThat(members.rejoinKeyOf(first, null, first.sessionId(), player).rejoinKey()).isNotBlank();
         assertThat(participants.findById(first.participantId()).orElseThrow().getRole()).isEqualTo(Role.GM);
     }
 
