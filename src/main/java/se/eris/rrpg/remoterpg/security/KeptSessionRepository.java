@@ -324,29 +324,30 @@ public final class KeptSessionRepository<S extends Session>
     }
 
     /**
-     * Ends the session, whose browser is being moved to another; the names of what it held as it ended, none when it
-     * had ended already. Reading and ending it are one step for whoever else writes the session. What of that is taken
-     * along, of the names in {@code taking}, is remembered for a while ({@link #movedWith}), as is whether a sign-in
-     * moves it ({@link #movedBySignIn}). Whoever moves it says where to ({@link #movedTo}), and when that is done
-     * ({@link #moveAnswered}).
+     * Ends the session, whose browser is being moved to another; the names of what it held as it ended, null when it
+     * had ended already: then this is no move of it, and whoever ended it says where its browser went. Reading and
+     * ending it are one step for whoever else writes the session. What of that is taken along, of the names in {@code
+     * taking}, is remembered for a while ({@link #movedWith}), as is whether a sign-in moves it ({@link
+     * #movedBySignIn}). Whoever moves it says where to ({@link #movedTo}), and when that is done ({@link
+     * #moveAnswered}).
      */
-    @NonNull Set<String> end(@NonNull String id, @NonNull Set<String> taking, boolean signIn) {
+    @Nullable Set<String> end(@NonNull String id, @NonNull Set<String> taking, boolean signIn) {
         ReentrantLock lock = kept.lock(id);
         lock.lock();
         try {
             Copy now = findById(id);
-            Set<String> held = now == null ? Set.of() : Set.copyOf(now.getAttributeNames());
-            Set<String> taken = held.stream().filter(taking::contains).collect(Collectors.toUnmodifiableSet());
-            if (now != null) {
-                // Before it ends, so that nobody finds it gone and is not told of the move
-                remember(id, new Moved(taken, signIn, kept.now(), null, null));
+            if (now == null) {
+                deleteById(id); // a row that has run out, say
+                return null;
             }
+            Set<String> held = Set.copyOf(now.getAttributeNames());
+            Set<String> taken = held.stream().filter(taking::contains).collect(Collectors.toUnmodifiableSet());
+            // Before it ends, so that nobody finds it gone and is not told of the move
+            remember(id, new Moved(taken, signIn, kept.now(), null, null));
             try {
                 deleteById(id);
             } catch (RuntimeException | Error e) {
-                if (now != null) {
-                    forget(id); // nobody is moved then; a move before this one is told of still
-                }
+                forget(id); // nobody is moved then
                 throw e;
             }
             return held;

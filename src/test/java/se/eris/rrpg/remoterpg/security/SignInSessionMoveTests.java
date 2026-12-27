@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -21,6 +22,7 @@ import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.transaction.support.TransactionOperations;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -41,8 +43,10 @@ import java.util.function.Predicate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -368,6 +372,54 @@ class SignInSessionMoveTests {
                     SessionLogin.prepareForSignIn((HttpServletRequest) request);
                     ((HttpServletRequest) request).getSession().setAttribute("signedIn", "Ann");
                 }));
+    }
+
+    /**
+     * Two sign-ins at once: the first took the campaign login along, and the second, which found the session ended,
+     * does not take the place of where that went. Whoever leaves with the old cookie is not told that it is done.
+     */
+    @Test
+    void aSecondSignInAtTheSameMomentDoesNotHideWhereTheFirstWent() throws Exception {
+        UUID place = UUID.randomUUID();
+        String id = sessionWithLogin(place);
+        MockHttpServletResponse first = new MockHttpServletResponse();
+        MockHttpServletResponse second = new MockHttpServletResponse();
+        new AfterSessionSaved().doFilter(withSession(id), second, (outer, answer) ->
+                new SessionRepositoryFilter<>(sessions).doFilter(outer, answer, (request, _) -> {
+                    HttpServletRequest signIn = (HttpServletRequest) request;
+                    assertThat(signIn.getSession(false)).isNotNull();
+                    signInOn(id, first);
+                    SessionLogin.prepareForSignIn(signIn);
+                    assertThat(asAnswered(id, leaving -> logins.logout(naming(place.toString(), leaving))))
+                            .as("under way").isFalse();
+                }));
+
+        String login = SessionLogin.PREFIX + place;
+        assertThat(sessions.findById(idIn(first)).getAttributeNames()).contains(login);
+        assertThat(sessions.findById(idIn(second)).getAttributeNames()).doesNotContain(login);
+        assertThat(asAnswered(id, leaving -> logins.logout(naming(place.toString(), leaving)))).as("logged out")
+                .isFalse();
+        assertThat(asAnswered(id, logins::signOut)).as("signed out").isFalse();
+    }
+
+    /** The boards close before the database is asked to delete the session, which may take long. */
+    @Test
+    void aSignOutClosesTheBoardsBeforeTheDatabaseIsAsked() throws Exception {
+        MapSession stored = new MapSession(UUID.randomUUID().toString());
+        stored.setAttribute(SessionLogin.PREFIX + UUID.randomUUID(), "a login");
+        FindByIndexNameSessionRepository<MapSession> database = mock();
+        when(database.findById(stored.getId())).thenReturn(stored);
+
+        ParticipantSockets sockets = mock();
+        SessionLogin leaving = new SessionLogin(mock(), sockets);
+
+        new SessionRepositoryFilter<>(keptInFrontOf(database)).doFilter(withSession(stored.getId()),
+                new MockHttpServletResponse(), (request, _) ->
+                        assertThat(leaving.signOut((HttpServletRequest) request)).isTrue());
+
+        InOrder order = inOrder(sockets, database);
+        order.verify(sockets).closeBrowser(stored.getId());
+        order.verify(database, atLeastOnce()).deleteById(stored.getId());
     }
 
     /** A sign-in between the check and the login: the join gets no session of its own, nor a cookie for one. */

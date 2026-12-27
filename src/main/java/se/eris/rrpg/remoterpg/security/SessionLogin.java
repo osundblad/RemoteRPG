@@ -238,9 +238,15 @@ public class SessionLogin {
             return true;
         }
         KeptSessionRepository<?> kept = keptSessions(request);
+        if (session != null && kept != null) {
+            kept.endHere(List.of(browser));
+            sockets.closeBrowser(browser); // before the database is asked, which may be slow
+            invalidate(session, kept);
+            return !tookAlong(kept, browser);
+        }
         try {
             if (session != null) {
-                invalidate(session, kept);
+                session.invalidate();
             }
         } finally {
             sockets.closeBrowser(browser);
@@ -252,12 +258,10 @@ public class SessionLogin {
      * Ends the session at once, not as the request ends, and takes the browser's cookie away, also when the database
      * fails; but not the cookie of the new session a sign-in at this moment moved the browser to.
      */
-    private static void invalidate(HttpSession session, @Nullable KeptSessionRepository<?> kept) {
+    private static void invalidate(HttpSession session, KeptSessionRepository<?> kept) {
         String id = session.getId();
         try {
-            if (kept != null) {
-                kept.endForGood(id); // waits for a sign-in that is moving the browser
-            }
+            kept.endForGood(id); // waits for a sign-in that is moving the browser
         } finally {
             if (!tookAlong(kept, id)) {
                 session.invalidate();
@@ -324,12 +328,12 @@ public class SessionLogin {
 
     /**
      * Ends the browser's session, of which {@code taking} is taken along to the next; the names of what it held as it
-     * ended ({@link #heldNow}). Where the sessions are
+     * ended ({@link #heldNow}), null when it is kept in memory and another request had ended it. Where the sessions are
      * kept in memory, that is one step ({@link KeptSessionRepository#end}). A first campaign login that finds it ended
      * by a sign-in is refused (409): the browser is that one's now, and keeps its new cookie.
      */
-    private static Set<String> end(HttpServletRequest request, HttpSession session, Set<String> taking,
-                                   boolean signIn) {
+    private static @Nullable Set<String> end(HttpServletRequest request, HttpSession session, Set<String> taking,
+                                             boolean signIn) {
         KeptSessionRepository<?> kept = session.isNew() ? null : keptSessions(request);
         Set<String> held = kept != null ? kept.end(session.getId(), taking, signIn) : heldNow(request, session);
         if (!signIn && kept != null && kept.movedBySignIn(session.getId())) {
@@ -370,6 +374,11 @@ public class SessionLogin {
         }
         String from = before.getId();
         Set<String> stillHeld = end(request, before, Set.copyOf(held.keySet()), signIn);
+        if (stillHeld == null) {
+            // Another sign-in at this moment took everything along, and has said where to
+            newSession(request, held, Set.of());
+            return;
+        }
         KeptSessionRepository<?> kept = keptSessions(request);
         try {
             HttpSession after = newSession(request, held, stillHeld);
