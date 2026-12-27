@@ -61,6 +61,7 @@ public class AccountController {
         Users.Actor me = me(request);
         deletion.delete(me, me.userId(), true, shared, publisher::publish, publisher::publishSheet,
                 sockets::closeUser, sockets::close);
+        // Deleted either way: a sign-in on the browser at this moment keeps at most the guests' places it took along
         logins.signOut(request);
         SecurityContextHolder.clearContext();
     }

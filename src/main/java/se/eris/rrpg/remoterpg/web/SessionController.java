@@ -219,11 +219,15 @@ public class SessionController {
     /**
      * Logs the tab's campaign login out, and closes the browser's connections as that participant; the browser's other
      * campaigns stay logged in, and the participant's other devices connected. One that lets the browser in
-     * nowhere now goes too, as it could again: to a campaign in the trash, which may be restored.
+     * nowhere now goes too, as it could again: to a campaign in the trash, which may be restored. 409 when somebody
+     * signed in on the browser at that moment, which kept the login.
      */
     @PostMapping("/logout")
     public void logout(HttpServletRequest request) {
-        login.named(request).ifPresent(participantId -> login.logout(participantId, request));
+        if (!login.logout(request)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Somebody signed in here at the same moment. Log out again.");
+        }
     }
 
     /**

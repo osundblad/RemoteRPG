@@ -10,12 +10,14 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * The HTTP sessions, in front of the ones in the database (Spring Session JDBC, {@code sessions}): a session with a
@@ -47,8 +49,22 @@ public final class KeptSessionRepository<S extends Session>
     public sealed interface Copy extends Session {
     }
 
+    /** How long what a session held when it was moved is remembered: far longer than a request takes. */
+    static final Duration MOVE_REMEMBERED = Duration.ofMinutes(2);
+    /** The most moves remembered; the oldest go first. */
+    static final int MOST_MOVES = 10_000;
+
+    /** The names of what a session's browser took along as it was moved to another, and when that was. */
+    private record Moved(Set<String> taken, Instant at) {
+    }
+
     private final FindByIndexNameSessionRepository<S> sessions;
     private final KeptSessions kept;
+    /**
+     * The sessions ended lately by moving their browser to another ({@link #end}), by their ids, the oldest first; read
+     * and changed under its own monitor.
+     */
+    private final Map<String, Moved> moved = new LinkedHashMap<>();
     private final NextSessionId ids;
     private final Function<Object, byte[]> write;
     private final Function<byte[], @Nullable Object> read;
@@ -217,17 +233,83 @@ public final class KeptSessionRepository<S extends Session>
     }
 
     /**
-     * Ends the session; the names of what it held as it ended, none when it had ended already. Reading and ending it
-     * are one step for whoever else writes the session.
+     * Ends the session, whose browser is being moved to another; the names of what it held as it ended, none when it
+     * had ended already. Reading and ending it are one step for whoever else writes the session. What of that is taken
+     * along, of the names in {@code taking}, is remembered for a while when it holds a login or a sign-in
+     * ({@link #movedWith}).
      */
-    @NonNull Set<String> end(@NonNull String id) {
+    @NonNull Set<String> end(@NonNull String id, @NonNull Set<String> taking) {
         ReentrantLock lock = kept.lock(id);
         lock.lock();
         try {
             Copy now = findById(id);
             Set<String> held = now == null ? Set.of() : Set.copyOf(now.getAttributeNames());
-            deleteById(id);
+            Set<String> taken = held.stream().filter(taking::contains).collect(Collectors.toUnmodifiableSet());
+            boolean tells = SessionLogin.holdsLoginOrSignIn(taken);
+            if (tells) {
+                // Before it ends, so that nobody finds it gone and is not told of the move
+                remember(id, new Moved(taken, kept.now()));
+            }
+            try {
+                deleteById(id);
+            } catch (RuntimeException | Error e) {
+                if (tells) {
+                    forget(id); // nobody is moved then; a move before this one is told of still
+                }
+                throw e;
+            }
             return held;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * The names of what the session's browser took along when it was moved to another a short while ago, which may hold
+     * it now; none for one that ended otherwise. Whoever finds a session gone is told of the move that ended it.
+     */
+    @NonNull Set<String> movedWith(@NonNull String id) {
+        synchronized (moved) {
+            Moved move = moved.get(id);
+            return move == null || !remembered(move) ? Set.of() : move.taken();
+        }
+    }
+
+    private void remember(String id, Moved move) {
+        synchronized (moved) {
+            moved.put(id, move);
+            Iterator<Moved> oldest = moved.values().iterator();
+            while (oldest.hasNext() && (!remembered(oldest.next()) || moved.size() > MOST_MOVES)) {
+                oldest.remove();
+            }
+        }
+    }
+
+    private void forget(String id) {
+        synchronized (moved) {
+            moved.remove(id);
+        }
+    }
+
+    private boolean remembered(Moved move) {
+        return move.at().plus(MOVE_REMEMBERED).isAfter(kept.now());
+    }
+
+    /**
+     * Removes an attribute from the session as it is stored now, rather than as the request ends; whether there was a
+     * session to remove it from.
+     */
+    boolean removeNow(@NonNull String id, @NonNull String attribute) {
+        ReentrantLock lock = kept.lock(id);
+        lock.lock();
+        try {
+            Copy now = findById(id);
+            if (now == null) {
+                return false;
+            }
+            now.removeAttribute(attribute);
+            save(now);
+            return true;
         } finally {
             lock.unlock();
         }
