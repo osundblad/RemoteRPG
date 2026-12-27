@@ -2,10 +2,9 @@ package se.eris.rrpg.remoterpg.security;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
-import org.springframework.transaction.CannotCreateTransactionException;
+import se.eris.rrpg.remoterpg.store.DatabaseAway;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -257,21 +256,15 @@ public final class KeptSessionRepository<S extends Session>
      * Their rows are to be deleted then ({@link #deleteEnded(Collection)}).
      */
     void endHere(@NonNull Collection<String> ids) {
-        for (String id : ids) {
-            ReentrantLock lock = kept.lock(id);
-            lock.lock(); // whoever is moving the browser, or writing the session, is done first
-            try {
-                ended.add(id);
-                kept.changed(id);
-            } finally {
-                lock.unlock();
-            }
-        }
+        // No lock is waited for: who holds one may be waiting for the database. Who is writing one of them now writes
+        // to a row that is deleted then
+        ended.addAll(ids);
+        ids.forEach(kept::changed);
     }
 
     /**
      * Ends the session for good, as its browser signs out: it has ended also when the database fails, which is thrown,
-     * and its row is deleted later then ({@link #deleteEnded()}).
+     * and its row is deleted later then ({@link #deleteEnded()}). Whoever was moving the browser is done after this.
      */
     void endForGood(@NonNull String id) {
         endHere(List.of(id));
@@ -295,7 +288,7 @@ public final class KeptSessionRepository<S extends Session>
                 } else if (first != e) {
                     first.addSuppressed(e);
                 }
-                if (noConnection(e)) {
+                if (DatabaseAway.gaveNoConnection(e)) {
                     break;
                 }
             }
@@ -310,11 +303,6 @@ public final class KeptSessionRepository<S extends Session>
         if (!ended.isEmpty()) {
             deleteEnded(List.copyOf(ended));
         }
-    }
-
-    private static boolean noConnection(RuntimeException failure) {
-        return failure instanceof CannotCreateTransactionException
-                || failure instanceof DataAccessResourceFailureException;
     }
 
     private void deleteRow(String id) {
@@ -398,6 +386,16 @@ public final class KeptSessionRepository<S extends Session>
     boolean movedBySignIn(@NonNull String id) {
         Moved move = move(id);
         return move != null && move.signIn();
+    }
+
+    /**
+     * Whether a sign-in is moving the session's browser to another, or was answered a moment ago: a request that comes
+     * with the session now left before the browser had that answer.
+     */
+    boolean beingMovedBySignIn(@NonNull String id) {
+        Moved move = move(id);
+        return move != null && move.signIn()
+                && (move.answered() == null || move.answered().plus(MOVE_ANSWERED).isAfter(kept.now()));
     }
 
     /** The browser of the session {@code from} is moved to {@code to}, a session its request has made. */

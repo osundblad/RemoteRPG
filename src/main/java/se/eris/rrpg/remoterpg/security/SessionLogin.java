@@ -12,6 +12,7 @@ import org.springframework.session.SessionRepository;
 import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.store.DatabaseAway;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.net.URLDecoder;
@@ -193,24 +194,34 @@ public class SessionLogin {
     /**
      * Refuses (409) a request that would log the browser in to a campaign when somebody has signed in on the browser
      * since the request came: a login made now would be lost with the session from before, or take the browser away from
-     * the one signed in. Asked before anything is made for the login.
+     * the one signed in. Asked before anything is made for the login; a sign-in between that and the login refuses it
+     * too ({@link #end(HttpServletRequest, HttpSession, Set, boolean)}).
      */
     public void requireNotMoved(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
+        String browser = browserOf(request);
         KeptSessionRepository<?> kept = keptSessions(request);
-        if (session != null && kept != null && kept.movedBySignIn(session.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Somebody signed in here at the same moment. Try again.");
+        if (browser != null && kept != null && (request.getSession(false) == null
+                ? kept.beingMovedBySignIn(browser) : kept.movedBySignIn(browser))) {
+            throw overtaken();
         }
     }
 
+    private static ResponseStatusException overtaken() {
+        return new ResponseStatusException(HttpStatus.CONFLICT,
+                "Somebody signed in here at the same moment. Try again.");
+    }
+
     /**
-     * Whether the campaign login the request was let in with has been logged out since, on the session its browser has
+     * Whether the campaign login of the participant, which the request's session had as it came, has been logged out
+     * since, on the session its browser has
      * now ({@link SignedInRequests#sessionOf}); false where the sessions are not kept in memory.
      */
     static boolean loggedOut(HttpServletRequest request, @Nullable String browser, UUID participantId) {
         KeptSessionRepository<?> kept = keptSessions(request);
-        return browser != null && kept != null && kept.lacks(browser, PREFIX + participantId);
+        HttpSession session = request.getSession(false);
+        return browser != null && kept != null && session != null
+                && session.getAttribute(PREFIX + participantId) != null
+                && kept.lacks(browser, PREFIX + participantId);
     }
 
     /**
@@ -313,13 +324,16 @@ public class SessionLogin {
     /**
      * Ends the browser's session, of which {@code taking} is taken along to the next; the names of what it held as it
      * ended ({@link #heldNow}). Where the sessions are
-     * kept in memory, that is one step ({@link KeptSessionRepository#end}).
+     * kept in memory, that is one step ({@link KeptSessionRepository#end}). A first campaign login that finds it ended
+     * by a sign-in is refused (409): the browser is that one's now, and keeps its new cookie.
      */
     private static Set<String> end(HttpServletRequest request, HttpSession session, Set<String> taking,
                                    boolean signIn) {
-        Object sessions = request.getAttribute(SessionRepositoryFilter.SESSION_REPOSITORY_ATTR);
-        Set<String> held = !session.isNew() && sessions instanceof KeptSessionRepository<?> kept
-                ? kept.end(session.getId(), taking, signIn) : heldNow(request, session);
+        KeptSessionRepository<?> kept = session.isNew() ? null : keptSessions(request);
+        Set<String> held = kept != null ? kept.end(session.getId(), taking, signIn) : heldNow(request, session);
+        if (!signIn && kept != null && kept.movedBySignIn(session.getId())) {
+            throw overtaken();
+        }
         session.invalidate();
         return held;
     }
@@ -426,7 +440,9 @@ public class SessionLogin {
         try {
             return kept.removeNow(browser, login) || !kept.movedWith(browser).contains(login);
         } catch (RuntimeException e) {
-            session.removeAttribute(login); // tried once more as the request ends
+            if (!DatabaseAway.gaveNoConnection(e)) {
+                session.removeAttribute(login); // tried once more as the request ends, but not to wait as long again
+            }
             throw e;
         }
     }
