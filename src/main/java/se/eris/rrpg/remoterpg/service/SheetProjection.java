@@ -20,8 +20,11 @@ import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.ResourceDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -31,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -52,8 +56,15 @@ public class SheetProjection {
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
-    public SheetProjection(TokenRepository tokens, GeneratorRolls generator,
-            TokenCache tokenCache) {
+    private final TableProjectChanges changes;
+    /** Tells whether the campaign's players wait for what this thread waits for. */
+    private final CampaignOrder order;
+    private final KeptDerivedValues kept = new KeptDerivedValues();
+
+    public SheetProjection(TokenRepository tokens, GeneratorRolls generator, TokenCache tokenCache,
+                           TableProjectChanges changes, CampaignOrder order) {
+        this.order = order;
+        this.changes = changes;
         this.tokenCache = tokenCache;
         this.tokens = tokens;
         this.generator = generator;
@@ -270,17 +281,51 @@ public class SheetProjection {
 
     /**
      * The campaign's derived values for the sheet, rolling on its tables project when a formula asks, within the time
-     * that every sheet worked out against {@code campaign} shares.
+     * that every sheet worked out against {@code campaign} shares. Those that roll tables are kept for the next who
+     * asks, and worked out a few at a time ({@link KeptDerivedValues}): when no place comes in time, the values that
+     * roll have the problem {@link DerivedValues#NOT_IN_TIME}, as when the time limit is up.
      */
     List<CharacterSheetDto.Value> derivedValues(SheetCampaign campaign, CharacterSheet sheet) {
         CampaignRules rules = campaign.rules();
+        if (!DerivedValues.rollTables(rules.derivedValues())) {
+            return workedOut(campaign, sheet, () -> {
+                throw new IllegalStateException("No formula rolls a table");
+            });
+        }
         List<UUID> projects = rules.tablesProjectIds();
-        return DerivedValues.of(rules.derivedValues(), campaign.stats(), rules.fields(), sheet,
-                campaign.derivedTables(() -> {
-                    if (projects.isEmpty()) {
-                        throw new IllegalArgumentException("The campaign has no tables project");
-                    }
-                    return generator.tablesOf(projects, campaign.asker());
-                }), campaign.derivedBudget());
+        KeptDerivedValues.Key key = new KeptDerivedValues.Key(rules.derivedValues(),
+                DerivedValues.variables(campaign.stats(), rules.fields(), sheet).own(), projects,
+                campaign.derivedChanges(() -> projects.stream().map(changes::of).toList()));
+        Duration most = order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT;
+        List<CharacterSheetDto.Value> values = campaign.waiting(most, (left, waited) -> kept.of(key, campaign.asker(),
+                left, waited, () -> withTables(campaign, sheet, projects)));
+        return values != null ? values : workedOut(campaign, sheet, () -> {
+            throw new IllegalArgumentException(DerivedValues.NOT_IN_TIME);
+        });
+    }
+
+    private KeptDerivedValues.Worked withTables(SheetCampaign campaign, CharacterSheet sheet, List<UUID> projects) {
+        AtomicBoolean unread = new AtomicBoolean();
+        Supplier<List<Table>> tables = campaign.derivedTables(() -> {
+            if (projects.isEmpty()) {
+                throw new IllegalArgumentException("The campaign has no tables project");
+            }
+            return generator.tablesOf(projects, campaign.asker());
+        });
+        List<CharacterSheetDto.Value> values = workedOut(campaign, sheet, () -> {
+            try {
+                return tables.get();
+            } catch (RuntimeException e) {
+                unread.set(true); // it may go well the next time
+                throw e;
+            }
+        });
+        return new KeptDerivedValues.Worked(values, !unread.get() && !campaign.derivedBudget().exhausted());
+    }
+
+    private static List<CharacterSheetDto.Value> workedOut(SheetCampaign campaign, CharacterSheet sheet,
+                                                           Supplier<List<Table>> tables) {
+        return DerivedValues.of(campaign.rules().derivedValues(), campaign.stats(), campaign.rules().fields(), sheet,
+                tables, campaign.derivedBudget());
     }
 }

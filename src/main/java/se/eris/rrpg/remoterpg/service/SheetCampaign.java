@@ -12,9 +12,11 @@ import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -56,12 +58,32 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
     }
 
     /**
+     * How many times each tables project had been changed when this was first asked for, as {@code read} gives it:
+     * before the tables are read, and the same for every sheet, as the tables are.
+     */
+    List<Long> derivedChanges(Supplier<List<Long>> read) {
+        return derived.changes(read);
+    }
+
+    /**
+     * What {@code work} gives, called with how long it may wait for a place: what is left of {@code most}, which all
+     * that wait for this campaign have together. {@code work} tells with the {@link Runnable} when it has waited, and
+     * the time until then does not count against the time limit.
+     */
+    <T extends @Nullable Object> T waiting(Duration most, BiFunction<Duration, Runnable, T> work) {
+        return derived.waiting(most, work);
+    }
+
+    /**
      * The time limit of the derived values, which starts once the first of them is worked out, and the tables they
      * roll on, read once the first of them rolls one.
      */
     static final class DerivedBudget {
 
         private RollBudget.Output output;
+        /** How long was waited for places, in nanoseconds. */
+        private long waited;
+        private List<Long> changes;
         private List<Table> tables;
         /** Why the tables could not be read, given again to every sheet that asks for them. */
         private RuntimeException unreadable;
@@ -76,9 +98,22 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
 
         RollBudget.Output output() {
             if (output == null) {
-                output = DerivedValues.budget();
+                output = new RollBudget.Output(DerivedValues.MAX_DURATION, () -> System.nanoTime() - waited);
             }
             return output;
+        }
+
+        List<Long> changes(Supplier<List<Long>> read) {
+            if (changes == null) {
+                changes = List.copyOf(read.get());
+            }
+            return changes;
+        }
+
+        <T extends @Nullable Object> T waiting(Duration most, BiFunction<Duration, Runnable, T> work) {
+            long from = System.nanoTime();
+            return work.apply(Duration.ofNanos(Math.max(0, most.toNanos() - waited)),
+                    () -> waited += System.nanoTime() - from);
         }
 
         List<Table> tables(Supplier<List<Table>> read) {

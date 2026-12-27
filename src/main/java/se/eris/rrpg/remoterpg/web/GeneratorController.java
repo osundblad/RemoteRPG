@@ -42,6 +42,7 @@ import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.GeneratorUploads;
 import se.eris.rrpg.remoterpg.service.HeavyWork;
 import se.eris.rrpg.remoterpg.service.SampleTables;
+import se.eris.rrpg.remoterpg.service.TableRefreshes;
 import se.eris.rrpg.remoterpg.service.Zips;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
@@ -64,10 +65,12 @@ public class GeneratorController {
     private final SampleTables samples;
     private final ExportDownloads exports;
     private final HeavyWork heavy;
+    private final TableRefreshes refreshes;
 
     public GeneratorController(GeneratorService generator, GeneratorRolls rolls, CharacterSheets characterSheets,
                                BoardEventPublisher publisher, SampleTables samples, ExportDownloads exports,
-                               HeavyWork heavy) {
+                               HeavyWork heavy, TableRefreshes refreshes) {
+        this.refreshes = refreshes;
         this.heavy = heavy;
         this.exports = exports;
         this.samples = samples;
@@ -79,10 +82,10 @@ public class GeneratorController {
 
     /**
      * The project's tables changed: the campaigns whose derived values roll on them get their sheets again, each
-     * campaign's sent in its turn (see {@link CharacterSheets#refreshForTables}).
+     * campaign's sent in its turn (see {@link CharacterSheets#refreshForTables}), soon after this request is answered.
      */
     private void tablesChanged(UUID projectId) {
-        characterSheets.refreshForTables(projectId, publisher::publishSheet);
+        refreshes.changed(projectId, changed -> characterSheets.refreshForTables(changed, publisher::publishSheet));
     }
 
     /** What the work gives, done with one of the places of {@link HeavyWork}: for game masters, who alone may ask. */

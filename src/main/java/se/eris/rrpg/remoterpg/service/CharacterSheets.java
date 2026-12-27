@@ -521,7 +521,9 @@ public class CharacterSheets {
      * in. Each change is given to {@code publish}, and all of them returned. Each campaign in a transaction of its
      * own, in its turn, which it holds until its changes have been published: one transaction changes one campaign
      * (see {@code CampaignStore}), and the campaign's events go out in the order of its changes. So it runs in no
-     * transaction of its own, which would only hold a connection meanwhile.
+     * transaction of its own, which would only hold a connection meanwhile. The values are worked out before the turn
+     * is taken, and are kept for it, so that who plays does not wait for them. Several changes of a project in a row
+     * are to be refreshed for together ({@link TableRefreshes}).
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish) {
@@ -529,6 +531,7 @@ public class CharacterSheets {
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
+                state.beforeCampaignTurn(found.getId(), () -> workOut(found.getId()));
                 state.inCampaignTurn(found.getId(), () -> {
                     SheetCampaign campaign = campaigns.load(found.getId());
                     return sheets.findBySessionId(found.getId()).stream()
@@ -541,6 +544,14 @@ public class CharacterSheets {
             }
         }
         return changes;
+    }
+
+    /** Works out the derived values of the campaign's sheets, for {@link SheetProjection} to keep. */
+    private void workOut(UUID sessionId) {
+        if (sessions.findById(sessionId).isPresent()) {
+            SheetCampaign campaign = campaigns.load(sessionId);
+            sheets.findBySessionId(sessionId).forEach(sheet -> projection.derivedValues(campaign, sheet));
+        }
     }
 
     /** Puts the wounds of every character in the campaign on its tokens again, e.g. after hit point settings changed. */

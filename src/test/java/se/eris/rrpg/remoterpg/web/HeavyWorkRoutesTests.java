@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.HeavyWork;
 import se.eris.rrpg.remoterpg.service.HeavyWorkProbe;
 import se.eris.rrpg.remoterpg.service.SampleTables;
+import se.eris.rrpg.remoterpg.service.TableRefreshesProbe;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.io.ByteArrayOutputStream;
@@ -48,7 +49,7 @@ class HeavyWorkRoutesTests {
     private final GeneratorService projects = mock(GeneratorService.class);
     private final GeneratorController generator = new GeneratorController(projects,
             mock(GeneratorRolls.class), mock(CharacterSheets.class), mock(BoardEventPublisher.class),
-            mock(SampleTables.class), exports, heavy);
+            mock(SampleTables.class), exports, heavy, TableRefreshesProbe.atOnce());
     private final CampaignTablesController tables = new CampaignTablesController(mock(CampaignTables.class), heavy);
     private final CreatureController creatures = new CreatureController(mock(CampaignCreatures.class),
             mock(CampaignTables.class), mock(BoardEventPublisher.class), heavy);

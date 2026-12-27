@@ -57,6 +57,18 @@ public class SchedulingConfig {
     }
 
     /**
+     * Has the sheets that roll on a changed tables project worked out again, each project on a virtual thread of its
+     * own (see TableRefreshes).
+     */
+    @Bean
+    SimpleAsyncTaskExecutor tableRefreshRuns() {
+        SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("table-refresh-");
+        executor.setVirtualThreads(true);
+        executor.setTaskTerminationTimeout(10_000);
+        return executor;
+    }
+
+    /**
      * Works out what is in view and lit for the recalculations. Two threads: it takes a lot of work on a large map, and
      * must neither hold up the requests that cause it nor take every processor.
      */
