@@ -325,7 +325,7 @@ public class UndoService {
         room.requireNoteRoom(mapId, back.notes().size());
         room.requireWallRoom(mapId, back.walls().size() - back.wallPiecesLeft().size());
         if (!back.strokes().isEmpty()) {
-            room.requireStrokeRoom(mapId, back.strokes().size() - back.strokePiecesLeft().size(),
+            room.askedBy(actor).requireStrokeRoom(mapId, back.strokes().size() - back.strokePiecesLeft().size(),
                     back.strokes().stream().filter(Stroke::isPlayerDrawn).count()
                             - back.strokePiecesLeft().stream().filter(Stroke::isPlayerDrawn).count());
         }

@@ -75,7 +75,7 @@ public class MapRoom {
 
     /** Refuses {@code more} tokens on the map past {@link Limit#TOKENS_PER_MAP}. */
     void requireTokenRoom(UUID mapId, long more) {
-        requireRoomOnMap(Limit.TOKENS_PER_MAP, () -> tokens.countByMapId(mapId), more);
+        requireRoomOnMap(Limit.TOKENS_PER_MAP, () -> tokens.countByMapId(mapId), more, null);
     }
 
     /**
@@ -103,8 +103,8 @@ public class MapRoom {
         }
         long lit = lights(mapId);
         long dark = objects.countDarknessOnMap(mapId);
-        requireRoomOnMap(Limit.LIGHTS_PER_MAP, () -> lit, moreLights);
-        requireRoomOnMap(Limit.DARKNESS_PER_MAP, () -> dark, moreDarkness);
+        requireRoomOnMap(Limit.LIGHTS_PER_MAP, () -> lit, moreLights, null);
+        requireRoomOnMap(Limit.DARKNESS_PER_MAP, () -> dark, moreDarkness, null);
         long together = (lit + moreLights) * (dark + moreDarkness);
         if (together > lit * dark && together > most.applyAsLong(Limit.LIGHTS_TIMES_DARKNESS)) {
             throw Errors.overLimit(player ? "This map can have no more lights" : "This map has " + lit + (lit == 1 ? " light and " : " lights and ") + dark
@@ -160,7 +160,7 @@ public class MapRoom {
      * {@code morePlayerDrawn} of them drawn by players past {@link Limit#PLAYER_DRAWINGS_PER_MAP}.
      */
     void requireStrokeRoom(UUID mapId, long more, long morePlayerDrawn) {
-        requireRoom(Limit.DRAWINGS_PER_MAP, () -> strokes.countByMapId(mapId), more, "Clear the drawing first");
+        requireRoomOnMap(Limit.DRAWINGS_PER_MAP, () -> strokes.countByMapId(mapId), more, "Clear the drawing first");
         requireRoom(Limit.PLAYER_DRAWINGS_PER_MAP, () -> strokes.countByMapIdAndPlayerDrawnTrue(mapId),
                 morePlayerDrawn, "Clear them first");
     }
@@ -178,11 +178,11 @@ public class MapRoom {
     }
 
     /** {@link #requireRoom} for what may be hidden from the players, whom the refusal tells no numbers. */
-    private void requireRoomOnMap(Limit limit, LongSupplier present, long more) {
+    private void requireRoomOnMap(Limit limit, LongSupplier present, long more, @Nullable String advice) {
         if (player && more > 0) {
-            Limits.requireRoom(limit.noRoomForPlayer(present.getAsLong(), more, most.applyAsLong(limit)), null);
+            Limits.requireRoom(limit.noRoomForPlayer(present.getAsLong(), more, most.applyAsLong(limit)), advice);
         } else {
-            requireRoom(limit, present, more, null);
+            requireRoom(limit, present, more, advice);
         }
     }
 

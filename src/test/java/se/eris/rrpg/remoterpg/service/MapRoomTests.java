@@ -77,6 +77,9 @@ class MapRoomTests {
         when(objects.countLightsOnMap(mapId)).thenReturn(400L);
         when(objects.countDarknessOnMap(mapId)).thenReturn(100L);
         assertThat(refusal(() -> told.requireLightRoom(mapId, 1, 0))).isEqualTo("This map can have no more lights");
+        when(strokes.countByMapId(mapId)).thenReturn((long) MAX_STROKES_PER_MAP);
+        assertThat(refusal(() -> told.requireStrokeRoom(mapId, 1, 1)))
+                .isEqualTo("This map can have no more drawings. Clear the drawing first");
         assertThatCode(() -> told.requireTokenRoom(mapId, 0)).doesNotThrowAnyException();
 
         MapRoom gms = room.askedBy(new ParticipantPrincipal(player, UUID.randomUUID(), Role.GM));

@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -108,6 +109,22 @@ class EraseAlongTests {
             assertThat(drawings()).hasSize(11);
         } finally {
             limitSettings.change(Collections.singletonMap("playerDrawingsPerMap", null), null);
+        }
+    }
+
+    /** The GM's may be where the player has not been. */
+    @Test
+    void aPlayerIsNotToldHowManyDrawingsAFullMapHas() {
+        for (int i = 0; i < 11; i++) {
+            draw(gm, LINE);
+        }
+        limitSettings.change(Map.of("drawingsPerMap", 10L), null);
+        try {
+            assertThatThrownBy(() -> draw(player, LINE)).hasMessageContaining("This map can have no more drawings")
+                    .hasMessageNotContaining("11");
+            refused(() -> draw(gm, LINE), HttpStatus.BAD_REQUEST, "This map has 11 drawings");
+        } finally {
+            limitSettings.change(Collections.singletonMap("drawingsPerMap", null), null);
         }
     }
 
