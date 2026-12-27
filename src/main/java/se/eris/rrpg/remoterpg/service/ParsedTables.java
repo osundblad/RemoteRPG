@@ -15,20 +15,22 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** The tables of the projects rolled on lately, read and kept until a project changes (see {@link #models}). */
 final class ParsedTables {
 
-    private final GeneratorTableRepository tables;
+    /** The project's tables as stored; asked without keeping a connection while they are read. */
+    private final Function<UUID, List<GeneratorTableRepository.Stored>> stored;
     /** Reads a stored table. */
     private final Function<GeneratorTableRepository.Stored, TableJson> read;
     private final TableProjectChanges changes;
 
-    ParsedTables(GeneratorTableRepository tables, Function<GeneratorTableRepository.Stored, TableJson> read,
-                 TableProjectChanges changes) {
-        this.tables = tables;
+    ParsedTables(Function<UUID, List<GeneratorTableRepository.Stored>> stored,
+                 Function<GeneratorTableRepository.Stored, TableJson> read, TableProjectChanges changes) {
+        this.stored = stored;
         this.read = read;
         this.changes = changes;
     }
@@ -98,23 +100,45 @@ final class ParsedTables {
      * {@value #PARSED_PROJECTS} projects rolled on last. The tables do not change once read, so rolls share them.
      */
     List<Table> models(GeneratorProject project) {
-        // Before the tables are read: a change that commits meanwhile makes what is read here not current.
-        long count = changes.of(project.getId());
+        List<Table> kept = current(project, changes.of(project.getId()));
+        if (kept != null) {
+            return kept;
+        }
+        reading.acquireUninterruptibly();
+        try {
+            // Before the tables are read: a change that commits meanwhile makes what is read here not current.
+            long count = changes.of(project.getId());
+            List<Table> readMeanwhile = current(project, count);
+            if (readMeanwhile != null) {
+                return readMeanwhile;
+            }
+            Read read = parse(project.getId());
+            if (read.characters() <= MAX_PARSED_CHARS) {
+                synchronized (parsed) {
+                    parsed.put(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models()));
+                }
+            }
+            return read.models();
+        } finally {
+            reading.release();
+        }
+    }
+
+    /** The project's tables as kept read, when it had been changed {@code count} times and is as it was then. */
+    private @Nullable List<Table> current(GeneratorProject project, long count) {
         Parsed kept;
         synchronized (parsed) {
             kept = parsed.get(project.getId());
         }
-        if (kept != null && kept.changes() == count && kept.updatedAt().equals(project.getUpdatedAt())) {
-            return kept.models();
-        }
-        Read read = parse(project.getId());
-        if (read.characters() <= MAX_PARSED_CHARS) {
-            synchronized (parsed) {
-                parsed.put(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models()));
-            }
-        }
-        return read.models();
+        return kept != null && kept.changes() == count && kept.updatedAt().equals(project.getUpdatedAt())
+                ? kept.models() : null;
     }
+
+    /**
+     * How many projects are read at once; more wait. Every view of a character sheet whose derived values roll on a
+     * project too large to keep reads it, so this bounds the processors and the memory that takes.
+     */
+    private final Semaphore reading = new Semaphore(HeavyWork.IN_ALL, true);
 
     /**
      * The tables of a project as read when it had been changed {@code changes} times and was last changed at
@@ -144,7 +168,7 @@ final class ParsedTables {
     private @NonNull Read parse(UUID projectId) {
         List<Table> models = new ArrayList<>();
         long characters = 0;
-        for (GeneratorTableRepository.Stored table : tables.findStoredByProjectId(projectId)) {
+        for (GeneratorTableRepository.Stored table : stored.apply(projectId)) {
             characters += table.content() == null ? 0 : table.content().length();
             if (table.problem() != null) {
                 continue; // still to be fixed; rolling it says so

@@ -3,8 +3,8 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.generator.TableJson;
-import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 class ParsedTablesTests {
 
     private final TableProjectChanges changes = new TableProjectChanges();
-    private final ParsedTables parsed = new ParsedTables(mock(GeneratorTableRepository.class),
+    private final ParsedTables parsed = new ParsedTables(_ -> List.of(),
             _ -> mock(TableJson.class), changes);
     private final UUID project = UUID.randomUUID();
     private final AtomicInteger reads = new AtomicInteger();

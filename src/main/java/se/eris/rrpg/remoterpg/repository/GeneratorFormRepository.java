@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,6 +13,15 @@ import java.util.UUID;
 public interface GeneratorFormRepository extends JpaRepository<GeneratorForm, UUID> {
 
     List<GeneratorForm> findByProjectIdOrderByNameAsc(UUID projectId);
+
+    /** A form without its content, for the list of them. */
+    record Listed(String name, Instant updatedAt) {
+    }
+
+    /** The project's forms by name, without reading their content. */
+    @Query("select new se.eris.rrpg.remoterpg.repository.GeneratorFormRepository$Listed(f.name, f.updatedAt)"
+            + " from GeneratorForm f where f.projectId = :projectId order by f.name")
+    List<Listed> findListedByProjectId(@Param("projectId") UUID projectId);
 
     Optional<GeneratorForm> findByProjectIdAndName(UUID projectId, String name);
 

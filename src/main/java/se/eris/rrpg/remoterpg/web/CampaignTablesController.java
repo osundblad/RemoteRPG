@@ -8,8 +8,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
-import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
+import se.eris.rrpg.remoterpg.service.HeavyWork;
 
 import java.util.List;
 import java.util.UUID;
@@ -20,15 +21,17 @@ import java.util.UUID;
 public class CampaignTablesController {
 
     private final CampaignTables tables;
+    private final HeavyWork heavy;
 
-    public CampaignTablesController(CampaignTables tables) {
+    public CampaignTablesController(CampaignTables tables, HeavyWork heavy) {
+        this.heavy = heavy;
         this.tables = tables;
     }
 
     /** GM: the linked projects, in the campaign's order, with the names of their tables and their forms. */
     @GetMapping
-    public List<CampaignTablesProjectDto> projects(@PathVariable UUID sessionId, ParticipantPrincipal actor) {
-        return tables.projects(actor, sessionId);
+    public List<CampaignTablesProjectDto> projects(@PathVariable UUID sessionId, GeneratorUser user) {
+        return heavy.of(user, () -> tables.projects(user.actor(), sessionId));
     }
 
     /**
@@ -38,7 +41,7 @@ public class CampaignTablesController {
     @PostMapping("/{projectId}/forms/{name}/roll")
     public List<String> rollForm(@PathVariable UUID sessionId, @PathVariable UUID projectId, @PathVariable String name,
                                  @RequestBody(required = false) GeneratorFormRollRequest body,
-                                 ParticipantPrincipal actor) {
-        return tables.rollForm(actor, sessionId, projectId, name, body);
+                                 GeneratorUser user) {
+        return heavy.of(user, () -> tables.rollForm(user.actor(), sessionId, projectId, name, body));
     }
 }

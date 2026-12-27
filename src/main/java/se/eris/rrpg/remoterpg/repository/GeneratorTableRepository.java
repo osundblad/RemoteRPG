@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,6 +26,15 @@ public interface GeneratorTableRepository extends JpaRepository<GeneratorTable, 
     @Query("select new se.eris.rrpg.remoterpg.repository.GeneratorTableRepository$Stored(t.name, t.content, t.problem)"
             + " from GeneratorTable t where t.projectId = :projectId order by t.name")
     List<Stored> findStoredByProjectId(@Param("projectId") UUID projectId);
+
+    /** A table without its content, for the list of them. */
+    record Listed(String name, Instant updatedAt, @Nullable String problem) {
+    }
+
+    /** The project's tables by name, without reading their content. */
+    @Query("select new se.eris.rrpg.remoterpg.repository.GeneratorTableRepository$Listed(t.name, t.updatedAt,"
+            + " t.problem) from GeneratorTable t where t.projectId = :projectId order by t.name")
+    List<Listed> findListedByProjectId(@Param("projectId") UUID projectId);
 
     Optional<GeneratorTable> findByProjectIdAndName(UUID projectId, String name);
 

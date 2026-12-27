@@ -11,9 +11,11 @@ import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
+import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
+import se.eris.rrpg.remoterpg.service.HeavyWork;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.util.List;
@@ -27,8 +29,11 @@ public class CreatureController {
     private final CampaignCreatures creatures;
     private final CampaignTables tables;
     private final BoardEventPublisher publisher;
+    private final HeavyWork heavy;
 
-    public CreatureController(CampaignCreatures creatures, CampaignTables tables, BoardEventPublisher publisher) {
+    public CreatureController(CampaignCreatures creatures, CampaignTables tables, BoardEventPublisher publisher,
+                              HeavyWork heavy) {
+        this.heavy = heavy;
         this.creatures = creatures;
         this.tables = tables;
         this.publisher = publisher;
@@ -62,7 +67,7 @@ public class CreatureController {
     @PostMapping("/sessions/{sessionId}/creatures/roll")
     public List<CreatureRollDto> roll(@PathVariable UUID sessionId,
                                       @RequestBody(required = false) CreatureRollRequest request,
-                                      ParticipantPrincipal actor) {
-        return tables.rollForms(actor, sessionId, request);
+                                      GeneratorUser user) {
+        return heavy.of(user, () -> tables.rollForms(user.actor(), sessionId, request));
     }
 }

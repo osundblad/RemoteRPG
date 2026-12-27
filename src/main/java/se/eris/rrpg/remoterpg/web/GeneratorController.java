@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,6 +39,7 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.GeneratorRolls;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.GeneratorUploads;
+import se.eris.rrpg.remoterpg.service.HeavyWork;
 import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.service.Zips;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -46,7 +48,10 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
-/** The game masters' random table projects (see {@link GeneratorService}). */
+/**
+ * The game masters' random table projects (see {@link GeneratorService}). What may take long is done with a place of
+ * {@link HeavyWork}.
+ */
 @RestController
 @RequestMapping("/api/generator")
 public class GeneratorController {
@@ -57,9 +62,12 @@ public class GeneratorController {
     private final BoardEventPublisher publisher;
     private final SampleTables samples;
     private final ExportDownloads exports;
+    private final HeavyWork heavy;
 
     public GeneratorController(GeneratorService generator, GeneratorRolls rolls, CharacterSheets characterSheets,
-                               BoardEventPublisher publisher, SampleTables samples, ExportDownloads exports) {
+                               BoardEventPublisher publisher, SampleTables samples, ExportDownloads exports,
+                               HeavyWork heavy) {
+        this.heavy = heavy;
         this.exports = exports;
         this.samples = samples;
         this.generator = generator;
@@ -121,8 +129,8 @@ public class GeneratorController {
     @PostMapping("/projects/{projectId}/samples")
     public GeneratorUploadResult addSamples(@PathVariable UUID projectId, @Valid @RequestBody SampleSetRequest body,
                                             GeneratorUser user) {
-        GeneratorUploadResult result = generator.upload(user.actor(), user.owner(), projectId,
-                samples.files(body.name()), false);
+        GeneratorUploadResult result = heavy.of(user, () -> generator.upload(user.actor(), user.owner(),
+                projectId, samples.files(body.name()), false));
         tablesChanged(projectId);
         return result;
     }
@@ -140,20 +148,21 @@ public class GeneratorController {
 
     @GetMapping("/projects/{projectId}/tables/{name}")
     public GeneratorTableDto table(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
-        return generator.table(user.actor(), user.owner(), projectId, name);
+        return heavy.of(user, () -> generator.table(user.actor(), user.owner(), projectId, name));
     }
 
     /** The variables a roll of the table reads, to be given with it. */
     @GetMapping("/projects/{projectId}/tables/{name}/variables")
     public List<GeneratorVariableDto> tableVariables(@PathVariable UUID projectId, @PathVariable String name,
                                                      GeneratorUser user) {
-        return rolls.tableVariables(user.actor(), user.owner(), projectId, name);
+        return heavy.of(user, () -> rolls.tableVariables(user.actor(), user.owner(), projectId, name));
     }
 
     @PutMapping("/projects/{projectId}/tables/{name}")
     public GeneratorTableDto saveTable(@PathVariable UUID projectId, @PathVariable String name,
                                        @RequestBody TableJson body, GeneratorUser user) {
-        GeneratorTableDto saved = generator.saveTable(user.actor(), user.owner(), projectId, name, body);
+        GeneratorTableDto saved = heavy.of(user,
+                () -> generator.saveTable(user.actor(), user.owner(), projectId, name, body));
         tablesChanged(projectId);
         return saved;
     }
@@ -167,7 +176,7 @@ public class GeneratorController {
     /** The texts the project's tables and forms are found by in its search on the Tables page. */
     @GetMapping("/projects/{projectId}/texts")
     public GeneratorSearchTextsDto texts(@PathVariable UUID projectId, GeneratorUser user) {
-        return generator.texts(user.actor(), user.owner(), projectId);
+        return heavy.of(user, () -> generator.texts(user.actor(), user.owner(), projectId));
     }
 
     @GetMapping("/projects/{projectId}/forms")
@@ -189,7 +198,7 @@ public class GeneratorController {
     @PutMapping("/projects/{projectId}/forms/{name}")
     public GeneratorFormDto saveForm(@PathVariable UUID projectId, @PathVariable String name,
                                      @Valid @RequestBody GeneratorFormRequest body, GeneratorUser user) {
-        return generator.saveForm(user.actor(), user.owner(), projectId, name, body);
+        return heavy.of(user, () -> generator.saveForm(user.actor(), user.owner(), projectId, name, body));
     }
 
     @DeleteMapping("/projects/{projectId}/forms/{name}")
@@ -200,7 +209,7 @@ public class GeneratorController {
     @PostMapping("/projects/{projectId}/forms/{name}/roll")
     public List<String> rollForm(@PathVariable UUID projectId, @PathVariable String name,
                                  @RequestBody(required = false) GeneratorFormRollRequest body, GeneratorUser user) {
-        return rolls.rollForm(user.actor(), user.owner(), projectId, name, body);
+        return heavy.of(user, () -> rolls.rollForm(user.actor(), user.owner(), projectId, name, body));
     }
 
     /**
@@ -217,9 +226,9 @@ public class GeneratorController {
                                         GeneratorUser user) throws IOException {
         // Who may, and how large the files are, before anything is read into memory
         generator.requireUpload(user.actor(), user.owner(), projectId, GeneratorUploads.sizesOf(files));
-        GeneratorUploadResult result = generator.upload(user.actor(), user.owner(), projectId,
-                GeneratorUploads.contentsOf(files), replace, GeneratorUploads.kindsOf(tableFiles, formFiles,
-                        skipFiles));
+        GeneratorUploadResult result = heavy.of(user, () -> generator.upload(user.actor(), user.owner(),
+                projectId, GeneratorUploads.contentsOf(files), replace,
+                GeneratorUploads.kindsOf(tableFiles, formFiles, skipFiles)));
         tablesChanged(projectId);
         return result;
     }
@@ -230,7 +239,10 @@ public class GeneratorController {
                          HttpServletResponse response) throws IOException {
         String name = generator.projectName(user.actor(), user.owner(), projectId);
         exports.send(request, response, Zips.fileName(name, "tables", ".tables.zip"),
-                out -> generator.download(user.actor(), user.owner(), projectId, out),
+                out -> heavy.<@Nullable Void, IOException>of(user, () -> {
+                    generator.download(user.actor(), user.owner(), projectId, out);
+                    return null;
+                }),
                 // Still one the caller may read: a public project made private since is not sent on
                 () -> generator.projectName(user.actor(), user.owner(), projectId));
     }
@@ -238,6 +250,6 @@ public class GeneratorController {
     @PostMapping("/projects/{projectId}/roll")
     public List<GeneratorRollResultDto> roll(@PathVariable UUID projectId,
                                              @Valid @RequestBody GeneratorRollRequest body, GeneratorUser user) {
-        return rolls.roll(user.actor(), user.owner(), projectId, body);
+        return heavy.of(user, () -> rolls.roll(user.actor(), user.owner(), projectId, body));
     }
 }
