@@ -102,6 +102,8 @@ class CampaignOrderTests {
         assertThat(CampaignOrder.campaignOf("/api/admin/sessions/" + campaign)).isEqualTo(campaign);
         assertThat(CampaignOrder.campaignOf("/api/sessions/join")).isNull();
         assertThat(CampaignOrder.campaignOf("/api/me")).isNull();
+        assertThat(CampaignOrder.campaignOf("/api/me/logins/" + UUID.randomUUID() + "/schedule/sessions/" + campaign
+                + "/cancel")).as("a planned session").isNull();
         assertThat(CampaignOrder.campaignOf(null)).isNull();
     }
 

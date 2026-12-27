@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -11,6 +12,8 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.security.LetIn;
 
 import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -20,10 +23,16 @@ import java.util.concurrent.locks.ReentrantLock;
  * stays as it is until it is saved. A turn is asked for before the transaction's first statement, so that who waits
  * keeps no database connection (see {@code LazyConnections}), and in memory, as only one instance runs. Once somebody
  * has it, their request must still count as it was let in ({@link LetIn}): they may have lost their role meanwhile.
+ * One browser has at most {@value #MOST_WAITING} changes waiting, so that it does not keep the others from theirs.
  */
 @Component
 public class LibraryTurns {
 
+    /** The most changes of one browser (its HTTP session) that wait at once; one more is refused. */
+    static final int MOST_WAITING = 4;
+
+    /** How many changes of each HTTP session wait, by its id; one with none is not kept. */
+    private final Map<String, Integer> waitingOf = new ConcurrentHashMap<>();
     private final ReentrantLock turn = new ReentrantLock(true);
     private final Duration longestWait;
     private final LetIn letIn;
@@ -35,7 +44,7 @@ public class LibraryTurns {
 
     /** Waits for the turn, which the transaction under way keeps until it ends; refused when it takes too long. */
     void take() {
-        if (!taken(longestWait)) {
+        if (!takenInTurn()) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Others are changing the image library; try again in a moment");
         }
@@ -55,6 +64,25 @@ public class LibraryTurns {
         }
         keepUntilTheEnd();
         return true;
+    }
+
+    /** Waits for the turn, unless too many changes of the same browser wait already; whether it came. */
+    private boolean takenInTurn() {
+        String browser = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes asked
+                && asked.getRequest().getSession(false) instanceof HttpSession session ? session.getId() : null;
+        if (browser == null || turn.isHeldByCurrentThread()) {
+            return taken(longestWait);
+        }
+        int waiting = waitingOf.merge(browser, 1, Integer::sum);
+        try {
+            if (waiting > MOST_WAITING) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "You are making many changes to the image library at once; try again in a moment");
+            }
+            return taken(longestWait);
+        } finally {
+            waitingOf.computeIfPresent(browser, (_, left) -> left == 1 ? null : left - 1);
+        }
     }
 
     private boolean taken(Duration wait) {
@@ -81,6 +109,11 @@ public class LibraryTurns {
                 turn.unlock(); // nothing would ever give it back, as without a transaction
             }
         }
+    }
+
+    /** How many browsers have changes waiting. */
+    int browsersWaiting() {
+        return waitingOf.size();
     }
 
     /** How many wait for their turn. */

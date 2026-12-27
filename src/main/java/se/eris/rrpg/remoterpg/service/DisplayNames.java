@@ -239,9 +239,19 @@ public final class DisplayNames {
      *     leading consonant.</li>
      * </ul>
      * Other format characters (U+FFF9 to U+FFFB, U+0600 to U+0605, the Egyptian hieroglyph controls and the like) are
-     * left out. A name tidied again stays as it is.
+     * left out, and so is what else has no look of its own ({@link VisibleText#isUnseen}). A name tidied again stays
+     * as it is.
      */
     public static @NonNull String tidied(@Nullable String name) {
+        // Cleaned first: what is left out between two halves of a character would otherwise make one of them
+        return tidiedForKey(VisibleText.withoutUnseen(VisibleText.cleaned(name)));
+    }
+
+    /**
+     * The name {@linkplain #tidied tidied}, but with what {@link VisibleText#isUnseen} kept: the keys stored for names
+     * from before that was left out were made with it.
+     */
+    private static @NonNull String tidiedForKey(@Nullable String name) {
         String tidied = VisibleText.cleaned(name);
         String before;
         do { // what is left out may bring characters together that change what is kept: again until nothing changes
@@ -280,7 +290,7 @@ public final class DisplayNames {
 
     /** The name {@linkplain #tidied tidied}, without its invisible characters, as it shows. */
     private static String visible(@Nullable String name) {
-        String tidied = tidied(name);
+        String tidied = tidiedForKey(name);
         StringBuilder visible = new StringBuilder(tidied.length());
         tidied.codePoints()
                 .filter(cp -> !VisibleText.isJoiner(cp) && !VisibleText.isVariationSelector(cp)

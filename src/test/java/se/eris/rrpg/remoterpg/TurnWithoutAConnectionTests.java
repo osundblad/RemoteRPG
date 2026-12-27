@@ -38,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 /**
@@ -172,6 +173,20 @@ class TurnWithoutAConnectionTests {
         assertThat(failure.get()).isNull();
         assertThat(changed.get().name()).isEqualTo("Treasure");
         assertThat(changed.get().ownerName()).isEqualTo(users.findById(user).orElseThrow().getDisplayName());
+    }
+
+    /** Whoever has one campaign's turn does not wait for another's: refused at once. */
+    @Test
+    void oneCampaignsTurnAtATime() {
+        order.lock(first.sessionId());
+        try {
+            assertThatThrownBy(() -> state.inCampaignTurn(second.sessionId(), () -> true, _ -> {
+            })).isInstanceOf(IllegalStateException.class);
+            state.inCampaignTurn(first.sessionId(), () -> true, _ -> {
+            });
+        } finally {
+            order.unlock(first.sessionId());
+        }
     }
 
     /** Whatever asks the database first in no transaction, and it may ask again afterwards. */

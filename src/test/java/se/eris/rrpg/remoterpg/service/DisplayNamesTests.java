@@ -620,4 +620,25 @@ class DisplayNamesTests {
         assertThat(DisplayNames.checked("Ol\u200Dle\u00A0 Sundblad", false)).isEqualTo("Olle Sundblad");
         refused(() -> DisplayNames.checked("st\u200Daff", false), HttpStatus.BAD_REQUEST, "only for admins");
     }
+
+    /**
+     * What has no look of its own is left out of a name chosen now, so that it hides no word and makes no second name
+     * that looks the same. The key of a stored name that has it stays as it was stored.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0xFFFC, 0xFFFE, 0x1FFFF, 0xFDD0, 0x13441, 0x13442, 0x1D159})
+    void leavesOutWhatHasNoLook(int unseen) {
+        String nothing = Character.toString(unseen);
+        assertThat(DisplayNames.checked("Ol" + nothing + "le", false)).isEqualTo("Olle");
+        refused(() -> DisplayNames.checked("st" + nothing + "aff", false), HttpStatus.BAD_REQUEST, "only for admins");
+        assertThat(DisplayNames.key("Ol" + nothing + "le")).isNotEqualTo("olle");
+    }
+
+    /** Two halves of a character with something between them that is left out do not become that character. */
+    @Test
+    void halvesAreNotJoinedByWhatIsLeftOut() {
+        String blank = Character.toString(0x13441);
+        String parted = "Ol" + blank.charAt(0) + Character.toString(0xFFFC) + blank.charAt(1) + "le";
+        assertThat(DisplayNames.tidied(parted)).isEqualTo("Olle");
+    }
 }
