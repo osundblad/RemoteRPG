@@ -1,0 +1,50 @@
+package se.eris.rrpg.remoterpg.generator;
+
+import org.jspecify.annotations.NonNull;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * What a check says is wrong with a table or a form: the first {@link #MOST} messages, each at most
+ * {@link #MAX_LENGTH} characters, and how many more there were. A message quotes what is wrong, and a table may have
+ * very many rows with the same fault, so without a limit they could be many times as large as the table itself.
+ */
+final class Messages {
+
+    static final int MOST = 50;
+    static final int MAX_LENGTH = 500;
+    /** The longest name quoted in many messages, such as a table's in those of its rows. */
+    static final int MAX_NAME = 100;
+
+    private final List<String> first = new ArrayList<>();
+    private int more;
+
+    void add(String message) {
+        if (first.size() < MOST) {
+            first.add(cut(message, MAX_LENGTH));
+        } else {
+            more++;
+        }
+    }
+
+    /** The messages, the last of them saying how many were left out, if any were. */
+    @NonNull List<String> list() {
+        if (more == 0) {
+            return List.copyOf(first);
+        }
+        List<String> all = new ArrayList<>(first);
+        all.add("and %d more".formatted(more));
+        return List.copyOf(all);
+    }
+
+    /** The text, or its beginning with an ellipsis when it is longer than {@code most} characters. */
+    static @NonNull String cut(String text, int most) {
+        if (text.length() <= most) {
+            return text;
+        }
+        // Not between the two halves of a character outside the basic plane, which the database could not store
+        int end = Character.isHighSurrogate(text.charAt(most - 2)) ? most - 2 : most - 1;
+        return text.substring(0, end) + "\u2026";
+    }
+}

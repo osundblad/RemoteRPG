@@ -37,6 +37,7 @@ import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -85,11 +86,14 @@ public class TokenCommands {
     private final WallStopPace pace;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
+    private final PlayState state;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
                          MapRoom room, CombatTracker combats, TimeKeeper time, WallCache walls,
-                         TokenApproaches approaches, WallStopPace pace, Limits limits) {
+                         TokenApproaches approaches, WallStopPace pace, Limits limits,
+                         PlayState state) {
+        this.state = state;
         this.limits = limits;
         this.walls = walls;
         this.approaches = approaches;
@@ -125,7 +129,8 @@ public class TokenCommands {
             type = cmd.type();
             owner = type == TokenType.PC ? access.requireOwner(sessionId, cmd.ownerParticipantId()) : null;
             imageId = cmd.imageId();
-            access.requireImageOrNone(sessionId, imageId);
+            // On a connection of its own: the sheet's derived values may wait for their tables to be read
+            state.aside(() -> access.requireImageOrNone(sessionId, cmd.imageId()));
         } else {
             access.requireNotFrozen(actor, sessionId);
             access.requirePlayersAddTokens(sessionId);

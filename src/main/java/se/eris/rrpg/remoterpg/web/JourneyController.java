@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,10 +12,15 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EncounterDto;
 import se.eris.rrpg.remoterpg.dto.JourneyDto;
 import se.eris.rrpg.remoterpg.dto.TravelCommand;
+import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.GeneratorUser;
+import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.HeavyWork;
 import se.eris.rrpg.remoterpg.service.Journeys;
 import se.eris.rrpg.remoterpg.service.TravelEncounters;
+import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 
@@ -34,9 +40,16 @@ public class JourneyController {
     private final DiceRolls dice;
     private final CommandThrottles throttles;
     private final TravelEncounters encounters;
+    private final HeavyWork heavy;
+    private final PlayState state;
+    private final LetIn letIn;
 
     public JourneyController(BoardEventPublisher publisher, Journeys journeys, DiceRolls dice,
-                             CommandThrottles throttles, TravelEncounters encounters) {
+                             CommandThrottles throttles, TravelEncounters encounters, HeavyWork heavy,
+                             PlayState state, LetIn letIn) {
+        this.heavy = heavy;
+        this.state = state;
+        this.letIn = letIn;
         this.encounters = encounters;
         this.publisher = publisher;
         this.journeys = journeys;
@@ -46,16 +59,22 @@ public class JourneyController {
 
     /**
      * What the party would meet along a route, rolled for each of its hexes, told to the GMs alone, in the Dice log too.
-     * Nobody moves. Rolling is bounded in time (see RollBudget), so it may take the campaign's turn as every change made
-     * over HTTP does.
+     * Nobody moves. Rolling may take seconds, so it takes no turn of the campaign's ({@link TurnTaking}); the line does,
+     * once it is all rolled, and only while the GM still is one.
      */
     @PostMapping("/encounters")
     public @NonNull List<EncounterDto> encounters(@PathVariable UUID sessionId, @PathVariable UUID mapId,
-                                                  @RequestBody TravelCommand route, ParticipantPrincipal actor) {
+                                                  @RequestBody TravelCommand route, GeneratorUser user,
+                                                  HttpServletRequest request) {
+        ParticipantPrincipal actor = user.actor();
+        Authorization.requireGm(actor, sessionId); // before it waits for a place
         throttles.logged(actor.participantId());
-        List<EncounterDto> met = encounters.roll(actor, sessionId, mapId, route);
+        List<EncounterDto> met = heavy.of(user, () -> encounters.roll(actor, sessionId, mapId, route));
         if (!met.isEmpty()) {
-            note(sessionId, actor, null, TravelEncounters.line(met, route.hexes().size()), true);
+            state.inCampaignTurn(sessionId, () -> {
+                letIn.require(request); // the GM may be none any more, after the roll and the wait for the turn
+                return TravelEncounters.line(met, route.hexes().size());
+            }, line -> note(sessionId, actor, null, line, true));
         }
         return met;
     }

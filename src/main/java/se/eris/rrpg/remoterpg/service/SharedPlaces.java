@@ -23,6 +23,8 @@ import java.util.function.LongSupplier;
  * long. While somebody waits no other gets a place whose account is above theirs, so nobody falls behind by waiting,
  * and nobody waits without an end: the others' accounts grow past theirs.
  *
+ * Nobody has more than so many places at once, if that is given: then a place may stay free while they wait.
+ *
  * @param <W> who the time is counted for
  */
 final class SharedPlaces<W> {
@@ -64,6 +66,8 @@ final class SharedPlaces<W> {
     }
 
     private final LongSupplier clock;
+    /** How many places one may have at once. */
+    private final int mostEach;
     private final ReentrantLock lock = new ReentrantLock();
     private final Map<W, Account> accounts = new HashMap<>();
     /** Those who wait, in the order they came. */
@@ -73,12 +77,22 @@ final class SharedPlaces<W> {
     private long level;
 
     SharedPlaces(int places) {
-        this(places, System::nanoTime);
+        this(places, places, System::nanoTime);
+    }
+
+    /** {@code mostEach}: how many of the places one may have at once. */
+    SharedPlaces(int places, int mostEach) {
+        this(places, mostEach, System::nanoTime);
     }
 
     /** {@code clock}: what tells the time, in nanoseconds. */
     SharedPlaces(int places, LongSupplier clock) {
+        this(places, places, clock);
+    }
+
+    private SharedPlaces(int places, int mostEach, LongSupplier clock) {
         this.free = places;
+        this.mostEach = mostEach;
         this.clock = clock;
     }
 
@@ -166,14 +180,20 @@ final class SharedPlaces<W> {
     private void give() {
         while (free > 0 && !line.isEmpty()) {
             long now = clock.getAsLong();
-            Place next = line.getFirst();
-            long least = next.account.at(now);
+            Place next = null;
+            long least = 0;
             for (Place place : line) {
+                if (place.account.has.size() >= mostEach) {
+                    continue;
+                }
                 long had = place.account.at(now);
-                if (had < least) {
+                if (next == null || had < least) {
                     next = place;
                     least = had;
                 }
+            }
+            if (next == null) {
+                return;
             }
             line.remove(next);
             free--;

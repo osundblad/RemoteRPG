@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.TravelEncounter;
 import se.eris.rrpg.remoterpg.domain.TravelRules;
@@ -20,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.TravelCommand;
 import se.eris.rrpg.remoterpg.dto.TravelDto;
+import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -143,7 +145,7 @@ class EncounterTests {
     void onlyTheGmRolls_forAWayThatCanBeGone_onAMapThePlayersSee() {
         encounters(anywhere(100, null, null));
         TravelCommand next = new TravelCommand(List.of(9), TravelWay.FOOT);
-        refused(() -> controller.encounters(sessionId, travelId, next, player), HttpStatus.FORBIDDEN,
+        refused(() -> controller.encounters(sessionId, travelId, next, as(player), new MockHttpServletRequest()), HttpStatus.FORBIDDEN,
                 "Only the game master");
         refused(() -> roll(30), HttpStatus.BAD_REQUEST, "from hex to hex");
         maps.setRevealed(gm, sessionId, travelId, new RevealMapCommand(false));
@@ -198,7 +200,12 @@ class EncounterTests {
     }
 
     private List<EncounterDto> roll(Integer... hexes) {
-        return controller.encounters(sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT), gm);
+        return controller.encounters(sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT), as(gm),
+                new MockHttpServletRequest());
+    }
+
+    private GeneratorUser as(ParticipantPrincipal actor) {
+        return new GeneratorUser(actor, owner);
     }
 
     private TravelDto land(ParticipantPrincipal viewer) {

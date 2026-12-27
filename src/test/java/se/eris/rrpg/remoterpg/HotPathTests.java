@@ -728,7 +728,7 @@ class HotPathTests {
         TransactionTemplate reading = new TransactionTemplate(transactions);
 
         reading.executeWithoutResult(_ -> {
-            generatorRolls.tablesOf(project);
+            generatorRolls.tablesOf(List.of(project), "gm");
             Thread changing = Thread.ofPlatform().start(() -> generator.upload(gm, owner, project, colorTable("gray"),
                     true));
             try {
@@ -736,10 +736,10 @@ class HotPathTests {
             } catch (InterruptedException e) {
                 throw new IllegalStateException(e);
             }
-            generatorRolls.tablesOf(project);
+            generatorRolls.tablesOf(List.of(project), "gm");
         });
 
-        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A gray rat");
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null, "gm")).containsExactly("A gray rat");
     }
 
     private static Map<String, byte[]> colorTable(String result) {
@@ -755,22 +755,23 @@ class HotPathTests {
                 "color.json5", "{table: {name: 'color', entries: [{result: 'brown'}]}}".getBytes(
                         StandardCharsets.UTF_8),
                 "rat.txt", "A $[color] rat".getBytes(StandardCharsets.UTF_8)), false);
-        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A brown rat");
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null, "gm")).containsExactly("A brown rat");
 
-        withoutTheDatabase(() -> assertThat(generatorRolls.tablesOf(project)).hasSize(1));
-        withoutTheDatabase(() -> assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null))
+        withoutTheDatabase(() -> assertThat(generatorRolls.tablesOf(List.of(project), "gm")).hasSize(1));
+        withoutTheDatabase(() -> assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null, "gm"))
                 .containsExactly("A brown rat"));
 
         generator.saveForm(gm, owner, project, "rat.txt", new GeneratorFormRequest("rat.txt", "A big $[color] rat"));
-        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A big brown rat");
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null, "gm")).containsExactly("A big brown rat");
         generator.upload(gm, owner, project, Map.of("color.json5",
                 "{table: {name: 'color', entries: [{result: 'gray'}]}}".getBytes(StandardCharsets.UTF_8)), true);
-        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null)).containsExactly("A big gray rat");
+        assertThat(generatorRolls.rollLinkedForm(project, "rat.txt", null, "gm")).containsExactly("A big gray rat");
 
         generator.delete(gm, owner, project);
-        assertThatThrownBy(() -> generatorRolls.rollLinkedForm(project, "rat.txt", null))
+        assertThatThrownBy(() -> generatorRolls.rollLinkedForm(project, "rat.txt", null, "gm"))
                 .hasMessageContaining("No such project");
-        assertThatThrownBy(() -> generatorRolls.tablesOf(project)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> generatorRolls.tablesOf(List.of(project), "gm"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     /** That a campaign has a picture is asked of the database once: the picture never changes while it is there. */

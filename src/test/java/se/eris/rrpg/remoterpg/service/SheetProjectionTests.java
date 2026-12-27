@@ -47,12 +47,14 @@ class SheetProjectionTests {
     private final UUID project = UUID.randomUUID();
     private final GameSession session = new GameSession("Campaign", "ABCDEF");
 
+    private final String asker = HeavyWork.keyOf(session.getId(), null);
+
     @BeforeEach
     void setUp() {
         session.setRules(CampaignRules.DEFAULT
                 .withDerivedValues(List.of(new DerivedValue("Bonus", "weapons", "$[bonus]")))
                 .withTablesProjectIds(List.of(project)));
-        when(generator.tablesOf(List.of(project))).thenReturn(List.of(JsonMapper.builder().build()
+        when(generator.tablesOf(List.of(project), asker)).thenReturn(List.of(JsonMapper.builder().build()
                 .readValue("{\"name\": \"bonus\", \"entries\": [{\"result\": \"+T4\"}]}", TableJson.class)
                 .toModel()));
         when(tokens.save(any())).thenAnswer(saved -> saved.getArgument(0));
@@ -105,7 +107,7 @@ class SheetProjectionTests {
 
         CharacterSheets.Change change = projection.change(campaign(), token.getCharacterId(), sheet, false);
 
-        verify(generator, times(1)).tablesOf(List.of(project));
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
         assertThat(token.getWeapons().getFirst().getStats().damage()).isEqualTo("1T8+T4");
         assertThat(token.getWeapons().getFirst().getStats().type()).isEqualTo(WeaponType.MELEE);
         assertThat(change.sheet().sheet().values()).extracting(CharacterSheetDto.Value::value).containsExactly("+T4");
@@ -169,7 +171,7 @@ class SheetProjectionTests {
         assertThat(token.getWeapons()).extracting(w -> w.getStats().damage()).containsExactly("1T8+T4");
         assertThat(projection.weapons(campaign, sheet)).extracting(w -> w.getStats().damage())
                 .containsExactly("1T8{Bonus}");
-        verify(generator, never()).tablesOf(List.of(project));
+        verify(generator, never()).tablesOf(List.of(project), asker);
     }
 
     /**
@@ -184,20 +186,20 @@ class SheetProjectionTests {
             UUID characterId = token(UUID.randomUUID()).getCharacterId();
             projection.change(campaign, characterId, sheet(characterId), false);
         }
-        verify(generator, times(1)).tablesOf(List.of(project));
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
 
         UUID characterId = token(UUID.randomUUID()).getCharacterId();
         projection.change(campaign(), characterId, sheet(characterId), false);
-        verify(generator, times(2)).tablesOf(List.of(project));
+        verify(generator, times(2)).tablesOf(List.of(project), asker);
 
-        when(generator.tablesOf(List.of(project))).thenThrow(new IllegalArgumentException("Unreadable"));
+        when(generator.tablesOf(List.of(project), asker)).thenThrow(new IllegalArgumentException("Unreadable"));
         SheetCampaign failing = campaign();
         for (int i = 0; i < 2; i++) {
             UUID failed = token(UUID.randomUUID()).getCharacterId();
             assertThat(projection.change(failing, failed, sheet(failed), false).sheet().sheet().values())
                     .extracting(CharacterSheetDto.Value::error).containsExactly("Unreadable");
         }
-        verify(generator, times(3)).tablesOf(List.of(project));
+        verify(generator, times(3)).tablesOf(List.of(project), asker);
     }
 
     @Test
@@ -227,7 +229,7 @@ class SheetProjectionTests {
 
         assertThat(characterSheets.refreshWounds(session.getId())).hasSize(3);
 
-        verify(generator, times(1)).tablesOf(List.of(project));
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
         assertThat(copies).allSatisfy(t -> assertThat(t.getWeapons().getFirst().getStats().damage())
                 .isEqualTo("1T8+T4"));
     }
@@ -258,7 +260,7 @@ class SheetProjectionTests {
 
         assertThat(copies).allSatisfy(t -> assertThat(t.getWeapons()).extracting(w -> w.getStats().damage())
                 .containsExactly("1T8+T4"));
-        verify(generator, never()).tablesOf(List.of(project));
+        verify(generator, never()).tablesOf(List.of(project), asker);
     }
 
     /**
@@ -287,7 +289,7 @@ class SheetProjectionTests {
         CharacterSheets.Refreshed refreshed = characterSheets.refreshSheetsAndWounds(session.getId());
 
         verify(campaigns, times(1)).load(session.getId());
-        verify(generator, times(1)).tablesOf(List.of(project));
+        verify(generator, times(1)).tablesOf(List.of(project), asker);
         assertThat(refreshed.sheets()).singleElement().satisfies(change -> assertThat(change.tokens()).hasSize(2));
         assertThat(refreshed.wounds()).hasSize(1);
         assertThat(withoutSheet.getWounds()).isEmpty();

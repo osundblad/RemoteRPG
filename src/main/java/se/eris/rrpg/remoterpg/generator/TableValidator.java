@@ -31,8 +31,8 @@ public final class TableValidator {
 
     private final Set<String> projectTables;
     private final Set<String> projectForms;
-    private final List<String> errors = new ArrayList<>();
-    private final List<String> warnings = new ArrayList<>();
+    private final Messages errors = new Messages();
+    private final Messages warnings = new Messages();
     private final Deque<Set<String>> scopes = new ArrayDeque<>();
 
     private TableValidator(Set<String> projectTables, Set<String> projectForms) {
@@ -47,7 +47,7 @@ public final class TableValidator {
     public static @NonNull Result validate(TableJson table, Set<String> projectTables, Set<String> projectForms) {
         TableValidator validator = new TableValidator(projectTables, projectForms);
         validator.check(table, table.name() == null ? "" : table.name());
-        return new Result(List.copyOf(validator.errors), List.copyOf(validator.warnings));
+        return new Result(validator.errors.list(), validator.warnings.list());
     }
 
     private void check(TableJson table, String path) {
@@ -89,7 +89,8 @@ public final class TableValidator {
         }
         for (TableJson sub : table.subTables()) {
             if (sub != null) {
-                check(sub, path + " > " + sub.name());
+                check(sub, Messages.cut(path, 2 * Messages.MAX_NAME) + " > "
+                        + Messages.cut(String.valueOf(sub.name()), Messages.MAX_NAME));
             }
         }
         scopes.pop();
@@ -343,6 +344,6 @@ public final class TableValidator {
     }
 
     private static String describe(String path) {
-        return path.isEmpty() ? "The table" : path;
+        return path.isEmpty() ? "The table" : Messages.cut(path, 2 * Messages.MAX_NAME);
     }
 }

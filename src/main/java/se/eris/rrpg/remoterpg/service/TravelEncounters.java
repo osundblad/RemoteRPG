@@ -4,8 +4,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.TravelEncounter;
 import se.eris.rrpg.remoterpg.dto.EncounterDto;
 import se.eris.rrpg.remoterpg.dto.TravelCommand;
@@ -51,12 +49,13 @@ public class TravelEncounters {
 
     /**
      * Rolls once for each hex of the route (GM), and on the tables of what is met, the first {@value #MAX_MET} of them;
-     * where a table says nothing there is nothing. Once the time for it is up, no more are rolled. No transaction is held while the tables are rolled.
+     * where a table says nothing there is nothing. Once the time for it is up, no more are rolled. It has no transaction,
+     * so that no connection to the database is held while the tables are rolled.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 for a route that cannot be gone; 409 on a map
-     *                                                                hidden from the players
+     *                                                                hidden from the players; 429 when too many
+     *                                                                tables are being read
      */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public @NonNull List<EncounterDto> roll(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                             TravelCommand route) {
         List<@Nullable TravelEncounter> hexes = travelMaps.encountersOn(actor, sessionId, mapId, route);

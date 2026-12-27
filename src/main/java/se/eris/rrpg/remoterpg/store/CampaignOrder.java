@@ -121,6 +121,11 @@ public class CampaignOrder {
                 && turns.values().stream().anyMatch(other -> other.lock.isHeldByCurrentThread());
     }
 
+    /** Whether this thread has any campaign's turn, so that others wait for what it waits for. */
+    public boolean hasTurn() {
+        return turns.values().stream().anyMatch(turn -> turn.lock.isHeldByCurrentThread());
+    }
+
     /** How many campaigns have their turn taken or waited for now (for tests: none once everything is done). */
     public int remembered() {
         return turns.size();
