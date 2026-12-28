@@ -13,9 +13,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
-import se.eris.rrpg.remoterpg.service.HeavyWork;
 
-import java.util.List;
 import java.util.UUID;
 
 /** The table projects the campaign links to, which its GMs use whoever owns them (see {@link CampaignTables}). */
@@ -24,12 +22,10 @@ import java.util.UUID;
 public class CampaignTablesController {
 
     private final CampaignTables tables;
-    private final HeavyWork heavy;
     private final LargeAnswers answers;
 
-    public CampaignTablesController(CampaignTables tables, HeavyWork heavy, LargeAnswers answers) {
+    public CampaignTablesController(CampaignTables tables, LargeAnswers answers) {
         this.answers = answers;
-        this.heavy = heavy;
         this.tables = tables;
     }
 
@@ -49,10 +45,11 @@ public class CampaignTablesController {
      * nothing, so it takes no turn of the campaign's ({@link TurnTaking}).
      */
     @PostMapping("/{projectId}/forms/{name}/roll")
-    public List<String> rollForm(@PathVariable UUID sessionId, @PathVariable UUID projectId, @PathVariable String name,
-                                 @RequestBody(required = false) GeneratorFormRollRequest body,
-                                 GeneratorUser user) {
+    public ResponseEntity<InputStreamResource> rollForm(@PathVariable UUID sessionId, @PathVariable UUID projectId,
+                                                        @PathVariable String name,
+                                                        @RequestBody(required = false) GeneratorFormRollRequest body,
+                                                        GeneratorUser user) {
         Authorization.requireGm(user.actor(), sessionId); // before it waits for a place
-        return heavy.of(user, () -> tables.rollForm(user.actor(), sessionId, projectId, name, body));
+        return answers.of(user, () -> 0, () -> tables.rollForm(user.actor(), sessionId, projectId, name, body));
     }
 }

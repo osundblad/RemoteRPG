@@ -169,11 +169,12 @@ public class GeneratorController {
         return answers.of(user, () -> 0, () -> generator.table(user.actor(), user.owner(), projectId, name));
     }
 
-    /** The variables a roll of the table reads, to be given with it. */
+    /** The variables a roll of the table reads, to be given with it: a list of {@link GeneratorVariableDto}. */
     @GetMapping("/projects/{projectId}/tables/{name}/variables")
-    public List<GeneratorVariableDto> tableVariables(@PathVariable UUID projectId, @PathVariable String name,
-                                                     GeneratorUser user) {
-        return withAPlace(user, () -> rolls.tableVariables(user.actor(), user.owner(), projectId, name));
+    public ResponseEntity<InputStreamResource> tableVariables(@PathVariable UUID projectId, @PathVariable String name,
+                                                              GeneratorUser user) {
+        Authorization.requireGm(user.actor());
+        return answers.of(user, () -> 0, () -> rolls.tableVariables(user.actor(), user.owner(), projectId, name));
     }
 
     /**
@@ -236,10 +237,13 @@ public class GeneratorController {
         generator.deleteForm(user.actor(), user.owner(), projectId, name);
     }
 
+    /** The form filled in, as many times as asked: a list of texts. */
     @PostMapping("/projects/{projectId}/forms/{name}/roll")
-    public List<String> rollForm(@PathVariable UUID projectId, @PathVariable String name,
-                                 @RequestBody(required = false) GeneratorFormRollRequest body, GeneratorUser user) {
-        return withAPlace(user, () -> rolls.rollForm(user.actor(), user.owner(), projectId, name, body));
+    public ResponseEntity<InputStreamResource> rollForm(@PathVariable UUID projectId, @PathVariable String name,
+                                                        @RequestBody(required = false) GeneratorFormRollRequest body,
+                                                        GeneratorUser user) {
+        Authorization.requireGm(user.actor());
+        return answers.of(user, () -> 0, () -> rolls.rollForm(user.actor(), user.owner(), projectId, name, body));
     }
 
     /**
@@ -277,9 +281,11 @@ public class GeneratorController {
                 () -> generator.projectName(user.actor(), user.owner(), projectId));
     }
 
+    /** What the table gives, rolled as many times as asked: a list of {@link GeneratorRollResultDto}. */
     @PostMapping("/projects/{projectId}/roll")
-    public List<GeneratorRollResultDto> roll(@PathVariable UUID projectId,
-                                             @Valid @RequestBody GeneratorRollRequest body, GeneratorUser user) {
-        return withAPlace(user, () -> rolls.roll(user.actor(), user.owner(), projectId, body));
+    public ResponseEntity<InputStreamResource> roll(@PathVariable UUID projectId,
+                                                    @Valid @RequestBody GeneratorRollRequest body, GeneratorUser user) {
+        Authorization.requireGm(user.actor());
+        return answers.of(user, () -> 0, () -> rolls.roll(user.actor(), user.owner(), projectId, body));
     }
 }

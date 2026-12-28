@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,7 +18,6 @@ import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
-import se.eris.rrpg.remoterpg.service.HeavyWork;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.util.List;
@@ -30,11 +31,11 @@ public class CreatureController {
     private final CampaignCreatures creatures;
     private final CampaignTables tables;
     private final BoardEventPublisher publisher;
-    private final HeavyWork heavy;
+    private final LargeAnswers answers;
 
     public CreatureController(CampaignCreatures creatures, CampaignTables tables, BoardEventPublisher publisher,
-                              HeavyWork heavy) {
-        this.heavy = heavy;
+                              LargeAnswers answers) {
+        this.answers = answers;
         this.creatures = creatures;
         this.tables = tables;
         this.publisher = publisher;
@@ -62,14 +63,15 @@ public class CreatureController {
 
     /**
      * GM: form texts filled in on the campaign's linked table projects, each as many times as asked, or what is wrong
-     * with one (see {@link CampaignTables#rollForms}). It changes nothing, so it takes no turn of the
-     * campaign's ({@link TurnTaking}).
+     * with one (see {@link CampaignTables#rollForms}): a list of {@link CreatureRollDto}. It changes
+     * nothing, so it takes no turn of the campaign's ({@link TurnTaking}).
      */
     @PostMapping("/sessions/{sessionId}/creatures/roll")
-    public List<CreatureRollDto> roll(@PathVariable UUID sessionId,
-                                      @RequestBody(required = false) CreatureRollRequest request,
-                                      GeneratorUser user) {
+    public ResponseEntity<InputStreamResource> roll(@PathVariable UUID sessionId,
+                                                    @RequestBody(required = false) CreatureRollRequest request,
+                                                    GeneratorUser user) {
         Authorization.requireGm(user.actor(), sessionId); // before it waits for a place
-        return heavy.of(user, () -> tables.rollForms(user.actor(), sessionId, request));
+        CampaignTables.requireRollable(request);
+        return answers.of(user, () -> 0, () -> tables.rollForms(user.actor(), sessionId, request));
     }
 }

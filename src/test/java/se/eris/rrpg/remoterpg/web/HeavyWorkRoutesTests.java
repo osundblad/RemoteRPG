@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.SampleSetRequest;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
@@ -31,6 +32,7 @@ import se.eris.rrpg.remoterpg.ws.CommandThrottles;
 
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -57,14 +59,13 @@ class HeavyWorkRoutesTests {
     private final GeneratorController generator = new GeneratorController(projects,
             mock(GeneratorRolls.class), mock(CharacterSheets.class), mock(BoardEventPublisher.class),
             mock(SampleTables.class), exports, heavy, TableRefreshesProbe.atOnce(), answers);
-    private final CampaignTablesController tables = new CampaignTablesController(mock(CampaignTables.class), heavy,
-            answers);
+    private final CampaignTablesController tables = new CampaignTablesController(mock(CampaignTables.class), answers);
     private final CreatureController creatures = new CreatureController(mock(CampaignCreatures.class),
-            mock(CampaignTables.class), mock(BoardEventPublisher.class), heavy);
+            mock(CampaignTables.class), mock(BoardEventPublisher.class), answers);
 
     private final JourneyController journeys = new JourneyController(mock(BoardEventPublisher.class),
-            mock(Journeys.class), mock(DiceRolls.class), mock(CommandThrottles.class), mock(TravelEncounters.class), heavy,
-            mock(PlayState.class), mock(LetIn.class));
+            mock(Journeys.class), mock(DiceRolls.class), mock(CommandThrottles.class), mock(TravelEncounters.class),
+            heavy, mock(PlayState.class), mock(LetIn.class));
 
     private enum Route {
         SAMPLES, TABLE, VARIABLES, SAVE_TABLE, TEXTS, FORM, CREATE_FORM, SAVE_FORM, ROLL_FORM, ROLL, UPLOAD, DOWNLOAD,
@@ -96,7 +97,7 @@ class HeavyWorkRoutesTests {
             case DOWNLOAD -> generator.download(ID, USER, null, null);
             case CAMPAIGN_PROJECTS -> tables.projects(ID, USER);
             case CAMPAIGN_FORM -> tables.rollForm(ID, ID, "orc.yaml", null, USER);
-            case CREATURES -> creatures.roll(ID, null, USER);
+            case CREATURES -> creatures.roll(ID, new CreatureRollRequest(List.of("name: Orc"), 1), USER);
             case ENCOUNTERS -> journeys.encounters(ID, ID, null, USER, null);
         }
     }
@@ -132,6 +133,17 @@ class HeavyWorkRoutesTests {
             generator.tables(ID, USER);
             generator.forms(ID, USER);
         }).doesNotThrowAnyException());
+    }
+
+    /** More forms than are filled in at once are refused, not kept until there is a place. */
+    @Test
+    void tooManyFormsAreRefusedBeforeAnyWait() throws Exception {
+        CreatureRollRequest many = new CreatureRollRequest(
+                Collections.nCopies(CampaignTables.MAX_ROLLED_FORMS + 1, "name: Orc"), 1);
+
+        whileBusy(HeavyWorkProbe.OF_EACH, () -> assertThatThrownBy(() -> creatures.roll(ID, many, USER))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST)));
     }
 
     /** Who may not roll in the campaign is told so, and does not wait first. */
