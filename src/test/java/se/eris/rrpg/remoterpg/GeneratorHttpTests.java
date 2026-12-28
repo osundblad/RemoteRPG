@@ -162,7 +162,7 @@ class GeneratorHttpTests {
         assertThat(saved.statusCode()).isEqualTo(200);
         assertThat(json.readTree(get(table).body()).at("/table/entries/0/result").asString()).isEqualTo("sv\u00e4rd");
 
-        refused(browser.send("PUT", table, "{\"entries\":[" + "{},".repeat(1_000_000) + "{}]}"), "The table holds too much");
+        refused(browser.send("PUT", table, "{\"entries\":[" + "{},".repeat(200_000) + "{}]}"), "The table holds too much");
         refused(browser.send("PUT", table, "{\"entries\":3}"), "Not in the table format");
         refused(browser.send("PUT", table, "{\"entries\":["), "Not in the table format");
         refused(browser.send("PUT", table, "null"), "No table");

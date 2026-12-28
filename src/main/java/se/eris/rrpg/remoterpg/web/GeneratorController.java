@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -158,8 +159,17 @@ public class GeneratorController {
     }
 
     @GetMapping("/projects/{projectId}/tables/{name}")
-    public GeneratorTableDto table(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
-        return withAPlace(user, () -> generator.table(user.actor(), user.owner(), projectId, name));
+    public ResponseEntity<byte[]> table(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
+        return written(user, () -> generator.table(user.actor(), user.owner(), projectId, name));
+    }
+
+    /**
+     * The table the work gives, written as the answer's JSON (a {@link GeneratorTableDto}) while there is a place for
+     * it: its rows take many times the memory, which a client that reads slowly would hold on to.
+     */
+    private ResponseEntity<byte[]> written(GeneratorUser user, HeavyWork.Work<GeneratorTableDto, RuntimeException> work) {
+        byte[] table = withAPlace(user, () -> generator.written(work.done()));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(table);
     }
 
     /** The variables a roll of the table reads, to be given with it. */
@@ -171,10 +181,10 @@ public class GeneratorController {
 
     /** The table is read once there is a place for that, as it takes many times the memory its JSON does. */
     @PutMapping("/projects/{projectId}/tables/{name}")
-    public GeneratorTableDto saveTable(@PathVariable UUID projectId, @PathVariable String name,
-                                       @RequestBody byte[] body, GeneratorUser user) {
-        GeneratorTableDto saved = withAPlace(user, () -> generator.saveTable(user.actor(), user.owner(), projectId, name,
-                generator.tableIn(body)));
+    public ResponseEntity<byte[]> saveTable(@PathVariable UUID projectId, @PathVariable String name,
+                                            @RequestBody byte[] body, GeneratorUser user) {
+        ResponseEntity<byte[]> saved = written(user, () -> generator.saveTable(user.actor(), user.owner(), projectId,
+                name, generator.tableIn(body)));
         tablesChanged(projectId);
         return saved;
     }

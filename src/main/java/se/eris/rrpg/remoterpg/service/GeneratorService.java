@@ -261,9 +261,14 @@ public class GeneratorService {
         });
     }
 
+    /** The table as the JSON it is answered with. */
+    public byte[] written(GeneratorTableDto table) {
+        return json.writeValueAsBytes(table);
+    }
+
     /** The table a request's JSON holds, counted before it is read; null when it holds none. */
     public @Nullable TableJson tableIn(byte[] body) {
-        JsonSize.TABLES.require(json, body, "The table");
+        JsonSize.TABLE.require(json, body, "The table");
         try {
             return json.readValue(body, TableJson.class);
         } catch (JacksonException e) {

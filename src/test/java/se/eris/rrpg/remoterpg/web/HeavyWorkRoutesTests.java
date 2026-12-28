@@ -33,6 +33,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -120,6 +121,23 @@ class HeavyWorkRoutesTests {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode())
                                 .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)));
+    }
+
+    /** Its rows take many times the memory its JSON does, so nobody who reads slowly is to hold on to them. */
+    @ParameterizedTest
+    @EnumSource(names = {"TABLE", "SAVE_TABLE"})
+    void aTableIsWrittenWhileThereIsAPlaceForIt(Route route) throws Exception {
+        AtomicBoolean written = new AtomicBoolean();
+        when(projects.written(any())).thenAnswer(_ -> {
+            assertThatThrownBy(() -> whileBusy(HeavyWorkProbe.OF_EACH, () -> {
+            })).as("one of the user's places is taken").isInstanceOf(ResponseStatusException.class);
+            written.set(true);
+            return new byte[0];
+        });
+
+        ask(route);
+
+        assertThat(written).isTrue();
     }
 
     @Test
