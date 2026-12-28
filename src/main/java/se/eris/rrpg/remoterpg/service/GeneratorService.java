@@ -263,7 +263,7 @@ public class GeneratorService {
 
     /** The table a request's JSON holds, counted before it is read; null when it holds none. */
     public @Nullable TableJson tableIn(byte[] body) {
-        JsonSize.TABLES.require(json, body, "The table");
+        JsonSize.TABLE.require(json, body, "The table");
         try {
             return json.readValue(body, TableJson.class);
         } catch (JacksonException e) {
@@ -344,6 +344,19 @@ public class GeneratorService {
         return forms.findListedByProjectId(projectId).stream()
                 .map(f -> new GeneratorFormSummaryDto(f.name(), f.updatedAt()))
                 .toList();
+    }
+
+    /** The bytes that all the tables and forms of a project the actor may read take. */
+    @Transactional(readOnly = true)
+    public long size(ParticipantPrincipal actor, String owner, UUID projectId) {
+        readable(actor, owner, projectId);
+        return bytesIn(projectId);
+    }
+
+    /** The bytes that the forms of these projects take, whoever owns them. */
+    @Transactional(readOnly = true)
+    public long formBytes(List<UUID> projectIds) {
+        return projectIds.stream().mapToLong(forms::bytesIn).sum();
     }
 
     /**

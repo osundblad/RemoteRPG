@@ -4,7 +4,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -65,10 +67,12 @@ public class GeneratorController {
     private final ExportDownloads exports;
     private final HeavyWork heavy;
     private final TableRefreshes refreshes;
+    private final LargeAnswers answers;
 
     public GeneratorController(GeneratorService generator, GeneratorRolls rolls, CharacterSheets characterSheets,
                                BoardEventPublisher publisher, SampleTables samples, ExportDownloads exports,
-                               HeavyWork heavy, TableRefreshes refreshes) {
+                               HeavyWork heavy, TableRefreshes refreshes, LargeAnswers answers) {
+        this.answers = answers;
         this.refreshes = refreshes;
         this.heavy = heavy;
         this.exports = exports;
@@ -157,9 +161,12 @@ public class GeneratorController {
         return generator.createTable(user.actor(), user.owner(), projectId, body.name());
     }
 
+    /** A {@link GeneratorTableDto}. */
     @GetMapping("/projects/{projectId}/tables/{name}")
-    public GeneratorTableDto table(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
-        return withAPlace(user, () -> generator.table(user.actor(), user.owner(), projectId, name));
+    public ResponseEntity<InputStreamResource> table(@PathVariable UUID projectId, @PathVariable String name,
+                                                     GeneratorUser user) {
+        Authorization.requireGm(user.actor());
+        return answers.of(user, () -> 0, () -> generator.table(user.actor(), user.owner(), projectId, name));
     }
 
     /** The variables a roll of the table reads, to be given with it. */
@@ -169,14 +176,20 @@ public class GeneratorController {
         return withAPlace(user, () -> rolls.tableVariables(user.actor(), user.owner(), projectId, name));
     }
 
-    /** The table is read once there is a place for that, as it takes many times the memory its JSON does. */
+    /**
+     * The table is read once there is a place for that, as it takes many times the memory its JSON does; the answer is
+     * a {@link GeneratorTableDto}.
+     */
     @PutMapping("/projects/{projectId}/tables/{name}")
-    public GeneratorTableDto saveTable(@PathVariable UUID projectId, @PathVariable String name,
-                                       @RequestBody byte[] body, GeneratorUser user) {
-        GeneratorTableDto saved = withAPlace(user, () -> generator.saveTable(user.actor(), user.owner(), projectId, name,
-                generator.tableIn(body)));
-        tablesChanged(projectId);
-        return saved;
+    public ResponseEntity<InputStreamResource> saveTable(@PathVariable UUID projectId, @PathVariable String name,
+                                                         @RequestBody byte[] body, GeneratorUser user) {
+        Authorization.requireGm(user.actor());
+        return answers.ofChange(user, body.length, () -> {
+            GeneratorTableDto saved = generator.saveTable(user.actor(), user.owner(), projectId, name,
+                    generator.tableIn(body));
+            tablesChanged(projectId);
+            return saved;
+        });
     }
 
     @DeleteMapping("/projects/{projectId}/tables/{name}")
@@ -185,10 +198,15 @@ public class GeneratorController {
         tablesChanged(projectId);
     }
 
-    /** The texts the project's tables and forms are found by in its search on the Tables page. */
+    /**
+     * The texts the project's tables and forms are found by in its search on the Tables page: a
+     * {@link GeneratorSearchTextsDto}.
+     */
     @GetMapping("/projects/{projectId}/texts")
-    public GeneratorSearchTextsDto texts(@PathVariable UUID projectId, GeneratorUser user) {
-        return withAPlace(user, () -> generator.texts(user.actor(), user.owner(), projectId));
+    public ResponseEntity<InputStreamResource> texts(@PathVariable UUID projectId, GeneratorUser user) {
+        Authorization.requireGm(user.actor());
+        return answers.of(user, () -> generator.size(user.actor(), user.owner(), projectId),
+                () -> generator.texts(user.actor(), user.owner(), projectId));
     }
 
     @GetMapping("/projects/{projectId}/forms")

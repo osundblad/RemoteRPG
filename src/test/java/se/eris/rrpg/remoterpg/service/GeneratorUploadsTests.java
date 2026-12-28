@@ -48,25 +48,30 @@ class GeneratorUploadsTests {
     }
 
     @Test
-    void aTableOfMoreRowsThanCanBeReadIsLeftOut() {
-        GeneratorUploads.Found found = read(Map.of("Many.json", table(1_000_001)));
+    void aTableThatHoldsMoreThanOneMayIsLeftOut_andTheOthersAreRead() {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("Many.json", table(200_001));
+        files.put("Few.json", table(1));
 
-        assertThat(found.tables).isEmpty();
+        GeneratorUploads.Found found = read(files);
+
+        assertThat(found.tables).containsOnlyKeys("Few");
         assertThat(found.toFix).isEmpty();
-        assertThat(errors).containsExactly("Many.json" + TOO_MUCH);
+        assertThat(errors).containsExactly("Many.json: holds too much for one table");
     }
 
     @Test
     void theTablesOfAllFilesCountTogether() throws IOException {
         Map<String, byte[]> files = new LinkedHashMap<>();
-        files.put("one.zip", zip(Map.of("One.json", table(600_000))));
-        files.put("two.zip", zip(Map.of("Two.json", table(600_000))));
-        files.put("Three.json", table(1));
+        for (int i = 1; i <= 6; i++) {
+            files.put(i + ".zip", zip(Map.of("Table" + i + ".json", table(190_000))));
+        }
+        files.put("Last.json", table(1));
 
         GeneratorUploads.Found found = read(files);
 
-        assertThat(found.tables).containsOnlyKeys("One");
-        assertThat(errors).containsExactly("Two.json" + TOO_MUCH, "Three.json" + TOO_MUCH);
+        assertThat(found.tables).containsOnlyKeys("Table1", "Table2", "Table3", "Table4", "Table5");
+        assertThat(errors).containsExactly("Table6.json" + TOO_MUCH, "Last.json" + TOO_MUCH);
     }
 
     @Test
@@ -90,15 +95,15 @@ class GeneratorUploadsTests {
     @Test
     void numbersInATableCountAsTheTextsTheyAreReadAs() {
         Map<String, byte[]> files = new LinkedHashMap<>();
-        for (int i = 1; i <= 4; i++) {
-            files.put("Table" + i + ".json", ("{\"entries\":[{\"parameters\":[" + "1,".repeat(1_600_000) + "1]}]}")
+        for (int i = 1; i <= 6; i++) {
+            files.put("Table" + i + ".json", ("{\"entries\":[{\"parameters\":[" + "1,".repeat(950_000) + "1]}]}")
                     .getBytes(StandardCharsets.UTF_8));
         }
 
         GeneratorUploads.Found found = read(files);
 
-        assertThat(found.tables).containsOnlyKeys("Table1", "Table2", "Table3");
-        assertThat(errors).containsExactly("Table4.json" + TOO_MUCH);
+        assertThat(found.tables).containsOnlyKeys("Table1", "Table2", "Table3", "Table4", "Table5");
+        assertThat(errors).containsExactly("Table6.json" + TOO_MUCH);
     }
 
     @Test
@@ -111,7 +116,7 @@ class GeneratorUploadsTests {
     @Test
     void aDeepTableToFixIsNotWrittenFurtherThanItMayBeKept() {
         String deep = "{\"entries\":[{}],\"subTables\":[".repeat(100)
-                + new String(table(200_000), StandardCharsets.UTF_8) + "]}".repeat(100);
+                + new String(table(190_000), StandardCharsets.UTF_8) + "]}".repeat(100);
         TableJson table = read(Map.of("Deep.json", deep.getBytes(StandardCharsets.UTF_8))).tables.get("Deep");
         assertThat(table).isNotNull();
 

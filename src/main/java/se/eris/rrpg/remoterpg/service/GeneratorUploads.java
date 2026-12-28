@@ -188,6 +188,10 @@ public final class GeneratorUploads {
             errors.add(fileName + ": the table files hold too much to be read at once");
             return true;
         }
+        if (!new JsonSize.Room(JsonSize.TABLE).takes(json5, bytes)) {
+            errors.add(fileName + ": holds too much for one table");
+            return true;
+        }
         JsonNode node;
         try {
             node = json5.readTree(bytes);

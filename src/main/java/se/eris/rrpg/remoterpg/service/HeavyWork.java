@@ -195,6 +195,11 @@ public class HeavyWork {
         }
     }
 
+    /** Who the user's work counts for. */
+    public String whoIs(GeneratorUser asking) {
+        return keyOf.apply(asking);
+    }
+
     /** How many users have work under way or waiting. */
     int users() {
         return users.size();

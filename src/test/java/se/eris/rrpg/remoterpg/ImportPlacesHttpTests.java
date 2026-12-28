@@ -133,4 +133,19 @@ class ImportPlacesHttpTests {
         }
         assertThat(map.get(20, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
     }
+
+    /** It is not carried out once the campaign login it came with is logged out. */
+    @Test
+    void anImportThatWaitsIsRefusedOnceItsLoginIsLoggedOut() throws Exception {
+        JsonNode campaign = HttpTestClient.json(browser.post("/api/sessions", "{\"sessionName\":\"Cave\"}"));
+        browser.participant(campaign.get("participantId").asString());
+        CompletableFuture<HttpResponse<String>> map;
+        try (ImportPlaces.Held _ = places.take(key, key)) {
+            map = imported(browser, "/api/sessions/" + campaign.get("sessionId").asString() + "/maps/vtt/import");
+            await().until(() -> places.waiting() == 1);
+            assertThat(browser.post("/api/logout", "{}").statusCode()).isEqualTo(200);
+        }
+        assertThat(map.get(20, TimeUnit.SECONDS).statusCode()).isEqualTo(401);
+        assertThat(places.asking()).as("places kept").isZero();
+    }
 }
