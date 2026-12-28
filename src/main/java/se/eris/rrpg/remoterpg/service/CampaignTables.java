@@ -67,6 +67,12 @@ public class CampaignTables {
         return linked(sessionId).stream().map(generator::linkedProject).toList();
     }
 
+    /** GM: the bytes that the forms {@link #projects} lists take. */
+    public long size(ParticipantPrincipal actor, UUID sessionId) {
+        Authorization.requireGm(actor, sessionId);
+        return generator.formBytes(linked(sessionId));
+    }
+
     /**
      * GM: the form of a project the campaign links to, filled in as many times as asked (1 to 100), each with rolls of
      * its own, as the generator's own roll of the form fills it in and refuses it. 404 when the campaign does not link

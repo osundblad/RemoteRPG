@@ -61,7 +61,7 @@ class GeneratorMemoryTests {
 
     @Test
     void aBrokenTableIsNotWrittenLongerThanItMayBeKept() {
-        byte[] file = nest(240, 200_000, "{}");
+        byte[] file = nest(240, 190_000, "{}");
         assertThat(generator.upload(gm, owner, project, Map.of("Deep.json", file), false).errors())
                 .singleElement().asString().endsWith("too large to keep");
     }

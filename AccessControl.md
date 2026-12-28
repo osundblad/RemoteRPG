@@ -331,8 +331,12 @@ the answer does not tell which.
   One more waits up to ten seconds, without holding up the campaign, and is then refused, as is a ninth of the same
   user, or of the same guest's login, at once (`ImportPlaces`). What a file's JSON holds is counted before anything is
   made of it, and one that holds far more than the app writes is refused (`JsonSize`), as are the table files of one
-  upload together (which is also refused as soon as its tables are more than a project may hold); the pictures of an
-  archive are read one at a time.
+  upload together (which is also refused as soon as its tables are more than a project may hold), and one table that
+  holds far more than its rows may, saved or uploaded; the pictures of an archive are read one at a time.
+- **Large answers of table projects** (a table, a project's search texts, the projects a campaign links to): what
+  those being made and sent may take of the server's memory is bounded, in all and for each user, counted as rolls and
+  uploads are, with some kept for those who have none under way; one past it is refused. An answer under 1 MB is not
+  counted, and one that goes slower than a set pace is cut off (`LargeAnswers`).
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at once
   as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20 minutes or
