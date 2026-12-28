@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.web.CampaignPathCheck;
 import se.eris.rrpg.remoterpg.web.GeneratorUserResolver;
 import se.eris.rrpg.remoterpg.web.HttpLoginResolver;
 import se.eris.rrpg.remoterpg.web.ImportPlaceInterceptor;
+import se.eris.rrpg.remoterpg.web.LargeAnswers;
 import se.eris.rrpg.remoterpg.web.UploadSizeCheck;
 import se.eris.rrpg.remoterpg.web.UploadTurnInterceptor;
 
@@ -34,7 +35,8 @@ import java.util.List;
  * Refuses a campaign's id in a path not written as one is ({@link CampaignPathCheck}), first, then a file larger than
  * is taken now ({@link UploadSizeCheck}); then has the imports wait for a place ({@link ImportPlaceInterceptor}), and
  * takes a campaign's turn for the uploads that change it (see {@link UploadTurnInterceptor}); then checks a request
- * whose body has arrived, that it still counts as it was let in ({@link BodyArrivedCheck}). Gives the controllers the
+ * whose body has arrived, that it still counts as it was let in ({@link BodyArrivedCheck}). Once a large answer is sent
+ * it no longer counts ({@link LargeAnswers}). Gives the controllers the
  * caller's campaign login ({@link HttpLoginResolver}) and who works with table projects ({@link
  * GeneratorUserResolver}) as parameters.
  * Leaves refused requests out of the log ({@link RefusedRequestsUnlogged}). Lets browsers keep the app's own pictures
@@ -72,10 +74,12 @@ class WebMvcConfig implements WebMvcConfigurer {
     private final BodyArrivedCheck bodyArrived;
     private final GeneratorUserResolver generatorUsers;
     private final UploadSizeCheck uploadSize;
+    private final LargeAnswers largeAnswers;
 
     WebMvcConfig(CampaignPathCheck campaignPath, UploadTurnInterceptor uploadTurn, BodyArrivedCheck bodyArrived,
                  GeneratorUserResolver generatorUsers, UploadSizeCheck uploadSize,
-                 ImportPlaceInterceptor importPlace) {
+                 ImportPlaceInterceptor importPlace, LargeAnswers largeAnswers) {
+        this.largeAnswers = largeAnswers;
         this.importPlace = importPlace;
         this.uploadSize = uploadSize;
         this.campaignPath = campaignPath;
@@ -87,6 +91,7 @@ class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(campaignPath).addPathPatterns("/api/**");
+        registry.addInterceptor(largeAnswers).addPathPatterns("/api/**");
         registry.addInterceptor(uploadSize).addPathPatterns("/api/**").excludePathPatterns(UploadSizeCheck.OWN_FILES);
         registry.addInterceptor(importPlace).addPathPatterns("/api/**");
         registry.addInterceptor(uploadTurn).addPathPatterns("/api/**");

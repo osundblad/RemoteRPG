@@ -90,7 +90,7 @@ class TablesChangedTests {
         }).when(publisher).publishSheet(any());
         controller = new GeneratorController(generator, rolls, sheets, publisher, samples,
                 mock(ExportDownloads.class), HeavyWorkProbe.heavyWork(Duration.ofSeconds(10)),
-                TableRefreshesProbe.atOnce());
+                TableRefreshesProbe.atOnce(), mock(LargeAnswers.class));
 
         SessionInfo info = sessions.create(new CreateSessionRequest("Tables", "GM"), null);
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
@@ -144,7 +144,7 @@ class TablesChangedTests {
         }).when(outdated).refreshForTables(any(), any(), any());
         GeneratorController telling = new GeneratorController(generator, rolls, outdated, publisher, samples,
                 mock(ExportDownloads.class), HeavyWorkProbe.heavyWork(Duration.ofSeconds(10)),
-                TableRefreshesProbe.atOnce());
+                TableRefreshesProbe.atOnce(), mock(LargeAnswers.class));
 
         telling.deleteTable(project, "bonus", new GeneratorUser(gm, GeneratorOwner.LOCAL));
 

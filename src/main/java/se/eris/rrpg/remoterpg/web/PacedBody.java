@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.util.function.LongSupplier;
 
 /**
- * A picture's bytes for a response's body that must go at least at a set pace once a while has gone. A client that
+ * A picture's bytes, or those of a large answer ({@link LargeAnswers}), for a response's body that must go at least at a set pace once a while has gone. A client that
  * reads very slowly, a little now and then so that the server's writes never time out, would otherwise keep its piece
  * of the picture ({@link PictureStream}) or its small copy in memory for as long as it liked; one that falls behind is
  * cut off, as one that has gone is. The next bytes are asked for once the last ones are sent, so this is where the
@@ -74,7 +74,7 @@ final class PacedBody extends FilterInputStream {
         }
         long gone = now - started;
         if (gone > startNanos && sent < minPerSecond * (gone / 1_000_000_000L)) {
-            throw new ClientAbortException("The picture went more slowly than it must");
+            throw new ClientAbortException("The answer went more slowly than it must");
         }
     }
 }

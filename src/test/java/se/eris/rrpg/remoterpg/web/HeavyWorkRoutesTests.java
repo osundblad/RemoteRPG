@@ -33,7 +33,6 @@ import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -52,12 +51,14 @@ class HeavyWorkRoutesTests {
 
     /** Refuses at once who finds no place. */
     private final HeavyWork heavy = HeavyWorkProbe.heavyWork(Duration.ZERO);
+    private final LargeAnswers answers = LargeAnswersProbe.answers(heavy, Long.MAX_VALUE);
     private final ExportDownloads exports = mock(ExportDownloads.class);
     private final GeneratorService projects = mock(GeneratorService.class);
     private final GeneratorController generator = new GeneratorController(projects,
             mock(GeneratorRolls.class), mock(CharacterSheets.class), mock(BoardEventPublisher.class),
-            mock(SampleTables.class), exports, heavy, TableRefreshesProbe.atOnce());
-    private final CampaignTablesController tables = new CampaignTablesController(mock(CampaignTables.class), heavy);
+            mock(SampleTables.class), exports, heavy, TableRefreshesProbe.atOnce(), answers);
+    private final CampaignTablesController tables = new CampaignTablesController(mock(CampaignTables.class), heavy,
+            answers);
     private final CreatureController creatures = new CreatureController(mock(CampaignCreatures.class),
             mock(CampaignTables.class), mock(BoardEventPublisher.class), heavy);
 
@@ -84,7 +85,7 @@ class HeavyWorkRoutesTests {
             case SAMPLES -> generator.addSamples(ID, new SampleSetRequest("Rules"), USER);
             case TABLE -> generator.table(ID, "loot", USER);
             case VARIABLES -> generator.tableVariables(ID, "loot", USER);
-            case SAVE_TABLE -> generator.saveTable(ID, "loot", null, USER);
+            case SAVE_TABLE -> generator.saveTable(ID, "loot", new byte[0], USER);
             case TEXTS -> generator.texts(ID, USER);
             case FORM -> generator.form(ID, "orc.yaml", USER);
             case CREATE_FORM -> generator.createForm(ID, null, USER);
@@ -123,23 +124,6 @@ class HeavyWorkRoutesTests {
                                 .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)));
     }
 
-    /** Its rows take many times the memory its JSON does, so nobody who reads slowly is to hold on to them. */
-    @ParameterizedTest
-    @EnumSource(names = {"TABLE", "SAVE_TABLE"})
-    void aTableIsWrittenWhileThereIsAPlaceForIt(Route route) throws Exception {
-        AtomicBoolean written = new AtomicBoolean();
-        when(projects.written(any())).thenAnswer(_ -> {
-            assertThatThrownBy(() -> whileBusy(HeavyWorkProbe.OF_EACH, () -> {
-            })).as("one of the user's places is taken").isInstanceOf(ResponseStatusException.class);
-            written.set(true);
-            return new byte[0];
-        });
-
-        ask(route);
-
-        assertThat(written).isTrue();
-    }
-
     @Test
     void theListsAreGivenAllTheSame() throws Exception {
         whileBusy(HeavyWorkProbe.OF_EACH, () -> assertThatCode(() -> {
@@ -159,7 +143,7 @@ class HeavyWorkRoutesTests {
         whileBusy(HeavyWorkProbe.OF_EACH, () -> {
             assertForbidden(() -> creatures.roll(ID, null, player));
             assertForbidden(() -> generator.roll(ID, null, player));
-            assertForbidden(() -> generator.saveTable(ID, "loot", null, player));
+            assertForbidden(() -> generator.saveTable(ID, "loot", new byte[0], player));
             assertForbidden(() -> tables.rollForm(ID, ID, "orc.yaml", null, player));
             assertForbidden(() -> tables.projects(ID, player));
             assertForbidden(() -> journeys.encounters(ID, ID, null, player, null));
