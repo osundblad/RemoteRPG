@@ -7,6 +7,7 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestBody;
+import se.eris.rrpg.remoterpg.dto.ShortList;
 
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.AnnotatedParameterizedType;
@@ -22,8 +23,8 @@ import java.util.TreeMap;
 
 /**
  * Every text a client can send in a body, of a request or of a board command: the text components of the records the
- * handlers take, and of the records in those, each as "Record.component" with its {@code @Size} maximum, or null when
- * it has none there.
+ * handlers take, and of the records in those, each as "Record.component" with its {@code @Size} maximum, or the
+ * {@link ShortList#maxLength} of the list it is in, or null when it has none there.
  */
 final class IncomingTexts {
 
@@ -61,7 +62,12 @@ final class IncomingTexts {
             if (plain.isRecord() && plain.getName().startsWith(APP)) {
                 if (seen.add(plain)) {
                     for (RecordComponent c : plain.getRecordComponents()) {
-                        add(c.getAnnotatedType(), c.getAccessor(), simpleName(plain) + "." + c.getName());
+                        String component = simpleName(plain) + "." + c.getName();
+                        add(c.getAnnotatedType(), c.getAccessor(), component);
+                        ShortList list = shortList(plain, c);
+                        if (list != null && list.maxLength() != Integer.MAX_VALUE) {
+                            texts.put(component + "[]", list.maxLength());
+                        }
                     }
                 }
             } else if (isText(plain)) {
@@ -69,6 +75,15 @@ final class IncomingTexts {
                 size = size == null ? type.getAnnotation(Size.class) : size;
                 texts.put(name, size == null || size.max() == Integer.MAX_VALUE ? null : size.max());
             }
+        }
+    }
+
+    /** What a record says of a list it holds, on the field, where the validator reads it. */
+    private static ShortList shortList(Class<?> type, RecordComponent component) {
+        try {
+            return type.getDeclaredField(component.getName()).getAnnotation(ShortList.class);
+        } catch (NoSuchFieldException e) {
+            throw new IllegalStateException(e);
         }
     }
 
