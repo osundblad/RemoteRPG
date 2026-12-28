@@ -348,6 +348,10 @@ maps are then ordinary, empty maps with hexes, and their land and sites stay in 
 meanwhile: a map the older version saves is no travel map any more. When you go on to the newer version again, turn
 **Travel maps (beta)** on in each campaign.
 
+A version from before V141 does not know the pictures travel maps are painted over: while it runs, do not delete pictures
+marked as unused. It shows sites in the middle of their hexes and no roads along their sides, but all of it stays in the
+database.
+
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new
