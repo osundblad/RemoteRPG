@@ -35,6 +35,10 @@ import java.util.List;
  * rather than being one the handler cannot read, which it logs as an error: the connection is closed for it all the
  * same (see {@link ParticipantSockets}).
  * <p>
+ * A command may come in several messages, but in {@link #MAX_PIECES} at most: the handler keeps the pieces and reads
+ * them from the first again as each new one comes. The message after that is not handed on, and marks the connection
+ * out of order too. The app's client sends each command in one.
+ * <p>
  * The frames dropped here never reach the channel, and {@link WaitingFrames} counts them out once their message has
  * been read.
  */
@@ -44,6 +48,12 @@ public class ClientFrames extends StompDecoder {
 
     /** The most of an error's text that goes into the log. */
     private static final int LOGGED = 200;
+
+    /**
+     * The most messages one command may come in. The app's client uses one; a client that splits its commands, as STOMP
+     * clients can be set to, into the usual 8 KB needs 16 for the largest.
+     */
+    static final int MAX_PIECES = 32;
 
     /** The order of the connection whose message is being read on this thread. */
     private static final ThreadLocal<Order> READING = new ThreadLocal<>();
@@ -56,10 +66,31 @@ public class ClientFrames extends StompDecoder {
         private volatile boolean connected;
         private volatile boolean disconnected;
         private volatile boolean outOfOrder;
+        /** How many messages have come of the command that is not whole yet; 0 between commands. */
+        private volatile int pieces;
 
         /** Whether the connection sent a frame out of order: it is to be closed, and nothing more of it is read. */
         public boolean outOfOrder() {
             return outOfOrder;
+        }
+
+        /** Counts one more message in; false, marking the connection, when its command has come in too many. */
+        private boolean takes() {
+            if (pieces >= MAX_PIECES) {
+                outOfOrder = true;
+                return false;
+            }
+            pieces = pieces + 1;
+            return true;
+        }
+
+        /** The messages come so far have been read: they held {@code whole} frames, and {@code rest} of another. */
+        private void read(boolean whole, boolean rest) {
+            if (!rest) {
+                pieces = 0;
+            } else if (whole) {
+                pieces = 1;
+            }
         }
 
         /**
@@ -94,8 +125,14 @@ public class ClientFrames extends StompDecoder {
         }
     }
 
-    /** Reads the connection's message ({@code handing} hands it to the STOMP handler) with this its order. */
+    /**
+     * Reads the connection's message ({@code handing} hands it to the STOMP handler) with this its order, unless its
+     * command has come in too many messages.
+     */
     void reading(Order order, WaitingFrames.Handing handing) throws Exception {
+        if (!order.takes()) {
+            return;
+        }
         READING.set(order);
         try {
             handing.handOn();
@@ -123,7 +160,11 @@ public class ClientFrames extends StompDecoder {
             return List.of();
         }
         Order order = READING.get();
-        return order == null ? frames : order.keep(frames);
+        if (order == null) {
+            return frames;
+        }
+        order.read(!frames.isEmpty(), byteBuffer.hasRemaining());
+        return order.keep(frames);
     }
 
     /** What the error says, in printable ASCII alone (anything else as ?) and at most {@link #LOGGED} characters. */

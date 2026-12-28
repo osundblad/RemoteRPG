@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.stomp.BufferingStompDecoder;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
@@ -152,6 +153,54 @@ class ClientFramesTests {
         });
 
         assertThat(read(CONNECT + SEND)).isEmpty();
+    }
+
+    /** How many commands go on from the message, read as the STOMP handler does: with what came of it before. */
+    private int buffered(BufferingStompDecoder connection, String message) throws Exception {
+        List<Message<byte[]>> decoded = new ArrayList<>();
+        frames.reading(order, () -> decoded.addAll(
+                connection.decode(ByteBuffer.wrap(message.getBytes(StandardCharsets.UTF_8)))));
+        return decoded.size();
+    }
+
+    /** Each command has all its messages, also when the one before ends in the message it begins in. */
+    @Test
+    void aCommandMayComeInAsManyMessagesAsAllowed_andTheNextOneToo() throws Exception {
+        BufferingStompDecoder connection = new BufferingStompDecoder(frames, 128 * 1024);
+        assertThat(buffered(connection, CONNECT + "SEND\ndestination:/app/x\n\n")).isOne();
+
+        for (int command = 1; command <= 3; command++) {
+            for (int piece = 2; piece < ClientFrames.MAX_PIECES; piece++) {
+                assertThat(buffered(connection, "x")).isZero();
+            }
+            assertThat(buffered(connection, "\0SEND\ndestination:/app/x\n\n")).isOne();
+        }
+        assertThat(buffered(connection, "\0")).isOne();
+        for (int beat = 0; beat <= ClientFrames.MAX_PIECES; beat++) {
+            assertThat(buffered(connection, HEART_BEAT)).isOne();
+        }
+
+        assertThat(order.outOfOrder()).isFalse();
+    }
+
+    /** With its length given or not: with it nothing is read again, but each piece is kept. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SEND\ndestination:/app/x\n\n", "SEND\ndestination:/app/x\n",
+            "SEND\ndestination:/app/x\ncontent-length:5000\n\n"})
+    void aCommandInMoreMessagesMarksTheConnection_andItsLastIsNotRead(String start) throws Exception {
+        BufferingStompDecoder connection = new BufferingStompDecoder(frames, 128 * 1024);
+        buffered(connection, CONNECT);
+        buffered(connection, start);
+        for (int piece = 2; piece <= ClientFrames.MAX_PIECES; piece++) {
+            buffered(connection, "x");
+        }
+        assertThat(order.outOfOrder()).isFalse();
+        int kept = connection.getBufferSize();
+
+        assertThat(buffered(connection, "x")).isZero();
+
+        assertThat(order.outOfOrder()).isTrue();
+        assertThat(connection.getBufferSize()).isEqualTo(kept);
     }
 
     /** Frames not read for a connection (none of the server's are) go on as Spring's decoder reads them. */

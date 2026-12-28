@@ -68,8 +68,8 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
      */
     static final CloseStatus TOO_MUCH_WAITING = new CloseStatus(4003, "Too many commands waiting");
     /**
-     * Sent to a connection that sends a frame out of the order the app's client sends them in (see
-     * {@link ClientFrames}): that frame and the rest of its message are dropped.
+     * Sent to a connection that sends a frame out of the order the app's client sends them in, or in too many pieces
+     * (see {@link ClientFrames}): that frame and the rest of its message are dropped.
      */
     static final CloseStatus OUT_OF_ORDER = CloseStatus.PROTOCOL_ERROR.withReason("Frames out of order");
     /** Sent to a connection without a campaign login, which Spring Security does not let through anyway. */
