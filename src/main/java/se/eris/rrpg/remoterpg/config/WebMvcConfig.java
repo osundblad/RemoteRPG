@@ -19,6 +19,7 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver;
+import se.eris.rrpg.remoterpg.web.ArrivingBodies;
 import se.eris.rrpg.remoterpg.web.BodyArrivedCheck;
 import se.eris.rrpg.remoterpg.web.CampaignPathCheck;
 import se.eris.rrpg.remoterpg.web.GeneratorUserResolver;
@@ -36,9 +37,9 @@ import java.util.List;
  * is taken now ({@link UploadSizeCheck}); then has the imports wait for a place ({@link ImportPlaceInterceptor}), and
  * takes a campaign's turn for the uploads that change it (see {@link UploadTurnInterceptor}); then checks a request
  * whose body has arrived, that it still counts as it was let in ({@link BodyArrivedCheck}). Once a large answer is sent
- * it no longer counts ({@link LargeAnswers}). Gives the controllers the
- * caller's campaign login ({@link HttpLoginResolver}) and who works with table projects ({@link
- * GeneratorUserResolver}) as parameters.
+ * it no longer counts ({@link LargeAnswers}), and a body no longer once it is handled
+ * ({@link ArrivingBodies}). Gives the controllers the caller's campaign login ({@link HttpLoginResolver}) and who works
+ * with table projects ({@link GeneratorUserResolver}) as parameters.
  * Leaves refused requests out of the log ({@link RefusedRequestsUnlogged}). Lets browsers keep the app's own pictures
  * ({@link #OWN_PICTURES}, {@link #OWN_PICTURE_FOLDERS}).
  */
@@ -75,10 +76,13 @@ class WebMvcConfig implements WebMvcConfigurer {
     private final GeneratorUserResolver generatorUsers;
     private final UploadSizeCheck uploadSize;
     private final LargeAnswers largeAnswers;
+    private final ArrivingBodies arrivingBodies;
 
     WebMvcConfig(CampaignPathCheck campaignPath, UploadTurnInterceptor uploadTurn, BodyArrivedCheck bodyArrived,
                  GeneratorUserResolver generatorUsers, UploadSizeCheck uploadSize,
-                 ImportPlaceInterceptor importPlace, LargeAnswers largeAnswers) {
+                 ImportPlaceInterceptor importPlace, LargeAnswers largeAnswers,
+                 ArrivingBodies arrivingBodies) {
+        this.arrivingBodies = arrivingBodies;
         this.largeAnswers = largeAnswers;
         this.importPlace = importPlace;
         this.uploadSize = uploadSize;
@@ -92,6 +96,7 @@ class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(campaignPath).addPathPatterns("/api/**");
         registry.addInterceptor(largeAnswers).addPathPatterns("/api/**");
+        registry.addInterceptor(arrivingBodies);
         registry.addInterceptor(uploadSize).addPathPatterns("/api/**").excludePathPatterns(UploadSizeCheck.OWN_FILES);
         registry.addInterceptor(importPlace).addPathPatterns("/api/**");
         registry.addInterceptor(uploadTurn).addPathPatterns("/api/**");

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -51,6 +52,24 @@ class ApiErrors {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(new ApiErrorDto(HttpStatus.CONTENT_TOO_LARGE.value(), e.getMessage(), null, null));
+    }
+
+    /** There was no room for more of the body ({@link ArrivingBodies}): 503, and it may be tried again in a moment. */
+    @ExceptionHandler(ArrivingBodies.Busy.class)
+    ResponseEntity<ApiErrorDto> busy(ArrivingBodies.Busy e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "5")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ApiErrorDto(HttpStatus.SERVICE_UNAVAILABLE.value(), e.getMessage(), null, null));
+    }
+
+    /** The body came more slowly than it must ({@link ArrivingBodies}): 408, and the connection ends. */
+    @ExceptionHandler(ArrivingBodies.TooSlow.class)
+    ResponseEntity<ApiErrorDto> tooSlow(ArrivingBodies.TooSlow e) {
+        return ResponseEntity.status(HttpStatus.REQUEST_TIMEOUT)
+                .header(HttpHeaders.CONNECTION, "close")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ApiErrorDto(HttpStatus.REQUEST_TIMEOUT.value(), e.getMessage(), null, null));
     }
 
     /**

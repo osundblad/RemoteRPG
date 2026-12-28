@@ -57,14 +57,13 @@ class HeavyWorkRoutesTests {
     private final GeneratorController generator = new GeneratorController(projects,
             mock(GeneratorRolls.class), mock(CharacterSheets.class), mock(BoardEventPublisher.class),
             mock(SampleTables.class), exports, heavy, TableRefreshesProbe.atOnce(), answers);
-    private final CampaignTablesController tables = new CampaignTablesController(mock(CampaignTables.class), heavy,
-            answers);
+    private final CampaignTablesController tables = new CampaignTablesController(mock(CampaignTables.class), answers);
     private final CreatureController creatures = new CreatureController(mock(CampaignCreatures.class),
-            mock(CampaignTables.class), mock(BoardEventPublisher.class), heavy);
+            mock(CampaignTables.class), mock(BoardEventPublisher.class), answers);
 
     private final JourneyController journeys = new JourneyController(mock(BoardEventPublisher.class),
-            mock(Journeys.class), mock(DiceRolls.class), mock(CommandThrottles.class), mock(TravelEncounters.class), heavy,
-            mock(PlayState.class), mock(LetIn.class));
+            mock(Journeys.class), mock(DiceRolls.class), mock(CommandThrottles.class), mock(TravelEncounters.class),
+            heavy, mock(PlayState.class), mock(LetIn.class));
 
     private enum Route {
         SAMPLES, TABLE, VARIABLES, SAVE_TABLE, TEXTS, FORM, CREATE_FORM, SAVE_FORM, ROLL_FORM, ROLL, UPLOAD, DOWNLOAD,
