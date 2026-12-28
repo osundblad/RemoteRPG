@@ -12,7 +12,8 @@ import java.util.List;
  * types and only keep a request from making the server evaluate without end.
  */
 public record GeneratorRollRequest(@NotBlank String table, Integer times,
-                                   @Size(max = MAX_PARAMETERS) List<@Size(max = MAX_TEXT) String> parameters,
+                                   @ShortList(max = MAX_PARAMETERS, maxLength = MAX_TEXT, nulls = true)
+                                   List<String> parameters,
                                    @Size(max = MAX_TEXT) String variables) {
 
     /** The most parameters a roll may be given. */
