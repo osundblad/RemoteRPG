@@ -103,7 +103,7 @@ class TravelExploringTests {
         player = campaign.player();
         boardId = campaign.mapId();
         travelId = maps.addMap(gm, sessionId, new AddMapCommand("The March",
-                new NewTravelMap(COLUMNS, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+                new NewTravelMap(COLUMNS, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN, null))).mapId();
     }
 
     @Nested
@@ -135,7 +135,7 @@ class TravelExploringTests {
             int neighbor = IntStream.range(0, GRID.size()).filter(hex -> GRID.next(hex, 1) == MIDDLE).findFirst()
                     .orElseThrow();
             travelMaps.paint(gm, sessionId, travelId,
-                    new TravelHexes(List.of(neighbor), null, null, null, new byte[]{0b111111}));
+                    new TravelHexes(List.of(neighbor), null, null, null, new byte[]{0b111111}, null, null));
             show();
 
             TravelHexes learned = heard(explore(true, MIDDLE)).hexes();
@@ -304,7 +304,7 @@ class TravelExploringTests {
             TravelChange learned = heard(explore(true, MIDDLE));
 
             TravelSiteDto known = new TravelSiteDto(town.id(), MIDDLE, TravelSiteType.CAVE, "Smugglers' cave",
-                    "A narrow opening", null, false, null);
+                    "A narrow opening", null, false, null, 0);
             assertThat(learned.sites()).containsExactly(known);
             assertThat(land(player).sites()).containsExactly(known);
             assertThat(heard(explore(false, MIDDLE)).sitesGone()).containsExactly(town.id());
@@ -334,7 +334,7 @@ class TravelExploringTests {
             save(cave);
 
             assertThat(filter.forPlayers(save(new TravelSiteDto(cave.id(), MIDDLE, cave.type(), cave.name(),
-                    cave.playerText(), "Eight at night", false, boardId)))).isNull();
+                    cave.playerText(), "Eight at night", false, boardId, 0)))).isNull();
         }
 
         @Test
@@ -357,7 +357,7 @@ class TravelExploringTests {
         @Test
         void onesNamedNothing_areNamedAfterWhatTheyAre() {
             TravelSiteDto bare = new TravelSiteDto(UUID.randomUUID(), 3, TravelSiteType.RUIN, " ", null, null, false,
-                    null);
+                    null, 0);
             assertThat(save(bare).travelChange().sites().getFirst()).satisfies(site -> {
                 assertThat(site.name()).isEqualTo("Ruin");
                 assertThat(site.playerText()).isEmpty();
@@ -385,12 +385,12 @@ class TravelExploringTests {
             save(cave);
             refused(() -> save(site(MIDDLE, false, null)), HttpStatus.BAD_REQUEST, "a site in that hex already");
             refused(() -> save(site(GRID.size(), false, null)), HttpStatus.BAD_REQUEST, "not on the map");
-            refused(() -> save(new TravelSiteDto(null, 1, TravelSiteType.CAVE, "", "", "", false, null)),
+            refused(() -> save(new TravelSiteDto(null, 1, TravelSiteType.CAVE, "", "", "", false, null, 0)),
                     HttpStatus.BAD_REQUEST, "id is required");
-            refused(() -> save(new TravelSiteDto(UUID.randomUUID(), 1, null, "", "", "", false, null)),
+            refused(() -> save(new TravelSiteDto(UUID.randomUUID(), 1, null, "", "", "", false, null, 0)),
                     HttpStatus.BAD_REQUEST, "What kind of site");
             refused(() -> save(new TravelSiteDto(UUID.randomUUID(), 1, TravelSiteType.CAVE, "x".repeat(101), "", "",
-                    false, null)), HttpStatus.BAD_REQUEST, "at most 100");
+                    false, null, 0)), HttpStatus.BAD_REQUEST, "at most 100");
             refused(() -> travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(UUID.randomUUID())),
                     HttpStatus.NOT_FOUND, "Site not found");
             refused(() -> travelMaps.saveSite(player, sessionId, travelId, site(1, false, null)),
@@ -399,7 +399,7 @@ class TravelExploringTests {
                     HttpStatus.FORBIDDEN, "Only the game master");
 
             UUID other = maps.addMap(gm, sessionId, new AddMapCommand("The South",
-                    new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+                    new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN, null))).mapId();
             refused(() -> travelMaps.saveSite(gm, sessionId, other, cave), HttpStatus.BAD_REQUEST, "already exists");
         }
 
@@ -412,7 +412,7 @@ class TravelExploringTests {
 
             TestCampaign another = TestCampaign.create(sessions, members, snapshots, "Another", "Mallory");
             UUID theirs = maps.addMap(another.gm(), another.sessionId(), new AddMapCommand("Theirs",
-                    new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+                    new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN, null))).mapId();
             refused(() -> travelMaps.saveSite(another.gm(), another.sessionId(), theirs, cave),
                     HttpStatus.BAD_REQUEST, "already exists");
 
@@ -478,12 +478,12 @@ class TravelExploringTests {
 
     private static TravelSiteDto site(int hex, boolean hidden, UUID localMapId) {
         return new TravelSiteDto(UUID.randomUUID(), hex, TravelSiteType.CAVE, "Smugglers' cave", "A narrow opening",
-                "Six at night", hidden, localMapId);
+                "Six at night", hidden, localMapId, 0);
     }
 
     private static TravelSiteDto with(TravelSiteDto site, int hex, boolean hidden) {
         return new TravelSiteDto(site.id(), hex, site.type(), site.name(), site.playerText(), site.gmText(), hidden,
-                site.localMapId());
+                site.localMapId(), 0);
     }
 
     private BoardEvent save(TravelSiteDto site) {

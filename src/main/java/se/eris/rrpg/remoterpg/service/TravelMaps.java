@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.TravelEncounter;
 import se.eris.rrpg.remoterpg.domain.TravelGrid;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelRules;
 import se.eris.rrpg.remoterpg.domain.TravelSite;
 import se.eris.rrpg.remoterpg.domain.TravelTerrain;
@@ -35,6 +36,7 @@ import se.eris.rrpg.remoterpg.repository.TravelSiteRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,8 +98,32 @@ public class TravelMaps {
         if (Math.max(grid.columns(), grid.rows()) > most) {
             throw Errors.overLimit("A travel map can be at most " + most + " hexes across and down");
         }
+        TravelPicture picture = picture(map.getSessionId(), wanted.picture());
         map.becomeTravelMap(grid);
-        return TravelMap.blank(map.getId(), wanted.columns(), wanted.rows(), wanted.terrain());
+        TravelMap land = TravelMap.blank(map.getId(), wanted.columns(), wanted.rows(), wanted.terrain());
+        land.setPicture(picture);
+        return land;
+    }
+
+    /** The picture wanted, checked; null for none. */
+    private @Nullable TravelPicture picture(UUID sessionId, @Nullable TravelPicture wanted) {
+        if (wanted == null || wanted.imageId() == null) {
+            return null;
+        }
+        access.requireImage(sessionId, wanted.imageId());
+        return placed(wanted);
+    }
+
+    /** The picture, once it is not too large or small, or too far off. */
+    private static @NonNull TravelPicture placed(TravelPicture picture) {
+        if (!(picture.scale() >= TravelPicture.MIN_SCALE && picture.scale() <= TravelPicture.MAX_SCALE)) {
+            throw Errors.badRequest("The picture cannot be drawn that large or small");
+        }
+        if (!BoardValidation.within(picture.x(), TravelPicture.MAX_OFFSET)
+                || !BoardValidation.within(picture.y(), TravelPicture.MAX_OFFSET)) {
+            throw Errors.badRequest("The picture can be moved at most " + TravelPicture.MAX_OFFSET + " pixels");
+        }
+        return picture;
     }
 
     private static @NonNull TravelGrid requireGrid(TravelGrid grid) {
@@ -139,10 +165,29 @@ public class TravelMaps {
             if (painted.lines() != null) {
                 land.getLines()[hex] = onTheMap(grid, hex, painted.lines()[i]);
             }
+            if (painted.sideRoads() != null) {
+                TravelMap.putSideRoads(land.getSideRoads(), hex,
+                        sidesOnTheMap(grid, hex, TravelMap.sideRoadsAt(painted.sideRoads(), i)));
+            }
+            if (painted.painted() != null) {
+                land.setPainted(hex, painted.painted()[i] != 0);
+            }
         }
         lands.save(land);
         return changed(mapId, TravelChange.builder().hexes(stored(land, hexes, painted)).build(),
                 TravelKnowledge.of(land, grid, hexes, List.of()).since(before).build());
+    }
+
+    /** GM only: what the land is painted over; without an image, nothing. The players hear nothing of it. */
+    public @NonNull BoardEvent setPicture(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                          TravelPicture wanted) {
+        access.gmTravelMap(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelPicture picture = picture(sessionId, wanted);
+        land.setPicture(picture);
+        lands.save(land);
+        return changed(mapId, TravelChange.builder().picture(picture == null ? TravelPicture.NONE : picture).build(),
+                NOTHING);
     }
 
     /** GM only: marks hexes as explored by the players, or as not. */
@@ -428,7 +473,8 @@ public class TravelMaps {
     @Nullable TravelDto forArchive(GameMap map) {
         TravelDto all = dto(map, true);
         return all == null ? null : new TravelDto(all.columns(), all.rows(), all.terrain(), all.vegetation(),
-                all.altitude(), all.lines(), all.explored(), all.party(), all.sites(), all.rules(), all.times(), null);
+                all.altitude(), all.lines(), all.explored(), all.party(), all.sites(), all.rules(), all.times(), null,
+                all.sideRoads(), all.painted(), all.picture());
     }
 
     /** What is on the map, all of it or as the players know it; null for a map that is not a travel map. */
@@ -443,22 +489,25 @@ public class TravelMaps {
             return new TravelDto(land.getColumns(), land.getRows(), land.getTerrain().clone(),
                     land.getVegetation().clone(), land.getAltitude().clone(), land.getLines().clone(),
                     land.getExplored().clone(), party(land), onMap.stream().map(TravelSiteDto::from).toList(),
-                    map.getTravelRules(), null, suggestions.on(map.getId()));
+                    map.getTravelRules(), null, suggestions.on(map.getId()), land.getSideRoads().clone(),
+                    land.getPainted().clone(), land.getPicture());
         }
         TravelGrid grid = land.grid(map.getGridShape());
         TravelKnowledge known = TravelKnowledge.of(land, grid, List.of(), onMap);
         TravelHexes hexes = TravelKnowledge.whole(land, grid);
         return new TravelDto(land.getColumns(), land.getRows(), hexes.terrain(), hexes.vegetation(), hexes.altitude(),
                 hexes.lines(), land.getExplored().clone(), party(land), List.copyOf(known.sites().values()), null,
-                map.getTravelRules().times(), suggestions.on(map.getId()));
+                map.getTravelRules().times(), suggestions.on(map.getId()), hexes.sideRoads(), null, null);
     }
 
     /**
      * Makes {@code map} a travel map with the land of an archive, checked as when it is painted. The map is still to be
      * saved, and the land after it. {@code explored} may be missing (null): then nothing is; so may the party. The party's
-     * picture is {@code partyImageId}, the archive's own having another id here.
+     * picture is {@code partyImageId}, and the one the land is painted over {@code pictureId}, the archive's own having other
+     * ids here.
      */
-    static @NonNull TravelMap imported(GameMap map, @Nullable TravelDto from, @Nullable UUID partyImageId) {
+    static @NonNull TravelMap imported(GameMap map, @Nullable TravelDto from, @Nullable UUID partyImageId,
+                                       @Nullable UUID pictureId) {
         if (from == null) {
             throw Errors.badRequest("The travel map \"" + map.getName() + "\" lacks its land");
         }
@@ -466,13 +515,17 @@ public class TravelMaps {
         if (from.terrain() == null || from.vegetation() == null || from.altitude() == null || from.lines() == null) {
             throw Errors.badRequest("The travel map \"" + map.getName() + "\" lacks a part of its land");
         }
-        requireLayers(grid.size(), from.terrain(), from.vegetation(), from.altitude(), from.lines());
+        byte[] sideRoads = from.sideRoads() == null ? new byte[TravelMap.SIDE_ROAD_BYTES * grid.size()]
+                : from.sideRoads();
+        requireLayers(grid.size(), from.terrain(), from.vegetation(), from.altitude(), from.lines(), sideRoads, null);
         byte[] explored = from.explored() == null ? new byte[(grid.size() + 7) / 8] : from.explored();
-        if (explored.length != (grid.size() + 7) / 8) {
+        byte[] painted = from.painted() == null ? filled(new byte[(grid.size() + 7) / 8]) : from.painted();
+        if (explored.length != (grid.size() + 7) / 8 || painted.length != explored.length) {
             throw wrongLength();
         }
         TravelMap land = new TravelMap(map.getId(), from.columns(), from.rows(), from.terrain(), from.vegetation(),
-                from.altitude(), from.lines(), explored, null, TravelMap.THE_PARTY, partyImageId);
+                from.altitude(), from.lines(), explored, painted, sideRoads, null, TravelMap.THE_PARTY, partyImageId,
+                pictureId == null ? null : placed(from.picture().showing(pictureId)));
         if (from.party() != null) {
             if (from.party().hex() != null) {
                 land.setPartyHex(requireHex(grid, from.party().hex()));
@@ -481,10 +534,17 @@ public class TravelMaps {
         }
         for (int hex = 0; hex < grid.size(); hex++) {
             land.getLines()[hex] = onTheMap(grid, hex, land.getLines()[hex]);
+            TravelMap.putSideRoads(sideRoads, hex, sidesOnTheMap(grid, hex, TravelMap.sideRoadsAt(sideRoads, hex)));
         }
         map.becomeTravelMap(grid);
         map.setTravelRules(from.rules() == null ? TravelRules.DEFAULT : checked(from.rules()));
         return land;
+    }
+
+    /** All the bits set. */
+    private static byte[] filled(byte[] bits) {
+        Arrays.fill(bits, (byte) 0xff);
+        return bits;
     }
 
     /**
@@ -541,6 +601,9 @@ public class TravelMaps {
             throw Errors.badRequest("What kind of site it is is missing");
         }
         site.setHex(requireHex(grid, wanted.hex()));
+        int place = wanted.place() == null ? TravelSite.MIDDLE : wanted.place();
+        requireBetween(place, TravelSite.MIDDLE, TravelSite.LAST_CORNER, "A site is in the middle of its hex or at a corner");
+        site.setPlace(place);
         site.setType(wanted.type());
         site.setName(named(wanted.name(), wanted.type().label(), BoardValidation.MAX_NOTE_TITLE, "A site's name"));
         site.setPlayerText(BoardValidation.noteText(wanted.playerText()));
@@ -620,7 +683,7 @@ public class TravelMaps {
     private static void requireHexes(TravelGrid grid, TravelHexes painted) {
         requireOnMap(grid, painted.hexes());
         requireLayers(painted.hexes().size(), painted.terrain(), painted.vegetation(), painted.altitude(),
-                painted.lines());
+                painted.lines(), painted.sideRoads(), painted.painted());
     }
 
     /** Refuses a list of hexes that is empty, has one twice or one that is not on the map. */
@@ -639,9 +702,11 @@ public class TravelMaps {
 
     /** Refuses layers (null: not given) that do not have a value the map can hold for each of {@code count} hexes. */
     private static void requireLayers(int count, byte @Nullable [] terrain, byte @Nullable [] vegetation,
-                                      byte @Nullable [] altitude, byte @Nullable [] lines) {
+                                      byte @Nullable [] altitude, byte @Nullable [] lines,
+                                      byte @Nullable [] sideRoads, byte @Nullable [] painted) {
         if (terrain != null && terrain.length != count || vegetation != null && vegetation.length != count
-                || altitude != null && altitude.length != 2 * count || lines != null && lines.length != count) {
+                || altitude != null && altitude.length != 2 * count || lines != null && lines.length != count
+                || sideRoads != null && sideRoads.length != TravelMap.SIDE_ROAD_BYTES * count || painted != null && painted.length != count) {
             throw wrongLength();
         }
         for (int i = 0; i < count; i++) {
@@ -675,15 +740,37 @@ public class TravelMaps {
         return (byte) (lines & kept);
     }
 
-    /** What was painted, as it is stored now: rivers and roads that led off the map are not. */
-    private static @NonNull TravelHexes stored(TravelMap land, List<Integer> hexes, TravelHexes painted) {
-        byte[] lines = null;
-        if (painted.lines() != null) {
-            lines = new byte[hexes.size()];
-            for (int i = 0; i < lines.length; i++) {
-                lines[i] = land.getLines()[hexes.get(i)];
+    /** The roads inside the hex without those along the map's edge, past which there is no hex. */
+    private static int sidesOnTheMap(TravelGrid grid, int hex, int sideRoads) {
+        int off = 0;
+        for (int side = 0; side < TravelGrid.SIDES; side++) {
+            if (grid.next(hex, side) < 0) {
+                off |= 0x0101 << side; // both halves of it
             }
         }
-        return new TravelHexes(hexes, painted.terrain(), painted.vegetation(), painted.altitude(), lines);
+        return sideRoads & ~off;
+    }
+
+    /** What was painted, as it is stored now: rivers and roads that led off the map are not. */
+    private static @NonNull TravelHexes stored(TravelMap land, List<Integer> hexes, TravelHexes painted) {
+        return new TravelHexes(hexes, painted.terrain(), painted.vegetation(), painted.altitude(),
+                painted.lines() == null ? null : valuesOf(land.getLines(), hexes),
+                painted.sideRoads() == null ? null : sideRoadsOf(land, hexes), painted.painted());
+    }
+
+    private static byte[] sideRoadsOf(TravelMap land, List<Integer> hexes) {
+        byte[] values = new byte[TravelMap.SIDE_ROAD_BYTES * hexes.size()];
+        for (int i = 0; i < hexes.size(); i++) {
+            TravelMap.putSideRoads(values, i, TravelMap.sideRoadsAt(land.getSideRoads(), hexes.get(i)));
+        }
+        return values;
+    }
+
+    private static byte[] valuesOf(byte[] layer, List<Integer> hexes) {
+        byte[] values = new byte[hexes.size()];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = layer[hexes.get(i)];
+        }
+        return values;
     }
 }

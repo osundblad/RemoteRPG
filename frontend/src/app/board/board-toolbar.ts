@@ -69,6 +69,7 @@ import { FLYOUT_PANEL_STYLES } from './panels/flyout-panel-styles';
 import { BoardTool, campaignTools } from '../core/board-tools';
 import { Brush, FIRST_BRUSH } from '../travel/brush';
 import { PaintPanel } from '../travel/paint-panel';
+import { PaintPicture } from '../travel/paint-picture';
 import { TravelPanel } from '../travel/travel-panel';
 
 export type ToolSection =
@@ -214,6 +215,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     HandoutList,
     NoteList,
     PaintPanel,
+    PaintPicture,
     TravelPanel,
     PinButton,
     PlayTools,
@@ -321,6 +323,9 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
             @if (section === 'Paint') {
               @if (travelShape(); as shape) {
                 <div class="group">
+                  @if (overPicture()) {
+                    <app-paint-picture />
+                  }
                   <app-paint-panel
                     [(brush)]="landBrush"
                     [inHand]="tool() === 'land'"
@@ -328,6 +333,9 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                     [shape]="shape"
                     [unseen]="!shownToPlayers()"
                   />
+                  @if (!overPicture()) {
+                    <app-paint-picture />
+                  }
                 </div>
               }
             }
@@ -632,6 +640,8 @@ export class BoardToolbar {
   /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
   readonly recalculateFog = output<void>();
+  /** GM: whether the travel map shown is painted over a picture: it goes above the brushes, the way to one below them. */
+  readonly overPicture = input(false);
   /** The shape of the hexes of the travel map shown; null for another map. */
   readonly travelShape = input<HexShape | null>(null);
   /** Whether the players see the map shown. */

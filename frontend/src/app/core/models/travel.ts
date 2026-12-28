@@ -15,8 +15,14 @@ export interface TravelMap {
   /** Two bytes for each hex, the high one first. */
   altitude: string;
   lines: string;
+  /** The roads along the inside of each hex's six sides, a bit for each side (see travel/land-grid). */
+  sideRoads?: string;
   /** A bit for each hex, the lowest of a byte first. */
   explored: string;
+  /** Likewise: the hexes the GM has painted; missing for the players, who are not told. */
+  painted?: string;
+  /** What the GM paints the map over; missing for none, and for the players. */
+  picture?: TravelPicture | null;
   party: TravelParty;
   /** The places on it; for the players those they know. */
   sites: TravelSite[];
@@ -26,6 +32,17 @@ export interface TravelMap {
   times?: TravelTimes;
   /** The routes the players suggest. */
   suggestions?: TravelSuggestion[];
+}
+
+/** The picture a GM paints a travel map over, which only the GMs see. */
+export interface TravelPicture {
+  /** One of the campaign's pictures; null, in a change, for none. */
+  imageId: string | null;
+  /** Board pixels for each of the picture's. */
+  scale: number;
+  /** Where its top left corner lies on the board. */
+  x: number;
+  y: number;
 }
 
 /** How the party travels: over land, or over water from one shore to another. */
@@ -83,6 +100,8 @@ export type SiteType =
 export interface TravelSite {
   id: string;
   hex: number;
+  /** Where in its hex: 0 for the middle, 1 to 6 for a corner (see travel/site-places). */
+  place: number;
   type: SiteType;
   name: string;
   /** Markdown for whoever knows the site. */
@@ -135,6 +154,8 @@ export interface TravelChange {
   suggestions?: TravelSuggestion[];
   /** The ids of the players who no longer suggest one. */
   suggestionsGone?: string[];
+  /** What the GM paints the map over now. */
+  picture?: TravelPicture;
 }
 
 /** New values for some hexes of a travel map, by their numbers; a layer left out stays as it is. */
@@ -144,6 +165,9 @@ export interface TravelHexes {
   vegetation?: string;
   altitude?: string;
   lines?: string;
+  sideRoads?: string;
+  /** Whether the GM has painted them, a byte for each. */
+  painted?: string;
 }
 
 /** The travel map to make. */
@@ -153,4 +177,6 @@ export interface NewTravelMap {
   shape: Exclude<GridShape, 'SQUARES'>;
   /** The terrain it is all of at first. */
   terrain: 'SEA' | 'PLAIN';
+  /** What it is to be painted over. */
+  picture?: TravelPicture;
 }

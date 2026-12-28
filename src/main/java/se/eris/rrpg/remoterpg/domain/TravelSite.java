@@ -17,6 +17,9 @@ import java.util.UUID;
 @NoArgsConstructor
 public class TravelSite {
 
+    public static final int MIDDLE = 0;
+    public static final int LAST_CORNER = 6;
+
     private UUID id;
 
     private UUID sessionId;
@@ -25,6 +28,12 @@ public class TravelSite {
 
     /** The number of its hex (see {@link TravelGrid}). */
     private int hex;
+
+    /**
+     * Where in its hex it is: {@link #MIDDLE}, or at one of the corners, 1 to {@link #LAST_CORNER}: round the hex from
+     * the one at its top (pointy top) or at its left (flat top), as {@code hexCorners} in the client has them.
+     */
+    private int place;
 
     private TravelSiteType type;
 

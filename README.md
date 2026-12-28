@@ -348,6 +348,25 @@ maps are then ordinary, empty maps with hexes, and their land and sites stay in 
 meanwhile: a map the older version saves is no travel map any more. When you go on to the newer version again, turn
 **Travel maps (beta)** on in each campaign.
 
+A version from before V141 cannot save travel maps until the database lets it leave out what it does not know. As you go
+back past V141, take a backup, stop the app, and run this in `psql` (as above) before you start the older version:
+
+```sql
+ALTER TABLE travel_map ALTER painted DROP NOT NULL, ALTER side_roads DROP NOT NULL;
+ALTER TABLE travel_site ALTER place SET DEFAULT 0;
+```
+
+It shows sites in the middle of their hexes, no roads along their sides and no pictures travel maps are painted over, but
+all of it stays in the database. Meanwhile, do not delete pictures marked as unused, nor merge duplicates: it does not
+know that those are used. Before you start the newer version again, stop the app and run:
+
+```sql
+UPDATE travel_map SET painted = decode(repeat('ff', (columns * rows + 7) / 8), 'hex') WHERE painted IS NULL;
+UPDATE travel_map SET side_roads = decode(repeat('00', 3 * columns * rows), 'hex') WHERE side_roads IS NULL;
+ALTER TABLE travel_map ALTER painted SET NOT NULL, ALTER side_roads SET NOT NULL;
+ALTER TABLE travel_site ALTER place DROP DEFAULT;
+```
+
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new

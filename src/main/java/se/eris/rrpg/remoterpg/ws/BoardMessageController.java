@@ -16,6 +16,7 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelRules;
 import se.eris.rrpg.remoterpg.dto.ActNowCommand;
 import se.eris.rrpg.remoterpg.dto.AddClockCommand;
@@ -730,6 +731,12 @@ public class BoardMessageController {
     public void paintTravelMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload TravelHexes painted, ParticipantPrincipal actor) {
         publisher.publish(sessionId, travelMaps.paint(actor, sessionId, mapId, painted));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/picture")
+    public void setTravelPicture(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 @Payload TravelPicture picture, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.setPicture(actor, sessionId, mapId, picture));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/explore")

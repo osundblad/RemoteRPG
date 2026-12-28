@@ -119,7 +119,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
             <button
               type="button"
               class="small"
-              title="Move the site: then click the hex it goes to"
+              title="Move the site: then click where it goes, in the middle of a hex or at a corner"
               (click)="moveRequested.emit()"
             >
               Move

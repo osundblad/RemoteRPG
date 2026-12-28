@@ -140,4 +140,14 @@ describe('TravelCommands', () => {
     commands.setPartyLook('m1', look);
     expect(store.sendToMap).toHaveBeenCalledWith('travel/party-look', look, 'm1');
   });
+
+  it('puts a picture under the map, moves it and takes it away', () => {
+    const { commands, store, travel } = setup();
+    const picture = { imageId: 'pic', scale: 2, x: 1, y: -3 };
+    commands.setPicture('m1', picture);
+    expect(travel().picture).toEqual(picture);
+    expect(store.sendToMap).toHaveBeenLastCalledWith('travel/picture', picture, 'm1');
+    commands.setPicture('m1', { ...picture, imageId: null });
+    expect(travel().picture).toBeNull();
+  });
 });

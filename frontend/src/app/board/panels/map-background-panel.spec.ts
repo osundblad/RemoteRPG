@@ -404,7 +404,7 @@ describe('MapBackgroundPanel', () => {
       provideBoardActions();
       const { el } = setup(pictured());
       const start = button(el, 'Line up the grid...');
-      expect(el.querySelector('.fit-body')?.firstElementChild).toBe(start);
+      expect(el.querySelector('.fit-body')?.firstElementChild?.contains(start)).toBe(true);
       expect(start.title).toContain('click the middles of two squares far apart');
       start.click();
       expect(providedBoardActions().startLineUp).toHaveBeenCalledOnce();

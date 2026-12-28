@@ -2803,3 +2803,85 @@ test('the party travels over a land: the GM is asked about what it meets, and th
   await expect.poll(async () => (await landOf(player)).party.hex).toBe(42);
   expect(await terrainOf(player, 5, 4)).toBe(0);
 });
+
+test('the GM paints a land over a picture the players are never told of, with a road on the bank of a river and a site at its mouth', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'The Shore');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  const code = await joinCodeOf(gm);
+  await gm.keyboard.press('Escape');
+
+  // The hexes down follow from the picture's proportions.
+  await gm.getByRole('button', { name: 'Add map' }).click();
+  await gm.getByRole('menuitem', { name: 'Travel map...' }).click();
+  const dialog = gm.getByRole('dialog', { name: 'New travel map' });
+  await dialog.getByLabel('Name', { exact: true }).fill('The shore');
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'shore.png',
+    mimeType: 'image/png',
+    buffer: pngOf(700, 500),
+  });
+  await expect(dialog.getByRole('img', { name: 'The hexes over the picture' })).toBeVisible();
+  await dialog.getByLabel('Hexes across').fill('10');
+  await expect(dialog.getByLabel('Hexes down')).toHaveValue('6');
+  await dialog.getByRole('button', { name: 'Make map' }).click();
+  await expect(gm.getByLabel('How much of the picture shows through the land')).toBeVisible();
+
+  const at = await onLand(gm);
+  const landOf = async (page: Page) =>
+    (await snapshotOf(page)).maps.find((m: { travel?: unknown }) => m.travel)?.travel;
+  const inside = async (column: number, row: number) => {
+    const roads = Buffer.from((await landOf(gm)).sideRoads, 'base64');
+    // Three bytes a hex: the two halves of its sides, and the ways in to its middle
+    return [...roads.subarray(3 * (row * 10 + column), 3 * (row * 10 + column) + 3)];
+  };
+  const hexHeight = at(4, 1).y - at(4, 0).y;
+
+  // Pressed just above the lower side of a hex, the road lies inside that hex, and not in the one below.
+  await show(gm, 'Paint');
+  await gm.getByLabel('Roads', { exact: true }).dispatchEvent('click');
+  await gm.getByRole('button', { name: 'Along the sides' }).click();
+  await gm.waitForTimeout(300); // the board takes the tool a frame after the panel says so
+  await gm.mouse.click(at(4, 2).x, at(4, 2).y + 0.42 * hexHeight);
+  await expect.poll(async () => (await inside(4, 2))[0]).not.toBe(0);
+  const [first, second, in0] = await inside(4, 2);
+  expect(second).toBe(first);
+  expect(in0).toBe(0);
+  expect(await inside(4, 3)).toEqual([0, 0, 0]);
+
+  // From a corner of that side it goes in to the middle.
+  await gm.mouse.move(at(4, 2).x + 0.27 * hexHeight, at(4, 2).y + 0.46 * hexHeight);
+  await gm.mouse.down();
+  await gm.mouse.move(at(4, 2).x, at(4, 2).y, { steps: 5 });
+  await gm.mouse.up();
+  await expect.poll(async () => (await inside(4, 2))[2]).not.toBe(0);
+  expect((await inside(4, 2)).slice(0, 2)).toEqual([first, second]);
+
+  // Near a corner the site goes there, and the players find it with its hex, but nothing of the picture.
+  await show(gm, 'Sites');
+  await gm.getByRole('button', { name: '+ Site' }).click();
+  await gm.waitForTimeout(300);
+  await gm.mouse.click(at(4, 2).x + 0.26 * hexHeight, at(4, 2).y + 0.44 * hexHeight);
+  await expect.poll(async () => (await landOf(gm)).sites[0]?.hex).toBe(24);
+  expect((await landOf(gm)).sites[0].place).toBeGreaterThan(0);
+  await gm.getByRole('button', { name: 'Close site' }).click();
+  await show(gm, 'Travel');
+  await gm.waitForTimeout(300);
+  await gm.mouse.click(at(4, 2).x, at(4, 2).y);
+  await gm.getByRole('button', { name: 'Start here' }).first().click();
+  await gm.getByRole('button', { name: 'Show The shore to players' }).click();
+
+  const player = await (await browser.newContext()).newPage();
+  await player.goto(`/#/join/${code}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  await expect.poll(async () => (await landOf(player))?.sites.length).toBe(1);
+  const { picture } = await landOf(gm);
+  expect(picture.imageId).toBeTruthy();
+  expect(JSON.stringify(await snapshotOf(player))).not.toContain(picture.imageId);
+  expect((await landOf(player)).painted).toBeFalsy();
+});

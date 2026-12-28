@@ -2,7 +2,9 @@ import { Graphics } from 'pixi.js';
 import { hexAt, hexCorners } from '../../core/hexes';
 import type { Point } from '../../core/point';
 import type { BoardContext } from './board-context';
+import { placePoint, SiteSpot, spotAt } from '../../travel/site-places';
 import { LandLayer } from './land-layer';
+import { SITE_RADIUS } from './travel-layer';
 import type { Tool } from './tools';
 
 /** How far apart the points of a stroke are looked at, in board pixels: no hex is jumped over by a quick one. */
@@ -15,7 +17,8 @@ export function isHexTool(tool: Tool): tool is 'explore' | 'unexplore' | 'site' 
 
 /**
  * The GM's tools that mark the hexes of a travel map as explored or not, by pressing and dragging over them, and put a
- * site in one. The hex under the pointer is outlined. A stroke is sent when it is let go of.
+ * site in one: in its middle or at a corner, shown before the press. The hex under the pointer is outlined. A stroke is
+ * sent when it is let go of.
  */
 export class HexTool {
   readonly outline = new Graphics();
@@ -23,12 +26,18 @@ export class HexTool {
   private stroke: Map<number, boolean> | null = null;
   private last: Point | null = null;
   private pointer: Point | null = null;
+  /** The site being moved, which is in the way of none; null for a new one. */
+  private movedSite: string | null = null;
 
   constructor(
     private readonly board: BoardContext,
     private readonly layer: LandLayer,
   ) {
     this.outline.eventMode = 'none';
+  }
+
+  setMovedSite(id: string | null): void {
+    this.movedSite = id;
   }
 
   /** A press on the board. Whether a stroke began. */
@@ -39,7 +48,10 @@ export class HexTool {
       return false;
     }
     if (tool === 'site') {
-      this.board.callbacks.placeSite(hex);
+      const spot = this.spotUnder(at);
+      if (spot) {
+        this.board.callbacks.placeSite(spot.hex, spot.place);
+      }
       return false;
     }
     this.stroke = new Map();
@@ -99,6 +111,22 @@ export class HexTool {
     return grid ? grid.index(hexAt(grid.shape, at.x, at.y)) : -1;
   }
 
+  /** Where a site put down at a point of the board goes; null off the map. */
+  private spotUnder(at: Point): SiteSpot | null {
+    const land = this.layer.land;
+    const sites = this.board.state()?.travel?.sites ?? [];
+    return (
+      land &&
+      spotAt(
+        land.grid,
+        land.at,
+        sites.filter((site) => site.id !== this.movedSite),
+        at,
+        this.board.view.scale,
+      )
+    );
+  }
+
   private dab(at: Point): void {
     const hex = this.hexUnder(at);
     const explored = this.board.viewer.tool === 'explore';
@@ -113,12 +141,20 @@ export class HexTool {
     const g = this.outline.clear();
     const grid = this.layer.land?.grid;
     const { tool, isGm } = this.board.viewer;
-    const hex = this.pointer && grid && isGm && isHexTool(tool) ? this.hexUnder(this.pointer) : -1;
+    const at = grid && isGm && isHexTool(tool) ? this.pointer : null;
+    const spot = at && tool === 'site' ? this.spotUnder(at) : null;
+    const hex = spot?.hex ?? (at ? this.hexUnder(at) : -1);
     if (grid && hex >= 0) {
       g.poly(hexCorners(grid.shape, grid.hex(hex)).flatMap(({ x, y }) => [x, y])).stroke({
         color: 0xffffff,
         width: 2.5 / this.board.view.scale,
       });
+    }
+    if (grid && spot) {
+      const { x, y } = placePoint(grid.shape, grid.hex(spot.hex), spot.place);
+      g.circle(x, y, SITE_RADIUS)
+        .fill({ color: 0xf3ead2, alpha: 0.75 })
+        .stroke({ color: 0x2b2620, width: 2 });
     }
     this.board.requestRender();
   }

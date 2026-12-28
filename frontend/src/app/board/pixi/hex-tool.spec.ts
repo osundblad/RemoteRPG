@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard, renderState } from '../../../testing/pixi-board';
 import { travelMap } from '../../../testing/travel-map';
-import { hexCenter } from '../../core/hexes';
+import { hexCenter, hexCorners } from '../../core/hexes';
 import { Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
 import type { Viewer } from './board-context';
@@ -17,7 +17,7 @@ function setup(viewer: Partial<Viewer> = {}, explored: number[] = []) {
   const { board, callbacks } = fakeBoard({ tool: 'explore', ...viewer }, state);
   const layer = new LandLayer();
   layer.sync(state);
-  return { tool: new HexTool(board, layer), layer, callbacks };
+  return { tool: new HexTool(board, layer), layer, callbacks, board };
 }
 
 describe('HexTool', () => {
@@ -55,9 +55,35 @@ describe('HexTool', () => {
   it('puts a site in the hex pressed, on the map alone', () => {
     const { tool, callbacks } = setup({ tool: 'site' });
     expect(tool.press(at(5))).toBe(false);
-    expect(callbacks.placeSite).toHaveBeenCalledExactlyOnceWith(5);
+    expect(callbacks.placeSite).toHaveBeenCalledExactlyOnceWith(5, 0);
     tool.press({ x: -500, y: -500 });
     expect(callbacks.placeSite).toHaveBeenCalledOnce();
+  });
+
+  it('puts a site at the corner pressed near, but in the middle when the map is small on the screen', () => {
+    const { tool, callbacks, board } = setup({ tool: 'site' });
+    const corner = hexCorners('HEX_FLAT', grid.hex(11))[2];
+    const middle = at(11);
+    const near = {
+      x: middle.x + (corner.x - middle.x) * 0.8,
+      y: middle.y + (corner.y - middle.y) * 0.8,
+    };
+    tool.press(near);
+    expect(callbacks.placeSite).toHaveBeenLastCalledWith(11, 3);
+    vi.spyOn(board.view, 'scale', 'get').mockReturnValue(0.3);
+    tool.press(near);
+    expect(callbacks.placeSite).toHaveBeenLastCalledWith(11, 0);
+  });
+
+  it('shows the sign where it would go before the press', () => {
+    const { tool } = setup({ tool: 'site' });
+    const corner = hexCorners('HEX_FLAT', grid.hex(11))[2];
+    tool.follow({ x: corner.x - 2, y: corner.y - 2 });
+    expect(
+      tool.outline.context.instructions.filter(({ action }) => action === 'fill'),
+    ).toHaveLength(1);
+    tool.leave();
+    expect(tool.outline.context.instructions).toHaveLength(0);
   });
 
   it('is the GM’s alone', () => {

@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelSite;
 import se.eris.rrpg.remoterpg.domain.TravelSiteType;
 import se.eris.rrpg.remoterpg.domain.TravelTerrain;
@@ -285,6 +286,9 @@ class StoreRoundTripTests {
             land.getTerrain()[3] = TravelTerrain.HILLS.code();
             land.setPartyHex(7);
             land.setPartyImageId(UUID.randomUUID());
+            land.setPicture(new TravelPicture(UUID.randomUUID(), 2.5, -7, 8));
+            land.setPainted(9, true);
+            land.getSideRoads()[4] = 0b100001;
             state.delete(Kinds.GAME_MAP, id, inside.getId()); // the map the cave leads to: cleared
             state.delete(Kinds.PARTICIPANT, id, player.getId()); // the token's owner: cleared
             state.delete(Kinds.HIT_LOCATION, id, leg.getId()); // the sheet's HP there: gone

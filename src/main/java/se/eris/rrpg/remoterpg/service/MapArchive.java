@@ -407,7 +407,7 @@ class MapArchive {
 
     /**
      * Adds a travel map with its land and sites: the new id. What only other maps have is left out, whatever the file says, and
-     * so is a picture.
+     * so is a background picture.
      */
     private UUID importTravelMap(GameMap map, MapEntry entry, Map<UUID, UUID> imageIds) {
         map.setMapImageId(null);
@@ -421,7 +421,12 @@ class MapArchive {
         map.setHatching(false);
         UUID partyImageId = entry.travel() == null || entry.travel().party() == null ? null
                 : imageId(entry.travel().party().imageId(), imageIds);
-        TravelMap land = TravelMaps.imported(map, entry.travel(), partyImageId);
+        // One the file does not have is left out rather than refused: only the GM sees it, and it may have been deleted
+        // while a version ran that does not know this use of it
+        UUID pictureId = entry.travel() == null || entry.travel().picture() == null
+                || entry.travel().picture().imageId() == null ? null
+                : imageIds.get(entry.travel().picture().imageId());
+        TravelMap land = TravelMaps.imported(map, entry.travel(), partyImageId, pictureId);
         maps.save(map);
         travelMaps.add(land);
         travelMaps.addSites(map.getSessionId(), land.grid(map.getGridShape()), map.getId(),

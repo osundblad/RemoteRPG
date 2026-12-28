@@ -64,6 +64,7 @@ import { DISCORD_SETUP_QUERY, DiscordChannel } from '../core/discord-channel.ser
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { isHexes } from '../core/hexes';
 import { Brush, FIRST_BRUSH } from '../travel/brush';
+import { PictureThrough } from '../travel/paint-over';
 import { MapCommands } from '../core/commands/map-commands';
 import { NoteCommands } from '../core/commands/note-commands';
 import { TableCommands } from '../core/commands/table-commands';
@@ -292,6 +293,7 @@ interface SheetSource {
         [hasWalls]="!!store.activeMap()?.walls?.length"
         (recalculateFog)="wallCommands.recalculateFog()"
         [travelShape]="travelShape()"
+        [overPicture]="!!travel.travel()?.picture"
         [journeyMap]="journey.journeyMap()?.name ?? null"
         (backToJourney)="journey.backToJourney()"
         [shownToPlayers]="store.activeMap()?.revealed ?? true"
@@ -361,7 +363,9 @@ interface SheetSource {
         (landPainted)="undo.paintLand($event.mapId, $event.hexes)"
         (landPickedUp)="landBrush.set($event)"
         (hexesExplored)="travel.explore($event.mapId, $event.hexes, $event.explored)"
-        (sitePlaced)="travel.placeSite($event)"
+        (sitePlaced)="travel.placeSite($event.hex, $event.place)"
+        [movedSite]="travel.placing()?.siteId ?? null"
+        [landShare]="landShare()"
         [pickedHex]="travel.pickedHex()"
         [ways]="journey.ways()"
         (hexPicked)="travel.pickedHex.set($event)"
@@ -924,6 +928,20 @@ export class BoardPage implements BoardView {
   protected readonly travelShape = computed(() => {
     const map = this.store.activeMap();
     return map?.travel && isHexes(map.gridShape) ? map.gridShape : null;
+  });
+  private readonly pictureThrough = inject(PictureThrough);
+  /**
+   * How strong the land painted shows over the picture it is painted over, up to 1: while the Paint section is open,
+   * whatever is in hand, and while a site is put somewhere. Null at other times, when the picture is not shown.
+   */
+  protected readonly landShare = computed(() => {
+    const shown =
+      this.toolInHand() === 'land' ||
+      this.toolInHand() === 'site' ||
+      this.toolbar()?.dock.shown() === 'Paint';
+    return shown && this.travel.mayChange() && this.travel.travel()?.picture
+      ? 1 - this.pictureThrough.percent() / 100
+      : null;
   });
   /** A travel map was asked for here, and is to be painted once it is shown. */
   private paintsNext = false;

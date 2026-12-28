@@ -272,7 +272,7 @@ class HeavyWorkWithoutAConnectionTests {
         upload();
         link("$[one]");
         UUID mapId = maps.addMap(gm, gm.sessionId(), new AddMapCommand("The North",
-                new NewTravelMap(10, 10, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+                new NewTravelMap(10, 10, GridShape.HEX_FLAT, TravelTerrain.PLAIN, null))).mapId();
         maps.setRevealed(gm, gm.sessionId(), mapId, new RevealMapCommand(true));
         travelMaps.placeParty(gm, gm.sessionId(), mapId, new PlacePartyCommand(0, null));
         travelMaps.setRules(gm, gm.sessionId(), mapId, new TravelRules(1, TravelTimes.DEFAULT,

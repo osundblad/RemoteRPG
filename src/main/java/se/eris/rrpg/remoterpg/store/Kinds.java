@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelSite;
 import se.eris.rrpg.remoterpg.domain.TravelSiteType;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -596,14 +597,22 @@ public final class Kinds {
     public static final Kind<TravelMap> TRAVEL_MAP = new Kind<>("travel map", TravelMap.class,
             RowTable.of("travel_map", TravelMapRow.class, "map_id"), List.of(), Policy.DELAYED, null, "map_id",
             TravelMap::getMapId, TravelMap::getMapId, TravelMap::getMapId,
-            t -> Stored.of(new TravelMapRow(t.getMapId(), t.getColumns(), t.getRows(), copy(t.getTerrain()),
-                    copy(t.getVegetation()), copy(t.getAltitude()), copy(t.getLines()), copy(t.getExplored()),
-                    t.getPartyHex(), t.getPartyName(), t.getPartyImageId())),
+            t -> {
+                TravelPicture picture = t.getPicture();
+                return Stored.of(new TravelMapRow(t.getMapId(), t.getColumns(), t.getRows(), copy(t.getTerrain()),
+                        copy(t.getVegetation()), copy(t.getAltitude()), copy(t.getLines()), copy(t.getExplored()),
+                        t.getPartyHex(), t.getPartyName(), t.getPartyImageId(),
+                        picture == null ? null : picture.imageId(), picture == null ? null : picture.scale(),
+                        picture == null ? null : picture.x(), picture == null ? null : picture.y(),
+                        copy(t.getPainted()), copy(t.getSideRoads())));
+            },
             stored -> {
                 TravelMapRow row = (TravelMapRow) stored.row();
                 return new TravelMap(row.mapId(), row.columns(), row.rows(), copy(row.terrain()),
                         copy(row.vegetation()), copy(row.altitude()), copy(row.lines()), copy(row.explored()),
-                        row.partyHex(), row.partyName(), row.partyImageId());
+                        copy(row.painted()), copy(row.sideRoads()), row.partyHex(), row.partyName(),
+                        row.partyImageId(), row.pictureId() == null ? null : new TravelPicture(row.pictureId(),
+                                row.pictureScale(), row.pictureOffsetX(), row.pictureOffsetY()));
             });
 
     public static final Kind<TravelSite> TRAVEL_SITE = new Kind<>("site", TravelSite.class,
@@ -611,7 +620,7 @@ public final class Kinds {
             TravelSite::getId, TravelSite::getSessionId, TravelSite::getMapId,
             s -> Stored.of(new TravelSiteRow(s.getId(), s.getSessionId(), s.getMapId(), s.getHex(), s.getType().name(),
                     s.getName(), s.getPlayerText(), s.getGmText(), s.isHidden(), s.getLocalMapId(),
-                    micros(s.getCreatedAt()))),
+                    micros(s.getCreatedAt()), s.getPlace())),
             stored -> {
                 TravelSiteRow row = (TravelSiteRow) stored.row();
                 TravelSite s = new TravelSite();
@@ -626,6 +635,7 @@ public final class Kinds {
                 s.setHidden(row.hidden());
                 s.setLocalMapId(row.localMapId());
                 s.setCreatedAt(row.createdAt());
+                s.setPlace(row.place());
                 return s;
             });
 

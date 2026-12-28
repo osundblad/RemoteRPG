@@ -13,6 +13,7 @@ import type { AreaTemplate, Measure, WallCap, WallThickness } from '../core/mode
 import type { ShownWay } from '../pages/board/board-journey';
 import type { Brush } from '../travel/brush';
 import { LandLayer } from './pixi/land-layer';
+import { LandPicture } from './pixi/land-picture';
 import { hexCenter, hexCorners } from '../core/hexes';
 import { LandTool } from './pixi/land-tool';
 import { HexTool } from './pixi/hex-tool';
@@ -131,6 +132,9 @@ export class PixiBoard {
   private readonly view: Viewport;
   private readonly map: MapLayer;
   private readonly land = new LandLayer();
+  private readonly landPicture: LandPicture;
+  /** How strong the land painted is to show over the picture it is painted over; null while that is not to show. */
+  private landShare: number | null = null;
   private readonly landTool: LandTool;
   private readonly hexTool: HexTool;
   private readonly travel: TravelLayer;
@@ -214,6 +218,7 @@ export class PixiBoard {
       requestRender: () => this.requestRender(),
     };
     this.map = new MapLayer(board);
+    this.landPicture = new LandPicture(board, () => this.showLandPicture());
     this.landTool = new LandTool(board, this.land);
     this.hexTool = new HexTool(board, this.land);
     this.travel = new TravelLayer(board);
@@ -298,6 +303,7 @@ export class PixiBoard {
       stairs: this.stairs,
       land: this.landTool,
       hexes: this.hexTool,
+      travel: this.travel,
       updateOverhead: () => this.updateOverhead(),
     });
   }
@@ -379,7 +385,7 @@ export class PixiBoard {
     this.floorEditor.draw();
     this.landTool.leave();
     this.hexTool.leave();
-    this.land.setPainting(tool === 'land');
+    this.showPainting();
     this.showHeights();
     this.pointer.updateCursor();
     this.tokens.applyAllInteractivity();
@@ -411,6 +417,31 @@ export class PixiBoard {
     this.landTool.setBrush(brush);
     this.showHeights();
     this.requestRender();
+  }
+
+  /** The site being moved to where the GM clicks next, by its id; null for a new one. */
+  setMovedSite(id: string | null): void {
+    this.hexTool.setMovedSite(id);
+  }
+
+  /** How strong the land painted shows over the picture it is painted over, up to 1; null hides the picture. */
+  setLandShare(share: number | null): void {
+    this.landShare = share;
+    this.showPainting();
+    this.showLandPicture();
+    this.requestRender();
+  }
+
+  /** The land is as the GM paints it, with no hexes darker, also while the picture under it shows. */
+  private showPainting(): void {
+    this.land.setPainting(this.viewer.tool === 'land' || this.landShare !== null);
+  }
+
+  /** Lets the picture show through the land once it has loaded. */
+  private showLandPicture(): void {
+    const share = this.landShare;
+    this.landPicture.show(share !== null && share < 1);
+    this.land.setOverPicture(this.landPicture.visible ? share : null);
   }
 
   /** The hex of a travel map picked, by its number; null for none. */
@@ -853,11 +884,9 @@ export class PixiBoard {
     }
     this.map.sync(state);
     this.land.sync(state);
-    const landGrid = this.land.land?.grid;
-    this.travel.sync(
-      state,
-      landGrid ? (hex) => hexCenter(landGrid.shape, landGrid.hex(hex)) : null,
-    );
+    this.landPicture.sync(state);
+    this.showLandPicture();
+    this.travel.sync(state, this.land.land?.grid ?? null);
     this.drawPickedHex();
     this.floors.sync(state);
     this.floorEditor.draw();
@@ -916,6 +945,7 @@ export class PixiBoard {
     this.floors.destroy();
     this.hatching.destroy();
     this.land.destroy();
+    this.landPicture.destroy();
     this.host.removeEventListener('contextmenu', this.preventContextMenu);
     this.app.destroy(true, { children: true });
   }
@@ -964,6 +994,7 @@ export class PixiBoard {
       this.map.backdrop,
       this.map.mapMask,
       this.map.ground,
+      this.landPicture.layer,
       this.land.layer,
       this.pickedOutline,
       this.travel.layer,

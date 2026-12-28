@@ -32,9 +32,24 @@ describe('painted', () => {
   });
 });
 
+describe('a hex painted', () => {
+  it('counts as painted though it looks the same, but not for its height', () => {
+    const bare = { ...PLAIN_LAND, painted: 0 };
+    const same = brush({ terrain: null, vegetation: null });
+    expect(painted(bare, same)).toEqual(PLAIN_LAND);
+    expect(painted(bare, brush({ what: 'height', height: 5 })).painted).toBe(0);
+  });
+
+  it('loses the roads along its sides when it becomes water', () => {
+    const shore = { ...PLAIN_LAND, sideRoads: 5 };
+    expect(painted(shore, brush({ terrain: HILLS })).sideRoads).toBe(5);
+    expect(painted(shore, brush({ terrain: SEA })).sideRoads).toBe(0);
+  });
+});
+
 describe('pickedUp', () => {
   it('takes what the hex has, and the brush in hand', () => {
-    const hex = { terrain: HILLS, vegetation: FOREST, altitude: 900, lines: 0 };
+    const hex = { ...PLAIN_LAND, terrain: HILLS, vegetation: FOREST, altitude: 900 };
     expect(pickedUp(hex, brush({ how: 'pick' }))).toMatchObject({
       how: 'brush',
       terrain: HILLS,
@@ -63,5 +78,11 @@ describe('the hexes painted', () => {
         : PLAIN_LAND;
     const filled = alike(grid, at, 0);
     expect(filled.sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i));
+  });
+
+  it('are over a picture not both the painted and those that show it', () => {
+    const at = (index: number) => ({ ...PLAIN_LAND, painted: index < 8 ? 1 : 0 });
+    expect(alike(grid, at, 0)).toHaveLength(48);
+    expect(alike(grid, at, 0, true)).toHaveLength(8);
   });
 });

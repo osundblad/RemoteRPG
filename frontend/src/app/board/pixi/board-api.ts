@@ -74,8 +74,8 @@ export interface BoardCallbacks {
   /** GM: hexes of a travel map marked as explored, or as not, in one stroke. */
   exploreHexes(mapId: string, hexes: number[], explored: boolean): void;
 
-  /** GM: a site is to be put in a hex of the travel map shown. */
-  placeSite(hex: number): void;
+  /** GM: a site is to be put in a hex of the travel map shown, at a place in it (see travel/site-places). */
+  placeSite(hex: number, place: number): void;
 
   /** A hex of the travel map shown was clicked with the select tool, by its number; null: beside the map. */
   pickHex(hex: number | null): void;
@@ -312,6 +312,8 @@ export interface RenderState {
   floors: readonly Floor[];
   /** The land of a travel map, which has none of the rest; null on another map. */
   travel: TravelMap | null;
+  /** The picture the GM paints the travel map over; null for none. */
+  travelPictureUrl: string | null;
   /** The picture of the party on it; null for the ordinary sign. */
   partyImageUrl: string | null;
   /** Null when fog of war is off. */

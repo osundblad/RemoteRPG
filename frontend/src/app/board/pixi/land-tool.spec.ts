@@ -1,12 +1,15 @@
-import { Container, Sprite } from 'pixi.js';
-import { describe, expect, it } from 'vitest';
+import { Container, Graphics, Sprite } from 'pixi.js';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard, renderState } from '../../../testing/pixi-board';
-import { PLAIN_LAND, travelMap } from '../../../testing/travel-map';
-import { hexCenter } from '../../core/hexes';
+import { PLAIN_LAND, travelMap, travelSite } from '../../../testing/travel-map';
+import { hexCenter, hexCorners } from '../../core/hexes';
+import type { Point } from '../../core/point';
+import type { TravelSite } from '../../core/models';
 import { Brush, FIRST_BRUSH } from '../../travel/brush';
 import { FOREST, HILLS, SEA } from '../../travel/land-kinds';
 import { Land } from '../../travel/land';
 import { DIRECTIONS, LandGrid } from '../../travel/land-grid';
+import { atCorner, wayIn, wholeSide } from '../../travel/roads';
 import type { Viewer } from './board-context';
 import { LandLayer, lineBetween } from './land-layer';
 import { LandTool } from './land-tool';
@@ -42,6 +45,36 @@ describe('LandTool', () => {
     tool.end();
     expect(after().hexes).toEqual([MIDDLE]);
     expect(after().land.at(MIDDLE)).toEqual({ ...PLAIN_LAND, terrain: HILLS, vegetation: FOREST });
+  });
+
+  it("sends the roads along the sides only when some go under water, so that a co-GM's stay", () => {
+    const land = setup({ terrain: HILLS });
+    land.tool.press(at(MIDDLE));
+    land.tool.end();
+    expect(land.callbacks.paintLand.mock.lastCall![1].sideRoads).toBeUndefined();
+
+    const drowned = setup({ terrain: SEA }, travelMap({ [MIDDLE]: { sideRoads: 0b100 } }));
+    drowned.tool.press(at(MIDDLE));
+    drowned.tool.end();
+    expect(drowned.after().land.at(MIDDLE).sideRoads).toBe(0);
+  });
+
+  it('draws the rivers and roads anew when a site is moved, not when its text changes', () => {
+    const { layer } = setup();
+    const drawn = vi.spyOn(layer.layer.children[1] as Graphics, 'clear');
+    const show = (site: Partial<TravelSite>) =>
+      layer.sync(
+        renderState({
+          travel: { ...travelMap(), sites: [travelSite(site)] },
+          gridShape: 'HEX_FLAT',
+        }),
+      );
+    show({});
+    drawn.mockClear();
+    show({ name: 'Weisdorf', playerText: 'Burned down' });
+    expect(drawn).not.toHaveBeenCalled();
+    show({ place: 3 });
+    expect(drawn).toHaveBeenCalledTimes(1);
   });
 
   it('jumps over no hex in a quick stroke, and sends it as one', () => {
@@ -93,6 +126,221 @@ describe('LandTool', () => {
     erasing.tool.press(at(below));
     erasing.tool.end();
     expect(erasing.after().land.at(road.index).lines).toBe(1); // the river stays
+  });
+
+  describe('with a road along the sides', () => {
+    const sides = (hex: number, land: Land) => land.at(hex).sideRoads;
+    /** A point just inside a hex, by the middle of the side it shares with a neighbor. */
+    const inside = (hex: number, next: number) => {
+      const [a, b] = lineBetween(grid, hex, next, 'river');
+      const middle = at(hex);
+      return {
+        x: (a.x + b.x) / 2 + (middle.x - (a.x + b.x) / 2) * 0.15,
+        y: (a.y + b.y) / 2 + (middle.y - (a.y + b.y) / 2) * 0.15,
+      };
+    };
+
+    it('draws one piece with a click, on the side of the line that was pressed', () => {
+      const { tool, after } = setup({ what: 'road', road: 'sides' });
+      tool.press(inside(MIDDLE, below));
+      tool.end();
+      expect(after().hexes).toEqual([MIDDLE]);
+      expect(sides(MIDDLE, after().land)).toBe(wholeSide(grid.sideTo(MIDDLE, below)));
+      tool.press(inside(below, MIDDLE));
+      tool.end();
+      expect(after().hexes).toEqual([below]);
+    });
+
+    it('goes round on the bank it was begun on, whichever side the pointer strays to', () => {
+      const { tool, after } = setup({ what: 'road', road: 'sides' });
+      // Along the lower sides of a row of hexes, straying below the line on the way.
+      const row = [17, 18, 19, 20, 21];
+      tool.press(inside(row[0], row[0] + 8));
+      row.slice(1).forEach((hex) => tool.follow(inside(hex + 8, hex)));
+      tool.end();
+      const { hexes, land } = after();
+      expect(hexes.length).toBeGreaterThan(3);
+      const kept = hexes.filter((hex) => row.includes(hex));
+      expect(kept).toEqual(hexes);
+      hexes.forEach((hex) => expect(sides(hex, land)).not.toBe(0));
+    });
+
+    it('lies on the land beside water, and not between two hexes of water', () => {
+      const shore = travelMap({ [below]: { terrain: SEA } });
+      const { tool, after } = setup({ what: 'road', road: 'sides' }, shore);
+      tool.press(inside(below, MIDDLE));
+      tool.end();
+      expect(after().hexes).toEqual([MIDDLE]);
+
+      const sea = travelMap({ [below]: { terrain: SEA }, [MIDDLE]: { terrain: SEA } });
+      const drowned = setup({ what: 'road', road: 'sides' }, sea);
+      drowned.tool.press(inside(MIDDLE, below));
+      drowned.tool.end();
+      expect(drowned.callbacks.paintLand).not.toHaveBeenCalled();
+    });
+
+    it('is shown before the press, and erased piece by piece, the nearest first', () => {
+      const { tool } = setup({ what: 'road', road: 'sides' });
+      tool.follow(inside(MIDDLE, below));
+      expect(tool.outline.bounds.width).toBeGreaterThan(0);
+
+      const side = grid.sideTo(MIDDLE, below);
+      const road = grid.between(MIDDLE, below, 'road')!;
+      const both = travelMap({
+        [road.index]: { lines: road.bit, sideRoads: wholeSide(side) | wholeSide(side + 3) },
+      });
+      const erasing = setup({ what: 'road', how: 'erase' }, both);
+      const [a] = lineBetween(grid, MIDDLE, below, 'river');
+      erasing.tool.press({ x: a.x, y: a.y });
+      erasing.tool.end();
+      const { land } = erasing.after();
+      expect(sides(MIDDLE, land)).toBe(wholeSide(side + 3));
+      expect(land.at(road.index).lines).toBe(road.bit);
+    });
+
+    describe('that joins one through the hexes', () => {
+      const corners = hexCorners('HEX_FLAT', grid.hex(MIDDLE));
+      const side = grid.sideTo(MIDDLE, below);
+      const road = grid.between(MIDDLE, below, 'road')!;
+      const crossed = () => travelMap({ [road.index]: { lines: road.bit } });
+      const [first, last] = [corners[(side + 1) % 6], corners[(side + 2) % 6]];
+      /** A point some of the way from the middle of the hex to another one. */
+      const out = (to: Point, share: number) => between(at(MIDDLE), to, share);
+      const between = (a: Point, b: Point, share: number) => ({
+        x: a.x + (b.x - a.x) * share,
+        y: a.y + (b.y - a.y) * share,
+      });
+      const drawn = (points: Point[], travel = travelMap()) => {
+        const made = setup({ what: 'road', road: 'sides' }, travel);
+        made.tool.press(points[0]);
+        points.slice(1).forEach((point) => made.tool.follow(point));
+        made.tool.end();
+        return made;
+      };
+
+      it.each([0, 1, 2, 3, 4, 5])('goes from corner %i in to the middle, and back out', (i) => {
+        const inward = drawn([out(corners[i], 0.9), at(MIDDLE)]);
+        expect(inward.after().hexes).toEqual([MIDDLE]);
+        expect(sides(MIDDLE, inward.after().land)).toBe(wayIn(i));
+        const outward = drawn([at(MIDDLE), out(corners[i], 0.9)]);
+        expect(sides(MIDDLE, outward.after().land)).toBe(wayIn(i));
+      });
+
+      it('goes on through the middle to another corner, and along a side from there', () => {
+        const { after } = drawn([
+          out(corners[0], 0.9),
+          at(MIDDLE),
+          out(first, 0.95),
+          out(last, 0.95),
+        ]);
+        expect(sides(MIDDLE, after().land)).toBe(wayIn(0) | wayIn(side + 1) | wholeSide(side));
+      });
+
+      it('takes the way in back when it goes out as it came, but not one that was there', () => {
+        const wrongTurn = [out(first, 0.9), at(MIDDLE), out(first, 0.95), out(last, 0.95)];
+        expect(sides(MIDDLE, drawn(wrongTurn).after().land)).toBe(wholeSide(side));
+        const there = travelMap({ [MIDDLE]: { sideRoads: wayIn(side + 1) } });
+        expect(sides(MIDDLE, drawn(wrongTurn, there).after().land)).toBe(
+          wayIn(side + 1) | wholeSide(side),
+        );
+        const { callbacks } = drawn([at(MIDDLE), out(first, 0.9), at(MIDDLE)]);
+        expect(callbacks.paintLand).not.toHaveBeenCalled();
+      });
+
+      it('does not go in while it follows the sides, though it cuts the corners', () => {
+        const round = [0, 1, 2, 3, 4, 5, 0].map((i) => out(corners[i], 0.75));
+        const all = sides(MIDDLE, drawn(round).after().land);
+        expect([0, 1, 2, 3, 4, 5].filter((i) => all & wayIn(i))).toEqual([]);
+        expect(all).not.toBe(0);
+      });
+
+      it('never goes in to the middle past a river, nor to one in water', () => {
+        const river = grid.between(MIDDLE, below, 'river')!;
+        const beside = between(first, at(MIDDLE), 0.1);
+        const along = [between(last, at(MIDDLE), 0.1), beside, at(below)];
+        const { after } = drawn(along, travelMap({ [river.index]: { lines: river.bit } }));
+        expect(after().hexes).toEqual([MIDDLE]);
+        const { callbacks } = drawn(
+          [out(corners[0], 0.9), at(MIDDLE)],
+          travelMap({ [MIDDLE]: { terrain: SEA } }),
+        );
+        expect(callbacks.paintLand).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['before it is there', 0.45],
+        ['just past it', 0.6],
+      ])('stops at the crossing when let go of %s', (_, share) => {
+        const alongIt = (part: number) => between(at(MIDDLE), between(first, last, part), 0.85);
+        const { after } = drawn([alongIt(0), alongIt(share)], crossed());
+        expect(sides(MIDDLE, after().land)).toBe(wholeSide(side) & atCorner(side + 1));
+        const on = drawn([alongIt(0), alongIt(share), alongIt(1)], crossed());
+        expect(sides(MIDDLE, on.after().land)).toBe(wholeSide(side));
+        const open = drawn([alongIt(0), alongIt(0.6)]);
+        expect(sides(MIDDLE, open.after().land)).toBe(wholeSide(side)); // nothing crosses it
+      });
+
+      it('begins at the crossing, towards either end', () => {
+        const crossing = between(at(MIDDLE), between(first, last, 0.5), 0.8);
+        for (const [end, corner] of [
+          [first, side + 1],
+          [last, side + 2],
+        ] as const) {
+          const { after } = drawn([crossing, out(end, 0.95)], crossed());
+          expect(sides(MIDDLE, after().land)).toBe(wholeSide(side) & atCorner(corner));
+        }
+        expect(sides(MIDDLE, drawn([crossing], crossed()).after().land)).toBe(wholeSide(side));
+      });
+
+      it('is drawn by a click between the middle and a corner, but not in the middle', () => {
+        expect(sides(MIDDLE, drawn([out(corners[4], 0.5)]).after().land)).toBe(wayIn(4));
+        expect(drawn([at(MIDDLE)]).callbacks.paintLand).not.toHaveBeenCalled();
+      });
+
+      it('shows a dot in the middle and at a crossing, before the press and during it', () => {
+        const { tool } = setup({ what: 'road', road: 'sides' }, crossed());
+        const crossing = between(at(MIDDLE), between(first, last, 0.5), 0.8);
+        const middleOf = ({ outline }: LandTool) => {
+          const { x, y, width, height } = outline.bounds;
+          return { x: x + width / 2, y: y + height / 2, width };
+        };
+        const isDotAt = ({ x, y }: Point) => {
+          const dot = middleOf(tool);
+          expect(dot.width).toBeGreaterThan(5);
+          expect(Math.hypot(dot.x - x, dot.y - y)).toBeLessThan(1);
+        };
+        tool.follow(at(MIDDLE));
+        isDotAt(at(MIDDLE));
+        tool.press(out(first, 0.95));
+        tool.follow(at(MIDDLE));
+        isDotAt(at(MIDDLE));
+        tool.cancel();
+        tool.press(out(first, 0.95));
+        tool.follow(crossing);
+        const dot = middleOf(tool);
+        expect(Math.hypot(dot.x - crossing.x, dot.y - crossing.y)).toBeLessThan(2);
+      });
+
+      it('is taken away as it was drawn, a half as a half', () => {
+        const half = wholeSide(side) & atCorner(side + 1);
+        const land = travelMap({ [MIDDLE]: { sideRoads: half | wayIn(side + 1) } });
+        const { tool, after } = setup({ what: 'road', how: 'erase' }, land);
+        tool.press(between(at(MIDDLE), between(first, last, 0.4), 0.8));
+        tool.end();
+        expect(sides(MIDDLE, after().land)).toBe(wayIn(side + 1));
+      });
+    });
+  });
+
+  it('paints plain on plain where there is a picture under the map', () => {
+    const { tool, after } = setup(
+      { terrain: null, vegetation: null },
+      travelMap({ [MIDDLE]: { painted: 0 } }),
+    );
+    tool.press(at(MIDDLE));
+    tool.end();
+    expect(after().hexes).toEqual([MIDDLE]);
+    expect(after().land.at(MIDDLE).painted).toBe(1);
   });
 
   it('draws a river along the side the pointer is near, and none from the middle of a hex', () => {
@@ -189,6 +437,21 @@ describe('LandLayer', () => {
     expect(layer.land!.at(MIDDLE).terrain).toBe(HILLS);
     layer.sync(renderState({ travel: travelMap(), gridShape: 'HEX_FLAT' }));
     expect(layer.land!.at(MIDDLE)).toEqual(PLAIN_LAND);
+  });
+
+  it('shows over a picture the painted hexes thinner, and only the edges of the others', () => {
+    const { layer } = setup({}, travelMap({ 1: { painted: 0 } }));
+    const plain = tiles(layer)[1].texture;
+    layer.setOverPicture(0.6);
+    expect(
+      tiles(layer)
+        .map((tile) => tile.alpha)
+        .slice(0, 3),
+    ).toEqual([0.6, 1, 0.6]);
+    expect(tiles(layer)[1].texture).not.toBe(plain);
+    layer.setOverPicture(null);
+    expect(tiles(layer)[1].texture).toBe(plain);
+    expect(tiles(layer)[0].alpha).toBe(1);
   });
 
   it('writes the heights while asked to, but none in a hex not explored', () => {

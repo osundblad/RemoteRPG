@@ -1256,6 +1256,14 @@ export const ICONS = {
   'hex-unexplored': {
     paths: ['M3 12l4.5-7.8h9L21 12l-4.5 7.8h-9Z', 'M9.5 9.5l5 5', 'M14.5 9.5l-5 5'],
   },
+  /** A hexagon with a line through it, from side to side: a road through the hexes. */
+  'hex-through': {
+    paths: ['M3 12l4.5-7.8h9L21 12l-4.5 7.8h-9Z', 'M12 1v22'],
+  },
+  /** A hexagon with a second line inside three of its sides: a road along the sides of the hexes. */
+  'hex-sides': {
+    paths: ['M3 12l4.5-7.8h9L21 12l-4.5 7.8h-9Z', 'M6.8 12l2.6 4.5h5.2l2.6-4.5'],
+  },
   /** A hexagon with a corner at the top: hexes in rows. */
   'hex-pointy': {
     paths: ['M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z'],

@@ -70,7 +70,9 @@ class FakeCanvas {
   readonly landPainted = output<{ mapId: string; hexes: TravelHexes }>();
   readonly landPickedUp = output<Brush>();
   readonly hexesExplored = output<{ mapId: string; hexes: number[]; explored: boolean }>();
-  readonly sitePlaced = output<number>();
+  readonly sitePlaced = output<{ hex: number; place: number }>();
+  readonly movedSite = input<string | null>();
+  readonly landShare = input<number | null>();
   readonly pickedHex = input<number | null>();
   readonly ways = input<readonly { hexes: readonly number[]; color: string }[]>([]);
   readonly hexPicked = output<number | null>();
@@ -264,6 +266,7 @@ async function setup(api: object = {}, map: object = {}, me: SessionInfo = gm) {
       ...provideApi({
         tableProjects: () => of([]),
         authStatus: () => of({ loginRequired: false, canHost: true, email: null }),
+        imageUrl: () => 'picture.png',
         board: () => of({ ...snapshot, maps: [{ ...snapshot.maps[0], ...map }] }),
         ...api,
       }),
@@ -391,6 +394,31 @@ describe('BoardPage wiring', () => {
     expect(root.querySelector('app-map-background-panel')).toBeNull();
     expect(child(BoardToolbar).tool()).toBe('land');
 
+    // A picture to paint over shows while the Paint section is open, whatever is in hand, and a site is placed.
+    expect(canvas.landShare()).toBeNull();
+    const picture = { imageId: 'pic', scale: 1, x: 0, y: 0 };
+    event({ type: 'TRAVEL_CHANGED', mapId: 'm2', travelChange: { picture } });
+    fixture.detectChanges();
+    expect(root.querySelector('app-paint-picture input[type=range]')).not.toBeNull();
+    expect(canvas.landShare()).toBeCloseTo(0.65);
+    child(BoardToolbar).tool.set('ruler');
+    fixture.detectChanges();
+    expect(canvas.landShare()).toBeCloseTo(0.65);
+    child(BoardToolbar).dock.show('Travel');
+    fixture.detectChanges();
+    expect(canvas.landShare()).toBeNull();
+    fixture.debugElement.injector.get(BoardTravel).startPlacing();
+    fixture.detectChanges();
+    expect(canvas.landShare()).toBeCloseTo(0.65);
+    event({
+      type: 'TRAVEL_CHANGED',
+      mapId: 'm2',
+      travelChange: { picture: { ...picture, imageId: null } },
+    });
+    child(BoardToolbar).showPaint();
+    fixture.detectChanges();
+    expect(canvas.landShare()).toBeNull();
+
     const hexes = hexesOf(new Map([[3, { ...PLAIN_LAND, terrain: HILLS }]]), ['terrain']);
     canvas.landPainted.emit({ mapId: 'm2', hexes });
     expect(socket.bodies.at(-1)).toEqual(['map/m2/travel/paint', hexes]);
@@ -496,7 +524,7 @@ describe('BoardPage wiring', () => {
     fixture.debugElement.injector.get(BoardTravel).startPlacing();
     fixture.detectChanges();
     expect(canvas.tool()).toBe('site');
-    canvas.sitePlaced.emit(40);
+    canvas.sitePlaced.emit({ hex: 40, place: 2 });
     fixture.detectChanges();
     expect(canvas.tool()).toBe('select');
     expect(root.querySelector('app-site-window')).not.toBeNull();

@@ -9,6 +9,7 @@ import {
   TravelChange,
   TravelHexes,
   TravelParty,
+  TravelPicture,
   TravelRules,
   TravelSite,
 } from '../models';
@@ -119,6 +120,12 @@ export class TravelCommands {
   /** What the party is called on the map, and its picture there. */
   setPartyLook(mapId: string, look: Pick<TravelParty, 'name' | 'imageId'>): void {
     this.store.sendToMap('travel/party-look', look, mapId);
+  }
+
+  /** Paints the map over a picture, or none (its id null), or puts it somewhere else under the hexes. */
+  setPicture(mapId: string, picture: TravelPicture): void {
+    this.change(mapId, { picture });
+    this.store.sendToMap('travel/picture', picture, mapId);
   }
 
   setRules(mapId: string, rules: TravelRules): void {

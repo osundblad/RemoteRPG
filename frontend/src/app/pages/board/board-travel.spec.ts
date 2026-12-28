@@ -1,7 +1,8 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../../testing/board-store';
+import { stubPictureSizes } from '../../../testing/picture-sizes';
 import { TRAVEL_TIMES, travelMap, travelSite } from '../../../testing/travel-map';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
@@ -26,12 +27,14 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
     seesAsGm,
     viewAsPlayers: signal(false),
     showError: vi.fn(),
+    imageUrl: (id: string) => id,
   };
   const commands = {
     saveSite: vi.fn(),
     flushSite: vi.fn(),
     setRules: vi.fn(),
     setPartyLook: vi.fn(),
+    setPicture: vi.fn(),
   };
   const undo = { travel: vi.fn<(mapId: string, step: TravelStep, told?: string) => void>() };
   const images = { uploadImage: vi.fn(async () => 'up-1') };
@@ -239,6 +242,78 @@ describe('BoardTravel', () => {
       exploredAround: 1,
       times: TRAVEL_TIMES,
       encounters: [wolves],
+    });
+  });
+
+  it('moves a site to another place in its hex, but nothing when it is there already', () => {
+    const { travel, undo } = setup({ sites: [travelSite({ hex: 9, place: 2 })] });
+    travel.startPlacing('weis');
+    travel.placeSite(9, 2);
+    expect(undo.travel).not.toHaveBeenCalled();
+    travel.startPlacing('weis');
+    travel.placeSite(9, 5);
+    const site = travelSite({ hex: 9, place: 5 });
+    expect(undo.travel).toHaveBeenCalledExactlyOnceWith(
+      'm1',
+      { does: 'site', id: 'weis', site },
+      'Weis moved',
+    );
+  });
+
+  describe('the picture painted over', () => {
+    const picture = { imageId: 'old', scale: 0.5, x: 10, y: 20 };
+    beforeEach(() =>
+      stubPictureSizes((what) => {
+        if (what === 'broken') {
+          throw new Error('broken');
+        }
+        return what === 'other' ? { width: 300, height: 900 } : { width: 1000, height: 800 };
+      }),
+    );
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('is fitted to the map, uploaded or chosen', async () => {
+      const { travel, commands } = setup();
+      await travel.uploadPicture(new File([], 'land.png'));
+      expect(commands.setPicture).toHaveBeenLastCalledWith(
+        'm1',
+        expect.objectContaining({ imageId: 'up-1' }),
+      );
+      await travel.choosePicture('other');
+      const [, fitted] = commands.setPicture.mock.lastCall!;
+      expect(fitted).toMatchObject({ imageId: 'other', y: 0 });
+      expect(fitted.x).toBeGreaterThan(0);
+    });
+
+    it('takes the place of one as large, and is fitted anew after another', async () => {
+      const { travel, commands } = setup({ picture });
+      await travel.choosePicture('as-large');
+      expect(commands.setPicture).toHaveBeenLastCalledWith('m1', {
+        ...picture,
+        imageId: 'as-large',
+      });
+      await travel.choosePicture('other');
+      expect(commands.setPicture.mock.lastCall![1].y).toBe(0);
+    });
+
+    it('is not put on another map shown meanwhile, and a failure is told', async () => {
+      const { travel, commands, store, activeMapId } = setup();
+      const choosing = travel.choosePicture('other');
+      activeMapId.set('m2');
+      await choosing;
+      await travel.choosePicture('broken');
+      expect(commands.setPicture).not.toHaveBeenCalled();
+      expect(store.showError).toHaveBeenCalledOnce();
+    });
+
+    it('is moved, and removed with Undo', () => {
+      const { travel, commands, notices } = setup({ picture });
+      travel.placePicture({ x: 40 });
+      expect(commands.setPicture).toHaveBeenLastCalledWith('m1', { ...picture, x: 40 });
+      travel.removePicture();
+      expect(commands.setPicture).toHaveBeenLastCalledWith('m1', { ...picture, imageId: null });
+      notices.act(notices.notices()[0].id);
+      expect(commands.setPicture).toHaveBeenLastCalledWith('m1', picture);
     });
   });
 });

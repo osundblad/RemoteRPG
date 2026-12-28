@@ -239,10 +239,10 @@ describe('SiteList', () => {
     travel.placing.set({ siteId: null });
     fixture.detectChanges();
     expect(button('+ Site')!.getAttribute('aria-pressed')).toBe('true');
-    expect(host.textContent).toContain('put the site in');
+    expect(host.textContent).toContain('Click where the site goes');
     travel.placing.set({ siteId: 'weis' });
     fixture.detectChanges();
-    expect(host.textContent).toContain('move the site to');
+    expect(host.textContent).toContain('Click where the site moves to');
   });
 
   it('gives a player the sites alone', () => {

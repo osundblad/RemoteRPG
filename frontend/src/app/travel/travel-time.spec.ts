@@ -13,6 +13,8 @@ interface Case {
   terrain: number[];
   vegetation?: number[];
   road?: number[];
+  sideRoads?: number[];
+  river?: number[];
   times?: Partial<TravelTimes>;
   way: string;
   from: number;
@@ -23,7 +25,14 @@ interface Case {
 /** A land {@code columns} wide of the terrains given, with roads between the pairs of hexes given. */
 function land(
   terrain: readonly number[],
-  { columns = terrain.length, vegetation = [], roads = [], times = {} }: LandOptions = {},
+  {
+    columns = terrain.length,
+    vegetation = [],
+    roads = [],
+    rivers = [],
+    sideRoads = [],
+    times = {},
+  }: LandOptions = {},
 ) {
   const rows = terrain.length / columns;
   const grid = new LandGrid('HEX_POINTY', columns, rows);
@@ -32,17 +41,28 @@ function land(
     const road = grid.between(a, b, 'road')!;
     lines[road.index] |= road.bit;
   });
+  rivers.forEach(([a, b]) => {
+    const river = grid.between(a, b, 'river')!;
+    lines[river.index] |= river.bit;
+  });
   const values = new Map(
     terrain.map((code, hex) => [
       hex,
-      { terrain: code, vegetation: vegetation[hex] ?? 0, altitude: 0, lines: lines[hex] },
+      {
+        terrain: code,
+        vegetation: vegetation[hex] ?? 0,
+        altitude: 0,
+        lines: lines[hex],
+        sideRoads: sideRoads[hex] ?? 0,
+        painted: 1,
+      },
     ]),
   );
   const { terrain: t, vegetation: v } = TRAVEL_TIMES;
   const travel = {
     ...travelMap(),
     ...{ columns, rows },
-    ...(hexesOf(values, ['terrain', 'vegetation', 'altitude', 'lines']) as Required<
+    ...(hexesOf(values, ['terrain', 'vegetation', 'altitude', 'lines', 'sideRoads']) as Required<
       ReturnType<typeof hexesOf>
     >),
     explored: btoa('\xff'.repeat(Math.ceil(terrain.length / 8))),
@@ -60,6 +80,8 @@ interface LandOptions {
   columns?: number;
   vegetation?: number[];
   roads?: [number, number][];
+  rivers?: [number, number][];
+  sideRoads?: number[];
   times?: Partial<TravelTimes>;
 }
 
@@ -68,6 +90,8 @@ describe('a hex takes its time, as on the server', () => {
     const here = land(c.terrain, {
       vegetation: c.vegetation,
       roads: c.road ? [c.road as [number, number]] : [],
+      rivers: c.river ? [c.river as [number, number]] : [],
+      sideRoads: c.sideRoads,
       times: c.times,
     });
     expect(here.step(c.way as TravelWay, c.from, c.to)).toBe(c.minutes);

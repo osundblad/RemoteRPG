@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelRules;
 import se.eris.rrpg.remoterpg.domain.TravelTimes;
 
@@ -23,6 +24,7 @@ import java.util.UUID;
  * @param times       how long the hexes take to travel, for the players, who are not sent the rules
  * @param suggestions     the routes some players suggest now, in place of what each suggested before
  * @param suggestionsGone the ids of the players who no longer suggest one
+ * @param picture         what the GM paints the land over now, without an image for nothing; never sent to the players
  */
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -31,5 +33,5 @@ public record TravelChange(@Nullable TravelHexes hexes, @Nullable List<Integer> 
                            @Nullable List<TravelSiteDto> sites, @Nullable List<UUID> sitesGone,
                            @Nullable TravelRules rules, @Nullable TravelTimes times,
                            @Nullable List<TravelSuggestionDto> suggestions,
-                           @Nullable List<UUID> suggestionsGone) {
+                           @Nullable List<UUID> suggestionsGone, @Nullable TravelPicture picture) {
 }

@@ -33,7 +33,8 @@ export type PictureUseKind =
   | 'HANDOUT'
   | 'CREATURE'
   | 'CAMPAIGN'
-  | 'PARTY';
+  | 'PARTY'
+  | 'PAINTED_OVER';
 
 /**
  * One thing of a campaign that shows one of its pictures: a map's background, a token, an object (or its picture over

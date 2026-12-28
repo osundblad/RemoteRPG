@@ -1,27 +1,30 @@
 import { computed, inject, Injectable, linkedSignal, signal } from '@angular/core';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
+import { imageSize, imageSizeFromUrl } from '../../core/commands/map-commands';
 import { TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter, isHexes } from '../../core/hexes';
 import {
   TravelEncounter,
   TravelParty,
+  TravelPicture,
   TravelRules,
   TravelSite,
   TravelTimes,
 } from '../../core/models';
 import type { Point } from '../../core/point';
 import { ToolSwitch } from '../../core/tool-switch';
-import { uploadFailure } from '../../core/upload-failure';
+import { failure, uploadFailure } from '../../core/upload-failure';
 import { HexFacts, hexFacts } from '../../travel/hex-facts';
 import { Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
+import { PictureSize, pictureOver } from '../../travel/paint-over';
 import { siteName } from '../../travel/site-kinds';
 import { NoticeService } from '../../ui/notices';
 import { BoardUndo } from './board-undo';
 
 /** What the GM changes of a site in its window: all but which it is and where. */
-export type SiteEdit = Partial<Omit<TravelSite, 'id' | 'hex'>>;
+export type SiteEdit = Partial<Omit<TravelSite, 'id' | 'hex' | 'place'>>;
 
 /**
  * The travel map shown: the hex picked on it, the site to be put somewhere, the sites' open windows, and what the GM
@@ -75,12 +78,15 @@ export class BoardTravel {
 
   /** Where the middle of a hex of the map shown is, in board pixels. */
   centerOf(hex: number): Point | null {
+    const grid = this.grid();
+    return grid && hexCenter(grid.shape, grid.hex(hex));
+  }
+
+  private grid(): LandGrid | null {
     const map = this.store.activeMap();
-    if (!map?.travel || !isHexes(map.gridShape)) {
-      return null;
-    }
-    const grid = new LandGrid(map.gridShape, map.travel.columns, map.travel.rows);
-    return hexCenter(grid.shape, grid.hex(hex));
+    return map?.travel && isHexes(map.gridShape)
+      ? new LandGrid(map.gridShape, map.travel.columns, map.travel.rows)
+      : null;
   }
 
   private factsOf(hex: number | null): HexFacts | null {
@@ -172,6 +178,73 @@ export class BoardTravel {
     }
   }
 
+  // The picture the map is painted over.
+
+  /** GM: uploads a picture file to paint the map shown over. */
+  async uploadPicture(file: File): Promise<void> {
+    const mapId = this.store.activeMap()?.id;
+    try {
+      const size = await imageSize(file);
+      const imageId = await this.images.uploadImage(file, 'BACKGROUND');
+      await this.paintOver(mapId, imageId, size);
+    } catch (e) {
+      this.store.showError(uploadFailure('picture', e));
+    }
+  }
+
+  /** GM: paints the map shown over one of the campaign's pictures. */
+  async choosePicture(imageId: string): Promise<void> {
+    const mapId = this.store.activeMap()?.id;
+    try {
+      const size = await imageSizeFromUrl(this.store.imageUrl(imageId));
+      await this.paintOver(mapId, imageId, size);
+    } catch (e) {
+      this.store.showError(failure('use the picture', e));
+    }
+  }
+
+  /** Puts a picture on the map while it is still shown: where the one before lay when it is as large, else fitted. */
+  private async paintOver(
+    mapId: string | undefined,
+    imageId: string,
+    size: PictureSize,
+  ): Promise<void> {
+    const before = this.travel()?.picture;
+    const old = before?.imageId
+      ? await imageSizeFromUrl(this.store.imageUrl(before.imageId)).catch(() => null)
+      : null;
+    const grid = this.grid();
+    if (mapId && grid && mapId === this.store.activeMap()?.id) {
+      const same = before && old?.width === size.width && old.height === size.height;
+      this.commands.setPicture(
+        mapId,
+        same ? { ...before, imageId } : pictureOver(grid, imageId, size),
+      );
+    }
+  }
+
+  /** GM: scales or moves the picture under the hexes. */
+  placePicture(change: Partial<Omit<TravelPicture, 'imageId'>>): void {
+    const picture = this.travel()?.picture;
+    if (picture) {
+      this.withMap((mapId) => this.commands.setPicture(mapId, { ...picture, ...change }));
+    }
+  }
+
+  /** GM: paints on without the picture; the notice's Undo brings it back. */
+  removePicture(): void {
+    const picture = this.travel()?.picture;
+    if (picture) {
+      this.withMap((mapId) => {
+        this.commands.setPicture(mapId, { ...picture, imageId: null });
+        this.notices.info('The picture is gone from under the hexes.', {
+          label: 'Undo',
+          run: () => this.commands.setPicture(mapId, picture),
+        });
+      });
+    }
+  }
+
   // The sites.
 
   /** GM: the next hex clicked gets a new site, or the one given; the same again puts the tool away. */
@@ -194,8 +267,8 @@ export class BoardTravel {
     return false;
   }
 
-  /** GM: puts a new site in the hex and opens it, or moves there the one being moved. */
-  placeSite(hex: number): void {
+  /** GM: puts a new site in the hex, at a place in it (0: its middle), and opens it; or moves there the one being moved. */
+  placeSite(hex: number, place = 0): void {
     const travel = this.travel();
     if (!travel || !this.mayChange()) {
       return;
@@ -210,8 +283,11 @@ export class BoardTravel {
     this.pickedHex.set(null);
     if (moved) {
       const site = this.site(moved);
-      if (site && site.hex !== hex) {
-        this.doStep({ does: 'site', id: moved, site: { ...site, hex } }, `${siteName(site)} moved`);
+      if (site && (site.hex !== hex || site.place !== place)) {
+        this.doStep(
+          { does: 'site', id: moved, site: { ...site, hex, place } },
+          `${siteName(site)} moved`,
+        );
       }
       return;
     }
@@ -222,6 +298,7 @@ export class BoardTravel {
       site: {
         id,
         hex,
+        place,
         type: 'VILLAGE',
         name: '',
         playerText: '',

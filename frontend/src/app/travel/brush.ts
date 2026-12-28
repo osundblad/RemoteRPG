@@ -8,6 +8,9 @@ export type PaintWhat = 'land' | 'height' | 'river' | 'road';
 /** How: with the brush, a whole stretch that looks the same, taking up what a hex has, or taking away. */
 export type PaintHow = 'brush' | 'fill' | 'pick' | 'erase';
 
+/** How a road runs: through the hexes, or along their sides, on the bank of a river it was begun on. */
+export type RoadWay = 'through' | 'sides';
+
 /** What the GM paints with. */
 export interface Brush {
   readonly what: PaintWhat;
@@ -18,6 +21,8 @@ export interface Brush {
   readonly terrain: number | null;
   /** The vegetation to paint; null leaves it as it is. */
   readonly vegetation: number | null;
+  /** Whether a road is drawn from middle to middle through the hexes, or along their sides. */
+  readonly road: RoadWay;
   /** The height to paint, in meters; null for the usual height of each hex's terrain. */
   readonly height: number | null;
 }
@@ -29,6 +34,7 @@ export const FIRST_BRUSH: Brush = {
   reach: 1,
   terrain: HILLS,
   vegetation: GRASSLAND,
+  road: 'through',
   height: null,
 };
 
@@ -42,13 +48,16 @@ export const HOW: Readonly<Record<PaintWhat, readonly PaintHow[]>> = {
 
 /** The layers each kind of painting changes. */
 export const LAYERS: Readonly<Record<PaintWhat, readonly Layer[]>> = {
-  land: ['terrain', 'vegetation'],
+  land: ['terrain', 'vegetation', 'sideRoads', 'painted'],
   height: ['altitude'],
   river: ['lines'],
-  road: ['lines'],
+  road: ['lines', 'sideRoads'],
 };
 
-/** A hex painted with the brush: the same when the brush leaves it as it is. Vegetation never goes on water. */
+/**
+ * A hex painted with the brush: the same when the brush leaves it as it is, but that it counts as painted. Neither
+ * vegetation nor roads along the sides ever go on water.
+ */
 export function painted(land: HexLand, brush: Brush): HexLand {
   if (brush.what === 'height') {
     return { ...land, altitude: brush.height ?? USUAL_HEIGHT };
@@ -58,6 +67,8 @@ export function painted(land: HexLand, brush: Brush): HexLand {
     ...land,
     terrain,
     vegetation: isWater(terrain) ? NO_VEGETATION : (brush.vegetation ?? land.vegetation),
+    sideRoads: isWater(terrain) ? 0 : land.sideRoads,
+    painted: 1,
   };
 }
 
@@ -68,13 +79,22 @@ export function pickedUp(land: HexLand, brush: Brush): Brush {
     : { ...brush, how: 'brush', terrain: land.terrain, vegetation: land.vegetation };
 }
 
-/** The hexes that look the same as {@code index} and hang together with it. */
-export function alike(grid: LandGrid, at: (index: number) => HexLand, index: number): number[] {
+/**
+ * The hexes that look the same as {@code index} and hang together with it; with {@code overPicture} those painted and
+ * those not, which show the picture under the map, do not look the same.
+ */
+export function alike(
+  grid: LandGrid,
+  at: (index: number) => HexLand,
+  index: number,
+  overPicture = false,
+): number[] {
   const look = at(index);
   const same = (land: HexLand) =>
     land.terrain === look.terrain &&
     land.vegetation === look.vegetation &&
-    land.altitude === look.altitude;
+    land.altitude === look.altitude &&
+    (!overPicture || land.painted === look.painted);
   const found = new Set([index]);
   for (const hex of found) {
     for (const next of grid.around(hex, 1)) {

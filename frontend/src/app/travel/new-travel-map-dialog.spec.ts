@@ -1,9 +1,17 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubPictureSizes } from '../../testing/picture-sizes';
+import { ImageSelector } from '../board/image-selector';
+import { CampaignImages } from '../core/commands/campaign-images';
+import { By } from '@angular/platform-browser';
 import { NewTravelMapDialog } from './new-travel-map-dialog';
 
 describe('NewTravelMapDialog', () => {
   function create() {
+    const uploadImage = vi.fn(async () => 'up-1');
+    TestBed.configureTestingModule({
+      providers: [{ provide: CampaignImages, useValue: { uploadImage } }],
+    });
     const fixture = TestBed.createComponent(NewTravelMapDialog);
     const confirmed = vi.fn();
     fixture.componentInstance.confirmed.subscribe(confirmed);
@@ -16,7 +24,11 @@ describe('NewTravelMapDialog', () => {
       fixture.detectChanges();
     };
     const make = () => root.querySelector<HTMLButtonElement>('button.primary')!;
-    return { fixture, root, confirmed, type, make };
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    return { fixture, root, confirmed, type, make, uploadImage, settle };
   }
 
   it('asks for a map of 30 by 20 flat hexes of plain unless told otherwise', () => {
@@ -46,5 +58,84 @@ describe('NewTravelMapDialog', () => {
     const { type, make } = create();
     type('columns', columns);
     expect(make().disabled).toBe(true);
+  });
+
+  describe('with a picture to paint over', () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        'URL',
+        Object.assign(URL, { createObjectURL: () => 'blob:land', revokeObjectURL: vi.fn() }),
+      );
+      stubPictureSizes((what) => {
+        if (what.startsWith('broken')) {
+          throw new Error('not a picture');
+        }
+        return what.startsWith('wide')
+          ? { width: 9000, height: 300 }
+          : { width: 1000, height: 1000 };
+      });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    async function withPicture(name = 'land.png') {
+      const dialog = create();
+      const selector = dialog.fixture.debugElement.query(By.directive(ImageSelector))
+        .componentInstance as ImageSelector;
+      selector.fileChosen.emit(new File([], name));
+      await new Promise((resolve) => setTimeout(resolve));
+      await dialog.settle();
+      const rows = () => dialog.root.querySelector<HTMLInputElement>('input[name=rows]')!.value;
+      return { ...dialog, selector, rows };
+    }
+
+    it('takes as many hexes down as its proportions give, until they are typed', async () => {
+      const { type, rows, root } = await withPicture();
+      const down = Number(rows());
+      expect(down).toBeGreaterThan(20);
+      type('columns', '15');
+      expect(Number(rows())).toBeLessThan(down);
+      type('rows', '9');
+      type('columns', '30');
+      expect(rows()).toBe('9');
+      expect(root.querySelector('image')!.getAttribute('href')).toBe('blob:land');
+      expect(root.querySelector('path.under')!.getAttribute('d')!.match(/Z/g)).toHaveLength(30 * 9);
+    });
+
+    it('says so when that is more or fewer than a map can have', async () => {
+      const { root, type } = await withPicture('wide.png');
+      expect(root.textContent).toContain('Take more across');
+      type('rows', '6');
+      expect(root.textContent).not.toContain('Take more across');
+    });
+
+    it('uploads it once the map is made, and gives where it lies', async () => {
+      const { make, confirmed, uploadImage, settle } = await withPicture();
+      expect(uploadImage).not.toHaveBeenCalled();
+      make().click();
+      make().click();
+      await settle();
+      expect(uploadImage).toHaveBeenCalledOnce();
+      expect(confirmed).toHaveBeenCalledOnce();
+      expect(confirmed.mock.lastCall![0].travel.picture).toMatchObject({ imageId: 'up-1' });
+    });
+
+    it('stays open when it cannot be uploaded, or read', async () => {
+      const { make, confirmed, uploadImage, settle, root, selector } = await withPicture();
+      uploadImage.mockRejectedValueOnce(new Error('too large'));
+      make().click();
+      await settle();
+      expect(confirmed).not.toHaveBeenCalled();
+      expect(root.querySelector('[role=alert]')!.textContent).toContain('too large');
+      selector.fileChosen.emit(new File([], 'broken.txt'));
+      await new Promise((resolve) => setTimeout(resolve));
+      await settle();
+      expect(root.querySelector('[role=alert]')!.textContent).toContain('not a picture');
+      selector.cleared.emit();
+      await settle();
+      expect(root.querySelector('svg image')).toBeNull();
+      make().click();
+      await settle();
+      expect(confirmed.mock.lastCall![0].travel.picture).toBeUndefined();
+    });
   });
 });

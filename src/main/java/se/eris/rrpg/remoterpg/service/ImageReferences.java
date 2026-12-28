@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.PictureUse;
@@ -41,7 +42,7 @@ import java.util.stream.Collectors;
 /**
  * Everything of a campaign that shows one of its pictures by its id: the maps' backgrounds, the tokens, the objects (and
  * their overhead pictures), the floors, the party on the
- * travel maps, the handouts, the creature library and the campaign's own picture; and the
+ * travel maps and what those are painted over, the handouts, the creature library and the campaign's own picture; and the
  * background designs, which keep the picture they made last. None of these has a foreign key to the picture, so this
  * is the one place that knows them all: whether a picture is still used, before it is deleted, which things show each
  * picture, for the Pictures page, and pointing them all at another picture, when duplicates are merged. Maps, tokens,
@@ -61,7 +62,7 @@ public class ImageReferences {
     private final HandoutRepository handouts;
     private final HandoutCommands handoutCommands;
     private final CampaignCreatureRepository creatures;
-    /** The travel maps, on which the party may have a picture. */
+    /** The travel maps, which may be painted over a picture, and on which the party may have one. */
     private final TravelMapRepository lands;
 
     public ImageReferences(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,
@@ -83,9 +84,12 @@ public class ImageReferences {
 
     /** What of a campaign shows a picture, by kind. */
     public record Uses(long maps, long tokens, long objects, long floors, long handouts, long creatures,
-                       long parties, boolean campaign) {
+                       long travelMaps, boolean campaign) {
 
-        /** Counted from the things that show the picture: an object showing it twice (also over the tokens) once. */
+        /**
+         * Counted from the things that show the picture: an object showing it twice (also over the tokens) once,
+         * and a travel map (as the party's and as what it is painted over).
+         */
         static @NonNull Uses of(List<PictureUse> uses) {
             return new Uses(
                     count(uses, PictureUse.Kind.BACKGROUND),
@@ -95,7 +99,8 @@ public class ImageReferences {
                     count(uses, PictureUse.Kind.FLOOR),
                     count(uses, PictureUse.Kind.HANDOUT),
                     count(uses, PictureUse.Kind.CREATURE),
-                    count(uses, PictureUse.Kind.PARTY),
+                    uses.stream().filter(use -> use.kind() == PictureUse.Kind.PARTY
+                            || use.kind() == PictureUse.Kind.PAINTED_OVER).map(PictureUse::id).distinct().count(),
                     count(uses, PictureUse.Kind.CAMPAIGN) > 0);
         }
 
@@ -105,7 +110,7 @@ public class ImageReferences {
 
         /** Whether anything shows it. */
         public boolean any() {
-            return maps + tokens + objects + floors + handouts + creatures + parties > 0 || campaign;
+            return maps + tokens + objects + floors + handouts + creatures + travelMaps > 0 || campaign;
         }
 
         /**
@@ -120,7 +125,7 @@ public class ImageReferences {
             count(parts, floors, "floor");
             count(parts, handouts, "handout");
             count(parts, creatures, "library creature");
-            count(parts, parties, "travel map");
+            count(parts, travelMaps, "travel map");
             if (parts.isEmpty()) {
                 return "Used as the campaign's picture: choose another first";
             }
@@ -129,7 +134,7 @@ public class ImageReferences {
             }
             String what = parts.size() == 1 ? parts.getFirst()
                     : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
-            boolean one = maps + tokens + objects + floors + handouts + creatures + parties + (campaign ? 1 : 0) == 1;
+            boolean one = maps + tokens + objects + floors + handouts + creatures + travelMaps + (campaign ? 1 : 0) == 1;
             return "Used by " + what + ": change or delete " + (one ? "it" : "them") + " first";
         }
 
@@ -145,6 +150,18 @@ public class ImageReferences {
         return Uses.of(all(sessionId).getOrDefault(imageId, List.of()));
     }
 
+    /** Whether a travel map is painted over the picture, and nothing else of the campaign shows it: the GMs' alone. */
+    @Transactional(readOnly = true)
+    public boolean onlyPaintedOver(UUID sessionId, UUID imageId) {
+        // Asked for every picture a player loads: everything that shows it is looked for only when a map is painted over it
+        return maps.findBySessionIdOrderBySortOrder(sessionId).stream()
+                .flatMap(map -> land(map).stream())
+                .map(TravelMap::getPicture)
+                .anyMatch(picture -> picture != null && imageId.equals(picture.imageId()))
+                && all(sessionId).getOrDefault(imageId, List.of()).stream()
+                .allMatch(use -> use.kind() == PictureUse.Kind.PAINTED_OVER);
+    }
+
     /**
      * Everything of the campaign that shows one of its pictures, by the picture's id (a picture nothing shows is not
      * there), as the transaction sees it: in the order of the maps (a background before what is on the map), then the
@@ -157,8 +174,14 @@ public class ImageReferences {
         Map<UUID, List<PictureUse>> all = new HashMap<>();
         for (GameMap map : mapList) {
             add(all, map.getMapImageId(), onMap(PictureUse.Kind.BACKGROUND, map.getId(), map.getName(), map));
-            land(map).ifPresent(land -> add(all, land.getPartyImageId(),
-                    onMap(PictureUse.Kind.PARTY, map.getId(), land.getPartyName(), map)));
+            land(map).ifPresent(land -> {
+                add(all, land.getPartyImageId(),
+                        onMap(PictureUse.Kind.PARTY, map.getId(), land.getPartyName(), map));
+                if (land.getPicture() != null) {
+                    add(all, land.getPicture().imageId(),
+                            onMap(PictureUse.Kind.PAINTED_OVER, map.getId(), map.getName(), map));
+                }
+            });
         }
         for (Token token : tokens.findAllBySessionId(sessionId)) {
             add(all, token.getImageId(),
@@ -239,6 +262,13 @@ public class ImageReferences {
                 UUID partyTo = to(replaced, land.getPartyImageId());
                 if (partyTo != null) {
                     land.setPartyImageId(partyTo);
+                    lands.save(land);
+                    changedMaps.add(map.getId());
+                }
+                TravelPicture picture = land.getPicture();
+                UUID pictureTo = picture == null ? null : to(replaced, picture.imageId());
+                if (pictureTo != null) {
+                    land.setPicture(picture.showing(pictureTo));
                     lands.save(land);
                     changedMaps.add(map.getId());
                 }

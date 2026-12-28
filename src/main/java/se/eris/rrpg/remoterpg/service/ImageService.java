@@ -634,9 +634,10 @@ public class ImageService {
     private void requireVisible(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         Authorization.requireMember(actor, sessionId);
         if (!actor.isGm()) {
-            // The picture of a map the players have not been shown must not leak.
+            // The picture of a map the players have not been shown must not leak, nor what a travel map is painted over.
             List<GameMap> using = maps.findBySessionIdAndMapImageId(sessionId, imageId);
-            if (!using.isEmpty() && using.stream().noneMatch(GameMap::isRevealed)) {
+            if (!using.isEmpty() && using.stream().noneMatch(GameMap::isRevealed)
+                    || references.onlyPaintedOver(sessionId, imageId)) {
                 throw Errors.notFound("Image not found");
             }
         }

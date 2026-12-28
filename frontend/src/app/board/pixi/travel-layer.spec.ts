@@ -2,16 +2,20 @@ import { BitmapText, Container, Graphics, Sprite } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard } from '../../../testing/pixi-board';
 import { travelMap, travelSite } from '../../../testing/travel-map';
+import { hexAt, hexCenter } from '../../core/hexes';
 import type { TravelMap } from '../../core/models';
+import { LandGrid } from '../../travel/land-grid';
+import { placePoint } from '../../travel/site-places';
 import { drawWay, TravelLayer } from './travel-layer';
 
-const center = (hex: number) => ({ x: hex * 100, y: 50 });
+const grid = new LandGrid('HEX_FLAT', 8, 6);
+const center = (hex: number) => hexCenter(grid.shape, grid.hex(hex));
 
 function setup() {
   const { board } = fakeBoard();
   const layer = new TravelLayer(board);
   const show = (fields: Partial<TravelMap>, partyImageUrl: string | null = null) =>
-    layer.sync({ travel: { ...travelMap(), ...fields }, partyImageUrl }, center);
+    layer.sync({ travel: { ...travelMap(), ...fields }, partyImageUrl }, grid);
   const [sites, party] = layer.layer.children as Container[];
   const names = (of: Container) =>
     of.children.flatMap((c) =>
@@ -32,7 +36,7 @@ describe('TravelLayer', () => {
       ],
     });
     expect(names(sites)).toEqual(['Weis', 'Cave']);
-    expect(sites.children.map((s) => s.x)).toEqual([200, 400]);
+    expect(sites.children.map((s) => s.x)).toEqual([center(2).x, center(4).x]);
     expect(sites.children[1].alpha).toBeLessThan(sites.children[0].alpha);
   });
 
@@ -42,10 +46,54 @@ describe('TravelLayer', () => {
     expect(party.children).toHaveLength(0);
     show({ party: partyIn(3) });
     expect(names(party)).toEqual(['The Few']);
-    expect(party.children[0].x).toBe(300);
+    expect(party.children[0].x).toBe(center(3).x);
     show({ party: partyIn(3), sites: [travelSite({ hex: 3 })] });
-    expect(party.children[0].x).not.toBe(300);
+    expect(party.children[0].x).not.toBe(center(3).x);
     expect(names(party)).toEqual([]); // the site's name stands there
+  });
+
+  it('draws a site at a corner inside its own hex, its name above it on the upper ones', () => {
+    const { show, sites, layer } = setup();
+    const upper = [1, 2, 3, 4, 5, 6].find(
+      (place) => placePoint(grid.shape, grid.hex(11), place).y < center(11).y - 5,
+    )!;
+    const lower = [1, 2, 3, 4, 5, 6].find(
+      (place) => placePoint(grid.shape, grid.hex(20), place).y > center(20).y + 5,
+    )!;
+    show({
+      sites: [
+        travelSite({ hex: 11, place: upper }),
+        travelSite({ id: 'low', hex: 20, place: lower }),
+      ],
+    });
+    const nameY = (i: number) => {
+      const name = sites.children[i].children.find((c) => c instanceof BitmapText)!;
+      return [Math.sign(name.y), name.anchor.y];
+    };
+    expect(nameY(0)).toEqual([-1, 1]);
+    expect(nameY(1)).toEqual([1, 0]);
+    const sign = sites.children[0].position;
+    expect(grid.index(hexAt(grid.shape, sign.x, sign.y))).toBe(11);
+    expect(layer.siteAt(sign)).toBe(11);
+    expect(layer.siteAt(center(11))).toBeNull();
+  });
+
+  it('puts the party in the middle of a hex whose site is at a corner, without its name over a sign', () => {
+    const { show, party, names } = setup();
+    const places = [1, 2, 3, 4, 5, 6].map((place) => ({
+      place,
+      ...placePoint(grid.shape, grid.hex(11), place),
+    }));
+    const byName = (above: boolean) =>
+      places
+        .filter(({ y }) => (above ? y < center(11).y - 5 : y > center(11).y + 5))
+        .map(({ place }) => place);
+    show({ party: partyIn(11), sites: [travelSite({ hex: 11, place: byName(true)[0] })] });
+    expect(party.children[0].x).toBe(center(11).x);
+    expect(names(party)).toEqual(['The Few']);
+    show({ party: partyIn(11), sites: [travelSite({ hex: 11, place: byName(false)[0] })] });
+    expect(party.children[0].x).toBe(center(11).x);
+    expect(names(party)).toEqual([]);
   });
 
   it('shows the party’s picture, and lets go of it for another', async () => {

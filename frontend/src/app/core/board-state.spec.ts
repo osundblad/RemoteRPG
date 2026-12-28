@@ -19,9 +19,9 @@ import {
   withTokenPosition,
 } from './board-state';
 import type { TravelChange } from './models';
-import { travelMap, travelSite } from '../../testing/travel-map';
-import { HILLS, NO_VEGETATION } from '../travel/land-kinds';
-import { hexesOf, Land, USUAL_HEIGHT } from '../travel/land';
+import { PLAIN_LAND, travelMap, travelSite } from '../../testing/travel-map';
+import { HILLS } from '../travel/land-kinds';
+import { hexesOf, Land } from '../travel/land';
 import {
   BoardEvent,
   CharacterSheet,
@@ -1183,10 +1183,7 @@ describe('mapIsBlank', () => {
 
 describe('travel maps', () => {
   const board = { maps: [{ ...emptyMap, travel: travelMap() }] } as unknown as BoardState;
-  const travelHexes = hexesOf(
-    new Map([[2, { terrain: HILLS, vegetation: NO_VEGETATION, altitude: USUAL_HEIGHT, lines: 0 }]]),
-    ['terrain'],
-  );
+  const travelHexes = hexesOf(new Map([[2, { ...PLAIN_LAND, terrain: HILLS }]]), ['terrain']);
   const changed = (travelChange: TravelChange) =>
     ({ type: 'TRAVEL_CHANGED', mapId: 'm1', travelChange }) as unknown as BoardEvent;
   const painted = changed({ hexes: travelHexes });

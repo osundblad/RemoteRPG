@@ -3,6 +3,7 @@ import { DAY, HOUR, isNight, MINUTE } from '../core/game-time';
 import { landText } from './hex-facts';
 import { Land } from './land';
 import { LandGrid } from './land-grid';
+import { hasRoad } from './roads';
 import { isWater, TERRAINS, UNEXPLORED, VEGETATIONS } from './land-kinds';
 
 /** A way over a travel map from one hex to another, and how long each hex of it takes. */
@@ -45,8 +46,7 @@ export class TravelLand {
     if (isWater(terrain)) {
       return null;
     }
-    const road = this.grid.between(from, to, 'road');
-    if (road && this.land.at(road.index).lines & road.bit) {
+    if (this.byRoad(from, to)) {
       return times.hexMinutes;
     }
     const ground = TERRAINS.find((t) => t.code === terrain)?.key;
@@ -136,11 +136,10 @@ export class TravelLand {
     route.hexes.forEach((hex, i) => {
       const here = this.land.at(hex);
       const minutes = route.minutes[i];
-      const road = route.way === 'FOOT' ? this.grid.between(at, hex, 'road') : null;
       const land =
         here.terrain === UNEXPLORED
           ? 'Unexplored'
-          : road && this.land.at(road.index).lines & road.bit
+          : route.way === 'FOOT' && this.byRoad(at, hex)
             ? 'Road'
             : landText(here);
       const part = parts.get(land);
@@ -152,6 +151,10 @@ export class TravelLand {
       at = hex;
     });
     return [...parts.values()];
+  }
+
+  private byRoad(from: number, to: number): boolean {
+    return hasRoad(this.grid, (hex) => this.land.at(hex), from, to);
   }
 
   /** Whether the viewer does not know all the hexes of the route. */

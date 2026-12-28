@@ -379,8 +379,12 @@ export class BoardCanvas implements OnDestroy {
   readonly landPainted = output<{ mapId: string; hexes: TravelHexes }>();
   /** GM: hexes of a travel map were marked as explored, or as not, in one stroke. */
   readonly hexesExplored = output<{ mapId: string; hexes: number[]; explored: boolean }>();
-  /** GM: a site is to be put in a hex of a travel map. */
-  readonly sitePlaced = output<number>();
+  /** GM: a site is to be put in a hex of a travel map, at a place in it. */
+  readonly sitePlaced = output<{ hex: number; place: number }>();
+  /** GM: the site being moved to where a click puts it, by its id; null for a new one. */
+  readonly movedSite = input<string | null>(null);
+  /** GM: how strong the land painted shows over the picture it is painted over, up to 1; null hides the picture. */
+  readonly landShare = input<number | null>(null);
   /** The hex of a travel map picked, which is outlined; and one was clicked (null: beside the map) or double-clicked. */
   readonly pickedHex = input<number | null>(null);
   /** The ways drawn on a travel map: to the hex picked, and those the players suggest. */
@@ -482,6 +486,9 @@ export class BoardCanvas implements OnDestroy {
         objects: map.objects,
         floors: map.floors ?? NO_FLOORS,
         travel: map.travel ?? null,
+        travelPictureUrl: map.travel?.picture?.imageId
+          ? imageUrl(map.travel.picture.imageId)
+          : null,
         partyImageUrl: map.travel?.party.imageId
           ? imageUrl(map.travel.party.imageId, TOKEN_IMAGE_SIZE)
           : null,
@@ -592,6 +599,20 @@ export class BoardCanvas implements OnDestroy {
       const brush = this.landBrush();
       if (this.ready() && this.pixi) {
         this.pixi.setLandBrush(brush);
+      }
+    });
+
+    effect(() => {
+      const share = this.landShare();
+      if (this.ready() && this.pixi) {
+        this.pixi.setLandShare(share);
+      }
+    });
+
+    effect(() => {
+      const id = this.movedSite();
+      if (this.ready() && this.pixi) {
+        this.pixi.setMovedSite(id);
       }
     });
 
@@ -846,7 +867,7 @@ export class BoardCanvas implements OnDestroy {
         pickUpLand: (brush) => this.landPickedUp.emit(brush),
         exploreHexes: (mapId, hexes, explored) =>
           this.hexesExplored.emit({ mapId, hexes, explored }),
-        placeSite: (hex) => this.sitePlaced.emit(hex),
+        placeSite: (hex, place) => this.sitePlaced.emit({ hex, place }),
         pickHex: (hex) => this.hexPicked.emit(hex),
         openHex: (hex) => this.hexOpened.emit(hex),
         selectToken: (id) => this.tokenSelected.emit(id),
