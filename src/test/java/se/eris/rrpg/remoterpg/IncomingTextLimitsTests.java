@@ -11,8 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * No text a client sends is taken at any length: each one in a body ({@link IncomingTexts}) says its most characters
- * with {@code @Size}, or is listed here under what keeps it short. A new text fails until it has either; the check
- * named for it is tested where it is.
+ * with {@code @Size} (one in a list with {@code @ShortList}), or is listed here under what keeps it short. A new text
+ * fails until it has either; the check named for it is tested where it is.
  */
 class IncomingTextLimitsTests {
 
@@ -114,7 +114,8 @@ class IncomingTextLimitsTests {
         Set<String> without = IncomingTexts.all().entrySet().stream().filter(text -> text.getValue() == null)
                 .map(Map.Entry::getKey).collect(Collectors.toCollection(TreeSet::new));
 
-        assertThat(without).as("texts of a body without @Size: add it, or a check and the text's name to CHECKED")
+        assertThat(without)
+                .as("texts of a body without @Size or @ShortList: add it, or a check and the text's name to CHECKED")
                 .containsExactlyInAnyOrderElementsOf(CHECKED.values().stream().flatMap(Set::stream).toList());
     }
 
@@ -122,6 +123,7 @@ class IncomingTextLimitsTests {
     void theTextsAreFoundInRequestsCommandsAndWhatTheyHold() {
         assertThat(IncomingTexts.all()).containsEntry("JoinSessionRequest.joinCode", 16)
                 .containsEntry("LibraryLabelsRequest.sampleKeys[]", 61)
+                .containsEntry("GeneratorRollRequest.parameters[]", 10_000)
                 .containsKeys("RollCommand.notation", "SheetInput.Hp.table", "GameTime.restMinutes[]");
     }
 }
