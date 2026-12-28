@@ -18,9 +18,10 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.service.HeavyWork;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.io.ByteArrayInputStream;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,11 +30,18 @@ import java.util.function.LongSupplier;
 /**
  * Answers that hold a table, or much of a table project: megabytes of JSON, kept in memory until the client has read
  * them. They are made and written with a place of {@link HeavyWork}, which is given back before they are sent, so how
- * much is being sent is bounded here: all answers together may take a quarter of the server's memory, and one user's
- * half of that; one past it is refused with 429 Too Many Requests. An answer is let through however large it is when
- * nothing else is being sent, and one of less than {@link #SMALL} bytes is not counted, so that nobody's large ones
- * keep others from their tables. Each must go at least at a set pace ({@link PacedBody}): {@code rrpg.answers.send-pace}
- * (64 KB a second unless set) once {@code rrpg.answers.send-start} (30 s) has gone.
+ * much they take is bounded here, from before what they are made of is read until they are sent: there is room for a
+ * quarter of the server's memory. One is counted as it is written, with what it is made of until it is whole, and
+ * stopped once there is no room.
+ * <p>
+ * All answers may take three quarters of the room together, and one user's half of it, or all three quarters while
+ * nobody else has any; one past it is refused with 429 Too Many Requests, or with 507 Insufficient Storage when it is
+ * too large on its own. The last quarter is for those who have nothing under way: each may have an answer of up to a
+ * sixteenth of the room, so that a few who fill the rest do not keep everybody from theirs. One of less than
+ * {@link #SMALL} bytes is not counted.
+ * <p>
+ * Each must go at least at a set pace ({@link PacedBody}): {@code rrpg.answers.send-pace} (64 KB a second unless set)
+ * once {@code rrpg.answers.send-start} (30 s) has gone.
  * <p>
  * What an answer takes is given back when its request is done, as the interceptor sees it.
  */
@@ -46,7 +54,8 @@ public class LargeAnswers implements HandlerInterceptor {
     private static final String TAKEN = LargeAnswers.class.getName() + ".taken";
 
     private final HeavyWork heavy;
-    private final JsonMapper json;
+    private final ObjectWriter json;
+    /** How many bytes there is room for. */
     private final long inAll;
     private final long minPerSecond;
     private final Duration start;
@@ -63,11 +72,11 @@ public class LargeAnswers implements HandlerInterceptor {
         this(heavy, json, Runtime.getRuntime().maxMemory() / 4, minPerSecond, start, System::nanoTime);
     }
 
-    /** {@code inAll}: how many bytes all answers together may take. */
+    /** {@code inAll}: how many bytes there is room for. */
     LargeAnswers(HeavyWork heavy, JsonMapper json, long inAll, DataSize minPerSecond, Duration start,
                  LongSupplier nanos) {
         this.heavy = heavy;
-        this.json = json;
+        this.json = json.writer().without(SerializationFeature.WRAP_EXCEPTIONS); // a refusal comes as it is
         this.inAll = inAll;
         this.minPerSecond = minPerSecond.toBytes();
         this.start = start;
@@ -84,18 +93,32 @@ public class LargeAnswers implements HandlerInterceptor {
             this.who = who;
         }
 
-        /** Makes it so many bytes, unless that is more than there is room for. */
-        private void become(long size) {
+        /** Makes it so many bytes; refused, when it {@code mayRefuse}, if that is more than there is room for. */
+        private void become(long size, boolean mayRefuse) {
             long wanted = size < SMALL ? 0 : size;
             synchronized (taken) {
                 long theirs = taken.getOrDefault(who, 0L) - bytes;
                 long all = total - bytes;
-                if (wanted > bytes && all > 0 && (all + wanted > inAll || theirs + wanted > inAll / 2)) {
-                    throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                            "Too many large answers under way; try again in a moment");
+                if (mayRefuse && wanted > bytes) {
+                    requireRoom(wanted, theirs, all);
                 }
                 set(theirs + wanted, all + wanted);
                 bytes = wanted;
+            }
+        }
+
+        /** Room for so many bytes beside the user's other answers and all others. */
+        private void requireRoom(long wanted, long theirs, long all) {
+            long shared = inAll / 4 * 3;
+            if (wanted > shared) {
+                throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE,
+                        "This is more than the server can send at once");
+            }
+            boolean fits = all + wanted <= shared && (all == theirs || theirs + wanted <= inAll / 2);
+            boolean fitsInTheRest = theirs == 0 && wanted <= inAll / 16 && all + wanted <= inAll;
+            if (!fits && !fitsInTheRest) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Too many large answers under way; try again in a moment");
             }
         }
 
@@ -119,8 +142,9 @@ public class LargeAnswers implements HandlerInterceptor {
     /**
      * What the work gives, as the answer's JSON, made with one of the user's places.
      *
-     * @param size how many bytes it may take, asked before anything is read; 0 when only the answer tells
-     * @throws ResponseStatusException 429 when there is no place or no room
+     * @param size how many bytes what it is made of takes, asked before that is read; 0 when it is as good as nothing
+     *             beside the answer, or not known
+     * @throws ResponseStatusException 429 when there is no place or no room, 507 when there never is
      */
     ResponseEntity<InputStreamResource> of(GeneratorUser user, LongSupplier size,
                                            HeavyWork.Work<?, RuntimeException> work) {
@@ -141,11 +165,12 @@ public class LargeAnswers implements HandlerInterceptor {
             Taken room = new Taken(heavy.whoIs(user));
             boolean sent = false;
             try {
-                room.become(size.getAsLong());
-                byte[] answer = json.writeValueAsBytes(work.done());
-                if (mayRefuse) {
-                    room.become(answer.length);
-                }
+                long from = size.getAsLong();
+                room.become(from, true);
+                Object done = work.done();
+                WrittenBlocks answer = new WrittenBlocks(bytes -> room.become(from + bytes, mayRefuse));
+                json.writeValue(answer, done);
+                room.become(answer.size(), false);
                 sent = keepWithRequest(room);
                 return answered(answer);
             } finally {
@@ -166,15 +191,14 @@ public class LargeAnswers implements HandlerInterceptor {
         return true;
     }
 
-    private ResponseEntity<InputStreamResource> answered(byte[] answer) {
+    private ResponseEntity<InputStreamResource> answered(WrittenBlocks answer) {
         ResponseEntity.BodyBuilder response = ResponseEntity.ok();
-        if (answer.length >= SMALL) {
+        if (answer.size() >= SMALL) {
             // One cut off is then noticed at once, as the connection ends with it
             response.header(HttpHeaders.CONNECTION, "close");
         }
-        return response.contentType(MediaType.APPLICATION_JSON).contentLength(answer.length)
-                .body(new InputStreamResource(
-                        new PacedBody(new ByteArrayInputStream(answer), minPerSecond, start, nanos)));
+        return response.contentType(MediaType.APPLICATION_JSON).contentLength(answer.size())
+                .body(new InputStreamResource(new PacedBody(answer.read(), minPerSecond, start, nanos)));
     }
 
     @Override

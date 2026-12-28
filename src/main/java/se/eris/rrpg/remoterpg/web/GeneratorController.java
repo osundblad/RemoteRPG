@@ -205,7 +205,8 @@ public class GeneratorController {
     @GetMapping("/projects/{projectId}/texts")
     public ResponseEntity<InputStreamResource> texts(@PathVariable UUID projectId, GeneratorUser user) {
         Authorization.requireGm(user.actor());
-        return answers.of(user, () -> generator.size(user.actor(), user.owner(), projectId), () -> generator.texts(user.actor(), user.owner(), projectId));
+        return answers.of(user, () -> generator.size(user.actor(), user.owner(), projectId),
+                () -> generator.texts(user.actor(), user.owner(), projectId));
     }
 
     @GetMapping("/projects/{projectId}/forms")
