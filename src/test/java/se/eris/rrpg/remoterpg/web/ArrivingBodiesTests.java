@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -20,9 +22,10 @@ import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,17 +68,54 @@ class ArrivingBodiesTests {
         return request;
     }
 
-    /** The request's body, of so many bytes, as its handler reads it. */
-    private InputStream body(MockHttpServletRequest request, int bytes) throws IOException {
-        request.setContent(new byte[bytes]);
-        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
-        return bodies.beforeBodyRead(new ServletServerHttpRequest(request), null, null, null).getBody();
+    /** A parameter of some method of the controller. */
+    private static MethodParameter parameter(Class<?> controller) {
+        return new MethodParameter(Arrays.stream(controller.getDeclaredMethods())
+                .filter(method -> method.getParameterCount() > 0).findFirst().orElseThrow(), 0)
+                .withContainingClass(controller);
     }
 
-    /** A request whose body, of so many bytes past the free ones, has been read. */
+    /** The request's body, of so many bytes, as its handler is given it. */
+    private byte[] whole(MockHttpServletRequest request, int bytes, MethodParameter parameter) throws IOException {
+        request.setContent(new byte[bytes]);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        return bodies.beforeBodyRead(new ServletServerHttpRequest(request), parameter, null, null).getBody()
+                .readAllBytes();
+    }
+
+    private byte[] whole(MockHttpServletRequest request, int bytes) throws IOException {
+        return whole(request, bytes, parameter(GeneratorController.class));
+    }
+
+    /** Has a body come {@code piece} bytes at a time at most, each half a second after the one before. */
+    private byte[] trickled(int bytes, int piece) throws IOException {
+        MockHttpServletRequest request = from(UUID.randomUUID());
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        HttpInputMessage input = mock(HttpInputMessage.class);
+        when(input.getBody()).thenReturn(new ByteArrayInputStream(new byte[bytes]) {
+            @Override
+            public synchronized int read(byte[] buffer, int offset, int length) {
+                now.addAndGet(Duration.ofMillis(500).toNanos());
+                return super.read(buffer, offset, Math.min(length, piece));
+            }
+        });
+        return bodies.beforeBodyRead(input, parameter(GeneratorController.class), null, null).getBody()
+                .readAllBytes();
+    }
+
+    /** A request that holds so many bytes past the free ones. */
     private MockHttpServletRequest read(UUID user, int bytes) throws IOException {
-        MockHttpServletRequest request = from(user);
-        body(request, bytes + FREE).readAllBytes();
+        return read(from(user), bytes);
+    }
+
+    /** Has the request hold so many bytes past the free ones, read a megabyte at a time: no body is larger than two. */
+    private MockHttpServletRequest read(MockHttpServletRequest request, int bytes) throws IOException {
+        int left = bytes;
+        do {
+            int piece = Math.min(left, MB);
+            whole(request, piece + FREE);
+            left -= piece;
+        } while (left > 0);
         return request;
     }
 
@@ -93,14 +133,9 @@ class ArrivingBodiesTests {
     }
 
     @Test
-    void theBytesCountAsTheyArrive() throws IOException {
-        MockHttpServletRequest request = from(UUID.randomUUID());
-        InputStream body = body(request, MB);
-
-        assertThat(body.readNBytes(FREE + 10)).hasSize(FREE + 10);
+    void aBodyCountsUntilItsRequestIsDone() throws IOException {
+        MockHttpServletRequest request = read(UUID.randomUUID(), 10);
         assertThat(bodies.underWay()).isEqualTo(10);
-        assertThat(body.read()).isZero();
-        assertThat(bodies.underWay()).isEqualTo(11);
 
         done(request);
         assertThat(bodies.underWay()).isZero();
@@ -150,13 +185,13 @@ class ArrivingBodiesTests {
 
         assertThatThrownBy(() -> guest(campaign, 1)).isInstanceOf(ArrivingBodies.Busy.class);
         guest(UUID.randomUUID(), 1);
-        read(null, 1); // nobody known: the address
+        read(from(null), 1); // nobody known: the address
     }
 
     private void guest(UUID campaign, int bytes) throws IOException {
         MockHttpServletRequest request = from(null);
         request.setUserPrincipal(login(campaign, Role.PLAYER));
-        body(request, bytes + FREE).readAllBytes();
+        read(request, bytes);
     }
 
     private static Authentication login(UUID campaign, Role role) {
@@ -165,25 +200,15 @@ class ArrivingBodiesTests {
     }
 
     @Test
-    void aBodyMustComeAtAPace() throws IOException {
-        InputStream body = body(from(UUID.randomUUID()), MB);
-        body.readNBytes(1000);
-        now.set(Duration.ofSeconds(30).toNanos());
-        body.readNBytes(1000); // still within the start
-
-        now.set(Duration.ofSeconds(40).toNanos());
-        assertThatThrownBy(() -> body.readNBytes(1000)).isInstanceOf(ArrivingBodies.TooSlow.class);
+    void aBodyMustComeAtAPace() {
+        assertThatThrownBy(() -> trickled(MB, 1000)).isInstanceOf(ArrivingBodies.TooSlow.class);
+        assertThat(now.get()).as("not before the start has gone").isEqualTo(Duration.ofMillis(30_500).toNanos());
     }
 
     @Test
     void aBodyThatKeepsThePaceIsReadHoweverLongItTakes() throws IOException {
-        InputStream body = body(from(UUID.randomUUID()), 2 * MB);
-        int read = 0;
-        for (int second = 1; second <= 100; second++) {
-            now.set(Duration.ofSeconds(second).toNanos());
-            read += body.readNBytes(16 * 1024).length;
-        }
-        assertThat(read).isEqualTo(100 * 16 * 1024);
+        assertThat(trickled(2 * MB, 16 * 1024)).hasSize(2 * MB);
+        assertThat(now.get()).isGreaterThan(Duration.ofSeconds(60).toNanos());
     }
 
     /** A campaign's change was read whole and counted before ({@link CampaignOrderFilter}). */
@@ -192,22 +217,38 @@ class ArrivingBodiesTests {
         MockHttpServletRequest request = from(UUID.randomUUID());
         request.setAttribute(CampaignOrderFilter.class.getName() + ".bodyRead", true);
 
-        assertThat(body(request, MB).readAllBytes()).hasSize(MB);
+        assertThat(whole(request, MB)).hasSize(MB);
+
+        assertThat(bodies.underWay()).isZero();
+    }
+
+    /** The length a request says is nobody's word for what comes: it takes nothing. */
+    @Test
+    void whatARequestSaysItWillSendIsNotCounted() {
+        MockHttpServletRequest form = from(UUID.randomUUID());
+        form.setContentType("application/x-www-form-urlencoded");
+        form.setContent(new byte[MB]);
+
+        assertThat(bodies.preHandle(form, new MockHttpServletResponse(), new Object())).isTrue();
 
         assertThat(bodies.underWay()).isZero();
     }
 
     @Test
-    void aFormCountsByWhatItSaysItHolds() throws IOException {
-        MockHttpServletRequest form = from(UUID.randomUUID());
-        form.setContentType("application/x-www-form-urlencoded");
-        form.setContent(new byte[MB + FREE]);
+    void onlyTheRoutesForTablesTakeALargeBody() throws Exception {
+        MethodParameter small = parameter(UserSettingsController.class);
+        assertThat(whole(from(UUID.randomUUID()), ArrivingBodies.SMALL, small)).hasSize(ArrivingBodies.SMALL);
 
-        assertThat(bodies.preHandle(form, new MockHttpServletResponse(), new Object())).isTrue();
-
-        assertThat(bodies.underWay()).isEqualTo(MB);
-        done(form);
-        assertThat(bodies.underWay()).isZero();
+        assertThatThrownBy(() -> whole(from(UUID.randomUUID()), ArrivingBodies.SMALL + 1, small))
+                .isInstanceOf(RequestBodyLimit.TooLarge.class);
+        MockHttpServletRequest chunked = new MockHttpServletRequest("PUT", "/api/x") {
+            @Override
+            public long getContentLengthLong() {
+                return -1;
+            }
+        };
+        assertThatThrownBy(() -> whole(chunked, ArrivingBodies.SMALL + 1, small))
+                .isInstanceOf(RequestBodyLimit.TooLarge.class);
     }
 
     @Test

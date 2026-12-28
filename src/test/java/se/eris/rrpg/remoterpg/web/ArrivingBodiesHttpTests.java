@@ -26,7 +26,7 @@ import static org.awaitility.Awaitility.await;
 
 /** Bodies whose rest does not come take no more than their share, and are read only from who may send them. */
 @ApplicationTest
-@TestPropertySource(properties = {"rrpg.max-body=1MB", "rrpg.bodies.at-once=16MB"})
+@TestPropertySource(properties = {"rrpg.max-body=1MB", "rrpg.bodies.at-once=16MB", "rrpg.bodies.start=1s"})
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ArrivingBodiesHttpTests {
 
@@ -96,6 +96,16 @@ class ArrivingBodiesHttpTests {
                 .statusCode()).as("one read as JSON").isEqualTo(503);
         assertThat(gm.send("PUT", project + "/tables/loot", "{\"entries\":[{\"result\":\"a\"}]}").statusCode())
                 .as("a small one").isEqualTo(200);
+    }
+
+    @Test
+    void aBodyThatComesTooSlowlyIsRefused() throws Exception {
+        Socket slow = stalled(gm);
+        slow.getOutputStream().write(' ');
+        Thread.sleep(2200);
+        slow.getOutputStream().write(' ');
+
+        assertThat(status(slow)).startsWith("HTTP/1.1 408");
     }
 
     @Test

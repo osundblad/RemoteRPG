@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
+import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,6 +34,7 @@ import java.lang.reflect.Type;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongSupplier;
 
 /**
@@ -48,17 +50,26 @@ import java.util.function.LongSupplier;
  * once {@code rrpg.bodies.start} (30 s) has gone, or is refused with 408 Request Timeout: it would otherwise keep its
  * room for as long as its sender liked.
  * <p>
- * Only game masters use table projects: anybody else is refused before their body, up to megabytes of a table, is read.
+ * Only the routes that take tables, forms and creatures take a large body ({@link #LARGE}), and only from a game
+ * master: anybody else is refused before theirs is read. Any other route takes {@link #SMALL} at most.
  */
 @ControllerAdvice
 public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerInterceptor, ResponseBodyAdvice<Object> {
 
     /** The first bytes of each body, which are not counted: all of nearly every one. */
-    static final int FREE = 64 * 1024;
+    static final int FREE = 16 * 1024;
+    /** The most bytes of a body to any other route than the {@link #LARGE}: more than 10,000 ids of pictures. */
+    static final int SMALL = 512 * 1024;
+    /** Whose routes take a body as large as any: a table, a form, or the texts of many creatures. */
+    private static final Set<Class<?>> LARGE = Set.of(GeneratorController.class, CreatureController.class);
+    /** Whose routes are for game masters only. */
+    private static final Set<Class<?>> GAME_MASTERS =
+            Set.of(GeneratorController.class, CampaignTablesController.class, CreatureController.class);
     /** The request attribute that holds what its body takes. */
     private static final String TAKEN = ArrivingBodies.class.getName() + ".taken";
 
     private final UserAccess users;
+    private final int maxBody;
     private final long inAll;
     private final long minPerSecond;
     private final long startNanos;
@@ -82,6 +93,7 @@ public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerI
             throw new IllegalArgumentException("rrpg.bodies.at-once must be at least 16 times rrpg.max-body");
         }
         this.users = users;
+        this.maxBody = Math.toIntExact(maxBody.toBytes());
         this.inAll = atOnce.toBytes();
         this.minPerSecond = minPerSecond.toBytes();
         this.startNanos = start.toNanos();
@@ -134,19 +146,11 @@ public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerI
         }
     }
 
-    /**
-     * Refuses who may not use table projects before their body is read, and counts a form's body, which the servlet
-     * container reads whole itself, by what it says it holds.
-     */
+    /** Refuses who is no game master before the body of a request only they may make is read. */
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
-            throws IOException {
-        if (handler instanceof HandlerMethod method && method.getBeanType() == GeneratorController.class) {
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (handler instanceof HandlerMethod method && GAME_MASTERS.contains(method.getBeanType())) {
             Authorization.requireGm(Principals.from(request.getUserPrincipal()));
-        }
-        if (!CampaignOrderFilter.bodyRead(request) && CampaignOrderFilter.isForm(request.getContentType())
-                && request.getContentLengthLong() > FREE) {
-            taken(request).more(request.getContentLengthLong() - FREE);
         }
         return true;
     }
@@ -157,7 +161,10 @@ public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerI
         return true;
     }
 
-    /** The body, counted and timed as it is read. */
+    /**
+     * The body, read whole, counted and timed as it comes: what the handler is given is made of it only once all of it
+     * is here, as the objects made of JSON take many times its bytes.
+     */
     @Override
     public HttpInputMessage beforeBodyRead(HttpInputMessage input, MethodParameter parameter, Type targetType,
                                            Class<? extends HttpMessageConverter<?>> converterType) throws IOException {
@@ -166,11 +173,18 @@ public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerI
         if (CampaignOrderFilter.bodyRead(request)) {
             return input;
         }
-        InputStream body = new Counted(input.getBody(), request);
+        int most = LARGE.contains(parameter.getContainingClass()) ? maxBody : Math.min(SMALL, maxBody);
+        if (request.getContentLengthLong() > most) {
+            throw new RequestBodyLimit.TooLarge(most);
+        }
+        byte[] whole = new Counted(input.getBody(), request).readNBytes(most + 1);
+        if (whole.length > most) {
+            throw new RequestBodyLimit.TooLarge(most);
+        }
         return new HttpInputMessage() {
             @Override
             public @NonNull InputStream getBody() {
-                return body;
+                return new ByteArrayInputStream(whole);
             }
 
             @Override

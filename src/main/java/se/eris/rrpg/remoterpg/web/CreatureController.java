@@ -71,6 +71,7 @@ public class CreatureController {
                                                     @RequestBody(required = false) CreatureRollRequest request,
                                                     GeneratorUser user) {
         Authorization.requireGm(user.actor(), sessionId); // before it waits for a place
+        CampaignTables.requireRollable(request);
         return answers.of(user, () -> 0, () -> tables.rollForms(user.actor(), sessionId, request));
     }
 }

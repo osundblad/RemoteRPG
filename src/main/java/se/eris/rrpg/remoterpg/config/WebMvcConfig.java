@@ -96,7 +96,7 @@ class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(campaignPath).addPathPatterns("/api/**");
         registry.addInterceptor(largeAnswers).addPathPatterns("/api/**");
-        registry.addInterceptor(arrivingBodies);
+        registry.addInterceptor(arrivingBodies).addPathPatterns("/api/**");
         registry.addInterceptor(uploadSize).addPathPatterns("/api/**").excludePathPatterns(UploadSizeCheck.OWN_FILES);
         registry.addInterceptor(importPlace).addPathPatterns("/api/**");
         registry.addInterceptor(uploadTurn).addPathPatterns("/api/**");

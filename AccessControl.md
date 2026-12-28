@@ -341,8 +341,9 @@ the answer does not tell which.
 - **Bodies of requests** other than uploads and the changes of a campaign (which have room of their own): those being
   read and handled may take a set part of the memory together, and one caller's a quarter of it, a signed-in user's or
   that of one campaign's guests, with the last quarter kept for those who have little under way; one past it is
-  refused, and so is one that comes slower than a set pace. The first 64 KB of each are not counted (`ArrivingBodies`). Who is no game master is refused by the table projects' routes
-  before their body is read.
+  refused, and so is one that comes slower than a set pace. The first 16 KB of each are not counted
+  (`ArrivingBodies`). Only the routes for tables, forms and creatures take more than 512 KB, and they refuse who is no
+  game master before their body is read.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at once
   as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20 minutes or

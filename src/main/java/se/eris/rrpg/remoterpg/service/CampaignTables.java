@@ -101,11 +101,31 @@ public class CampaignTables {
     public List<CreatureRollDto> rollForms(ParticipantPrincipal actor, UUID sessionId,
                                            @Nullable CreatureRollRequest request) {
         Authorization.requireGm(actor, sessionId);
+        requireRollable(request);
+        List<String> forms = request.forms();
+        int times = timesOf(request);
+        LinkedTables tables = linkedTables(sessions.require(sessionId));
+        // Every tag of every text, each time it is filled in, draws on one budget: a request has a bound however it is
+        // made.
+        RollBudget.Output output = new RollBudget.Output();
+        List<CreatureRollDto> results = new ArrayList<>(forms.size());
+        for (int i = 0; i < forms.size(); i++) {
+            results.add(fill(forms.get(i), times, tables, output, "form " + (i + 1)));
+        }
+        return results;
+    }
+
+    private static int timesOf(CreatureRollRequest request) {
+        return request.times() == null ? 1 : request.times();
+    }
+
+    /** Refuses a request for more forms, or more of each, than {@link #rollForms} fills in: before it waits. */
+    public static void requireRollable(@Nullable CreatureRollRequest request) {
         List<String> forms = request == null || request.forms() == null ? List.of() : request.forms();
         if (forms.isEmpty() || forms.size() > MAX_ROLLED_FORMS) {
             throw Errors.badRequest("Roll 1 to %d forms at once".formatted(MAX_ROLLED_FORMS));
         }
-        int times = request.times() == null ? 1 : request.times();
+        int times = timesOf(request);
         if (times < 1 || times > MAX_ROLL_TIMES) {
             throw Errors.badRequest("Roll 1 to %d times".formatted(MAX_ROLL_TIMES));
         }
@@ -120,15 +140,6 @@ public class CampaignTables {
                 throw Errors.badRequest("A form has at most %d characters".formatted(CampaignCreatures.MAX_FORM_LENGTH));
             }
         }
-        LinkedTables tables = linkedTables(sessions.require(sessionId));
-        // Every tag of every text, each time it is filled in, draws on one budget: a request has a bound however it is
-        // made.
-        RollBudget.Output output = new RollBudget.Output();
-        List<CreatureRollDto> results = new ArrayList<>(forms.size());
-        for (int i = 0; i < forms.size(); i++) {
-            results.add(fill(forms.get(i), times, tables, output, "form " + (i + 1)));
-        }
-        return results;
     }
 
     /**
