@@ -347,6 +347,8 @@ the answer does not tell which.
   refused, and so is one that comes slower than a set pace. The first 16 KB of each are not counted
   (`ArrivingBodies`). Only the routes for tables, forms and creatures take more than 512 KB, and they refuse who is no
   game master before their body is read.
+- **What a request's body holds** is checked before its route asks who sends it, so each list is checked as one, its length
+  first (`ShortList`): a list of many wrong elements costs no more than one.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at once
   as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20 minutes or

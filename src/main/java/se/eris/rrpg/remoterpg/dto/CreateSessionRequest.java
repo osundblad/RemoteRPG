@@ -13,7 +13,7 @@ import java.util.List;
  */
 public record CreateSessionRequest(@NotBlank @Size(max = 100) String sessionName,
                                    @Size(max = 100) String displayName,
-                                   @Size(max = 32) List<@Size(max = 32) String> tools) {
+                                   @ShortList(max = 32, maxLength = 32, nulls = true) List<String> tools) {
 
     /** A new campaign whose tools are its creator's defaults. */
     public CreateSessionRequest(String sessionName, String displayName) {

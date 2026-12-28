@@ -33,10 +33,16 @@ import static se.eris.rrpg.remoterpg.QuickWaits.await;
 /** The forms kept read: which are, and for how long. */
 class ParsedTablesTests {
 
+    /**
+     * A table where none is read. Not a mock: Mockito has every {@link TableJson} made after that, in every later test
+     * class, ask whether it is one, which {@code GeneratorMemoryTests} would count.
+     */
+    private static final TableJson NO_TABLE = new TableJson("none", List.of(), List.of());
+
     private final TableProjectChanges changes = new TableProjectChanges();
     private volatile Duration wait = Duration.ofSeconds(30);
     private final ParsedTables parsed = new ParsedTables(_ -> List.of(),
-            _ -> mock(TableJson.class), changes, () -> wait);
+            _ -> NO_TABLE, changes, () -> wait);
     private final UUID project = UUID.randomUUID();
     private final AtomicInteger reads = new AtomicInteger();
 
@@ -128,7 +134,7 @@ class ParsedTablesTests {
             Thread.currentThread().interrupt();
         }
         return List.of();
-    }, _ -> mock(TableJson.class), changes, () -> wait);
+    }, _ -> NO_TABLE, changes, () -> wait);
 
     private CompletableFuture<List<Table>> asked(GeneratorProject project) {
         return CompletableFuture.supplyAsync(() -> slow.models(project, project.getOwner()),
@@ -157,9 +163,8 @@ class ParsedTablesTests {
     @Test
     void aProjectTooLargeToKeepIsSharedWhileItIsUsed() {
         AtomicInteger read = new AtomicInteger();
-        TableJson table = mock(TableJson.class);
-        when(table.toModel()).thenAnswer(_ -> JsonMapper.builder().build()
-                .readValue("{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class).toModel());
+        TableJson table = JsonMapper.builder().build().readValue(
+                "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
         ParsedTables large = new ParsedTables(_ -> {
             read.incrementAndGet();
             return List.of(new GeneratorTableRepository.Stored("long",
@@ -303,7 +308,7 @@ class ParsedTablesTests {
         ParsedTables broken = new ParsedTables(_ -> {
             begun.incrementAndGet();
             throw new IllegalStateException("away");
-        }, _ -> mock(TableJson.class), changes, () -> wait);
+        }, _ -> NO_TABLE, changes, () -> wait);
         GeneratorProject asked = project("anna");
 
         for (int i = 1; i <= 2; i++) {
