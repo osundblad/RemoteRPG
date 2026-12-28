@@ -9,6 +9,7 @@ import {
 } from '../core/hexes';
 import { DEFAULT_DISTANCES, Diagonals, Distances, SquareScale } from '../core/models/distances';
 import type { GridShape } from '../core/models/session';
+import type { TravelMap } from '../core/models/travel';
 import type { Point } from '../core/point';
 import { footprintSquares } from '../core/token-size';
 
@@ -134,11 +135,18 @@ export function distancesOf(distances: Distances | null | undefined): Distances 
   };
 }
 
-/** How long a square of a map is: the map's own, or else the campaign's. */
+/** How long a square of a map is: across a hex of a travel map, else the map's own, or the campaign's. */
 export function squareOf(
-  map: { scale?: SquareScale | null } | null | undefined,
+  map:
+    | { scale?: SquareScale | null; travel?: Pick<TravelMap, 'rules' | 'times'> | null }
+    | null
+    | undefined,
   distances: Distances | null | undefined,
 ): SquareScale {
+  const times = map?.travel?.rules?.times ?? map?.travel?.times;
+  if (times) {
+    return { size: times.hexKm, unit: 'km' };
+  }
   return map?.scale ?? distancesOf(distances).square;
 }
 
