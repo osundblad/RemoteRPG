@@ -28,6 +28,8 @@ record JsonSize(int containers, int parts, int number) {
     static final JsonSize VTT = new JsonSize(500_000, 5_000_000, 1);
     /** All the table files of one upload together: several hundred thousand rows, whose values are texts. */
     static final JsonSize TABLES = new JsonSize(1_000_000, 10_000_000, 2);
+    /** One table, saved or in a file of an upload: as many rows as it may have, each with ten attributes and more. */
+    static final JsonSize TABLE = new JsonSize(200_000, 2_000_000, 2);
 
     /** Refuses the {@code data}, called {@code name}, when it holds more. */
     void require(JsonMapper mapper, byte[] data, String name) {

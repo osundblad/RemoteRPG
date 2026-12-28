@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -42,6 +44,19 @@ class JsonSizeTests {
         assertThat(new JsonSize.Room(texts).takes(JSON, "[1,2,3,4,5,6,7,8]".getBytes(StandardCharsets.UTF_8))).isTrue();
         assertThat(new JsonSize.Room(texts).takes(JSON, "[1,2,3,4,5,6,7,8,9]".getBytes(StandardCharsets.UTF_8)))
                 .isFalse();
+    }
+
+    /** Every row with ten attributes, and the rest a row may have. */
+    @Test
+    void aTableOfAsManyRowsAsItMayHaveIsLetThrough() {
+        String attributes = IntStream.range(0, 10).mapToObj(i -> "\"a" + i + "\":[\"b\",\"c\"]")
+                .collect(Collectors.joining(",", "{", "}"));
+        String row = "{\"weight\":1,\"result\":\"r\",\"attributes\":" + attributes
+                + ",\"weightMods\":{\"a\":\"1\"},\"parameters\":[\"1\"],\"expressions\":[\"a\"],\"limit\":1,"
+                + "\"limits\":{\"a\":1},\"forms\":{\"f\":\"1\"}}";
+        String table = "{\"entries\":[" + (row + ",").repeat(GeneratorService.MAX_ROWS - 1) + row + "]}";
+        assertThatCode(() -> JsonSize.TABLE.require(JSON, table.getBytes(StandardCharsets.UTF_8), "The table"))
+                .doesNotThrowAnyException();
     }
 
     @Test

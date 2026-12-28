@@ -109,7 +109,7 @@ class ArchiveStillMayTests {
                 .download(any(), eq("someone"), eq(id), any());
         GeneratorController controller = new GeneratorController(generator, mock(GeneratorRolls.class),
                 mock(CharacterSheets.class), mock(BoardEventPublisher.class), mock(SampleTables.class), downloads(),
-                HeavyWorkProbe.heavyWork(Duration.ofSeconds(10)), TableRefreshesProbe.atOnce());
+                HeavyWorkProbe.heavyWork(Duration.ofSeconds(10)), TableRefreshesProbe.atOnce(), mock(LargeAnswers.class));
 
         assertThatThrownBy(() -> controller.download(id, user, request, response))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

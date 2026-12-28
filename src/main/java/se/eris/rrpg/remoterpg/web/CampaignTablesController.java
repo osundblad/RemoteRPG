@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,17 +25,23 @@ public class CampaignTablesController {
 
     private final CampaignTables tables;
     private final HeavyWork heavy;
+    private final LargeAnswers answers;
 
-    public CampaignTablesController(CampaignTables tables, HeavyWork heavy) {
+    public CampaignTablesController(CampaignTables tables, HeavyWork heavy, LargeAnswers answers) {
+        this.answers = answers;
         this.heavy = heavy;
         this.tables = tables;
     }
 
-    /** GM: the linked projects, in the campaign's order, with the names of their tables and their forms. */
+    /**
+     * GM: the linked projects, in the campaign's order, with the names of their tables and their forms: a list of
+     * {@link CampaignTablesProjectDto}.
+     */
     @GetMapping
-    public List<CampaignTablesProjectDto> projects(@PathVariable UUID sessionId, GeneratorUser user) {
+    public ResponseEntity<InputStreamResource> projects(@PathVariable UUID sessionId, GeneratorUser user) {
         Authorization.requireGm(user.actor(), sessionId); // before it waits for a place
-        return heavy.of(user, () -> tables.projects(user.actor(), sessionId));
+        return answers.of(user, () -> tables.size(user.actor(), sessionId),
+                () -> tables.projects(user.actor(), sessionId));
     }
 
     /**

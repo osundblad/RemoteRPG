@@ -42,7 +42,7 @@ class PacedBodyTests {
         now.addAndGet(Duration.ofSeconds(1).toNanos());
 
         assertThatThrownBy(() -> body.read(new byte[10], 0, 10)).isInstanceOf(ClientAbortException.class)
-                .hasMessage("The picture went more slowly than it must");
+                .hasMessage("The answer went more slowly than it must");
     }
 
     /** As Spring sends a body: the pace is looked at between the writes. */
