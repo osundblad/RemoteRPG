@@ -908,6 +908,27 @@ class StompRoutesTests {
         }
     }
 
+    /** A command in several messages is handled as one; in more than allowed it closes the connection. */
+    @Test
+    void aCommandInTooManyMessagesClosesTheConnection() {
+        Board board = new Board();
+        Tab tab = new Tab(login(board.join("Pat")));
+        tab.connect();
+        String ping = "SEND\ndestination:" + board.mapCommand("ping") + "\ncontent-type:application/json\n\n";
+
+        tab.message(ping);
+        tab.message("{\"x\":10,");
+        tab.message("\"y\":10}\0");
+        await().atMost(WAIT).until(() -> board.gm.sync().stream().anyMatch(frame -> "PING".equals(frame.eventType())));
+
+        tab.message(ping);
+        for (int piece = 1; piece <= ClientFrames.MAX_PIECES; piece++) {
+            tab.message(" ");
+        }
+
+        assertThat(tab.closeStatus()).isEqualTo(ParticipantSockets.OUT_OF_ORDER);
+    }
+
     /**
      * The STOMP handler goes on with every frame of a message: each frame before CONNECT would be refused with an ERROR
      * line in the log, thousands for one message. The connection is closed at the first, and the log says so in one
