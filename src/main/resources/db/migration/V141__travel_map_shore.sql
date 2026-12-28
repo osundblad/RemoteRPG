@@ -5,14 +5,17 @@ ALTER TABLE travel_map ADD COLUMN picture_scale DOUBLE PRECISION;
 ALTER TABLE travel_map ADD COLUMN picture_offset_x INTEGER;
 ALTER TABLE travel_map ADD COLUMN picture_offset_y INTEGER;
 
--- The columns below may be left out, so that a version from before this one still saves travel maps and sites.
-
--- A bit for each hex, as explored: whether the GM has painted it, so that it hides the picture. Null: all of them, as on
--- the maps there are.
+-- A bit for each hex, as explored: whether the GM has painted it, so that it hides the picture. Those of the maps there
+-- are count as painted.
 ALTER TABLE travel_map ADD COLUMN painted BYTEA;
+UPDATE travel_map SET painted = decode(repeat('ff', (columns * rows + 7) / 8), 'hex');
+ALTER TABLE travel_map ALTER COLUMN painted SET NOT NULL;
 
--- A byte for each hex: the roads along the inside of its six sides (see domain/TravelMap). Null: none.
+-- A byte for each hex: the roads along the inside of its six sides (see domain/TravelMap).
 ALTER TABLE travel_map ADD COLUMN side_roads BYTEA;
+UPDATE travel_map SET side_roads = decode(repeat('00', columns * rows), 'hex');
+ALTER TABLE travel_map ALTER COLUMN side_roads SET NOT NULL;
 
 -- Where in its hex a site is: 0 in the middle, 1 to 6 at a corner (see domain/TravelSite).
 ALTER TABLE travel_site ADD COLUMN place INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE travel_site ALTER COLUMN place DROP DEFAULT;

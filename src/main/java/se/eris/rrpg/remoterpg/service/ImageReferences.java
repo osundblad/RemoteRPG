@@ -150,6 +150,18 @@ public class ImageReferences {
         return Uses.of(all(sessionId).getOrDefault(imageId, List.of()));
     }
 
+    /** Whether a travel map is painted over the picture, and nothing else of the campaign shows it: the GMs' alone. */
+    @Transactional(readOnly = true)
+    public boolean onlyPaintedOver(UUID sessionId, UUID imageId) {
+        // Asked for every picture a player loads: everything that shows it is looked for only when a map is painted over it
+        return maps.findBySessionIdOrderBySortOrder(sessionId).stream()
+                .flatMap(map -> land(map).stream())
+                .map(TravelMap::getPicture)
+                .anyMatch(picture -> picture != null && imageId.equals(picture.imageId()))
+                && all(sessionId).getOrDefault(imageId, List.of()).stream()
+                .allMatch(use -> use.kind() == PictureUse.Kind.PAINTED_OVER);
+    }
+
     /**
      * Everything of the campaign that shows one of its pictures, by the picture's id (a picture nothing shows is not
      * there), as the transaction sees it: in the order of the maps (a background before what is on the map), then the

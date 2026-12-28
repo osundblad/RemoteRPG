@@ -147,7 +147,13 @@ export class LandTool {
     if (stroke?.size && brush && mapId) {
       this.layer.setDraft(stroke);
       this.layer.draftSent();
-      this.board.callbacks.paintLand(mapId, hexesOf(stroke, LAYERS[brush.what]));
+      // Land painted takes roads along the sides away only under water: else they are not sent, and those another GM
+      // draws meanwhile stay
+      const drowns = [...stroke.values()].some(({ terrain }) => isWater(terrain));
+      const changed = LAYERS[brush.what].filter(
+        (layer) => layer !== 'sideRoads' || brush.what !== 'land' || drowns,
+      );
+      this.board.callbacks.paintLand(mapId, hexesOf(stroke, changed));
     }
     this.board.requestRender();
   }

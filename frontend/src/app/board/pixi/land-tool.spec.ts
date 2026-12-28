@@ -1,8 +1,9 @@
-import { Container, Sprite } from 'pixi.js';
-import { describe, expect, it } from 'vitest';
+import { Container, Graphics, Sprite } from 'pixi.js';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard, renderState } from '../../../testing/pixi-board';
-import { PLAIN_LAND, travelMap } from '../../../testing/travel-map';
+import { PLAIN_LAND, travelMap, travelSite } from '../../../testing/travel-map';
 import { hexCenter } from '../../core/hexes';
+import type { TravelSite } from '../../core/models';
 import { Brush, FIRST_BRUSH } from '../../travel/brush';
 import { FOREST, HILLS, SEA } from '../../travel/land-kinds';
 import { Land } from '../../travel/land';
@@ -42,6 +43,36 @@ describe('LandTool', () => {
     tool.end();
     expect(after().hexes).toEqual([MIDDLE]);
     expect(after().land.at(MIDDLE)).toEqual({ ...PLAIN_LAND, terrain: HILLS, vegetation: FOREST });
+  });
+
+  it("sends the roads along the sides only when some go under water, so that a co-GM's stay", () => {
+    const land = setup({ terrain: HILLS });
+    land.tool.press(at(MIDDLE));
+    land.tool.end();
+    expect(land.callbacks.paintLand.mock.lastCall![1].sideRoads).toBeUndefined();
+
+    const drowned = setup({ terrain: SEA }, travelMap({ [MIDDLE]: { sideRoads: 0b100 } }));
+    drowned.tool.press(at(MIDDLE));
+    drowned.tool.end();
+    expect(drowned.after().land.at(MIDDLE).sideRoads).toBe(0);
+  });
+
+  it('draws the rivers and roads anew when a site is moved, not when its text changes', () => {
+    const { layer } = setup();
+    const drawn = vi.spyOn(layer.layer.children[1] as Graphics, 'clear');
+    const show = (site: Partial<TravelSite>) =>
+      layer.sync(
+        renderState({
+          travel: { ...travelMap(), sites: [travelSite(site)] },
+          gridShape: 'HEX_FLAT',
+        }),
+      );
+    show({});
+    drawn.mockClear();
+    show({ name: 'Weisdorf', playerText: 'Burned down' });
+    expect(drawn).not.toHaveBeenCalled();
+    show({ place: 3 });
+    expect(drawn).toHaveBeenCalledTimes(1);
   });
 
   it('jumps over no hex in a quick stroke, and sends it as one', () => {

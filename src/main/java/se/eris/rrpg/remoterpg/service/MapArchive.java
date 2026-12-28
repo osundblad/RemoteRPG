@@ -421,8 +421,11 @@ class MapArchive {
         map.setHatching(false);
         UUID partyImageId = entry.travel() == null || entry.travel().party() == null ? null
                 : imageId(entry.travel().party().imageId(), imageIds);
-        UUID pictureId = entry.travel() == null || entry.travel().picture() == null ? null
-                : imageId(entry.travel().picture().imageId(), imageIds);
+        // One the file does not have is left out rather than refused: only the GM sees it, and it may have been deleted
+        // while a version ran that does not know this use of it
+        UUID pictureId = entry.travel() == null || entry.travel().picture() == null
+                || entry.travel().picture().imageId() == null ? null
+                : imageIds.get(entry.travel().picture().imageId());
         TravelMap land = TravelMaps.imported(map, entry.travel(), partyImageId, pictureId);
         maps.save(map);
         travelMaps.add(land);

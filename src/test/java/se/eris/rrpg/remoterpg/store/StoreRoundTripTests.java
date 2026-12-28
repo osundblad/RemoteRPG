@@ -318,17 +318,4 @@ class StoreRoundTripTests {
         assertThat(loader.load(id)).isNull();
         assertThat(state.committed(id)).isNull();
     }
-
-    /** As the maps from before V141 are stored, and those a version from before it saves. */
-    @Test
-    void aTravelMapThatDoesNotSayWhatIsPainted_isPaintedAllOver_withoutRoadsAlongTheSides() {
-        byte[] layer = new byte[30];
-        TravelMap map = Kinds.TRAVEL_MAP.toEntity().apply(Stored.of(new Rows.TravelMapRow(UUID.randomUUID(), 6, 5,
-                layer, layer, new byte[60], layer, new byte[4], null, "The party", null, null, null, null, null, null,
-                null)));
-        assertThat(map.getPainted()).hasSize(4);
-        assertThat(map.getSideRoads()).hasSize(30).containsOnly(0);
-        assertThat(map.isPainted(29)).isTrue();
-        assertThat(map.getPicture()).isNull();
-    }
 }

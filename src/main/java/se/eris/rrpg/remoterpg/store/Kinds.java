@@ -72,7 +72,6 @@ import se.eris.rrpg.remoterpg.store.Rows.WallRow;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -611,19 +610,10 @@ public final class Kinds {
                 TravelMapRow row = (TravelMapRow) stored.row();
                 return new TravelMap(row.mapId(), row.columns(), row.rows(), copy(row.terrain()),
                         copy(row.vegetation()), copy(row.altitude()), copy(row.lines()), copy(row.explored()),
-                        row.painted() == null ? allPainted(row.columns() * row.rows()) : copy(row.painted()),
-                        row.sideRoads() == null ? new byte[row.columns() * row.rows()] : copy(row.sideRoads()),
-                        row.partyHex(), row.partyName(),
+                        copy(row.painted()), copy(row.sideRoads()), row.partyHex(), row.partyName(),
                         row.partyImageId(), row.pictureId() == null ? null : new TravelPicture(row.pictureId(),
                                 row.pictureScale(), row.pictureOffsetX(), row.pictureOffsetY()));
             });
-
-    /** The bits of a travel map from before what is painted was kept: it all is. */
-    private static byte[] allPainted(int hexes) {
-        byte[] painted = new byte[(hexes + 7) / 8];
-        Arrays.fill(painted, (byte) 0xff);
-        return painted;
-    }
 
     public static final Kind<TravelSite> TRAVEL_SITE = new Kind<>("site", TravelSite.class,
             RowTable.of("travel_site", TravelSiteRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",

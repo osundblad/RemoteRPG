@@ -8,9 +8,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.TravelGrid;
+import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelSiteType;
 import se.eris.rrpg.remoterpg.domain.TravelTerrain;
@@ -25,6 +27,7 @@ import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.TravelDto;
 import se.eris.rrpg.remoterpg.dto.TravelHexes;
 import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
+import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -83,6 +86,10 @@ class TravelShoreTests {
     ImageReferences references;
     @Autowired
     JsonMapper json;
+    @Autowired
+    TravelMapRepository lands;
+    @Autowired
+    TransactionTemplate transactions;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -148,6 +155,16 @@ class TravelShoreTests {
                 HttpStatus.FORBIDDEN, "Only the game master");
         refused(() -> travelMaps.setPicture(gm, sessionId, boardId, new TravelPicture(scan, 1, 0, 0)),
                 HttpStatus.BAD_REQUEST, "only be done on a travel map");
+    }
+
+    @Test
+    void aPlayerWhoKnowsItsIdIsNotGivenIt_untilSomethingElseShowsIt() {
+        assertThat(images.contentType(gm, sessionId, scan)).isEqualTo("image/png");
+        refused(() -> images.contentType(player, sessionId, scan), HttpStatus.NOT_FOUND, "Image not found");
+        refused(() -> images.bytes(player, sessionId, scan), HttpStatus.NOT_FOUND, "Image not found");
+
+        travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand("The Few", scan));
+        assertThat(images.contentType(player, sessionId, scan)).isEqualTo("image/png");
     }
 
     @Test
@@ -244,6 +261,22 @@ class TravelShoreTests {
         TravelDto copy = land(gm, sessionId, copyId);
         assertSame(copy);
         assertThat(copy.picture()).isEqualTo(land(gm).picture());
+    }
+
+    @Test
+    void aMapFileWithoutThePictureItNames_isReadWithoutOne() throws IOException {
+        // As a version that does not know this use of the picture leaves it, once it was deleted there
+        transactions.executeWithoutResult(done -> {
+            TravelMap land = lands.findById(travelId).orElseThrow();
+            land.setPicture(land.getPicture().showing(UUID.randomUUID()));
+            lands.save(land);
+        });
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        mapFiles.export(gm, sessionId, travelId, true, true, file);
+
+        UUID copyId = mapFiles.importMap(gm, sessionId, new ByteArrayInputStream(file.toByteArray())).mapId();
+
+        assertThat(land(gm, sessionId, copyId).picture()).isNull();
     }
 
     @Test

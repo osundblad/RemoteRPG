@@ -310,7 +310,8 @@ the answer does not tell which.
   from the players is called by its player in the Dice log (`PartyNames`), as is such a PC on any map, also in a roll
   from its sheet and a change of a resource everybody sees. They are never sent a hidden site, the GMs' notes on a site,
   that a site has a map of its own, or how far around the party is explored. Nor are they sent the picture a GM paints
-  the map over, not even its id, or which hexes are painted; a road along a hex's sides they are sent with that hex.
+  the map over, not even its id, or which hexes are painted (who knows the id is refused it, unless something else of
+  the campaign shows the picture too); a road along a hex's sides they are sent with that hex.
   They are told how long hexes take, and each may suggest one way for the party on a map they see, drawn for everybody
   there, and take it away; a GM takes away anybody's. A way over land the players do not know is never refused for what
   is there, as that would tell them.

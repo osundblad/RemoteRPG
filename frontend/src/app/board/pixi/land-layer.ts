@@ -9,7 +9,7 @@ import {
   HexShape,
   isHexes,
 } from '../../core/hexes';
-import type { TravelMap, TravelSite } from '../../core/models';
+import type { TravelMap } from '../../core/models';
 import { drawHexEdges, drawHexTile, tileSize } from '../../travel/hex-tile';
 import { DIRECTIONS, LandGrid, LineKind } from '../../travel/land-grid';
 import { heightOf, TERRAINS, UNEXPLORED, VEGETATIONS } from '../../travel/land-kinds';
@@ -69,8 +69,8 @@ export class LandLayer {
   private painting = false;
   /** How strong the land painted shows over the picture it is painted over; null while that is not shown. */
   private share: number | null = null;
-  /** The sites the roads to them were drawn for. */
-  private drawnSites: readonly TravelSite[] | null = null;
+  /** Where the sites were that the roads to them were drawn for: a site's texts alone draw nothing anew. */
+  private drawnSites = '';
   /** What was explored as it was drawn last, to draw it anew only when it changed. */
   private drawnExplored: unknown[] = [];
 
@@ -186,7 +186,7 @@ export class LandLayer {
     this.draft = new Map();
     this.exploredDraft = new Map();
     this.drawnExplored = [];
-    this.drawnSites = null;
+    this.drawnSites = '';
   }
 
   private dropLabels(): void {
@@ -215,7 +215,7 @@ export class LandLayer {
     }
     const { grid, at } = shownLand;
     const atlas = this.atlas(grid.shape);
-    const sites = this.travel!.sites;
+    const sites = this.travel!.sites.map(({ hex, place }) => `${hex}/${place ?? 0}`).join();
     let linesChanged = sites !== this.drawnSites;
     this.drawnSites = sites;
     for (let index = 0; index < grid.size; index++) {
