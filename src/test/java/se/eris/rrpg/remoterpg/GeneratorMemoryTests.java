@@ -104,14 +104,11 @@ class GeneratorMemoryTests {
         String wide = "{\"name\":\"a\",\"entries\":[],\"subTables\":[".repeat(19) + subTables + "]}".repeat(19);
         assertThat(generator.upload(gm, owner, project,
                 Map.of("a.json", wide.getBytes(StandardCharsets.UTF_8)), false).added()).containsExactly("a");
-        long least = Long.MAX_VALUE;
-        for (int i = 0; i < 3; i++) { // the first one once took 61 MB in the CI, for a reason not found
-            long before = allocated();
-            generator.download(gm, owner, project, OutputStream.nullOutputStream());
-            least = Math.min(least, allocated() - before);
-        }
+        long before = allocated();
+
+        generator.download(gm, owner, project, OutputStream.nullOutputStream());
 
         // Reading it takes about 35 MB, and writing it in memory first another 20
-        assertThat(least).isLessThan(45_000_000);
+        assertThat(allocated() - before).isLessThan(45_000_000);
     }
 }
