@@ -429,6 +429,8 @@ the answer does not tell which.
   sees it. A change over HTTP waits for its campaign's turn only when its campaign login is in that campaign or the
   browser is signed in by an approved user; anybody else (also a sign-in waiting for approval) does not wait
   for it, and so cannot hold up the campaign.
+- A WebSocket command may come in 32 messages at most (`ClientFrames`), and the connection that sends more of one is
+  closed. The app sends each command in one message.
 
 ## Existing campaigns
 
