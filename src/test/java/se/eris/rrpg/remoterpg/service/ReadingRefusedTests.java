@@ -32,6 +32,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
@@ -101,15 +102,16 @@ class ReadingRefusedTests {
             goOn.await();
             return List.of();
         });
+        // All of them before the first is read: a mock is not to be told its answers while other threads ask it
+        List<UUID> larges = Stream.generate(this::project).limit(Processors.EACH).toList();
+        UUID wanted = project();
         List<CompletableFuture<?>> all = new ArrayList<>();
-        for (int i = 0; i < Processors.EACH; i++) {
-            UUID large = project();
+        for (UUID large : larges) {
             all.add(CompletableFuture.supplyAsync(
                     () -> rolls.tablesOf(List.of(large), HeavyWork.keyOf(session.getId(), owner)),
                     Executors.newVirtualThreadPerTaskExecutor()));
         }
         await().until(() -> begun.get() == Processors.EACH);
-        UUID wanted = project();
         session.setRules(CampaignRules.DEFAULT.withTablesProjectIds(List.of(wanted)));
         GameSessionRepository sessions = mock(GameSessionRepository.class);
         when(sessions.require(session.getId())).thenReturn(session);
