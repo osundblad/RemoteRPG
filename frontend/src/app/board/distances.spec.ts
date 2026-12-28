@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hexAt, hexCenter, hexFootprint, nearestHexCorner } from '../core/hexes';
-import type { Distances, GridShape } from '../core/models';
+import { DEFAULT_DISTANCES, type Distances, type GridShape } from '../core/models';
+import { TRAVEL_TIMES, travelMap } from '../../testing/travel-map';
 import {
   distanceLabel,
   distancesOf,
@@ -116,6 +117,17 @@ describe('distances', () => {
     expect(squareOf(null, feet)).toEqual({ size: 5, unit: 'ft' });
     expect(squareOf({ scale: null }, undefined)).toEqual({ size: 1.5, unit: 'm' });
     expect(squareOf({ scale: { size: 1, unit: 'km' } }, feet)).toEqual({ size: 1, unit: 'km' });
+  });
+
+  it('takes how far it is across a hex of a travel map, for the GM and for the players', () => {
+    const feet = { ...DEFAULT_DISTANCES, square: { size: 5, unit: 'ft' } };
+    const times = { ...TRAVEL_TIMES, hexKm: 12 };
+    const forGm = travelMap();
+    const gm = { ...forGm, rules: { ...forGm.rules!, times } };
+    expect(squareOf({ travel: gm }, feet)).toEqual({ size: 12, unit: 'km' });
+    const player = { ...forGm, rules: undefined, times };
+    expect(squareOf({ scale: null, travel: player }, feet)).toEqual({ size: 12, unit: 'km' });
+    expect(squareOf({ travel: null }, feet)).toEqual({ size: 5, unit: 'ft' });
   });
 
   describe('a ruler end', () => {

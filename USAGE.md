@@ -2659,9 +2659,9 @@ how far it is, and when they arrive if the campaign keeps [in-game time](#in-gam
 - What the party may meet on the way is under [Encounters while traveling](#encounters-while-traveling-gm).
 - **Mark as explored** and **Mark as unexplored**, beside **Travel**, show or hide hexes by hand.
 
-**How long it takes** is under **Travel times** in the **Map** section: 2 hours for a plain hex or one by road, 1 hour by boat
-and 10 km across a hex to start with. Each terrain, and what grows there, takes a percentage of that: hills take 150%, and
-a forest on hills 150% of 150%.
+**How long it takes** is under **Travel times** in the **Map** section: 2 hours for a plain hex or one by road, 1 hour
+by boat and 10 km across a hex to start with, which the Ruler measures with too. Each terrain, and what grows there,
+takes a percentage of that: hills take 150%, and a forest on hills 150% of 150%.
 
 **Suggesting a way:** the players click a hex and press **Suggest this way**. Everybody sees the way, in the player's color, until the party
 moves or two days have passed.
