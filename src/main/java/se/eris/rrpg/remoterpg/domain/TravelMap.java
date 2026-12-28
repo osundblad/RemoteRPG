@@ -27,10 +27,16 @@ public class TravelMap {
     public static final int ROADS = 0b111000;
 
     /**
-     * The bits of {@link #sideRoads}: a road along the inside of each of the hex's six sides, numbered round it as the
-     * directions of {@link TravelGrid#next}. So a road beside a river is on the bank whose hex has it.
+     * How many bytes of {@link #sideRoads} a hex has, each with a bit for every one of its six sides or corners. Sides are
+     * numbered round it as the directions of {@link TravelGrid#next}, and side {@code s} runs from corner {@code s + 1} to
+     * corner {@code s + 2}. The first byte is for the half of each side from its first corner to where a road through the
+     * hexes crosses it, the second for the half from there on (a road along all of the side has both), and the third for
+     * the way from each corner in to the middle. So a road beside a river is on the bank whose hex has it.
      */
-    public static final int SIDE_ROADS = 0b111111;
+    public static final int SIDE_ROAD_BYTES = 3;
+
+    /** The bits there are in each of those bytes. */
+    private static final int SIX = 0b111111;
 
     /** What the party is called until the GM names it. */
     public static final String THE_PARTY = "The party";
@@ -59,7 +65,7 @@ public class TravelMap {
     /** A bit for each hex, likewise: whether the GM has painted it, so that it hides the {@link #picture}. */
     private final byte[] painted;
 
-    /** The roads along the sides of each hex (see {@link #SIDE_ROADS}). */
+    /** The roads inside each hex, along its sides and in to its middle (see {@link #SIDE_ROAD_BYTES}). */
     private final byte[] sideRoads;
 
     /** The number of the hex the party is in; null until the GM has placed it. */
@@ -88,7 +94,8 @@ public class TravelMap {
             putAltitude(altitude, i, USUAL_ALTITUDE);
         }
         return new TravelMap(mapId, columns, rows, land, new byte[size], altitude, new byte[size],
-                new byte[(size + 7) / 8], new byte[(size + 7) / 8], new byte[size], null, THE_PARTY, null, null);
+                new byte[(size + 7) / 8], new byte[(size + 7) / 8], new byte[SIDE_ROAD_BYTES * size], null,
+                THE_PARTY, null, null);
     }
 
     public @NonNull TravelGrid grid(GridShape shape) {
@@ -134,6 +141,22 @@ public class TravelMap {
         altitudes[2 * place + 1] = (byte) altitude;
     }
 
+    /** The side roads at a place of an array of them, as {@link #sideRoads} holds them, with the first byte lowest. */
+    public static int sideRoadsAt(byte[] sideRoads, int place) {
+        int roads = 0;
+        for (int i = 0; i < SIDE_ROAD_BYTES; i++) {
+            roads |= (sideRoads[SIDE_ROAD_BYTES * place + i] & SIX) << 8 * i;
+        }
+        return roads;
+    }
+
+    /** Puts side roads at a place of an array of them. */
+    public static void putSideRoads(byte[] sideRoads, int place, int roads) {
+        for (int i = 0; i < SIDE_ROAD_BYTES; i++) {
+            sideRoads[SIDE_ROAD_BYTES * place + i] = (byte) (roads >> 8 * i & SIX);
+        }
+    }
+
     /** Whether the hex is sea or lake. */
     public boolean isWater(int hex) {
         TravelTerrain here = TravelTerrain.of(terrain[hex]);
@@ -160,26 +183,38 @@ public class TravelMap {
     }
 
     /**
-     * Whether a road along the sides of {@code a} goes on along those of {@code b}, which lies past {@code side}: they
-     * meet at one of the two corners the hexes share. Where a river runs between them, a road that crosses it does, over a
-     * bridge, but not one that runs along it, which stays on its bank.
+     * Whether a road inside {@code a} goes on inside {@code b}, which lies past {@code side}: they meet at one of the two
+     * corners the hexes share. Where a river runs between them, a road that crosses it does, over a bridge, but not one
+     * that runs along it, which stays on its bank.
      */
     private boolean sideRoadsMeet(int a, int b, int side) {
         boolean river = hasLine(1, a, b, side);
-        boolean alongA = hasSideRoad(a, side);
-        boolean alongB = hasSideRoad(b, side + 3);
-        // At each corner, the other side of each hex that ends there
-        return meet(river, alongA, hasSideRoad(a, side + 1), alongB, hasSideRoad(b, side + 2))
-                || meet(river, alongA, hasSideRoad(a, side - 1), alongB, hasSideRoad(b, side + 4));
+        // The first corner of the side is the last one as the other hex counts
+        return meet(river, a, side, true, b) || meet(river, a, side, false, b);
     }
 
-    private static boolean meet(boolean river, boolean alongA, boolean otherA, boolean alongB, boolean otherB) {
+    private boolean meet(boolean river, int a, int side, boolean first, int b) {
+        boolean alongA = runsAlong(a, side, first);
+        boolean alongB = runsAlong(b, side + 3, !first);
+        boolean otherA = comesOtherwise(a, side, first);
+        boolean otherB = comesOtherwise(b, side + 3, !first);
         return river ? !alongA && !alongB && otherA && otherB : (alongA || otherA) && (alongB || otherB);
     }
 
-    /** Whether a road runs along a side of the hex, counted on round it from any number. */
-    public boolean hasSideRoad(int hex, int side) {
-        return (sideRoads[hex] >> Math.floorMod(side, TravelGrid.SIDES) & 1) != 0;
+    /** Whether a road runs along the side of the hex to its first corner, or its last. */
+    private boolean runsAlong(int hex, int side, boolean first) {
+        return hasSideRoad(hex, first ? 0 : 1, side);
+    }
+
+    /** Whether a road comes to that corner another way: along the next side round the hex, or from the middle. */
+    private boolean comesOtherwise(int hex, int side, boolean first) {
+        return hasSideRoad(hex, first ? 1 : 0, first ? side - 1 : side + 1)
+                || hasSideRoad(hex, 2, first ? side + 1 : side + 2);
+    }
+
+    /** Whether the hex has a road of one of the {@link #SIDE_ROAD_BYTES}, at a side or corner counted from any number. */
+    private boolean hasSideRoad(int hex, int kind, int number) {
+        return (sideRoads[SIDE_ROAD_BYTES * hex + kind] >> Math.floorMod(number, TravelGrid.SIDES) & 1) != 0;
     }
 
     /**

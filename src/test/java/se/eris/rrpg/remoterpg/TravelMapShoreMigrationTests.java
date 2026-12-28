@@ -32,7 +32,7 @@ class TravelMapShoreMigrationTests {
 
         assertThat(db.query("SELECT encode(painted, 'hex') || '|' || encode(side_roads, 'hex') || '|'"
                 + " || (picture_id IS NULL) FROM travel_map", rs -> rs.getString(1)))
-                .containsExactly("ffffffff|" + "00".repeat(25) + "|true");
+                .containsExactly("ffffffff|" + "00".repeat(3 * 25) + "|true");
         assertThat(db.queryLong("SELECT place FROM travel_site")).isZero();
     }
 }

@@ -14,10 +14,11 @@ import java.util.List;
  * the sites. For the players a hex they have not explored has terrain 0, no vegetation, the usual altitude and only the
  * rivers and roads it shares with an explored one, {@code sites} are those they know, and {@code rules}, what the GM has
  * chosen for the map, is missing but for {@code times}, how long its hexes take to travel (the GM's are in the rules).
- * {@code suggestions} are the routes the players suggest. {@code sideRoads} are the roads along the hexes' sides, for the
- * players those of the hexes they have explored; missing from files made before there were any. {@code painted}, a bit for
- * each hex, and {@code picture}, what the GM paints the land over, are the GM's alone; files made before there were any
- * lack them, and all their hexes count as painted.
+ * {@code suggestions} are the routes the players suggest. {@code sideRoads} are the roads along the hexes' sides and
+ * from their corners in to the middle, three bytes a hex, for the players those of the hexes they have explored;
+ * missing from files made before there were any. {@code painted}, a bit for each hex, and {@code picture}, what the GM
+ * paints the land over, are the GM's alone; files made before there were any lack them, and all their hexes count as
+ * painted.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TravelDto(int columns, int rows, byte[] terrain, byte[] vegetation, byte[] altitude, byte[] lines,

@@ -78,7 +78,7 @@ const HINTS: Readonly<Record<PaintWhat, Partial<Record<PaintHow, string>>>> = {
 const ROAD_HINTS: Readonly<Record<RoadWay, string>> = {
   through: 'through the hexes: press in a hex and drag on to the next ones.',
   sides:
-    'along the sides: press inside a hex, near a side, and drag along it. The road stays on that bank of a river.',
+    'along the sides: press near a side and drag along it. To join another road, drag to the middle of a hex or stop where it crosses. The road stays on its bank of a river.',
 };
 
 /**
@@ -354,7 +354,7 @@ export class PaintPanel {
       way: 'sides',
       label: 'Along the sides',
       icon: 'hex-sides',
-      title: 'Along the sides of the hexes: on the bank of a river, or the shore',
+      title: 'Along the sides of the hexes, and in to the middle',
     },
   ];
 

@@ -166,7 +166,8 @@ public class TravelMaps {
                 land.getLines()[hex] = onTheMap(grid, hex, painted.lines()[i]);
             }
             if (painted.sideRoads() != null) {
-                land.getSideRoads()[hex] = sidesOnTheMap(grid, hex, painted.sideRoads()[i]);
+                TravelMap.putSideRoads(land.getSideRoads(), hex,
+                        sidesOnTheMap(grid, hex, TravelMap.sideRoadsAt(painted.sideRoads(), i)));
             }
             if (painted.painted() != null) {
                 land.setPainted(hex, painted.painted()[i] != 0);
@@ -514,7 +515,8 @@ public class TravelMaps {
         if (from.terrain() == null || from.vegetation() == null || from.altitude() == null || from.lines() == null) {
             throw Errors.badRequest("The travel map \"" + map.getName() + "\" lacks a part of its land");
         }
-        byte[] sideRoads = from.sideRoads() == null ? new byte[grid.size()] : from.sideRoads();
+        byte[] sideRoads = from.sideRoads() == null ? new byte[TravelMap.SIDE_ROAD_BYTES * grid.size()]
+                : from.sideRoads();
         requireLayers(grid.size(), from.terrain(), from.vegetation(), from.altitude(), from.lines(), sideRoads, null);
         byte[] explored = from.explored() == null ? new byte[(grid.size() + 7) / 8] : from.explored();
         byte[] painted = from.painted() == null ? filled(new byte[(grid.size() + 7) / 8]) : from.painted();
@@ -532,7 +534,7 @@ public class TravelMaps {
         }
         for (int hex = 0; hex < grid.size(); hex++) {
             land.getLines()[hex] = onTheMap(grid, hex, land.getLines()[hex]);
-            sideRoads[hex] = sidesOnTheMap(grid, hex, sideRoads[hex]);
+            TravelMap.putSideRoads(sideRoads, hex, sidesOnTheMap(grid, hex, TravelMap.sideRoadsAt(sideRoads, hex)));
         }
         map.becomeTravelMap(grid);
         map.setTravelRules(from.rules() == null ? TravelRules.DEFAULT : checked(from.rules()));
@@ -704,7 +706,7 @@ public class TravelMaps {
                                       byte @Nullable [] sideRoads, byte @Nullable [] painted) {
         if (terrain != null && terrain.length != count || vegetation != null && vegetation.length != count
                 || altitude != null && altitude.length != 2 * count || lines != null && lines.length != count
-                || sideRoads != null && sideRoads.length != count || painted != null && painted.length != count) {
+                || sideRoads != null && sideRoads.length != TravelMap.SIDE_ROAD_BYTES * count || painted != null && painted.length != count) {
             throw wrongLength();
         }
         for (int i = 0; i < count; i++) {
@@ -738,22 +740,30 @@ public class TravelMaps {
         return (byte) (lines & kept);
     }
 
-    /** The roads along the hex's sides without those along the map's edge, past which there is no hex. */
-    private static byte sidesOnTheMap(TravelGrid grid, int hex, byte sideRoads) {
-        int kept = 0;
+    /** The roads inside the hex without those along the map's edge, past which there is no hex. */
+    private static int sidesOnTheMap(TravelGrid grid, int hex, int sideRoads) {
+        int off = 0;
         for (int side = 0; side < TravelGrid.SIDES; side++) {
-            if (grid.next(hex, side) >= 0) {
-                kept |= 1 << side;
+            if (grid.next(hex, side) < 0) {
+                off |= 0x0101 << side; // both halves of it
             }
         }
-        return (byte) (sideRoads & kept);
+        return sideRoads & ~off;
     }
 
     /** What was painted, as it is stored now: rivers and roads that led off the map are not. */
     private static @NonNull TravelHexes stored(TravelMap land, List<Integer> hexes, TravelHexes painted) {
         return new TravelHexes(hexes, painted.terrain(), painted.vegetation(), painted.altitude(),
                 painted.lines() == null ? null : valuesOf(land.getLines(), hexes),
-                painted.sideRoads() == null ? null : valuesOf(land.getSideRoads(), hexes), painted.painted());
+                painted.sideRoads() == null ? null : sideRoadsOf(land, hexes), painted.painted());
+    }
+
+    private static byte[] sideRoadsOf(TravelMap land, List<Integer> hexes) {
+        byte[] values = new byte[TravelMap.SIDE_ROAD_BYTES * hexes.size()];
+        for (int i = 0; i < hexes.size(); i++) {
+            TravelMap.putSideRoads(values, i, TravelMap.sideRoadsAt(land.getSideRoads(), hexes.get(i)));
+        }
+        return values;
     }
 
     private static byte[] valuesOf(byte[] layer, List<Integer> hexes) {

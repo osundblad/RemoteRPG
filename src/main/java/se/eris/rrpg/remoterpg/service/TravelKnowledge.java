@@ -60,13 +60,13 @@ record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites)
         byte[] vegetation = new byte[count];
         byte[] altitude = new byte[2 * count];
         byte[] lines = new byte[count];
-        byte[] sideRoads = new byte[count];
+        byte[] sideRoads = new byte[TravelMap.SIDE_ROAD_BYTES * count];
         for (int hex = 0; hex < count; hex++) {
             boolean explored = land.isExplored(hex);
             if (explored) {
                 terrain[hex] = land.getTerrain()[hex];
                 vegetation[hex] = land.getVegetation()[hex];
-                sideRoads[hex] = land.getSideRoads()[hex];
+                TravelMap.putSideRoads(sideRoads, hex, TravelMap.sideRoadsAt(land.getSideRoads(), hex));
             }
             TravelMap.putAltitude(altitude, hex,
                     explored ? TravelMap.altitudeAt(land.getAltitude(), hex) : TravelMap.USUAL_ALTITUDE);
@@ -81,14 +81,14 @@ record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites)
         byte[] vegetation = new byte[count];
         byte[] altitude = new byte[2 * count];
         byte[] lines = new byte[count];
-        byte[] sideRoads = new byte[count];
+        byte[] sideRoads = new byte[TravelMap.SIDE_ROAD_BYTES * count];
         int i = 0;
         for (View view : hexes.values()) {
             terrain[i] = view.terrain;
             vegetation[i] = view.vegetation;
             TravelMap.putAltitude(altitude, i, view.altitude);
             lines[i] = view.lines;
-            sideRoads[i] = view.sideRoads;
+            TravelMap.putSideRoads(sideRoads, i, view.sideRoads);
             i++;
         }
         return new TravelHexes(new ArrayList<>(hexes.keySet()), terrain, vegetation, altitude, lines, sideRoads,
@@ -96,14 +96,15 @@ record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites)
     }
 
     /** What the players know of one hex. */
-    record View(byte terrain, byte vegetation, short altitude, byte lines, byte sideRoads) {
+    record View(byte terrain, byte vegetation, short altitude, byte lines, int sideRoads) {
 
         static @NonNull View of(TravelMap land, TravelGrid grid, int hex) {
             byte lines = land.linesSeen(grid, hex);
             return land.isExplored(hex)
                     ? new View(land.getTerrain()[hex], land.getVegetation()[hex],
-                            TravelMap.altitudeAt(land.getAltitude(), hex), lines, land.getSideRoads()[hex])
-                    : new View((byte) 0, (byte) 0, TravelMap.USUAL_ALTITUDE, lines, (byte) 0);
+                            TravelMap.altitudeAt(land.getAltitude(), hex), lines,
+                            TravelMap.sideRoadsAt(land.getSideRoads(), hex))
+                    : new View((byte) 0, (byte) 0, TravelMap.USUAL_ALTITUDE, lines, 0);
         }
     }
 }

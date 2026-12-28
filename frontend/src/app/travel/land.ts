@@ -8,6 +8,9 @@ import { TravelChange, TravelHexes, TravelMap } from '../core/models';
 
 /** The altitude sent for a hex the GM gave none: its terrain's usual one. */
 export const USUAL_HEIGHT = -32768;
+/** How many bytes the roads inside a hex take. */
+const SIDE_ROAD_BYTES = 3;
+
 /** What is in one hex, as its bytes. */
 export interface HexLand {
   readonly terrain: number;
@@ -16,7 +19,10 @@ export interface HexLand {
   readonly altitude: number;
   /** Its rivers (the lowest three bits) and roads (the next three), each for one of the {@link DIRECTIONS}. */
   readonly lines: number;
-  /** The roads along the inside of its six sides, a bit for each, numbered round it (see land-grid). */
+  /**
+   * The roads inside it, along its six sides and from its corners in to the middle: three bytes on the wire, the first
+   * the lowest here, with their bits as roads.ts names them.
+   */
   readonly sideRoads: number;
   /** 1 when the GM has painted it, so that it hides the picture under the map, else 0; the players are not told. */
   readonly painted: number;
@@ -63,7 +69,9 @@ export class Land {
         bytesOf(travel.vegetation),
         bytesOf(travel.altitude),
         bytesOf(travel.lines),
-        travel.sideRoads ? bytesOf(travel.sideRoads) : new Uint8Array(travel.columns * travel.rows),
+        travel.sideRoads
+          ? bytesOf(travel.sideRoads)
+          : new Uint8Array(SIDE_ROAD_BYTES * travel.columns * travel.rows),
         bytesOf(travel.explored),
         travel.painted ? bytesOf(travel.painted) : null,
       );
@@ -78,7 +86,10 @@ export class Land {
       vegetation: this.vegetation[index],
       altitude: altitudeAt(this.altitude, index),
       lines: this.lines[index],
-      sideRoads: this.sideRoads[index],
+      sideRoads:
+        this.sideRoads[SIDE_ROAD_BYTES * index] |
+        (this.sideRoads[SIDE_ROAD_BYTES * index + 1] << 8) |
+        (this.sideRoads[SIDE_ROAD_BYTES * index + 2] << 16),
       painted: this.paintedBits ? bitAt(this.paintedBits, index) : 1,
     };
   }
@@ -163,7 +174,7 @@ export class Land {
       layer(before.vegetation, painted.vegetation, 1),
       layer(before.altitude, painted.altitude, 2),
       layer(before.lines, painted.lines, 1),
-      layer(before.sideRoads, painted.sideRoads, 1),
+      layer(before.sideRoads, painted.sideRoads, SIDE_ROAD_BYTES),
       before.explored,
       before.paintedBits && painted.painted
         ? withBits(before.paintedBits, painted.hexes, bytesOf(painted.painted))
@@ -204,7 +215,19 @@ export function hexesOf(
         }
       : {}),
     ...(layers.includes('lines') ? { lines: single('lines') } : {}),
-    ...(layers.includes('sideRoads') ? { sideRoads: single('sideRoads') } : {}),
+    ...(layers.includes('sideRoads')
+      ? {
+          sideRoads: textOf(
+            Uint8Array.from(
+              all.flatMap(({ sideRoads }) => [
+                sideRoads & 0xff,
+                (sideRoads >> 8) & 0xff,
+                (sideRoads >> 16) & 0xff,
+              ]),
+            ),
+          ),
+        }
+      : {}),
     ...(layers.includes('painted') ? { painted: single('painted') } : {}),
   };
 }

@@ -2636,7 +2636,9 @@ Ruler, Fit view, Handouts, Clocks, sheets and dice work as elsewhere.
 - **Rivers** run along the sides of the hexes. **Roads** go **Through the hexes**, from the middle of one to the next, or
   **Along the sides**: on the shore, or along a river, where the hex you begin in decides which bank the road stays on. A
   road that crosses a river does so over a bridge, but one that follows it does not: to change banks, draw a piece
-  through the hexes. Either kind makes traveling quicker.
+  through the hexes. To join the two kinds, drag a road along the sides from a corner to the middle of a hex, or let go
+  of it where a road through the hexes crosses it: a dot shows where it will end. You can begin at either place too.
+  Every road makes traveling quicker.
 - **Brush** paints as you press and drag, 1, 7 or 19 hexes at a time. **Fill** paints all the hexes that hang together and
   look the same, **Pick up** takes what a hex has, and **Erase** takes away.
 - **A picture to paint over**, such as a scanned map, can be added when you make the map or later, at the bottom of

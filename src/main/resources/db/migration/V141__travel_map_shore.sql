@@ -11,9 +11,10 @@ ALTER TABLE travel_map ADD COLUMN painted BYTEA;
 UPDATE travel_map SET painted = decode(repeat('ff', (columns * rows + 7) / 8), 'hex');
 ALTER TABLE travel_map ALTER COLUMN painted SET NOT NULL;
 
--- A byte for each hex: the roads along the inside of its six sides (see domain/TravelMap).
+-- Three bytes for each hex: the roads along the inside of its six sides, a byte for the first half of each and one for the
+-- second, and those from its corners in to its middle (see domain/TravelMap).
 ALTER TABLE travel_map ADD COLUMN side_roads BYTEA;
-UPDATE travel_map SET side_roads = decode(repeat('00', columns * rows), 'hex');
+UPDATE travel_map SET side_roads = decode(repeat('00', 3 * columns * rows), 'hex');
 ALTER TABLE travel_map ALTER COLUMN side_roads SET NOT NULL;
 
 -- Where in its hex a site is: 0 in the middle, 1 to 6 at a corner (see domain/TravelSite).

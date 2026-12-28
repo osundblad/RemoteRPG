@@ -2,7 +2,16 @@ import { HEX_WIDTH, hexCenter, hexCorners, HexPoint } from '../core/hexes';
 import type { TravelSite } from '../core/models';
 import type { Point } from '../core/point';
 import { LandGrid, SIDES } from './land-grid';
-import { hasLine, hasSideRoad, LandAt, sideRoadsMeet } from './roads';
+import {
+  cornerPast,
+  firstHalf,
+  hasLine,
+  LandAt,
+  secondHalf,
+  sideRoadsMeet,
+  wayIn,
+  wholeSide,
+} from './roads';
 import { placePoint } from './site-places';
 
 /** A straight piece of a road, by its ends. */
@@ -24,7 +33,38 @@ export function sidePiece(grid: LandGrid, hex: number, side: number): Piece {
   return [innerCorner(grid, hex, side + 1), innerCorner(grid, hex, side + 2)];
 }
 
-/** Where the roads along the two sides at a corner of the hex meet, inside it. */
+/** Where a road through the hexes crosses the one along a side of a hex. */
+export function crossing(grid: LandGrid, hex: number, side: number): HexPoint {
+  const [from, to] = sidePiece(grid, hex, side);
+  return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+}
+
+/** The roads inside a hex, each with its bits (see roads.ts): along a side all of it, or half when only that is there. */
+export function insidePieces(
+  grid: LandGrid,
+  hex: number,
+  sideRoads: number,
+): { bits: number; line: Piece }[] {
+  const pieces: { bits: number; line: Piece }[] = [];
+  for (let i = 0; sideRoads && i < SIDES; i++) {
+    const along = sideRoads & wholeSide(i);
+    if (along) {
+      const [from, to] = sidePiece(grid, hex, i);
+      const middle = crossing(grid, hex, i);
+      pieces.push({
+        bits: along,
+        line: [along & firstHalf(i) ? from : middle, along & secondHalf(i) ? to : middle],
+      });
+    }
+    if (sideRoads & wayIn(i)) {
+      const middle = hexCenter(grid.shape, grid.hex(hex));
+      pieces.push({ bits: wayIn(i), line: [innerCorner(grid, hex, i), middle] });
+    }
+  }
+  return pieces;
+}
+
+/** Where the roads that come to a corner of the hex meet, inside it. */
 function innerCorner(grid: LandGrid, hex: number, corner: number): HexPoint {
   const middle = hexCenter(grid.shape, grid.hex(hex));
   const { x, y } = hexCorners(grid.shape, grid.hex(hex))[corner % SIDES];
@@ -44,11 +84,7 @@ export function roadLines(grid: LandGrid, at: LandAt): { pieces: Piece[]; bridge
   };
   for (let hex = 0; hex < grid.size; hex++) {
     const land = at(hex);
-    for (let side = 0; land.sideRoads && side < SIDES; side++) {
-      if (hasSideRoad(land, side)) {
-        add(sidePiece(grid, hex, side), false);
-      }
-    }
+    insidePieces(grid, hex, land.sideRoads).forEach(({ line }) => add(line, false));
     // What lies between two hexes belongs to the first three sides of one of them.
     for (let side = 0; (land.sideRoads || land.lines) && side < SIDES / 2; side++) {
       const next = grid.next(hex, side);
@@ -60,9 +96,8 @@ export function roadLines(grid: LandGrid, at: LandAt): { pieces: Piece[]; bridge
         add([hexCenter(grid.shape, grid.hex(hex)), hexCenter(grid.shape, grid.hex(next))], river);
       }
       for (const corner of sideRoadsMeet(grid, at, hex, next, side)) {
-        // The same corner, as the neighbor numbers it
-        const there = (2 * side + SIDES - corner + SIDES) % SIDES;
-        add([innerCorner(grid, hex, corner), innerCorner(grid, next, there)], river);
+        const there = innerCorner(grid, next, cornerPast(side, corner));
+        add([innerCorner(grid, hex, corner), there], river);
       }
     }
   }
@@ -85,11 +120,8 @@ export function siteRoad(
 ): Piece | null {
   const { hex } = site;
   const middle = hexCenter(grid.shape, grid.hex(hex));
-  const inside: Piece[] = [];
+  const inside: Piece[] = insidePieces(grid, hex, at(hex).sideRoads).map(({ line }) => line);
   for (let side = 0; side < SIDES; side++) {
-    if (hasSideRoad(at(hex), side)) {
-      inside.push(sidePiece(grid, hex, side));
-    }
     const next = grid.next(hex, side);
     if (next >= 0 && hasLine(grid, at, hex, next, 'road')) {
       const there = hexCenter(grid.shape, grid.hex(next));

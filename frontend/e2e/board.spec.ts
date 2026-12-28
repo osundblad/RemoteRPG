@@ -2834,8 +2834,11 @@ test('the GM paints a land over a picture the players are never told of, with a 
   const at = await onLand(gm);
   const landOf = async (page: Page) =>
     (await snapshotOf(page)).maps.find((m: { travel?: unknown }) => m.travel)?.travel;
-  const inside = async (column: number, row: number) =>
-    Buffer.from((await landOf(gm)).sideRoads, 'base64')[row * 10 + column];
+  const inside = async (column: number, row: number) => {
+    const roads = Buffer.from((await landOf(gm)).sideRoads, 'base64');
+    // Three bytes a hex: the two halves of its sides, and the ways in to its middle
+    return [...roads.subarray(3 * (row * 10 + column), 3 * (row * 10 + column) + 3)];
+  };
   const hexHeight = at(4, 1).y - at(4, 0).y;
 
   // Pressed just above the lower side of a hex, the road lies inside that hex, and not in the one below.
@@ -2844,8 +2847,19 @@ test('the GM paints a land over a picture the players are never told of, with a 
   await gm.getByRole('button', { name: 'Along the sides' }).click();
   await gm.waitForTimeout(300); // the board takes the tool a frame after the panel says so
   await gm.mouse.click(at(4, 2).x, at(4, 2).y + 0.42 * hexHeight);
-  await expect.poll(() => inside(4, 2)).not.toBe(0);
-  expect(await inside(4, 3)).toBe(0);
+  await expect.poll(async () => (await inside(4, 2))[0]).not.toBe(0);
+  const [first, second, in0] = await inside(4, 2);
+  expect(second).toBe(first);
+  expect(in0).toBe(0);
+  expect(await inside(4, 3)).toEqual([0, 0, 0]);
+
+  // From a corner of that side it goes in to the middle.
+  await gm.mouse.move(at(4, 2).x + 0.27 * hexHeight, at(4, 2).y + 0.46 * hexHeight);
+  await gm.mouse.down();
+  await gm.mouse.move(at(4, 2).x, at(4, 2).y, { steps: 5 });
+  await gm.mouse.up();
+  await expect.poll(async () => (await inside(4, 2))[2]).not.toBe(0);
+  expect((await inside(4, 2)).slice(0, 2)).toEqual([first, second]);
 
   // Near a corner the site goes there, and the players find it with its hex, but nothing of the picture.
   await show(gm, 'Sites');

@@ -362,7 +362,7 @@ know that those are used. Before you start the newer version again, stop the app
 
 ```sql
 UPDATE travel_map SET painted = decode(repeat('ff', (columns * rows + 7) / 8), 'hex') WHERE painted IS NULL;
-UPDATE travel_map SET side_roads = decode(repeat('00', columns * rows), 'hex') WHERE side_roads IS NULL;
+UPDATE travel_map SET side_roads = decode(repeat('00', 3 * columns * rows), 'hex') WHERE side_roads IS NULL;
 ALTER TABLE travel_map ALTER painted SET NOT NULL, ALTER side_roads SET NOT NULL;
 ALTER TABLE travel_site ALTER place DROP DEFAULT;
 ```

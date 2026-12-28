@@ -209,26 +209,32 @@ class TravelShoreTests {
         int next = GRID.next(MIDDLE, 0);
         travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(MIDDLE), true));
 
-        BoardEvent event = paint(sideRoads(MIDDLE, 0b111111));
-        assertThat(filter.forPlayers(event).travelChange().hexes().sideRoads()).containsExactly(0b111111);
-        assertThat(filter.forPlayers(paint(sideRoads(next, 0b001000))))
+        BoardEvent event = paint(sideRoads(MIDDLE, 0b111111, 0b101, 0b100000));
+        assertThat(filter.forPlayers(event).travelChange().hexes().sideRoads())
+                .containsExactly(0b111111, 0b101, 0b100000);
+        assertThat(filter.forPlayers(paint(sideRoads(next, 0b001000, 0, 0b1))))
                 .as("it runs along the explored hex, but lies on the one that is not").isNull();
-        assertThat(land(player).sideRoads()[MIDDLE]).isEqualTo((byte) 0b111111);
-        assertThat(land(player).sideRoads()[next]).isZero();
-        assertThat(land(gm).sideRoads()[next]).isEqualTo((byte) 0b001000);
+        assertThat(TravelMap.sideRoadsAt(land(player).sideRoads(), MIDDLE)).isEqualTo(0b100000_00000101_00111111);
+        assertThat(TravelMap.sideRoadsAt(land(player).sideRoads(), next)).isZero();
+        assertThat(TravelMap.sideRoadsAt(land(gm).sideRoads(), next)).isEqualTo(0b1_00000000_00001000);
     }
 
     @Test
     void noRoadRunsAlongTheMapsEdge() {
         int corner = GRID.size() - 1;
-        BoardEvent event = paint(sideRoads(corner, 0b11111111));
+        BoardEvent event = paint(sideRoads(corner, 0xff, 0xff, 0xff));
 
-        byte kept = event.travelChange().hexes().sideRoads()[0];
+        byte[] stored = event.travelChange().hexes().sideRoads();
+        byte kept = stored[0];
         for (int side = 0; side < TravelGrid.SIDES; side++) {
             assertThat((kept >> side & 1) != 0).as("side %s", side).isEqualTo(GRID.next(corner, side) >= 0);
         }
-        assertThat(land(gm).sideRoads()[corner]).isEqualTo(kept).isBetween((byte) 1, (byte) 62);
-        refused(() -> paint(new TravelHexes(List.of(1, 2), null, null, null, null, new byte[]{1}, null)),
+        assertThat(kept).isBetween((byte) 1, (byte) 62);
+        assertThat(stored).as("both halves of a side, and the ways in, which stay in the hex")
+                .containsExactly(kept, kept, 0b111111);
+        assertThat(TravelMap.sideRoadsAt(land(gm).sideRoads(), corner))
+                .isEqualTo(TravelMap.sideRoadsAt(stored, 0));
+        refused(() -> paint(new TravelHexes(List.of(1, 2), null, null, null, null, new byte[]{1, 1}, null)),
                 HttpStatus.BAD_REQUEST, "do not match");
     }
 
@@ -296,7 +302,7 @@ class TravelShoreTests {
     }
 
     private void paintSome() {
-        paint(new TravelHexes(List.of(9, MIDDLE), new byte[]{4, 3}, null, null, null, new byte[]{1, 6},
+        paint(new TravelHexes(List.of(9, MIDDLE), new byte[]{4, 3}, null, null, null, new byte[]{1, 1, 0, 6, 2, 4},
                 new byte[]{1, 1}));
         save(site(MIDDLE, 6));
     }
@@ -331,8 +337,10 @@ class TravelShoreTests {
         return travelMaps.saveSite(gm, sessionId, travelId, site);
     }
 
-    private static TravelHexes sideRoads(int hex, int sides) {
-        return new TravelHexes(List.of(hex), null, null, null, null, new byte[]{(byte) sides}, null);
+    /** The roads inside a hex: the first halves of its sides, the second ones, and the ways in from its corners. */
+    private static TravelHexes sideRoads(int hex, int first, int second, int in) {
+        return new TravelHexes(List.of(hex), null, null, null, null,
+                new byte[]{(byte) first, (byte) second, (byte) in}, null);
     }
 
     private static TravelSiteDto site(int hex, Integer place) {

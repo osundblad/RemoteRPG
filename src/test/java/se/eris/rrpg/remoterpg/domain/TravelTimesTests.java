@@ -24,7 +24,7 @@ class TravelTimesTests {
      * and a step from one to the next.
      */
     record Case(@JsonProperty("case") String name, List<Byte> terrain, List<Byte> vegetation, List<Integer> road,
-                List<Integer> river, List<Byte> sideRoads, TravelTimes times, TravelWay way, int from, int to, Integer minutes) {
+                List<Integer> river, List<Integer> sideRoads, TravelTimes times, TravelWay way, int from, int to, Integer minutes) {
 
         @Override
         public String toString() {
@@ -48,7 +48,7 @@ class TravelTimesTests {
         draw(land, grid, c.road(), 0b1000);
         draw(land, grid, c.river(), 1);
         for (int hex = 0; c.sideRoads() != null && hex < grid.size(); hex++) {
-            land.getSideRoads()[hex] = c.sideRoads().get(hex);
+            TravelMap.putSideRoads(land.getSideRoads(), hex, c.sideRoads().get(hex));
         }
         TravelTimes times = c.times() == null ? TravelTimes.DEFAULT : c.times();
 
