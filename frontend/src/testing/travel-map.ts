@@ -8,6 +8,8 @@ export const PLAIN_LAND: HexLand = {
   vegetation: NO_VEGETATION,
   altitude: USUAL_HEIGHT,
   lines: 0,
+  sideRoads: 0,
+  painted: 1,
 };
 
 /** How long the hexes take unless the GM says otherwise, as the server's TravelTimes.DEFAULT. */
@@ -31,12 +33,15 @@ export function travelMap(
   const land = new Map(
     Array.from({ length: columns * rows }, (_, i) => [i, { ...PLAIN_LAND, ...hexes[i] }] as const),
   );
-  const { terrain, vegetation, altitude, lines } = hexesOf(land, [
+  const { terrain, vegetation, altitude, lines, sideRoads } = hexesOf(land, [
     'terrain',
     'vegetation',
     'altitude',
     'lines',
+    'sideRoads',
   ]);
+  const painted = new Uint8Array(Math.ceil((columns * rows) / 8));
+  land.forEach((hex, i) => (painted[i >> 3] |= hex.painted << (i & 7)));
   return {
     columns,
     rows,
@@ -44,6 +49,9 @@ export function travelMap(
     vegetation: vegetation!,
     altitude: altitude!,
     lines: lines!,
+    sideRoads: sideRoads!,
+    painted: btoa(String.fromCharCode(...painted)),
+    picture: null,
     explored: btoa('\0'.repeat(Math.ceil((columns * rows) / 8))),
     party: { hex: null, name: 'The party', imageId: null },
     sites: [],
@@ -56,6 +64,7 @@ export function travelSite(fields: Partial<TravelSite> = {}): TravelSite {
   return {
     id: 'weis',
     hex: 0,
+    place: 0,
     type: 'VILLAGE',
     name: 'Weis',
     playerText: '',

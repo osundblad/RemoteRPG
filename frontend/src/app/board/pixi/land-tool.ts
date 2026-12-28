@@ -1,12 +1,21 @@
 import { Graphics } from 'pixi.js';
-import { HEX_RADIUS, hexAt, hexCorners, hexesWithin, hexNeighbors } from '../../core/hexes';
+import {
+  HEX_RADIUS,
+  hexAt,
+  hexCenter,
+  hexCorners,
+  hexesWithin,
+  hexNeighbors,
+} from '../../core/hexes';
 import type { Point } from '../../core/point';
 import { alike, Brush, LAYERS, painted, pickedUp } from '../../travel/brush';
-import { hexesOf, HexLand } from '../../travel/land';
-import { LineKind } from '../../travel/land-grid';
-import { UNEXPLORED } from '../../travel/land-kinds';
+import { hexesOf, HexLand, sameLand } from '../../travel/land';
+import { LineKind, SIDES } from '../../travel/land-grid';
+import { isWater, UNEXPLORED } from '../../travel/land-kinds';
+import { nearestOn, Piece, sidePiece } from '../../travel/road-lines';
+import { hasLine, hasSideRoad, sideNumber } from '../../travel/roads';
 import type { BoardContext } from './board-context';
-import { LandLayer, lineBetween } from './land-layer';
+import { LandLayer, lineBetween, ROAD_COLOR } from './land-layer';
 
 /** How far apart the points of a stroke are looked at, in board pixels: no hex is jumped over by a quick one. */
 const STEP = 12;
@@ -14,6 +23,17 @@ const STEP = 12;
 const NEARER = 0.2 * HEX_RADIUS;
 /** How near the side of a hex the pointer must be to draw a river along it, in board pixels. */
 const NEAR_SIDE = 0.45 * HEX_RADIUS;
+
+/** How near a piece of road the pointer must be to take it away, in board pixels. */
+const NEAR_ROAD = 0.5 * HEX_RADIUS;
+
+/** A piece of road to draw or take away: along a side inside {@code hex}, or through to its neighbor there. */
+interface RoadPiece {
+  readonly hex: number;
+  readonly side: number;
+  readonly through: boolean;
+  readonly line: Piece;
+}
 
 /**
  * The GM's paintbrush for the land of a travel map: a press paints, a drag goes on, and letting go sends what was
@@ -26,9 +46,16 @@ export class LandTool {
   /** The hexes of the stroke under way, as painted; null while there is none. */
   private stroke: Map<number, HexLand> | null = null;
   private last: Point | null = null;
-  /** The corner a river being drawn has come to: it runs on from there, so that it hangs together. */
+  /** Where the stroke began. */
+  private pressed: Point | null = null;
+  /** The corner a river, or a road along the sides, has come to: it runs on from there, so that it hangs together. */
   private corner: Point | null = null;
   private pointer: Point | null = null;
+  /**
+   * The bank a road being drawn along the sides runs on: the hex it lies in, past which corner it came there, and on
+   * which hand of its way that is, 1 or -1. Before its first piece only where the press was.
+   */
+  private bank: { readonly hex: number; readonly from: Point; readonly hand: number } | null = null;
 
   constructor(
     private readonly board: BoardContext,
@@ -64,12 +91,18 @@ export class LandTool {
     }
     this.stroke = new Map();
     if (brush.how === 'fill') {
-      this.paint(alike(land.grid, land.at, hex));
+      const overPicture = !!this.board.state()?.travel?.picture;
+      this.paint(alike(land.grid, land.at, hex, overPicture));
       this.end();
       return false;
     }
     this.last = at;
-    this.corner = brush.what === 'river' && brush.how === 'brush' ? this.cornerNear(at) : null;
+    this.pressed = at;
+    this.corner =
+      brush.how === 'brush' && (brush.what === 'river' || this.alongSides())
+        ? this.cornerNear(at)
+        : null;
+    this.bank = null;
     this.dab(at, at);
     this.show();
     return true;
@@ -101,7 +134,12 @@ export class LandTool {
     const { stroke, brush } = this;
     const mapId = this.board.mapId();
     if (this.corner && this.last && !stroke?.size) {
-      this.riverBeside(this.last, true); // a click, not a drag
+      // a click, not a drag
+      if (this.alongSides()) {
+        this.drawRoad(this.roadBeside(this.last), true);
+      } else {
+        this.riverBeside(this.last, true);
+      }
     }
     this.stroke = null;
     this.last = null;
@@ -152,7 +190,9 @@ export class LandTool {
         this.riverTo(to);
       }
     } else if (brush.how === 'erase') {
-      this.paintRoadsAway(hex);
+      this.drawRoad(this.roadUnder(to), false);
+    } else if (this.alongSides()) {
+      this.roadTo(to);
     } else {
       const before = this.hexUnder(from);
       if (before >= 0 && before !== hex) {
@@ -172,6 +212,106 @@ export class LandTool {
       }
       this.line(next.hex, next.next, 'river', true);
       this.corner = next.end;
+    }
+  }
+
+  /** Whether roads are drawn along the sides of the hexes. */
+  private alongSides(): boolean {
+    return this.brush?.what === 'road' && this.brush.road === 'sides';
+  }
+
+  /**
+   * Runs a road on from the corner it has come to, along the sides as a river does, but inside a hex: the one on the
+   * bank the stroke was begun on.
+   */
+  private roadTo(at: Point): void {
+    const { shape } = this.layer.land!.grid;
+    const away = (point: Point) => Math.hypot(at.x - point.x, at.y - point.y);
+    while (this.corner) {
+      const from = this.corner;
+      const [next] = this.sidesAt(from).sort((a, b) => away(a.end) - away(b.end));
+      if (!next || away(next.end) > away(from) - NEARER) {
+        return;
+      }
+      const middleOf = (hex: number) => hexCenter(shape, this.layer.land!.grid.hex(hex));
+      const handOf = (hex: number) => {
+        const middle = middleOf(hex);
+        return Math.sign(
+          (next.end.x - from.x) * (middle.y - from.y) - (next.end.y - from.y) * (middle.x - from.x),
+        );
+      };
+      const { bank } = this;
+      const sides = [next.hex, next.next];
+      let hex: number;
+      if (!bank) {
+        const pressed = this.pressed ?? at;
+        const near = (one: number) =>
+          Math.hypot(middleOf(one).x - pressed.x, middleOf(one).y - pressed.y);
+        hex = near(sides[0]) <= near(sides[1]) ? sides[0] : sides[1];
+      } else if (sides.includes(bank.hex) && same(bank.from, next.end)) {
+        hex = bank.hex; // back the way it came
+      } else {
+        hex = handOf(sides[0]) === bank.hand ? sides[0] : sides[1];
+      }
+      this.bank = { hex, from, hand: handOf(hex) };
+      this.drawRoad(this.roadInside(hex, hex === sides[0] ? sides[1] : sides[0]), true);
+      this.corner = next.end;
+    }
+  }
+
+  /** The piece of road along the side a point is near, inside its hex, or past the side where that is water. */
+  private roadBeside(at: Point): RoadPiece | null {
+    const side = this.sideNear(at);
+    return side && this.roadInside(side.hex, side.next);
+  }
+
+  /** A road between two neighbors, inside the first, or inside the other when only that is land; null for two of water. */
+  private roadInside(hex: number, next: number): RoadPiece | null {
+    const land = this.layer.land!;
+    const [ashore, past] = [
+      [hex, next],
+      [next, hex],
+    ].find(([one]) => !isWater(land.at(one).terrain)) ?? [-1, -1];
+    if (ashore < 0) {
+      return null;
+    }
+    const side = land.grid.sideTo(ashore, past);
+    return { hex: ashore, side, through: false, line: sidePiece(land.grid, ashore, side) };
+  }
+
+  /** The piece of road nearest to a point, of either kind; null when none is near. */
+  private roadUnder(at: Point): RoadPiece | null {
+    const { grid, at: landAt } = this.layer.land!;
+    const hex = this.hexUnder(at);
+    const pieces = (hex < 0 ? [] : grid.around(hex, 1)).flatMap((one) =>
+      Array.from({ length: SIDES }, (_, side): RoadPiece[] => {
+        const next = grid.next(one, side);
+        return [
+          ...(hasSideRoad(landAt(one), side)
+            ? [{ hex: one, side, through: false, line: sidePiece(grid, one, side) }]
+            : []),
+          ...(next >= 0 && hasLine(grid, landAt, one, next, 'road')
+            ? [{ hex: one, side, through: true, line: lineBetween(grid, one, next, 'road') }]
+            : []),
+        ];
+      }).flat(),
+    );
+    const [nearest] = pieces
+      .map((piece) => ({ piece, away: nearestOn(piece.line, at).away }))
+      .sort((a, b) => a.away - b.away);
+    return nearest && nearest.away <= NEAR_ROAD ? nearest.piece : null;
+  }
+
+  /** Draws a piece of road, or takes it away. */
+  private drawRoad(piece: RoadPiece | null, there: boolean): void {
+    if (piece?.through) {
+      this.line(piece.hex, this.layer.land!.grid.next(piece.hex, piece.side), 'road', there);
+    } else if (piece) {
+      const bit = 1 << sideNumber(piece.side);
+      this.change(piece.hex, (land) => ({
+        ...land,
+        sideRoads: there ? land.sideRoads | bit : land.sideRoads & ~bit,
+      }));
     }
   }
 
@@ -198,29 +338,20 @@ export class LandTool {
   /** The sides that meet in a corner, each by the two hexes it lies between, with the corner at its other end. */
   private sidesAt(corner: Point): { hex: number; next: number; end: Point }[] {
     const grid = this.layer.land!.grid;
-    const same = (point: Point) => Math.hypot(point.x - corner.x, point.y - corner.y) < 1;
     const around = hexesWithin(hexAt(grid.shape, corner.x, corner.y), 1)
-      .filter((hex) => hexCorners(grid.shape, hex).some(same))
+      .filter((hex) => hexCorners(grid.shape, hex).some((point) => same(point, corner)))
       .map((hex) => grid.index(hex))
       .filter((hex) => hex >= 0);
     return around.flatMap((hex, i) =>
       around.slice(i + 1).map((next) => {
         const [a, b] = lineBetween(grid, hex, next, 'river');
-        return { hex, next, end: same(a) ? b : a };
+        return { hex, next, end: same(a, corner) ? b : a };
       }),
     );
   }
 
   private paint(hexes: readonly number[]): void {
     hexes.forEach((hex) => this.change(hex, (land) => painted(land, this.brush!)));
-  }
-
-  private paintRoadsAway(hex: number): void {
-    const grid = this.layer.land!.grid;
-    grid
-      .around(hex, 1)
-      .filter((next) => next !== hex)
-      .forEach((next) => this.line(hex, next, 'road', false));
   }
 
   /** Draws a river or road between two neighbors, or takes it away. */
@@ -238,12 +369,7 @@ export class LandTool {
   private change(hex: number, change: (land: HexLand) => HexLand): void {
     const now = this.stroke?.get(hex) ?? this.layer.land!.at(hex);
     const next = change(now);
-    if (
-      next.terrain !== now.terrain ||
-      next.vegetation !== now.vegetation ||
-      next.altitude !== now.altitude ||
-      next.lines !== now.lines
-    ) {
+    if (!sameLand(next, now)) {
       this.stroke?.set(hex, next);
     }
   }
@@ -293,6 +419,19 @@ export class LandTool {
         const [a, b] = lineBetween(grid, side.hex, side.next, 'river');
         g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke(line);
       }
+    } else if (brush.what === 'road' && (brush.how === 'erase' || this.alongSides())) {
+      const erase = brush.how === 'erase';
+      const piece = erase ? this.roadUnder(pointer) : this.stroke ? null : this.roadBeside(pointer);
+      if (piece) {
+        const [a, b] = piece.line;
+        g.moveTo(a.x, a.y)
+          .lineTo(b.x, b.y)
+          .stroke(
+            erase
+              ? { ...line, width: 2 * line.width }
+              : { color: ROAD_COLOR, width: 5, alpha: 0.7, cap: 'round' },
+          );
+      }
     } else {
       const hex = this.hexUnder(pointer);
       const reach = brush.how === 'brush' && brush.what !== 'road' ? brush.reach : 0;
@@ -303,4 +442,9 @@ export class LandTool {
     }
     this.board.requestRender();
   }
+}
+
+/** Whether two points are the same corner. */
+function same(a: Point, b: Point): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) < 1;
 }

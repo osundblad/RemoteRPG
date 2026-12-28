@@ -164,7 +164,8 @@ public final class Rows {
     /** What is on a travel map; equal by the contents of its layers. */
     public record TravelMapRow(UUID mapId, int columns, int rows, byte[] terrain, byte[] vegetation, byte[] altitude,
                                byte[] lines, byte[] explored, Integer partyHex, String partyName,
-                               UUID partyImageId) {
+                               UUID partyImageId, UUID pictureId, Double pictureScale, Integer pictureOffsetX,
+                               Integer pictureOffsetY, byte[] painted, byte[] sideRoads) {
 
         @Override
         public boolean equals(Object other) {
@@ -173,7 +174,11 @@ public final class Rows {
                     && Arrays.equals(vegetation, that.vegetation) && Arrays.equals(altitude, that.altitude)
                     && Arrays.equals(lines, that.lines) && Arrays.equals(explored, that.explored)
                     && Objects.equals(partyHex, that.partyHex) && partyName.equals(that.partyName)
-                    && Objects.equals(partyImageId, that.partyImageId);
+                    && Objects.equals(partyImageId, that.partyImageId) && Objects.equals(pictureId, that.pictureId)
+                    && Objects.equals(pictureScale, that.pictureScale)
+                    && Objects.equals(pictureOffsetX, that.pictureOffsetX)
+                    && Objects.equals(pictureOffsetY, that.pictureOffsetY) && Arrays.equals(painted, that.painted)
+                    && Arrays.equals(sideRoads, that.sideRoads);
         }
 
         @Override
@@ -188,6 +193,7 @@ public final class Rows {
     }
 
     public record TravelSiteRow(UUID id, UUID sessionId, UUID mapId, int hex, String type, String name,
-                                String playerText, String gmText, boolean hidden, UUID localMapId, Instant createdAt) {
+                                String playerText, String gmText, boolean hidden, UUID localMapId, Instant createdAt,
+                                int place) {
     }
 }

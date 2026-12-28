@@ -20,6 +20,9 @@ public record TravelGrid(GridShape shape, int columns, int rows) {
     /** The directions of the neighbors whose sides are the hex's own: three of the six, the others being opposite. */
     public static final List<Hex> DIRECTIONS = List.of(new Hex(1, 0), new Hex(0, 1), new Hex(-1, 1));
 
+    /** How many sides a hex has, numbered round it: the first are those towards the {@link #DIRECTIONS}. */
+    public static final int SIDES = 6;
+
     /** How many hexes there are. */
     public int size() {
         return columns * rows;
@@ -42,11 +45,15 @@ public record TravelGrid(GridShape shape, int columns, int rows) {
         return column < 0 || row < 0 || column >= columns || row >= rows ? -1 : row * columns + column;
     }
 
-    /** The number of the hex next to {@code index} in one of the {@link #DIRECTIONS}, or -1 past the map's edge. */
+    /**
+     * The number of the hex next to {@code index} past one of its {@link #SIDES}, or -1 past the map's edge: in one of the
+     * {@link #DIRECTIONS}, or, from {@code DIRECTIONS.size()} on, opposite to them.
+     */
     public int next(int index, int direction) {
         Hex from = hex(index);
-        Hex step = DIRECTIONS.get(direction);
-        return index(new Hex(from.q() + step.q(), from.r() + step.r()));
+        Hex step = DIRECTIONS.get(direction % DIRECTIONS.size());
+        int way = direction < DIRECTIONS.size() ? 1 : -1;
+        return index(new Hex(from.q() + way * step.q(), from.r() + way * step.r()));
     }
 
     /** The numbers of the hexes at most {@code steps} from {@code index}, itself among them, that are on the map. */

@@ -262,7 +262,7 @@ export class MapCommands {
 }
 
 /** The board is as large as the map image, which the server needs to know for the fog bitmaps. */
-async function imageSize(file: File): Promise<{ width: number; height: number }> {
+export async function imageSize(file: File): Promise<{ width: number; height: number }> {
   const bitmap = await createImageBitmap(file);
   const size = { width: bitmap.width, height: bitmap.height };
   bitmap.close();
@@ -270,7 +270,7 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
 }
 
 /** The natural size of an already stored image, read from its URL, for reusing it as a background. */
-function imageSizeFromUrl(url: string): Promise<{ width: number; height: number }> {
+export function imageSizeFromUrl(url: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });

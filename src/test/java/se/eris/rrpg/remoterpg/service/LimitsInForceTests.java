@@ -569,7 +569,7 @@ class LimitsInForceTests {
 
         private UUID land(int columns, int rows) {
             return maps.addMap(gm, sessionId, new AddMapCommand("The North",
-                    new NewTravelMap(columns, rows, GridShape.HEX_FLAT, TravelTerrain.PLAIN))).mapId();
+                    new NewTravelMap(columns, rows, GridShape.HEX_FLAT, TravelTerrain.PLAIN, null))).mapId();
         }
 
         private void party(String name) {
@@ -577,7 +577,7 @@ class LimitsInForceTests {
         }
 
         private TravelSiteDto save(UUID id, int hex, String name, String playerText, String gmText) {
-            TravelSiteDto site = new TravelSiteDto(id, hex, TravelSiteType.CAVE, name, playerText, gmText, false, null);
+            TravelSiteDto site = new TravelSiteDto(id, hex, TravelSiteType.CAVE, name, playerText, gmText, false, null, 0);
             travelMaps.saveSite(gm, sessionId, travelId, site);
             return site;
         }

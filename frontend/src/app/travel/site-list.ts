@@ -28,8 +28,8 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
     }
     @if (travel.placing(); as placing) {
       <p class="hint" role="status">
-        Click the hex to {{ placing.siteId ? 'move the site to' : 'put the site in' }}. Escape
-        cancels.
+        Click where the site {{ placing.siteId ? 'moves to' : 'goes' }}: the middle of a hex, or a
+        corner. Escape cancels.
       </p>
     }
     <ul class="plain-list" aria-label="Sites on this map">

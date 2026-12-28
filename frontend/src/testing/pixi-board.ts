@@ -228,6 +228,7 @@ export function renderState(fields: Partial<RenderState> = {}): RenderState {
     objects: [],
     floors: [],
     travel: null,
+    travelPictureUrl: null,
     fog: null,
     dark: false,
     ambientLight: '#000000',

@@ -160,7 +160,7 @@ export function usedBy(uses: readonly PictureUse[]): string {
     [count('FLOOR'), 'floor'],
     [count('HANDOUT'), 'handout'],
     [count('CREATURE'), 'campaign creature'],
-    [count('PARTY'), 'travel map'],
+    [count('PARTY') + count('PAINTED_OVER'), 'travel map'],
   ]
     .filter(([n]) => (n as number) > 0)
     .map(([n, word]) => counted(n as number, word as string));
@@ -262,6 +262,9 @@ function mapLines(uses: readonly PictureUse[]): string[] {
   }
   if (of('PARTY').length > 0) {
     lines.push('The party on it');
+  }
+  if (of('PAINTED_OVER').length > 0) {
+    lines.push('Painted over by the GM, who alone sees it there');
   }
   for (const [kind, word] of [
     ['TOKEN', 'token'],

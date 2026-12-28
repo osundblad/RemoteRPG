@@ -1,5 +1,8 @@
 import { BitmapText, Container, Graphics, GraphicsPath, Sprite } from 'pixi.js';
 import { HexPoint } from '../../core/hexes';
+import type { Point } from '../../core/point';
+import { LandGrid } from '../../travel/land-grid';
+import { placePoint } from '../../travel/site-places';
 import type { TravelParty, TravelSite } from '../../core/models';
 import { siteKind, siteName } from '../../travel/site-kinds';
 import { ICONS, IconDef, IconName } from '../../ui/icons';
@@ -15,6 +18,8 @@ const NAME_ON_SCREEN = 11;
 const NAME_GROWS = 3;
 /** Where the party stands in a hex with a site, so that the site's sign shows beside it. */
 const BESIDE_SITE = { x: 17, y: -13 };
+/** A sign this near below the party, in board pixels, lies where the party's name would stand. */
+const NAME_ROOM = { x: 30, y: 45 };
 
 const PAPER = 0xf3ead2;
 const INK = 0x2b2620;
@@ -22,15 +27,22 @@ const PARTY_COLOR = 0x4360e0;
 
 /**
  * What stands on the land of a travel map: the sites with their names, those hidden from the players faint for the GM,
- * and the party, one marker for all, beside the site of its hex rather than on it. It takes no presses: a press on it
- * is one on its hex.
+ * and the party, one marker for all, in the middle of its hex, or beside the site there. It takes no presses: whoever
+ * takes those asks {@link siteAt} whether one is on a sign.
  */
 export class TravelLayer {
   readonly layer = new Container();
   private readonly sites = new Container();
   private readonly party = new Container();
   private shownSites: readonly TravelSite[] | null = null;
-  private shownParty: { party: TravelParty; url: string | null; besideSite: boolean } | null = null;
+  private shownParty: {
+    party: TravelParty;
+    url: string | null;
+    besideSite: boolean;
+    named: boolean;
+  } | null = null;
+  /** Where the signs stand, by the number of their hex. */
+  private signs: { readonly hex: number; readonly at: HexPoint }[] = [];
   private partyUrl: string | null = null;
 
   constructor(private readonly board: BoardContext) {
@@ -38,17 +50,24 @@ export class TravelLayer {
     this.layer.eventMode = 'none';
   }
 
-  /** @param center where the middle of a hex is, by its number; null on a map that is not a travel map. */
-  sync(
-    state: Pick<RenderState, 'travel' | 'partyImageUrl'>,
-    center: ((hex: number) => HexPoint) | null,
-  ): void {
-    const travel = center ? state.travel : null;
+  /** The hex whose site's sign is at a point of the board, the nearest where some overlap; null for none. */
+  siteAt(point: Point): number | null {
+    const [nearest] = this.signs
+      .map(({ hex, at }) => ({ hex, away: Math.hypot(point.x - at.x, point.y - at.y) }))
+      .filter(({ away }) => away <= SITE_RADIUS)
+      .sort((a, b) => a.away - b.away);
+    return nearest?.hex ?? null;
+  }
+
+  /** @param grid the hexes of the map; null on a map that is not a travel map. */
+  sync(state: Pick<RenderState, 'travel' | 'partyImageUrl'>, grid: LandGrid | null): void {
+    const travel = grid ? state.travel : null;
     this.layer.visible = !!travel;
-    if (!travel || !center) {
+    if (!travel || !grid) {
       this.clear(this.sites);
       this.clear(this.party);
       this.shownSites = null;
+      this.signs = [];
       this.shownParty = null;
       this.usePicture(null);
       return;
@@ -56,18 +75,41 @@ export class TravelLayer {
     if (this.shownSites !== travel.sites) {
       this.shownSites = travel.sites;
       this.clear(this.sites);
-      travel.sites.forEach((site) => this.sites.addChild(this.drawSite(site, center(site.hex))));
+      this.signs = travel.sites.map(({ hex, place }) => ({
+        hex,
+        at: placePoint(grid.shape, grid.hex(hex), place),
+      }));
+      travel.sites.forEach((site, i) => {
+        const above = this.signs[i].at.y < placePoint(grid.shape, grid.hex(site.hex), 0).y - 1;
+        this.sites.addChild(this.drawSite(site, this.signs[i].at, above));
+      });
     }
     const { party } = travel;
     const url = state.partyImageUrl;
-    const besideSite = travel.sites.some((site) => site.hex === party.hex);
+    const besideSite = travel.sites.some((site) => site.hex === party.hex && !site.place);
+    const at = party.hex === null ? null : placePoint(grid.shape, grid.hex(party.hex), 0);
+    // The name of a site in the middle stands there, or a sign right below does.
+    const named =
+      !besideSite &&
+      !!at &&
+      !this.signs.some(
+        (sign) =>
+          Math.abs(sign.at.x - at.x) < NAME_ROOM.x &&
+          sign.at.y > at.y &&
+          sign.at.y - at.y < NAME_ROOM.y,
+      );
     const shown = this.shownParty;
-    if (shown?.party !== party || shown.url !== url || shown.besideSite !== besideSite) {
-      this.shownParty = { party, url, besideSite };
+    if (
+      shown?.party !== party ||
+      shown.url !== url ||
+      shown.besideSite !== besideSite ||
+      shown.named !== named
+    ) {
+      this.shownParty = { party, url, besideSite, named };
       this.usePicture(url);
       this.clear(this.party);
-      if (party.hex !== null) {
-        this.drawParty(party, url, center(party.hex), besideSite);
+      if (at) {
+        this.drawParty(party, url, at, besideSite, named);
       }
     }
   }
@@ -91,8 +133,9 @@ export class TravelLayer {
     return Math.min(NAME_GROWS, Math.max(1, NAME_ON_SCREEN / onScreen)) / NAME_GROWS;
   }
 
-  private label(text: string, y: number): BitmapText {
-    const name = label(text, y);
+  /** A name under a sign {@code y} high, or above it. */
+  private label(text: string, y: number, above = false): BitmapText {
+    const name = label(text, above ? -y : y, above);
     name.scale.set(this.nameScale());
     return name;
   }
@@ -109,7 +152,7 @@ export class TravelLayer {
     this.partyUrl = url;
   }
 
-  private drawSite(site: TravelSite, at: HexPoint): Container {
+  private drawSite(site: TravelSite, at: HexPoint, above: boolean): Container {
     const view = new Container();
     view.position.set(at.x, at.y);
     view.alpha = site.hidden ? 0.55 : 1;
@@ -119,7 +162,7 @@ export class TravelLayer {
         .fill(PAPER)
         .stroke({ width: site.hidden ? 1 : 2, color: INK }),
       iconGraphics(siteKind(site.type).icon, 19, INK),
-      this.label(siteName(site), SITE_RADIUS + 1),
+      this.label(siteName(site), SITE_RADIUS + 1, above),
     );
     return view;
   }
@@ -129,6 +172,7 @@ export class TravelLayer {
     url: string | null,
     at: HexPoint,
     besideSite: boolean,
+    named: boolean,
   ): void {
     const view = new Container();
     view.position.set(
@@ -143,8 +187,8 @@ export class TravelLayer {
         .stroke({ width: 3, color: 0xffffff }),
       iconGraphics('people', 24, 0xffffff),
     );
-    if (!besideSite) {
-      view.addChild(this.label(party.name, PARTY_RADIUS + 2)); // the site's name stands there otherwise
+    if (named) {
+      view.addChild(this.label(party.name, PARTY_RADIUS + 2));
     }
     this.party.addChild(view);
     if (url) {
@@ -226,8 +270,8 @@ function iconGraphics(name: IconName, size: number, color: number): Graphics {
   return g;
 }
 
-/** A name under a sign, readable on any land. */
-function label(text: string, y: number): BitmapText {
+/** A name under a sign, or above it, readable on any land. */
+function label(text: string, y: number, above: boolean): BitmapText {
   const name = new BitmapText({
     text,
     style: {
@@ -238,7 +282,7 @@ function label(text: string, y: number): BitmapText {
       stroke: { color: 0x000000, width: 4 * NAME_GROWS, join: 'round' },
     },
   });
-  name.anchor.set(0.5, 0); // it grows downward, off the sign
+  name.anchor.set(0.5, above ? 1 : 0); // it grows off the sign
   name.position.set(0, y);
   return name;
 }

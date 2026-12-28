@@ -1,0 +1,317 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
+import se.eris.rrpg.remoterpg.domain.GridShape;
+import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.TravelGrid;
+import se.eris.rrpg.remoterpg.domain.TravelPicture;
+import se.eris.rrpg.remoterpg.domain.TravelSiteType;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.NewTravelMap;
+import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
+import se.eris.rrpg.remoterpg.dto.PictureUse;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.TravelDto;
+import se.eris.rrpg.remoterpg.dto.TravelHexes;
+import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.ImageReferences;
+import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.MapFileService;
+import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TravelMaps;
+import se.eris.rrpg.remoterpg.ws.PlayerFilter;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
+
+/**
+ * The picture the GM paints a travel map over, which hexes are painted, roads along the hexes' sides, and sites at their
+ * corners. The players never hear of the picture or of what is painted.
+ */
+@ApplicationTest
+class TravelShoreTests {
+
+    private static final TravelGrid GRID = new TravelGrid(GridShape.HEX_FLAT, 8, 6);
+    /** A hex in the middle of the map, with all its neighbors. */
+    private static final int MIDDLE = 19;
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    BoardSnapshots snapshots;
+    @Autowired
+    MapService maps;
+    @Autowired
+    TravelMaps travelMaps;
+    @Autowired
+    PlayerFilter filter;
+    @Autowired
+    MapFileService mapFiles;
+    @Autowired
+    ArchiveService archives;
+    @Autowired
+    ImageService images;
+    @Autowired
+    ImageReferences references;
+    @Autowired
+    JsonMapper json;
+
+    ParticipantPrincipal gm;
+    ParticipantPrincipal player;
+    UUID sessionId;
+    UUID boardId;
+    UUID travelId;
+    UUID scan;
+
+    @BeforeEach
+    void setUp() {
+        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Shore", "Alice");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        player = campaign.player();
+        boardId = campaign.mapId();
+        scan = store("scan");
+        travelId = add(new TravelPicture(scan, 1.5, -20, 30)).mapId();
+        maps.setRevealed(gm, sessionId, travelId, new RevealMapCommand(true));
+    }
+
+    @Test
+    void aNewMapIsPaintedOverItsPicture_ofWhichThePlayersHearNothing() {
+        assertThat(land(gm).picture()).isEqualTo(new TravelPicture(scan, 1.5, -20, 30));
+        assertThat(land(gm).painted()).containsOnly(0);
+        travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(MIDDLE), true));
+        travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand("The Few", null));
+
+        assertThat(json.writeValueAsString(board(snapshots, player, sessionId)))
+                .doesNotContain(scan.toString(), "\"painted\"", "\"picture\"");
+        assertThat(json.writeValueAsString(board(snapshots, gm, sessionId, true)))
+                .as("the GM's player view").doesNotContain(scan.toString());
+        assertThat(json.writeValueAsString(board(snapshots, gm, sessionId))).contains(scan.toString());
+    }
+
+    @Test
+    void thePictureIsMovedReplacedAndRemoved_forTheGmsOnly() {
+        UUID other = store("other");
+        BoardEvent moved = travelMaps.setPicture(gm, sessionId, travelId, new TravelPicture(other, 0.25, 5, -5));
+
+        assertThat(moved.travelChange().picture()).isEqualTo(new TravelPicture(other, 0.25, 5, -5));
+        assertThat(filter.forPlayers(moved)).isNull();
+        assertThat(land(gm).picture().imageId()).isEqualTo(other);
+
+        BoardEvent removed = travelMaps.setPicture(gm, sessionId, travelId, new TravelPicture(null, 0, 0, 0));
+        assertThat(removed.travelChange().picture()).isEqualTo(TravelPicture.NONE);
+        assertThat(land(gm).picture()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 0, 0, large or small", "NaN, 0, 0, large or small", "101, 0, 0, large or small",
+            "1, 20001, 0, can be moved", "1, 0, -20001, can be moved"})
+    void aPictureTooLargeOrTooFarOffIsRefused(double scale, int x, int y, String why) {
+        refused(() -> travelMaps.setPicture(gm, sessionId, travelId, new TravelPicture(scan, scale, x, y)),
+                HttpStatus.BAD_REQUEST, why);
+    }
+
+    @Test
+    void onlyTheGmChoosesOne_ofTheCampaigns() {
+        TravelPicture unknown = new TravelPicture(UUID.randomUUID(), 1, 0, 0);
+        refused(() -> travelMaps.setPicture(gm, sessionId, travelId, unknown), HttpStatus.BAD_REQUEST, "Unknown image");
+        refused(() -> add(unknown), HttpStatus.BAD_REQUEST, "Unknown image");
+        refused(() -> travelMaps.setPicture(player, sessionId, travelId, new TravelPicture(scan, 1, 0, 0)),
+                HttpStatus.FORBIDDEN, "Only the game master");
+        refused(() -> travelMaps.setPicture(gm, sessionId, boardId, new TravelPicture(scan, 1, 0, 0)),
+                HttpStatus.BAD_REQUEST, "only be done on a travel map");
+    }
+
+    @Test
+    void thePictureIsInUse_onceAMap() {
+        assertThat(references.all(sessionId).get(scan)).singleElement().satisfies(use -> {
+            assertThat(use.kind()).isEqualTo(PictureUse.Kind.PAINTED_OVER);
+            assertThat(use.name()).isEqualTo("The March");
+            assertThat(use.mapId()).isEqualTo(travelId);
+        });
+        travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand("The Few", scan));
+        assertThat(references.uses(sessionId, scan).message())
+                .isEqualTo("Used by 1 travel map: change or delete it first");
+
+        UUID other = store("other");
+        List<BoardEvent> told = references.replace(sessionId, Map.of(scan, other));
+        assertThat(told).extracting(BoardEvent::mapId).containsExactly(travelId);
+        assertThat(filter.forPlayers(told.getFirst())).isNull();
+        assertThat(land(gm).picture()).isEqualTo(new TravelPicture(other, 1.5, -20, 30));
+    }
+
+    @Test
+    void whatIsPaintedIsMarkedAndUnmarked_forTheGmsOnly() {
+        travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(MIDDLE), true));
+        BoardEvent plainOnPlain = paint(new TravelHexes(List.of(MIDDLE, 9), new byte[]{3, 3}, null, null, null, null,
+                new byte[]{1, 1}));
+
+        assertThat(filter.forPlayers(plainOnPlain)).as("it looks as it did").isNull();
+        assertThat(plainOnPlain.travelChange().hexes().painted()).containsExactly(1, 1);
+        assertThat(painted()).containsExactly(9, MIDDLE);
+        BoardEvent hills = paint(new TravelHexes(List.of(MIDDLE), new byte[]{4}, null, null, null, null,
+                new byte[]{1}));
+        assertThat(filter.forPlayers(hills).travelChange().hexes().painted()).isNull();
+
+        paint(new TravelHexes(List.of(9), null, null, null, null, null, new byte[]{0}));
+        assertThat(painted()).containsExactly(MIDDLE);
+        refused(() -> paint(new TravelHexes(List.of(1, 2), null, null, null, null, null, new byte[]{1})),
+                HttpStatus.BAD_REQUEST, "do not match");
+    }
+
+    @Test
+    void aRoadAlongASideIsKnownWithItsOwnHex() {
+        int next = GRID.next(MIDDLE, 0);
+        travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(MIDDLE), true));
+
+        BoardEvent event = paint(sideRoads(MIDDLE, 0b111111));
+        assertThat(filter.forPlayers(event).travelChange().hexes().sideRoads()).containsExactly(0b111111);
+        assertThat(filter.forPlayers(paint(sideRoads(next, 0b001000))))
+                .as("it runs along the explored hex, but lies on the one that is not").isNull();
+        assertThat(land(player).sideRoads()[MIDDLE]).isEqualTo((byte) 0b111111);
+        assertThat(land(player).sideRoads()[next]).isZero();
+        assertThat(land(gm).sideRoads()[next]).isEqualTo((byte) 0b001000);
+    }
+
+    @Test
+    void noRoadRunsAlongTheMapsEdge() {
+        int corner = GRID.size() - 1;
+        BoardEvent event = paint(sideRoads(corner, 0b11111111));
+
+        byte kept = event.travelChange().hexes().sideRoads()[0];
+        for (int side = 0; side < TravelGrid.SIDES; side++) {
+            assertThat((kept >> side & 1) != 0).as("side %s", side).isEqualTo(GRID.next(corner, side) >= 0);
+        }
+        assertThat(land(gm).sideRoads()[corner]).isEqualTo(kept).isBetween((byte) 1, (byte) 62);
+        refused(() -> paint(new TravelHexes(List.of(1, 2), null, null, null, null, new byte[]{1}, null)),
+                HttpStatus.BAD_REQUEST, "do not match");
+    }
+
+    @Test
+    void aSiteIsPutAtACorner_andStaysOfItsHex() {
+        travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(MIDDLE), true));
+        TravelSiteDto harbor = site(MIDDLE, 4);
+
+        assertThat(filter.forPlayers(save(harbor)).travelChange().sites()).singleElement()
+                .extracting(TravelSiteDto::place).isEqualTo(4);
+        assertThat(land(player).sites()).singleElement().extracting(TravelSiteDto::place).isEqualTo(4);
+        refused(() -> save(site(MIDDLE, 1)), HttpStatus.BAD_REQUEST, "a site in that hex already");
+        assertThat(save(site(3, null)).travelChange().sites().getFirst().place()).as("not said").isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 7})
+    void aHexHasSixCorners(int place) {
+        refused(() -> save(site(3, place)), HttpStatus.BAD_REQUEST, "or at a corner");
+    }
+
+    @Test
+    void aMapFileHasAllOfIt() throws IOException {
+        paintSome();
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        mapFiles.export(gm, sessionId, travelId, true, true, file);
+
+        UUID copyId = mapFiles.importMap(gm, sessionId, new ByteArrayInputStream(file.toByteArray())).mapId();
+
+        TravelDto copy = land(gm, sessionId, copyId);
+        assertSame(copy);
+        assertThat(copy.picture()).isEqualTo(land(gm).picture());
+    }
+
+    @Test
+    void aCampaignFileHasAllOfIt_withThePictureThere() throws IOException {
+        paintSome();
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        archives.export(sessionId, file);
+
+        var imported = archives.importArchive(new ByteArrayInputStream(file.toByteArray()), "GM", null);
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), gm.role());
+        TravelDto copy = board(snapshots, newGm, imported.sessionId()).maps().getLast().travel();
+        assertSame(copy);
+        assertThat(copy.picture().imageId()).isNotEqualTo(scan);
+        assertThat(copy.picture().showing(scan)).isEqualTo(land(gm).picture());
+        assertThat(references.all(imported.sessionId())).containsKey(copy.picture().imageId());
+    }
+
+    private void paintSome() {
+        paint(new TravelHexes(List.of(9, MIDDLE), new byte[]{4, 3}, null, null, null, new byte[]{1, 6},
+                new byte[]{1, 1}));
+        save(site(MIDDLE, 6));
+    }
+
+    private void assertSame(TravelDto copy) {
+        assertThat(copy.painted()).isEqualTo(land(gm).painted());
+        assertThat(copy.sideRoads()).isEqualTo(land(gm).sideRoads());
+        assertThat(copy.sites()).singleElement().extracting(TravelSiteDto::place).isEqualTo(6);
+    }
+
+    private List<Integer> painted() {
+        byte[] painted = land(gm).painted();
+        return IntStream.range(0, GRID.size()).filter(hex -> (painted[hex >> 3] >> (hex & 7) & 1) != 0)
+                .boxed().toList();
+    }
+
+    private UUID store(String name) {
+        return images.store(gm, sessionId, new MockMultipartFile("file", name + ".png", "image/png",
+                TestImages.pngBytes(name)), ImageType.BACKGROUND);
+    }
+
+    private BoardEvent add(TravelPicture picture) {
+        return maps.addMap(gm, sessionId, new AddMapCommand("The March",
+                new NewTravelMap(8, 6, GridShape.HEX_FLAT, TravelTerrain.PLAIN, picture)));
+    }
+
+    private BoardEvent paint(TravelHexes hexes) {
+        return travelMaps.paint(gm, sessionId, travelId, hexes);
+    }
+
+    private BoardEvent save(TravelSiteDto site) {
+        return travelMaps.saveSite(gm, sessionId, travelId, site);
+    }
+
+    private static TravelHexes sideRoads(int hex, int sides) {
+        return new TravelHexes(List.of(hex), null, null, null, null, new byte[]{(byte) sides}, null);
+    }
+
+    private static TravelSiteDto site(int hex, Integer place) {
+        return new TravelSiteDto(UUID.randomUUID(), hex, TravelSiteType.PORT, "Haven", "", "", false, null, place);
+    }
+
+    private TravelDto land(ParticipantPrincipal actor) {
+        return land(actor, sessionId, travelId);
+    }
+
+    private TravelDto land(ParticipantPrincipal actor, UUID campaign, UUID mapId) {
+        return board(snapshots, actor, campaign).maps().stream().filter(map -> map.id().equals(mapId))
+                .map(MapBoardDto::travel).findFirst().orElseThrow();
+    }
+}

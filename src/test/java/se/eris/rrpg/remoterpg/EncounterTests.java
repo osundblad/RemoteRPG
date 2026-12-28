@@ -85,7 +85,7 @@ class EncounterTests {
         gm = campaign.gm();
         player = campaign.player();
         travelId = maps.addMap(gm, sessionId, new AddMapCommand("The March",
-                new NewTravelMap(8, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN))).mapId();
+                new NewTravelMap(8, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN, null))).mapId();
         maps.setRevealed(gm, sessionId, travelId, new RevealMapCommand(true));
         travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(8, null));
         monsters = generator.create(gm, owner, new GeneratorProjectRequest("Monsters", "", false)).id();

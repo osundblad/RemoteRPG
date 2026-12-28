@@ -172,8 +172,8 @@ class TravelMapTests {
     @Test
     void theGmPaintsTheLayersGiven_andLeavesTheOthers() {
         paint(new TravelHexes(List.of(0, 5), bytes(TravelTerrain.HILLS.code(), TravelTerrain.SEA.code()),
-                bytes(TravelVegetation.FOREST.code(), TravelVegetation.NONE.code()), null, null));
-        BoardEvent event = paint(new TravelHexes(List.of(5, 0), null, null, altitudes(-20, 750), null));
+                bytes(TravelVegetation.FOREST.code(), TravelVegetation.NONE.code()), null, null, null, null));
+        BoardEvent event = paint(new TravelHexes(List.of(5, 0), null, null, altitudes(-20, 750), null, null, null));
 
         TravelDto land = map(gm, travelId).travel();
         assertThat(land.terrain()[0]).isEqualTo(TravelTerrain.HILLS.code());
@@ -200,20 +200,20 @@ class TravelMapTests {
     @Test
     void whatCannotBePaintedIsRefused_andChangesNothing() {
         byte[] plain = bytes(TravelTerrain.PLAIN.code());
-        badPaint(new TravelHexes(null, plain, null, null, null), "Which hexes");
-        badPaint(new TravelHexes(List.of(), new byte[0], null, null, null), "Which hexes");
-        badPaint(new TravelHexes(List.of(GRID.size()), plain, null, null, null), "not on the map");
-        badPaint(new TravelHexes(List.of(-1), plain, null, null, null), "not on the map");
-        badPaint(new TravelHexes(List.of(1, 1), bytes(1, 1), null, null, null), "given twice");
-        badPaint(new TravelHexes(List.of(1, 2), plain, null, null, null), "do not match");
-        badPaint(new TravelHexes(List.of(1), null, null, plain, null), "do not match");
-        badPaint(new TravelHexes(List.of(1), bytes(0), null, null, null), "Unknown terrain");
-        badPaint(new TravelHexes(List.of(1), bytes(7), null, null, null), "Unknown terrain");
-        badPaint(new TravelHexes(List.of(1), null, bytes(10), null, null), "Unknown vegetation");
-        badPaint(new TravelHexes(List.of(1), null, null, altitudes(12_001), null), "above or below the sea");
-        refused(() -> travelMaps.paint(player, sessionId, travelId, new TravelHexes(List.of(1), plain, null, null, null)),
+        badPaint(new TravelHexes(null, plain, null, null, null, null, null), "Which hexes");
+        badPaint(new TravelHexes(List.of(), new byte[0], null, null, null, null, null), "Which hexes");
+        badPaint(new TravelHexes(List.of(GRID.size()), plain, null, null, null, null, null), "not on the map");
+        badPaint(new TravelHexes(List.of(-1), plain, null, null, null, null, null), "not on the map");
+        badPaint(new TravelHexes(List.of(1, 1), bytes(1, 1), null, null, null, null, null), "given twice");
+        badPaint(new TravelHexes(List.of(1, 2), plain, null, null, null, null, null), "do not match");
+        badPaint(new TravelHexes(List.of(1), null, null, plain, null, null, null), "do not match");
+        badPaint(new TravelHexes(List.of(1), bytes(0), null, null, null, null, null), "Unknown terrain");
+        badPaint(new TravelHexes(List.of(1), bytes(7), null, null, null, null, null), "Unknown terrain");
+        badPaint(new TravelHexes(List.of(1), null, bytes(10), null, null, null, null), "Unknown vegetation");
+        badPaint(new TravelHexes(List.of(1), null, null, altitudes(12_001), null, null, null), "above or below the sea");
+        refused(() -> travelMaps.paint(player, sessionId, travelId, new TravelHexes(List.of(1), plain, null, null, null, null, null)),
                 HttpStatus.FORBIDDEN, "Only the game master");
-        refused(() -> travelMaps.paint(gm, sessionId, boardId, new TravelHexes(List.of(1), plain, null, null, null)),
+        refused(() -> travelMaps.paint(gm, sessionId, boardId, new TravelHexes(List.of(1), plain, null, null, null, null, null)),
                 HttpStatus.BAD_REQUEST, "only be done on a travel map");
 
         assertThat(map(gm, travelId).travel().terrain()).containsOnly(TravelTerrain.PLAIN.code());
@@ -238,8 +238,8 @@ class TravelMapTests {
     void thePlayersKnowTheHexesTheyHaveExplored_andNothingOfTheOthers() {
         paint(new TravelHexes(IntStream.range(0, GRID.size()).boxed().toList(),
                 filled(GRID.size(), TravelTerrain.MOUNTAINS.code()), filled(GRID.size(), TravelVegetation.ICE.code()),
-                null, null));
-        paint(new TravelHexes(List.of(MIDDLE, MIDDLE + 1), null, null, altitudes(2000, 2500), null));
+                null, null, null, null));
+        paint(new TravelHexes(List.of(MIDDLE, MIDDLE + 1), null, null, altitudes(2000, 2500), null, null, null));
         explore(MIDDLE);
         show();
 
@@ -270,14 +270,14 @@ class TravelMapTests {
     @Test
     void thePlayersHearOfPaintOnlyWhenWhatTheyKnowChanges() {
         explore(MIDDLE);
-        TravelHexes hills = new TravelHexes(List.of(0, MIDDLE), bytes(4, 4), null, altitudes(900, 901), null);
+        TravelHexes hills = new TravelHexes(List.of(0, MIDDLE), bytes(4, 4), null, altitudes(900, 901), null, null, null);
         assertThat(filter.forPlayers(paint(hills))).as("the map is hidden").isNull();
         show();
 
-        assertThat(filter.forPlayers(paint(new TravelHexes(List.of(0, 1), bytes(1, 1), null, null, null))))
+        assertThat(filter.forPlayers(paint(new TravelHexes(List.of(0, 1), bytes(1, 1), null, null, null, null, null))))
                 .as("unexplored hexes").isNull();
         assertThat(filter.forPlayers(paint(hills))).as("nothing new where they have been").isNull();
-        BoardEvent heard = filter.forPlayers(paint(new TravelHexes(List.of(0, MIDDLE), bytes(5, 5), null, null, null)));
+        BoardEvent heard = filter.forPlayers(paint(new TravelHexes(List.of(0, MIDDLE), bytes(5, 5), null, null, null, null, null)));
         assertThat(heard.travelChange().hexes().hexes()).containsExactly(MIDDLE);
         assertThat(heard.travelChange().hexes().terrain()).containsExactly(5);
         assertThat(TravelMap.altitudeAt(heard.travelChange().hexes().altitude(), 0)).isEqualTo((short) 901);
@@ -359,7 +359,7 @@ class TravelMapTests {
     }
 
     private void paintSome() {
-        paint(new TravelHexes(List.of(0, MIDDLE), bytes(5, 4), bytes(1, 3), altitudes(1700, 300), bytes(0, 0b1001)));
+        paint(new TravelHexes(List.of(0, MIDDLE), bytes(5, 4), bytes(1, 3), altitudes(1700, 300), bytes(0, 0b1001), null, null));
     }
 
     private static void assertSameLand(TravelDto copy, TravelDto land) {
@@ -373,7 +373,7 @@ class TravelMapTests {
 
     private BoardEvent add(int columns, int rows, GridShape shape) {
         return maps.addMap(gm, sessionId, new AddMapCommand("The March",
-                new NewTravelMap(columns, rows, shape, TravelTerrain.PLAIN)));
+                new NewTravelMap(columns, rows, shape, TravelTerrain.PLAIN, null)));
     }
 
     private BoardEvent paint(TravelHexes hexes) {
@@ -398,7 +398,7 @@ class TravelMapTests {
     }
 
     private static TravelHexes lines(int hex, int lines) {
-        return new TravelHexes(List.of(hex), null, null, null, bytes(lines));
+        return new TravelHexes(List.of(hex), null, null, null, bytes(lines), null, null);
     }
 
     private static byte[] bytes(int... values) {

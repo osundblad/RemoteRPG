@@ -16,10 +16,28 @@ export interface HexLand {
   readonly altitude: number;
   /** Its rivers (the lowest three bits) and roads (the next three), each for one of the {@link DIRECTIONS}. */
   readonly lines: number;
+  /** The roads along the inside of its six sides, a bit for each, numbered round it (see land-grid). */
+  readonly sideRoads: number;
+  /** 1 when the GM has painted it, so that it hides the picture under the map, else 0; the players are not told. */
+  readonly painted: number;
 }
 
 /** The layers a kind of brush paints. */
 export type Layer = keyof HexLand;
+
+/** Whether two hexes have the same in them. */
+export function sameLand(a: HexLand, b: HexLand): boolean {
+  return LAYERS.every((layer) => a[layer] === b[layer]);
+}
+
+const LAYERS: readonly Layer[] = [
+  'terrain',
+  'vegetation',
+  'altitude',
+  'lines',
+  'sideRoads',
+  'painted',
+];
 
 /** The layers of a land, a value for each hex. */
 export class Land {
@@ -28,7 +46,10 @@ export class Land {
     private readonly vegetation: Uint8Array,
     private readonly altitude: Uint8Array,
     private readonly lines: Uint8Array,
+    private readonly sideRoads: Uint8Array,
     private readonly explored: Uint8Array,
+    /** A bit for each hex; null where all count as painted. */
+    private readonly paintedBits: Uint8Array | null,
   ) {}
 
   private static readonly read = new WeakMap<TravelMap, Land>();
@@ -42,7 +63,9 @@ export class Land {
         bytesOf(travel.vegetation),
         bytesOf(travel.altitude),
         bytesOf(travel.lines),
+        travel.sideRoads ? bytesOf(travel.sideRoads) : new Uint8Array(travel.columns * travel.rows),
         bytesOf(travel.explored),
+        travel.painted ? bytesOf(travel.painted) : null,
       );
       Land.read.set(travel, land);
     }
@@ -55,12 +78,14 @@ export class Land {
       vegetation: this.vegetation[index],
       altitude: altitudeAt(this.altitude, index),
       lines: this.lines[index],
+      sideRoads: this.sideRoads[index],
+      painted: this.paintedBits ? bitAt(this.paintedBits, index) : 1,
     };
   }
 
   /** Whether the players have explored the hex. */
   isExplored(index: number): boolean {
-    return ((this.explored[index >> 3] >> (index & 7)) & 1) === 1;
+    return bitAt(this.explored, index) === 1;
   }
 
   /** The travel map with what changed on it; the one given stays as it is. */
@@ -74,11 +99,21 @@ export class Land {
       after = { ...after, explored: textOf(explored) };
       Land.read.set(
         after,
-        new Land(land.terrain, land.vegetation, land.altitude, land.lines, explored),
+        new Land(
+          land.terrain,
+          land.vegetation,
+          land.altitude,
+          land.lines,
+          land.sideRoads,
+          explored,
+          land.paintedBits,
+        ),
       );
     }
-    const { party, sites, sitesGone, rules, times, suggestions, suggestionsGone } = change;
-    if (!party && !sites && !sitesGone && !rules && !times && !suggestions && !suggestionsGone) {
+    const { party, sites, sitesGone, rules, times, suggestions, suggestionsGone, picture } = change;
+    if (
+      ![party, sites, sitesGone, rules, times, suggestions, suggestionsGone, picture].some(Boolean)
+    ) {
       return after;
     }
     const land = Land.of(after);
@@ -92,6 +127,7 @@ export class Land {
       ...(party ? { party } : {}),
       ...(rules ? { rules } : {}),
       ...(times ? { times } : {}),
+      ...(picture ? { picture: picture.imageId ? picture : null } : {}),
       ...(suggesting.size
         ? {
             suggestions: [
@@ -127,7 +163,11 @@ export class Land {
       layer(before.vegetation, painted.vegetation, 1),
       layer(before.altitude, painted.altitude, 2),
       layer(before.lines, painted.lines, 1),
+      layer(before.sideRoads, painted.sideRoads, 1),
       before.explored,
+      before.paintedBits && painted.painted
+        ? withBits(before.paintedBits, painted.hexes, bytesOf(painted.painted))
+        : before.paintedBits,
     );
     const after: TravelMap = {
       ...travel,
@@ -135,6 +175,8 @@ export class Land {
       vegetation: painted.vegetation ? textOf(land.vegetation) : travel.vegetation,
       altitude: painted.altitude ? textOf(land.altitude) : travel.altitude,
       lines: painted.lines ? textOf(land.lines) : travel.lines,
+      ...(painted.sideRoads ? { sideRoads: textOf(land.sideRoads) } : {}),
+      ...(painted.painted && land.paintedBits ? { painted: textOf(land.paintedBits) } : {}),
     };
     Land.read.set(after, land);
     return after;
@@ -162,18 +204,34 @@ export function hexesOf(
         }
       : {}),
     ...(layers.includes('lines') ? { lines: single('lines') } : {}),
+    ...(layers.includes('sideRoads') ? { sideRoads: single('sideRoads') } : {}),
+    ...(layers.includes('painted') ? { painted: single('painted') } : {}),
   };
 }
 
 /** The layers some painted hexes have values for. */
 export function layersOf(painted: TravelHexes): Layer[] {
-  return (['terrain', 'vegetation', 'altitude', 'lines'] as const).filter((l) => !!painted[l]);
+  return LAYERS.filter((layer) => !!painted[layer]);
 }
 
 /** What the hexes {@code painted} are now, in the same layers: painting that takes the painting back. */
 export function unpainted(travel: TravelMap, painted: TravelHexes): TravelHexes {
   const land = Land.of(travel);
   return hexesOf(new Map(painted.hexes.map((hex) => [hex, land.at(hex)])), layersOf(painted));
+}
+
+function bitAt(bits: Uint8Array, index: number): number {
+  return (bits[index >> 3] >> (index & 7)) & 1;
+}
+
+/** The bits with those of some hexes as given, a byte for each. */
+function withBits(bits: Uint8Array, hexes: readonly number[], values: Uint8Array): Uint8Array {
+  const after = bits.slice();
+  hexes.forEach((hex, i) => {
+    const bit = 1 << (hex & 7);
+    after[hex >> 3] = values[i] ? after[hex >> 3] | bit : after[hex >> 3] & ~bit;
+  });
+  return after;
 }
 
 function altitudeAt(bytes: Uint8Array, index: number): number {

@@ -760,7 +760,7 @@ describe('PixiBoard', () => {
       expect(callbacks.exploreHexes).toHaveBeenCalledExactlyOnceWith('m1', [11, 19], true);
       board.setTool('site');
       click(next.x, next.y);
-      expect(callbacks.placeSite).toHaveBeenCalledExactlyOnceWith(19);
+      expect(callbacks.placeSite).toHaveBeenCalledExactlyOnceWith(19, 0);
       expect(callbacks.pickHex).not.toHaveBeenCalled();
     });
   });

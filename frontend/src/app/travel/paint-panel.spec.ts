@@ -88,4 +88,16 @@ describe('PaintPanel', () => {
     fixture.detectChanges();
     expect(root.textContent).toContain('stays hidden');
   });
+
+  it('draws roads through the hexes, or along their sides when asked to', () => {
+    const { panel, root, click, pick } = create();
+    expect(root.querySelector('[aria-label="How the road runs"]')).toBeNull();
+    pick('Roads');
+    expect(root.querySelector('.tool-caption')!.textContent).toContain('through the hexes');
+    click('Along the sides');
+    expect(panel.brush()).toMatchObject({ what: 'road', road: 'sides' });
+    expect(root.querySelector('.tool-caption')!.textContent).toContain('bank of a river');
+    click('Erase');
+    expect(root.querySelector('[aria-label="How the road runs"]')).toBeNull();
+  });
 });

@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { travelMap } from '../../../testing/travel-map';
+import { TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter } from '../../core/hexes';
 import { GridShape } from '../../core/models';
 import { NoticeService } from '../../ui/notices';
@@ -121,5 +123,30 @@ describe('GridLineUp', () => {
     store.seesAsGm.set(false);
     TestBed.tick();
     expect(lineUp.state()).toBeNull();
+  });
+
+  it('lines up the picture a travel map is painted over, further than a background can be scaled', () => {
+    const set = cave('HEX_FLAT');
+    const setPicture = vi
+      .spyOn(TestBed.inject(TravelCommands), 'setPicture')
+      .mockReturnValue(undefined);
+    const picture = { imageId: 'land', scale: 0.05, x: 0, y: 0 };
+    set.maps.update((all) =>
+      all.map((m, i) =>
+        i === 0 ? { ...m, mapImageId: null, travel: { ...travelMap(), picture } } : m,
+      ),
+    );
+    TestBed.tick();
+    const { lineUp, notices, store } = set;
+    lineUp.start();
+    const first = hexCenter('HEX_FLAT', { q: 1, r: 1 });
+    lineUp.pick(first);
+    lineUp.pick({ x: first.x, y: first.y + 140 });
+    lineUp.finish(4);
+    const [mapId, placed] = setPicture.mock.lastCall!;
+    expect([mapId, placed.imageId, placed.scale]).toEqual(['m1', 'land', 0.1]);
+    expect(store.setImageScale).not.toHaveBeenCalled();
+    notices.act(notices.notices()[0].id);
+    expect(setPicture).toHaveBeenLastCalledWith('m1', picture);
   });
 });

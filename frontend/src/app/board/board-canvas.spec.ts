@@ -27,6 +27,8 @@ function fakePixi() {
     setCovered: vi.fn(),
     setEraseColors: vi.fn(),
     setLandBrush: vi.fn(),
+    setLandShare: vi.fn(),
+    setMovedSite: vi.fn(),
     setPickedHex: vi.fn(),
     setWays: vi.fn(),
     setPlacementAreas: vi.fn(),

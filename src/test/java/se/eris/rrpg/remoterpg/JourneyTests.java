@@ -143,7 +143,7 @@ class JourneyTests {
         player = campaign.player();
         boardId = campaign.mapId();
         travelId = maps.addMap(gm, sessionId, new AddMapCommand("The March",
-                new NewTravelMap(COLUMNS, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN))).mapId();
+                new NewTravelMap(COLUMNS, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN, null))).mapId();
         travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, null, null));
         reveal(true);
         place(8);
@@ -503,7 +503,7 @@ class JourneyTests {
         @BeforeEach
         void aLargerMap() {
             travelId = maps.addMap(gm, sessionId, new AddMapCommand("The North",
-                    new NewTravelMap(30, 30, GridShape.HEX_POINTY, TravelTerrain.HILLS))).mapId();
+                    new NewTravelMap(30, 30, GridShape.HEX_POINTY, TravelTerrain.HILLS, null))).mapId();
             reveal(true);
             place(0);
         }
@@ -520,7 +520,7 @@ class JourneyTests {
             byte[] marsh = new byte[30 * 30];
             Arrays.fill(marsh, TravelVegetation.MARSH.code());
             travelMaps.paint(gm, sessionId, travelId, new TravelHexes(IntStream.range(0, marsh.length).boxed().toList(),
-                    null, marsh, null, null));
+                    null, marsh, null, null, null, null));
             travelMaps.setRules(gm, sessionId, travelId, new TravelRules(0, new TravelTimes(TravelTimes.MAX_MINUTES,
                     60, 10, Map.of(TravelTerrain.HILLS, TravelTimes.MAX_PERCENT),
                     Map.of(TravelVegetation.MARSH, TravelTimes.MAX_PERCENT)), null));
@@ -716,7 +716,7 @@ class JourneyTests {
     /** A lake in one hex, with land on both sides. */
     private void lake() {
         travelMaps.paint(gm, sessionId, travelId, new TravelHexes(List.of(LAKE),
-                new byte[]{TravelTerrain.LAKE.code()}, null, null, null));
+                new byte[]{TravelTerrain.LAKE.code()}, null, null, null, null, null));
     }
 
     private void keepTime(boolean playersSee) {

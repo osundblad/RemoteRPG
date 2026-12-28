@@ -147,5 +147,90 @@
     "from": 0,
     "to": 1,
     "minutes": 45
+  },
+  {
+    "case": "roads along the sides that meet at a corner",
+    "terrain": [5, 5, 5],
+    "sideRoads": [2, 4, 0],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": 120
+  },
+  {
+    "case": "the same the other way",
+    "terrain": [5, 5, 5],
+    "sideRoads": [2, 4, 0],
+    "way": "FOOT",
+    "from": 1,
+    "to": 0,
+    "minutes": 120
+  },
+  {
+    "case": "roads along the sides that do not meet",
+    "terrain": [5, 5, 5],
+    "sideRoads": [2, 16, 0],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": 360
+  },
+  {
+    "case": "a road along the side of one hex only",
+    "terrain": [5, 5, 5],
+    "sideRoads": [1, 0, 0],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": 360
+  },
+  {
+    "case": "roads on both sides of a line meet at its ends",
+    "terrain": [5, 5, 5],
+    "sideRoads": [1, 8, 0],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": 120
+  },
+  {
+    "case": "roads on both banks of a river do not",
+    "terrain": [5, 5, 5],
+    "sideRoads": [1, 8, 0],
+    "river": [0, 1],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": 360
+  },
+  {
+    "case": "a road that crosses a river does so over a bridge",
+    "terrain": [5, 5, 5],
+    "sideRoads": [2, 4, 0],
+    "river": [0, 1],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": 120
+  },
+  {
+    "case": "the same the other way over",
+    "terrain": [5, 5, 5],
+    "sideRoads": [2, 4, 0],
+    "river": [0, 1],
+    "way": "FOOT",
+    "from": 1,
+    "to": 0,
+    "minutes": 120
+  },
+  {
+    "case": "a road along a river does not cross it",
+    "terrain": [5, 5, 5],
+    "sideRoads": [1, 4, 0],
+    "river": [0, 1],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": 360
   }
 ]

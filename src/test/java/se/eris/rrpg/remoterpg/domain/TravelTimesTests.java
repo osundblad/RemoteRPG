@@ -19,9 +19,12 @@ class TravelTimesTests {
     private static final Path CASES = Path.of("frontend", "src", "app", "travel", "travel-time.cases.json");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** A case of the file: a row of hexes, perhaps a road between two of them, and a step from one to the next. */
+    /**
+     * A case of the file: a row of hexes, perhaps a road or a river between two of them, roads along the sides of each,
+     * and a step from one to the next.
+     */
     record Case(@JsonProperty("case") String name, List<Byte> terrain, List<Byte> vegetation, List<Integer> road,
-                TravelTimes times, TravelWay way, int from, int to, Integer minutes) {
+                List<Integer> river, List<Byte> sideRoads, TravelTimes times, TravelWay way, int from, int to, Integer minutes) {
 
         @Override
         public String toString() {
@@ -42,18 +45,28 @@ class TravelTimesTests {
             land.getTerrain()[hex] = c.terrain().get(hex);
             land.getVegetation()[hex] = c.vegetation() == null ? 0 : c.vegetation().get(hex);
         }
-        if (c.road() != null) {
-            int a = c.road().getFirst();
-            for (int direction = 0; direction < TravelGrid.DIRECTIONS.size(); direction++) {
-                if (grid.next(a, direction) == c.road().getLast()) {
-                    land.getLines()[a] |= (byte) (0b1000 << direction);
-                }
-            }
-            assertThat(land.getLines()[a]).as("the road is there").isNotZero();
+        draw(land, grid, c.road(), 0b1000);
+        draw(land, grid, c.river(), 1);
+        for (int hex = 0; c.sideRoads() != null && hex < grid.size(); hex++) {
+            land.getSideRoads()[hex] = c.sideRoads().get(hex);
         }
         TravelTimes times = c.times() == null ? TravelTimes.DEFAULT : c.times();
 
         assertThat(times.minutes(land, grid, c.way(), c.from(), c.to())).isEqualTo(c.minutes() == null ? -1 : c.minutes());
+    }
+
+    /** Draws a line between two hexes, if there is to be one: {@code first} is its bit for the first direction. */
+    private static void draw(TravelMap land, TravelGrid grid, List<Integer> between, int first) {
+        if (between == null) {
+            return;
+        }
+        int a = between.getFirst();
+        for (int direction = 0; direction < TravelGrid.DIRECTIONS.size(); direction++) {
+            if (grid.next(a, direction) == between.getLast()) {
+                land.getLines()[a] |= (byte) (first << direction);
+            }
+        }
+        assertThat(land.getLines()[a]).as("the line is there").isNotZero();
     }
 
     @Test

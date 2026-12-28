@@ -15,6 +15,7 @@ import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
 import { HexTool, isHexTool } from './hex-tool';
+import type { TravelLayer } from './travel-layer';
 import { LandTool } from './land-tool';
 import { MeasureLayer } from './measure-layer';
 import { Ruler } from './ruler';
@@ -96,6 +97,8 @@ export interface PointerParts {
   land: LandTool;
   /** The GM's other tools for the hexes of a travel map. */
   hexes: HexTool;
+  /** The signs of a travel map's sites, which may stand at the corner of another hex. */
+  travel: TravelLayer;
   /** The signs of stairs, which light up while a token is dragged and under the pointer. */
   stairs: StairsLayer;
   /** The pictures over the tokens follow their objects (see PixiBoard). */
@@ -804,10 +807,10 @@ export class BoardPointer {
     this.parts.templates.stopAim();
   };
 
-  /** A click on a hex of a travel map picks it; two in a row on the same one open what is there. */
+  /** A click on a hex of a travel map, or on the sign of its site, picks it; two in a row on the same one open what is there. */
   private clickHex(at: { x: number; y: number }): void {
     const { x, y } = this.view.toBoard(at);
-    const hex = this.parts.hexes.hexUnder({ x, y });
+    const hex = this.parts.travel.siteAt({ x, y }) ?? this.parts.hexes.hexUnder({ x, y });
     const now = performance.now();
     const again = hex >= 0 && this.lastHexClick?.hex === hex;
     if (again && now - this.lastHexClick!.at < DOUBLE_CLICK_MS) {

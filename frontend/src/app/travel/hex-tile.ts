@@ -93,6 +93,17 @@ export function drawHexTile(
   }
 }
 
+/** Draws only a hex's edges, light on dark so that they show on any picture under them. */
+export function drawHexEdges(g: TileContext, shape: HexShape): void {
+  hexPath(g, shape);
+  g.lineWidth = 2.5;
+  g.strokeStyle = '#00000060';
+  g.stroke();
+  g.lineWidth = 1;
+  g.strokeStyle = '#ffffffb0';
+  g.stroke();
+}
+
 function hexPath(g: TileContext, shape: HexShape): void {
   const turn = shape === 'HEX_FLAT' ? 0 : Math.PI / 6;
   g.beginPath();

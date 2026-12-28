@@ -12,7 +12,10 @@ import {
 import type { BoardPoint } from '../../board/distances';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
+import { TravelCommands } from '../../core/commands/travel-commands';
 import { isHexes } from '../../core/hexes';
+import type { MapState } from '../../core/models';
+import { MAX_PICTURE_PERCENT, MIN_PICTURE_PERCENT } from '../../travel/paint-over';
 import { NoticeService } from '../../ui/notices';
 
 /**
@@ -31,6 +34,17 @@ export type LineUpState =
       problem: string | null;
     };
 
+/** How a map's picture lies, on a travel map the one it is painted over; null for no picture. */
+function placementOf(map: MapState | null | undefined): PicturePlacement | null {
+  if (map?.travel) {
+    const { picture } = map.travel;
+    return picture ? { scale: picture.scale, offsetX: picture.x, offsetY: picture.y } : null;
+  }
+  return map?.mapImageId
+    ? { scale: map.imageScale, offsetX: map.imageOffsetX, offsetY: map.imageOffsetY }
+    : null;
+}
+
 /**
  * GM: Line up the grid..., which scales and moves the shown map's picture so the grid lies on the one drawn in it. The
  * GM clicks the middles of two of the picture's squares or hexes along a straight line and says how many apart they
@@ -41,6 +55,7 @@ export type LineUpState =
 export class GridLineUp {
   private readonly store = inject(BoardStore);
   private readonly mapCommands = inject(MapCommands);
+  private readonly travelCommands = inject(TravelCommands);
   private readonly notices = inject(NoticeService);
 
   readonly state = signal<LineUpState | null>(null);
@@ -57,7 +72,7 @@ export class GridLineUp {
       const map = this.store.activeMap();
       const gm = this.store.seesAsGm();
       untracked(() => {
-        if (this.state() && (!gm || !map?.mapImageId || map.id !== this.mapId)) {
+        if (this.state() && (!gm || !placementOf(map) || map?.id !== this.mapId)) {
           this.cancel();
         }
       });
@@ -67,7 +82,7 @@ export class GridLineUp {
   /** Starts lining up the shown map's grid with its picture: the board waits for the first click. */
   start(): void {
     const map = this.store.activeMap();
-    if (map?.mapImageId && this.store.seesAsGm()) {
+    if (map && placementOf(map) && this.store.seesAsGm()) {
       this.mapId = map.id;
       this.state.set({ step: 'first' });
     }
@@ -115,7 +130,8 @@ export class GridLineUp {
   finish(steps: number): void {
     const state = this.state();
     const map = this.store.activeMap();
-    if (state?.step !== 'count' || !map || map.id !== this.mapId) {
+    const before = placementOf(map);
+    if (state?.step !== 'count' || !map || !before || map.id !== this.mapId) {
       return;
     }
     const cells = isHexes(map.gridShape) ? 'hexes' : 'squares';
@@ -126,17 +142,15 @@ export class GridLineUp {
       });
       return;
     }
-    const before: PicturePlacement = {
-      scale: map.imageScale,
-      offsetX: map.imageOffsetX,
-      offsetY: map.imageOffsetY,
-    };
+    const [least, most] = map.travel
+      ? [MIN_PICTURE_PERCENT, MAX_PICTURE_PERCENT]
+      : [MIN_SCALE_PERCENT, MAX_SCALE_PERCENT];
     const after = linedUp(before, state.first, state.second, steps, map.gridShape ?? 'SQUARES');
     const percent = Math.round(after.scale * 1e4) / 100;
-    if (percent < MIN_SCALE_PERCENT || percent > MAX_SCALE_PERCENT) {
+    if (percent < least || percent > most) {
       this.state.set({
         ...state,
-        problem: `That needs a scale of ${percent}%; the scale can be ${MIN_SCALE_PERCENT}% to ${MAX_SCALE_PERCENT}%.`,
+        problem: `That needs a scale of ${percent}%; the scale can be ${least}% to ${most}%.`,
       });
       return;
     }
@@ -154,6 +168,12 @@ export class GridLineUp {
 
   /** Gives a map's picture a scale and offset. */
   private place(mapId: string, placement: PicturePlacement): void {
+    const picture = this.store.board()?.maps.find((map) => map.id === mapId)?.travel?.picture;
+    if (picture) {
+      const { scale, offsetX: x, offsetY: y } = placement;
+      this.travelCommands.setPicture(mapId, { ...picture, scale, x, y });
+      return;
+    }
     this.mapCommands.setImageScale(placement.scale, mapId);
     this.mapCommands.setImageOffset(placement.offsetX, placement.offsetY, mapId);
   }

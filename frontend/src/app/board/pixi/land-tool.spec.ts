@@ -95,6 +95,88 @@ describe('LandTool', () => {
     expect(erasing.after().land.at(road.index).lines).toBe(1); // the river stays
   });
 
+  describe('with a road along the sides', () => {
+    const sides = (hex: number, land: Land) => land.at(hex).sideRoads;
+    /** A point just inside a hex, by the middle of the side it shares with a neighbor. */
+    const inside = (hex: number, next: number) => {
+      const [a, b] = lineBetween(grid, hex, next, 'river');
+      const middle = at(hex);
+      return {
+        x: (a.x + b.x) / 2 + (middle.x - (a.x + b.x) / 2) * 0.15,
+        y: (a.y + b.y) / 2 + (middle.y - (a.y + b.y) / 2) * 0.15,
+      };
+    };
+
+    it('draws one piece with a click, on the side of the line that was pressed', () => {
+      const { tool, after } = setup({ what: 'road', road: 'sides' });
+      tool.press(inside(MIDDLE, below));
+      tool.end();
+      expect(after().hexes).toEqual([MIDDLE]);
+      expect(sides(MIDDLE, after().land)).toBe(1 << grid.sideTo(MIDDLE, below));
+      tool.press(inside(below, MIDDLE));
+      tool.end();
+      expect(after().hexes).toEqual([below]);
+    });
+
+    it('goes round on the bank it was begun on, whichever side the pointer strays to', () => {
+      const { tool, after } = setup({ what: 'road', road: 'sides' });
+      // Along the lower sides of a row of hexes, straying below the line on the way.
+      const row = [17, 18, 19, 20, 21];
+      tool.press(inside(row[0], row[0] + 8));
+      row.slice(1).forEach((hex) => tool.follow(inside(hex + 8, hex)));
+      tool.end();
+      const { hexes, land } = after();
+      expect(hexes.length).toBeGreaterThan(3);
+      const kept = hexes.filter((hex) => row.includes(hex));
+      expect(kept).toEqual(hexes);
+      hexes.forEach((hex) => expect(sides(hex, land)).not.toBe(0));
+    });
+
+    it('lies on the land beside water, and not between two hexes of water', () => {
+      const shore = travelMap({ [below]: { terrain: SEA } });
+      const { tool, after } = setup({ what: 'road', road: 'sides' }, shore);
+      tool.press(inside(below, MIDDLE));
+      tool.end();
+      expect(after().hexes).toEqual([MIDDLE]);
+
+      const sea = travelMap({ [below]: { terrain: SEA }, [MIDDLE]: { terrain: SEA } });
+      const drowned = setup({ what: 'road', road: 'sides' }, sea);
+      drowned.tool.press(inside(MIDDLE, below));
+      drowned.tool.end();
+      expect(drowned.callbacks.paintLand).not.toHaveBeenCalled();
+    });
+
+    it('is shown before the press, and erased piece by piece, the nearest first', () => {
+      const { tool } = setup({ what: 'road', road: 'sides' });
+      tool.follow(inside(MIDDLE, below));
+      expect(tool.outline.bounds.width).toBeGreaterThan(0);
+
+      const side = grid.sideTo(MIDDLE, below);
+      const road = grid.between(MIDDLE, below, 'road')!;
+      const both = travelMap({
+        [road.index]: { lines: road.bit, sideRoads: (1 << side) | (1 << ((side + 3) % 6)) },
+      });
+      const erasing = setup({ what: 'road', how: 'erase' }, both);
+      const [a] = lineBetween(grid, MIDDLE, below, 'river');
+      erasing.tool.press({ x: a.x, y: a.y });
+      erasing.tool.end();
+      const { land } = erasing.after();
+      expect(sides(MIDDLE, land)).toBe(1 << ((side + 3) % 6));
+      expect(land.at(road.index).lines).toBe(road.bit);
+    });
+  });
+
+  it('paints plain on plain where there is a picture under the map', () => {
+    const { tool, after } = setup(
+      { terrain: null, vegetation: null },
+      travelMap({ [MIDDLE]: { painted: 0 } }),
+    );
+    tool.press(at(MIDDLE));
+    tool.end();
+    expect(after().hexes).toEqual([MIDDLE]);
+    expect(after().land.at(MIDDLE).painted).toBe(1);
+  });
+
   it('draws a river along the side the pointer is near, and none from the middle of a hex', () => {
     const { tool, callbacks, after } = setup({ what: 'river' });
     tool.press(at(MIDDLE));
@@ -189,6 +271,21 @@ describe('LandLayer', () => {
     expect(layer.land!.at(MIDDLE).terrain).toBe(HILLS);
     layer.sync(renderState({ travel: travelMap(), gridShape: 'HEX_FLAT' }));
     expect(layer.land!.at(MIDDLE)).toEqual(PLAIN_LAND);
+  });
+
+  it('shows over a picture the painted hexes thinner, and only the edges of the others', () => {
+    const { layer } = setup({}, travelMap({ 1: { painted: 0 } }));
+    const plain = tiles(layer)[1].texture;
+    layer.setOverPicture(0.6);
+    expect(
+      tiles(layer)
+        .map((tile) => tile.alpha)
+        .slice(0, 3),
+    ).toEqual([0.6, 1, 0.6]);
+    expect(tiles(layer)[1].texture).not.toBe(plain);
+    layer.setOverPicture(null);
+    expect(tiles(layer)[1].texture).toBe(plain);
+    expect(tiles(layer)[0].alpha).toBe(1);
   });
 
   it('writes the heights while asked to, but none in a hex not explored', () => {

@@ -12,7 +12,7 @@ import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
-import { Brush, HOW, PaintHow, PaintWhat } from './brush';
+import { Brush, HOW, PaintHow, PaintWhat, RoadWay } from './brush';
 import { drawHexTile, tileSize } from './hex-tile';
 import {
   GRASSLAND,
@@ -70,9 +70,15 @@ const HINTS: Readonly<Record<PaintWhat, Partial<Record<PaintHow, string>>>> = {
     erase: 'press and drag along a river to take it away.',
   },
   road: {
-    brush: 'press in a hex and drag on to the next ones.',
-    erase: 'press or drag over hexes to take their roads away.',
+    erase: 'press or drag over a road to take it away, piece by piece.',
   },
+};
+
+/** What drawing a road does, by how it runs. */
+const ROAD_HINTS: Readonly<Record<RoadWay, string>> = {
+  through: 'through the hexes: press in a hex and drag on to the next ones.',
+  sides:
+    'along the sides: press inside a hex, near a side, and drag along it. The road stays on that bank of a river.',
 };
 
 /**
@@ -114,6 +120,23 @@ const HINTS: Readonly<Record<PaintWhat, Partial<Record<PaintHow, string>>>> = {
         Pick a tool above to paint.
       }
     </p>
+    @if (brush().what === 'road' && brush().how === 'brush') {
+      <div class="tools" role="group" aria-label="How the road runs">
+        @for (way of roadWays; track way.way) {
+          <button
+            type="button"
+            class="icon"
+            [class.active]="brush().road === way.way"
+            [attr.aria-label]="way.label"
+            [attr.aria-pressed]="brush().road === way.way"
+            [title]="way.title"
+            (click)="change({ road: way.way })"
+          >
+            <app-icon [name]="way.icon" />
+          </button>
+        }
+      </div>
+    }
     @if (sized()) {
       <div class="field">
         <span>Brush size</span>
@@ -302,7 +325,12 @@ export class PaintPanel {
       title: 'Height: how high the hexes are, in meters',
     },
     { value: 'river', label: 'Rivers', icon: 'river', title: 'Rivers: along the hexes’ sides' },
-    { value: 'road', label: 'Roads', icon: 'road', title: 'Roads: from hex to hex' },
+    {
+      value: 'road',
+      label: 'Roads',
+      icon: 'road',
+      title: 'Roads: through the hexes or along their sides',
+    },
   ];
   protected readonly sizes: readonly SegmentOption<number>[] = [
     { value: 0, label: '1 hex', text: '1', title: 'One hex at a time' },
@@ -310,14 +338,34 @@ export class PaintPanel {
     { value: 2, label: '19 hexes', text: '19', title: 'A hex and two rings around it' },
   ];
 
+  protected readonly roadWays: readonly {
+    readonly way: RoadWay;
+    readonly label: string;
+    readonly icon: IconName;
+    readonly title: string;
+  }[] = [
+    {
+      way: 'through',
+      label: 'Through the hexes',
+      icon: 'hex-through',
+      title: 'Through the hexes: from middle to middle',
+    },
+    {
+      way: 'sides',
+      label: 'Along the sides',
+      icon: 'hex-sides',
+      title: 'Along the sides of the hexes: on the bank of a river, or the shore',
+    },
+  ];
+
   protected readonly buttons = computed(() =>
     HOW_BUTTONS.filter((b) => HOW[this.brush().what].includes(b.how)),
   );
   protected readonly caption = computed(() => {
-    const { what, how } = this.brush();
+    const { what, how, road } = this.brush();
     return {
       label: `${this.whats.find((w) => w.value === what)?.label}, ${how}`,
-      hint: HINTS[what][how] ?? '',
+      hint: what === 'road' && how === 'brush' ? ROAD_HINTS[road] : (HINTS[what][how] ?? ''),
     };
   });
   /** Whether the brush's size counts: not for a fill, nor for rivers and roads. */

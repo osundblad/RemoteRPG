@@ -24,6 +24,7 @@ import type { BoardBox } from '../rect';
 import { ColorPicker } from '../color-picker';
 import { ConfirmDialog } from '../confirm-dialog';
 import { ImageSelector } from '../image-selector';
+import { LineUpControls } from '../line-up-controls';
 import { mapFileKind } from '../map-file-kind';
 import { VttImportDialog } from '../vtt-import-dialog';
 import { MAX_IMAGE_OFFSET, MAX_SCALE_PERCENT, MIN_SCALE_PERCENT } from '../line-up';
@@ -43,6 +44,7 @@ import { LimitsService } from '../../core/limits';
     ConfirmDialog,
     Icon,
     ImageSelector,
+    LineUpControls,
     RetryingPicture,
     SheetSection,
     VttImportDialog,
@@ -148,51 +150,7 @@ import { LimitsService } from '../../core/limits';
             · {{ scalePercent() }}%
           </summary>
           <div class="fit-body">
-            @if (actions.lineUpState(); as lineUp) {
-              <div class="line-up" role="group" aria-label="Line up the grid">
-                @if (lineUp.step === 'count') {
-                  <label class="field"
-                    >How many {{ cells() }} apart?
-                    <input
-                      #steps
-                      type="number"
-                      min="1"
-                      step="1"
-                      [attr.aria-label]="'How many ' + cells() + ' apart'"
-                      [value]="lineUpGuess()"
-                      (keydown.enter)="actions.finishLineUp(steps.valueAsNumber)"
-                    />
-                  </label>
-                  @if (lineUpProblem(); as problem) {
-                    <p class="problem">{{ problem }}</p>
-                  }
-                  <div class="line-up-actions">
-                    <button type="button" (click)="actions.finishLineUp(steps.valueAsNumber)">
-                      Line up
-                    </button>
-                    <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
-                  </div>
-                } @else {
-                  <p>
-                    @if (lineUp.step === 'first') {
-                      Click the middle of a {{ cell() }} in the picture, near an edge.
-                    } @else {
-                      Now click the middle of one far away along a straight line of {{ cells() }}.
-                    }
-                  </p>
-                  @if (lineUpProblem(); as problem) {
-                    <p class="problem">{{ problem }}</p>
-                  }
-                  <div class="line-up-actions">
-                    <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
-                  </div>
-                }
-              </div>
-            } @else {
-              <button type="button" [title]="lineUpTitle()" (click)="actions.startLineUp()">
-                Line up the grid...
-              </button>
-            }
+            <app-line-up-controls [hexes]="hexes()" />
             <div class="size">
               <label class="field"
                 >{{ hexes() ? 'Hexes across' : 'Width in squares' }}
@@ -438,17 +396,6 @@ import { LimitsService } from '../../core/limits';
     .fit-body .offset-group {
       margin-top: 0;
     }
-    .line-up {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-xs);
-      padding: var(--space-sm);
-      border: 1px solid var(--accent);
-      border-radius: var(--radius);
-    }
-    .line-up p {
-      margin: 0;
-    }
     .board-fit {
       display: flex;
       flex-direction: column;
@@ -457,10 +404,6 @@ import { LimitsService } from '../../core/limits';
     }
     .board-fit p {
       margin: 0;
-    }
-    .line-up-actions {
-      display: flex;
-      gap: var(--space-xs);
     }
   `,
 })
@@ -546,22 +489,6 @@ export class MapBackgroundPanel {
   protected readonly cells = computed(() => (this.hexes() ? 'hexes' : 'squares'));
   /** One square or hex, in words. */
   protected readonly cell = computed(() => (this.hexes() ? 'hex' : 'square'));
-  /** The steps Line up the grid... guessed between the two clicks, for the GM to check. */
-  protected readonly lineUpGuess = computed(() => {
-    const state = this.actions.lineUpState();
-    return state?.step === 'count' ? state.guess : null;
-  });
-  /** Why the last click or count of Line up the grid... could not be used. */
-  protected readonly lineUpProblem = computed(() => {
-    const state = this.actions.lineUpState();
-    return state && state.step !== 'first' ? state.problem : null;
-  });
-  protected readonly lineUpTitle = computed(
-    () =>
-      `Scales and moves the picture so the grid lies on the one drawn in it: click the middles of two ${this.cells()} ` +
-      `far apart, then say how many ${this.cells()} apart they are`,
-  );
-
   /** Whether the map's grid is hexes. */
   protected readonly hexes = computed(() => isHexes(this.actions.gridShape()));
 

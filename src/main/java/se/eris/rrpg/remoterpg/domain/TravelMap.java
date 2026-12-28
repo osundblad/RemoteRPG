@@ -26,6 +26,12 @@ public class TravelMap {
     /** The bits for roads, likewise: from the hex's middle to that neighbor's. */
     public static final int ROADS = 0b111000;
 
+    /**
+     * The bits of {@link #sideRoads}: a road along the inside of each of the hex's six sides, numbered round it as the
+     * directions of {@link TravelGrid#next}. So a road beside a river is on the bank whose hex has it.
+     */
+    public static final int SIDE_ROADS = 0b111111;
+
     /** What the party is called until the GM names it. */
     public static final String THE_PARTY = "The party";
 
@@ -50,6 +56,12 @@ public class TravelMap {
     /** A bit for each hex, the lowest of a byte first: whether the players have explored it. */
     private final byte[] explored;
 
+    /** A bit for each hex, likewise: whether the GM has painted it, so that it hides the {@link #picture}. */
+    private final byte[] painted;
+
+    /** The roads along the sides of each hex (see {@link #SIDE_ROADS}). */
+    private final byte[] sideRoads;
+
     /** The number of the hex the party is in; null until the GM has placed it. */
     @Setter
     private @Nullable Integer partyHex;
@@ -62,7 +74,11 @@ public class TravelMap {
     @Setter
     private @Nullable UUID partyImageId;
 
-    /** A land of one terrain with nothing on it, all unexplored. */
+    /** What the GM paints the land over; null for nothing. */
+    @Setter
+    private @Nullable TravelPicture picture;
+
+    /** A land of one terrain with nothing on it, all unexplored and none of it painted. */
     public static @NonNull TravelMap blank(UUID mapId, int columns, int rows, TravelTerrain terrain) {
         int size = columns * rows;
         byte[] land = new byte[size];
@@ -72,7 +88,7 @@ public class TravelMap {
             putAltitude(altitude, i, USUAL_ALTITUDE);
         }
         return new TravelMap(mapId, columns, rows, land, new byte[size], altitude, new byte[size],
-                new byte[(size + 7) / 8], null, THE_PARTY, null);
+                new byte[(size + 7) / 8], new byte[(size + 7) / 8], new byte[size], null, THE_PARTY, null, null);
     }
 
     public @NonNull TravelGrid grid(GridShape shape) {
@@ -80,7 +96,22 @@ public class TravelMap {
     }
 
     public boolean isExplored(int hex) {
-        return (explored[hex >> 3] >> (hex & 7) & 1) != 0;
+        return has(explored, hex);
+    }
+
+    public boolean isPainted(int hex) {
+        return has(painted, hex);
+    }
+
+    private static boolean has(byte[] bits, int hex) {
+        return (bits[hex >> 3] >> (hex & 7) & 1) != 0;
+    }
+
+    /** Marks a hex as painted or not. */
+    public void setPainted(int hex, boolean now) {
+        if (isPainted(hex) != now) {
+            painted[hex >> 3] ^= (byte) (1 << (hex & 7));
+        }
     }
 
     /** Marks a hex as explored or not. Whether that changed it. */
@@ -109,16 +140,46 @@ public class TravelMap {
         return here == TravelTerrain.SEA || here == TravelTerrain.LAKE;
     }
 
-    /** Whether a road leads between two hexes next to each other. */
+    /** Whether a road leads between two hexes next to each other: from middle to middle, or along their sides. */
     public boolean hasRoad(TravelGrid grid, int a, int b) {
-        for (int direction = 0; direction < TravelGrid.DIRECTIONS.size(); direction++) {
-            int road = 0b1000 << direction;
-            if (grid.next(a, direction) == b && (lines[a] & road) != 0
-                    || grid.next(b, direction) == a && (lines[b] & road) != 0) {
-                return true;
+        for (int side = 0; side < TravelGrid.SIDES; side++) {
+            if (grid.next(a, side) == b) {
+                return hasLine(0b1000, a, b, side) || sideRoadsMeet(a, b, side);
             }
         }
         return false;
+    }
+
+    /**
+     * Whether there is a river along the side between {@code hex} and {@code next}, or a road between them: {@code first}
+     * is its bit for the first of the directions, and {@code side} the one {@code next} lies in.
+     */
+    private boolean hasLine(int first, int hex, int next, int side) {
+        int own = TravelGrid.DIRECTIONS.size();
+        return side < own ? (lines[hex] & first << side) != 0 : (lines[next] & first << side - own) != 0;
+    }
+
+    /**
+     * Whether a road along the sides of {@code a} goes on along those of {@code b}, which lies past {@code side}: they
+     * meet at one of the two corners the hexes share. Where a river runs between them, a road that crosses it does, over a
+     * bridge, but not one that runs along it, which stays on its bank.
+     */
+    private boolean sideRoadsMeet(int a, int b, int side) {
+        boolean river = hasLine(1, a, b, side);
+        boolean alongA = hasSideRoad(a, side);
+        boolean alongB = hasSideRoad(b, side + 3);
+        // At each corner, the other side of each hex that ends there
+        return meet(river, alongA, hasSideRoad(a, side + 1), alongB, hasSideRoad(b, side + 2))
+                || meet(river, alongA, hasSideRoad(a, side - 1), alongB, hasSideRoad(b, side + 4));
+    }
+
+    private static boolean meet(boolean river, boolean alongA, boolean otherA, boolean alongB, boolean otherB) {
+        return river ? !alongA && !alongB && otherA && otherB : (alongA || otherA) && (alongB || otherB);
+    }
+
+    /** Whether a road runs along a side of the hex, counted on round it from any number. */
+    public boolean hasSideRoad(int hex, int side) {
+        return (sideRoads[hex] >> Math.floorMod(side, TravelGrid.SIDES) & 1) != 0;
     }
 
     /**
