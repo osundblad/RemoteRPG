@@ -2757,7 +2757,7 @@ test('the party travels over a land: the GM is asked about what it meets, and th
   await gm.waitForTimeout(300);
   await click(2, 4);
   await gm.getByRole('button', { name: 'Start here' }).first().click();
-  await expect.poll(async () => (await landOf(gm)).party.hex).toBe(42);
+  await expect.poll(async () => (await landOf(gm)).parties[0].hex).toBe(42);
   await gm.getByRole('button', { name: 'Show The land to players' }).click();
   const player = await (await browser.newContext()).newPage();
   await player.goto(`/#/join/${code}`);
@@ -2784,14 +2784,16 @@ test('the party travels over a land: the GM is asked about what it meets, and th
   const met = gm.getByRole('region', { name: 'Something on the way' });
   await expect(met.getByText('Something on the way. Only you see this.')).toBeVisible();
   await expect(player.getByText('Something on the way')).toHaveCount(0);
-  expect((await landOf(gm)).party.hex).toBe(42);
+  expect((await landOf(gm)).parties[0].hex).toBe(42);
 
   // Ignored in each of the four hexes, the party goes all the way, and the players see the hills they came through.
   for (let hex = 0; hex < 4; hex++) {
     await met.getByRole('button', { name: 'Ignore it' }).click();
   }
   await expect(met).toHaveCount(0);
-  await expect.poll(async () => (await landOf(player)).party.hex, { timeout: 15_000 }).toBe(46);
+  await expect
+    .poll(async () => (await landOf(player)).parties[0].hex, { timeout: 15_000 })
+    .toBe(46);
   await expect.poll(() => terrainOf(player, 5, 4)).toBe(4);
   expect(await terrainOf(player, 9, 1)).toBe(0);
   expect((await landOf(player)).rules).toBeUndefined();
@@ -2799,8 +2801,82 @@ test('the party travels over a land: the GM is asked about what it meets, and th
   // Undo takes the whole journey back, and what it explored.
   const traveled = gm.locator('app-notice-card').filter({ hasText: 'The party traveled 4 hexes' });
   await traveled.getByRole('button', { name: 'Undo' }).click();
-  await expect.poll(async () => (await landOf(player)).party.hex).toBe(42);
+  await expect.poll(async () => (await landOf(player)).parties[0].hex).toBe(42);
   expect(await terrainOf(player, 5, 4)).toBe(0);
+});
+
+test('the party splits up, each part with its own time, and NPCs are shown only when the GM says so', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'The Split');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  const code = await joinCodeOf(gm);
+  await gm.keyboard.press('Escape');
+  await gm.getByRole('button', { name: 'Add map' }).click();
+  await gm.getByRole('menuitem', { name: 'Travel map...' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('The land');
+  await gm.getByLabel('Hexes across').fill('10');
+  await gm.getByLabel('Hexes down').fill('8');
+  await gm.getByRole('button', { name: 'Make map' }).click();
+  await expect(gm.getByRole('radiogroup', { name: 'How to paint' })).toBeVisible();
+  const at = await onLand(gm);
+  const partiesOf = async (page: Page) =>
+    (await snapshotOf(page)).maps.find((m: { travel?: unknown }) => m.travel)?.travel.parties ?? [];
+  const click = async (column: number, row: number) => {
+    const hex = at(column, row);
+    await gm.mouse.click(hex.x, hex.y);
+  };
+  const card = gm.locator('app-hex-card');
+  await gm.waitForTimeout(300);
+  await click(2, 4);
+  await card.getByRole('button', { name: 'Start here' }).click();
+  await gm.getByRole('button', { name: 'Show The land to players' }).click();
+  const player = await (await browser.newContext()).newPage();
+  await player.goto(`/#/join/${code}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  await expect.poll(async () => (await partiesOf(player)).length).toBe(1);
+
+  // The scouts leave from where the party is, and are the ones that travel.
+  await show(gm, 'Parties');
+  await gm.getByRole('button', { name: '+ Party', exact: true }).click();
+  await gm.getByRole('form', { name: 'New party' }).getByLabel('Name').fill('Scouts');
+  await gm.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect
+    .poll(async () => (await partiesOf(player))[1])
+    .toMatchObject({ name: 'Scouts', hex: 42 });
+  await click(4, 4);
+  await card.getByRole('button', { name: 'Travel', exact: true }).click();
+  await expect
+    .poll(async () => (await partiesOf(player)).map((p: { hex: number }) => p.hex), {
+      timeout: 15_000,
+    })
+    .toEqual([42, 44]);
+  await expect(gm.locator('app-notice-card').getByText('Scouts traveled 2 hexes')).toBeVisible();
+
+  // A patrol is hidden from the players until the GM opens its eye.
+  await gm.getByRole('button', { name: '+ NPC party' }).click();
+  await gm.getByRole('form', { name: 'New party' }).getByLabel('Name').fill('Patrol');
+  await gm.getByRole('button', { name: 'Add', exact: true }).click();
+  await click(3, 4);
+  await card.getByRole('button', { name: 'Start Patrol here' }).click();
+  await expect.poll(async () => (await partiesOf(gm))[2]?.hex).toBe(43);
+  expect(JSON.stringify(await snapshotOf(player))).not.toContain('Patrol');
+  await gm.getByRole('button', { name: 'Stop hiding Patrol' }).click();
+  await expect.poll(async () => (await partiesOf(player)).length).toBe(3);
+
+  // Deleted, the scouts are gone from everybody's map, until that is undone.
+  await gm.getByRole('button', { name: 'Delete Scouts' }).click();
+  await expect.poll(async () => (await partiesOf(player)).length).toBe(2);
+  await gm
+    .locator('app-notice-card')
+    .filter({ hasText: 'Scouts deleted' })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect.poll(async () => (await partiesOf(player)).length).toBe(3);
 });
 
 test('the GM paints a land over a picture the players are never told of, with a road on the bank of a river and a site at its mouth', async ({
