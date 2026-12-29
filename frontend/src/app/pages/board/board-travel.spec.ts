@@ -140,7 +140,7 @@ describe('BoardTravel', () => {
     expect(undo.travel).not.toHaveBeenCalled();
     travel.startPlacing('weis');
     travel.placeSite(8);
-    const step = { does: 'site', id: 'weis', site: { ...site, hex: 8 } };
+    const step = { does: 'move', id: 'weis', hex: 8, place: 0 };
     expect(undo.travel).toHaveBeenCalledWith('m1', step, 'Weis moved');
   });
 
@@ -262,7 +262,7 @@ describe('BoardTravel', () => {
       travel.moveSite(id, 12, 2);
       expect(undo.travel).toHaveBeenCalledExactlyOnceWith(
         'm1',
-        { does: 'site', id, site: travelSite({ hex: 12, place: 2 }) },
+        { does: 'move', id, hex: 12, place: 2 },
         'Weis moved',
       );
     });
@@ -276,14 +276,14 @@ describe('BoardTravel', () => {
       travel.moveSite(id, 12, 0);
       expect(undo.travel).toHaveBeenLastCalledWith(
         'm1',
-        { does: 'site', id, site: travelSite({ hex: 12, hidden: true }) },
+        { does: 'move', id, hex: 12, place: 0 },
         'Weis moved, and hidden: the players have explored that hex.',
       );
       change({ explored: explored([9, 12]) });
       travel.moveSite(id, 12, 0);
       expect(undo.travel).toHaveBeenLastCalledWith(
         'm1',
-        { does: 'site', id, site: travelSite({ hex: 12 }) },
+        { does: 'move', id, hex: 12, place: 0 },
         'Weis moved',
       );
     });
@@ -302,10 +302,9 @@ describe('BoardTravel', () => {
     expect(undo.travel).not.toHaveBeenCalled();
     travel.startPlacing('weis');
     travel.placeSite(9, 5);
-    const site = travelSite({ hex: 9, place: 5 });
     expect(undo.travel).toHaveBeenCalledExactlyOnceWith(
       'm1',
-      { does: 'site', id: 'weis', site },
+      { does: 'move', id: 'weis', hex: 9, place: 5 },
       'Weis moved',
     );
   });

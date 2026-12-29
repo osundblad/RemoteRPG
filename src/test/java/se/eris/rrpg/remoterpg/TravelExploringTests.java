@@ -344,7 +344,10 @@ class TravelExploringTests {
             TravelSiteDto cave = site(MIDDLE, false, null);
             save(cave);
             assertThat(heard(save(with(cave, CORNER, false))).sitesGone()).containsExactly(cave.id());
-            save(cave);
+            BoardEvent back = save(cave);
+            assertThat(back.travelChange().sites()).containsExactly(with(cave, MIDDLE, true));
+            assertThat(filter.forPlayers(back)).as("a move shows them nothing").isNull();
+            assertThat(heard(save(cave)).sites()).as("shown by the GM").hasSize(1);
 
             BoardEvent removed = travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
             assertThat(removed.travelChange().sitesGone()).containsExactly(cave.id());

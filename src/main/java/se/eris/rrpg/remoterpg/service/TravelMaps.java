@@ -438,7 +438,12 @@ public class TravelMaps {
             throw Errors.badRequest("There is a site in that hex already");
         }
         requireLengths(wanted, added ? removed.lengthsOf(mapId, wanted.id()) : SiteLengths.of(site));
+        boolean unfound = !added && !land.isExplored(site.getHex());
         fill(site, grid, wanted);
+        // A move never shows it to the players: the GM does, once it is there (the client hides it as well).
+        if (unfound && land.isExplored(site.getHex())) {
+            site.setHidden(true);
+        }
         // A map deleted in the meantime is none, rather than a reason to lose what was written.
         site.setLocalMapId(wanted.localMapId() == null || wanted.localMapId().equals(mapId)
                 || maps.findByIdAndSessionId(wanted.localMapId(), sessionId).isEmpty() ? null : wanted.localMapId());

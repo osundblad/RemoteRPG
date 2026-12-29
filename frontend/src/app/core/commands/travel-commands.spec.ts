@@ -118,6 +118,44 @@ describe('TravelCommands', () => {
     expect(commands.do('m1', remove!)).toBeNull();
   });
 
+  it('moves a site and back, the rest of it as it is by then', () => {
+    const { commands, travel } = setup();
+    const site = travelSite({ hex: 9, place: 1 });
+    commands.saveSite('m1', site);
+    const back = commands.do('m1', { does: 'move', id: site.id, hex: 12, place: 0 });
+    expect(back).toEqual({ does: 'move', id: site.id, hex: 9, place: 1 });
+    commands.saveSite('m1', { ...travel().sites[0], hidden: true, playerText: 'Written since' });
+    commands.do('m1', back!);
+    expect(travel().sites).toEqual([{ ...site, hidden: true, playerText: 'Written since' }]);
+
+    commands.saveSite('m1', travelSite({ id: 'other', hex: 12 }));
+    expect(commands.do('m1', { does: 'move', id: site.id, hex: 12, place: 0 })).toBeNull();
+    expect(commands.do('m1', { does: 'move', id: 'gone', hex: 3, place: 0 })).toBeNull();
+  });
+
+  it('never shows the players a site by moving it, back either', () => {
+    const { commands, travel } = setup();
+    const explore = (hex: number) =>
+      commands.do('m1', { does: 'explore', hexes: [hex], explored: true });
+    const { id } = travelSite();
+    commands.saveSite('m1', travelSite({ hex: 9 }));
+    explore(12);
+    const back = commands.do('m1', { does: 'move', id, hex: 12, place: 0 })!;
+    expect(travel().sites[0].hidden).toBe(true);
+    const again = commands.do('m1', back)!;
+    expect(travel().sites[0]).toMatchObject({ hex: 9, hidden: false });
+
+    commands.do('m1', again);
+    explore(9); // where it was is explored by the time the move is taken back
+    commands.do('m1', back);
+    expect(travel().sites[0]).toMatchObject({ hex: 9, hidden: true });
+
+    commands.saveSite('m1', travelSite({ hex: 9 }));
+    const home = commands.do('m1', { does: 'move', id, hex: 20, place: 0 })!;
+    commands.do('m1', home);
+    expect(travel().sites[0]).toMatchObject({ hex: 9, hidden: true });
+  });
+
   it('sends a site being typed in now and then, shown at once', () => {
     const { commands, store, travel } = setup();
     const site = travelSite({ name: 'Weiss' });

@@ -2,7 +2,7 @@ import { computed, inject, Injectable, linkedSignal, signal } from '@angular/cor
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { imageSize, imageSizeFromUrl } from '../../core/commands/map-commands';
-import { TravelCommands } from '../../core/commands/travel-commands';
+import { moveHides, TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter, isHexes } from '../../core/hexes';
 import {
   TravelEncounter,
@@ -317,11 +317,9 @@ export class BoardTravel {
     if (site.hex === hex && site.place === place) {
       return;
     }
-    const land = Land.of(travel);
-    const hides = !site.hidden && land.isExplored(hex) && !land.isExplored(site.hex);
     this.doStep(
-      { does: 'site', id, site: { ...site, hex, place, hidden: site.hidden || hides } },
-      hides
+      { does: 'move', id, hex, place },
+      moveHides(travel, site, hex)
         ? `${siteName(site)} moved, and hidden: the players have explored that hex.`
         : `${siteName(site)} moved`,
     );
