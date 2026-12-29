@@ -9,6 +9,7 @@ import {
 } from '../../../testing/travel-map';
 import { HILLS } from '../../travel/land-kinds';
 import { hexesOf, Land } from '../../travel/land';
+import { LandGrid } from '../../travel/land-grid';
 import { BoardState } from '../board-state';
 import { BoardStore } from '../board.store';
 import { NewTravelMap, TravelMap } from '../models';
@@ -152,6 +153,21 @@ describe('TravelCommands', () => {
       expect(commands.do('m1', { does: 'behind', partyId: 'm1', behind: 0 })).toBeNull();
       commands.do('m1', late!);
       expect(travel().parties).toEqual([first, scouts]);
+    });
+
+    it('keeps what is around another party explored as one is put back', () => {
+      const { commands, store, travel } = setup({
+        parties: [{ ...first, hex: null }, { ...scouts, hex: null }, patrol],
+      });
+      const back = commands.do('m1', { does: 'party', partyId: 'm1', hex: 19, unexplore: null });
+      commands.do('m1', { does: 'party', partyId: 'scouts', hex: 20, unexplore: null });
+      const around = new LandGrid('HEX_FLAT', travel().columns, travel().rows).around(20, 1);
+      commands.do('m1', back!);
+      expect(travel().parties[0].hex).toBeNull();
+      expect(explored(travel())).toEqual([...around].sort((a, b) => a - b));
+      const { unexplore } = store.sendToMap.mock.lastCall![1];
+      expect(unexplore.length).toBeGreaterThan(0);
+      expect(unexplore.filter((hex: number) => around.includes(hex))).toEqual([]);
     });
 
     it('explores nothing around NPCs, whom the players see once they are not hidden', () => {

@@ -87,13 +87,16 @@ public class TokenCommands {
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
     private final PlayState state;
+    /** Whose the PCs in the parties of the travel maps are. */
+    private final PartyPlayers partyPlayers;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
                          MapRoom room, CombatTracker combats, TimeKeeper time, WallCache walls,
                          TokenApproaches approaches, WallStopPace pace, Limits limits,
-                         PlayState state) {
+                         PlayState state, PartyPlayers partyPlayers) {
         this.state = state;
+        this.partyPlayers = partyPlayers;
         this.limits = limits;
         this.walls = walls;
         this.approaches = approaches;
@@ -397,6 +400,7 @@ public class TokenCommands {
             throw Errors.badRequest("Only PC tokens can be controlled by a player");
         }
         UUID owner = access.requireOwner(sessionId, cmd.ownerParticipantId());
+        Runnable partyNews = partyPlayers.news(sessionId);
         token.setOwnerParticipantId(owner);
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
@@ -407,6 +411,7 @@ public class TokenCommands {
                 events.add(BoardEvent.tokenUpdated(copy.getMapId(), tokenCache.dto(tokens.save(copy))));
             }
         }
+        partyNews.run();
         return events;
     }
 
@@ -475,10 +480,12 @@ public class TokenCommands {
             sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
         }
         boolean knew = fog.playersKnow(map, token);
+        Runnable partyNews = partyPlayers.news(sessionId);
         tokens.delete(token);
         approaches.forget(token.getId());
         combats.tokenRemoved(map, token.getId(), knew);
         sheets.deleteOrphans(sessionId);
+        partyNews.run();
         if (kept != null) {
             // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.
             token.setStates(new ArrayList<>(token.getStates()));

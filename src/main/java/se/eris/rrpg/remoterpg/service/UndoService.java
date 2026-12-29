@@ -70,6 +70,8 @@ public class UndoService {
     private final ClockCommands clocks;
     private final StairsCommands stairs;
     private final StairsTags tags;
+    /** Whose the PCs in the parties of the travel maps are. */
+    private final PartyPlayers partyPlayers;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        WallRepository walls, NoteRepository notes,
@@ -77,7 +79,8 @@ public class UndoService {
                        CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
                        TokenCache tokenCache, PlayState state, MapRoom room, HandoutCommands handouts,
-                       ClockCommands clocks, StairsCommands stairs, StairsTags tags) {
+                       ClockCommands clocks, StairsCommands stairs, StairsTags tags, PartyPlayers partyPlayers) {
+        this.partyPlayers = partyPlayers;
         this.stairs = stairs;
         this.tags = tags;
         this.tokenCache = tokenCache;
@@ -136,7 +139,9 @@ public class UndoService {
         Back back = whatComesBack(kept);
         requireRoomFor(actor, sessionId, mapId, back);
         forgetOnceSaved(cmd.undoId(), kept);
+        Runnable partyNews = partyPlayers.news(sessionId);
         List<BoardEvent> events = putBack(sessionId, mapId, kept, back);
+        partyNews.run();
         UndoStash.Picture picture = kept.picture;
         if (picture != null) {
             events.add(putBackPicture(access.gmMap(actor, sessionId, mapId), picture));

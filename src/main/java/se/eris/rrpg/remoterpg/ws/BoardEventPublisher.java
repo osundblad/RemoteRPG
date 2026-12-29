@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatChanged;
 import se.eris.rrpg.remoterpg.service.DiscordChanged;
 import se.eris.rrpg.remoterpg.service.LogsChanged;
+import se.eris.rrpg.remoterpg.service.PartyPlayersChanged;
 import se.eris.rrpg.remoterpg.service.SavingChanged;
 import se.eris.rrpg.remoterpg.service.ScheduleChanged;
 import se.eris.rrpg.remoterpg.service.DiscordEvents;
@@ -265,6 +266,12 @@ public class BoardEventPublisher {
     /** A fight changed by another command (a token deleted, an NPC revealed): sent once that has been committed. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onCombatChanged(CombatChanged changed) {
+        changed.events().forEach(to(changed.sessionId()));
+    }
+
+    /** PCs in parties of travel maps were deleted, put back or given away: sent once that has been committed. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onPartyPlayersChanged(PartyPlayersChanged changed) {
         changed.events().forEach(to(changed.sessionId()));
     }
 
