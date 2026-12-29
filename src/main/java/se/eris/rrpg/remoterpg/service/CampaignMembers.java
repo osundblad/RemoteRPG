@@ -85,6 +85,8 @@ public class CampaignMembers {
     private final Authorization authorization;
     private final SessionSchedule schedule;
     private final TravelSuggestions suggestions;
+    /** Whose the PCs in the parties of the travel maps are. */
+    private final PartyPlayers partyPlayers;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
 
@@ -92,7 +94,8 @@ public class CampaignMembers {
                            PresenceTracker presence, AppUserRepository users, Users userService,
                            TokenCache tokenCache, PlayState state, CalendarFeedRepository calendarFeeds,
                            Authorization authorization, SessionSchedule schedule,
-                           TravelSuggestions suggestions, Limits limits) {
+                           TravelSuggestions suggestions, PartyPlayers partyPlayers, Limits limits) {
+        this.partyPlayers = partyPlayers;
         this.limits = limits;
         this.suggestions = suggestions;
         this.authorization = authorization;
@@ -568,10 +571,12 @@ public class CampaignMembers {
         UUID sessionId = session.getId();
         UUID participantId = member.getId();
         List<BoardEvent> events = new ArrayList<>();
+        Runnable partyNews = partyPlayers.news(sessionId);
         for (Token token : tokens.findByOwnerParticipantId(participantId)) {
             token.setOwnerParticipantId(null);
             events.add(BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token))));
         }
+        partyNews.run();
         ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
         events.addAll(endOfferTo(member, session));
         participants.delete(member);

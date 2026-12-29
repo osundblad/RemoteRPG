@@ -259,15 +259,16 @@ public class TravelParties {
         TravelMap land = require(mapId);
         List<TravelParty> parties = land.getParties();
         Set<UUID> taken = new HashSet<>();
-        // A file whose maps share an id may give this one another's parties
+        // A file whose maps share an id links them all to one, each in place of what the one before it did
         for (int i = 1; i < Math.min(from.size(), parties.size()); i++) {
             List<UUID> members = from.get(i).members();
-            if (members != null && parties.get(i).ofPlayers()) {
-                land.put(parties.get(i).withMembers(members.stream().filter(Objects::nonNull)
-                        .map(characterIds::get).filter(id -> id != null && taken.add(id)).toList()));
+            if (parties.get(i).ofPlayers()) {
+                land.put(parties.get(i).withMembers(members == null ? List.of() : members.stream()
+                        .filter(Objects::nonNull).map(characterIds::get).filter(id -> id != null && taken.add(id))
+                        .toList()));
             }
         }
-        players.letGo(land);
+        players.letGo(land, 0);
         lands.save(land);
     }
 
@@ -328,7 +329,7 @@ public class TravelParties {
         List<TravelParty> before = land.getParties();
         TravelKnowledge known = TravelKnowledge.ofParties(land, players.of(land));
         change.run();
-        players.letGo(land);
+        players.letGo(land, PartyPlayers.KEPT);
         caughtUp(land.getParties()).forEach(land::put);
         lands.save(land);
         List<UUID> left = cleared.isEmpty() ? null : cleared;

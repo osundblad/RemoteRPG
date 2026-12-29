@@ -119,18 +119,24 @@ export class TravelCommands {
         }
         const before = now.hex;
         const parties = [{ ...now, hex }];
+        const grid = new LandGrid(map.gridShape, travel.columns, travel.rows);
+        const around = travel.rules?.exploredAround ?? 1;
         if (unexplore || hex === null) {
-          this.change(mapId, { parties, unexplored: [...(unexplore ?? [])] });
-          this.store.sendToMap('travel/party', { hex, unexplore: unexplore ?? [], partyId }, mapId);
+          // What is around another of the players' parties stays explored, as on the server
+          const seen = new Set(
+            travel.parties
+              .filter((other) => other.kind !== 'NPC' && other.id !== partyId && other.hex !== null)
+              .flatMap((other) => grid.around(other.hex!, around)),
+          );
+          const unexplored = (unexplore ?? []).filter((near) => !seen.has(near));
+          this.change(mapId, { parties, unexplored });
+          this.store.sendToMap('travel/party', { hex, unexplore: unexplored, partyId }, mapId);
           return { does: 'party', partyId, hex: before, unexplore: null };
         }
-        const grid = new LandGrid(map.gridShape, travel.columns, travel.rows);
         const explored =
           now.kind === 'NPC' // the players learn nothing of where they are
             ? []
-            : grid
-                .around(hex, travel.rules?.exploredAround ?? 1)
-                .filter((near) => !land.isExplored(near));
+            : grid.around(hex, around).filter((near) => !land.isExplored(near));
         this.change(mapId, { parties, explored });
         this.store.sendToMap('travel/party', { hex, partyId }, mapId);
         return { does: 'party', partyId, hex: before, unexplore: explored };

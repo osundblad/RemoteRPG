@@ -309,15 +309,16 @@ the answer does not tell which.
   rivers and roads they share with an explored one (`TravelKnowledge`) and which one a party of theirs is in: no land, height or
   site. A party of NPCs they are sent only while it is not hidden and in a hex they have explored, and one they are not
   sent is answered as one that is gone. Of any party they are told which players have a PC in it, never the characters'
-  ids, and not how far it is behind the time. A roll for all PCs or a rest there is for the players' PCs on every map, and one that stands only on maps hidden
-  from the players is called by its player in the Dice log (`PartyNames`), as is such a PC on any map, also in a roll
-  from its sheet and a change of a resource everybody sees. They are never sent a hidden site, the GMs' notes on a site,
-  that a site has a map of its own, or how far around the party is explored. Nor are they sent the picture a GM paints
+  ids, and not how far it is behind the time. A roll for all PCs or a rest there is for the players' PCs on every map,
+  and one that stands only on maps hidden from the players is called by its player in the Dice log (`PartyNames`), as is
+  such a PC on any map, also in a roll from its sheet and a change of a resource everybody sees. They are never
+  sent a hidden site, the GMs' notes on a site, that a site has a map of its own, or how far around the party is
+  explored. Nor are they sent the picture a GM paints
   the map over, not even its id, or which hexes are painted (who knows the id is refused it, unless something else of
   the campaign shows the picture too); a road along a hex's sides they are sent with that hex.
-  They are told how long hexes take, and each may suggest one way for a party of theirs on a map they see, drawn for everybody
-  there, and take it away; a GM takes away anybody's. A way over land the players do not know is never refused for what
-  is there, as that would tell them.
+  They are told how long hexes take, and each may suggest one way for one of the players' parties on a map they see,
+  drawn for everybody there, and take it away; a GM takes away anybody's. A way
+  over land the players do not know is never refused for what is there, as that would tell them.
 - **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits.
   A GM makes one of them the campaign's picture. The home page lists the campaigns with their pictures, which it is
   in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own
