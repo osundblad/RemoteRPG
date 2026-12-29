@@ -391,6 +391,8 @@ export class BoardCanvas implements OnDestroy {
   readonly landShare = input<number | null>(null);
   /** The hex of a travel map picked, which is outlined; and one was clicked (null: beside the map) or double-clicked. */
   readonly pickedHex = input<number | null>(null);
+  /** The party ringed on a travel map with several. */
+  readonly selectedPartyId = input<string | null>(null);
   /** The ways drawn on a travel map: to the hex picked, and those the players suggest. */
   readonly ways = input<readonly ShownWay[]>([]);
   readonly hexPicked = output<number | null>();
@@ -493,9 +495,7 @@ export class BoardCanvas implements OnDestroy {
         travelPictureUrl: map.travel?.picture?.imageId
           ? imageUrl(map.travel.picture.imageId)
           : null,
-        partyImageUrl: map.travel?.party.imageId
-          ? imageUrl(map.travel.party.imageId, TOKEN_IMAGE_SIZE)
-          : null,
+        selectedPartyId: this.selectedPartyId(),
         // Before the first Update FoW the map has no fog yet: the GM sees all of it dimmed, as unexplored.
         fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? this.unexplored() : null),
         dark: map.dark ?? false,

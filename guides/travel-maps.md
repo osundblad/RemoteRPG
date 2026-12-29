@@ -7,8 +7,7 @@ Travel maps are in beta, and may change.
 ## Steps
 
 1. **Turn it on.** Press **+** below the icons on the left and pick **Travel maps (beta)**. Then press **+** after the map
-   tabs, **Travel map...**, give it a name and a size, perhaps a
-   picture to paint over (only you see it), and press **Make map**.
+   tabs, **Travel map...**, give it a name and a size, and press **Make map**.
 2. **Paint the land.** **Paint** is in hand: pick a terrain and what grows there, then press and drag over the hexes.
    **Rivers** and **Roads** are at the top.
 3. **Put in the places.** In **Travel**, click a hex and press **+ Site**: a town, a cave. Give it a name, a text
@@ -26,11 +25,14 @@ Travel maps are in beta, and may change.
 
 ## Try it
 
-Make a site at the end of the road, give it one of your maps under **Its own map**, and send the party there. Then press
+Give a site one of your maps under **Its own map**, and send the party there. Then press
 **Take everyone there**: everybody is on that map. **Back to the journey**, in **Play**, takes them back.
+
+To split up, press **+ Party** in **Parties**, on the right. The party you click there travels.
 
 ## More in the help
 
 - [Travel maps](../USAGE.md#travel-maps): boats, harbors, roads by a river
+- [Several parties](../USAGE.md#several-parties): NPCs too
 - [Encounters while traveling](../USAGE.md#encounters-while-traveling-gm): what the party may meet
 - [In-game time](../USAGE.md#in-game-time): the hours a journey takes

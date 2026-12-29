@@ -176,25 +176,37 @@ export function loadSectionOrder<T extends string>(key: string, names: readonly 
 
 /**
  * Remembers the order of the sections shown under {@code key}; sections the viewer does not have (the GM's, for a
- * player) keep their place after them. Returns the whole order.
+ * player; those of another kind of map) stay after the one they followed. Returns the whole order.
  */
 export function saveSectionOrder<T extends string>(
   key: string,
   shown: readonly T[],
   saved: readonly T[],
 ): readonly T[] {
-  const order = [...shown, ...saved.filter((name) => !shown.includes(name))];
+  const order = [...shown];
+  saved.forEach((name, i) => {
+    if (!order.includes(name)) {
+      insertAfter(order, saved[i - 1], name);
+    }
+  });
   writeJson(key, order);
   return order;
 }
 
-/** The sections the viewer has, in the order saved; ones not saved yet follow in their own order. */
+/** Puts {@code name} after {@code before}, or first where that is not there. */
+function insertAfter<T>(order: T[], before: T | undefined, name: T): void {
+  order.splice(before === undefined ? 0 : order.indexOf(before) + 1, 0, name);
+}
+
+/** The sections the viewer has, in the order saved; one not saved yet follows the one it does in their own order. */
 export function inSavedOrder<T extends string>(shown: readonly T[], saved: readonly T[]): T[] {
-  const rank = (name: T) => {
-    const index = saved.indexOf(name);
-    return index < 0 ? saved.length + shown.indexOf(name) : index;
-  };
-  return [...shown].sort((a, b) => rank(a) - rank(b));
+  const order = saved.filter((name) => shown.includes(name));
+  shown.forEach((name, i) => {
+    if (!order.includes(name)) {
+      insertAfter(order, shown[i - 1], name);
+    }
+  });
+  return order;
 }
 
 /** {@code order} with {@code id} put before or after {@code target}; null when {@code id} is not in it. */

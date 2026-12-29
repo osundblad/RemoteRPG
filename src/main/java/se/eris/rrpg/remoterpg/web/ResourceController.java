@@ -113,6 +113,7 @@ public class ResourceController {
         roll(sessionId, dice.note(sessionId,
                 new DiceRolls.Noted(rest.undoId(), actor.participantId(), null, false, named), null, 0, 0,
                 (_, _) -> text).roll());
+        done.parties().forEach(publisher.to(sessionId));
         TimeKeeper.Moved moved = done.time();
         if (moved != null) {
             moved.events().forEach(publisher.to(sessionId));

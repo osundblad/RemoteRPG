@@ -87,7 +87,7 @@ class EncounterTests {
         travelId = maps.addMap(gm, sessionId, new AddMapCommand("The March",
                 new NewTravelMap(8, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN, null))).mapId();
         maps.setRevealed(gm, sessionId, travelId, new RevealMapCommand(true));
-        travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(8, null));
+        travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(8, null, null));
         monsters = generator.create(gm, owner, new GeneratorProjectRequest("Monsters", "", false)).id();
         generator.upload(gm, owner, monsters, Map.of("wolves.json5", table("wolves", "5 wolves"),
                 "calm.json5", table("calm", " ")), false);
@@ -104,7 +104,7 @@ class EncounterTests {
         assertThat(log(gm)).extracting(RollDto::note).containsExactly(
                 "Encounters rolled, after 1 of 2 hexes: 5 wolves; after 2 of 2 hexes: 5 wolves");
         assertThat(log(player)).isEmpty();
-        assertThat(land(player).party().hex()).isEqualTo(8);
+        assertThat(land(player).parties().getFirst().hex()).isEqualTo(8);
         assertThat(land(player).rules()).isNull();
     }
 
@@ -144,7 +144,7 @@ class EncounterTests {
     @Test
     void onlyTheGmRolls_forAWayThatCanBeGone_onAMapThePlayersSee() {
         encounters(anywhere(100, null, null));
-        TravelCommand next = new TravelCommand(List.of(9), TravelWay.FOOT);
+        TravelCommand next = new TravelCommand(List.of(9), TravelWay.FOOT, null);
         refused(() -> controller.encounters(sessionId, travelId, next, as(player), new MockHttpServletRequest()), HttpStatus.FORBIDDEN,
                 "Only the game master");
         refused(() -> roll(30), HttpStatus.BAD_REQUEST, "from hex to hex");
@@ -200,7 +200,7 @@ class EncounterTests {
     }
 
     private List<EncounterDto> roll(Integer... hexes) {
-        return controller.encounters(sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT), as(gm),
+        return controller.encounters(sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT, null), as(gm),
                 new MockHttpServletRequest());
     }
 

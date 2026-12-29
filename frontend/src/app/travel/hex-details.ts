@@ -8,7 +8,7 @@ import { siteKind, siteName } from './site-kinds';
 
 /**
  * What there is to say of a hex of a travel map: its site, its land and height, the site's text, and for the GM
- * whether the players know it and the buttons to put the party or a site there. Shown in the card beside the hex and,
+ * whether the players know it and the buttons to put the selected party or a site there, or to select a party there. Shown in the card beside the hex and,
  * with the GM's own notes, in the Travel section; what is put inside it stands above the buttons.
  */
 @Component({
@@ -27,8 +27,10 @@ import { siteKind, siteName } from './site-kinds';
     } @else {
       <span class="land">Unexplored</span>
     }
-    @if (hex.partyIsHere) {
-      <span class="hint">{{ party() }} is here.</span>
+    @for (party of hex.parties; track party.id) {
+      <span class="hint">
+        In this hex: {{ party.name }}{{ party.hidden ? ' (hidden from players)' : '' }}
+      </span>
     }
     @if (travel.isGm()) {
       @if (hex.site?.hidden) {
@@ -49,15 +51,27 @@ import { siteKind, siteName } from './site-kinds';
     <ng-content />
     @if (travel.mayChange() || hex.site) {
       <div class="buttons">
-        @if (travel.mayChange() && !hex.partyIsHere) {
+        @if (travel.mayChange() && !selectedIsHere()) {
           <button
             type="button"
             class="small"
             title="No time passes, and no encounters are rolled"
             (click)="travel.placeParty(hex.hex)"
           >
-            {{ started() ? 'Place here' : 'Start here' }}
+            {{ placing() }}
           </button>
+        }
+        @if (travel.mayChange()) {
+          @for (party of others(); track party.id) {
+            <button
+              type="button"
+              class="small"
+              title="The next journey, rest or Place here is theirs"
+              (click)="travel.selectParty(party.id)"
+            >
+              Select {{ party.name }}
+            </button>
+          }
         }
         @if (hex.site; as site) {
           <button type="button" class="small" (click)="travel.open(site.id)">Open site</button>
@@ -132,6 +146,15 @@ export class HexDetails {
   protected readonly journey = inject(BoardJourney);
   protected readonly kindOf = siteKind;
   protected readonly nameOf = siteName;
-  protected readonly party = computed(() => this.travel.travel()?.party.name || 'The party');
-  protected readonly started = computed(() => this.travel.travel()?.party.hex != null);
+  /** The parties in the hex that could be selected instead. */
+  protected readonly others = computed(() =>
+    this.facts().parties.filter(({ id }) => id !== this.travel.party()?.id),
+  );
+  protected readonly selectedIsHere = computed(() => this.travel.party()?.hex === this.facts().hex);
+  /** "Place here", saying whom while there are several parties. */
+  protected readonly placing = computed(() => {
+    const party = this.travel.party();
+    const whom = this.travel.severalParties() ? `${party?.name} ` : '';
+    return party?.hex == null ? `Start ${whom}here` : `Place ${whom}here`;
+  });
 }

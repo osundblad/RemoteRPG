@@ -1,4 +1,4 @@
-import { GRASSLAND, HILLS, isWater, NO_VEGETATION, PLAIN, TERRAINS } from './land-kinds';
+import { GRASSLAND, growsOn, HILLS, isWater, NO_VEGETATION, PLAIN, TERRAINS } from './land-kinds';
 import { HexLand, Layer, USUAL_HEIGHT } from './land';
 import { LandGrid } from './land-grid';
 
@@ -92,8 +92,8 @@ export function erased(land: HexLand, what: PaintWhat, bare: BareLand): HexLand 
 }
 
 /**
- * A hex painted with the brush: the same when the brush leaves it as it is, but that it counts as painted. Neither
- * vegetation nor roads along the sides ever go on water.
+ * A hex painted with the brush: the same when the brush leaves it as it is, but that it counts as painted. Vegetation
+ * that does not go with the terrain is left out, and roads along the sides never go on water.
  */
 export function painted(land: HexLand, brush: Brush): HexLand {
   if (brush.what === 'height') {
@@ -103,10 +103,20 @@ export function painted(land: HexLand, brush: Brush): HexLand {
   return {
     ...land,
     terrain,
-    vegetation: isWater(terrain) ? NO_VEGETATION : (brush.vegetation ?? land.vegetation),
+    vegetation: vegetationOn(terrain, land, brush),
     sideRoads: isWater(terrain) ? 0 : land.sideRoads,
     painted: 1,
   };
+}
+
+/** What the brush leaves growing in a hex that becomes the terrain. */
+function vegetationOn(terrain: number, land: HexLand, brush: Brush): number {
+  const wanted = brush.vegetation ?? land.vegetation;
+  if (growsOn(terrain, wanted)) {
+    return wanted;
+  }
+  // Painting vegetation alone passes by the hexes it does not go with.
+  return brush.terrain === null ? land.vegetation : NO_VEGETATION;
 }
 
 /** The brush with what a hex has in hand, ready to paint it elsewhere. */

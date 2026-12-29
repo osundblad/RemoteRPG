@@ -101,13 +101,15 @@ class MapArchive {
     private final StairsTags tags;
     /** What is on the travel maps. */
     private final TravelMaps travelMaps;
+    private final TravelParties travelParties;
 
     MapArchive(GameMapRepository maps, TokenRepository tokens, WallRepository walls, StrokeRepository strokes,
                NoteRepository notes, MapObjectRepository objects, MapFloorRepository floors,
                StoredImageRepository images, ImageDataRepository imageData,
                FogStateRepository fogStates, TokenCache tokenCache,
                ImageService imageService, BackgroundDesignService designs, StairsTags tags,
-               TravelMaps travelMaps) {
+               TravelMaps travelMaps, TravelParties travelParties) {
+        this.travelParties = travelParties;
         this.travelMaps = travelMaps;
         this.tags = tags;
         this.imageService = imageService;
@@ -419,14 +421,13 @@ class MapArchive {
         map.setStatesEnabled(false);
         map.setDark(false);
         map.setHatching(false);
-        UUID partyImageId = entry.travel() == null || entry.travel().party() == null ? null
-                : imageId(entry.travel().party().imageId(), imageIds);
         // One the file does not have is left out rather than refused: only the GM sees it, and it may have been deleted
         // while a version ran that does not know this use of it
         UUID pictureId = entry.travel() == null || entry.travel().picture() == null
                 || entry.travel().picture().imageId() == null ? null
                 : imageIds.get(entry.travel().picture().imageId());
-        TravelMap land = TravelMaps.imported(map, entry.travel(), partyImageId, pictureId);
+        TravelMap land = TravelMaps.imported(map, entry.travel(), pictureId,
+                archived -> imageId(archived, imageIds));
         maps.save(map);
         travelMaps.add(land);
         travelMaps.addSites(map.getSessionId(), land.grid(map.getGridShape()), map.getId(),
@@ -434,10 +435,14 @@ class MapArchive {
         return map.getId();
     }
 
-    /** Has the sites of an imported travel map lead to the maps they did in the archive, once those are there too. */
-    void linkSites(MapEntry entry, Map<UUID, UUID> mapIds) {
+    /**
+     * Has the sites of an imported travel map lead to the maps they did in the archive, and the PCs be in the parties they
+     * were, once those are there too.
+     */
+    void link(MapEntry entry, Map<UUID, UUID> mapIds, Map<UUID, UUID> characterIds) {
         if (entry.kind() == MapKind.TRAVEL) {
             travelMaps.linkSites(mapIds.get(entry.id()), ArchiveFile.listOf(entry.travel().sites()), mapIds);
+            travelParties.linkMembers(mapIds.get(entry.id()), TravelMaps.partiesOf(entry.travel()), characterIds);
         }
     }
 

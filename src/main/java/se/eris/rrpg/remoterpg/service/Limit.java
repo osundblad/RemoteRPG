@@ -33,7 +33,7 @@ public enum Limit {
     FLOOR_NAME_LENGTH("floorNameLength", 20, FloorValues.MAX_NAME),
     /** The description of a token or an object. */
     DESCRIPTION_LENGTH("descriptionLength", 100, BoardValidation.MAX_DESCRIPTION),
-    /** The name of the party on a travel map. */
+    /** The name of a party on a travel map. */
     PARTY_NAME_LENGTH("partyNameLength", 20, TravelMaps.MAX_PARTY_NAME),
     /** The title of a note or a handout, and the name of a clock or of a site on a travel map. */
     TITLE_LENGTH("titleLength", 20, BoardValidation.MAX_NOTE_TITLE),

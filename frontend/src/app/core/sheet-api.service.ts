@@ -106,8 +106,14 @@ export class SheetApiService {
   }
 
   /** GM: the PCs on the map rest; refused during a fight. */
-  rest(sessionId: string, rest: string, mapId: string): Observable<RestDone> {
-    return this.http.post<RestDone>(`/api/sessions/${sessionId}/rest`, { rest, mapId });
+  rest(
+    sessionId: string,
+    rest: string,
+    mapId: string,
+    partyId: string | null = null,
+  ): Observable<RestDone> {
+    const wanted = { rest, mapId, ...(partyId ? { partyId } : {}) };
+    return this.http.post<RestDone>(`/api/sessions/${sessionId}/rest`, wanted);
   }
 
   /** GM: takes a rest back, where nothing changed since; tells how many characters it put back. */

@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { BoardStore } from '../board.store';
 import type { TravelWay } from '../models';
 
-/** A journey of the party as the GM follows it; its id asks for the next hex, halts it and takes it back. */
+/** A journey of a party as the GM follows it; its id asks for the next hex, halts it and takes it back. */
 export interface Journey {
   id: string;
   /** How many hexes the party has gone, and how many the route has. */
@@ -14,7 +14,8 @@ export interface Journey {
   minutes: number;
   /** The party has arrived, or halted. */
   over: boolean;
-  /** The in-game time then, in seconds from Day 1 at 00:00; null while it goes on, or the time is not kept. */
+  /** The in-game time then, in seconds from Day 1 at 00:00; null while it goes on, when the time is
+   * not kept, and when the party only used up what it was behind. */
   to: number | null;
 }
 
@@ -27,7 +28,7 @@ export interface Encounter {
 }
 
 /**
- * The party's journeys over a travel map, over HTTP (the GM moves the party), and the routes players suggest. The
+ * The parties' journeys over a travel map, over HTTP (the GM moves the party), and the routes players suggest. The
  * server goes one hex at a time, as it is asked to; what the party finds comes to everybody with the board's events.
  */
 @Injectable({ providedIn: 'root' })
@@ -35,16 +36,26 @@ export class JourneyCommands {
   private readonly store = inject(BoardStore);
   private readonly http = inject(HttpClient);
 
-  /** GM: rolls for what the party would meet along the hexes, in their order; nobody moves. */
-  encounters(mapId: string, hexes: readonly number[], way: TravelWay): Promise<Encounter[]> {
+  /** GM: rolls for what a party would meet along the hexes, in their order; nobody moves. */
+  encounters(
+    mapId: string,
+    hexes: readonly number[],
+    way: TravelWay,
+    partyId: string,
+  ): Promise<Encounter[]> {
     return firstValueFrom(
-      this.http.post<Encounter[]>(`${this.base(mapId)}/encounters`, { hexes, way }),
+      this.http.post<Encounter[]>(`${this.base(mapId)}/encounters`, { hexes, way, partyId }),
     );
   }
 
-  /** GM: the party sets out, to the first of the hexes. */
-  start(mapId: string, hexes: readonly number[], way: TravelWay): Promise<Journey> {
-    return firstValueFrom(this.http.post<Journey>(this.base(mapId), { hexes, way }));
+  /** GM: a party sets out, to the first of the hexes. */
+  start(
+    mapId: string,
+    hexes: readonly number[],
+    way: TravelWay,
+    partyId: string,
+  ): Promise<Journey> {
+    return firstValueFrom(this.http.post<Journey>(this.base(mapId), { hexes, way, partyId }));
   }
 
   /** GM: the party goes on to the next hex. */
@@ -62,9 +73,9 @@ export class JourneyCommands {
     return firstValueFrom(this.http.post<void>(`${this.base(mapId)}/${id}/undo`, {}));
   }
 
-  /** A player suggests a route, in place of the one they suggested before. */
-  suggest(mapId: string, hexes: readonly number[], way: TravelWay): void {
-    this.store.sendToMap('travel/suggest', { hexes, way }, mapId);
+  /** A player suggests a route for a party, in place of the one they suggested before. */
+  suggest(mapId: string, hexes: readonly number[], way: TravelWay, partyId: string): void {
+    this.store.sendToMap('travel/suggest', { hexes, way, partyId }, mapId);
   }
 
   /** Takes a suggested route away: the viewer's own (null), or for the GM a player's. */

@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.TravelParty;
+import se.eris.rrpg.remoterpg.domain.TravelPartyKind;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TravelWay;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -38,7 +40,7 @@ class JourneysTests {
     private final TravelMaps travelMaps = mock(TravelMaps.class);
     private final Clock clock = mock(Clock.class);
     private final BoardAccess access = mock(BoardAccess.class);
-    private final Journeys journeys = new Journeys(travelMaps, access, mock(TimeKeeper.class), clock);
+    private final Journeys journeys = new Journeys(travelMaps, mock(TravelParties.class), access, mock(TimeKeeper.class), clock);
 
     @BeforeEach
     void setUp() {
@@ -49,7 +51,9 @@ class JourneysTests {
         when(travelMaps.travelable(any(), any(), any())).thenReturn(map);
         when(travelMaps.route(any(), any())).thenReturn(new TravelMaps.Route(0, List.of(1), List.of(60)));
         BoardEvent moved = BoardEvent.travelChanged(mapId, TravelChange.builder().build(), null);
-        when(travelMaps.goTo(any(), anyInt())).thenReturn(moved);
+        when(travelMaps.goTo(any(), any(), anyInt())).thenReturn(moved);
+        when(travelMaps.party(any(), any())).thenReturn(new TravelParty(mapId, TravelPartyKind.PLAYERS, 0, "Us", null,
+                false, 0, List.of()));
         when(clock.instant()).thenReturn(START);
     }
 
@@ -94,7 +98,7 @@ class JourneysTests {
     }
 
     private UUID start() {
-        return journeys.start(gm, sessionId, mapId, new TravelCommand(List.of(1), TravelWay.FOOT)).journey().id();
+        return journeys.start(gm, sessionId, mapId, new TravelCommand(List.of(1), TravelWay.FOOT, null)).journey().id();
     }
 
     @SuppressWarnings("unchecked")

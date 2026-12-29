@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { PLAIN_LAND } from '../../testing/travel-map';
 import { alike, bareLand, Brush, erased, FIRST_BRUSH, painted, pickedUp } from './brush';
-import { FOREST, HILLS, NO_VEGETATION, SEA } from './land-kinds';
+import {
+  ARCHIPELAGO,
+  FOREST,
+  HILLS,
+  LAKE,
+  NO_VEGETATION,
+  PLAIN,
+  REEF,
+  SEA,
+  SHALLOWS,
+} from './land-kinds';
 import { LandGrid } from './land-grid';
 import { USUAL_HEIGHT } from './land';
 
@@ -22,6 +32,28 @@ describe('painted', () => {
     expect(painted(wood, brush({ terrain: SEA, vegetation: null })).vegetation).toBe(NO_VEGETATION);
     const sea = { ...PLAIN_LAND, terrain: SEA };
     expect(painted(sea, brush({ terrain: null, vegetation: FOREST }))).toEqual(sea);
+  });
+
+  it.each([SEA, SHALLOWS, LAKE, ARCHIPELAGO])(
+    'puts a reef in water (%i), never on land',
+    (terrain) => {
+      const water = { ...PLAIN_LAND, terrain };
+      const reef = { ...water, vegetation: REEF };
+      expect(painted(water, brush({ terrain: null, vegetation: REEF }))).toEqual(reef);
+      expect(painted(PLAIN_LAND, brush({ terrain: null, vegetation: REEF }))).toEqual(PLAIN_LAND);
+      expect(painted(reef, brush({ terrain: PLAIN, vegetation: null })).vegetation).toBe(
+        NO_VEGETATION,
+      );
+    },
+  );
+
+  it('lets anything grow on the islands of an archipelago, which has no roads', () => {
+    const wood = { ...PLAIN_LAND, vegetation: FOREST, sideRoads: 0b1 };
+    expect(painted(wood, brush({ terrain: ARCHIPELAGO, vegetation: null }))).toEqual({
+      ...wood,
+      terrain: ARCHIPELAGO,
+      sideRoads: 0,
+    });
   });
 
   it('keeps a height set by hand when the terrain is painted over', () => {

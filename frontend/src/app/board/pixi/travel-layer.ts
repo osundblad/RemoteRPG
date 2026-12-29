@@ -24,29 +24,32 @@ const NAME_ROOM = { x: 30, y: 45 };
 const PAPER = 0xf3ead2;
 const INK = 0x2b2620;
 const PARTY_COLOR = 0x4360e0;
+const NPC_COLOR = 0x8c3b4a;
+/** How far apart several parties stand in one hex, and how large they are drawn there, as beside a site. */
+const PARTY_GAP = 22;
+const SMALLER = 0.8;
 
 /**
  * What stands on the land of a travel map: the sites with their names, those hidden from the players faint for the GM,
- * and the party, one marker for all, in the middle of its hex, or beside the site there. It takes no presses: whoever
- * takes those asks {@link siteAt} whether one is on a sign.
+ * and the parties, one marker for all in each, in the middle of its hex, or beside the site and the other parties there;
+ * the one selected of several is ringed. It takes no presses: whoever takes those asks {@link siteAt} whether one is on
+ * a sign.
  */
 export class TravelLayer {
   readonly layer = new Container();
   private readonly sites = new Container();
-  private readonly party = new Container();
+  private readonly parties = new Container();
   private shownSites: readonly TravelSite[] | null = null;
-  private shownParty: {
-    party: TravelParty;
-    url: string | null;
-    besideSite: boolean;
-    named: boolean;
-  } | null = null;
+  /** What the markers were drawn from: the parties, the sites and which is selected. */
+  private shownParties:
+    readonly [readonly TravelParty[], readonly TravelSite[], string | null] | null = null;
   /** Where the signs stand, by the number of their hex. */
   private signs: { readonly hex: number; readonly at: HexPoint }[] = [];
-  private partyUrl: string | null = null;
+  /** The parties' pictures in use. */
+  private partyUrls: ReadonlySet<string> = new Set();
 
   constructor(private readonly board: BoardContext) {
-    this.layer.addChild(this.sites, this.party);
+    this.layer.addChild(this.sites, this.parties);
     this.layer.eventMode = 'none';
   }
 
@@ -73,16 +76,19 @@ export class TravelLayer {
   }
 
   /** @param grid the hexes of the map; null on a map that is not a travel map. */
-  sync(state: Pick<RenderState, 'travel' | 'partyImageUrl'>, grid: LandGrid | null): void {
+  sync(
+    state: Pick<RenderState, 'travel' | 'selectedPartyId' | 'tokenImageUrl'>,
+    grid: LandGrid | null,
+  ): void {
     const travel = grid ? state.travel : null;
     this.layer.visible = !!travel;
     if (!travel || !grid) {
       this.clear(this.sites);
-      this.clear(this.party);
+      this.clear(this.parties);
       this.shownSites = null;
       this.signs = [];
-      this.shownParty = null;
-      this.usePicture(null);
+      this.shownParties = null;
+      this.usePictures(new Set());
       return;
     }
     if (this.shownSites !== travel.sites) {
@@ -97,34 +103,48 @@ export class TravelLayer {
         this.sites.addChild(this.drawSite(site, this.signs[i].at, above));
       });
     }
-    const { party } = travel;
-    const url = state.partyImageUrl;
-    const besideSite = travel.sites.some((site) => site.hex === party.hex && !site.place);
-    const at = party.hex === null ? null : placePoint(grid.shape, grid.hex(party.hex), 0);
-    // The name of a site in the middle stands there, or a sign right below does.
-    const named =
-      !besideSite &&
-      !!at &&
-      !this.signs.some(
-        (sign) =>
-          Math.abs(sign.at.x - at.x) < NAME_ROOM.x &&
-          sign.at.y > at.y &&
-          sign.at.y - at.y < NAME_ROOM.y,
-      );
-    const shown = this.shownParty;
-    if (
-      shown?.party !== party ||
-      shown.url !== url ||
-      shown.besideSite !== besideSite ||
-      shown.named !== named
-    ) {
-      this.shownParty = { party, url, besideSite, named };
-      this.usePicture(url);
-      this.clear(this.party);
-      if (at) {
-        this.drawParty(party, url, at, besideSite, named);
+    const { parties, sites } = travel;
+    const selected = state.selectedPartyId;
+    const shown = this.shownParties;
+    if (shown?.[0] !== parties || shown[1] !== sites || shown[2] !== selected) {
+      this.shownParties = [parties, sites, selected];
+      const url = ({ imageId }: TravelParty) => (imageId ? state.tokenImageUrl(imageId) : null);
+      const placed = parties.filter((party) => party.hex !== null);
+      this.usePictures(new Set(placed.map(url).filter((used) => used !== null)));
+      this.clear(this.parties);
+      for (const party of placed) {
+        this.drawParty(
+          party,
+          url(party),
+          this.standing(party, placed, grid),
+          party.id === selected,
+        );
       }
     }
+  }
+
+  /** Where a party's marker stands, whether it is drawn smaller, and whether there is room for its name. */
+  private standing(party: TravelParty, placed: readonly TravelParty[], grid: LandGrid): Standing {
+    const hex = party.hex!;
+    const middle = placePoint(grid.shape, grid.hex(hex), 0);
+    const besideSite = !!this.shownSites?.some((site) => site.hex === hex && !site.place);
+    const together = placed.filter((other) => other.hex === hex);
+    const aside = (together.indexOf(party) - (together.length - 1) / 2) * PARTY_GAP;
+    return {
+      x: middle.x + (besideSite ? BESIDE_SITE.x : 0) + aside,
+      y: middle.y + (besideSite ? BESIDE_SITE.y : 0),
+      smaller: besideSite || together.length > 1,
+      // The name of a site in the middle or of another party stands there, or a sign right below does.
+      named:
+        !besideSite &&
+        together.length === 1 &&
+        !this.signs.some(
+          ({ at }) =>
+            Math.abs(at.x - middle.x) < NAME_ROOM.x &&
+            at.y > middle.y &&
+            at.y - middle.y < NAME_ROOM.y,
+        ),
+    };
   }
 
   /** The view was zoomed: the names stay large enough to read. */
@@ -134,7 +154,7 @@ export class TravelLayer {
   }
 
   private names(): BitmapText[] {
-    return [this.sites, this.party]
+    return [this.sites, this.parties]
       .flatMap((signs) => signs.children)
       .flatMap((sign) => sign.children)
       .filter((child) => child instanceof BitmapText);
@@ -157,12 +177,10 @@ export class TravelLayer {
     container.removeChildren().forEach((child) => child.destroy({ children: true }));
   }
 
-  /** Lets go of the party's picture before, when it is another now. */
-  private usePicture(url: string | null): void {
-    if (this.partyUrl && this.partyUrl !== url) {
-      this.board.textures.release(this.partyUrl);
-    }
-    this.partyUrl = url;
+  /** Lets go of the pictures no party has any more. */
+  private usePictures(urls: ReadonlySet<string>): void {
+    this.partyUrls.forEach((url) => urls.has(url) || this.board.textures.release(url));
+    this.partyUrls = urls;
   }
 
   private drawSite(site: TravelSite, at: HexPoint, above: boolean): Container {
@@ -183,27 +201,29 @@ export class TravelLayer {
   private drawParty(
     party: TravelParty,
     url: string | null,
-    at: HexPoint,
-    besideSite: boolean,
-    named: boolean,
+    { x, y, smaller, named }: Standing,
+    selected: boolean,
   ): void {
     const view = new Container();
-    view.position.set(
-      at.x + (besideSite ? BESIDE_SITE.x : 0),
-      at.y + (besideSite ? BESIDE_SITE.y : 0),
-    );
-    view.scale.set(besideSite ? 0.8 : 1);
+    view.position.set(x, y);
+    view.scale.set(smaller ? SMALLER : 1);
+    view.alpha = party.hidden ? 0.55 : 1;
+    const npcs = party.kind === 'NPC';
     view.addChild(
       new Graphics()
         .circle(0, 0, PARTY_RADIUS)
-        .fill(PARTY_COLOR)
+        .fill(npcs ? NPC_COLOR : PARTY_COLOR)
         .stroke({ width: 3, color: 0xffffff }),
-      iconGraphics('people', 24, 0xffffff),
+      iconGraphics(npcs ? 'npc' : 'people', 24, 0xffffff),
     );
     if (named) {
-      view.addChild(this.label(party.name, PARTY_RADIUS + 2));
+      view.addChild(this.label(party.name, PARTY_RADIUS + (selected ? 6 : 2)));
     }
-    this.party.addChild(view);
+    if (selected) {
+      const ring = new Graphics().circle(0, 0, PARTY_RADIUS + 4);
+      view.addChild(ring.stroke({ width: 4, color: SELECTION_COLOR }));
+    }
+    this.parties.addChild(view);
     if (url) {
       this.board
         .loadTexture(url)
@@ -221,9 +241,15 @@ export class TravelLayer {
           view.addChildAt(picture, 3);
           this.board.requestRender();
         })
-        .catch((error) => console.error('Could not load the party’s picture', error));
+        .catch((error) => console.error('Could not load a party’s picture', error));
     }
   }
+}
+
+/** How a party's marker stands in its hex. */
+interface Standing extends HexPoint {
+  readonly smaller: boolean;
+  readonly named: boolean;
 }
 
 /** The hex picked on a travel map, outlined. */

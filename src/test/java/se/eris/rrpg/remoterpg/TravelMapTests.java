@@ -171,6 +171,20 @@ class TravelMapTests {
     }
 
     @Test
+    void theBytesOfTheLandStayWhatTheyAreStoredAs() {
+        assertThat(TravelTerrain.values()).extracting(TravelTerrain::code).containsExactly((byte) 1, (byte) 2, (byte) 3,
+                (byte) 4, (byte) 5, (byte) 6, (byte) 7, (byte) 8);
+        assertThat(TravelTerrain.of((byte) 7)).isEqualTo(TravelTerrain.SHALLOWS);
+        assertThat(TravelTerrain.of((byte) 8)).isEqualTo(TravelTerrain.ARCHIPELAGO);
+        assertThat(TravelVegetation.REEF.code()).isEqualTo((byte) 10);
+
+        paint(new TravelHexes(List.of(3), bytes(TravelTerrain.ARCHIPELAGO.code()), bytes(TravelVegetation.REEF.code()),
+                null, null, null, null));
+        assertThat(map(gm, travelId).travel().terrain()[3]).isEqualTo((byte) 8);
+        assertThat(map(gm, travelId).travel().vegetation()[3]).isEqualTo((byte) 10);
+    }
+
+    @Test
     void theGmPaintsTheLayersGiven_andLeavesTheOthers() {
         paint(new TravelHexes(List.of(0, 5), bytes(TravelTerrain.HILLS.code(), TravelTerrain.SEA.code()),
                 bytes(TravelVegetation.FOREST.code(), TravelVegetation.NONE.code()), null, null, null, null));
@@ -209,8 +223,8 @@ class TravelMapTests {
         badPaint(new TravelHexes(List.of(1, 2), plain, null, null, null, null, null), "do not match");
         badPaint(new TravelHexes(List.of(1), null, null, plain, null, null, null), "do not match");
         badPaint(new TravelHexes(List.of(1), bytes(0), null, null, null, null, null), "Unknown terrain");
-        badPaint(new TravelHexes(List.of(1), bytes(7), null, null, null, null, null), "Unknown terrain");
-        badPaint(new TravelHexes(List.of(1), null, bytes(10), null, null, null, null), "Unknown vegetation");
+        badPaint(new TravelHexes(List.of(1), bytes(TravelTerrain.values().length + 1), null, null, null, null, null), "Unknown terrain");
+        badPaint(new TravelHexes(List.of(1), null, bytes(TravelVegetation.values().length), null, null, null, null), "Unknown vegetation");
         badPaint(new TravelHexes(List.of(1), null, null, altitudes(12_001), null, null, null), "above or below the sea");
         refused(() -> travelMaps.paint(player, sessionId, travelId, new TravelHexes(List.of(1), plain, null, null, null, null, null)),
                 HttpStatus.FORBIDDEN, "Only the game master");

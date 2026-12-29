@@ -37,7 +37,7 @@ export interface SectionDockOptions<T extends string> {
   /**
    * The section shown while the viewer does not have the pinnable one (Travel, on a travel map, which has no Play), until
    * another is picked there. What is picked there is remembered on its own, so that the panel is as it was once the
-   * pinnable section is back.
+   * pinnable section is back. The two have one place among the icons: where one is dragged, the other is too.
    */
   instead?: T;
   keys: SectionDockKeys;
@@ -81,7 +81,7 @@ export class SectionDock<T extends string> {
   constructor(options: SectionDockOptions<T>) {
     this.options = options;
     const { keys, names, fallback, pinnable } = options;
-    this.order = signal(loadSectionOrder(keys.order, names));
+    this.order = signal(this.inOnePlace(loadSectionOrder(keys.order, names)));
     this.away = computed(() => !!options.instead && !options.available().includes(pinnable));
     this.pickedWithPinnable = signal(loadSection<T>(keys.section, fallback));
     this.pickedInstead = signal(
@@ -91,7 +91,13 @@ export class SectionDock<T extends string> {
     );
     this.pinnedState = signal(loadPinned(keys.pinned));
     this.pinned = computed(() => this.pinnedState() && !this.away());
-    this.sections = computed(() => inSavedOrder(options.available(), this.order()));
+    this.sections = computed(() => {
+      const available = options.available();
+      const order = inSavedOrder(this.inOnePlace(available), this.order());
+      return this.away()
+        ? order.map((name) => (name === pinnable && options.instead ? options.instead : name))
+        : order;
+    });
     this.shown = computed(() => {
       const picked = this.picked();
       const sections = this.sections();
@@ -177,9 +183,19 @@ export class SectionDock<T extends string> {
     return this.away() ? this.pickedInstead() : this.pickedWithPinnable();
   }
 
+  /** The sections with the pinnable one where it or the one standing in for it comes first, and the latter left out. */
+  private inOnePlace(sections: readonly T[]): readonly T[] {
+    const { pinnable, instead } = this.options;
+    return instead
+      ? [...new Set(sections.map((name) => (name === instead ? pinnable : name)))]
+      : sections;
+  }
+
   private saveOrder(shown: readonly T[] | null): void {
     if (shown) {
-      this.order.set(saveSectionOrder(this.options.keys.order, shown, this.order()));
+      this.order.set(
+        saveSectionOrder(this.options.keys.order, this.inOnePlace(shown), this.order()),
+      );
     }
   }
 }

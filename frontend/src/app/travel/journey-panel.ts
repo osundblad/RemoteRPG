@@ -1,8 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { offeredRests, RestButton } from '../board/panels/rest-button';
-import { BoardStore } from '../core/board.store';
 import type { TravelWay } from '../core/models';
-import { BoardActions } from '../pages/board/board-actions';
 import { BoardJourney, SuggestedWay } from '../pages/board/board-journey';
 import { BoardTravel } from '../pages/board/board-travel';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
@@ -19,12 +16,12 @@ const WAYS: readonly SegmentOption<TravelWay>[] = [
 ];
 
 /**
- * In the Travel section: how the party travels, the routes the players suggest (for a player their own), and who the
- * party is: a click on a PC opens its sheet, and the GM gives them all a rest.
+ * In the Travel section: how the selected party travels, and the routes the players suggest (for a player their own),
+ * while there are several parties with whom each is for.
  */
 @Component({
   selector: 'app-journey-panel',
-  imports: [RestButton, SegmentedControl],
+  imports: [SegmentedControl],
   template: `
     @if (started()) {
       <app-segmented-control
@@ -71,35 +68,6 @@ const WAYS: readonly SegmentOption<TravelWay>[] = [
         </button>
       </section>
     }
-    @if (journey.party().length) {
-      <section class="box" [attr.aria-label]="partyTitle()">
-        <h3 class="caps-label">{{ partyTitle() }}</h3>
-        <ul>
-          @for (pc of journey.party(); track pc.id) {
-            <li>
-              <button
-                type="button"
-                class="small pc"
-                title="Open the sheet"
-                (click)="actions.openSheetWindow(pc.id)"
-              >
-                <span class="dot" [style.background]="pc.color"></span>
-                <span>{{ pc.label }}</span>
-              </button>
-            </li>
-          }
-        </ul>
-        @if (restMap(); as mapId) {
-          <app-rest-button
-            [rests]="board()?.rests ?? []"
-            [resources]="board()?.resources ?? []"
-            [pcs]="names()"
-            [mapId]="mapId"
-            [time]="board()?.settings?.time ?? null"
-          />
-        }
-      </section>
-    }
   `,
   styles: `
     :host {
@@ -131,15 +99,10 @@ const WAYS: readonly SegmentOption<TravelWay>[] = [
       flex-direction: column;
       gap: var(--space-2xs);
     }
-    .who,
-    .pc {
+    .who {
       display: flex;
       align-items: center;
       gap: var(--space-xs);
-    }
-    .pc {
-      width: 100%;
-      text-align: left;
     }
     .dot {
       flex: none;
@@ -155,33 +118,16 @@ const WAYS: readonly SegmentOption<TravelWay>[] = [
   `,
 })
 export class JourneyPanel {
-  private readonly store = inject(BoardStore);
-  protected readonly actions = inject(BoardActions);
   protected readonly travel = inject(BoardTravel);
   protected readonly journey = inject(BoardJourney);
   protected readonly ways = WAYS;
-  protected readonly board = this.store.board;
-  protected readonly started = computed(() => this.travel.travel()?.party.hex != null);
-  protected readonly names = computed(() => this.journey.party().map((pc) => pc.label));
-  protected readonly partyTitle = computed(() =>
-    this.travel.isGm() ? 'The party' : this.names().length > 1 ? 'Your PCs' : 'Your PC',
-  );
+  protected readonly started = computed(() => this.travel.party()?.hex != null);
 
-  /** The map to give a rest on, for the GM while one of the campaign's rests does something; null for none. */
-  protected readonly restMap = computed(() => {
-    const board = this.board();
-    const offered = offeredRests(
-      board?.rests ?? [],
-      board?.resources ?? [],
-      board?.settings?.time ?? null,
-    ).some((rest) => !rest.problem);
-    return this.travel.mayChange() && offered ? this.store.activeMapId() : null;
-  });
-
-  protected told({ route, hexes, way }: SuggestedWay): string {
+  protected told({ route, hexes, way, party }: SuggestedWay): string {
+    const whom = this.travel.severalParties() ? `${party.name}, ` : '';
     const how = way === 'BOAT' ? ' by boat' : '';
     return route
-      ? `${hexCount(hexes.length)}${how}, ${hoursText(totalMinutes(route))}`
-      : `${hexCount(hexes.length)}${how}, not possible that way`;
+      ? `${whom}${hexCount(hexes.length)}${how}, ${hoursText(totalMinutes(route))}`
+      : `${whom}${hexCount(hexes.length)}${how}, not possible that way`;
   }
 }

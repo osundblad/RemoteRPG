@@ -1,3 +1,4 @@
+import { withParties } from './parties';
 import { TravelChange, TravelHexes, TravelMap } from '../core/models';
 
 /**
@@ -121,12 +122,12 @@ export class Land {
         ),
       );
     }
-    const { party, sites, sitesGone, rules, times, suggestions, suggestionsGone, picture } = change;
-    if (
-      ![party, sites, sitesGone, rules, times, suggestions, suggestionsGone, picture].some(Boolean)
-    ) {
+    const ofLand = new Set(['hexes', 'explored', 'unexplored']);
+    if (!Object.entries(change).some(([what, value]) => value && !ofLand.has(what))) {
       return after;
     }
+    const { parties, partiesGone, sites, sitesGone, rules, times } = change;
+    const { suggestions, suggestionsGone, picture } = change;
     const land = Land.of(after);
     const other = new Set([...(sites ?? []).map((site) => site.id), ...(sitesGone ?? [])]);
     const suggesting = new Set([
@@ -135,7 +136,14 @@ export class Land {
     ]);
     after = {
       ...after,
-      ...(party ? { party } : {}),
+      ...(parties || partiesGone
+        ? {
+            parties: withParties(
+              after.parties.filter((party) => !partiesGone?.includes(party.id)),
+              parties ?? [],
+            ),
+          }
+        : {}),
       ...(rules ? { rules } : {}),
       ...(times ? { times } : {}),
       ...(picture ? { picture: picture.imageId ? picture : null } : {}),

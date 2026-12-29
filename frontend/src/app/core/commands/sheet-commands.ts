@@ -107,9 +107,9 @@ export class SheetCommands {
     return changed;
   }
 
-  /** GM: the PCs on the map take the rest; rejects with the server's error. */
-  rest(rest: string, mapId: string): Promise<RestDone> {
-    return firstValueFrom(this.sheetApi.rest(this.store.requireSessionId(), rest, mapId));
+  /** GM: the PCs on the map, or in a party of a travel map, take the rest; rejects with the server's error. */
+  rest(rest: string, mapId: string, partyId: string | null = null): Promise<RestDone> {
+    return firstValueFrom(this.sheetApi.rest(this.store.requireSessionId(), rest, mapId, partyId));
   }
 
   /** GM: takes a rest back; resolves to how many characters it put back, rejects with the server's error. */

@@ -23,8 +23,10 @@ class TravelSuggestionsTests {
     private final UUID mapId = UUID.randomUUID();
     private final Clock clock = mock(Clock.class);
     private final TravelSuggestions suggestions = new TravelSuggestions(clock);
-    private final TravelSuggestionDto alices = new TravelSuggestionDto(UUID.randomUUID(), List.of(1), TravelWay.FOOT);
-    private final TravelSuggestionDto bos = new TravelSuggestionDto(UUID.randomUUID(), List.of(2), TravelWay.FOOT);
+    private final TravelSuggestionDto alices = new TravelSuggestionDto(UUID.randomUUID(), List.of(1), TravelWay.FOOT,
+            mapId);
+    private final TravelSuggestionDto bos = new TravelSuggestionDto(UUID.randomUUID(), List.of(2), TravelWay.FOOT,
+            mapId);
 
     @BeforeEach
     void setUp() {

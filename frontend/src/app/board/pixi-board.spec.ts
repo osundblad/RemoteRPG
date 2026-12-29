@@ -468,14 +468,20 @@ describe('PixiBoard', () => {
   });
 
   it('tells how the view shows the board each time it is drawn', async () => {
-    const { board, callbacks, naturalSize } = await makeBoard();
-    board.render(renderState());
-    naturalSize();
-    await vi.waitFor(() =>
+    // Frames come when the test says so: those of the test's browser may take long, or never come.
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    try {
+      const { board, callbacks, naturalSize } = await makeBoard();
+      board.render(renderState());
+      naturalSize();
+      frames.splice(0).forEach((frame) => frame(0));
       expect(callbacks.viewShown).toHaveBeenLastCalledWith(
         expect.objectContaining({ scale: 1, width: expect.any(Number) }),
-      ),
-    );
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('drags a pressed token, selecting it, and sends where it was let go', async () => {

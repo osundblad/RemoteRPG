@@ -8,37 +8,21 @@ import { siteKind, siteName } from './site-kinds';
 const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 /**
- * The Sites section of a travel map: the sites by name, to open with a double-click (or Enter). The GM also puts new
- * ones on the map, shows and hides them, and deletes them here; players have those they know of.
+ * The Sites section of a travel map: the sites by name, shown on the map with a click and opened with a double-click (or
+ * Enter). The GM also shows and hides them, and deletes them here; players have those they know of.
  */
 @Component({
   selector: 'app-site-list',
   imports: [Icon],
   template: `
-    @if (travel.mayChange()) {
-      <button
-        type="button"
-        [class.active]="adding()"
-        [attr.aria-pressed]="adding()"
-        title="Put a site on the map: a town, a cave, a temple..."
-        (click)="travel.startPlacing()"
-      >
-        + Site
-      </button>
-    }
-    @if (travel.placing(); as placing) {
-      <p class="hint" role="status">
-        Click where the site {{ placing.siteId ? 'moves to' : 'goes' }}: the middle of a hex, or a
-        corner. Escape cancels.
-      </p>
-    }
     <ul class="plain-list" aria-label="Sites on this map">
       @for (site of sorted(); track site.id) {
         @let name = nameOf(site);
         <li
           tabindex="0"
           [class.hidden-site]="site.hidden"
-          [title]="name + ': double-click (or Enter) to open'"
+          [title]="name + ': click to show it on the map, double-click (or Enter) to open it'"
+          (click)="travel.showSite(site.id)"
           (dblclick)="travel.open(site.id)"
           (keydown.enter)="travel.open(site.id)"
         >
@@ -54,7 +38,7 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
                   ? 'Hidden from players, even when the hex is explored. Click to stop hiding it'
                   : 'Players see it once the hex is explored. Click to hide it'
               "
-              (click)="travel.editSite(site.id, { hidden: !site.hidden })"
+              (click)="$event.stopPropagation(); travel.editSite(site.id, { hidden: !site.hidden })"
               (dblclick)="$event.stopPropagation()"
               (keydown.enter)="$event.stopPropagation()"
             >
@@ -65,7 +49,7 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
               class="trash"
               [attr.aria-label]="'Delete ' + name"
               title="Delete the site"
-              (click)="travel.deleteSite(site.id)"
+              (click)="$event.stopPropagation(); travel.deleteSite(site.id)"
               (dblclick)="$event.stopPropagation()"
               (keydown.enter)="$event.stopPropagation()"
             >
@@ -75,7 +59,11 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
         </li>
       } @empty {
         <li class="empty">
-          {{ travel.isGm() ? 'No sites on this map.' : 'No sites found yet.' }}
+          {{
+            travel.isGm()
+              ? 'No sites yet. Add one with Sites in Paint, or click a hex in Travel.'
+              : 'No sites found yet.'
+          }}
         </li>
       }
     </ul>
@@ -85,9 +73,6 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
-    }
-    .hint {
-      margin: 0;
     }
     ul {
       display: flex;
@@ -145,8 +130,6 @@ export class SiteList {
   protected readonly travel = inject(BoardTravel);
   protected readonly kindOf = siteKind;
   protected readonly nameOf = siteName;
-  /** Whether the next hex clicked gets a new site. */
-  protected readonly adding = computed(() => this.travel.placing()?.siteId === null);
   protected readonly sorted = computed<readonly TravelSite[]>(() =>
     [...(this.travel.travel()?.sites ?? [])].sort(
       (a, b) => NAME_ORDER.compare(siteName(a), siteName(b)) || a.id.localeCompare(b.id),
