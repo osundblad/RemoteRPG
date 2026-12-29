@@ -87,13 +87,16 @@ public class TokenCommands {
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
     private final PlayState state;
+    /** Whose the PCs in the parties of the travel maps are. */
+    private final PartyPlayers partyPlayers;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
                          MapRoom room, CombatTracker combats, TimeKeeper time, WallCache walls,
                          TokenApproaches approaches, WallStopPace pace, Limits limits,
-                         PlayState state) {
+                         PlayState state, PartyPlayers partyPlayers) {
         this.state = state;
+        this.partyPlayers = partyPlayers;
         this.limits = limits;
         this.walls = walls;
         this.approaches = approaches;
@@ -407,6 +410,7 @@ public class TokenCommands {
                 events.add(BoardEvent.tokenUpdated(copy.getMapId(), tokenCache.dto(tokens.save(copy))));
             }
         }
+        partyPlayers.changed(sessionId, token.getCharacterId());
         return events;
     }
 
@@ -479,6 +483,9 @@ public class TokenCommands {
         approaches.forget(token.getId());
         combats.tokenRemoved(map, token.getId(), knew);
         sheets.deleteOrphans(sessionId);
+        if (token.getType() == TokenType.PC) {
+            partyPlayers.changed(sessionId, token.getCharacterId());
+        }
         if (kept != null) {
             // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.
             token.setStates(new ArrayList<>(token.getStates()));

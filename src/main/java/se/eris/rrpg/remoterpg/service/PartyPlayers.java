@@ -1,11 +1,18 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelParty;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.TravelChange;
+import se.eris.rrpg.remoterpg.dto.TravelPartyDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
 
 import java.util.HashMap;
 import java.util.List;
@@ -21,12 +28,20 @@ import java.util.stream.Collectors;
 @Component
 class PartyPlayers {
 
-    private final GameMapRepository maps;
-    private final TokenCache tokens;
+    /** How many characters a party lists at most before those that are gone are let go of. */
+    static final int KEPT = 100;
 
-    PartyPlayers(GameMapRepository maps, TokenCache tokens) {
+    private final GameMapRepository maps;
+    private final TravelMapRepository lands;
+    private final TokenCache tokens;
+    private final ApplicationEventPublisher publisher;
+
+    PartyPlayers(GameMapRepository maps, TravelMapRepository lands, TokenCache tokens,
+                 ApplicationEventPublisher publisher) {
         this.maps = maps;
+        this.lands = lands;
         this.tokens = tokens;
+        this.publisher = publisher;
     }
 
     /** The players of the campaign's PCs, by character; nothing is looked up while no PC has left the first party. */
@@ -40,13 +55,37 @@ class PartyPlayers {
         return players;
     }
 
-    /** Has the parties let go of the characters that are no PC of the campaign's any more. */
-    void letGo(TravelMap land) {
-        if (land.getParties().stream().allMatch(party -> party.members().isEmpty())) {
+    /**
+     * In the transaction that deletes a PC, puts it back or gives it to somebody else, after that: the boards are sent
+     * the parties it is in as they are now, once the transaction commits.
+     */
+    void changed(UUID sessionId, UUID characterId) {
+        List<BoardEvent> events = maps.findBySessionIdOrderBySortOrder(sessionId).stream().filter(GameMap::isTravel)
+                .flatMap(map -> lands.findById(map.getId()).stream())
+                .flatMap(land -> land.getParties().stream().filter(party -> party.members().contains(characterId))
+                        .map(party -> event(land, party)))
+                .toList();
+        if (!events.isEmpty()) {
+            publisher.publishEvent(new PartyPlayersChanged(sessionId, events));
+        }
+    }
+
+    private @NonNull BoardEvent event(TravelMap land, TravelParty party) {
+        return BoardEvent.travelChanged(land.getMapId(),
+                TravelChange.builder().parties(List.of(TravelPartyDto.from(party))).build(),
+                TravelChange.builder().parties(List.of(TravelPartyDto.forPlayers(party, of(land)))).build());
+    }
+
+    /**
+     * Has the parties that list more than {@code most} characters let go of those that are no PC of the campaign's any
+     * more. Fewer are kept, as a PC that was deleted may be put back.
+     */
+    void letGo(TravelMap land, int most) {
+        if (land.getParties().stream().allMatch(party -> party.members().size() <= most)) {
             return;
         }
         Set<UUID> there = pcs(land).stream().map(TokenDto::characterId).collect(Collectors.toSet());
-        land.getParties().stream().filter(party -> !there.containsAll(party.members())).forEach(party ->
+        land.getParties().stream().filter(party -> party.members().size() > most).forEach(party ->
                 land.put(party.withMembers(party.members().stream().filter(there::contains).toList())));
     }
 

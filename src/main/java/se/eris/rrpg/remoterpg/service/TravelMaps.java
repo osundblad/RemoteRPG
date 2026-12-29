@@ -231,11 +231,20 @@ public class TravelMaps {
                 : List.of(), true, party.withHex(hex));
     }
 
-    /** The party is back in a hex (null: nowhere yet), and those it explored since are hidden again. */
+    /**
+     * The party is back in a hex (null: nowhere yet), and those it explored since are hidden again, but for those around
+     * another of the players' parties.
+     */
     @NonNull BoardEvent goBack(GameMap map, @Nullable UUID partyId, @Nullable Integer hex, List<Integer> unexplore) {
         TravelMap land = require(map.getId());
-        return explored(land, land.grid(map.getGridShape()), unexplore, false,
-                TravelParties.require(land, partyId).withHex(hex));
+        TravelGrid grid = land.grid(map.getGridShape());
+        TravelParty party = TravelParties.require(land, partyId);
+        Set<Integer> seen = new HashSet<>();
+        land.getParties().stream().filter(other -> other.ofPlayers() && other.hex() != null
+                        && !other.id().equals(party.id()))
+                .forEach(other -> seen.addAll(grid.around(other.hex(), map.getTravelRules().exploredAround())));
+        return explored(land, grid, unexplore.stream().filter(there -> !seen.contains(there)).toList(), false,
+                party.withHex(hex));
     }
 
     /** The party with the id as it is now; null when the map has it no more. */

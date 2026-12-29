@@ -162,6 +162,6 @@ class UndoForgettingTests {
                 mock(CharacterSheets.class), new CampaignStateRepository(play.state()),
                 new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room(),
                 mock(HandoutCommands.class), mock(ClockCommands.class),
-                mock(StairsCommands.class), mock(StairsTags.class));
+                mock(StairsCommands.class), mock(StairsTags.class), mock(PartyPlayers.class));
     }
 }
