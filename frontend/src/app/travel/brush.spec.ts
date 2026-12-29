@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAIN_LAND } from '../../testing/travel-map';
-import { alike, Brush, FIRST_BRUSH, painted, pickedUp } from './brush';
+import { alike, bareLand, Brush, erased, FIRST_BRUSH, painted, pickedUp } from './brush';
 import { FOREST, HILLS, NO_VEGETATION, SEA } from './land-kinds';
 import { LandGrid } from './land-grid';
 import { USUAL_HEIGHT } from './land';
@@ -44,6 +44,34 @@ describe('a hex painted', () => {
     const shore = { ...PLAIN_LAND, sideRoads: 5 };
     expect(painted(shore, brush({ terrain: HILLS })).sideRoads).toBe(5);
     expect(painted(shore, brush({ terrain: SEA })).sideRoads).toBe(0);
+  });
+});
+
+describe('erasing', () => {
+  const wood = { ...PLAIN_LAND, terrain: HILLS, vegetation: FOREST, altitude: 900, sideRoads: 5 };
+
+  it('gives a hex back the terrain the map was made of, on every map that knows it', () => {
+    const bare = bareLand('SEA', 2, () => PLAIN_LAND);
+    expect(erased(wood, 'land', bare)).toEqual({
+      ...wood,
+      terrain: SEA,
+      vegetation: NO_VEGETATION,
+      sideRoads: 0, // no roads on water
+      painted: 0,
+    });
+  });
+
+  it('goes by the hexes not painted yet on an older map, or takes plain', () => {
+    const sea = { ...PLAIN_LAND, terrain: SEA, painted: 0 };
+    expect(bareLand(null, 2, (hex) => (hex ? sea : PLAIN_LAND)).terrain).toBe(SEA);
+    const plain = bareLand(undefined, 2, () => wood);
+    expect(plain).toEqual({ terrain: PLAIN_LAND.terrain, vegetation: NO_VEGETATION });
+    expect(erased(wood, 'land', plain).sideRoads).toBe(5);
+  });
+
+  it('gives a hex the usual height, and leaves its land', () => {
+    const bare = bareLand('SEA', 1, () => PLAIN_LAND);
+    expect(erased(wood, 'height', bare)).toEqual({ ...wood, altitude: USUAL_HEIGHT });
   });
 });
 

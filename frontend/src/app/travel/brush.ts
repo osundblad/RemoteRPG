@@ -1,9 +1,12 @@
-import { GRASSLAND, HILLS, isWater, NO_VEGETATION } from './land-kinds';
+import { GRASSLAND, HILLS, isWater, NO_VEGETATION, PLAIN, TERRAINS } from './land-kinds';
 import { HexLand, Layer, USUAL_HEIGHT } from './land';
 import { LandGrid } from './land-grid';
 
-/** What the GM paints: the land (terrain and vegetation together), how high it is, rivers or roads. */
-export type PaintWhat = 'land' | 'height' | 'river' | 'road';
+/**
+ * What the GM paints: the land (terrain and vegetation together), how high it is, rivers or roads; or the sites, which
+ * are put down, dragged and taken away.
+ */
+export type PaintWhat = 'land' | 'height' | 'river' | 'road' | 'site';
 
 /** How: with the brush, a whole stretch that looks the same, taking up what a hex has, or taking away. */
 export type PaintHow = 'brush' | 'fill' | 'pick' | 'erase';
@@ -38,12 +41,13 @@ export const FIRST_BRUSH: Brush = {
   height: null,
 };
 
-/** The ways that go with what is painted: rivers and roads are drawn or taken away, the land has no eraser. */
+/** The ways that go with what is painted. All have the eraser, which the end-line key takes while it is held. */
 export const HOW: Readonly<Record<PaintWhat, readonly PaintHow[]>> = {
-  land: ['brush', 'fill', 'pick'],
-  height: ['brush', 'fill', 'pick'],
+  land: ['brush', 'fill', 'pick', 'erase'],
+  height: ['brush', 'fill', 'pick', 'erase'],
   river: ['brush', 'erase'],
   road: ['brush', 'erase'],
+  site: ['brush', 'erase'],
 };
 
 /** The layers each kind of painting changes. */
@@ -52,7 +56,40 @@ export const LAYERS: Readonly<Record<PaintWhat, readonly Layer[]>> = {
   height: ['altitude'],
   river: ['lines'],
   road: ['lines', 'sideRoads'],
+  site: [],
 };
+
+/** What a hex is before anything is painted on it. */
+export type BareLand = Pick<HexLand, 'terrain' | 'vegetation'>;
+
+/**
+ * What the hexes of a map are where the GM has painted nothing: of the terrain it was made of, by the server's name. A
+ * map from before that was kept is as its hexes not painted yet, or plain when all are.
+ */
+export function bareLand(
+  base: string | null | undefined,
+  size: number,
+  at: (index: number) => HexLand,
+): BareLand {
+  const made = TERRAINS.find((terrain) => terrain.id === base);
+  if (made) {
+    return { terrain: made.code, vegetation: NO_VEGETATION };
+  }
+  for (let hex = 0; hex < size; hex++) {
+    const { painted, terrain, vegetation } = at(hex);
+    if (!painted) {
+      return { terrain, vegetation };
+    }
+  }
+  return { terrain: PLAIN, vegetation: NO_VEGETATION };
+}
+
+/** A hex with what the brush paints taken away: its land as before it was painted, or its height the usual one. */
+export function erased(land: HexLand, what: PaintWhat, bare: BareLand): HexLand {
+  return what === 'height'
+    ? { ...land, altitude: USUAL_HEIGHT }
+    : { ...land, ...bare, sideRoads: isWater(bare.terrain) ? 0 : land.sideRoads, painted: 0 };
+}
 
 /**
  * A hex painted with the brush: the same when the brush leaves it as it is, but that it counts as painted. Neither

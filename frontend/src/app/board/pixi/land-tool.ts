@@ -1,11 +1,20 @@
 import { Graphics } from 'pixi.js';
 import { HEX_RADIUS, hexAt, hexCenter, hexCorners } from '../../core/hexes';
 import type { Point } from '../../core/point';
-import { alike, Brush, LAYERS, painted, pickedUp } from '../../travel/brush';
+import {
+  alike,
+  BareLand,
+  bareLand,
+  Brush,
+  erased,
+  LAYERS,
+  painted,
+  pickedUp,
+} from '../../travel/brush';
 import { cornerNear, distance, sidesAt } from '../../travel/corners';
 import { hexesOf, HexLand, sameLand } from '../../travel/land';
 import { LineKind, SIDES } from '../../travel/land-grid';
-import { isWater, UNEXPLORED } from '../../travel/land-kinds';
+import { isWater, NO_VEGETATION, PLAIN, UNEXPLORED } from '../../travel/land-kinds';
 import { insidePieces, nearestOn, Piece } from '../../travel/road-lines';
 import { hasLine } from '../../travel/roads';
 import type { BoardContext } from './board-context';
@@ -41,6 +50,8 @@ export class LandTool {
   /** What the brush would paint, for the layer over the land. */
   readonly outline = new Graphics();
   private brush: Brush | null = null;
+  /** What the eraser leaves of the land, worked out as its stroke begins. */
+  private bare: BareLand | null = null;
   /** The hexes of the stroke under way, as painted; null while there is none. */
   private stroke: Map<number, HexLand> | null = null;
   /** What the hexes it has changed had before it. */
@@ -58,7 +69,11 @@ export class LandTool {
     this.outline.eventMode = 'none';
   }
 
+  /** Another brush: a stroke under way with one that painted something else, or otherwise, ends as it is. */
   setBrush(brush: Brush | null): void {
+    if (this.stroke && (brush?.what !== this.brush?.what || brush?.how !== this.brush?.how)) {
+      this.end();
+    }
     this.brush = brush;
     this.draw();
   }
@@ -66,7 +81,9 @@ export class LandTool {
   /** Whether the GM has the brush in hand, on a map with a land to paint. */
   active(): boolean {
     const { tool, isGm } = this.board.viewer;
-    return tool === 'land' && isGm && !!this.brush && !!this.layer.land;
+    return (
+      tool === 'land' && isGm && !!this.brush && this.brush.what !== 'site' && !!this.layer.land
+    );
   }
 
   /** A press on the board. Whether a stroke began. */
@@ -85,6 +102,10 @@ export class LandTool {
     }
     this.stroke = new Map();
     this.before.clear();
+    this.bare =
+      brush.how === 'erase' && brush.what === 'land'
+        ? bareLand(this.board.state()?.travel?.rules?.base, land.grid.size, land.at)
+        : null;
     if (brush.how === 'fill') {
       const overPicture = !!this.board.state()?.travel?.picture;
       this.paint(alike(land.grid, land.at, hex, overPicture));
@@ -267,7 +288,13 @@ export class LandTool {
   }
 
   private paint(hexes: readonly number[]): void {
-    hexes.forEach((hex) => this.change(hex, (land) => painted(land, this.brush!)));
+    const brush = this.brush!;
+    const bare = this.bare ?? { terrain: PLAIN, vegetation: NO_VEGETATION };
+    hexes.forEach((hex) =>
+      this.change(hex, (land) =>
+        brush.how === 'erase' ? erased(land, brush.what, bare) : painted(land, brush),
+      ),
+    );
   }
 
   /** Draws a river or road between two neighbors, or takes it away. */
@@ -338,7 +365,8 @@ export class LandTool {
       this.drawRoadAhead(g, pointer);
     } else {
       const hex = this.hexUnder(pointer);
-      const reach = brush.how === 'brush' && brush.what !== 'road' ? brush.reach : 0;
+      const wide = brush.how === 'brush' || brush.how === 'erase';
+      const reach = wide && brush.what !== 'road' ? brush.reach : 0;
       for (const index of hex < 0 ? [] : grid.around(hex, reach)) {
         const corners = hexCorners(grid.shape, grid.hex(index));
         g.poly(corners.flatMap(({ x, y }) => [x, y])).stroke(line);

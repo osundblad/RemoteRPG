@@ -15,12 +15,6 @@ interface TravelButton {
 
 const BUTTONS: readonly TravelButton[] = [
   {
-    tool: 'select',
-    label: 'Travel',
-    icon: 'compass',
-    hint: 'click a hex to send the party there, or to put a site in it.',
-  },
-  {
     tool: 'explore',
     label: 'Mark as explored',
     icon: 'hex-explored',
@@ -43,7 +37,7 @@ const BUTTONS: readonly TravelButton[] = [
   imports: [HexDetails, Icon, JourneyPanel],
   template: `
     @if (travel.mayChange()) {
-      <div class="tools" role="group" aria-label="Travel tools">
+      <div class="tools" role="group" aria-label="Mark hexes">
         @for (button of buttons; track button.tool) {
           <button
             type="button"
@@ -58,16 +52,18 @@ const BUTTONS: readonly TravelButton[] = [
           </button>
         }
       </div>
-      <p class="hint tool-caption" role="status">
-        @if (picked(); as button) {
+      @if (picked(); as button) {
+        <p class="hint tool-caption" role="status">
           <strong>{{ button.label }}:</strong> {{ button.hint }}
-        } @else {
-          Pick a tool above.
-        }
-      </p>
+        </p>
+      }
       @if (!started()) {
         <p class="hint">Paint the land, then click where the party starts.</p>
+      } @else if (tool() === 'select') {
+        <p class="hint">Click a hex to read about it, or to send the party there.</p>
       }
+    } @else if (travel.isGm()) {
+      <p class="hint">Click a hex to read about it.</p>
     } @else {
       <p class="hint">Click a hex to read about it, or to suggest the way there.</p>
     }

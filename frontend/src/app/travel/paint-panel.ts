@@ -3,14 +3,16 @@ import {
   Component,
   computed,
   ElementRef,
+  inject,
   input,
   model,
   viewChildren,
 } from '@angular/core';
+import { ToolButton } from '../board/tool-buttons';
+import { ToolRow } from '../board/tool-row';
 import { HexShape } from '../core/hexes';
+import { keyLabel, SettingsService } from '../core/settings.service';
 import { valueOf } from '../ui/dom-events';
-import { Icon } from '../ui/icon';
-import { IconName } from '../ui/icons';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { Brush, HOW, PaintHow, PaintWhat, RoadWay } from './brush';
 import { drawHexTile, tileSize } from './hex-tile';
@@ -29,29 +31,55 @@ import {
 const SWATCH_SCALE = 0.4;
 const SWATCH_DETAIL = 3;
 
-interface HowButton {
-  readonly how: PaintHow;
-  readonly label: string;
-  readonly icon: IconName;
-  readonly title: string;
-}
-
-const HOW_BUTTONS: readonly HowButton[] = [
-  { how: 'brush', label: 'Brush', icon: 'draw', title: 'Brush: press and drag to paint' },
+/** What each kind of painting is chosen by. */
+const WHATS: readonly Omit<ToolButton<PaintWhat>, 'hint'>[] = [
+  { tool: 'land', label: 'Land', icon: 'hex-flat', title: 'Land: terrain and vegetation' },
   {
-    how: 'fill',
+    tool: 'height',
+    label: 'Height',
+    icon: 'arrow-up',
+    title: 'Height: how high the hexes are, in meters',
+  },
+  { tool: 'river', label: 'Rivers', icon: 'river', title: 'Rivers: along the hexes’ sides' },
+  {
+    tool: 'road',
+    label: 'Roads',
+    icon: 'road',
+    title: 'Roads: through the hexes or along their sides',
+  },
+  { tool: 'site', label: 'Sites', icon: 'flag', title: 'Sites: drag them, or put new ones down' },
+];
+
+/** The ways to paint, as a setting shows them. */
+const HOW_OPTIONS: Readonly<Record<PaintHow, SegmentOption<PaintHow>>> = {
+  brush: { value: 'brush', label: 'Brush', icon: 'draw', title: 'Brush: press and drag to paint' },
+  fill: {
+    value: 'fill',
     label: 'Fill',
     icon: 'floor-fill',
     title: 'Fill: a click paints all the hexes that hang together and look the same',
   },
-  {
-    how: 'pick',
+  pick: {
+    value: 'pick',
     label: 'Pick up',
     icon: 'eyedropper',
     title: 'Pick up: a click on a hex takes what it has, to paint it elsewhere',
   },
-  { how: 'erase', label: 'Erase', icon: 'eraser', title: 'Erase: press and drag to take away' },
-];
+  erase: { value: 'erase', label: 'Erase', icon: 'eraser', title: 'Erase: take away' },
+};
+/** What the brush is called where it draws or moves rather than paints. */
+const DRAW: SegmentOption<PaintHow> = {
+  value: 'brush',
+  label: 'Draw',
+  icon: 'draw',
+  title: 'Draw: press and drag',
+};
+const MOVE: SegmentOption<PaintHow> = {
+  value: 'brush',
+  label: 'Move or add',
+  icon: 'pointer',
+  title: 'Move or add: drag a site, or click where a new one goes',
+};
 
 /** What each kind of painting does with its brush, in a few words. */
 const HINTS: Readonly<Record<PaintWhat, Partial<Record<PaintHow, string>>>> = {
@@ -59,83 +87,63 @@ const HINTS: Readonly<Record<PaintWhat, Partial<Record<PaintHow, string>>>> = {
     brush: 'press and drag over the hexes.',
     fill: 'click in a stretch of hexes that look the same.',
     pick: 'click a hex to paint more like it.',
+    erase: 'press and drag over hexes to give them back the terrain the map was made of.',
   },
   height: {
-    brush: 'press and drag over the hexes. The height stays when their terrain changes.',
+    brush: 'press and drag over the hexes.',
     fill: 'click in a stretch of hexes that look the same.',
     pick: 'click a hex to take its height.',
+    erase: 'press and drag to give hexes the usual height of their terrain.',
   },
   river: {
-    brush: 'press and drag: it follows the sides of the hexes.',
-    erase: 'press and drag along a river to take it away.',
+    brush: 'press and drag along the sides of the hexes.',
+    erase: 'press and drag along a river.',
   },
   road: {
-    erase: 'press or drag over a road to take it away, piece by piece.',
+    erase: 'press and drag over a road.',
+  },
+  site: {
+    brush: 'drag one to move it, click a hex for a new one, double-click to open.',
+    erase: 'click one to delete it.',
   },
 };
 
 /** What drawing a road does, by how it runs. */
 const ROAD_HINTS: Readonly<Record<RoadWay, string>> = {
-  through: 'through the hexes: press in a hex and drag on to the next ones.',
-  sides:
-    'along the sides: press near a side and drag along it. To join another road, drag to the middle of a hex or stop where it crosses. The road stays on its bank of a river.',
+  through: 'press in a hex and drag on to the next ones.',
+  sides: 'press near a side and drag along it.',
 };
 
 /**
- * The Paint section of a travel map: a palette with a terrain and a vegetation, painted together, and height, rivers
- * and roads to choose instead. It only changes the {@link Brush}; the board paints with it.
+ * The Paint section of a travel map: tools for what to paint, how to as a setting under them, and for the land a
+ * palette with a terrain and a vegetation, painted together. It only changes the {@link Brush}; the board paints with it.
  */
 @Component({
   selector: 'app-paint-panel',
-  imports: [Icon, SegmentedControl],
+  imports: [SegmentedControl, ToolRow],
   template: `
     @if (unseen()) {
       <p class="hint">Paint the land; the map stays hidden from the players until you show it.</p>
     }
-    <app-segmented-control
-      label="What to paint"
-      [options]="whats"
-      [value]="brush().what"
-      (picked)="paint($event)"
+    <app-tool-row
+      oneLine
+      [buttons]="buttons()"
+      [tool]="inHand() ? brush().what : null"
+      (toolChange)="paint($event)"
     />
-    <div class="tools" role="group" aria-label="How to paint">
-      @for (button of buttons(); track button.how) {
-        <button
-          type="button"
-          class="icon"
-          [attr.aria-label]="button.label"
-          [attr.aria-pressed]="inHand() && brush().how === button.how"
-          [class.active]="inHand() && brush().how === button.how"
-          [title]="button.title"
-          (click)="change({ how: button.how })"
-        >
-          <app-icon [name]="button.icon" />
-        </button>
-      }
-    </div>
-    <p class="hint tool-caption" role="status">
-      @if (inHand()) {
-        <strong>{{ caption().label }}:</strong> {{ caption().hint }}
-      } @else {
-        Pick a tool above to paint.
-      }
-    </p>
-    @if (brush().what === 'road' && brush().how === 'brush') {
-      <div class="tools" role="group" aria-label="How the road runs">
-        @for (way of roadWays; track way.way) {
-          <button
-            type="button"
-            class="icon"
-            [class.active]="brush().road === way.way"
-            [attr.aria-label]="way.label"
-            [attr.aria-pressed]="brush().road === way.way"
-            [title]="way.title"
-            (click)="change({ road: way.way })"
-          >
-            <app-icon [name]="way.icon" />
-          </button>
-        }
-      </div>
+    <app-segmented-control
+      label="How to paint"
+      [options]="hows()"
+      [value]="brush().how"
+      (picked)="change({ how: $event })"
+    />
+    @if (brush().what === 'road' && brush().how !== 'erase') {
+      <app-segmented-control
+        label="How the road runs"
+        [options]="roadWays"
+        [value]="brush().road"
+        (picked)="change({ road: $event })"
+      />
     }
     @if (sized()) {
       <div class="field">
@@ -148,7 +156,7 @@ const ROAD_HINTS: Readonly<Record<RoadWay, string>> = {
         />
       </div>
     }
-    @if (brush().what === 'land') {
+    @if (brush().what === 'land' && brush().how !== 'erase') {
       <div class="palette" role="group" aria-labelledby="paint-terrain">
         <h3 id="paint-terrain">Terrain</h3>
         <button
@@ -309,6 +317,7 @@ export class PaintPanel {
   /** Whether the players have not been shown the map yet. */
   readonly unseen = input(false);
 
+  private readonly settings = inject(SettingsService);
   protected readonly terrains = TERRAINS;
   protected readonly vegetations: readonly LandKind[] = VEGETATIONS;
   protected readonly plain = PLAIN;
@@ -316,62 +325,58 @@ export class PaintPanel {
   protected readonly none = NO_VEGETATION;
   protected readonly maxHeight = MAX_HEIGHT;
   protected readonly valueOf = valueOf;
-  protected readonly whats: readonly SegmentOption<PaintWhat>[] = [
-    { value: 'land', label: 'Land', icon: 'hex-flat', title: 'Land: terrain and vegetation' },
-    {
-      value: 'height',
-      label: 'Height',
-      icon: 'arrow-up',
-      title: 'Height: how high the hexes are, in meters',
-    },
-    { value: 'river', label: 'Rivers', icon: 'river', title: 'Rivers: along the hexes’ sides' },
-    {
-      value: 'road',
-      label: 'Roads',
-      icon: 'road',
-      title: 'Roads: through the hexes or along their sides',
-    },
-  ];
   protected readonly sizes: readonly SegmentOption<number>[] = [
     { value: 0, label: '1 hex', text: '1', title: 'One hex at a time' },
     { value: 1, label: '7 hexes', text: '7', title: 'A hex and the six around it' },
     { value: 2, label: '19 hexes', text: '19', title: 'A hex and two rings around it' },
   ];
 
-  protected readonly roadWays: readonly {
-    readonly way: RoadWay;
-    readonly label: string;
-    readonly icon: IconName;
-    readonly title: string;
-  }[] = [
+  protected readonly roadWays: readonly SegmentOption<RoadWay>[] = [
     {
-      way: 'through',
+      value: 'through',
       label: 'Through the hexes',
       icon: 'hex-through',
       title: 'Through the hexes: from middle to middle',
     },
     {
-      way: 'sides',
+      value: 'sides',
       label: 'Along the sides',
       icon: 'hex-sides',
-      title: 'Along the sides of the hexes, and in to the middle',
+      title:
+        'Along the sides of the hexes, staying on its bank of a river. To join another road, drag to the middle of a hex, or stop where it crosses.',
     },
   ];
 
-  protected readonly buttons = computed(() =>
-    HOW_BUTTONS.filter((b) => HOW[this.brush().what].includes(b.how)),
-  );
-  protected readonly caption = computed(() => {
-    const { what, how, road } = this.brush();
-    return {
-      label: `${this.whats.find((w) => w.value === what)?.label}, ${how}`,
-      hint: what === 'road' && how === 'brush' ? ROAD_HINTS[road] : (HINTS[what][how] ?? ''),
-    };
+  /** What to paint, each saying what its brush does now while it is in hand. */
+  protected readonly buttons = computed<readonly ToolButton<PaintWhat>[]>(() => {
+    const { how, road } = this.brush();
+    return WHATS.map((what) => ({
+      ...what,
+      hint:
+        what.tool === 'road' && how !== 'erase' ? ROAD_HINTS[road] : (HINTS[what.tool][how] ?? ''),
+    }));
+  });
+  /** The ways to paint what is picked; Erase says which key takes it while held. */
+  protected readonly hows = computed<readonly SegmentOption<PaintHow>[]>(() => {
+    const { what } = this.brush();
+    const key = this.settings.shortcuts().endWall;
+    return HOW[what].map((how) =>
+      how === 'brush' && what === 'site'
+        ? MOVE
+        : how === 'brush' && (what === 'river' || what === 'road')
+          ? DRAW
+          : how === 'erase' && key
+            ? {
+                ...HOW_OPTIONS.erase,
+                title: `${HOW_OPTIONS.erase.title}. Or hold ${keyLabel(key)}, and let go to paint on`,
+              }
+            : HOW_OPTIONS[how],
+    );
   });
   /** Whether the brush's size counts: not for a fill, nor for rivers and roads. */
   protected readonly sized = computed(() => {
     const { what, how } = this.brush();
-    return how === 'brush' && (what === 'land' || what === 'height');
+    return (how === 'brush' || how === 'erase') && (what === 'land' || what === 'height');
   });
   protected readonly water = computed(() => {
     const { terrain } = this.brush();
@@ -407,10 +412,9 @@ export class PaintPanel {
     return `${height.toLocaleString('en-US')} m`;
   }
 
-  /** Paints something else, with the brush unless what is in hand goes with it too. */
+  /** Paints something else, always with the brush: an eraser left in hand would take away what it should not. */
   protected paint(what: PaintWhat): void {
-    const how = this.brush().how;
-    this.change({ what, how: HOW[what].includes(how) ? how : 'brush' });
+    this.change({ what, how: 'brush' });
   }
 
   /** Changes the brush, which takes it in hand. */

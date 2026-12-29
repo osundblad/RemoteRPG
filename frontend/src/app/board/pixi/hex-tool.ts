@@ -2,6 +2,7 @@ import { Graphics } from 'pixi.js';
 import { hexAt, hexCorners } from '../../core/hexes';
 import type { Point } from '../../core/point';
 import type { BoardContext } from './board-context';
+import type { LandGrid } from '../../travel/land-grid';
 import { placePoint, SiteSpot, spotAt } from '../../travel/site-places';
 import { LandLayer } from './land-layer';
 import { SITE_RADIUS } from './travel-layer';
@@ -13,6 +14,49 @@ const STEP = 12;
 /** The tools of a travel map that work on whole hexes, one at a time. */
 export function isHexTool(tool: Tool): tool is 'explore' | 'unexplore' | 'site' {
   return tool === 'explore' || tool === 'unexplore' || tool === 'site';
+}
+
+/** Where a site put down at a point of the board goes, with the one {@code moved} in the way of none; null off the map. */
+export function siteSpot(
+  board: BoardContext,
+  layer: LandLayer,
+  at: Point,
+  moved: string | null,
+): SiteSpot | null {
+  const land = layer.land;
+  const sites = board.state()?.travel?.sites ?? [];
+  return (
+    land &&
+    spotAt(
+      land.grid,
+      land.at,
+      sites.filter((site) => site.id !== moved),
+      at,
+      board.view.scale,
+    )
+  );
+}
+
+/** Outlines a hex of the land, as wide on the screen however the board is zoomed. */
+export function outlineOne(
+  g: Graphics,
+  grid: LandGrid,
+  hex: number,
+  scale: number,
+  color = 0xffffff,
+): void {
+  g.poly(hexCorners(grid.shape, grid.hex(hex)).flatMap(({ x, y }) => [x, y])).stroke({
+    color,
+    width: 2.5 / scale,
+  });
+}
+
+/** Draws the blank sign that shows where a site would stand. */
+export function drawSpot(g: Graphics, grid: LandGrid, spot: SiteSpot): void {
+  const { x, y } = placePoint(grid.shape, grid.hex(spot.hex), spot.place);
+  g.circle(x, y, SITE_RADIUS)
+    .fill({ color: 0xf3ead2, alpha: 0.75 })
+    .stroke({ color: 0x2b2620, width: 2 });
 }
 
 /**
@@ -111,20 +155,8 @@ export class HexTool {
     return grid ? grid.index(hexAt(grid.shape, at.x, at.y)) : -1;
   }
 
-  /** Where a site put down at a point of the board goes; null off the map. */
   private spotUnder(at: Point): SiteSpot | null {
-    const land = this.layer.land;
-    const sites = this.board.state()?.travel?.sites ?? [];
-    return (
-      land &&
-      spotAt(
-        land.grid,
-        land.at,
-        sites.filter((site) => site.id !== this.movedSite),
-        at,
-        this.board.view.scale,
-      )
-    );
+    return siteSpot(this.board, this.layer, at, this.movedSite);
   }
 
   private dab(at: Point): void {
@@ -145,16 +177,10 @@ export class HexTool {
     const spot = at && tool === 'site' ? this.spotUnder(at) : null;
     const hex = spot?.hex ?? (at ? this.hexUnder(at) : -1);
     if (grid && hex >= 0) {
-      g.poly(hexCorners(grid.shape, grid.hex(hex)).flatMap(({ x, y }) => [x, y])).stroke({
-        color: 0xffffff,
-        width: 2.5 / this.board.view.scale,
-      });
+      outlineOne(g, grid, hex, this.board.view.scale);
     }
     if (grid && spot) {
-      const { x, y } = placePoint(grid.shape, grid.hex(spot.hex), spot.place);
-      g.circle(x, y, SITE_RADIUS)
-        .fill({ color: 0xf3ead2, alpha: 0.75 })
-        .stroke({ color: 0x2b2620, width: 2 });
+      drawSpot(g, grid, spot);
     }
     this.board.requestRender();
   }

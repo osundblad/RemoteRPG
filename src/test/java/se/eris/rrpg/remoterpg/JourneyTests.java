@@ -548,7 +548,7 @@ class JourneyTests {
 
             BoardEvent event = travelMaps.setRules(gm, sessionId, travelId, new TravelRules(2, slow, null));
 
-            assertThat(event.travelChange().rules()).isEqualTo(new TravelRules(2, slow, null));
+            assertThat(event.travelChange().rules()).isEqualTo(new TravelRules(2, slow, null).withBase(TravelTerrain.PLAIN));
             assertThat(heard(event)).isEqualTo(TravelChange.builder().times(slow).build());
             assertThat(land(player).times()).isEqualTo(slow);
             assertThat(land(player).rules()).isNull();

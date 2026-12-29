@@ -8,6 +8,7 @@ import {
   NewTravelMap,
   TravelChange,
   TravelHexes,
+  TravelMap,
   TravelParty,
   TravelPicture,
   TravelRules,
@@ -31,7 +32,27 @@ export type TravelStep =
       readonly unexplore: readonly number[] | null;
     }
   /** A site as it is to be; null for none. */
-  | { readonly does: 'site'; readonly id: string; readonly site: TravelSite | null };
+  | { readonly does: 'site'; readonly id: string; readonly site: TravelSite | null }
+  /**
+   * A site put in another hex, or at another place in its own, the rest of it as it is by then; with {@code shows},
+   * taking back a move that hid it.
+   */
+  | {
+      readonly does: 'move';
+      readonly id: string;
+      readonly hex: number;
+      readonly place: number;
+      readonly shows?: true;
+    };
+
+/**
+ * Whether moving a site to the hex hides it: the players have explored that hex and not the one it is in, so they would
+ * be shown a site they have not found.
+ */
+export function moveHides(travel: TravelMap, site: TravelSite, hex: number): boolean {
+  const land = Land.of(travel);
+  return !site.hidden && land.isExplored(hex) && !land.isExplored(site.hex);
+}
 
 /** GM: travel maps, the land on them, what of it is explored, the party and the sites. */
 @Injectable({ providedIn: 'root' })
@@ -102,6 +123,19 @@ export class TravelCommands {
           this.store.sendToMap('travel/site/remove', { siteId: step.id }, mapId);
         }
         return { does: 'site', id: step.id, site: before };
+      }
+      case 'move': {
+        const { id, hex, place } = step;
+        const site = travel.sites.find((s) => s.id === id);
+        if (!site || travel.sites.some((s) => s.hex === hex && s.id !== id)) {
+          return null;
+        }
+        const hides = moveHides(travel, site, hex);
+        const shows = step.shows && !land.isExplored(hex);
+        this.saveSite(mapId, { ...site, hex, place, hidden: (site.hidden && !shows) || hides });
+        this.flushSite(id);
+        const back = { does: 'move', id, hex: site.hex, place: site.place } as const;
+        return hides ? { ...back, shows: true } : back;
       }
     }
   }

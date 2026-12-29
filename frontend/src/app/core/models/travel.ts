@@ -121,6 +121,8 @@ export interface TravelRules {
   times: TravelTimes;
   /** What the party may meet on the way, one at most for each kind of hex. */
   encounters: TravelEncounter[];
+  /** The server's name of the terrain the map was made of; none for a map from before it was kept. */
+  base?: string | null;
 }
 
 /**

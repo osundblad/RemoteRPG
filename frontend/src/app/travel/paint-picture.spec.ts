@@ -46,8 +46,9 @@ describe('PaintPicture', () => {
 
   it('offers only a picture while there is none', () => {
     const { root } = create(travelMap());
-    expect(root.textContent).toContain('players never see it');
-    expect(root.querySelector('details, input[type=range]')).toBeNull();
+    expect(root.textContent).toContain('Players never see it');
+    expect(root.querySelector('details')!.open).toBe(false);
+    expect(root.querySelector('input[type=range]')).toBeNull();
   });
 
   it('says what the hexes not painted count as, while there are any', () => {

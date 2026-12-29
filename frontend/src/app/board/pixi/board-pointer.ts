@@ -15,6 +15,7 @@ import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
 import { HexTool, isHexTool } from './hex-tool';
+import { SiteTool } from './site-tool';
 import type { TravelLayer } from './travel-layer';
 import { LandTool } from './land-tool';
 import { MeasureLayer } from './measure-layer';
@@ -66,6 +67,7 @@ export type Mode =
   | 'template'
   | 'land'
   | 'hexes'
+  | 'sites'
   | 'pinch';
 
 /** Two clicks on a hex of a travel map within this long of each other are a double-click. */
@@ -97,6 +99,8 @@ export interface PointerParts {
   land: LandTool;
   /** The GM's other tools for the hexes of a travel map. */
   hexes: HexTool;
+  /** The GM's tool that drags the sites of a travel map while painting. */
+  sites: SiteTool;
   /** The signs of a travel map's sites, which may stand at the corner of another hex. */
   travel: TravelLayer;
   /** The signs of stairs, which light up while a token is dragged and under the pointer. */
@@ -228,6 +232,10 @@ export class BoardPointer {
       this.parts[this.mode].end();
       this.mode = 'none';
     }
+    if (this.mode === 'sites') {
+      this.parts.sites.cancel();
+      this.mode = 'none';
+    }
     // The ruler key let go of while still measuring: the measure ends where it got to; a template likewise.
     if (this.mode === 'measure') {
       this.parts.ruler.end();
@@ -310,6 +318,7 @@ export class BoardPointer {
     this.boxSelect.cancel();
     this.parts.land.cancel();
     this.parts.hexes.cancel();
+    this.parts.sites.cancel();
     this.hexPress = null;
     this.parts.wallDrag.cancel();
     this.parts.strokeDrag.cancel();
@@ -340,7 +349,7 @@ export class BoardPointer {
       } else if (this.mode === 'strokeDrag') {
         this.parts.strokeDrag.cancel();
         this.mode = 'none';
-      } else if (this.mode === 'land' || this.mode === 'hexes') {
+      } else if (this.mode === 'land' || this.mode === 'hexes' || this.mode === 'sites') {
         this.parts[this.mode].cancel();
         this.mode = 'none';
       } else if (this.mode === 'measure') {
@@ -510,6 +519,11 @@ export class BoardPointer {
       });
     } else if (e.button === 0 && isFloorTool(tool) && isGm) {
       this.pressFloor(tool, e);
+    } else if (e.button === 0 && this.parts.sites.active()) {
+      if (this.parts.sites.press(this.view.toBoard(e.global))) {
+        this.mode = 'sites';
+      }
+      this.updateCursor();
     } else if (e.button === 0 && tool === 'land' && isGm) {
       if (this.parts.land.press(this.view.toBoard(e.global))) {
         this.mode = 'land';
@@ -638,6 +652,11 @@ export class BoardPointer {
     this.parts.stairs.hover(
       this.mode === 'none' && tool === 'select' && !onPlate ? { x: onBoard.x, y: onBoard.y } : null,
     );
+    if (this.parts.sites.active() && (this.mode === 'none' || this.mode === 'sites')) {
+      this.parts.sites.follow(onBoard);
+      this.updateCursor();
+      return;
+    }
     if (tool === 'land' && (this.mode === 'none' || this.mode === 'land')) {
       this.parts.land.follow(onBoard);
       return;
@@ -758,7 +777,7 @@ export class BoardPointer {
       this.clickHex(this.hexPress);
     }
     this.hexPress = null;
-    if (this.mode === 'land' || this.mode === 'hexes') {
+    if (this.mode === 'land' || this.mode === 'hexes' || this.mode === 'sites') {
       this.parts[this.mode].end();
     } else if (this.mode === 'draw') {
       this.strokes.finish();
@@ -803,6 +822,7 @@ export class BoardPointer {
     this.parts.stairs.hover(null);
     this.parts.land.leave();
     this.parts.hexes.leave();
+    this.parts.sites.leave();
     this.parts.ruler.stopAim();
     this.parts.templates.stopAim();
   };
@@ -873,6 +893,8 @@ export class BoardPointer {
       templateShapeOf(tool)
     ) {
       cursor = 'crosshair';
+    } else if (this.parts.sites.active()) {
+      cursor = this.parts.sites.cursor();
     } else if (
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
       (isWallTool(tool) && isGm) ||

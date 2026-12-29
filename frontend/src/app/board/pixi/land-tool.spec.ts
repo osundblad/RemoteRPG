@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard, renderState } from '../../../testing/pixi-board';
-import { PLAIN_LAND, travelMap, travelSite } from '../../../testing/travel-map';
+import { PLAIN_LAND, TRAVEL_TIMES, travelMap, travelSite } from '../../../testing/travel-map';
 import { hexCenter, hexCorners } from '../../core/hexes';
 import type { Point } from '../../core/point';
 import type { TravelSite } from '../../core/models';
@@ -45,6 +45,39 @@ describe('LandTool', () => {
     tool.end();
     expect(after().hexes).toEqual([MIDDLE]);
     expect(after().land.at(MIDDLE)).toEqual({ ...PLAIN_LAND, terrain: HILLS, vegetation: FOREST });
+  });
+
+  it('erases land to what the map was made of, and heights to the usual ones, over the brush’s size', () => {
+    const hill = { ...PLAIN_LAND, terrain: HILLS, vegetation: FOREST, altitude: 900 };
+    const map = travelMap({ [MIDDLE]: hill, [below]: hill });
+    const rules = { exploredAround: 1, times: TRAVEL_TIMES, encounters: [], base: 'SEA' };
+    const land = setup({ how: 'erase', reach: 1 }, { ...map, rules });
+    land.tool.press(at(MIDDLE));
+    land.tool.end();
+    expect(land.after().hexes).toHaveLength(7);
+    expect(land.after().land.at(below)).toMatchObject({
+      terrain: SEA,
+      vegetation: 0,
+      altitude: 900,
+    });
+
+    const height = setup({ what: 'height', how: 'erase' }, map);
+    height.tool.press(at(MIDDLE));
+    height.tool.end();
+    expect(height.after().land.at(MIDDLE)).toEqual({ ...hill, altitude: PLAIN_LAND.altitude });
+  });
+
+  it('ends the stroke as it is when the brush becomes another in the middle of it', () => {
+    const { tool, callbacks, after } = setup(
+      { how: 'erase', what: 'height' },
+      travelMap({ [MIDDLE]: { altitude: 900 } }),
+    );
+    tool.press(at(MIDDLE));
+    tool.setBrush({ ...FIRST_BRUSH, what: 'height' });
+    expect(after().land.at(MIDDLE).altitude).toBe(PLAIN_LAND.altitude);
+    tool.follow(at(below));
+    tool.end();
+    expect(callbacks.paintLand).toHaveBeenCalledOnce();
   });
 
   it("sends the roads along the sides only when some go under water, so that a co-GM's stay", () => {

@@ -17,6 +17,7 @@ import { LandPicture } from './pixi/land-picture';
 import { hexCenter, hexCorners } from '../core/hexes';
 import { LandTool } from './pixi/land-tool';
 import { HexTool } from './pixi/hex-tool';
+import { SiteTool } from './pixi/site-tool';
 import { drawWay, outlineHex, TravelLayer } from './pixi/travel-layer';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
@@ -137,6 +138,7 @@ export class PixiBoard {
   private landShare: number | null = null;
   private readonly landTool: LandTool;
   private readonly hexTool: HexTool;
+  private readonly siteTool: SiteTool;
   private readonly travel: TravelLayer;
   /** The hex of a travel map picked, outlined. */
   private readonly pickedOutline = new Graphics();
@@ -222,6 +224,7 @@ export class PixiBoard {
     this.landTool = new LandTool(board, this.land);
     this.hexTool = new HexTool(board, this.land);
     this.travel = new TravelLayer(board);
+    this.siteTool = new SiteTool(board, this.land, this.travel);
     this.pickedOutline.eventMode = 'none';
     this.floors = new FloorLayer(board);
     this.floorEditor = new FloorEditor(board, this.floors);
@@ -303,6 +306,7 @@ export class PixiBoard {
       stairs: this.stairs,
       land: this.landTool,
       hexes: this.hexTool,
+      sites: this.siteTool,
       travel: this.travel,
       updateOverhead: () => this.updateOverhead(),
     });
@@ -385,6 +389,7 @@ export class PixiBoard {
     this.floorEditor.draw();
     this.landTool.leave();
     this.hexTool.leave();
+    this.siteTool.leave();
     this.showPainting();
     this.showHeights();
     this.pointer.updateCursor();
@@ -415,6 +420,8 @@ export class PixiBoard {
   setLandBrush(brush: Brush | null): void {
     this.landBrush = brush;
     this.landTool.setBrush(brush);
+    this.siteTool.setBrush(brush);
+    this.pointer.updateCursor();
     this.showHeights();
     this.requestRender();
   }
@@ -705,7 +712,7 @@ export class PixiBoard {
 
   /** Esc: the viewer's token drag under way ends with the token back where it started. Whether there was one. */
   cancelTokenDrag(): boolean {
-    return this.tokens.cancelDragBack();
+    return this.siteTool.cancel() || this.tokens.cancelDragBack();
   }
 
   /**
@@ -1023,6 +1030,7 @@ export class PixiBoard {
       this.floorEditor.layer,
       this.landTool.outline,
       this.hexTool.outline,
+      this.siteTool.outline,
     );
     this.map.ground.addChild(this.floors.layer);
     // Only there to work the board: left out of its pictures (see sketch()).
@@ -1037,6 +1045,7 @@ export class PixiBoard {
       this.floorEditor.layer,
       this.landTool.outline,
       this.hexTool.outline,
+      this.siteTool.outline,
       this.pickedOutline,
       this.stairs.layer,
       this.pings.layer,

@@ -28,6 +28,7 @@ import { SiteList } from './site-list';
 import { SiteWindow } from './site-window';
 import { SiteWindows } from './site-windows';
 import { TravelPanel } from './travel-panel';
+import { ViewTools } from './view-tools';
 import { Route } from './travel-time';
 import { TravelTimesPanel } from './travel-times-panel';
 import { Land } from './land';
@@ -153,7 +154,7 @@ describe('TravelPanel', () => {
     const { show } = setup();
     const { fixture, host, button } = show(TravelPanel, { tool: 'select' });
     expect(host.textContent).toContain('click where the party starts');
-    expect(button('Travel')!.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('.tool-caption')).toBeNull();
     button('Mark as explored')!.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.tool()).toBe('explore');
@@ -173,6 +174,25 @@ describe('TravelPanel', () => {
     const { host, button } = setup({}, { gm: false }).show(TravelPanel, { tool: 'select' });
     expect(host.textContent).toContain('Click a hex to read about it');
     expect(button('Mark as explored')).toBeUndefined();
+  });
+});
+
+describe('ViewTools', () => {
+  it('has the compass, the ruler and Fit view, for everybody', () => {
+    const { fixture, button } = setup({}, { gm: false }).show(ViewTools, { tool: 'ruler' });
+    const fits = vi.fn();
+    fixture.componentInstance.fitView.subscribe(fits);
+    expect(button('Ruler')!.getAttribute('aria-pressed')).toBe('true');
+    button('Travel')!.click();
+    expect(fixture.componentInstance.tool()).toBe('select');
+    button('Fit view')!.click();
+    expect(fits).toHaveBeenCalledOnce();
+  });
+
+  it('calls it Pan while painting, as it picks no hex there', () => {
+    const { button } = setup().show(ViewTools, { tool: 'land', painting: true });
+    expect(button('Travel')).toBeUndefined();
+    expect(button('Pan')!.getAttribute('aria-pressed')).toBe('false');
   });
 });
 

@@ -50,6 +50,54 @@ describe('SectionDock', () => {
     expect(dock.shown()).toBe('Draw');
   });
 
+  describe('where another section stands in for the pinnable one', () => {
+    function onTravelMap() {
+      const travel = signal(true);
+      const dock = new SectionDock<Section>({
+        names: ['Play', 'Draw', 'Walls', 'Notes'],
+        available: () => (travel() ? ['Notes', 'Walls'] : ['Play', 'Draw', 'Notes']),
+        fallback: 'Play',
+        pinnable: 'Play',
+        instead: 'Walls',
+        keys: { ...keys, sectionInstead: 'test.instead' },
+      });
+      return { dock, travel };
+    }
+
+    it('shows it by itself, though the pinnable one was alone in the panel', () => {
+      localStorage.setItem(keys.pinned, 'true');
+      localStorage.setItem(keys.section, '');
+      const { dock, travel } = onTravelMap();
+      expect(dock.shown()).toBe('Walls');
+      expect(dock.pinned()).toBe(false);
+      travel.set(false);
+      expect(dock.shown()).toBeNull();
+      expect(dock.pinned()).toBe(true);
+      expect(dock.open()).toBe(true);
+    });
+
+    it('can be hidden there, and remembers what is picked there on its own', () => {
+      const { dock, travel } = onTravelMap();
+      dock.pick('Walls');
+      expect(dock.open()).toBe(false);
+      dock.pick('Notes');
+      travel.set(false);
+      expect(dock.shown()).toBeNull(); // Play, pinned as it is from the start
+      dock.pick('Draw');
+      travel.set(true);
+      expect(dock.shown()).toBe('Notes');
+      expect(onTravelMap().dock.shown()).toBe('Notes');
+    });
+
+    it('brings back no section that the map shown now does not have', () => {
+      const { dock, travel } = onTravelMap();
+      dock.hide();
+      travel.set(false);
+      dock.unhide();
+      expect(dock.shown()).not.toBe('Walls');
+    });
+  });
+
   describe('picking', () => {
     it('shows the fallback at first, the section of an icon picked, and nothing when the shown one is picked', () => {
       const { dock } = unpinned();

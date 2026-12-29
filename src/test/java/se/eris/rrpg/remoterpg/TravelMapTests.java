@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.MapKind;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelGrid;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelRules;
 import se.eris.rrpg.remoterpg.domain.TravelTerrain;
 import se.eris.rrpg.remoterpg.domain.TravelVegetation;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -324,6 +325,24 @@ class TravelMapTests {
 
         assertThat(board(snapshots, gm, sessionId).maps()).extracting(MapBoardDto::id).containsExactly(boardId);
         assertThat(transactions.<Boolean>execute(_ -> lands.findById(travelId).isPresent())).isFalse();
+    }
+
+    @Test
+    void whatTheMapWasMadeOfIsKept_whateverTheGmChoosesOrPaints_andThePlayersAreNotTold() throws IOException {
+        UUID sea = maps.addMap(gm, sessionId, new AddMapCommand("The Sound",
+                new NewTravelMap(COLUMNS, ROWS, SHAPE, TravelTerrain.SEA, null))).mapId();
+        assertThat(map(gm, sea).travel().rules().base()).isEqualTo(TravelTerrain.SEA);
+
+        travelMaps.setRules(gm, sessionId, sea, new TravelRules(2, null, null, TravelTerrain.PEAKS));
+
+        assertThat(map(gm, sea).travel().rules().exploredAround()).isEqualTo(2);
+        assertThat(map(gm, sea).travel().rules().base()).isEqualTo(TravelTerrain.SEA);
+        maps.setRevealed(gm, sessionId, sea, new RevealMapCommand(true));
+        assertThat(map(player, sea).travel().rules()).isNull();
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        mapFiles.export(gm, sessionId, sea, true, true, file);
+        UUID copy = mapFiles.importMap(gm, sessionId, new ByteArrayInputStream(file.toByteArray())).mapId();
+        assertThat(map(gm, copy).travel().rules().base()).isEqualTo(TravelTerrain.SEA);
     }
 
     @Test

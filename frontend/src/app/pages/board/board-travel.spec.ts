@@ -140,7 +140,7 @@ describe('BoardTravel', () => {
     expect(undo.travel).not.toHaveBeenCalled();
     travel.startPlacing('weis');
     travel.placeSite(8);
-    const step = { does: 'site', id: 'weis', site: { ...site, hex: 8 } };
+    const step = { does: 'move', id: 'weis', hex: 8, place: 0 };
     expect(undo.travel).toHaveBeenCalledWith('m1', step, 'Weis moved');
   });
 
@@ -245,6 +245,56 @@ describe('BoardTravel', () => {
     });
   });
 
+  describe('a site dragged', () => {
+    const explored = (hexes: number[]) => {
+      const { explored: bits } = Land.changed(travelMap(), { explored: hexes });
+      return bits;
+    };
+
+    it('moves there, with Undo, but not onto another one', () => {
+      const { travel, undo, notices } = setup({
+        sites: [travelSite({ hex: 9 }), travelSite({ id: 'cave', hex: 4, name: 'Cave' })],
+      });
+      const { id } = travelSite();
+      travel.moveSite(id, 4, 0);
+      expect(undo.travel).not.toHaveBeenCalled();
+      expect(notices.notices().at(-1)?.text).toContain('Cave is in that hex already');
+      travel.moveSite(id, 12, 2);
+      expect(undo.travel).toHaveBeenCalledExactlyOnceWith(
+        'm1',
+        { does: 'move', id, hex: 12, place: 2 },
+        'Weis moved',
+      );
+    });
+
+    it('is not shown to the players by the move, unless they had found it', () => {
+      const { travel, undo, change } = setup({
+        explored: explored([12]),
+        sites: [travelSite({ hex: 9 })],
+      });
+      const { id } = travelSite();
+      travel.moveSite(id, 12, 0);
+      expect(undo.travel).toHaveBeenLastCalledWith(
+        'm1',
+        { does: 'move', id, hex: 12, place: 0 },
+        'Weis moved, and hidden: the players have explored that hex.',
+      );
+      change({ explored: explored([9, 12]) });
+      travel.moveSite(id, 12, 0);
+      expect(undo.travel).toHaveBeenLastCalledWith(
+        'm1',
+        { does: 'move', id, hex: 12, place: 0 },
+        'Weis moved',
+      );
+    });
+
+    it('is the GM’s alone to move', () => {
+      const { travel, undo } = setup({ sites: [travelSite({ hex: 9 })] }, { gm: false });
+      travel.moveSite(travelSite().id, 12, 0);
+      expect(undo.travel).not.toHaveBeenCalled();
+    });
+  });
+
   it('moves a site to another place in its hex, but nothing when it is there already', () => {
     const { travel, undo } = setup({ sites: [travelSite({ hex: 9, place: 2 })] });
     travel.startPlacing('weis');
@@ -252,10 +302,9 @@ describe('BoardTravel', () => {
     expect(undo.travel).not.toHaveBeenCalled();
     travel.startPlacing('weis');
     travel.placeSite(9, 5);
-    const site = travelSite({ hex: 9, place: 5 });
     expect(undo.travel).toHaveBeenCalledExactlyOnceWith(
       'm1',
-      { does: 'site', id: 'weis', site },
+      { does: 'move', id: 'weis', hex: 9, place: 5 },
       'Weis moved',
     );
   });
