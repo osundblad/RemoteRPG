@@ -12,6 +12,7 @@ import { Land } from '../../travel/land';
 import { NoticeService } from '../../ui/notices';
 import { BoardTravel } from './board-travel';
 import { BoardUndo } from './board-undo';
+import { BoardView } from './board-view';
 
 function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
   const travelOf = (more: Partial<TravelMap>) => ({ ...travelMap(), ...more });
@@ -37,6 +38,7 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
     setPicture: vi.fn(),
   };
   const undo = { travel: vi.fn<(mapId: string, step: TravelStep, told?: string) => void>() };
+  const view = { centerOn: vi.fn() };
   const images = { uploadImage: vi.fn(async () => 'up-1') };
   TestBed.configureTestingModule({
     providers: [
@@ -44,6 +46,7 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
       ...provideBoardStore(store),
       { provide: TravelCommands, useValue: commands },
       { provide: BoardUndo, useValue: undo },
+      { provide: BoardView, useValue: view },
       { provide: CampaignImages, useValue: images },
       { provide: ToolSwitch, useValue: { has: () => on } },
     ],
@@ -53,7 +56,7 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
   return {
     travel: TestBed.inject(BoardTravel),
     notices: TestBed.inject(NoticeService),
-    ...{ store, commands, undo, images, change, activeMapId },
+    ...{ view, store, commands, undo, images, change, activeMapId },
   };
 }
 
@@ -71,7 +74,7 @@ describe('BoardTravel', () => {
   it('forgets what is picked, placed and open when another map is shown', () => {
     const { travel, activeMapId } = setup({ sites: [travelSite()] });
     travel.open('weis');
-    travel.startPlacing();
+    travel.startPlacing('weis');
     activeMapId.set('m2');
     expect(travel.pickedHex()).toBeNull();
     expect(travel.placing()).toBeNull();
@@ -104,7 +107,6 @@ describe('BoardTravel', () => {
     it('opens, and is hidden only where the players have been', () => {
       const land = Land.changed(travelMap(), { explored: [7] });
       const { travel, undo } = setup({ explored: land.explored });
-      travel.startPlacing();
       travel.placeSite(7);
       const placed = () => undo.travel.mock.lastCall![1] as Extract<TravelStep, { does: 'site' }>;
       expect(placed().site).toMatchObject({ hex: 7, hidden: true, name: '' });
@@ -118,11 +120,9 @@ describe('BoardTravel', () => {
 
     it('is not put where there is one already', () => {
       const { travel, undo, notices } = setup({ sites: [travelSite({ hex: 7 })] });
-      travel.startPlacing();
       travel.placeSite(7);
       expect(undo.travel).not.toHaveBeenCalled();
       expect(notices.notices().at(-1)?.text).toContain('Weis is in that hex already');
-      expect(travel.placing()).not.toBeNull();
     });
 
     it('is the GM’s alone to add, while the campaign has travel maps', () => {
@@ -130,6 +130,27 @@ describe('BoardTravel', () => {
       travel.placeSite(7);
       expect(undo.travel).not.toHaveBeenCalled();
     });
+  });
+
+  it('shows a site in the middle of the view, its hex picked unless the land is painted or a site moved', () => {
+    const { travel, view } = setup({ sites: [travelSite({ hex: 9 })] });
+    const { x, y } = travel.centerOf(9)!;
+    travel.showSite('weis');
+    expect(view.centerOn).toHaveBeenCalledExactlyOnceWith(x, y);
+    expect(travel.pickedHex()).toBe(9);
+
+    travel.pickedHex.set(null);
+    travel.painting.set(true);
+    travel.showSite('weis');
+    expect(travel.pickedHex()).toBeNull();
+    travel.painting.set(false);
+    travel.startPlacing('weis');
+    travel.showSite('weis');
+    expect(travel.pickedHex()).toBeNull();
+    expect(view.centerOn).toHaveBeenCalledTimes(3);
+
+    travel.showSite('gone');
+    expect(view.centerOn).toHaveBeenCalledTimes(3);
   });
 
   it('moves a site to the next hex clicked, or leaves it in its own', () => {
@@ -180,8 +201,8 @@ describe('BoardTravel', () => {
   });
 
   it('lets go of the site to place, then of the hex picked', () => {
-    const { travel } = setup();
-    travel.startPlacing();
+    const { travel } = setup({ sites: [travelSite()] });
+    travel.startPlacing('weis');
     expect(travel.escape()).toBe(true);
     travel.pickedHex.set(3);
     expect(travel.escape()).toBe(true);
@@ -190,7 +211,6 @@ describe('BoardTravel', () => {
 
   it('puts the tool away when it is asked for again', () => {
     const { travel } = setup({ sites: [travelSite()] });
-    travel.startPlacing();
     travel.startPlacing('weis');
     expect(travel.placing()).toEqual({ siteId: 'weis' });
     travel.startPlacing('weis');

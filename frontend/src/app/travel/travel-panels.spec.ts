@@ -25,6 +25,7 @@ import { MetBar } from './met-bar';
 import { NewTravelMapDialog } from './new-travel-map-dialog';
 import { PartyPanel } from './party-panel';
 import { SiteList } from './site-list';
+import { SiteMovingBar } from './site-moving-bar';
 import { SiteWindow } from './site-window';
 import { SiteWindows } from './site-windows';
 import { TravelPanel } from './travel-panel';
@@ -58,7 +59,7 @@ function setup(
     isGm: signal(gm),
     mayChange: signal(gm),
     here: computed(() => picked() ?? facts(map().party.hex)),
-    placing: signal<{ siteId: string | null } | null>(null),
+    placing: signal<{ siteId: string } | null>(null),
     openSites: signal<TravelSite[]>([]),
     newSiteId: signal<string | null>(null),
     depthOf: () => 0,
@@ -66,6 +67,7 @@ function setup(
     placeParty: vi.fn(),
     placeSite: vi.fn(),
     startPlacing: vi.fn(),
+    showSite: vi.fn(),
     open: vi.fn(),
     close: vi.fn(),
     flush: vi.fn(),
@@ -251,18 +253,19 @@ describe('SiteList', () => {
     expect(travel.deleteSite).toHaveBeenCalledWith('weis');
   });
 
-  it('says what the next click does while a site is to be placed', () => {
+  it('shows a site on the map with a click, which its buttons are not', () => {
     const { travel, show } = setup();
-    const { fixture, host, button } = show(SiteList);
-    button('+ Site')!.click();
-    expect(travel.startPlacing).toHaveBeenCalled();
-    travel.placing.set({ siteId: null });
-    fixture.detectChanges();
-    expect(button('+ Site')!.getAttribute('aria-pressed')).toBe('true');
-    expect(host.textContent).toContain('Click where the site goes');
-    travel.placing.set({ siteId: 'weis' });
-    fixture.detectChanges();
-    expect(host.textContent).toContain('Click where the site moves to');
+    const { host, button } = show(SiteList);
+    button('Hide Weis')!.click();
+    button('Delete Weis')!.click();
+    expect(travel.showSite).not.toHaveBeenCalled();
+    host.querySelector<HTMLElement>('li')!.click();
+    expect(travel.showSite).toHaveBeenCalledExactlyOnceWith('cave');
+  });
+
+  it('tells the GM where to add a site while there is none', () => {
+    const { show } = setup({ sites: [] });
+    expect(show(SiteList).host.textContent).toContain('Add one with Sites in Paint');
   });
 
   it('gives a player the sites alone', () => {
@@ -270,6 +273,19 @@ describe('SiteList', () => {
     const { host } = show(SiteList);
     expect(host.querySelectorAll('button')).toHaveLength(0);
     expect(host.textContent).toContain('No sites found yet');
+  });
+});
+
+describe('SiteMovingBar', () => {
+  it('says where the next click takes the site being moved, and cancels', () => {
+    const { travel, show } = setup();
+    const { fixture, host, button } = show(SiteMovingBar);
+    expect(host.querySelector('.board-notice')).toBeNull();
+    travel.placing.set({ siteId: 'cave' });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Click where Bear cave moves to');
+    button('Cancel')!.click();
+    expect(travel.placing()).toBeNull();
   });
 });
 

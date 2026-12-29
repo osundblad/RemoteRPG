@@ -129,17 +129,17 @@ describe('SidePanel section order', () => {
     expect(shownTitle(gm.root)).toBe(section_PCNPC);
   });
 
-  it('keeps the GM-only sections, after the shared ones, when a player reorders on the same browser', () => {
+  it('keeps the GM-only sections where they were when a player reorders on the same browser', () => {
     setup('GM').nudge(section_Map, 'ArrowUp');
     const player = setup('PLAYER', withObject);
     expect(player.shownOrder()).toEqual([section_PCNPC, section_Objects, section_Dice]);
     player.nudge(section_Objects, 'ArrowUp');
     expect(player.shownOrder()).toEqual([section_Objects, section_PCNPC, section_Dice]);
     expect(setup('GM').shownOrder()).toEqual([
+      section_Map,
       section_Objects,
       section_PCNPC,
       section_Dice,
-      section_Map,
     ]);
   });
 

@@ -912,6 +912,12 @@ export class BoardToolbar {
     this.tool.set('land');
   }
 
+  /** Shows the Travel section of a travel map, the hand that picks hexes taken up. */
+  showTravel(): void {
+    this.dock.show('Travel');
+    this.tool.set('select');
+  }
+
   /** Shows the Floors section, with the tool used last there (the shortcut for floors asks for it). */
   showFloors(): void {
     this.showSection('Floors');

@@ -2861,8 +2861,8 @@ test('the GM paints a land over a picture the players are never told of, with a 
   expect((await inside(4, 2)).slice(0, 2)).toEqual([first, second]);
 
   // Near a corner the site goes there, and the players find it with its hex, but nothing of the picture.
-  await show(gm, 'Sites');
-  await gm.getByRole('button', { name: '+ Site' }).click();
+  await show(gm, 'Paint');
+  await gm.getByRole('button', { name: 'Sites', exact: true }).click();
   await gm.waitForTimeout(300);
   await gm.mouse.click(at(4, 2).x + 0.26 * hexHeight, at(4, 2).y + 0.44 * hexHeight);
   await expect.poll(async () => (await landOf(gm)).sites[0]?.hex).toBe(24);
@@ -2870,9 +2870,6 @@ test('the GM paints a land over a picture the players are never told of, with a 
   await gm.getByRole('button', { name: 'Close site' }).click();
 
   // While painting it is dragged to the middle of a hex and taken back, and Space held erases a hill.
-  await show(gm, 'Paint');
-  await gm.getByRole('button', { name: 'Sites', exact: true }).click();
-  await gm.waitForTimeout(300);
   const [site] = (await landOf(gm)).sites;
   await gm.mouse.move(at(4, 2).x + 0.2 * hexHeight, at(4, 2).y + 0.36 * hexHeight);
   await gm.mouse.down();

@@ -73,6 +73,7 @@ import { TravelCommands } from '../core/commands/travel-commands';
 import { HexCard } from '../travel/hex-card';
 import { JourneyBar } from '../travel/journey-bar';
 import { MetBar } from '../travel/met-bar';
+import { SiteMovingBar } from '../travel/site-moving-bar';
 import { SiteWindows } from '../travel/site-windows';
 import { BoardJourney } from './board/board-journey';
 import { BoardTravel } from './board/board-travel';
@@ -169,6 +170,7 @@ interface SheetSource {
     HexCard,
     JourneyBar,
     MetBar,
+    SiteMovingBar,
     SiteWindows,
     StairsPopover,
     SidePanel,
@@ -370,7 +372,7 @@ interface SheetSource {
         [landShare]="landShare()"
         [pickedHex]="travel.pickedHex()"
         [ways]="journey.ways()"
-        (hexPicked)="pickHex($event)"
+        (hexPicked)="travel.pickHex($event)"
         (hexOpened)="travel.openHex($event)"
         [selectedWalls]="tools.selectedWallIdsShown()"
         [selectedStrokes]="tools.selectedStrokeIdsShown()"
@@ -464,6 +466,7 @@ interface SheetSource {
           turnNotice() ||
           journey.underWay() ||
           metShown() ||
+          travel.placing() ||
           siteNotices.onBoard().length
         ) {
           <!--
@@ -521,6 +524,7 @@ interface SheetSource {
             @if (metShown()) {
               <app-met-bar />
             }
+            <app-site-moving-bar />
             <app-board-site-notices />
           </div>
         }
@@ -944,13 +948,6 @@ export class BoardPage implements BoardView {
       ? 1 - this.pictureThrough.percent() / 100
       : null;
   });
-  /** A hex was clicked: its card opens, but not while the land is painted, where the hand only moves the map about. */
-  protected pickHex(hex: number | null): void {
-    if (!this.painting()) {
-      this.travel.pickedHex.set(hex);
-    }
-  }
-
   /** A travel map was asked for here, and is to be painted once it is shown. */
   private paintsNext = false;
   /** Pings and the GM's view, as the others send them. */
@@ -1101,18 +1098,36 @@ export class BoardPage implements BoardView {
 
   constructor() {
     effect(() => {
-      if (this.painting()) {
-        untracked(() => this.travel.pickedHex.set(null)); // its card would send the party off
-      }
+      const painting = this.painting();
+      untracked(() => {
+        this.travel.painting.set(painting);
+        if (painting) {
+          this.travel.pickedHex.set(null);
+        }
+      });
     });
+    // What a travel map opens on: a new one on Paint; one with the party on it on Travel where Paint was open last, for
+    // play. Only as it is opened: Paint picked on it stays.
+    let opened: string | null = null;
     effect(() => {
+      const mapId = this.travelShape() && this.store.activeMapId();
       // The toolbar has Paint a moment after the travel map is shown.
       const paints = this.toolbar()?.dock.sections().includes('Paint');
       untracked(() => {
-        if (paints && this.paintsNext) {
+        if (!mapId) {
+          opened = null;
+          return;
+        }
+        if (!paints) {
+          return;
+        }
+        if (this.paintsNext) {
           this.paintsNext = false;
           this.toolbar()?.showPaint();
+        } else if (mapId !== opened && this.painting() && this.travel.travel()?.party.hex != null) {
+          this.toolbar()?.showTravel();
         }
+        opened = mapId;
       });
     });
     // The getting-started card's memory follows the campaign shown, and notes the player view however it is opened,

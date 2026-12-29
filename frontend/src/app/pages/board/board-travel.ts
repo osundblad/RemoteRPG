@@ -22,12 +22,13 @@ import { PictureSize, pictureOver } from '../../travel/paint-over';
 import { siteName } from '../../travel/site-kinds';
 import { NoticeService } from '../../ui/notices';
 import { BoardUndo } from './board-undo';
+import { lazyBoardView } from './board-view';
 
 /** What the GM changes of a site in its window: all but which it is and where. */
 export type SiteEdit = Partial<Omit<TravelSite, 'id' | 'hex' | 'place'>>;
 
 /**
- * The travel map shown: the hex picked on it, the site to be put somewhere, the sites' open windows, and what the GM
+ * The travel map shown: the hex picked on it, the site to be moved, the sites' open windows, and what the GM
  * does with the party, the sites and what is explored, each of which can be undone. Provided by the board page.
  */
 @Injectable()
@@ -38,6 +39,7 @@ export class BoardTravel {
   private readonly tools = inject(ToolSwitch);
   private readonly undo = inject(BoardUndo);
   private readonly notices = inject(NoticeService);
+  private readonly view = lazyBoardView();
 
   /** The travel map shown; null while another map is. */
   readonly travel = computed(() => this.store.activeMap()?.travel ?? null);
@@ -53,8 +55,8 @@ export class BoardTravel {
     source: this.shown,
     computation: () => null,
   });
-  /** GM: a site is to be put in the next hex clicked: the one with this id moved there, or a new one (null). */
-  readonly placing = linkedSignal<unknown, { readonly siteId: string | null } | null>({
+  /** GM: the site to be moved to the next hex clicked; null for none. */
+  readonly placing = linkedSignal<unknown, { readonly siteId: string } | null>({
     source: () => [this.shown(), this.mayChange()],
     computation: () => null,
   });
@@ -66,6 +68,9 @@ export class BoardTravel {
   private readonly stack = signal<readonly string[]>([]);
   /** The site put on the map last, whose window opens with the cursor in its name. */
   readonly newSiteId = signal<string | null>(null);
+
+  /** Whether the GM has the Paint section open, where no hex is picked: its card would send the party off. */
+  readonly painting = signal(false);
 
   readonly picked = computed(() => this.factsOf(this.pickedHex()));
   /** What the Travel section tells about: the hex picked, or else the one the party is in. */
@@ -105,6 +110,25 @@ export class BoardTravel {
     const site = this.factsOf(hex)?.site;
     if (site) {
       this.open(site.id);
+    }
+  }
+
+  /** Brings a site into the middle of the view, its hex picked as if clicked: the card tells the way there. */
+  showSite(id: string): void {
+    const site = this.site(id);
+    const center = site && this.centerOf(site.hex);
+    if (site && center) {
+      this.view().centerOn(center.x, center.y);
+      if (!this.placing()) {
+        this.pickHex(site.hex);
+      }
+    }
+  }
+
+  /** A hex was clicked: its card opens, but not while the land is painted. */
+  pickHex(hex: number | null): void {
+    if (!this.painting()) {
+      this.pickedHex.set(hex);
     }
   }
 
@@ -247,11 +271,11 @@ export class BoardTravel {
 
   // The sites.
 
-  /** GM: the next hex clicked gets a new site, or the one given; the same again puts the tool away. */
-  startPlacing(siteId: string | null = null): void {
+  /** GM: the site given moves to the next hex clicked; the same again puts the tool away. */
+  startPlacing(siteId: string): void {
     const now = this.placing();
     this.pickedHex.set(null);
-    this.placing.set(now && now.siteId === siteId ? null : { siteId });
+    this.placing.set(now?.siteId === siteId ? null : { siteId });
   }
 
   /** Lets go of the site to be put somewhere, or else of the hex picked. Whether there was either. */

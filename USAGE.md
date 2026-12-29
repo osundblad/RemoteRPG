@@ -158,7 +158,8 @@ In Draw and Walls, a line under the tool buttons says how to use the tool you pi
 has **Add note**. On every other page, **Board** at the top right takes you back to the board (or **Home** to the home
 page, on a page opened outside a campaign, such as the object generator from the home page).
 Drag an icon up or down to put the sections in the order you like, or focus it and press Alt+Up/Down. The order and the
-section shown are remembered in your browser. On a narrow screen (a tablet held upright, a phone) only one of the two
+section shown are remembered in your browser. On the left, **Play** is at the top until you move it, and on a travel map
+**Travel** has its place. On a narrow screen (a tablet held upright, a phone) only one of the two
 panels is open at a time (a phone starts with both
 closed), the top bar's buttons show only their icons, and turning the device fits the board to the screen again. When others roll dice while the Dice section is hidden, its icon counts
 the new rolls until you show it.
@@ -2654,8 +2655,9 @@ map in the window. Drag the map with **Travel**, or with the hand in **Paint**, 
 - **Ctrl+Z** takes back a stroke at a time. While you paint, the explored hexes are outlined.
 
 **Sites:** a town, a cave, a temple or another place, at most one in a hex. In **Travel**, click a hex and press
-**+ Site**, or use **+ Site** in the list of sites on the right and click the map: in the middle of a hex, or near a corner for a
-harbor on the shore or a town at a river's mouth. **Move** in the site's window puts it somewhere else the same way, and so does dragging it with **Sites** in **Paint**. A road in
+**+ Site**, or use **Sites** in **Paint** and click the map: in the middle of a hex, or near a corner for a
+harbor on the shore or a town at a river's mouth. **Sites** on the right lists them: a click brings a site into the middle
+of the board and shows the way there, and a double-click opens it. **Move** in the site's window puts it somewhere else the same way, and so does dragging it with **Sites** in **Paint**. A road in
 the hex reaches the site by itself. The site's window has its name, what
 kind of place it is, a text for the players, a text only for the GM, and **Its own map**. The players find a site when its
 hex is explored, unless it is **hidden**: then not even its hex tells them of it, until you click its eye in the list. A
