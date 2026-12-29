@@ -77,6 +77,12 @@ export interface BoardCallbacks {
   /** GM: a site is to be put in a hex of the travel map shown, at a place in it (see travel/site-places). */
   placeSite(hex: number, place: number): void;
 
+  /** GM: a site was dragged to a hex of the travel map shown, at a place in it. */
+  moveSite(id: string, hex: number, place: number): void;
+
+  /** GM: a site of the travel map shown is to be deleted. */
+  removeSite(id: string): void;
+
   /** A hex of the travel map shown was clicked with the select tool, by its number; null: beside the map. */
   pickHex(hex: number | null): void;
 

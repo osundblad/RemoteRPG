@@ -71,6 +71,7 @@ import { Brush, FIRST_BRUSH } from '../travel/brush';
 import { PaintPanel } from '../travel/paint-panel';
 import { PaintPicture } from '../travel/paint-picture';
 import { TravelPanel } from '../travel/travel-panel';
+import { ViewTools } from '../travel/view-tools';
 
 export type ToolSection =
   | 'Play'
@@ -144,15 +145,16 @@ export interface SectionViewer {
  * The left strip's sections a viewer has. The GM has each tool the campaign has, Walls and Floors being theirs alone.
  * A player has a section once it has something for them, whether the GM has the tool on or not: Notes once a note of
  * the map is published, Handouts once one is revealed to them, Clocks once one is shown; Draw while they may draw and
- * the campaign has it, and Sheet while the campaign has sheets.
+ * the campaign has it, and Sheet while the campaign has sheets. On a travel map Travel stands in for Play, also once
+ * the GM has turned travel maps off, as the map is still there to look at.
  */
 export function sectionsFor(viewer: SectionViewer): ToolSection[] {
   const has = (tool: BoardTool) => viewer.tools.includes(tool);
   const shown = (tool: BoardTool, content: number) => (viewer.isGm ? has(tool) : content > 0);
-  const sections: ToolSection[] = ['Play'];
   const place = !viewer.travel;
-  if (viewer.travel && has('TRAVEL')) {
-    sections.push('Travel', ...(viewer.isGm ? (['Paint'] as const) : []));
+  const sections: ToolSection[] = [place ? 'Play' : 'Travel'];
+  if (!place && viewer.isGm && has('TRAVEL')) {
+    sections.push('Paint');
   }
   if (place && viewer.canDraw && has('DRAW')) {
     sections.push('Draw');
@@ -217,6 +219,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     PaintPanel,
     PaintPicture,
     TravelPanel,
+    ViewTools,
     PinButton,
     PlayTools,
     SectionStrip,
@@ -316,13 +319,22 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
 
             @if (section === 'Travel') {
               <div class="group">
+                <app-view-tools [(tool)]="tool" (fitView)="fitView.emit()" />
                 <app-travel-panel [(tool)]="tool" />
+                <p class="hint">
+                  {{
+                    touchScreen
+                      ? 'Pinch with two fingers to zoom, and drag to move the map about.'
+                      : 'Scroll to zoom, and drag to move the map about.'
+                  }}
+                </p>
               </div>
             }
 
             @if (section === 'Paint') {
               @if (travelShape(); as shape) {
                 <div class="group">
+                  <app-view-tools [(tool)]="tool" painting (fitView)="fitView.emit()" />
                   @if (overPicture()) {
                     <app-paint-picture />
                   }
@@ -528,7 +540,6 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         [tokenSnap]="tokenSnap()"
         [gridShape]="gridShape()"
         [pingOnHold]="pingOnHold()"
-        [travel]="travelShape() !== null"
         [journeyMap]="journeyMap()"
         (backToJourney)="backToJourney.emit()"
         (fitView)="fitView.emit()"
@@ -818,7 +829,13 @@ export class BoardToolbar {
       }),
     fallback: 'Play',
     pinnable: 'Play',
-    keys: { section: 'rrpg.toolbarSection', order: 'rrpg.toolbarOrder', pinned: 'rrpg.playPinned' },
+    instead: 'Travel',
+    keys: {
+      section: 'rrpg.toolbarSection',
+      sectionInstead: 'rrpg.toolbarTravelSection',
+      order: 'rrpg.toolbarOrder',
+      pinned: 'rrpg.playPinned',
+    },
   });
   protected readonly strip = computed(() =>
     this.dock

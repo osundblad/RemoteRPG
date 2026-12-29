@@ -274,21 +274,13 @@ export class BoardTravel {
       return;
     }
     const moved = this.placing()?.siteId ?? null;
-    const there = travel.sites.find((site) => site.hex === hex);
-    if (there && there.id !== moved) {
-      this.notices.info(`${siteName(there)} is in that hex already. A hex has one site at most.`);
+    if (this.isTaken(hex, moved)) {
       return;
     }
     this.placing.set(null);
     this.pickedHex.set(null);
     if (moved) {
-      const site = this.site(moved);
-      if (site && (site.hex !== hex || site.place !== place)) {
-        this.doStep(
-          { does: 'site', id: moved, site: { ...site, hex, place } },
-          `${siteName(site)} moved`,
-        );
-      }
+      this.moveSite(moved, hex, place);
       return;
     }
     const id = crypto.randomUUID();
@@ -310,6 +302,39 @@ export class BoardTravel {
     });
     this.newSiteId.set(id);
     this.open(id);
+  }
+
+  /**
+   * GM: moves a site to a hex, at a place in it. Moving never shows the players a site they have not seen: one that
+   * comes to a hex they have explored, from one they have not, is hidden until the GM shows it.
+   */
+  moveSite(id: string, hex: number, place: number): void {
+    const travel = this.travel();
+    const site = this.site(id);
+    if (!travel || !site || !this.mayChange() || this.isTaken(hex, id)) {
+      return;
+    }
+    if (site.hex === hex && site.place === place) {
+      return;
+    }
+    const land = Land.of(travel);
+    const hides = !site.hidden && land.isExplored(hex) && !land.isExplored(site.hex);
+    this.doStep(
+      { does: 'site', id, site: { ...site, hex, place, hidden: site.hidden || hides } },
+      hides
+        ? `${siteName(site)} moved, and hidden: the players have explored that hex.`
+        : `${siteName(site)} moved`,
+    );
+  }
+
+  /** Whether another site than {@code except} is in the hex, which the GM is then told. */
+  private isTaken(hex: number, except: string | null): boolean {
+    const there = this.travel()?.sites.find((site) => site.hex === hex);
+    if (!there || there.id === except) {
+      return false;
+    }
+    this.notices.info(`${siteName(there)} is in that hex already. A hex has one site at most.`);
+    return true;
   }
 
   open(id: string): void {

@@ -14,6 +14,7 @@ import {
 import { travelMap, travelSite } from '../../testing/travel-map';
 import { hexCenter } from '../core/hexes';
 import type { AreaTemplate } from '../core/models';
+import { FIRST_BRUSH } from '../travel/brush';
 import { LandGrid } from '../travel/land-grid';
 import type { BoardCallbacks } from './pixi/board-api';
 import { GRID_SIZE, type Viewer } from './pixi/board-context';
@@ -749,6 +750,30 @@ describe('PixiBoard', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('drags a site with the sites in hand, and paints nothing meanwhile', async () => {
+      const { board, app, callbacks, press, move, release } = await traveling('land');
+      const next = hexCenter('HEX_FLAT', grid.hex(19));
+      board.setLandBrush({ ...FIRST_BRUSH, what: 'site' });
+      move(middle.x, middle.y);
+      expect(app.canvas.style.cursor).toBe('grab');
+      press(middle.x, middle.y);
+      expect(board.isBusy()).toBe(true);
+      move(next.x, next.y);
+      release(next.x, next.y);
+      expect(callbacks.moveSite).toHaveBeenCalledExactlyOnceWith(travelSite().id, 19, 0);
+
+      press(middle.x, middle.y);
+      move(next.x, next.y);
+      expect(board.cancelTokenDrag()).toBe(true); // Escape
+      release(next.x, next.y);
+      press(middle.x, middle.y);
+      move(next.x, next.y);
+      board.setTool('ruler');
+      release(next.x, next.y);
+      expect(callbacks.moveSite).toHaveBeenCalledOnce();
+      expect(callbacks.paintLand).not.toHaveBeenCalled();
     });
 
     it('marks the hexes dragged over, and puts a site in the one clicked', async () => {

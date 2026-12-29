@@ -381,6 +381,10 @@ export class BoardCanvas implements OnDestroy {
   readonly hexesExplored = output<{ mapId: string; hexes: number[]; explored: boolean }>();
   /** GM: a site is to be put in a hex of a travel map, at a place in it. */
   readonly sitePlaced = output<{ hex: number; place: number }>();
+  /** GM: a site was dragged to a hex, at a place in it. */
+  readonly siteMoved = output<{ id: string; hex: number; place: number }>();
+  /** GM: a site is to be deleted, by its id. */
+  readonly siteRemoved = output<string>();
   /** GM: the site being moved to where a click puts it, by its id; null for a new one. */
   readonly movedSite = input<string | null>(null);
   /** GM: how strong the land painted shows over the picture it is painted over, up to 1; null hides the picture. */
@@ -868,6 +872,8 @@ export class BoardCanvas implements OnDestroy {
         exploreHexes: (mapId, hexes, explored) =>
           this.hexesExplored.emit({ mapId, hexes, explored }),
         placeSite: (hex, place) => this.sitePlaced.emit({ hex, place }),
+        moveSite: (id, hex, place) => this.siteMoved.emit({ id, hex, place }),
+        removeSite: (id) => this.siteRemoved.emit(id),
         pickHex: (hex) => this.hexPicked.emit(hex),
         openHex: (hex) => this.hexOpened.emit(hex),
         selectToken: (id) => this.tokenSelected.emit(id),

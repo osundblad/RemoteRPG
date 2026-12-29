@@ -107,14 +107,18 @@ import {
         </div>
       </details>
     } @else {
-      <app-image-selector
-        imageType="BACKGROUND"
-        title="Paint over a picture (players never see it)"
-        [loadImages]="actions.loadBackgrounds"
-        [imageUrl]="actions.imageUrl"
-        (fileChosen)="travel.uploadPicture($event)"
-        (imageChosen)="travel.choosePicture($event.id)"
-      />
+      <details>
+        <summary>Paint over a picture</summary>
+        <app-image-selector
+          class="body"
+          imageType="BACKGROUND"
+          title="Players never see it"
+          [loadImages]="actions.loadBackgrounds"
+          [imageUrl]="actions.imageUrl"
+          (fileChosen)="travel.uploadPicture($event)"
+          (imageChosen)="travel.choosePicture($event.id)"
+        />
+      </details>
     }
   `,
   styles: `

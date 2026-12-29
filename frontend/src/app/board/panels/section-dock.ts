@@ -17,6 +17,8 @@ export interface SectionDockKeys {
   order: string;
   /** Whether the pinnable section is pinned: "false" once unpinned, pinned while nothing is kept. */
   pinned: string;
+  /** The section picked last while the pinnable one is not there; needed with {@link SectionDockOptions.instead}. */
+  sectionInstead?: string;
 }
 
 /** What a section dock is made of: its sections, the one it falls back on, the one that can be pinned, its keys. */
@@ -32,6 +34,12 @@ export interface SectionDockOptions<T extends string> {
   fallback: T;
   /** The section that can be pinned, to stay in view beside whichever section is shown (Play, Dice). */
   pinnable: T;
+  /**
+   * The section shown while the viewer does not have the pinnable one (Travel, on a travel map, which has no Play), until
+   * another is picked there. What is picked there is remembered on its own, so that the panel is as it was once the
+   * pinnable section is back.
+   */
+  instead?: T;
   keys: SectionDockKeys;
 }
 
@@ -59,7 +67,11 @@ export class SectionDock<T extends string> {
   private readonly options: SectionDockOptions<T>;
   private readonly order: WritableSignal<readonly T[]>;
   /** The section picked last, remembered across page loads; null while the panel is hidden. */
-  private readonly picked: WritableSignal<T | null>;
+  private readonly pickedWithPinnable: WritableSignal<T | null>;
+  /** The same while the pinnable section is not there. */
+  private readonly pickedInstead: WritableSignal<T | null>;
+  /** Whether the pinnable section is not there, and another stands in for it. */
+  private readonly away: Signal<boolean>;
   private readonly pinnedState: WritableSignal<boolean>;
   /** Put away by {@link hide} (the pinned section too), until an icon is picked or a section is asked for. */
   private readonly stowed = signal(false);
@@ -70,9 +82,15 @@ export class SectionDock<T extends string> {
     this.options = options;
     const { keys, names, fallback, pinnable } = options;
     this.order = signal(loadSectionOrder(keys.order, names));
-    this.picked = signal(loadSection<T>(keys.section, fallback));
+    this.away = computed(() => !!options.instead && !options.available().includes(pinnable));
+    this.pickedWithPinnable = signal(loadSection<T>(keys.section, fallback));
+    this.pickedInstead = signal(
+      options.instead && keys.sectionInstead
+        ? loadSection<T>(keys.sectionInstead, options.instead)
+        : null,
+    );
     this.pinnedState = signal(loadPinned(keys.pinned));
-    this.pinned = this.pinnedState.asReadonly();
+    this.pinned = computed(() => this.pinnedState() && !this.away());
     this.sections = computed(() => inSavedOrder(options.available(), this.order()));
     this.shown = computed(() => {
       const picked = this.picked();
@@ -80,7 +98,11 @@ export class SectionDock<T extends string> {
       const section =
         picked === null
           ? null
-          : ([picked, fallback].find((name) => sections.includes(name)) ?? sections[0] ?? null);
+          : ([picked, (this.away() && options.instead) || fallback].find((name) =>
+              sections.includes(name),
+            ) ??
+            sections[0] ??
+            null);
       return section === pinnable && this.pinned() ? null : section;
     });
     this.open = computed(() => !this.stowed() && (this.shown() !== null || this.pinned()));
@@ -101,8 +123,14 @@ export class SectionDock<T extends string> {
   /** Shows a section, as when its icon is picked, or hides the panel (null); brings back a panel put away. */
   show(section: T | null): void {
     this.stowed.set(false);
-    this.picked.set(section);
-    saveSection(this.options.keys.section, section);
+    const { section: key, sectionInstead } = this.options.keys;
+    if (this.away() && sectionInstead) {
+      this.pickedInstead.set(section);
+      saveSection(sectionInstead, section);
+    } else {
+      this.pickedWithPinnable.set(section);
+      saveSection(key, section);
+    }
   }
 
   /**
@@ -134,7 +162,7 @@ export class SectionDock<T extends string> {
     }
     const section = this.beforeHidden;
     this.stowed.set(false);
-    if (section && this.picked() === null) {
+    if (section && this.picked() === null && this.sections().includes(section)) {
       this.show(section);
     }
   }
@@ -142,6 +170,11 @@ export class SectionDock<T extends string> {
   /** Puts the dragged section before or after the one it was dropped on. */
   move(id: string, target: string, after: boolean): void {
     this.saveOrder(withSectionMoved(this.sections(), id, target, after));
+  }
+
+  /** The section picked last, with the pinnable one there or not; null while the panel is hidden. */
+  private picked(): T | null {
+    return this.away() ? this.pickedInstead() : this.pickedWithPinnable();
   }
 
   private saveOrder(shown: readonly T[] | null): void {

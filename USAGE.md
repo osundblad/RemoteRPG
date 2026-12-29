@@ -2627,7 +2627,10 @@ marks a travel map. It starts hidden from the players, as other maps do, and cou
 What belongs to a scene is not there: no PCs, NPCs, objects, walls, floors, drawings, notes, fights or light. Ping, the
 Ruler, Fit view, Handouts, Clocks, sheets and dice work as elsewhere.
 
-**Painting (GM):** the **Paint** section, on the left.
+**Travel** and **Paint**, on the left, stand in for **Play**, each with the **Ruler** and **Fit view**, which centers the whole
+map in the window. Drag the map with **Travel**, or with the hand in **Paint**, to move it about.
+
+**Painting (GM):** the **Paint** section, on the left. Pick what to paint, and under it how.
 
 - **Land** paints a terrain (Sea, Lake, Plain, Hills, Mountains, Peaks) and what grows there (from Grassland and Farmland to
   Desert and Ice) together. **Leave as is** in either list paints the other alone, such as a forest over hills and plains.
@@ -2639,8 +2642,11 @@ Ruler, Fit view, Handouts, Clocks, sheets and dice work as elsewhere.
   through the hexes. To join the two kinds, drag a road along the sides from a corner to the middle of a hex, or let go
   of it where a road through the hexes crosses it: a dot shows where it will end. You can begin at either place too.
   Every road makes traveling quicker.
+- **Sites**: drag a site to move it, click a hex for a new one, and double-click one to open it. **Escape** calls a drag off.
 - **Brush** paints as you press and drag, 1, 7 or 19 hexes at a time. **Fill** paints all the hexes that hang together and
-  look the same, **Pick up** takes what a hex has, and **Erase** takes away.
+  look the same, and **Pick up** takes what a hex has.
+- **Erase** takes away: rivers, roads, or a site you click. Land is again what the map was made of, sea or plain, and a
+  height the usual one. Hold the end-line key (Space by default) to erase with any of them, and let go to paint on.
 - **A picture to paint over**, such as a scanned map, can be added when you make the map or later, at the bottom of
   **Paint**. The hexes you have not painted show it, and the slider from **Land** to **Picture** lets it through the others.
   **Fit the picture to the hexes** has **Line up the grid...**, for a picture with hexes of its own, its scale and place, and
@@ -2649,11 +2655,11 @@ Ruler, Fit view, Handouts, Clocks, sheets and dice work as elsewhere.
 
 **Sites:** a town, a cave, a temple or another place, at most one in a hex. In **Travel**, click a hex and press
 **+ Site**, or use **+ Site** in the list of sites on the right and click the map: in the middle of a hex, or near a corner for a
-harbor on the shore or a town at a river's mouth. **Move** in the site's window puts it somewhere else the same way. A road in
+harbor on the shore or a town at a river's mouth. **Move** in the site's window puts it somewhere else the same way, and so does dragging it with **Sites** in **Paint**. A road in
 the hex reaches the site by itself. The site's window has its name, what
 kind of place it is, a text for the players, a text only for the GM, and **Its own map**. The players find a site when its
 hex is explored, unless it is **hidden**: then not even its hex tells them of it, until you click its eye in the list. A
-site put in a hex that is explored already starts hidden. A double-click on a hex, or on the site's sign, opens it.
+site put in a hex that is explored already starts hidden, and one moved there from an unexplored hex is hidden too. A double-click on a hex, or on the site's sign, opens it.
 
 **The party (GM):** click a hex in **Travel** and press **Start here**. Its name, its picture, and how many hexes around it are
 explored as it goes (0 to 5, 1 to start with) are under **The party** in the **Map** section. **Place here** moves the party
@@ -2669,7 +2675,7 @@ how far it is, and when they arrive if the campaign keeps [in-game time](#in-gam
   hours and what it explored.
 - The party travels only while the players see the map: until then, use **Place here**.
 - What the party may meet on the way is under [Encounters while traveling](#encounters-while-traveling-gm).
-- **Mark as explored** and **Mark as unexplored**, beside **Travel**, show or hide hexes by hand.
+- **Mark as explored** and **Mark as unexplored**, in **Travel**, show or hide hexes by hand.
 
 **How long it takes** is under **Travel times** in the **Map** section: 2 hours for a plain hex or one by road, 1 hour
 by boat and 10 km across a hex to start with, which the Ruler measures with too. Each terrain, and what grows there,
@@ -2682,7 +2688,7 @@ explored count as plain in it, as nobody has told them more.
 
 **To a map and back (GM):** **Take everyone there**, on the card of a site with a map of its own or after an encounter, shows
 that map to the players and takes everybody's view to it. PCs who are not on it yet can be added from the notice. **Back
-to the journey**, in **Play**, takes everybody back to the travel map.
+to the journey**, in **Play** on that map, takes everybody back to the travel map.
 
 **The players** see the explored hexes with their sites, the party, and how long a way takes. The rest is never sent to
 their browsers: not what is in an unexplored hex (but for the rivers and roads it shares with an explored one, and whether

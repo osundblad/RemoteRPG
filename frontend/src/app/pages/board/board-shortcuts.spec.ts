@@ -19,6 +19,7 @@ import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardShortcuts } from './board-shortcuts';
 import { BoardUndo } from './board-undo';
 import { travelMap } from '../../../testing/travel-map';
+import { FIRST_BRUSH } from '../../travel/brush';
 import { BoardTool } from '../../core/board-tools';
 import { NoticeService } from '../../ui/notices';
 
@@ -96,6 +97,7 @@ describe('BoardShortcuts', () => {
       showSection: vi.fn(),
       showPaint: vi.fn(),
     };
+    const landBrush = signal(FIRST_BRUSH);
     const actions = { centerToken: vi.fn(), centerObject: vi.fn() };
     const lineUp = { state: signal<LineUpState | null>(null), cancel: vi.fn() };
     const stairs = { close: vi.fn(() => false), escape: vi.fn(() => false) };
@@ -142,6 +144,7 @@ describe('BoardShortcuts', () => {
           canvas: () => canvas,
           toolbar: () => toolbar,
           tool,
+          landBrush,
           canDraw: drawing,
           openPicture,
           wallSelection,
@@ -161,6 +164,7 @@ describe('BoardShortcuts', () => {
       toolbar,
       canvas,
       tool,
+      landBrush,
       drawing,
       actions,
       openPicture,
@@ -262,6 +266,72 @@ describe('BoardShortcuts', () => {
       expect(tool()).toBe('ruler');
       shortcuts.onKeydown(key('keydown', { key: 'v', ctrlKey: true }));
       expect(commands.pasteObjects).not.toHaveBeenCalled();
+    });
+
+    describe('with Space held while painting', () => {
+      const space = (type: 'keydown' | 'keyup') => key(type, { key: ' ', code: 'Space' });
+
+      it.each(['land', 'height', 'river', 'road', 'site'] as const)(
+        'erases what is painted (%s) until it is released',
+        (what) => {
+          const { shortcuts, tool, landBrush } = setup(on);
+          const before = { ...FIRST_BRUSH, what };
+          tool.set('land');
+          landBrush.set(before);
+          const down = space('keydown');
+          shortcuts.onKeydown(down);
+          expect(landBrush()).toEqual({ ...before, how: 'erase' });
+          expect(down.defaultPrevented).toBe(true); // no button in focus is pressed by it
+          const up = space('keyup');
+          shortcuts.onKeyup(up);
+          expect(landBrush()).toEqual(before);
+          expect(up.defaultPrevented).toBe(true);
+        },
+      );
+
+      it('goes back to the fill, but keeps a brush picked by hand meanwhile', () => {
+        const { shortcuts, tool, landBrush } = setup(on);
+        tool.set('land');
+        landBrush.set({ ...FIRST_BRUSH, how: 'fill' });
+        shortcuts.onKeydown(space('keydown'));
+        shortcuts.releaseHeldKeys();
+        expect(landBrush().how).toBe('fill');
+
+        shortcuts.onKeydown(space('keydown'));
+        landBrush.set({ ...FIRST_BRUSH, what: 'road', how: 'brush' });
+        shortcuts.onKeyup(space('keyup'));
+        expect(landBrush()).toMatchObject({ what: 'road', how: 'brush' });
+      });
+
+      it('changes nothing in the middle of a stroke, with another tool, or an eraser in hand', () => {
+        const { shortcuts, tool, canvas, landBrush } = setup(on);
+        const press = () => {
+          shortcuts.onKeydown(space('keydown'));
+          shortcuts.onKeyup(space('keyup'));
+        };
+        shortcuts.onKeydown(space('keydown'));
+        expect(landBrush().how).toBe('brush');
+        shortcuts.onKeyup(space('keyup'));
+        tool.set('land');
+        canvas.isBusy.mockReturnValueOnce(true);
+        shortcuts.onKeydown(space('keydown'));
+        expect(landBrush().how).toBe('brush');
+        shortcuts.onKeyup(space('keyup'));
+        landBrush.set({ ...FIRST_BRUSH, how: 'erase' });
+        press();
+        expect(landBrush().how).toBe('erase');
+      });
+    });
+
+    it('gives the brush back after measuring with the ruler key held', () => {
+      const { shortcuts, tool, canvas } = setup(on);
+      tool.set('land');
+      canvas.measureStarts.mockReturnValue(0);
+      shortcuts.onKeydown(key('keydown', { key: 't', code: 'KeyT' }));
+      expect(tool()).toBe('ruler');
+      canvas.measureStarts.mockReturnValue(1);
+      shortcuts.onKeyup(key('keyup', { key: 't', code: 'KeyT' }));
+      expect(tool()).toBe('land');
     });
 
     it('says with D that travel maps are off, where they are', () => {

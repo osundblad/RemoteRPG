@@ -71,6 +71,8 @@ class FakeCanvas {
   readonly landPickedUp = output<Brush>();
   readonly hexesExplored = output<{ mapId: string; hexes: number[]; explored: boolean }>();
   readonly sitePlaced = output<{ hex: number; place: number }>();
+  readonly siteMoved = output<{ id: string; hex: number; place: number }>();
+  readonly siteRemoved = output<string>();
   readonly movedSite = input<string | null>();
   readonly landShare = input<number | null>();
   readonly pickedHex = input<number | null>();
@@ -401,6 +403,10 @@ describe('BoardPage wiring', () => {
     fixture.detectChanges();
     expect(root.querySelector('app-paint-picture input[type=range]')).not.toBeNull();
     expect(canvas.landShare()).toBeCloseTo(0.65);
+    child(BoardToolbar).tool.set('select'); // the hand, which picks no hex here
+    canvas.hexPicked.emit(3);
+    fixture.detectChanges();
+    expect(canvas.pickedHex()).toBeNull();
     child(BoardToolbar).tool.set('ruler');
     fixture.detectChanges();
     expect(canvas.landShare()).toBeCloseTo(0.65);
@@ -529,11 +535,22 @@ describe('BoardPage wiring', () => {
     expect(canvas.tool()).toBe('select');
     expect(root.querySelector('app-site-window')).not.toBeNull();
     expect(travel().sites).toHaveLength(1);
+    const { id } = travel().sites[0];
+    canvas.siteMoved.emit({ id, hex: 41, place: 0 });
+    expect(travel().sites[0]).toMatchObject({ hex: 41, place: 0 });
+    canvas.siteMoved.emit({ id, hex: 40, place: 2 });
+    canvas.siteRemoved.emit(id);
+    expect(travel().sites).toHaveLength(0);
 
     const undo = () =>
       document.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
       );
+    undo(); // the site is back
+    expect(travel().sites[0]).toMatchObject({ hex: 40, place: 2 });
+    undo();
+    expect(travel().sites[0]).toMatchObject({ hex: 41, place: 0 });
+    undo(); // where it was put first
     undo();
     expect(travel().sites).toEqual([]);
     undo();

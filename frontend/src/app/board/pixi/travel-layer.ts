@@ -59,6 +59,19 @@ export class TravelLayer {
     return nearest?.hex ?? null;
   }
 
+  /**
+   * Shows a site's sign at a point of the board, while it is dragged there; null: back where the site is. It stays there
+   * until the sites change.
+   */
+  carry(siteId: string, at: Point | null): void {
+    const i = this.shownSites?.findIndex((site) => site.id === siteId) ?? -1;
+    if (i >= 0) {
+      const { x, y } = at ?? this.signs[i].at;
+      this.sites.children[i].position.set(x, y);
+      this.board.requestRender();
+    }
+  }
+
   /** @param grid the hexes of the map; null on a map that is not a travel map. */
   sync(state: Pick<RenderState, 'travel' | 'partyImageUrl'>, grid: LandGrid | null): void {
     const travel = grid ? state.travel : null;

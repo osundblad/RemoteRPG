@@ -124,32 +124,30 @@ const HEX_LINE_OF_FIRE_ENDS =
         Back to the journey
       </button>
     }
-    @if (!travel()) {
-      <div class="tools templates">
-        @for (button of templateButtons(); track button.tool) {
-          <button
-            type="button"
-            [attr.aria-label]="button.label"
-            [class.active]="tool() === button.tool"
-            [attr.aria-pressed]="tool() === button.tool"
-            (click)="tool.set(button.tool)"
-            [title]="button.title"
-          >
-            <app-icon [name]="button.icon" />
-          </button>
-        }
-      </div>
-      <div class="field move-distances">
-        <span>Move distances</span>
-        <app-segmented-control
-          label="Move distances"
-          fitWords
-          [options]="moveDistanceChoices"
-          [value]="settings.moveDistances()"
-          (picked)="settings.setMoveDistances($event)"
-        />
-      </div>
-    }
+    <div class="tools templates">
+      @for (button of templateButtons(); track button.tool) {
+        <button
+          type="button"
+          [attr.aria-label]="button.label"
+          [class.active]="tool() === button.tool"
+          [attr.aria-pressed]="tool() === button.tool"
+          (click)="tool.set(button.tool)"
+          [title]="button.title"
+        >
+          <app-icon [name]="button.icon" />
+        </button>
+      }
+    </div>
+    <div class="field move-distances">
+      <span>Move distances</span>
+      <app-segmented-control
+        label="Move distances"
+        fitWords
+        [options]="moveDistanceChoices"
+        [value]="settings.moveDistances()"
+        (picked)="settings.setMoveDistances($event)"
+      />
+    </div>
   `,
   styles: `
     /* The rows lie in the section's column as if they were its own. */
@@ -196,8 +194,6 @@ export class PlayTools {
   readonly gridShape = input<GridShape>('SQUARES');
   /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
-  /** Whether a travel map is shown, which has no areas to place and no tokens whose moves are measured. */
-  readonly travel = input(false);
   /** GM: the name of the travel map the party left for the map shown; null for none. */
   readonly journeyMap = input<string | null>(null);
   /** GM: everyone is to go back to it. */

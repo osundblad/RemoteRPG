@@ -10,8 +10,8 @@ import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
  */
 
 /** A button that picks a board tool. */
-export interface ToolButton {
-  tool: Tool;
+export interface ToolButton<T extends string = Tool> {
+  tool: T;
   label: string;
   icon: IconName;
   title: string;

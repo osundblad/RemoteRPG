@@ -2704,9 +2704,8 @@ test('a player goes up the stairs the GM joined on the map, and takes it back wi
  * is on the screen.
  */
 async function onLand(page: Page) {
-  await show(page, 'Play');
-  await page.getByRole('button', { name: 'Fit view' }).click();
   await show(page, 'Travel');
+  await page.getByRole('button', { name: 'Fit view' }).click();
   await page.waitForTimeout(500);
   const box = await visibleBoard(page);
   const map = (await snapshotOf(page)).maps.find((m: { travel?: unknown }) => m.travel);
@@ -2737,7 +2736,7 @@ test('the party travels over a land: the GM is asked about what it meets, and th
   await gm.getByLabel('Hexes down').fill('8');
   await gm.getByRole('button', { name: 'Make map' }).click();
   await expect(gm.getByRole('tab', { name: 'The land' })).toHaveAttribute('aria-selected', 'true');
-  await expect(gm.getByRole('group', { name: 'How to paint' })).toBeVisible();
+  await expect(gm.getByRole('radiogroup', { name: 'How to paint' })).toBeVisible();
   const at = await onLand(gm);
   const landOf = async (page: Page) =>
     (await snapshotOf(page)).maps.find((m: { travel?: unknown }) => m.travel).travel;
@@ -2843,8 +2842,8 @@ test('the GM paints a land over a picture the players are never told of, with a 
 
   // Pressed just above the lower side of a hex, the road lies inside that hex, and not in the one below.
   await show(gm, 'Paint');
-  await gm.getByLabel('Roads', { exact: true }).dispatchEvent('click');
-  await gm.getByRole('button', { name: 'Along the sides' }).click();
+  await gm.getByRole('button', { name: 'Roads', exact: true }).click();
+  await gm.getByLabel('Along the sides', { exact: true }).dispatchEvent('click');
   await gm.waitForTimeout(300); // the board takes the tool a frame after the panel says so
   await gm.mouse.click(at(4, 2).x, at(4, 2).y + 0.42 * hexHeight);
   await expect.poll(async () => (await inside(4, 2))[0]).not.toBe(0);
@@ -2869,6 +2868,34 @@ test('the GM paints a land over a picture the players are never told of, with a 
   await expect.poll(async () => (await landOf(gm)).sites[0]?.hex).toBe(24);
   expect((await landOf(gm)).sites[0].place).toBeGreaterThan(0);
   await gm.getByRole('button', { name: 'Close site' }).click();
+
+  // While painting it is dragged to the middle of a hex and taken back, and Space held erases a hill.
+  await show(gm, 'Paint');
+  await gm.getByRole('button', { name: 'Sites', exact: true }).click();
+  await gm.waitForTimeout(300);
+  const [site] = (await landOf(gm)).sites;
+  await gm.mouse.move(at(4, 2).x + 0.2 * hexHeight, at(4, 2).y + 0.36 * hexHeight);
+  await gm.mouse.down();
+  await gm.mouse.move(at(6, 2).x, at(6, 2).y, { steps: 5 });
+  await gm.mouse.up();
+  await expect.poll(async () => (await landOf(gm)).sites[0]).toMatchObject({ hex: 26, place: 0 });
+  await gm.keyboard.press('ControlOrMeta+z');
+  await expect
+    .poll(async () => (await landOf(gm)).sites[0])
+    .toMatchObject({ hex: 24, place: site.place });
+  const terrain = async () => Buffer.from((await landOf(gm)).terrain, 'base64')[2 * 10 + 8];
+  const made = await terrain();
+  await gm.getByRole('button', { name: 'Land', exact: true }).click();
+  await gm.getByRole('button', { name: 'Hills', exact: true }).click();
+  await gm.waitForTimeout(300);
+  await gm.mouse.click(at(8, 2).x, at(8, 2).y);
+  await expect.poll(terrain).toBe(4);
+  await gm.keyboard.down('Space');
+  await gm.waitForTimeout(300);
+  await gm.mouse.click(at(8, 2).x, at(8, 2).y);
+  await expect.poll(terrain).toBe(made);
+  await gm.keyboard.up('Space');
+
   await show(gm, 'Travel');
   await gm.waitForTimeout(300);
   await gm.mouse.click(at(4, 2).x, at(4, 2).y);

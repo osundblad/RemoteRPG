@@ -44,15 +44,48 @@ describe('PaintPanel', () => {
     expect(root.textContent).not.toContain('Broadleaf forest');
   });
 
-  it('has rivers drawn or erased, and takes the brush again where a fill or pick makes no sense', () => {
-    const { panel, root, pick } = create({ how: 'fill' });
-    pick('Rivers');
-    expect(panel.brush()).toMatchObject({ what: 'river', how: 'brush' });
-    const labels = [...root.querySelectorAll('.tools button')].map((b) =>
-      b.getAttribute('aria-label'),
+  const hows = (root: HTMLElement) =>
+    [...root.querySelectorAll('[aria-label="How to paint"] input')].map((i) =>
+      i.getAttribute('aria-label'),
     );
-    expect(labels).toEqual(['Brush', 'Erase']);
+
+  it('has a tool for each thing to paint, and how to as a setting that goes with it', () => {
+    const { panel, root, click } = create({ how: 'fill' });
+    expect(
+      [...root.querySelectorAll('.tools button')].map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Land', 'Height', 'Rivers', 'Roads', 'Sites']);
+    expect(hows(root)).toEqual(['Brush', 'Fill', 'Pick up', 'Erase']);
+    click('Rivers');
+    expect(panel.brush()).toMatchObject({ what: 'river', how: 'brush' });
+    expect(hows(root)).toEqual(['Draw', 'Erase']);
     expect(root.querySelector('input[aria-label="7 hexes"]')).toBeNull();
+  });
+
+  it('begins with the brush whatever is taken up, so that no eraser comes along', () => {
+    const { panel, click, pick } = create({ what: 'river' });
+    pick('Erase');
+    expect(panel.brush().how).toBe('erase');
+    click('Roads');
+    expect(panel.brush()).toMatchObject({ what: 'road', how: 'brush' });
+  });
+
+  it('has sites dragged, added or deleted, with nothing to paint them with', () => {
+    const { root, click, pick } = create();
+    click('Sites');
+    expect(hows(root)).toEqual(['Move or add', 'Erase']);
+    expect(root.querySelector('.tool-caption')!.textContent).toContain('drag one to move it');
+    expect(root.querySelector('.palette')).toBeNull();
+    pick('Erase');
+    expect(root.querySelector('.tool-caption')!.textContent).toContain('delete it');
+  });
+
+  it('erases land in the brush’s size, with no palette in the way, and names the key for it', () => {
+    const { root, pick } = create();
+    pick('Erase');
+    expect(root.querySelector('.palette')).toBeNull();
+    expect(root.querySelector('input[aria-label="7 hexes"]')).not.toBeNull();
+    const erase = root.querySelector('input[aria-label=Erase]')!.closest('label')!;
+    expect(erase.title).toContain('hold Space');
   });
 
   it('takes a height in meters within its limits, or the usual one', () => {
@@ -73,12 +106,12 @@ describe('PaintPanel', () => {
   });
 
   it('is taken in hand by any choice, and says so until then', () => {
-    const { panel, root, click } = create({}, false);
-    expect(root.textContent).toContain('Pick a tool above to paint');
+    const { panel, root, pick } = create({}, false);
+    expect(root.textContent).toContain('Pick a tool above');
     expect(root.querySelector('.tools .active')).toBeNull();
-    click('Fill');
+    pick('Fill');
     expect(panel.inHand()).toBe(true);
-    expect(root.querySelector('.tools .active')?.getAttribute('aria-label')).toBe('Fill');
+    expect(root.querySelector('.tools .active')?.getAttribute('aria-label')).toBe('Land');
   });
 
   it('says that the map is hidden while the players do not see it', () => {
@@ -92,12 +125,12 @@ describe('PaintPanel', () => {
   it('draws roads through the hexes, or along their sides when asked to', () => {
     const { panel, root, click, pick } = create();
     expect(root.querySelector('[aria-label="How the road runs"]')).toBeNull();
-    pick('Roads');
-    expect(root.querySelector('.tool-caption')!.textContent).toContain('through the hexes');
-    click('Along the sides');
+    click('Roads');
+    expect(root.querySelector('.tool-caption')!.textContent).toContain('press in a hex');
+    pick('Along the sides');
     expect(panel.brush()).toMatchObject({ what: 'road', road: 'sides' });
-    expect(root.querySelector('.tool-caption')!.textContent).toContain('bank of a river');
-    click('Erase');
+    expect(root.querySelector('.tool-caption')!.textContent).toContain('press near a side');
+    pick('Erase');
     expect(root.querySelector('[aria-label="How the road runs"]')).toBeNull();
   });
 });

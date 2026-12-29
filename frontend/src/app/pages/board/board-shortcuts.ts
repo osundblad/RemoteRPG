@@ -9,6 +9,7 @@ import { Tool } from '../../board/pixi-board';
 import { templateShapeOf } from '../../board/pixi/tools';
 import { BoardCommands } from './board-commands';
 import type { BoardTools } from './board-tools';
+import { Brush } from '../../travel/brush';
 import { isTyping } from '../../board/typing';
 import { BoardStore } from '../../core/board.store';
 import { gridSnap } from '../../board/grid-snap';
@@ -75,6 +76,8 @@ export interface ShortcutTarget {
     Pick<BoardToolbar, 'arrowKey' | 'showFloors' | 'showSection' | 'showPaint'> | undefined;
   /** The tool in hand; the shortcuts pick tools, and the end-line key holds an eraser. */
   readonly tool: WritableSignal<Tool>;
+  /** GM: what a travel map is painted with, whose eraser the end-line key holds. */
+  readonly landBrush: WritableSignal<Brush>;
   /** Whether the viewer may draw. */
   readonly canDraw: Signal<boolean>;
   /** Opens the window with a hand-drawn picture of the part of the map in sight (the GM's). */
@@ -128,6 +131,8 @@ export class BoardShortcuts {
    * another character.
    */
   private heldEraser: { eraser: Tool; previous: Tool; code?: string } | null = null;
+  /** While the end-line key is held in Paint: what is painted, and how it was before the eraser. */
+  private heldPaintEraser: Pick<Brush, 'what' | 'how'> | null = null;
   /**
    * While the ruler key is held in another tool: the tool to give back, how many measures had been started when it was
    * pressed (a hold that measured gives the tool back, a tap keeps the ruler), and the physical key, as for the eraser.
@@ -341,9 +346,13 @@ export class BoardShortcuts {
    */
   onKeyup(event: KeyboardEvent): void {
     const action = this.actionFor(event);
-    if (this.endKey !== null && event.code === this.endKey) {
+    const endKeyUp = this.endKey !== null && event.code === this.endKey;
+    if (endKeyUp) {
       event.preventDefault();
       this.endKey = null;
+    }
+    if (endKeyUp || action === 'endWall') {
+      this.releasePaintEraser();
     }
     if (this.heldEraser && (action === 'endWall' || event.code === this.heldEraser.code)) {
       event.preventDefault();
@@ -362,8 +371,42 @@ export class BoardShortcuts {
   releaseHeldKeys(): void {
     this.endKey = null;
     this.releaseHeldEraser();
+    this.releasePaintEraser();
     this.releaseHeldRuler();
     this.board.canvas().setRotateHeld(false);
+  }
+
+  /** Whether the viewer may have the tool in hand on the map shown. */
+  private mayHold(tool: Tool): boolean {
+    return mayHold(
+      tool,
+      this.board.canDraw(),
+      this.store.seesAsGm(),
+      !!this.store.activeMap()?.travel,
+    );
+  }
+
+  /** The end-line key pressed in Paint: whatever is painted is taken away until the key is released. */
+  private holdPaintEraser(): boolean {
+    if (this.board.tool() !== 'land' || !this.store.seesAsGm()) {
+      return false;
+    }
+    const brush = this.board.landBrush();
+    if (brush.how !== 'erase' && !this.board.canvas().isBusy()) {
+      this.heldPaintEraser = { what: brush.what, how: brush.how };
+      this.board.landBrush.set({ ...brush, how: 'erase' });
+    }
+    return true;
+  }
+
+  /** Paints on as before the end-line key was pressed, unless another brush was picked by hand while it was held. */
+  private releasePaintEraser(): void {
+    const held = this.heldPaintEraser;
+    const brush = this.board.landBrush();
+    this.heldPaintEraser = null;
+    if (held && brush.how === 'erase' && brush.what === held.what) {
+      this.board.landBrush.set({ ...brush, how: held.how });
+    }
   }
 
   private releaseHeldEraser(): void {
@@ -371,9 +414,7 @@ export class BoardShortcuts {
     // off meanwhile) gives way to Move, as it would had it been in hand.
     if (this.heldEraser && this.board.tool() === this.heldEraser.eraser) {
       const previous = this.heldEraser.previous;
-      this.board.tool.set(
-        mayHold(previous, this.board.canDraw(), this.store.seesAsGm()) ? previous : 'select',
-      );
+      this.board.tool.set(this.mayHold(previous) ? previous : 'select');
     }
     this.heldEraser = null;
   }
@@ -390,11 +431,7 @@ export class BoardShortcuts {
       return;
     }
     canvas.keepMeasureOnToolChange();
-    this.board.tool.set(
-      mayHold(held.previous, this.board.canDraw(), this.store.seesAsGm())
-        ? held.previous
-        : 'select',
-    );
+    this.board.tool.set(this.mayHold(held.previous) ? held.previous : 'select');
   }
 
   /**
@@ -542,6 +579,9 @@ export class BoardShortcuts {
           this.board.toolbar()?.showPaint();
         }
         return true;
+      }
+      if (action === 'endWall') {
+        return this.holdPaintEraser();
       }
       if (!TRAVEL_ACTIONS.includes(action)) {
         return false;

@@ -100,6 +100,7 @@ public class TravelMaps {
         }
         TravelPicture picture = picture(map.getSessionId(), wanted.picture());
         map.becomeTravelMap(grid);
+        map.setTravelRules(map.getTravelRules().withBase(wanted.terrain()));
         TravelMap land = TravelMap.blank(map.getId(), wanted.columns(), wanted.rows(), wanted.terrain());
         land.setPicture(picture);
         return land;
@@ -401,7 +402,7 @@ public class TravelMaps {
     public @NonNull BoardEvent setRules(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelRules rules) {
         GameMap map = access.gmTravelMap(actor, sessionId, mapId);
         TravelTimes before = map.getTravelRules().times();
-        map.setTravelRules(checked(rules));
+        map.setTravelRules(checked(rules).withBase(map.getTravelRules().base()));
         maps.save(map);
         TravelTimes times = map.getTravelRules().times();
         return changed(mapId, TravelChange.builder().rules(map.getTravelRules()).build(),
