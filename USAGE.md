@@ -717,7 +717,8 @@ Demoner`), before **Save**. A linked project that its owner deletes stays in the
 forms are no longer offered. The
 links go with neither the campaign settings file nor the campaign archive: link the projects again after importing one.
 
-The projects' tables can be at most 20 MB together (forms do not count), unless the server's admins have set another
+The projects' tables can be at most 20 MB together (forms do not count, and very short rows count for more than their
+text, up to four times), unless the server's admins have set another
 limit; a project that would take them past it is not linked. If linked projects grow past it later, they stay linked and
 everything else can still be changed and saved, but their tables are not rolled on until you remove a project or its
 tables shrink, and the section says so: the derived values that roll a table show `–`, damage that needs one of them is

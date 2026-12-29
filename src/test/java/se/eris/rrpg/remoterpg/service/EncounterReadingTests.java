@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Rolling for what is met on the way reads a table project once, however many hexes are rolled on it, also one too
- * large to be kept (ParsedTables.MAX_PARSED_CHARS).
+ * large to be kept (ParsedTables.MAX_PARSED).
  */
 class EncounterReadingTests {
 
@@ -50,7 +50,7 @@ class EncounterReadingTests {
         String entry = "{\"result\":\"" + "x".repeat(20_000) + "\"}";
         String large = "{\"name\":\"large\",\"entries\":["
                 + String.join(",", Collections.nCopies(101, entry)) + "]}";
-        assertThat((long) large.length()).isGreaterThan(ParsedTables.MAX_PARSED_CHARS);
+        when(stored.sizeOnceRead(project.getId())).thenReturn(ParsedTables.MAX_PARSED + 1);
         when(stored.findStoredByProjectId(project.getId())).thenReturn(List.of(
                 new GeneratorTableRepository.Stored("calm", "{\"name\":\"calm\",\"entries\":[{\"result\":\" \"}]}", null),
                 new GeneratorTableRepository.Stored("large", large, null)));

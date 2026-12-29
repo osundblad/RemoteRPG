@@ -27,12 +27,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /** The tables of the projects rolled on lately, read and kept until a project changes (see {@link #models}). */
 final class ParsedTables {
 
     /** The project's tables as stored; asked without keeping a connection while they are read. */
     private final Function<UUID, List<GeneratorTableRepository.Stored>> stored;
+    /** How large a project's tables count as ({@link TableSizes}). */
+    private final ToLongFunction<UUID> size;
     /** Reads a stored table. */
     private final Function<GeneratorTableRepository.Stored, TableJson> read;
     private final TableProjectChanges changes;
@@ -40,11 +43,12 @@ final class ParsedTables {
     /** How long who asks may wait now for a project to be read. */
     private final Supplier<Duration> wait;
 
-    ParsedTables(Function<UUID, List<GeneratorTableRepository.Stored>> stored,
+    ParsedTables(Function<UUID, List<GeneratorTableRepository.Stored>> stored, ToLongFunction<UUID> size,
                  Function<GeneratorTableRepository.Stored, TableJson> read, TableProjectChanges changes,
                  Supplier<Duration> wait) {
         this.wait = wait;
         this.stored = stored;
+        this.size = size;
         this.read = read;
         this.changes = changes;
     }
@@ -154,13 +158,11 @@ final class ParsedTables {
         try {
             Read read = parse(project.getId());
             synchronized (parsed) {
-                if (read.characters() <= MAX_PARSED_CHARS) {
-                    keep(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models(),
-                            read.characters()));
+                if (read.size() <= MAX_PARSED) {
+                    keep(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models(), read.size()));
                 } else {
                     letGo(parsed.remove(project.getId()));
-                    whileUsed(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models(),
-                            read.characters()));
+                    whileUsed(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models(), read.size()));
                 }
             }
             mine.complete(read.models());
@@ -229,30 +231,30 @@ final class ParsedTables {
 
     /**
      * The tables of a project as read when it had been changed {@code changes} times and was last changed at
-     * {@code updatedAt}, from so many characters.
+     * {@code updatedAt}, and how large they count as.
      */
-    private record Parsed(long changes, Instant updatedAt, List<Table> models, long characters) {
+    private record Parsed(long changes, Instant updatedAt, List<Table> models, long size) {
     }
 
     static final int PARSED_PROJECTS = 50;
     /**
-     * The largest project kept read, by the characters of its tables: read tables take several times that in memory,
-     * so larger ones are kept only as long as somebody rolls on them ({@link #large}).
+     * The largest project kept read, as its tables count ({@link TableSizes}): read tables take up to twelve times that
+     * in memory, so larger ones are kept only as long as somebody rolls on them ({@link #large}).
      */
-    static final long MAX_PARSED_CHARS = 2_000_000;
-    /** The characters of the tables of all the projects kept read together: five of the largest, or many usual ones. */
-    static final long MAX_PARSED_CHARS_IN_ALL = 10_000_000;
+    static final long MAX_PARSED = 2_000_000;
+    /** How large all the projects kept read may count as together: five of the largest, or many usual ones. */
+    static final long MAX_PARSED_IN_ALL = 10_000_000;
     /** The projects rolled on lately, the one longest ago first. */
     private final Map<UUID, Parsed> parsed = new LinkedHashMap<>(16, 0.75f, true);
-    private long parsedChars;
+    private long parsedSize;
 
     /** Keeps the project, and lets go of those rolled on longest ago when there are too many, or too much of them. */
     private void keep(UUID projectId, Parsed made) {
-        parsedChars += made.characters();
+        parsedSize += made.size();
         letGo(parsed.put(projectId, made));
         large.remove(projectId);
         Iterator<Map.Entry<UUID, Parsed>> eldest = parsed.entrySet().iterator();
-        while (parsed.size() > PARSED_PROJECTS || parsedChars > MAX_PARSED_CHARS_IN_ALL) {
+        while (parsed.size() > PARSED_PROJECTS || parsedSize > MAX_PARSED_IN_ALL) {
             Map.Entry<UUID, Parsed> gone = eldest.next();
             eldest.remove();
             letGo(gone.getValue());
@@ -261,7 +263,7 @@ final class ParsedTables {
     }
 
     private void letGo(@Nullable Parsed before) {
-        parsedChars -= before == null ? 0 : before.characters();
+        parsedSize -= before == null ? 0 : before.size();
     }
 
     /** Has the project shared by those who roll on it at the same time, and no longer. */
@@ -287,16 +289,15 @@ final class ParsedTables {
         }
     }
 
-    /** A project's tables as read, and how many characters of stored tables that took. */
-    private record Read(List<Table> models, long characters) {
+    /** A project's tables as read, and how large they count as. */
+    private record Read(List<Table> models, long size) {
     }
 
     /** Reads the project's tables. */
     private @NonNull Read parse(UUID projectId) {
         List<Table> models = new ArrayList<>();
-        long characters = 0;
+        long sizeNow = size.applyAsLong(projectId); // first, so that it is known without asking from now on
         for (GeneratorTableRepository.Stored table : stored.apply(projectId)) {
-            characters += table.content() == null ? 0 : table.content().length();
             if (table.problem() != null) {
                 continue; // still to be fixed; rolling it says so
             }
@@ -311,6 +312,6 @@ final class ParsedTables {
                         .formatted(table.name()));
             }
         }
-        return new Read(List.copyOf(models), characters);
+        return new Read(List.copyOf(models), sizeNow);
     }
 }

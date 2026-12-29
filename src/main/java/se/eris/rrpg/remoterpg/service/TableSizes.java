@@ -7,7 +7,8 @@ import java.util.UUID;
 import java.util.function.ToLongFunction;
 
 /**
- * How many bytes the tables of each project take as stored, kept until the project changes ({@link
+ * How large the tables of each project count as ({@link
+ * se.eris.rrpg.remoterpg.repository.GeneratorTableRepository#sizeOnceRead}), kept until the project changes ({@link
  * TableProjectChanges}): asked before the tables are rolled on, which play does without asking the database.
  */
 final class TableSizes {
@@ -19,7 +20,7 @@ final class TableSizes {
     private final TableProjectChanges changes;
 
     /** The size of a project when it had been changed {@code changes} times. */
-    private record Size(long changes, long bytes) {
+    private record Size(long changes, long size) {
     }
 
     private final Map<UUID, Size> sizes = new LinkedHashMap<>(16, 0.75f, true) {
@@ -35,12 +36,13 @@ final class TableSizes {
         this.changes = changes;
     }
 
-    /** The bytes of the projects' tables together; a project that is gone has none. */
+    /** How large the projects' tables count as together; a project that is gone has none. */
     long of(List<UUID> projectIds) {
         return projectIds.stream().mapToLong(this::of).sum();
     }
 
-    private long of(UUID projectId) {
+    /** How large the project's tables count as. */
+    long of(UUID projectId) {
         long count = changes.of(projectId); // before the size is asked for: a change meanwhile makes it not current
         Size size;
         synchronized (sizes) {
@@ -52,6 +54,6 @@ final class TableSizes {
                 sizes.put(projectId, size);
             }
         }
-        return size.bytes();
+        return size.size();
     }
 }

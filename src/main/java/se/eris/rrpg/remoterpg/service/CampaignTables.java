@@ -64,7 +64,7 @@ public class CampaignTables {
     @Transactional(readOnly = true)
     public @NonNull List<CampaignTablesProjectDto> projects(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        return linked(sessionId).stream().map(generator::linkedProject).toList();
+        return linked(sessionId).stream().map(id -> generator.linkedProject(id, rolls.sizeOf(id))).toList();
     }
 
     /** GM: the bytes that the forms {@link #projects} lists take. */

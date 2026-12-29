@@ -32,6 +32,26 @@ public interface GeneratorTableRepository extends JpaRepository<GeneratorTable, 
     @Query("select coalesce(sum(octet_length(t.content)), 0) from GeneratorTable t where t.projectId = :projectId")
     long bytesIn(@Param("projectId") UUID projectId);
 
+    /**
+     * How large the project's tables count as together, where what matters is the memory they take once read: a twelfth
+     * of the bytes that is at the most, or the bytes of their text when that is more, as it is for long texts. A table
+     * of usual rows counts as about its text, and one of very short rows as up to four times that.
+     * <p>
+     * Read, an object takes at most about 150 bytes besides its texts, and a text about 140 besides its characters: 70
+     * for each quote around it. The tables are stored without spaces, and a quote within a text has a backslash before
+     * it, so an object begins with <code>{"</code> or is <code>{}</code>. The numbers are measured
+     * ({@code TableMemoryTests}). A table still to be fixed is not read, so it counts as its text.
+     */
+    @Query("""
+            select coalesce(sum(case when t.problem is null then greatest(octet_length(t.content), (
+                    octet_length(t.content)
+                    + 70L * (octet_length(t.content) - octet_length(replace(t.content, '"', '')))
+                    + 75L * (octet_length(t.content) - octet_length(replace(t.content, '{"', '')))
+                    + 75L * (octet_length(t.content) - octet_length(replace(t.content, '{}', '')))) / 12L)
+                else octet_length(t.content) end), 0)
+            from GeneratorTable t where t.projectId = :projectId""")
+    long sizeOnceRead(@Param("projectId") UUID projectId);
+
     /** The bytes of those of the project's tables with these names together. */
     @Query("select coalesce(sum(octet_length(t.content)), 0) from GeneratorTable t where t.projectId = :projectId"
             + " and t.name in :names")

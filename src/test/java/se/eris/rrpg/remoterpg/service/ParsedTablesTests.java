@@ -41,7 +41,7 @@ class ParsedTablesTests {
 
     private final TableProjectChanges changes = new TableProjectChanges();
     private volatile Duration wait = Duration.ofSeconds(30);
-    private final ParsedTables parsed = new ParsedTables(_ -> List.of(),
+    private final ParsedTables parsed = new ParsedTables(_ -> List.of(), _ -> 0,
             _ -> NO_TABLE, changes, () -> wait);
     private final UUID project = UUID.randomUUID();
     private final AtomicInteger reads = new AtomicInteger();
@@ -134,7 +134,7 @@ class ParsedTablesTests {
             Thread.currentThread().interrupt();
         }
         return List.of();
-    }, _ -> NO_TABLE, changes, () -> wait);
+    }, _ -> 0, _ -> NO_TABLE, changes, () -> wait);
 
     private CompletableFuture<List<Table>> asked(GeneratorProject project) {
         return CompletableFuture.supplyAsync(() -> slow.models(project, project.getOwner()),
@@ -167,9 +167,8 @@ class ParsedTablesTests {
                 "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
         ParsedTables large = new ParsedTables(_ -> {
             read.incrementAndGet();
-            return List.of(new GeneratorTableRepository.Stored("long",
-                    "x".repeat((int) ParsedTables.MAX_PARSED_CHARS + 1), null));
-        }, _ -> table, changes, () -> wait);
+            return List.of(new GeneratorTableRepository.Stored("long", "x", null));
+        }, _ -> ParsedTables.MAX_PARSED + 1, _ -> table, changes, () -> wait);
         GeneratorProject asked = project("anna");
 
         List<Table> first = large.models(asked, "anna");
@@ -190,8 +189,8 @@ class ParsedTablesTests {
         TableJson table = JsonMapper.builder().build().readValue(
                 "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
         ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("long",
-                "x".repeat((int) ParsedTables.MAX_PARSED_CHARS), null)), _ -> table, changes, () -> wait);
-        int most = (int) (ParsedTables.MAX_PARSED_CHARS_IN_ALL / ParsedTables.MAX_PARSED_CHARS);
+                "x", null)), _ -> ParsedTables.MAX_PARSED, _ -> table, changes, () -> wait);
+        int most = (int) (ParsedTables.MAX_PARSED_IN_ALL / ParsedTables.MAX_PARSED);
         List<GeneratorProject> asked = IntStream.rangeClosed(0, most).mapToObj(_ -> project("anna")).toList();
 
         List<WeakReference<List<Table>>> read = asked.stream()
@@ -211,20 +210,20 @@ class ParsedTablesTests {
     void aProjectThatChangesOftenPushesNoOtherOut() {
         TableJson table = JsonMapper.builder().build().readValue(
                 "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
-        AtomicInteger length = new AtomicInteger((int) ParsedTables.MAX_PARSED_CHARS);
+        AtomicInteger length = new AtomicInteger((int) ParsedTables.MAX_PARSED);
         ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("long",
-                "x".repeat(length.get()), null)), _ -> table, changes, () -> wait);
+                "x", null)), _ -> length.get(), _ -> table, changes, () -> wait);
         GeneratorProject still = project("anna");
         GeneratorProject changing = project("bo");
         some.models(still, "anna");
 
         for (int i = 0; i < 12; i++) {
-            length.set((int) ParsedTables.MAX_PARSED_CHARS + i % 2); // every second time too large to be kept
+            length.set((int) ParsedTables.MAX_PARSED + i % 2); // every second time too large to be kept
             changes.changed(changing.getId());
             some.models(changing, "bo");
         }
 
-        assertThat(ReflectionTestUtils.getField(some, "parsedChars")).isEqualTo(ParsedTables.MAX_PARSED_CHARS);
+        assertThat(ReflectionTestUtils.getField(some, "parsedSize")).isEqualTo(ParsedTables.MAX_PARSED);
         assertThat(some.kept(still.getId())).isNotNull();
     }
 
@@ -308,7 +307,7 @@ class ParsedTablesTests {
         ParsedTables broken = new ParsedTables(_ -> {
             begun.incrementAndGet();
             throw new IllegalStateException("away");
-        }, _ -> NO_TABLE, changes, () -> wait);
+        }, _ -> 0, _ -> NO_TABLE, changes, () -> wait);
         GeneratorProject asked = project("anna");
 
         for (int i = 1; i <= 2; i++) {

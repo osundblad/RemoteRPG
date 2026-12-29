@@ -78,7 +78,7 @@ class ReadingRefusedTests {
         UUID first = project();
         UUID second = project();
         when(tables.findStoredByProjectId(first)).thenAnswer(_ -> {
-            when(tables.bytesIn(second)).thenReturn(Limit.CAMPAIGN_TABLE_BYTES.byDefault() + 1);
+            when(tables.sizeOnceRead(second)).thenReturn(Limit.CAMPAIGN_TABLE_BYTES.byDefault() + 1);
             changes.changed(second);
             return List.of();
         });

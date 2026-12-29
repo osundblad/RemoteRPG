@@ -79,17 +79,15 @@ public class GeneratorRolls {
                           GeneratorFormRepository forms, JsonMapper json, TableProjectChanges changes,
                           PlayState state, CampaignOrder order, Limits limits) {
         this.limits = limits;
-        this.sizes = new TableSizes(projectId -> state.aside(() -> tables.bytesIn(projectId)), changes);
+        this.sizes = new TableSizes(projectId -> state.aside(() -> tables.sizeOnceRead(projectId)), changes);
         this.state = state;
         this.projects = projects;
         this.tables = tables;
         this.forms = forms;
         this.json = json;
         this.evaluator = new BasicEvaluator();
-        this.parsed = new ParsedTables(projectId -> {
-            sizes.of(List.of(projectId)); // known from now on, so that rolling on what is kept asks for nothing
-            return state.aside(() -> tables.findStoredByProjectId(projectId));
-        },
+        this.parsed = new ParsedTables(projectId -> state.aside(() -> tables.findStoredByProjectId(projectId)),
+                sizes::of,
                 table -> parse(json, table.name(), table.content()), changes,
                 () -> order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT);
     }
@@ -287,10 +285,15 @@ public class GeneratorRolls {
         return new HashSet<>(state.aside(() -> tables.findNamesByProjectId(projectId)));
     }
 
+    /** How large the project's tables count as, for the limit on those of a campaign's projects together. */
+    long sizeOf(UUID projectId) {
+        return sizes.of(projectId);
+    }
+
     /**
-     * Refuses to roll on the tables of a campaign's projects when they are larger together than the limit in force:
-     * read tables take many times their size in memory. A roll of one project's own form does not ask, as it reads
-     * that project only.
+     * Refuses to roll on the tables of a campaign's projects when they count as larger together than the limit in force
+     * ({@link TableSizes}): read, they take up to twelve times that in memory. A roll of one project's own form does not
+     * ask, as it reads that project only.
      *
      * @throws TablesTooLargeException when they are
      */
