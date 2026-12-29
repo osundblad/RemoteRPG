@@ -223,8 +223,8 @@ class TravelMapTests {
         badPaint(new TravelHexes(List.of(1, 2), plain, null, null, null, null, null), "do not match");
         badPaint(new TravelHexes(List.of(1), null, null, plain, null, null, null), "do not match");
         badPaint(new TravelHexes(List.of(1), bytes(0), null, null, null, null, null), "Unknown terrain");
-        badPaint(new TravelHexes(List.of(1), bytes(7), null, null, null, null, null), "Unknown terrain");
-        badPaint(new TravelHexes(List.of(1), null, bytes(10), null, null, null, null), "Unknown vegetation");
+        badPaint(new TravelHexes(List.of(1), bytes(TravelTerrain.values().length + 1), null, null, null, null, null), "Unknown terrain");
+        badPaint(new TravelHexes(List.of(1), null, bytes(TravelVegetation.values().length), null, null, null, null), "Unknown vegetation");
         badPaint(new TravelHexes(List.of(1), null, null, altitudes(12_001), null, null, null), "above or below the sea");
         refused(() -> travelMaps.paint(player, sessionId, travelId, new TravelHexes(List.of(1), plain, null, null, null, null, null)),
                 HttpStatus.FORBIDDEN, "Only the game master");
