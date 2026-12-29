@@ -109,6 +109,7 @@ public class GeneratorRolls {
      */
     public List<String> rollLinkedForm(UUID projectId, String name, @Nullable GeneratorFormRollRequest request,
                                        String asker) {
+        requireRollable(projectId);
         // From what is kept read of the project while nothing of it changed: the database is asked the first time.
         List<Table> kept = parsed.kept(projectId);
         if (kept == null) {
@@ -121,7 +122,23 @@ public class GeneratorRolls {
     /** The project's form filled in {@code times} times, each with rolls of its own; 404 when it has no such form. */
     private List<String> fill(GeneratorProject project, String name, @Nullable GeneratorFormRollRequest request,
                               String asker) {
-        return fill(form(project.getId(), name), name, request, parsed.models(project, asker));
+        return fill(form(project.getId(), name), name, request, modelsOf(project, asker));
+    }
+
+    /** The project's tables to roll on by itself; refused when they count as larger than those of a campaign may. */
+    private List<Table> modelsOf(GeneratorProject project, String asker) {
+        requireRollable(project.getId());
+        return parsed.models(project, asker);
+    }
+
+    private void requireRollable(UUID projectId) {
+        long most = limits.of(Limit.CAMPAIGN_TABLE_BYTES);
+        long size = sizes.of(projectId);
+        if (size > most) {
+            throw Errors.overLimit("This project's tables are " + GeneratorService.megabytes(size)
+                    + " MB and can be at most " + GeneratorService.megabytes(most)
+                    + " MB to be rolled on. Delete some, or put some in another project");
+        }
     }
 
     /** As {@link HeavyWork} counts, but by campaign where nobody signs in, as the sheets of a campaign count too. */
@@ -170,7 +187,7 @@ public class GeneratorRolls {
                     throw Errors.badRequest("Table %s needs fixing in the Raw tab first: %s"
                             .formatted(table.getName(), table.getProblem()));
                 });
-        List<Table> models = parsed.models(project, asker(actor, owner));
+        List<Table> models = modelsOf(project, asker(actor, owner));
         if (models.stream().noneMatch(t -> t.getName().equals(request.table()))) {
             throw Errors.notFound("No table called " + request.table());
         }
@@ -291,9 +308,9 @@ public class GeneratorRolls {
     }
 
     /**
-     * Refuses to roll on the tables of a campaign's projects when they count as larger together than the limit in force
-     * ({@link TableSizes}): read, they take up to twelve times that in memory. A roll of one project's own form does not
-     * ask, as it reads that project only.
+     * Refuses to roll on the tables of a campaign's projects when they count as larger together than the limit in
+     * force ({@link TableSizes}): read, they take up to twelve times that in memory. A roll on one project by itself
+     * may read as much, whatever else the campaign links to.
      *
      * @throws TablesTooLargeException when they are
      */

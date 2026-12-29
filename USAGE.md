@@ -2797,6 +2797,9 @@ Människor` under it, then dvärg and rese, whose text has the word), and the li
   cannot be rolled, and **Download all** writes it as it was uploaded.
 - A project can have 1,000 tables, 1,000 forms (hit location tables count too), and 20 MB of them together, unless the
   server's admins have set other limits. An upload that would go past one adds nothing and says why.
+- A project whose tables are larger than 20 MB cannot be rolled on, though it can still be changed: "This project's
+  tables are 23.4 MB and can be at most 20 MB to be rolled on". Short rows count for more than their text here, up to
+  four times. It is the same limit as for the tables of all the projects of a campaign.
 - A table can have 2,000 rows, counting its sub-tables', unless the server's admins have set another limit. The editor
   shows 200 at a time: **Previous**, **Next** and the list between them go to the others.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a

@@ -94,7 +94,7 @@ export const LIMIT_GROUPS: readonly {
       campaignTableBytes: {
         name: "Tables of a campaign's projects together",
         about:
-          'The size of their texts, without the forms; short rows count for more. Above it, sheets show – for the values that roll a table, also in campaigns there already are.',
+          'The size of their texts, without the forms; short rows count for more. Above it, sheets show – for the values that roll a table, also in campaigns there already are. A project whose tables are larger cannot be rolled on.',
         also: 'size derived values linked generator memory',
       },
       tableRows: {

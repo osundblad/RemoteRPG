@@ -61,7 +61,7 @@ public enum Limit {
             null, null, null),
     /**
      * How large the tables of all the projects a campaign links to may count as ({@link TableSizes}): its sheets read
-     * them to roll on them, which takes up to twelve times that in memory.
+     * them to roll on them, which takes up to twelve times that in memory. No more is read to roll on one project.
      */
     CAMPAIGN_TABLE_BYTES("campaignTableBytes", Limit.Size.MEGABYTE, 20 * Limit.Size.MEGABYTE,
             50 * Limit.Size.MEGABYTE, null, null, null),
