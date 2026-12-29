@@ -306,6 +306,22 @@ describe('SiteWindow', () => {
     expect(changed).toHaveBeenLastCalledWith({ localMapId: 'm2' });
   });
 
+  it.each(['', 'Cave'])('calls a site named "%s" by its new kind, as it has no name', (name) => {
+    const { fixture, host, button, changed } = open(true, { ...cave, name });
+    button('Ruin')!.click();
+    expect(changed).toHaveBeenLastCalledWith({ type: 'RUIN', name: '' });
+    fixture.componentRef.setInput('site', { ...cave, type: 'RUIN', name: 'Ruin' }); // the answer
+    fixture.detectChanges();
+    const field = host.querySelector<HTMLInputElement>('input[type=text]')!;
+    expect([field.value, field.placeholder]).toEqual(['', 'Ruin']);
+  });
+
+  it('keeps the name the GM gave a site as it becomes another kind', () => {
+    const { button, changed } = open(true, { ...cave, name: 'Wolf cave' });
+    button('Ruin')!.click();
+    expect(changed).toHaveBeenLastCalledWith({ type: 'RUIN' });
+  });
+
   it('keeps what is being typed when the server answers with what it was', () => {
     const { fixture, host } = open(true);
     const name = host.querySelector<HTMLInputElement>('input[type=text]')!;

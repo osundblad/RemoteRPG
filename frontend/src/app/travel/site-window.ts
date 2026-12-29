@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { LimitsService } from '../core/limits';
 import { MarkdownPipe } from '../core/markdown.pipe';
-import { TravelSite } from '../core/models';
+import { SiteType, TravelSite } from '../core/models';
 import type { SiteEdit } from '../pages/board/board-travel';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { FloatingWindow } from '../ui/floating-window';
@@ -57,7 +57,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
                 [attr.aria-pressed]="site().type === kind.type"
                 [attr.aria-label]="kind.name"
                 [title]="kind.name"
-                (click)="changed.emit({ type: kind.type })"
+                (click)="setKind(kind.type)"
               >
                 <app-icon [name]="kind.icon" />
               </button>
@@ -246,6 +246,20 @@ export class SiteWindow {
   protected readonly playerText = signal('');
   protected readonly gmText = signal('');
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+
+  /**
+   * Makes it another kind of place. One the GM has not named is called by its kind (the server gives it that name), so
+   * its name goes with the old kind.
+   */
+  protected setKind(type: SiteType): void {
+    const { name, type: before } = this.site();
+    if (name.trim() && name !== siteKind(before).name) {
+      this.changed.emit({ type });
+      return;
+    }
+    this.name.set('');
+    this.changed.emit({ type, name: '' });
+  }
 
   constructor() {
     let seededId: string | null = null;
